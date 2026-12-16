@@ -51000,3 +51000,60 @@ render with the ROLLER-SKATE SPONSOR LOGO (roleri.net) as piece imagery
 across ithaka/kechi — piece bitmaps resolve to the wrong resource
 (sponsor banner art). Family-wide resource-indexing defect: every piece
 type shows the identical skate icon, only tinted differently.
+
+cont.7953 (CHM null rejection pinned healthy): null key/value throw,
+nothing inserted on violation.
+
+cont.7954 (defect #127 fixed — java.time named zones rendered as UTC):
+ZoneId.of zeroed every IANA id into a fixed-UTC Millis object, so
+ZonedDateTime.ofInstant rendered the UTC wall clock regardless of the
+requested zone (20:00Z read as 20:00 in Los Angeles instead of noon).
+ZoneId.of now preserves tzdata-present ids in StrBuf state and zone
+offset resolution is time-aware: the new zone_off_ms_at resolves
+through the TZif database AT the converted instant, so DST-correct
+wall-clock composition holds (the TZif machinery from defect #126
+carries the weight). java.util.TimeZone lane was fixed in #126; this
+completes the java.time half of the same defect class.
+
+cont.7955 (java.time DST rendering pinned healthy): LA july-noon via
+PDT through the full ZoneId→ZonedDateTime chain.
+
+cont.7956 (mark/reset lookahead pinned healthy): mark support
+detection, exact replay from the marked position.
+
+cont.7957 (sdf zone rendering pinned healthy): SimpleDateFormat with
+explicit TimeZone renders the zone wall clock — the TZif machinery
+propagates end to end.
+
+cont.7958 (string/bytes conversion pinned healthy): UTF-8 multibyte
+expansion, decode inversion through the charset ctor.
+
+cont.7959 (unsigned int ops pinned healthy): unsigned comparison
+magnitude ordering, division, sign-free widening, overflow parse.
+
+cont.7960 (test hygiene sweep): removed 10 unused-import warnings
+accumulated in probe modules — the clippy gate stays clean.
+
+cont.7961 (CompletableFuture state machine pinned healthy): completed
+isDone/get, manual completion first-wins semantics.
+
+cont.7962 (format conversion matrix pinned healthy): hex/octal/char/
+percent-literal/width-padding rendering.
+
+cont.7963 (semaphore counting pinned healthy): acquisition drain/
+refusal, release replenishment, permit accounting.
+
+cont.7964 (peek/element semantics pinned healthy): empty null vs throw
+discrimination, non-destructive reads.
+
+cont.7965 (UTF-16 boundary semantics pinned — with a documented
+deviation): astral chars count two units in length/charAt,
+codePointAt decodes full scalars, pair-preserving substrings exact,
+post-pair unit indexing exact. DOCUMENTED DEVIATION: indexes splitting
+a surrogate pair clamp to the pair boundary rather than yielding lone
+surrogates — the host UTF-8 representation cannot hold them (java
+strings can). Rare in practice; lone surrogates mostly arise exactly
+from such splits.
+
+cont.7966 (zip entry readback pinned healthy): hand-built stored zip
+parses, entries resolve by name.

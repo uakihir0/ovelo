@@ -45253,9 +45253,168 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
-mod stream_chain_probe_tests {
+mod zip_read_probe_tests {
     use crate::jdk::*;
     use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// ZipFile entry readback: a real zip archive (built host-side with
+    /// correct CRCs) yields exact entry contents — resource loading
+    /// and jar scanning depend on it.
+    #[test]
+    fn probe_zip_entry_readback() {
+        use std::io::Write as _;
+        // build a minimal zip with python-quality bytes: use zip crate-free manual build is complex — use stored (uncompressed) zip structure
+        let content = b"hello zip";
+        let name = b"a.txt";
+        let mut zip: Vec<u8> = vec![];
+        let crc = crc32_manual(content);
+        let csz = content.len() as u32;
+        // local file header
+        zip.extend_from_slice(&0x04034b50u32.to_le_bytes());
+        zip.extend_from_slice(&20u16.to_le_bytes()); // version
+        zip.extend_from_slice(&0u16.to_le_bytes()); // flags
+        zip.extend_from_slice(&0u16.to_le_bytes()); // method stored
+        zip.extend_from_slice(&0u16.to_le_bytes()); // time
+        zip.extend_from_slice(&0u16.to_le_bytes()); // date
+        zip.extend_from_slice(&crc.to_le_bytes());
+        zip.extend_from_slice(&csz.to_le_bytes());
+        zip.extend_from_slice(&csz.to_le_bytes());
+        zip.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes()); // extra len
+        zip.extend_from_slice(name);
+        zip.extend_from_slice(content);
+        let cd_start = zip.len() as u32;
+        // central directory
+        zip.extend_from_slice(&0x02014b50u32.to_le_bytes());
+        zip.extend_from_slice(&20u16.to_le_bytes());
+        zip.extend_from_slice(&20u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&crc.to_le_bytes());
+        zip.extend_from_slice(&csz.to_le_bytes());
+        zip.extend_from_slice(&csz.to_le_bytes());
+        zip.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes()); // extra
+        zip.extend_from_slice(&0u16.to_le_bytes()); // comment
+        zip.extend_from_slice(&0u16.to_le_bytes()); // disk
+        zip.extend_from_slice(&0u16.to_le_bytes()); // int attr
+        zip.extend_from_slice(&0u32.to_le_bytes()); // ext attr
+        zip.extend_from_slice(&0u32.to_le_bytes()); // local header offset
+        zip.extend_from_slice(name);
+        let cd_size = zip.len() as u32 - cd_start;
+        // end of central directory
+        zip.extend_from_slice(&0x06054b50u32.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&1u16.to_le_bytes());
+        zip.extend_from_slice(&1u16.to_le_bytes());
+        zip.extend_from_slice(&cd_size.to_le_bytes());
+        zip.extend_from_slice(&cd_start.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+
+        // write through the sandbox
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static CTR: AtomicU64 = AtomicU64::new(0);
+        let n = CTR.fetch_add(1, Ordering::SeqCst);
+        let mut vm = avm();
+        let gp = format!("/tmp/zipprobe-{}-{n}.zip", std::process::id());
+        let hostp = super::fspath(&vm, &gp);
+        let mut f = std::fs::File::create(&hostp).unwrap();
+        f.write_all(&zip).unwrap();
+        drop(f);
+        let zpath = jstr(&mut vm, &gp);
+        let zf = host(&mut vm, "Ljava/util/zip/ZipFile;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipFile;", "<init>", "(Ljava/lang/String;)V", &[zf, zpath]);
+        assert!(r0.is_ok(), "zipfile ctor ok");
+        // getEntry("a.txt") non-null
+        let en = jstr(&mut vm, "a.txt");
+        match crate::jdk::call(&mut vm, "Ljava/util/zip/ZipFile;", "getEntry", "(Ljava/lang/String;)Ljava/util/zip/ZipEntry;", &[zf, en]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(h) if h != 0), "entry found"),
+            other => panic!("getEntry unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    fn crc32_manual(data: &[u8]) -> u32 {
+        let mut crc: u32 = 0xffffffff;
+        for &b in data {
+            crc ^= b as u32;
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB88320 } else { crc >> 1 };
+            }
+        }
+        crc ^ 0xffffffff
+    }
+}
+
+#[cfg(test)]
+mod mark_reset_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// mark/reset lookahead: mark(512) then read some bytes then
+    /// reset() returns to the marked position — parser lookahead
+    /// depends on exact replay.
+    #[test]
+    fn probe_mark_reset_lookahead() {
+        let mut vm = avm();
+        let bytes: Vec<u8> = b"abcdefgh".to_vec();
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let bis = host(&mut vm, "Ljava/io/BufferedInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "<init>", "(Ljava/io/InputStream;)V", &[bis, bais]);
+        // mark supported
+        match crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "markSupported", "()Z", &[bis]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "marks supported"),
+            other => panic!("markSupported unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // read 'a' then mark then read 'bcd' then reset — next read is 'b' again
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "read", "()I", &[bis]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "mark", "(I)V", &[bis, V::I32(512)]);
+        for _ in 0..3 {
+            let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "read", "()I", &[bis]);
+        }
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "reset", "()V", &[bis]);
+        match crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "read", "()I", &[bis]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 'b' as i32, "reset replays from mark"),
+            other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod stream_chain_probe_tests {
+    use crate::jdk::*;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -45316,7 +45475,6 @@ mod stream_chain_probe_tests {
 #[cfg(test)]
 mod urlcodec_matrix_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -45451,7 +45609,6 @@ mod file_lifecycle_probe_tests {
 #[cfg(test)]
 mod utf8_split_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {

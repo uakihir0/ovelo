@@ -15669,9 +15669,222 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
-mod iterator_edge_probe_tests {
+mod chm_null_probe_tests {
     use crate::jdk::*;
     use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CHM: &str = "Ljava/util/concurrent/ConcurrentHashMap;";
+
+    /// CHM null rejection: unlike HashMap, null keys AND null values
+    /// throw NPE — concurrent code depends on the never-null invariant
+    /// (a null answer unambiguously means absent).
+    #[test]
+    fn probe_chm_null_rejection() {
+        let mut vm = avm();
+        let m = host(&mut vm, CHM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, CHM, "<init>", "()V", &[m]);
+        // null value throws
+        let k = jstr(&mut vm, "k");
+        let r = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, V::Ref(0)]);
+        assert!(r.is_err(), "null value throws");
+        // null key throws
+        let v1 = jstr(&mut vm, "v");
+        let r2 = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0), v1]);
+        assert!(r2.is_err(), "null key throws");
+        // nothing inserted
+        match crate::jdk::call(&mut vm, CHM, "size", "()I", &[m]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "nothing inserted"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod peek_edge_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Queue peek/element discrimination: peek returns null on empty,
+    /// element throws — and neither removes the head. Retry-loop
+    /// consumers depend on the non-destructive read.
+    #[test]
+    fn probe_peek_nondestructive() {
+        let mut vm = avm();
+        const AD: &str = "Ljava/util/ArrayDeque;";
+        let q = host(&mut vm, AD, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, AD, "<init>", "()V", &[q]);
+        // empty peek null
+        match crate::jdk::call(&mut vm, AD, "peek", "()Ljava/lang/Object;", &[q]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "empty peek null"),
+            other => panic!("peek unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // empty element throws
+        let r = crate::jdk::call(&mut vm, AD, "element", "()Ljava/lang/Object;", &[q]);
+        assert!(r.is_err(), "empty element throws");
+        // non-destructive — peek twice same answer, size unchanged
+        let item = jstr(&mut vm, "head");
+        let _ = crate::jdk::call(&mut vm, AD, "offer", "(Ljava/lang/Object;)Z", &[q, item]);
+        for _ in 0..2 {
+            match crate::jdk::call(&mut vm, AD, "peek", "()Ljava/lang/Object;", &[q]) {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("head"), "peek stable"),
+                _ => panic!("peek unresolved"),
+            }
+        }
+        match crate::jdk::call(&mut vm, AD, "size", "()I", &[q]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "peek non-destructive"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod semaphore_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SEM: &str = "Ljava/util/concurrent/Semaphore;";
+
+    /// Semaphore counting: tryAcquire decrements when available and
+    /// refuses when drained, release replenishes, availablePermits
+    /// reports exactly — resource pooling arithmetic.
+    #[test]
+    fn probe_semaphore_counting() {
+        let mut vm = avm();
+        let s = host(&mut vm, SEM, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, SEM, "<init>", "(I)V", &[s, V::I32(2)]);
+        assert!(r0.is_ok(), "ctor ok");
+        match crate::jdk::call(&mut vm, SEM, "availablePermits", "()I", &[s]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "initial permits"),
+            other => panic!("availablePermits unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // two acquisitions succeed
+        for _ in 0..2 {
+            match crate::jdk::call(&mut vm, SEM, "tryAcquire", "()Z", &[s]) {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "acquire while available"),
+                _ => panic!("tryAcquire unresolved"),
+            }
+        }
+        // third refuses
+        match crate::jdk::call(&mut vm, SEM, "tryAcquire", "()Z", &[s]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "drained refuses"),
+            other => panic!("tryAcquire unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // release replenishes
+        let _ = crate::jdk::call(&mut vm, SEM, "release", "()V", &[s]);
+        match crate::jdk::call(&mut vm, SEM, "tryAcquire", "()Z", &[s]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "replenished"),
+            other => panic!("tryAcquire unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod completable_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CF: &str = "Ljava/util/concurrent/CompletableFuture;";
+
+    /// CompletableFuture core state machine: completedFuture is done,
+    /// get returns the value; manual complete transitions isDone and
+    /// unblocks join — async composition scaffolding.
+    #[test]
+    fn probe_completable_state_machine() {
+        let mut vm = avm();
+        let v1 = jstr(&mut vm, "done-val");
+        let cf = match crate::jdk::call(&mut vm, CF, "completedFuture", "(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;", &[v1]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("completedFuture unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, CF, "isDone", "()Z", &[cf]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "completed is done"),
+            other => panic!("isDone unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CF, "get", "()Ljava/lang/Object;", &[cf]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("done-val"), "get returns value"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // manual completion
+        let cf2 = host(&mut vm, CF, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, CF, "<init>", "()V", &[cf2]);
+        assert!(r0.is_ok(), "ctor ok");
+        match crate::jdk::call(&mut vm, CF, "isDone", "()Z", &[cf2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "incomplete initially"),
+            _ => panic!("isDone unresolved"),
+        }
+        let v2 = jstr(&mut vm, "manual");
+        match crate::jdk::call(&mut vm, CF, "complete", "(Ljava/lang/Object;)Z", &[cf2, v2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "complete first true"),
+            other => panic!("complete unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // second complete — false
+        let v3 = jstr(&mut vm, "ignored");
+        match crate::jdk::call(&mut vm, CF, "complete", "(Ljava/lang/Object;)Z", &[cf2, v3]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "second complete false"),
+            other => panic!("complete unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CF, "get", "()Ljava/lang/Object;", &[cf2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("manual"), "first completion wins"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod iterator_edge_probe_tests {
+    use crate::jdk::*;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16257,7 +16470,6 @@ mod base64_matrix_probe_tests {
 #[cfg(test)]
 mod uuid_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {

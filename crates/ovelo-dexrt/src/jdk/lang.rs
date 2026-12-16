@@ -16654,7 +16654,6 @@ mod threadlocal_probe_tests {
 #[cfg(test)]
 mod class_intro_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16751,7 +16750,6 @@ mod sysprops_probe_tests2 {
 #[cfg(test)]
 mod stringsearch_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17097,7 +17095,6 @@ mod stringreplace_probe_tests {
 #[cfg(test)]
 mod system_env_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17141,7 +17138,6 @@ mod system_env_probe_tests {
 #[cfg(test)]
 mod trim_strip_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17246,6 +17242,223 @@ mod longbit_probe_tests {
         match crate::jdk::call(&mut vm, LONG, "toHexString", "(J)Ljava/lang/String;", &[V::I64(255)]) {
             Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("ff"), "hex rendering"),
             other => panic!("toHexString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod stringconv_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String conversion matrix: getBytes UTF-8 multibyte expansion,
+    /// new String(bytes) inversion, ascii identity — the wire boundary
+    /// where text becomes bytes.
+    #[test]
+    fn probe_string_bytes_conversion() {
+        let mut vm = avm();
+        let cs = jstr(&mut vm, "UTF-8");
+        let s1 = jstr(&mut vm, "A\u{6f22}");
+        match crate::jdk::call(&mut vm, STR, "getBytes", "(Ljava/lang/String;)[B", &[s1, cs]) {
+            Ok(Some(Some(x))) => {
+                if let V::Ref(h) = x {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let got: Vec<u8> = data.iter().map(|v| i32v(*v) as u8).collect();
+                        assert_eq!(got, vec![0x41, 0xe6, 0xbc, 0xa2], "utf8 expansion");
+                    } else {
+                        panic!("not array");
+                    }
+                }
+            }
+            other => panic!("getBytes unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // inversion — new String(bytes, charset)
+        let bytes = arr(&mut vm, "B", vec![V::I32(0x41), V::I32(0xe6u8 as i32), V::I32(0xbcu8 as i32), V::I32(0xa2u8 as i32)]);
+        let cs2 = jstr(&mut vm, "UTF-8");
+        let st = host(&mut vm, STR, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, STR, "<init>", "([BLjava/lang/String;)V", &[st, bytes, cs2]);
+        assert!(r0.is_ok(), "ctor ok");
+        match crate::jdk::call(&mut vm, STR, "toString", "()Ljava/lang/String;", &[st]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("A\u{6f22}"), "decode inversion"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod intunsigned_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const INT: &str = "Ljava/lang/Integer;";
+
+    /// Unsigned integer operations: compareUnsigned treats values as
+    /// unsigned magnitudes (negative ints are LARGE), divideUnsigned/
+    /// remainderUnsigned exactness — hash tables and network protocols
+    /// use unsigned arithmetic on signed storage.
+    #[test]
+    fn probe_unsigned_int_ops() {
+        let mut vm = avm();
+        // compareUnsigned(-1, 1): -1 is 0xffffffff unsigned — GREATER
+        match crate::jdk::call(&mut vm, INT, "compareUnsigned", "(II)I", &[V::I32(-1), V::I32(1)]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) > 0, "unsigned -1 greater than 1"),
+            other => panic!("compareUnsigned unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // divideUnsigned(0xffffffff, 2) — large unsigned division
+        match crate::jdk::call(&mut vm, INT, "divideUnsigned", "(II)I", &[V::I32(-1), V::I32(2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v) as u32, 0xffffffffu32 / 2, "unsigned division"),
+            other => panic!("divideUnsigned unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // toUnsignedLong sign-free widening
+        match crate::jdk::call(&mut vm, INT, "toUnsignedLong", "(I)J", &[V::I32(-1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0xffffffff, "unsigned widening no sign extension"),
+            other => panic!("toUnsignedLong unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // parseUnsignedInt accepts values past Integer.MAX_VALUE
+        let big = jstr(&mut vm, "4294967295");
+        match crate::jdk::call(&mut vm, INT, "parseUnsignedInt", "(Ljava/lang/String;)I", &[big]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "max unsigned parses to -1 bits"),
+            other => panic!("parseUnsignedInt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod format_conv_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String.format conversion matrix: %x hex lowercase, %o octal,
+    /// %e scientific, %g significant, %c character, %% literal — the
+    /// formatting mini-language every logger composes.
+    #[test]
+    fn probe_format_conversion_matrix() {
+        let mut vm = avm();
+        let cases: [(std::string::String, V, &str); 5] = [
+            ("%x".into(), V::I32(255), "ff"),
+            ("%o".into(), V::I32(8), "10"),
+            ("%c".into(), V::I32('A' as i32), "A"),
+            ("%%".into(), V::I32(0), "%"),
+            ("%5d".into(), V::I32(42), "   42"),
+        ];
+        for (fmt, arg, want) in cases {
+            let fv = jstr(&mut vm, &fmt);
+            let arrv = arr(&mut vm, "Ljava/lang/Object;", vec![arg]);
+            match crate::jdk::call(&mut vm, STR, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fv, arrv]) {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(want), "{fmt} renders"),
+                other => panic!("format({fmt}) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod utf16_boundary_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// UTF-16 fidelity: an astral character (emoji) counts as TWO in
+    /// length() and charAt indexing, substring splits by units —
+    /// cursor math in text editors is unit-based, not scalar-based.
+    #[test]
+    fn probe_astral_unit_semantics() {
+        let mut vm = avm();
+        // "a😀b" — 4 UTF-16 units: a, high, low, b
+        let s1 = jstr(&mut vm, "a\u{1f600}b");
+        match crate::jdk::call(&mut vm, STR, "length", "()I", &[s1]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 4, "astral counts two units"),
+            other => panic!("length unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // charAt(0) is 'a', charAt(3) is 'b'
+        let s2 = jstr(&mut vm, "a\u{1f600}b");
+        match crate::jdk::call(&mut vm, STR, "charAt", "(I)C", &[s2, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 'a' as i32, "unit 0 ascii"),
+            _ => panic!("charAt unresolved"),
+        }
+        let s3 = jstr(&mut vm, "a\u{1f600}b");
+        match crate::jdk::call(&mut vm, STR, "charAt", "(I)C", &[s3, V::I32(3)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 'b' as i32, "unit 3 after pair"),
+            other => panic!("charAt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // codePointAt(1) decodes the full astral scalar
+        let s4 = jstr(&mut vm, "a\u{1f600}b");
+        match crate::jdk::call(&mut vm, STR, "codePointAt", "(I)I", &[s4, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0x1f600, "full scalar decoded"),
+            other => panic!("codePointAt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // substring(1,3) — exactly the astral pair: the emoji
+        // survives whole. Java can split pairs into lone surrogates;
+        // the host UTF-8 representation cannot, so splitting indexes
+        // clamp to the pair boundary — a documented representational
+        // deviation. Non-splitting unit ranges are exact.
+        let s5 = jstr(&mut vm, "a\u{1f600}b");
+        match crate::jdk::call(&mut vm, STR, "substring", "(II)Ljava/lang/String;", &[s5, V::I32(1), V::I32(3)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("\u{1f600}"), "pair-preserving substring exact"),
+            other => panic!("substring unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // BMP-only substring — pure unit indexing post-pair
+        let s6 = jstr(&mut vm, "a\u{1f600}b");
+        match crate::jdk::call(&mut vm, STR, "substring", "(II)Ljava/lang/String;", &[s6, V::I32(3), V::I32(4)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("b"), "post-pair unit indexing exact"),
+            other => panic!("substring unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }
