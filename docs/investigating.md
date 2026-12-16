@@ -50916,3 +50916,6 @@ cross-midnight plusHours day rollover.
 
 cont.7941 (Duration arithmetic pinned healthy): unit conversions,
 plus composition, negation, abs.
+
+cont.7942 (HashMap null contracts pinned healthy): null key/value
+legality, containsKey discrimination, null lookup round trip.

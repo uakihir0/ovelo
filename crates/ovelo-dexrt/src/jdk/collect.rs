@@ -15669,6 +15669,65 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod hashmap_null_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const HM: &str = "Ljava/util/HashMap;";
+
+    /// HashMap null contracts: null keys and null values are legal
+    /// (unlike Hashtable), containsKey distinguishes present-null from
+    /// absent — the classic get()-returns-null ambiguity.
+    #[test]
+    fn probe_hashmap_null_contracts() {
+        let mut vm = avm();
+        let m = host(&mut vm, HM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[m]);
+        // put null value under a normal key — legal
+        let k = jstr(&mut vm, "key");
+        let r = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, V::Ref(0)]);
+        assert!(r.is_ok(), "null value legal");
+        // containsKey true — distinguishes from absent
+        let k2 = jstr(&mut vm, "key");
+        match crate::jdk::call(&mut vm, HM, "containsKey", "(Ljava/lang/Object;)Z", &[m, k2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "present-null distinguishable"),
+            other => panic!("containsKey unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // containsValue null true
+        match crate::jdk::call(&mut vm, HM, "containsValue", "(Ljava/lang/Object;)Z", &[m, V::Ref(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "null value findable"),
+            other => panic!("containsValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // null key is legal too
+        let v1 = jstr(&mut vm, "nullkeyval");
+        let r2 = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0), v1]);
+        assert!(r2.is_ok(), "null key legal");
+        match crate::jdk::call(&mut vm, HM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("nullkeyval"), "null key lookup"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // size counts both entries
+        match crate::jdk::call(&mut vm, HM, "size", "()I", &[m]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "both entries counted"),
+            _ => panic!("size unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod collections_misc_probe_tests {
     use crate::jdk::*;
     use crate::V;
