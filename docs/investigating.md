@@ -52791,3 +52791,10 @@ subtraction arithmetic → scoreboard update. Dartboard artwork,
 keypad layout, HOME/AWAY legs UI all render with high fidelity.
 NOTE: clickview hit on bare digit text — the keypad IS hit-testable
 (stock buttons), unlike compose/custom keypads.
+
+cont.8212 (LocalDate.datesUntil): the last missing java.time method from
+the API scan implemented — stream of dates this-inclusive end-exclusive,
+day-step default, Period overload with month-end clamping (Jan31+P1M
+steps to Feb29 in leap years, not Mar2 overflow). Direction follows the
+STEP sign (descending negative-step ranges count down); mismatched
+ranges answer empty. Eager host model caps materialization at 4096.
