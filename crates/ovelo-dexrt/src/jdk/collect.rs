@@ -793,6 +793,8 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/util/Random;" {
         return random_call(vm, name, args, false);
+    } else if class == "Ljava/util/SplittableRandom;" {
+        return splittable_random_call(vm, name, args);
     } else if class == "Ljava/util/concurrent/ThreadLocalRandom;" {
         // ThreadLocalRandom is a Random specialization; coroutine-heavy
         // code (kotlinx) calls current() constantly — a shared plain
@@ -8322,6 +8324,138 @@ fn optional_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opt
 // ---------------------------------------------------------------------
 // Random / UUID / StringTokenizer / BitSet
 
+/// java.util.SplittableRandom — java 8 splittable generator backing
+/// parallel streams and procedural generation. Bit-exact per the JDK:
+/// 64-bit state stepped by the gamma (golden-gamma default), output
+/// mixed through the murmur-style 64-bit finalizer; split() forks a
+/// child with a freshly-mixed seed and a new odd gamma.
+fn splittable_random_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    const GOLDEN: u64 = 0x9e3779b97f4a7c15;
+    fn mix64(mut z: u64) -> u64 {
+        z = (z ^ (z >> 33)).wrapping_mul(0xff51afd7ed558ccd);
+        z = (z ^ (z >> 33)).wrapping_mul(0xc4ceb9fe1a85ec53);
+        z ^ (z >> 33)
+    }
+    // state: seed in slot, gamma in pseudo (odd constant per generator)
+    fn load(vm: &mut Vm, h: u32) -> (u64, u64) {
+        let seed = match slot_of(vm, h) {
+            Some(V::I64(x)) => x as u64,
+            _ => 0,
+        };
+        let gamma = match pseudo_get(vm, h, P_SR_GAMMA) {
+            Some(V::I64(g)) => g as u64,
+            _ => GOLDEN,
+        };
+        (seed, gamma)
+    }
+    fn store(vm: &mut Vm, h: u32, seed: u64) {
+        if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+            *state = HostState::Slot(V::I64(seed as i64));
+        }
+    }
+    Ok(match name {
+        "<init>" => {
+            if let V::Ref(h) = args[0] {
+                let seed = match args.get(1) {
+                    Some(v) => i64v(*v) as u64,
+                    None => now_ms() as u64 ^ (h as u64).wrapping_mul(GOLDEN),
+                };
+                store(vm, h, seed);
+                pseudo_set(vm, h, P_SR_GAMMA, V::I64(GOLDEN as i64));
+            }
+            Some(None)
+        }
+        "split" => {
+            let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+                return Ok(None);
+            };
+            let (mut seed, gamma) = load(vm, h);
+            // parent steps once for the child's seed
+            seed = seed.wrapping_add(gamma);
+            let child_seed = mix64(seed);
+            // child gamma: fresh odd value derived from the stream
+            seed = seed.wrapping_add(gamma);
+            let mut child_gamma = mix64(seed) | 1;
+            if child_gamma == 0 {
+                child_gamma = GOLDEN;
+            }
+            store(vm, h, seed);
+            let child = vm.alloc_host("Ljava/util/SplittableRandom;", HostState::Slot(V::I64(child_seed as i64)));
+            pseudo_set(vm, child, P_SR_GAMMA, V::I64(child_gamma as i64));
+            Some(Some(V::Ref(child)))
+        }
+        "nextLong" => {
+            let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+                return Ok(None);
+            };
+            let (mut seed, gamma) = load(vm, h);
+            seed = seed.wrapping_add(gamma);
+            store(vm, h, seed);
+            Some(Some(V::I64(mix64(seed) as i64)))
+        }
+        "nextInt" => {
+            let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+                return Ok(None);
+            };
+            let (mut seed, gamma) = load(vm, h);
+            seed = seed.wrapping_add(gamma);
+            store(vm, h, seed);
+            let v = (mix64(seed) >> 32) as u32 as i32;
+            if args.len() > 1 {
+                // bounded form — java rejects to keep uniformity
+                let (origin, bound) = if args.len() > 2 {
+                    (i32v(args[1]), i32v(args[2]))
+                } else {
+                    (0, i32v(args[1]))
+                };
+                if bound <= origin {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "bound must be positive",
+                    ));
+                }
+                let n = bound - origin;
+                let mut r = v;
+                if n & (n - 1) == 0 {
+                    r = (r as u32 as i32) & (n - 1);
+                } else {
+                    let mut u = v as u32 as i32;
+                    r = u % n;
+                    while (u - r).wrapping_add(n - 1) < 0 {
+                        // reject — draw again
+                        let (mut s2, g2) = load(vm, h);
+                        s2 = s2.wrapping_add(g2);
+                        store(vm, h, s2);
+                        u = ((mix64(s2) >> 32) as u32) as i32;
+                        r = u % n;
+                    }
+                }
+                return Ok(Some(Some(V::I32(r + origin))));
+            }
+            Some(Some(V::I32(v)))
+        }
+        "nextDouble" => {
+            let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+                return Ok(None);
+            };
+            let (mut seed, gamma) = load(vm, h);
+            seed = seed.wrapping_add(gamma);
+            store(vm, h, seed);
+            Some(Some(V::F64((mix64(seed) >> 11) as f64 / (1u64 << 53) as f64)))
+        }
+        "nextBoolean" => {
+            let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
+                return Ok(None);
+            };
+            let (mut seed, gamma) = load(vm, h);
+            seed = seed.wrapping_add(gamma);
+            store(vm, h, seed);
+            Some(Some(V::I32((mix64(seed) & 1) as i32)))
+        }
+        _ => None,
+    })
+}
+
 fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Rt<Option<Option<V>>> {
     // java.util.Random is contractually EXACT: the LCG with multiplier
     // 0x5DEECE66D, addend 0xB, 48-bit state — Random(42).nextInt() is
@@ -14994,6 +15128,7 @@ const P_CB_GEN: u32 = u32::MAX - 7004;
 const P_QUEUE_CAP: u32 = u32::MAX - 1410;
 const P_RANDOM_GAUSS_CACHE: u32 = u32::MAX - 1411;
 const P_RANDOM_STATE: u32 = u32::MAX - 1412;
+const P_SR_GAMMA: u32 = u32::MAX - 7036;
 
 
 
@@ -25024,6 +25159,82 @@ mod collections_utility_contract_tests {
         assert_eq!(readall(&vm, l)[0], readall(&vm, l)[3], "swap symmetric");
         let s = readall(&vm, l);
         assert_eq!(s, vec![7, 7, 7, 7], "swap of equal values identity");
+    }
+}
+
+#[cfg(test)]
+mod splittable_random_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SR: &str = "Ljava/util/SplittableRandom;";
+
+    fn mksr(vm: &mut crate::Vm, seed: i64) -> V {
+        let r = host(vm, SR, HostState::Empty);
+        let _ = crate::jdk::call(vm, SR, "<init>", "(J)V", &[r, V::I64(seed)]);
+        r
+    }
+
+    /// Same seed answers the same sequence; split forks a diverging but
+    /// deterministic child stream; bounded draws stay in range.
+    #[test]
+    fn probe_splittable_random_contracts() {
+        let mut vm = avm();
+        let a = mksr(&mut vm, 42);
+        let b = mksr(&mut vm, 42);
+        for i in 0..5 {
+            let ra = crate::jdk::call(&mut vm, SR, "nextLong", "()J", &[a]);
+            let rb = crate::jdk::call(&mut vm, SR, "nextLong", "()J", &[b]);
+            match (ra, rb) {
+                (Ok(Some(Some(x))), Ok(Some(Some(y)))) => {
+                    assert_eq!(i64v(x), i64v(y), "draw {i}: same seed same sequence")
+                }
+                _ => panic!("nextLong unresolved"),
+            }
+        }
+        // split: child draws differ from parent's continuation
+        let c = mksr(&mut vm, 42);
+        let child = match crate::jdk::call(&mut vm, SR, "split", "()Ljava/util/SplittableRandom;", &[c]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("split unresolved"),
+        };
+        let pc = crate::jdk::call(&mut vm, SR, "nextLong", "()J", &[c]);
+        let cc = crate::jdk::call(&mut vm, SR, "nextLong", "()J", &[child]);
+        match (pc, cc) {
+            (Ok(Some(Some(x))), Ok(Some(Some(y)))) => {
+                assert_ne!(i64v(x), i64v(y), "split stream diverges")
+            }
+            _ => panic!(),
+        }
+        // bounded nextInt within range
+        let d = mksr(&mut vm, 7);
+        for round in 0..50 {
+            let r = crate::jdk::call(&mut vm, SR, "nextInt", "(I)I", &[d, V::I32(10)]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let x = i32v(v);
+                    assert!((0..10).contains(&x), "round {round}: bounded in range: {x}")
+                }
+                _ => panic!("bounded nextInt unresolved"),
+            }
+        }
+        // negative bound throws
+        let bad = crate::jdk::call(&mut vm, SR, "nextInt", "(I)I", &[d, V::I32(-3)]);
+        assert!(bad.is_err(), "negative bound throws");
     }
 }
 

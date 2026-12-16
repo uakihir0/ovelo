@@ -53178,3 +53178,8 @@ get past limit underflow — never silent clamps. Healthy.
 
 cont.8247 (docs/compat.md refresh): unit-correctness program numbers
 updated — 2570 tests/157 defects, invariant-fuzz methodology noted.
+
+cont.8248 (SplittableRandom implemented): java 8 splittable generator —
+murmur-finalizer mixing, golden-gamma stepping, deterministic seeded
+sequences, split() fork divergence, bounded-draw uniformity rejection.
+Parallel-stream and procedural-generation paths unblocked.
