@@ -53743,3 +53743,12 @@ candidates to 16.9%, and field/array/string support would raise them to
 ~51.8%. GC/probe follow-ups remain as recorded in cont.8282: GCMULT=3 stays
 the balanced default, and the INVOKE_PROBES/RVDBG master-gate work is hygiene
 plus a small measured win rather than a large frontier.
+
+cont.8261 — biz.binarysolutions.weatherusa: ZIP input chain works AND
+SharedPreferences persistence confirmed — "90210" typed in boot 1
+(clickview DONE hit=true, onboarding completed) was still the Location
+in boot 2 (onboarding skipped entirely, DONE hit=false because it no
+longer exists). Third positive persistence datapoint after spencerpages.
+However core fetch is wedged: "Fetched: Never" even after UPDATE clicks
+— async fetch result never commits (compute-commit wedge family).
+Honestly NOT counted.
