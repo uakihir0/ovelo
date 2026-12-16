@@ -51309,3 +51309,6 @@ interpreter-side iget chain is itself a micro-optimization candidate
 (per-callsite memoized field resolution + direct slot access) but the
 ceiling on such work is tens of percent; the compilation substrate is
 the only multi-x lever.
+
+cont.8001 (degenerate input matrix pinned healthy): empty needle/haystack
+indexOf, empty-target replace interleaving, empty length.

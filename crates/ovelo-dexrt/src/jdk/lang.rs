@@ -18155,6 +18155,62 @@ mod split_regex_probe_tests {
 }
 
 #[cfg(test)]
+mod string_edge_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String degenerate-input matrix: empty haystack/needle behavior
+    /// in indexOf/contains/replace — boundary logic in parsers.
+    #[test]
+    fn probe_degenerate_input_matrix() {
+        let mut vm = avm();
+        // indexOf of empty needle is 0
+        let s1 = jstr(&mut vm, "abc");
+        let e = jstr(&mut vm, "");
+        match crate::jdk::call(&mut vm, STR, "indexOf", "(Ljava/lang/String;)I", &[s1, e]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "empty needle at start"),
+            other => panic!("indexOf unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // indexOf in empty haystack — only empty needle matches
+        let s2 = jstr(&mut vm, "");
+        let x = jstr(&mut vm, "x");
+        match crate::jdk::call(&mut vm, STR, "indexOf", "(Ljava/lang/String;)I", &[s2, x]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "absent in empty"),
+            _ => panic!("indexOf unresolved"),
+        }
+        // replace empty target — java inserts replacement between every char
+        let s3 = jstr(&mut vm, "ab");
+        let e2 = jstr(&mut vm, "");
+        let dash = jstr(&mut vm, "-");
+        match crate::jdk::call(&mut vm, STR, "replace", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;", &[s3, e2, dash]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("-a-b-"), "empty-target interleave"),
+            other => panic!("replace unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // length/charAt consistency on empty
+        let s4 = jstr(&mut vm, "");
+        match crate::jdk::call(&mut vm, STR, "length", "()I", &[s4]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "empty length"),
+            other => panic!("length unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
