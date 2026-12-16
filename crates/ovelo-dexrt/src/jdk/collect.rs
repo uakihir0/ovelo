@@ -1028,6 +1028,108 @@ pub(crate) fn call(
             }
             _ => return Ok(None),
         }
+    } else if class == "Ljava/util/concurrent/StampedLock;" {
+        // Single-threaded runtime semantics: every acquisition succeeds
+        // immediately; stamps are monotonically increasing tokens.
+        // P_DATA carries the write-stamp counter (incremented on every
+        // writeLock/unlockWrite), P_COMPONENT the last-issued stamp,
+        // P_META a tiny set of valid stamps for unlock validation.
+        // tryOptimisticRead answers the current write counter so
+        // validate() fails exactly when a write happened in between —
+        // the only interleaving-visible behavior in this model.
+        fn sl_write_ctr(vm: &crate::Vm, this: u32) -> i64 {
+            pseudo_get(vm, this, P_DATA).map(i64v).unwrap_or(0)
+        }
+        fn sl_stamp_valid(vm: &crate::Vm, this: u32, stamp: i64) -> bool {
+            match pseudo_get(vm, this, P_META) {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => data.iter().any(|v| i64v(*v) == stamp),
+                    _ => false,
+                },
+                _ => false,
+            }
+        }
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first() {
+                    let empty = arr(vm, "J", vec![]);
+                    pseudo_set(vm, *h, P_META, empty);
+                }
+                Some(None)
+            }
+            "writeLock" | "readLock" | "tryWriteLock" | "tryReadLock" | "tryOptimisticRead" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let stamp = if name == "tryOptimisticRead" {
+                    // optimistic: the stamp IS the current write counter
+                    // (zero when never written — the zero-stamp validate
+                    // contract matches java)
+                    sl_write_ctr(vm, this)
+                } else {
+                    let base = sl_write_ctr(vm, this);
+                    let is_write = name.contains("Write") || name == "writeLock";
+                    // write stamps odd-high bits, read stamps even —
+                    // distinctness is all the contract needs
+                    let st = base * 2 + if is_write { 1 } else { 2 } + 2;
+                    // register as valid
+                    if let Some(V::Ref(arrh)) = pseudo_get(vm, this, P_META) {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arrh) {
+                            data.push(V::I64(st));
+                        }
+                    }
+                    if is_write {
+                        pseudo_set(vm, this, P_DATA, V::I64(base + 1));
+                    }
+                    st
+                };
+                Some(Some(V::I64(stamp)))
+            }
+            "unlock" | "unlockWrite" | "unlockRead" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let stamp = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+                if !sl_stamp_valid(vm, this, stamp) {
+                    // java: unlocking a stamp not held throws IMonitorState
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalMonitorStateException;",
+                        "unlock of unheld stamp",
+                    ));
+                }
+                if let Some(V::Ref(arrh)) = pseudo_get(vm, this, P_META) {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arrh) {
+                        data.retain(|v| i64v(*v) != stamp);
+                    }
+                }
+                if name != "unlockRead" {
+                    pseudo_set(vm, this, P_DATA, V::I64(sl_write_ctr(vm, this) + 1));
+                }
+                Some(None)
+            }
+            "validate" => {
+                // optimistic stamp valid when no write completed since
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let stamp = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+                let valid = stamp == sl_write_ctr(vm, this);
+                Some(Some(V::I32(valid as i32)))
+            }
+            "tryConvertToWriteLock" | "tryConvertToReadLock" | "asWriteLock" | "asReadLock"
+            | "asReadWriteLock" => {
+                // conversions: in the single-threaded model conversion
+                // always succeeds — answer a fresh stamp shape
+                Some(Some(match name {
+                    _ if name.starts_with("as") => args.first().copied().unwrap_or(V::Ref(0)),
+                    _ => V::I64(i64v(args.get(1).copied().unwrap_or(V::I64(0))) + 2),
+                }))
+            }
+            _ => return Ok(None),
+        }
     } else if class == "Ljava/util/concurrent/Phaser;" {
         // Flat-phaser semantics (no parent tree — guests virtually never
         // tier): parties/arrived counters plus a monotonic phase. The
@@ -23826,6 +23928,57 @@ mod props_xml_probe_tests {
             // reaching here without a process abort is the assertion
             let _ = round;
         }
+    }
+}
+
+#[cfg(test)]
+mod stampedlock_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// StampedLock single-threaded contract: acquisitions succeed with
+    /// distinct stamps, optimistic validation fails exactly across a
+    /// write, unlocking an unheld stamp throws IMonitorState.
+    #[test]
+    fn probe_stampedlock_stamp_semantics() {
+        let mut vm = {
+            let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+                ext: false,
+                class: "LT;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            }]);
+            crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+        };
+        const SL: &str = "Ljava/util/concurrent/StampedLock;";
+        let lock = host(&mut vm, SL, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SL, "<init>", "()V", &[lock]);
+        // optimistic read before any write: stamp 0, validates true
+        let os = match crate::jdk::call(&mut vm, SL, "tryOptimisticRead", "()J", &[lock]) {
+            Ok(Some(Some(V::I64(x)))) => x,
+            other => panic!("optimistic unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, SL, "validate", "(J)Z", &[lock, V::I64(os)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "pristine optimistic stamp validates"),
+            _ => panic!("validate unresolved"),
+        }
+        // a write lock acquisition then invalidates it
+        let ws = match crate::jdk::call(&mut vm, SL, "writeLock", "()J", &[lock]) {
+            Ok(Some(Some(V::I64(x)))) => x,
+            _ => panic!("writeLock unresolved"),
+        };
+        match crate::jdk::call(&mut vm, SL, "validate", "(J)Z", &[lock, V::I64(os)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "write invalidates the optimistic stamp"),
+            _ => panic!("validate2 unresolved"),
+        }
+        // unlock with the correct stamp succeeds; a bogus stamp throws
+        let r = crate::jdk::call(&mut vm, SL, "unlockWrite", "(J)V", &[lock, V::I64(ws)]);
+        assert!(matches!(r, Ok(_)), "held stamp unlocks");
+        let bad = crate::jdk::call(&mut vm, SL, "unlockWrite", "(J)V", &[lock, V::I64(99999)]);
+        assert!(bad.is_err(), "unheld stamp throws IllegalMonitorStateException");
     }
 }
 

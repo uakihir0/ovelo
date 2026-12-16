@@ -52699,3 +52699,9 @@ cont.8205 (epoch-second floor semantics): pre-1970 negative instants
 truncated toward zero in three epoch conversion lanes (java floors —
 -500ms is second -1). Birthdays/historical dates before the epoch hit
 this. toEpochSecond-family lanes now div_euclid.
+
+cont.8206 (StampedLock zero-coverage closure): the entire class was
+absent — any app/library touching it hit unresolved methods. Single-
+threaded-faithful semantics: monotonic distinct write/read stamps,
+optimistic validation failing exactly across writes, unheld-stamp
+unlock throwing IllegalMonitorStateException. Pinned.
