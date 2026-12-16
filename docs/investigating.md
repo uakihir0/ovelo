@@ -54122,3 +54122,9 @@ deferred addresses. Socket/ServerSocket/DatagramSocket setReuseAddress was
 discarded with constant getters. Now: createUnresolved mints a flagged
 address, isUnresolved reads the flag, reuse-address round-trips through
 a pseudo key in all three socket lanes.
+
+cont.8329 (defect #209 week fields): Calendar.get(WEEK_OF_YEAR)/
+WEEK_OF_MONTH were constant 0 — weekly recurrence scheduling broken.
+Implemented the US-locale week model (Sunday start, minimal 1; week 1
+contains Jan 1) — oracle-pinned against java.util.Calendar semantics.
+Documented approximation: java week data is locale-sensitive.
