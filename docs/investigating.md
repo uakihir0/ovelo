@@ -52497,3 +52497,10 @@ equality, getLong/get through ChronoField discrimination (13 fields,
 int-range overflow throws DateTimeException per contract), isSupported
 field truth table. Library interop paths (kotlinx-datetime, generic
 serializers) read through exactly these generic accessors.
+
+cont.8094 (defect #146: atZone dropped the zone object):
+LocalDateTime.atZone recorded only the offset — the zone reference was
+discarded, so getZone answered the UTC fallback and DST re-resolution
+in later arithmetic was blind. Now resolves iteratively through the
+tzdb-aware lane and propagates the zone object (pinned: getZone
+identity + instant truth through the zone).

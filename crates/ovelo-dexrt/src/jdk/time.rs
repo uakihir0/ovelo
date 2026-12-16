@@ -4861,13 +4861,31 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         // instants up to a full zone offset in the past, which made
         // tasks.org's midnight() land before the present and looped
         // its WorkManager backup reschedule chain.
-        let off = zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+        let zv = args.get(1).copied().unwrap_or(V::I64(0));
+        // resolve through the tzdb-aware lane (zone objects carry
+        // transition rules; plain offset values read verbatim) AND
+        // propagate the zone object itself so DST re-resolution in
+        // later arithmetic and getZone both work — previously atZone
+        // dropped the zone reference entirely (defect #146).
+        let off = if matches!(zv, V::Ref(h) if h != 0) {
+            // iterative zone resolution like ZonedDateTime.of: the
+            // first guess at the wall reading, refined at wall-minus-
+            // guess (exact for fixed zones; correct outside the
+            // transition hours for named zones)
+            let off0 = zone_off_ms_at(vm, zv, ms);
+            zone_off_ms_at(vm, zv, ms - off0)
+        } else {
+            zone_off_ms(vm, zv)
+        };
         if crate::dbg_flag("OVELO_TIMEDBG") {
             eprintln!("[time] atZone in={ms} off={off} out={ms}");
         }
         let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(ms));
         if let V::Ref(zhh) = zh {
             pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
+            if matches!(zv, V::Ref(h) if h != 0) {
+                pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+            }
         }
         return Ok(Some(Some(zh)));
     }
@@ -8546,6 +8564,24 @@ mod zdt_dst_arith_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 60, "Feb 29 leap is day 60"),
             _ => panic!("getDayOfYear unresolved"),
         }
+        // defect #146: LocalDateTime.atZone propagates the zone object —
+        // getZone reads it back identical, and the offset resolves
+        // through the zone at conversion time
+        let zdt4 = match crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "atZone", "(Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[ld2, z9]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("atZone unresolved"),
+        };
+        match crate::jdk::call(&mut vm, ZDT, "getZone", "()Ljava/time/ZoneId;", &[zdt4]) {
+            Ok(Some(Some(g))) => assert_eq!(g, z9, "atZone keeps the zone object"),
+            _ => panic!("getZone unresolved"),
+        }
+        // instant truth: 2024-01-31T10:00+09:00 == 01:00Z
+        let ti2 = match crate::jdk::call(&mut vm, ZDT, "toInstant", "()Ljava/time/Instant;", &[zdt4]) {
+            Ok(Some(Some(i))) => super::millis_of(&vm, i),
+            _ => panic!("toInstant2 unresolved"),
+        };
+        let truth2 = super::civil_ms(2024, 1, 31) + 1 * 3_600_000;
+        assert_eq!(ti2, truth2, "atZone instant resolves through the zone");
     }
 }
 
