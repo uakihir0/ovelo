@@ -53137,3 +53137,7 @@ non-append truncates — healthy.
 cont.8242 (BitSet algebra fuzz): 300 randomized set/clear/flip rounds
 against a u128 oracle — cardinality and membership exact at checkpoints.
 Healthy.
+
+cont.8243 (CRC32C implemented): java 9 Castagnoli checksum — canonical
+check vector 0xE3069283 for "123456789" oracle-pinned. Kafka/leveldb/
+parquet integrity paths unblocked.
