@@ -53433,6 +53433,13 @@ array types, array-of-this minted for arrayType. Bare-constant audit
 across java.* lanes is now dry: every remaining constant answer carries
 a justification comment.
 
+cont.8248 — maze_squirrel: renders IN-GAME beautifully (landscape
+maze, sprites, HUD counters, touch dpads). Probe inconclusive: maze
+content differs across boots (acorn positions/count x5→x3 vary) —
+either procedural per-boot generation (theitaliansaid confound class)
+or tap effect; squirrel sprite unmoved argues regen. NOT counted —
+needs a no-input double-boot control to distinguish.
+
 cont.8270 (describeConstable answers real Optional): null object reference
 NPE'd every caller; enum constants are loadable constants so the Optional
 carries the enum itself. Bare-null audit remainder verified justified
@@ -53470,3 +53477,29 @@ the window (line end / horizon; horizon<=0 unlimited per spec), return the
 matched text and advance. scanner_find_probe_tests pins all shapes incl. the
 horizon-0 correction found while pinning. Also cleared 9 clippy warnings from
 this session's probe modules (unused vars/imports, redundant closures).
+
+cont.8249 — maze_squirrel confound CONFIRMED by control experiment: two
+consecutive no-input boots differ by 21010px — the game regenerates or
+animates content per boot without any input. The tap-probe variance
+was therefore NOT input-caused. Methodology lesson reinforced: any
+game with procedural/animated content requires a no-input control
+before tap-attribution. squirrel-maze remains unverified.
+
+cont.8250 — formatter pin root-cause candidate: positional %N$ IS
+implemented in simple_format AND format_resource_string IS wired into
+Resources.getString. The leak mechanism is the LENIENT FALLBACK:
+format_resource_string does simple_format(...).unwrap_or(base) — ANY
+format error (missing arg, conversion mismatch, wrong slot type)
+silently returns the raw template. So %1$d leaking means the format
+THREW, most likely argument absence/type-confusion upstream. Next
+debug step: repro with OVELO_FMTDBG=1 on mastermindy — the fmt/nargs
+trace will show exactly what arrives. (Not lane-blocking: cosmetic in
+2 apps, but the same fallback may hide real arg-delivery breakage.)
+
+cont.8251 — formatter pin INVERTED by FMTDBG repro: mastermindy boot
+produces ZERO simple_format calls — the leaked template never even
+reaches the formatter. The substitution code path never executes at
+all (upstream app-logic wedge: the level/score value is never
+computed, so the raw resource template stays). NOT a formatter bug —
+the format-string family is a WEDGE SYMPTOM, not a formatting defect.
+Lanes: deprioritize Formatter work; the leak tracks the compute wedge.
