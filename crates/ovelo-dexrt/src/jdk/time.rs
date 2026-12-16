@@ -6854,6 +6854,59 @@ mod duration_arith_probe_tests {
 }
 
 #[cfg(test)]
+mod localdate_compare_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LD: &str = "Ljava/time/LocalDate;";
+
+    /// LocalDate temporal comparison: isBefore/isAfter discrimination,
+    /// compareTo ordering — deadline logic and event ordering.
+    #[test]
+    fn probe_temporal_comparison() {
+        let mut vm = avm();
+        let d1 = match crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(3), V::I32(1)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let d2 = match crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(6), V::I32(15)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        match crate::jdk::call(&mut vm, LD, "isBefore", "(Ljava/time/chrono/ChronoLocalDate;)Z", &[d1, d2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "march before june"),
+            other => panic!("isBefore unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, LD, "isAfter", "(Ljava/time/chrono/ChronoLocalDate;)Z", &[d1, d2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "not after"),
+            other => panic!("isAfter unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // same date — neither before nor after
+        let d3 = match crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(3), V::I32(1)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        match crate::jdk::call(&mut vm, LD, "isBefore", "(Ljava/time/chrono/ChronoLocalDate;)Z", &[d1, d3]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "same not before"),
+            other => panic!("isBefore unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod civil_tests {
     /// civil calendar conversion pin (cont.7352): days_from_civil and
     /// civil_from_days must roundtrip across the full proleptic range

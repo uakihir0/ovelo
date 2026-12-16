@@ -51514,3 +51514,6 @@ wrap division.
 
 cont.8026 (deep toString nesting pinned healthy): bracket structure
 for nested arrays.
+
+cont.8027 (temporal comparison pinned healthy): isBefore/isAfter
+discrimination, same-date neither.
