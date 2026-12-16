@@ -53303,3 +53303,9 @@ cont.8257 (defect #159 — isEnumConstant constant-true): every reflected
 field claimed enum-constant status, corrupting enum introspection in
 serialization libraries. Now reads ACC_ENUM (0x4000) from the field
 mirror's real access flags.
+
+cont.8258 (defect #160 — holdsLock constant true): every lock-discipline
+assertion vacuous, lock-free fast paths dead. Now reads real monitor
+ownership (enter/hold/exit verified end-to-end). Note: static method,
+args[0] is the object — a receiver-indexing slip in the first cut was
+caught by the pin.

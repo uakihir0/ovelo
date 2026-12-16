@@ -1959,7 +1959,7 @@ fn run_on_worker_inner(
 pub(crate) const P_MON_OWNER: u32 = u32::MAX - 6100;
 pub(crate) const P_MON_COUNT: u32 = u32::MAX - 6101;
 
-fn mon_owner(vm: &Vm, h: u32) -> i64 {
+pub(crate) fn mon_owner(vm: &Vm, h: u32) -> i64 {
     match pseudo_get(vm, h, P_MON_OWNER) {
         Some(V::I64(x)) => x,
         Some(V::I32(x)) => x as i64,
