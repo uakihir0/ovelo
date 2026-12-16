@@ -52466,6 +52466,17 @@ host tz for bare system clocks. Caught in post-merge self-review of
 the overload shapes — exactly why the overload families need
 argument-shape discrimination.
 
+cont.8059 — vpc form-commit pin evidence #4 + batch notes:
+v4lpt.vpt.i018.vpc — text input chain PERFECT (500 landed in volume
+field, 0.40 in alcohol field, correct per-field focus targeting!) but
+CALCULATE never fires via coordinate tap NOR clickview (no hit lines —
+button label is clipped "CALCULA" in render; clickview "Calculate"
+found nothing). FORM-COMMIT BUTTON PIN (cont.8040) holds cross-vendor.
+Not counted (core calculation unproven) despite perfect input chain.
+f023.MYC/f036.esw — POEMS/ADD EVENT clickview hit=false twice each
+(red-oval button visibility to clickview varies per app — pwg needed
+substring, TPC hit=true on second try). Content marginal; parked.
+
 cont.8091 (defect #145: ZonedDateTime.of unresolved): THE canonical
 zoned construction in app code — of(LocalDateTime, ZoneId) — was not
 in the static factory list at all: invocations fell through unresolved.
