@@ -51593,3 +51593,6 @@ through to the sink.
 
 cont.8042 (sequence concat order pinned healthy): first stream exhausts
 before second contributes.
+
+cont.8043 (cow add/get pinned healthy): mutation visibility, index
+access exactness.

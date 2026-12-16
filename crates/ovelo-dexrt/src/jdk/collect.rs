@@ -15391,6 +15391,48 @@ mod deep_toarray_probe_tests {
 }
 
 #[cfg(test)]
+mod cow_iter_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const COW: &str = "Ljava/util/concurrent/CopyOnWriteArrayList;";
+
+    /// CopyOnWriteArrayList index access after mutation: add appends,
+    /// get reflects — the mutation-visible-after-add contract.
+    #[test]
+    fn probe_cow_add_get() {
+        let mut vm = avm();
+        let l = host(&mut vm, COW, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, COW, "<init>", "()V", &[l]);
+        let e1 = jstr(&mut vm, "first");
+        let e2 = jstr(&mut vm, "second");
+        let _ = crate::jdk::call(&mut vm, COW, "add", "(Ljava/lang/Object;)Z", &[l, e1]);
+        let _ = crate::jdk::call(&mut vm, COW, "add", "(Ljava/lang/Object;)Z", &[l, e2]);
+        match crate::jdk::call(&mut vm, COW, "size", "()I", &[l]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "size tracks"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, COW, "get", "(I)Ljava/lang/Object;", &[l, V::I32(1)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("second"), "index access exact"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod singleton_coll_probe_tests {
     use crate::jdk::*;
     use crate::V;
