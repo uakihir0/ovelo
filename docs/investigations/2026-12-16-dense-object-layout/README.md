@@ -205,3 +205,36 @@ value at the same moment, a slot value can never be NEWER than the map;
 the only staleness direction is host-bypass writes, which the helper
 eliminates. After migration, dense read `slots[pos]` is authoritative
 whenever `pos < slots.len()`.
+
+## Economics clarification (cont.8228 era) — the callsite cache IS the win
+
+A naive dense read is cost-NEUTRAL, not a win: today's iget pays
+`canon_field` hit + `fields.get` hit (~10-15ns each); swapping `fields.get`
+for `slot_pos_of` + vec-index trades one hashbrown hit for another. The
+actual economics:
+
+- the dense layout's value is that positions are STABLE, so resolution
+  can be cached per CALLSITE: `HashMap<(midx, pc), (canon_f, pos, len)>`
+  — one hit total instead of three (canon_field, slot_pos/fields.get,
+  plus layout verification). iget fast path becomes: callsite hit +
+  heap.get + vec index + width canon ≈ 15-18ns vs current ~28ns.
+- Monomorphic validity: the instruction's field REFERENCE is fixed per
+  callsite, so canon_f can never change; the slot position is stable per
+  the layout invariant; the object class VARIES per receiver but the
+  shared-prefix invariant keeps positions valid across the hierarchy.
+  The only invalidation: none — positions never move once computed.
+  (Exception: multi-dex lazy loading can re-canon fields? verify during
+  implementation — canon_field itself is already cached forever, so the
+  same stability argument the existing runtime relies on applies.)
+- Foreign-host-write edge: a callsite entry keyed by canon_f remains
+  correct for slotted writes regardless of receiver class — the position
+  is in the owner's layout and prefixes are shared. Verification of
+  membership per receiver class disappears in the callsite design
+  because slot_pos_of already answered it per class: store per-callsite
+  only canon_f+owner-pos, and at read time index the receiver's slots —
+  valid iff receiver class ⊇ owner in hierarchy, which dex verification
+  guarantees for guest accesses. Host-bypass writes still need the
+  write-path centralization to keep slots authoritative.
+- expected remaining cost after step 2+3: iget ~15-18ns (from ~28),
+  iput similar; the legacy-map write can drop for slotted fields in
+  step 3, recovering the step-1 double-write cost.
