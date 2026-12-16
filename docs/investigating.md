@@ -49636,3 +49636,33 @@ so every ordering suffix aliases to its base operation (the semantics
 only diverge under hardware concurrency guests never observe);
 compareAndExchange keeps its distinct witness-value answer. Pin:
 read/write/CAS/witness matrix through the variant names. Suite green.
+
+cont.7832 — AOT tier-2 census DECIDED the design space. Feeder boot
+census (OVELO_AOTDBG, 200s): native-dispatch hits 540k vs
+interp-dispatch misses 5.7M — tier-1 integer whitelist covers only
+~8.6% of dispatches in a real compose workload. New offline analysis
+tool (crates/ovelo-dex/tests/census.rs, ignored test — static dex
+census + hot-method dissection) over feeder's 61533 methods with code:
+tier-1 compilable 2.8%; hypothetical leaf tier-2 (field+array access
+only, still no invokes) 13.9% BY METHOD COUNT — and the frequency-
+weighted picture is worse: EVERY top-30 missed hot method contains
+invoke instructions (even trivial getters delegate: `Loc7;.f()J` is
+invoke-static+invoke-virtual; the 161k-miss `Lry2;.h` equality helper
+ends in invoke-virtual). Conclusion: field/array-only compilation is
+not worth building; invoke compilation is the whole game (83.4% of
+methods carry invokes). Leverage shape confirmed though: the hottest
+compose-runtime methods (`Lf44;.c/.g`, `Ltw2;.b` — the compose
+changed-bits/hash chaining family) are 70-90 instruction bodies of
+mostly integer arithmetic + a handful of iget/aget/invoke, so a
+method that survives compilation is compiled almost wholesale.
+Architecture notes for the invoke-callback design: guest coroutines
+are STACKFUL native activations (mmap'd per-coroutine stacks,
+conservatively scanned by GC), so a compiled frame suspended
+mid-execution inside an invoke callback freezes and resumes with the
+stack — no CPS problem. The hard constraint is PREEMPTION: compiled
+code has no quantum checks, so back-edges need a decrement+branch to
+a yield helper or a guest infinite loop wedges the scheduler forever.
+Open risk: references held only in compiled-frame native registers
+rely on the conservative suspended-stack scan finding their bit
+patterns (correct today because context-switch spills everything, but
+fragile under future cranelift optimization — pin opt_level=speed).
