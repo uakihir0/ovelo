@@ -51336,3 +51336,16 @@ cont.8002 (atomicref identity-cas pinned healthy): identity compareAndSet,
 getAndSet prior-value semantics. Construction lesson reaffirmed: the
 ctor genuinely reinitializes, so seeding state then firing a different
 ctor is a probe artifact — construct exactly as dex does.
+
+## cont.7867
+
+JPEG path verified end-to-end (the seeded media set was all-PNG, so
+the JPEG decode lane had zero coverage despite being the real-world
+photo format): dropped a JPEG-encoded variant of the forest scene
+into shared-storage Pictures, gallery's media scan picked it up
+live (folder count 4→5 across a boot), and the folder grid renders
+all five thumbnails correctly — the JPEG forest beside the PNG
+forest (compression-tone-distinguishable, content-exact), mountain,
+ocean, sunset. PNG and JPEG decode both pixel-faithful through
+decode → capture → replay → blit. Bonus verification: media scan
+picks up post-seed additions at boot.
