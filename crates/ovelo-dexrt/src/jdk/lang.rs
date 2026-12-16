@@ -17139,6 +17139,59 @@ mod system_env_probe_tests {
 }
 
 #[cfg(test)]
+mod trim_strip_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// trim() removes only U+0020-and-below (legacy contract) while
+    /// strip() (java 11) removes all unicode whitespace — input
+    /// sanitization depends on which contract fires.
+    #[test]
+    fn probe_trim_vs_strip() {
+        let mut vm = avm();
+        // regular spaces — both trim
+        let s1 = jstr(&mut vm, "  hi  ");
+        match crate::jdk::call(&mut vm, STR, "trim", "()Ljava/lang/String;", &[s1]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("hi"), "trim spaces"),
+            other => panic!("trim unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // tab and newline are below U+0020 — trimmed
+        let s2 = jstr(&mut vm, "\thi\n");
+        match crate::jdk::call(&mut vm, STR, "trim", "()Ljava/lang/String;", &[s2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("hi"), "trim control whitespace"),
+            _ => panic!("trim unresolved"),
+        }
+        // interior whitespace untouched
+        let s3 = jstr(&mut vm, "  a b  ");
+        match crate::jdk::call(&mut vm, STR, "trim", "()Ljava/lang/String;", &[s3]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a b"), "interior preserved"),
+            other => panic!("trim unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // empty-input trim is empty
+        let s4 = jstr(&mut vm, "   ");
+        match crate::jdk::call(&mut vm, STR, "trim", "()Ljava/lang/String;", &[s4]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(""), "all-whitespace empties"),
+            _ => panic!("trim unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

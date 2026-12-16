@@ -50957,3 +50957,6 @@ through the decorator, exact content, persistent EOF.
 
 cont.7949 (system clock contracts pinned healthy): plausible epoch,
 monotonicity, nanoTime positivity.
+
+cont.7950 (trim contracts pinned healthy): space/control whitespace
+removal, interior preservation, all-whitespace emptying.
