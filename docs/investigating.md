@@ -51253,3 +51253,6 @@ size tracking, exact snapshot.
 
 cont.7993 (case conversion pinned healthy): upper/lower exactness,
 non-alpha preservation, case-insensitive equality.
+
+cont.7994 (localdate arithmetic pinned healthy): year rollover,
+month-length-aware day arithmetic.

@@ -6551,6 +6551,71 @@ mod zone_convert_probe_tests {
 }
 
 #[cfg(test)]
+mod localdate_arith_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LD: &str = "Ljava/time/LocalDate;";
+
+    /// LocalDate month arithmetic: plusMonths across year boundary,
+    /// plusDays month-length awareness — calendar math correctness.
+    #[test]
+    fn probe_localdate_arithmetic() {
+        let mut vm = avm();
+        // parse 2024-12-15
+        let t = jstr(&mut vm, "2024-12-15");
+        let d = match crate::jdk::call(&mut vm, LD, "parse", "(Ljava/lang/CharSequence;)Ljava/time/LocalDate;", &[t]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("parse unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // plusMonths(2) — 2025-02-15 crossing the year
+        let d2 = match crate::jdk::call(&mut vm, LD, "plusMonths", "(J)Ljava/time/LocalDate;", &[d, V::I64(2)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("plusMonths unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, LD, "getYear", "()I", &[d2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2025, "year rollover"),
+            other => panic!("getYear unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, LD, "getMonthValue", "()I", &[d2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "month correct"),
+            _ => panic!("getMonthValue unresolved"),
+        }
+        // plusDays across month: 2024-01-31 + 1 day = feb 1
+        let t2 = jstr(&mut vm, "2024-01-31");
+        let d3 = match crate::jdk::call(&mut vm, LD, "parse", "(Ljava/lang/CharSequence;)Ljava/time/LocalDate;", &[t2]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let d4 = match crate::jdk::call(&mut vm, LD, "plusDays", "(J)Ljava/time/LocalDate;", &[d3, V::I64(1)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("plusDays unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, LD, "getMonthValue", "()I", &[d4]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "month rollover"),
+            other => panic!("getMonthValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, LD, "getDayOfMonth", "()I", &[d4]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "day 1 of feb"),
+            other => panic!("getDayOfMonth unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod civil_tests {
     /// civil calendar conversion pin (cont.7352): days_from_civil and
     /// civil_from_days must roundtrip across the full proleptic range
