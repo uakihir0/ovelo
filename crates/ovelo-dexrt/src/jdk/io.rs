@@ -3044,8 +3044,48 @@ pub(crate) fn call(
                     V::I32(n as i32)
                 }))
             }
-            "getDate" | "getExpiration" | "getLastModified" => Some(Some(V::I64(0))),
-            "getHeaderFieldInt" | "getHeaderFieldLong" => Some(Some(V::I64(0))),
+            "getDate" | "getExpiration" | "getLastModified" => {
+                // defect #180: constant-zero answers even when the
+                // response carries the header — cache-freshness logic
+                // read every resource as expired-never. java: parse the
+                // header as an HTTP date; missing/unparseable → 0.
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let hdr = match name {
+                    "getDate" => "date",
+                    "getExpiration" => "expires",
+                    _ => "last-modified",
+                };
+                let values = urlconn_header_values(vm, this, hdr);
+                let ms = values
+                    .first()
+                    .and_then(|v| parse_http_date(v))
+                    .unwrap_or(0);
+                Some(Some(V::I64(ms)))
+            }
+            "getHeaderFieldInt" | "getHeaderFieldLong" => {
+                // java: parse the named header's first value; missing or
+                // malformed answers the caller's default (arg order:
+                // receiver, name, default).
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let hdr = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let default = args.get(2).map(|v| i64v(*v)).unwrap_or(0);
+                let values = urlconn_header_values(vm, this, &hdr.to_lowercase());
+                let n = values
+                    .first()
+                    .and_then(|v| v.trim().parse::<i64>().ok())
+                    .unwrap_or(default);
+                Some(Some(if name.ends_with("Long") {
+                    V::I64(n)
+                } else {
+                    V::I32(n as i32)
+                }))
+            }
             "getInputStream" | "getErrorStream" => {
                 let this = match args.first() {
                     Some(V::Ref(h)) => *h,
@@ -5285,6 +5325,33 @@ fn urlconn_header_index(vm: &mut Vm, h: u32, idx: i32, key: bool) -> V {
         }
     }
     V::Ref(0)
+}
+
+
+/// IMF-fixdate HTTP header timestamps ("Wed, 21 Oct 2015 07:28:00 GMT")
+/// → epoch millis. RFC 7231 §7.1.1.1 — the only format servers must
+/// generate; the obsolete RFC-850/asctime forms are documented-omitted.
+fn parse_http_date(t: &str) -> Option<i64> {
+    let t = t.trim();
+    // strip optional weekday prefix "Wed, "
+    let rest = match t.find(' ') {
+        Some(i) if t[..i].ends_with(',') => t[i + 1..].trim(),
+        _ => t,
+    };
+    let parts: Vec<&str> = rest.split_whitespace().collect();
+    if parts.len() < 4 {
+        return None;
+    }
+    let day: i64 = parts[0].parse().ok()?;
+    let months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    let mon = months.iter().position(|m| parts[1].starts_with(m))? as i64 + 1;
+    let year: i64 = parts[2].parse().ok()?;
+    let hms: Vec<&str> = parts[3].split(':').collect();
+    if hms.len() < 3 {
+        return None;
+    }
+    let (h, mi, sec): (i64, i64, i64) = (hms[0].parse().ok()?, hms[1].parse().ok()?, hms[2].parse().ok()?);
+    Some(crate::jdk::time::civil_ms(year, mon, day) + h * 3_600_000 + mi * 60_000 + sec * 1000)
 }
 
 fn urlconn_header_values(vm: &mut Vm, h: u32, name: &str) -> Vec<String> {
@@ -55682,6 +55749,72 @@ mod sdf_calendar_clone_probe_tests {
                 }
             }
             _ => panic!("clone unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod urlconn_headers_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #180 — getDate/getLastModified/getHeaderFieldInt answered
+    /// constant zero even when the response carried the header.
+    #[test]
+    fn probe_urlconn_date_headers() {
+        // IMF-fixdate parsing — oracle vectors from RFC 7231
+        assert_eq!(
+            super::parse_http_date("Wed, 21 Oct 2015 07:28:00 GMT"),
+            Some(1445412480000),
+            "canonical IMF-fixdate"
+        );
+        assert!(super::parse_http_date("garbage").is_none(), "garbage misses");
+        assert!(super::parse_http_date("21 Oct 2015 07:28:00 GMT").is_some(), "weekday optional in practice");
+
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HC: &str = "Ljava/net/HttpURLConnection;";
+        let conn = host(&mut vm, HC, HostState::Empty);
+        // seed a headers map the same shape the response machinery stores
+        let mut entries: Vec<(V, V)> = Vec::new();
+        let k = jstr(&mut vm, "last-modified");
+        let v1 = jstr(&mut vm, "Wed, 21 Oct 2015 07:28:00 GMT");
+        let vals = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![v1]));
+        entries.push((k, vals));
+        let k2 = jstr(&mut vm, "x-retry-count");
+        let v2 = jstr(&mut vm, "7");
+        let vals2 = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![v2]));
+        entries.push((k2, vals2));
+        let map = host(&mut vm, "Ljava/util/LinkedHashMap;", HostState::Map(entries));
+        if let V::Ref(ch) = conn {
+            pseudo_set(&mut vm, ch, super::P_URLCONN_HEADERS, map);
+        }
+        // getLastModified parses the HTTP date
+        let lm = crate::jdk::call(&mut vm, HC, "getLastModified", "()J", &[conn]);
+        match lm {
+            Ok(Some(Some(V::I64(ms)))) => assert_eq!(ms, 1445412480000, "last-modified parsed"),
+            other => panic!("getLastModified unresolved: {:?}", matches!(other, Err(_))),
+        }
+        // getHeaderFieldInt parses numerics, uses default when missing
+        let hn = jstr(&mut vm, "x-retry-count");
+        let hf = crate::jdk::call(&mut vm, HC, "getHeaderFieldInt", "(Ljava/lang/String;I)I", &[conn, hn, V::I32(-1)]);
+        match hf {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 7, "header int parsed"),
+            other => panic!("getHeaderFieldInt unresolved"),
+        }
+        let hn2 = jstr(&mut vm, "x-absent");
+        let hf2 = crate::jdk::call(&mut vm, HC, "getHeaderFieldInt", "(Ljava/lang/String;I)I", &[conn, hn2, V::I32(-1)]);
+        match hf2 {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "missing answers default"),
+            other => panic!("getHeaderFieldInt default unresolved"),
         }
     }
 }

@@ -53670,3 +53670,10 @@ input (java delimiters are regex). scan_token now compiles the pattern through
 the rx engine with anchored-at-position matching, skips leading delimiter
 runs and scans to the next anchored match. All 9 pre-existing scanner probes
 still green; pipe/char-class shapes pinned.
+
+cont.8290 (defect #180 URLConnection date/int headers): getDate/getExpiration/
+getLastModified answered constant zero and getHeaderFieldInt/Long ignored both
+the header name and the caller default — cache-freshness logic read everything
+as expired-never. IMF-fixdate parser (RFC 7231) implemented with oracle
+vectors; missing/unparseable answers 0 per spec, header-int answers the
+caller's default when absent.

@@ -20129,7 +20129,6 @@ mod system_setproperties_probe_tests {
 
 #[cfg(test)]
 mod runtime_identity_probe_tests {
-    use crate::jdk::*;
     use crate::V;
 
     /// defect #176 — Runtime.getRuntime minted fresh per call. java:
