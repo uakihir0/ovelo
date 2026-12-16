@@ -52922,6 +52922,16 @@ size/floorKey/ceilingKey agreement) passes end-to-end. Any app using
 medium+ maps with interleaved put/remove was exposed — this is the
 highest-severity defect of the era's tail.
 
+cont.8075 — FAB WEDGE CONFIRMED NOT-COORDINATE-ERROR: dumpview gives
+the vocabletrainer FAB logical frame exactly (280,644-336,700,
+content-description "Create List"); a precision tap at its center
+(308,672) still does not open the creation form. The FAB/non-text
+button hit wedge is a real runtime defect, not probe measurement
+error. Consolidated model: taps on stock controls fire synchronously-
+updating listeners fine (bullseye keypad digits), but listeners whose
+work is coroutine-deferred never complete — FAB form-open, compute-
+commit results, icon-button actions all share the signature.
+
 cont.8221 (defect #152 family sweep): same-shape hazards closed at the
 remaining direct-mutation sites — LinkedHashMap access-order reorder
 (remove+push shifting intermediate positions with NO generation bump,
