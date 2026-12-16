@@ -18016,7 +18016,8 @@ impl Vm {
             0x0e => return Ok(Out::Return(None)),
             0x0f..=0x11 => {
                 let rv = r(0)?;
-                if crate::dbg_flag("OVELO_RETDBG") {
+                static RETDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *RETDBG.get_or_init(|| crate::dbg_flag("OVELO_RETDBG")) {
                     thread_local! {
                         static FLT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
                     }
@@ -18308,7 +18309,8 @@ impl Vm {
                 let v = Self::i32v(r(0)?)?;
                 let toff = ins.target.ok_or_else(|| E::Vm(err("dexrt.branch")))? as usize;
                 let tgt = self.switch_target(&fr.table, toff, v, op == 0x2b)?;
-                if crate::dbg_flag("OVELO_SWITCHDBG") {
+                static SWITCHDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *SWITCHDBG.get_or_init(|| crate::dbg_flag("OVELO_SWITCHDBG")) {
                     let md = self.describe_method(fr.loc.midx);
                     if md.contains("NavHostKt$NavHost$21$1;.invokeSuspend")
                         || md.contains("DistinctFlowImpl$collect$2;.emit")
@@ -18509,7 +18511,8 @@ impl Vm {
             0x44..=0x4a => {
                 let (h, i) = (Self::refv(r(1)?)?, Self::i32v(r(2)?)?);
                 let v = self.aget(h, i)?;
-                if crate::dbg_flag("OVELO_ARRDBG") {
+                static ARRDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *ARRDBG.get_or_init(|| crate::dbg_flag("OVELO_ARRDBG")) {
                     if let V::Ref(vh) = v {
                         if let Some(Obj::Array { elem, data }) = self.heap.get(vh) {
                             eprintln!(
@@ -18595,14 +18598,16 @@ impl Vm {
                         )));
                     }
                 };
-                if dbg_flag("OVELO_TMDBG") {
+                static TMDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *TMDBG.get_or_init(|| dbg_flag("OVELO_TMDBG")) {
                     let fname = self.describe_field(gi(ins.idx.unwrap_or(0)));
                     if fname.contains("typeMapper") {
                         eprintln!("[tmdbg] iget {fname} h{h} stored={stored:?} in {}",
                             self.describe_method(fr.loc.midx));
                     }
                 }
-                if crate::dbg_flag("OVELO_IGETNULL")
+                static IGETNULL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *IGETNULL.get_or_init(|| crate::dbg_flag("OVELO_IGETNULL"))
                     && matches!(stored, None | Some(V::Ref(0)))
                 {
                     eprintln!(
@@ -18690,7 +18695,8 @@ impl Vm {
                         self.describe_method(fr.loc.midx)
                     );
                 }
-                if dbg_flag("OVELO_TMDBG") {
+                static TMDBG2: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                if *TMDBG2.get_or_init(|| dbg_flag("OVELO_TMDBG")) {
                     let fname = self.describe_field(gi(ins.idx.unwrap_or(0)));
                     if fname.contains("typeMapper") {
                         eprintln!("[tmdbg] iput {fname} h{h} val={:?} in {}",
