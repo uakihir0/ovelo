@@ -51526,3 +51526,6 @@ outcomes, getAndAdd prior-return.
 
 cont.8030 (charset encoding matrix pinned healthy): utf16 wide
 encoding, utf8 exact ascii.
+
+cont.8031 (marksupport pinned healthy): BufferedReader reports true —
+handled upstream of the fallback constant.
