@@ -50495,3 +50495,8 @@ construction, and setTime/setTimeInMillis on freshly-instantiated
 objects was affected. State now replaced wholesale. Month-overflow
 clamping (Jan31+1M → Feb29 in leap 2024) and negative-amount
 year-crossing pinned green alongside.
+
+cont.7901 (case conversion matrix pinned healthy): ASCII/accented
+upper/lower, equalsIgnoreCase exact. Write-through defect scan closed:
+the two remaining keyed-ctor-write candidates both use safe patterns
+(replace_host_state fallback / unconditional pseudo write).

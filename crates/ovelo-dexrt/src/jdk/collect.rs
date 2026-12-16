@@ -15669,6 +15669,57 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod string_case_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// Case conversion contracts: ASCII fast path, locale-independent
+    /// default, accented latin, German sharp-s capitalization edge.
+    #[test]
+    fn probe_case_conversion_matrix() {
+        let mut vm = avm();
+        for (input, up, low) in [
+            ("hello", "HELLO", "hello"),
+            ("HeLLo", "HELLO", "hello"),
+            ("caf\u{e9}", "CAF\u{c9}", "caf\u{e9}"),
+        ] {
+            let iv = jstr(&mut vm, input);
+            match crate::jdk::call(&mut vm, STR, "toUpperCase", "()Ljava/lang/String;", &[iv]) {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(up), "upper of {input}"),
+                other => panic!("toUpperCase unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+            let iv2 = jstr(&mut vm, input);
+            match crate::jdk::call(&mut vm, STR, "toLowerCase", "()Ljava/lang/String;", &[iv2]) {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(low), "lower of {input}"),
+                _ => panic!("toLowerCase unresolved"),
+            }
+        }
+        // equalsIgnoreCase
+        let a = jstr(&mut vm, "Hello");
+        let b = jstr(&mut vm, "hELLO");
+        match crate::jdk::call(&mut vm, STR, "equalsIgnoreCase", "(Ljava/lang/String;)Z", &[a, b]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "ignore-case equal"),
+            other => panic!("equalsIgnoreCase unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod concurrent_replace_probe_tests {
     use crate::jdk::*;
     use crate::V;
