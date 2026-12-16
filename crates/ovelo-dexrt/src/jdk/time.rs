@@ -6973,6 +6973,61 @@ mod year_month_probe_tests {
 }
 
 #[cfg(test)]
+mod dayofweek_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DW: &str = "Ljava/time/DayOfWeek;";
+
+    /// DayOfWeek cyclic arithmetic: plus wraps modulo 7, getValue is
+    /// 1-based ISO monday-first — weekly scheduling logic.
+    #[test]
+    fn probe_dayofweek_cyclic() {
+        let mut vm = avm();
+        // DayOfWeek.of(5) — friday
+        let fri = match crate::jdk::call(&mut vm, DW, "of", "(I)Ljava/time/DayOfWeek;", &[V::I32(5)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, DW, "getValue", "()I", &[fri]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 5, "iso value"),
+            other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // plus(3) — monday (wraps)
+        let mon = match crate::jdk::call(&mut vm, DW, "plus", "(J)Ljava/time/DayOfWeek;", &[fri, V::I64(3)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("plus unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, DW, "getValue", "()I", &[mon]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "wraps to monday"),
+            other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // minus(4) — monday again
+        let mon2 = match crate::jdk::call(&mut vm, DW, "minus", "(J)Ljava/time/DayOfWeek;", &[fri, V::I64(4)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("minus unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, DW, "getValue", "()I", &[mon2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "minus wraps"),
+            other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod civil_tests {
     /// civil calendar conversion pin (cont.7352): days_from_civil and
     /// civil_from_days must roundtrip across the full proleptic range

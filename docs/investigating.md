@@ -51584,3 +51584,6 @@ exact, mutation throws.
 cont.8039 (YearMonth length queries implemented): lengthOfMonth
 leap-aware, isLeapYear, lengthOfYear — missing-method family.
 plusMonths year-carry pinned healthy.
+
+cont.8040 (dayofweek cyclic pinned healthy): modulo-7 wrap arithmetic,
+iso values.
