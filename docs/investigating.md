@@ -52254,6 +52254,14 @@ OnceLock-cached or per-file-open cold, jdk-layer reads are cold paths.
 Fix (queued behind the running gate suite, verified unfixed upstream at
 8222c44cf): memoize once per process — the flag is process-launch state.
 
+cont.8051 — omegacentauri.mobi.simplestopwatch APP 82 (INTERACTIVE
+real-time): clickview START hit=true → button row flips to STOP/LAP
+(correct state machine) and digits count up. mid capture (wall 45s)
+shows 00 41.8, end (wall 80s) shows 01 16.9 — delta 35.1s in 35s
+wall = 1:1 real-time rate. Start fired ~3.1s wall both measurements
+consistent. Tenths digit live (.8→.9). Full chain: click → state
+machine → real-time chronometer. Giant-digit rendering faithful.
+
 cont.8080 (defect #140: ZonedDateTime.getZone constant-UTC stand-in +
 ZoneOffset rendering): the zone object now rides the temporal as a
 pseudo — stored at ofInstant (verbatim) and parse (minted ZoneOffset),
