@@ -1503,6 +1503,12 @@ pub(crate) fn call(
             }
         }
         Some(None)
+    } else if class == "Ljava/io/PipedInputStream;"
+        || class == "Ljava/io/PipedOutputStream;"
+        || class == "Ljava/io/PipedReader;"
+        || class == "Ljava/io/PipedWriter;"
+    {
+        piped_call(vm, class, name, args)?
     } else if class == "Ljava/io/ObjectOutputStream;" {
         object_output_call(vm, name, args)?
     } else if class == "Ljava/io/ObjectInputStream;" {
@@ -6408,6 +6414,202 @@ fn writer_text(vm: &mut Vm, v: V, lo_v: Option<V>, hi_v: Option<V>, len_mode: bo
 }
 
 const OVELO_SER_MAGIC: &[u8; 8] = b"OVLSER1\0";
+
+/// `java.io.Piped{Input,Output}Stream` and `Piped{Reader,Writer}` —
+/// defect #205, previously unimplemented. One `HostState::Pipe`
+/// (`Rc<RefCell<Pipe>>`) is shared by both ends; units are bytes for
+/// the stream pair and utf16 units for the reader pair. java's blocking
+/// read on an empty open pipe is approximated as EOF (-1): the runtime
+/// is cooperative single-threaded, so a true block can never unblock —
+/// pre-filled and close-then-read flows, the common shapes, are exact.
+const P_PIPE: u64 = 0xFFFD_FF72;
+
+fn pipe_of(vm: &Vm, h: u32) -> Option<std::rc::Rc<std::cell::RefCell<crate::value::Pipe>>> {
+    if let Some(Obj::Host {
+        state: HostState::Pipe(p),
+        ..
+    }) = vm.heap.get(h)
+    {
+        return Some(p.clone());
+    }
+    match pseudo_get(vm, h, P_PIPE) {
+        Some(V::Ref(ph)) => match vm.heap.get(ph) {
+            Some(Obj::Host {
+                state: HostState::Pipe(p),
+                ..
+            }) => Some(p.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn pipe_install(vm: &mut Vm, h: u32, p: std::rc::Rc<std::cell::RefCell<crate::value::Pipe>>) {
+    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+        *state = HostState::Pipe(p);
+    }
+}
+
+fn piped_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let is_in = class.contains("InputStream") || class.contains("PipedReader");
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    Ok(match name {
+        "<init>" | "connect" => {
+            // Partner arg (if any) supplies the shared pipe; otherwise
+            // this end mints its own. A connected partner marks the
+            // pipe connected.
+            let partner = args.get(1).copied().unwrap_or(V::Ref(0));
+            let shared = match partner {
+                V::Ref(ph) if ph != 0 => pipe_of(vm, ph),
+                _ => None,
+            };
+            let p = match shared {
+                Some(p) => {
+                    p.borrow_mut().connected = true;
+                    p
+                }
+                None => std::rc::Rc::new(std::cell::RefCell::new(crate::value::Pipe {
+                    buf: std::collections::VecDeque::new(),
+                    write_closed: false,
+                    read_closed: false,
+                    connected: false,
+                })),
+            };
+            if name == "connect" && this != 0 {
+                // connect(partner): share the partner's pipe both ways —
+                // install on both ends so either can be constructed
+                // unconnected first.
+                if let V::Ref(ph) = partner {
+                    if ph != 0 {
+                        if pipe_of(vm, ph).is_none() {
+                            pipe_install(vm, ph, p.clone());
+                        } else if let Some(pp) = pipe_of(vm, ph) {
+                            // partner already has a pipe — adopt ITS pipe
+                            pp.borrow_mut().connected = true;
+                            pipe_install(vm, this, pp);
+                            return Ok(Some(None));
+                        }
+                    }
+                }
+                p.borrow_mut().connected = true;
+            }
+            pipe_install(vm, this, p);
+            Some(None)
+        }
+        "write" => {
+            let Some(p) = pipe_of(vm, this) else {
+                return Err(vm.throw_builtin("Ljava/io/IOException;", "Pipe not connected"));
+            };
+            {
+                let st = p.borrow();
+                if !st.connected && !st.write_closed {
+                    // a pipe minted by <init> with no partner — java
+                    // requires connect before write
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "Pipe not connected"));
+                }
+                if st.read_closed {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "Pipe closed"));
+                }
+            }
+            let units: Vec<i32> = match args.get(1).copied() {
+                Some(V::I32(b)) => vec![b],
+                Some(V::Ref(ah)) => {
+                    let data: Vec<i32> = match vm.heap.get(ah) {
+                        Some(Obj::Array { data, .. }) => {
+                            data.iter().map(|v| i32v(*v)).collect()
+                        }
+                        Some(Obj::Host { state: HostState::StrBuf(b), .. }) => {
+                            b.encode_utf16().map(|u| u as i32).collect()
+                        }
+                        _ => Vec::new(),
+                    };
+                    let off = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+                    let len = i32v(args.get(3).copied().unwrap_or(V::I32(data.len() as i32)));
+                    let is_char = class.contains("Writer");
+                    data.iter()
+                        .skip(off.max(0) as usize)
+                        .take(len.max(0) as usize)
+                        .map(|v| if is_char { *v } else { *v & 0xFF })
+                        .collect()
+                }
+                Some(V::Ref(_)) => Vec::new(),
+                _ => {
+                    // single-unit write for the writer pair: (int) char
+                    vec![i32v(args.get(1).copied().unwrap_or(V::I32(0)))]
+                }
+            };
+            p.borrow_mut().buf.extend(units);
+            Some(None)
+        }
+        "read" => {
+            let Some(p) = pipe_of(vm, this) else {
+                return Err(vm.throw_builtin("Ljava/io/IOException;", "Pipe not connected"));
+            };
+            let mut st = p.borrow_mut();
+            if args.len() >= 2 && matches!(args.get(1), Some(V::Ref(_))) {
+                // read(byte[]/char[], off, len)
+                let ah = match args.get(1) {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let off = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+                let want = i32v(args.get(3).copied().unwrap_or(V::I32(i32::MAX)));
+                let want = if want == i32::MAX { st.buf.len() as i32 } else { want };
+                if st.buf.is_empty() {
+                    return Ok(Some(Some(V::I32(if st.write_closed { -1 } else { 0 }))));
+                }
+                let take = (want.max(0) as usize).min(st.buf.len());
+                let mut units = Vec::with_capacity(take);
+                for _ in 0..take {
+                    units.push(st.buf.pop_front().unwrap_or(0));
+                }
+                let is_char = class.contains("Reader");
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ah) {
+                    for (k, u) in units.iter().enumerate() {
+                        let at = off.max(0) as usize + k;
+                        if at < data.len() {
+                            data[at] = V::I32(if is_char { *u } else { *u & 0xFF });
+                        }
+                    }
+                }
+                Some(Some(V::I32(take as i32)))
+            } else {
+                match st.buf.pop_front() {
+                    Some(u) => Some(Some(V::I32(u))),
+                    None => Some(Some(V::I32(if st.write_closed { -1 } else { 0 }))),
+                }
+            }
+        }
+        "available" => {
+            let n = pipe_of(vm, this)
+                .map(|p| p.borrow().buf.len() as i32)
+                .unwrap_or(0);
+            Some(Some(V::I32(n)))
+        }
+        "ready" => {
+            let n = pipe_of(vm, this)
+                .map(|p| !p.borrow().buf.is_empty())
+                .unwrap_or(false);
+            Some(Some(V::I32(n as i32)))
+        }
+        "flush" => Some(None),
+        "close" => {
+            if let Some(p) = pipe_of(vm, this) {
+                let mut st = p.borrow_mut();
+                if is_in {
+                    st.read_closed = true;
+                } else {
+                    st.write_closed = true;
+                }
+            }
+            Some(None)
+        }
+        _ => None,
+    })
+}
 
 fn object_output_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = match args.first().copied() {
@@ -57456,6 +57658,63 @@ mod security_providers_probe_tests {
             Ok(Some(Some(V::Ref(0)))) => {}
             _ => panic!("provider should be gone after removeProvider"),
         }
+    }
+}
+
+#[cfg(test)]
+mod piped_stream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #205 — PipedInputStream/OutputStream unimplemented.
+    #[test]
+    fn probe_piped_stream() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PIN: &str = "Ljava/io/PipedInputStream;";
+        const POUT: &str = "Ljava/io/PipedOutputStream;";
+        let inp = host(&mut vm, PIN, HostState::Empty);
+        let out = host(&mut vm, POUT, HostState::Empty);
+        // ctor with partner
+        let _ = crate::jdk::call(&mut vm, PIN, "<init>", "", &[inp, out]);
+        let _ = crate::jdk::call(&mut vm, POUT, "<init>", "", &[out, inp]);
+        // write bytes
+        let payload = arr(&mut vm, "B", vec![V::I32(104), V::I32(105), V::I32(33)]);
+        let r = crate::jdk::call(&mut vm, POUT, "write", "", &[out, payload, V::I32(0), V::I32(3)]);
+        assert!(r.is_ok(), "write failed");
+        // available
+        match crate::jdk::call(&mut vm, PIN, "available", "", &[inp]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3),
+            _ => panic!("available unresolved"),
+        }
+        // read single bytes
+        let mut got = Vec::new();
+        for _ in 0..3 {
+            match crate::jdk::call(&mut vm, PIN, "read", "", &[inp]) {
+                Ok(Some(Some(v))) => got.push(i32v(v)),
+                _ => panic!("read unresolved"),
+            }
+        }
+        assert_eq!(got, vec![104, 105, 33]);
+        // close writer → EOF on drained read
+        let _ = crate::jdk::call(&mut vm, POUT, "close", "", &[out]);
+        match crate::jdk::call(&mut vm, PIN, "read", "", &[inp]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "EOF after write-close"),
+            _ => panic!("read unresolved"),
+        }
+        // write on unconnected pipe throws IOException
+        let out2 = host(&mut vm, POUT, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, POUT, "<init>", "", &[out2]);
+        let r2 = crate::jdk::call(&mut vm, POUT, "write", "", &[out2, V::I32(65)]);
+        assert!(r2.is_err(), "unconnected write must throw IOException");
     }
 }
 

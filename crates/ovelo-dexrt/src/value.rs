@@ -233,6 +233,21 @@ pub enum DigestState {
 
 /// Builtin payload of a [`Obj::Host`]. Objects whose class needs no
 /// internal state carry `Empty` — methods then key off the descriptor.
+/// Shared state for the `java.io.Piped*` pairs — one queue, two
+/// half-close flags; both ends hold the same `Rc`.
+#[derive(Debug)]
+pub struct Pipe {
+    /// Buffered units (bytes for the stream pair, utf16 for readers).
+    pub buf: std::collections::VecDeque<i32>,
+    /// Write end closed — the reader sees EOF once the queue drains.
+    pub write_closed: bool,
+    /// Read end closed — writes throw IOException ("Pipe closed").
+    pub read_closed: bool,
+    /// Whether both ends were ever connected (unconnected writes throw
+    /// "Pipe not connected").
+    pub connected: bool,
+}
+
 #[derive(Debug)]
 pub enum HostState {
     /// No payload (Intent, managers, stub services).
@@ -272,6 +287,10 @@ pub enum HostState {
         /// Least significant 64 bits.
         lsb: i64,
     },
+    /// Shared pipe buffer backing `PipedInputStream`/`PipedOutputStream`
+    /// and `PipedReader`/`PipedWriter` — i32 units (bytes as 0-255 for the
+    /// stream pair, utf16 units for the reader/writer pair).
+    Pipe(std::rc::Rc<std::cell::RefCell<Pipe>>),
     /// A filesystem path (`java.io.File`).
     Path(String),
     /// A streaming `java.security.MessageDigest`.

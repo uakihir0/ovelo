@@ -54071,3 +54071,12 @@ replaceChild (with java reparent semantics), setTextContent, setNodeValue —
 XML composition had no path. Mutations live in HostState::Dom and serialize
 through the existing Transformer.transform → StreamResult pipeline (verified
 end-to-end: built doc → transform → escaped, indented xml).
+
+cont.8323 (defect #205 Piped streams — deferred item closed):
+PipedInputStream/OutputStream + PipedReader/Writer were completely
+unimplemented. New HostState::Pipe (Rc<RefCell<Pipe>> shared queue, i32
+units) serves both byte and char pairs; ctor-with-partner and connect()
+share the buffer; write throws IOException on unconnected/read-closed
+pipes; read drains then EOFs on write-close. Approximation documented:
+empty-open-pipe read answers 0 instead of blocking (cooperative runtime —
+a true block could never unblock).

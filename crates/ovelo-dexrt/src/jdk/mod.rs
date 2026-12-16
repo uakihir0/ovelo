@@ -7682,6 +7682,26 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/io/Flushable;" | "Ljava/io/Readable;" => &[OBJ],
         "Ljava/io/InputStream;" => &["Ljava/io/Closeable;", OBJ],
         "Ljava/io/OutputStream;" => &["Ljava/io/Closeable;", "Ljava/io/Flushable;", OBJ],
+        "Ljava/io/PipedInputStream;" => &["Ljava/io/InputStream;", "Ljava/io/Closeable;", OBJ],
+        "Ljava/io/PipedOutputStream;" => &[
+            "Ljava/io/OutputStream;",
+            "Ljava/io/Closeable;",
+            "Ljava/io/Flushable;",
+            OBJ,
+        ],
+        "Ljava/io/PipedReader;" => &[
+            "Ljava/io/Reader;",
+            "Ljava/lang/Readable;",
+            "Ljava/io/Closeable;",
+            OBJ,
+        ],
+        "Ljava/io/PipedWriter;" => &[
+            "Ljava/io/Writer;",
+            "Ljava/lang/Appendable;",
+            "Ljava/io/Closeable;",
+            "Ljava/io/Flushable;",
+            OBJ,
+        ],
         // java exact: implements DataOutput, DataInput, Closeable.
         "Ljava/io/RandomAccessFile;" => &[
             "Ljava/io/DataOutput;",
