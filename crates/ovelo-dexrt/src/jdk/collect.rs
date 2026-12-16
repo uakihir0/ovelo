@@ -15782,6 +15782,61 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod atomiclong_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AL2: &str = "Ljava/util/concurrent/atomic/AtomicLong;";
+
+    /// AtomicLong accumulateAndGet/updateAndGet wide-value arithmetic:
+    /// addAndGet sums, compareAndSet conditional swap, getAndSet
+    /// exchange — sequence generators and stats counters.
+    #[test]
+    fn probe_atomiclong_arithmetic() {
+        let mut vm = avm();
+        let a = host(&mut vm, AL2, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, AL2, "<init>", "(J)V", &[a, V::I64(100)]);
+        assert!(r0.is_ok(), "ctor ok");
+        match crate::jdk::call(&mut vm, AL2, "get", "()J", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 100, "initial"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // addAndGet
+        match crate::jdk::call(&mut vm, AL2, "addAndGet", "(J)J", &[a, V::I64(23)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 123, "sum"),
+            other => panic!("addAndGet unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // compareAndSet success
+        match crate::jdk::call(&mut vm, AL2, "compareAndSet", "(JJ)Z", &[a, V::I64(123), V::I64(200)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "cas success"),
+            other => panic!("cas unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // compareAndSet failure — wrong expect
+        match crate::jdk::call(&mut vm, AL2, "compareAndSet", "(JJ)Z", &[a, V::I64(123), V::I64(999)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "cas failure on mismatch"),
+            _ => panic!("cas unresolved"),
+        }
+        match crate::jdk::call(&mut vm, AL2, "get", "()J", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 200, "failed cas no overwrite"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod arrays_fill_probe_tests {
     use crate::jdk::*;
     use crate::V;

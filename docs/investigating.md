@@ -51256,3 +51256,6 @@ non-alpha preservation, case-insensitive equality.
 
 cont.7994 (localdate arithmetic pinned healthy): year rollover,
 month-length-aware day arithmetic.
+
+cont.7995 (atomiclong arithmetic pinned healthy): add accumulation, cas
+success/failure discrimination, no-overwrite on mismatch.
