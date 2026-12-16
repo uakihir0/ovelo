@@ -9420,7 +9420,41 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "isDirectory" => Some(V::I32(std_path.is_dir() as i32)),
         "isFile" => Some(V::I32(std_path.is_file() as i32)),
         "isAbsolute" => Some(V::I32(path.starts_with('/') as i32)),
-        "canRead" | "canWrite" | "canExecute" => Some(V::I32(1)),
+        "canRead" | "canWrite" | "canExecute" => {
+            // java contract: false when the path does not exist — the
+            // constant-true stand-in made missing-file detection
+            // impossible (defect #143). Existing files probe honestly:
+            // write invert-readonly, execute the unix exec bit, read
+            // openability.
+            if !std_path.exists() {
+                Some(V::I32(0))
+            } else {
+                let yes = match name {
+                    "canWrite" => {
+                        std_path
+                            .metadata()
+                            .map(|m| !m.permissions().readonly())
+                            .unwrap_or(false)
+                    }
+                    "canExecute" => {
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            std_path
+                                .metadata()
+                                .map(|m| m.permissions().mode() & 0o111 != 0)
+                                .unwrap_or(false)
+                        }
+                        #[cfg(not(unix))]
+                        {
+                            true
+                        }
+                    }
+                    _ => std::fs::File::open(&std_path).is_ok() || std_path.is_dir(),
+                };
+                Some(V::I32(yes as i32))
+            }
+        }
         "length" => Some(V::I64(
             std_path.metadata().map(|m| m.len() as i64).unwrap_or(0),
         )),
@@ -9562,7 +9596,39 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .open(host_path);
             Some(host(vm, "Ljava/io/File;", HostState::Path(guest)))
         }
-        "setReadable" | "setWritable" | "setExecutable" | "setReadOnly" | "setLastModified"
+        "setLastModified" => {
+            // java contract: write the mtime, answer true on success —
+            // the constant-true stub left sync/cache freshness logic
+            // comparing wall-clock accidents (defect #144).
+            let target = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+            let ok = if target >= 0 && std_path.exists() {
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(&std_path)
+                    .and_then(|f| {
+                        f.set_modified(std::time::SystemTime::UNIX_EPOCH
+                            + std::time::Duration::from_millis(target as u64))
+                    })
+                    .is_ok()
+            } else {
+                false
+            };
+            Some(V::I32(ok as i32))
+        }
+        "setReadOnly" => {
+            // Write-protect the host file honestly — apps lock down
+            // databases/configs against accidental overwrite this way.
+            let ok = std_path
+                .metadata()
+                .map(|m| {
+                    let mut perms = m.permissions();
+                    perms.set_readonly(true);
+                    std::fs::set_permissions(&std_path, perms).is_ok()
+                })
+                .unwrap_or(false);
+            Some(V::I32(ok as i32))
+        }
+        "setReadable" | "setWritable" | "setExecutable"
         | "deleteOnExit" | "toPath" | "toURI" | "toURL" | "listRoots" | "compareTo" => {
             if name == "listRoots" {
                 Some(host(vm, "Ljava/io/File;", HostState::Path("/".into())))
@@ -49563,6 +49629,92 @@ mod io_error_edge_probe_tests {
             }
         }
         assert!(saw_eof);
+    }
+}
+
+#[cfg(test)]
+mod file_perm_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn fvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// File.canRead/canWrite/canExecute must reflect reality: a
+    /// NONEXISTENT path answers false for all three (java contract) —
+    /// the constant-true stand-in made missing-file detection impossible
+    /// for apps that gate operations on readability.
+    #[test]
+    fn probe_file_perm_nonexistent_false() {
+        let mut vm = fvm();
+        let guest = format!("/data/local/ovelo-permprobe-missing-{}", std::process::id());
+        let f = host(&mut vm, "Ljava/io/File;", HostState::Path(guest.clone()));
+        for name in ["canRead", "canWrite", "canExecute"] {
+            match crate::jdk::call(&mut vm, "Ljava/io/File;", name, "()Z", &[f]) {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(i32v(v), 0, "{name} on nonexistent path must be false");
+                }
+                other => panic!("{name} unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+        // an existing regular file: readable and writable (the host
+        // fixture is user-owned) — pinned as the positive control
+        let guest2 = format!("/data/local/ovelo-permprobe-real-{}", std::process::id());
+        let hostpath = super::fspath(&vm, &guest2);
+        if let Some(parent) = hostpath.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(&hostpath, b"x").unwrap();
+        let f2 = host(&mut vm, "Ljava/io/File;", HostState::Path(guest2.clone()));
+        for name in ["canRead", "canWrite"] {
+            match crate::jdk::call(&mut vm, "Ljava/io/File;", name, "()Z", &[f2]) {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(i32v(v), 1, "{name} on existing user file must be true");
+                }
+                other => panic!("{name} unresolved"),
+            }
+        }
+        let _ = std::fs::remove_file(&hostpath);
+    }
+
+    /// File.setLastModified must actually write the timestamp — java
+    /// contract: lastModified() reads back the value. Sync/cache logic
+    /// compares mtimes; a silent true-stub corrupts freshness decisions.
+    #[test]
+    fn probe_file_set_last_modified_roundtrip() {
+        let mut vm = fvm();
+        let guest = format!("/data/local/ovelo-mtime-probe-{}", std::process::id());
+        let hostpath = super::fspath(&vm, &guest);
+        if let Some(parent) = hostpath.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(&hostpath, b"x").unwrap();
+        let f = host(&mut vm, "Ljava/io/File;", HostState::Path(guest.clone()));
+        let target_ms = 1_600_000_000_000i64; // 2020-09-13 fixed point
+        let r = crate::jdk::call(&mut vm, "Ljava/io/File;", "setLastModified", "(J)Z", &[f, V::I64(target_ms)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "setLastModified answers true on success"),
+            other => panic!("setLastModified unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/io/File;", "lastModified", "()J", &[f]) {
+            Ok(Some(Some(v))) => {
+                let got = match v { V::I64(x) => x, V::I32(x) => x as i64, _ => -1 };
+                // filesystem granularity slack: within 2s
+                assert!((got - target_ms).abs() < 2000, "mtime reads back: got {got} want {target_ms}");
+            }
+            other => panic!("lastModified unresolved"),
+        }
+        let _ = std::fs::remove_file(&hostpath);
     }
 }
 

@@ -77,3 +77,20 @@ whether frame setup dominates after items 1-2 land. If it does, pool
 register vectors keyed by rounded capacity; correct fallback is plain
 allocation on pool miss. Add resolution: resolve_cache (tuple keys) and
 str_const_cache join the item-2 fasthash swap list.
+
+### 2.7 unified invoke-plan cache — design insight from the invoke bench
+The measured invoke-loop baseline: 496 ns/invoke BEFORE, 464 after
+env-memo+fasthash (reg pooling already existed). Cost anatomy of one
+invoke: ~5-6 separate memoized lookups EACH with RefCell borrow+hash —
+resolve_cache, hosts, simple_getter_cache, compact_plan_cache,
+insn_cache, pcmap_cache — plus frame scaffolding and the dex execution
+itself. Even at fasthash speed the layered lookups total ~100-150ns.
+The consolidation design: ONE per-midx invoke-plan entry holding
+everything the dispatch needs (resolution outcome, host-ness, getter
+shape, arg-compaction plan, code item, insn table, pcmap) behind a
+single lookup — the method-handle pattern. Invalidation is trivial
+(classes immutable post-load; host overrides register at known times).
+This is the natural stepping stone to tier-2: the plan entry is where a
+compiled-code pointer would eventually live. Est. payoff 100-200ns/invoke
+(~20-40% of invoke overhead) — implement after the layout decision,
+measure on the invoke bench.

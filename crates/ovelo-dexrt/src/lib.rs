@@ -323,7 +323,7 @@ pub(crate) fn gl(g: GIdx) -> u32 {
 #[derive(Default)]
 struct ClassRt {
     /// Class statics by global field index — enum constants live here.
-    statics: HashMap<GIdx, V>,
+    statics: hashbrown::HashMap<GIdx, V>,
     /// 0 = pending, 1 = running (reentrancy guard), 2 = done.
     clinit: u8,
 }
@@ -905,7 +905,7 @@ pub struct Vm {
     code_cache: std::cell::RefCell<HashMap<GIdx, std::rc::Rc<ovelo_dex::CodeItem>>>,
     /// `midx` → decoded instruction table — `exec_frame` re-decoded
     /// every instruction of a method on every call into it.
-    insn_cache: std::cell::RefCell<HashMap<GIdx, std::rc::Rc<Vec<Insn>>>>,
+    insn_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, std::rc::Rc<Vec<Insn>>>>,
     /// `midx` → dense code-unit offset → instruction-index map. A
     /// binary search per executed opcode is the interpreter's hottest
     /// fixed cost in large parser methods.
@@ -913,7 +913,7 @@ pub struct Vm {
     /// `midx` → canonical field for methods exactly shaped as a simple
     /// instance getter (`iget* this; return*`). Compose/data classes
     /// call these hundreds of thousands of times per frame.
-    simple_getter_cache: std::cell::RefCell<HashMap<GIdx, Option<GIdx>>>,
+    simple_getter_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, Option<GIdx>>>,
     /// Reused register storage for completed interpreter frames —
     /// lexer/parser code calls tiny methods millions of times, and a
     /// fresh zeroed Vec per call dominates allocation traffic.
@@ -927,10 +927,10 @@ pub struct Vm {
     /// `(referenced midx, receiver class, defined-fallback?)` → resolved
     /// dispatch `Loc` — `resolve_virtual` re-walked the superclass chain
     /// decoding every candidate's name+proto on every invoke.
-    resolve_cache: std::cell::RefCell<HashMap<(GIdx, GIdx, bool), Option<Loc>>>,
+    resolve_cache: std::cell::RefCell<hashbrown::HashMap<(GIdx, GIdx, bool), Option<Loc>>>,
     /// `field GIdx` → canonical `field GIdx` — `canon_field` rebuilt the
     /// `(owner,name,type)` sig strings for every iget/iput.
-    canon_field_cache: std::cell::RefCell<HashMap<GIdx, GIdx>>,
+    canon_field_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, GIdx>>,
     /// canon class `GIdx` → ordered canon instance-field ids in memory
     /// layout order (superclass prefix first, then declared order) —
     /// the backing for byte-faithful `Unsafe.objectFieldOffset`.
@@ -969,7 +969,7 @@ pub struct Vm {
     /// cont.1845: memoized compact_args conversion plans — the proto
     /// parse per invoke was pure repeated work; plan is the list of
     /// param descriptors (as Rc<str>) in order, applied per call.
-    compact_plan_cache: std::cell::RefCell<HashMap<GIdx, Option<std::rc::Rc<Vec<String>>>>>,
+    compact_plan_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, Option<std::rc::Rc<Vec<String>>>>>,
     /// descriptor → superclass descriptor — `super_desc` resolved the
     /// dex class_def + its super string on every hop of every
     /// `assignable_desc` walk.
@@ -989,7 +989,7 @@ pub struct Vm {
     /// a fresh String per method in the class while comparing names.
     bysig_cache: std::cell::RefCell<BySigCache>,
     /// const-string handle by global dex-local string index.
-    str_const_cache: std::cell::RefCell<HashMap<GIdx, u32>>,
+    str_const_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, u32>>,
     /// Bumped by every `pseudo_set` — lets the host render/layout
     /// passes skip rebuilding the dex-view tree when nothing changed.
     pub view_gen: u64,
@@ -3437,7 +3437,7 @@ impl Vm {
             return Ok(self.heap.alloc(Obj::Host {
                 class_idx: u64::MAX,
                 desc: class_desc.to_string(),
-                fields: HashMap::new(),
+                fields: hashbrown::HashMap::new(),
                 state: HostState::Empty,
             }));
         }
@@ -3453,7 +3453,7 @@ impl Vm {
             return Ok(self.heap.alloc(Obj::Host {
                 class_idx: u64::MAX,
                 desc: class_desc.to_string(),
-                fields: HashMap::new(),
+                fields: hashbrown::HashMap::new(),
                 state: HostState::Empty,
             }));
         }
@@ -3474,7 +3474,7 @@ impl Vm {
             let h = self.heap.alloc(Obj::Host {
                 class_idx: self.canon(ty),
                 desc,
-                fields: HashMap::new(),
+                fields: hashbrown::HashMap::new(),
                 state,
             });
             self.mark_view_alloc(h, ty);
@@ -3490,7 +3490,7 @@ impl Vm {
         }
         let h = self.heap.alloc(Obj::Instance {
             class_idx: self.canon(ty),
-            fields: HashMap::new(),
+            fields: hashbrown::HashMap::new(),
         });
         self.mark_view_alloc(h, ty);
         // A real guest Application subclass IS the app object —
@@ -3527,7 +3527,7 @@ impl Vm {
             return Ok(self.heap.alloc(Obj::Host {
                 class_idx: u64::MAX,
                 desc: class_desc.to_string(),
-                fields: HashMap::new(),
+                fields: hashbrown::HashMap::new(),
                 state: HostState::Empty,
             }));
         }
@@ -3541,7 +3541,7 @@ impl Vm {
                 return Ok(self.heap.alloc(Obj::Host {
                     class_idx: u64::MAX,
                     desc: class_desc.to_string(),
-                    fields: HashMap::new(),
+                    fields: hashbrown::HashMap::new(),
                     state: HostState::Empty,
                 }));
             }
@@ -3553,7 +3553,7 @@ impl Vm {
             let hh = self.heap.alloc(Obj::Host {
                 class_idx: self.canon(ty),
                 desc: desc2,
-                fields: HashMap::new(),
+                fields: hashbrown::HashMap::new(),
                 state: state2,
             });
             self.mark_view_alloc(hh, ty);
@@ -3569,7 +3569,7 @@ impl Vm {
         }
         let h = self.heap.alloc(Obj::Instance {
             class_idx: self.canon(ty),
-            fields: HashMap::new(),
+            fields: hashbrown::HashMap::new(),
         });
         self.mark_view_alloc(h, ty);
         let slots = arg_reg_slots(args);
@@ -3736,7 +3736,7 @@ impl Vm {
         }
         let h = self.heap.alloc(Obj::Instance {
             class_idx: self.canon(ty),
-            fields: HashMap::new(),
+            fields: hashbrown::HashMap::new(),
         });
         self.mark_view_alloc(h, ty);
         if crate::dbg_flag("OVELO_REFDBG") {
@@ -3902,7 +3902,7 @@ impl Vm {
             if empty {
                 let h = self.heap.alloc(Obj::Instance {
                     class_idx: ty_c,
-                    fields: HashMap::new(),
+                    fields: hashbrown::HashMap::new(),
                 });
                 self.lambda_intern.insert(ty_c, h);
                 return h;
@@ -3910,7 +3910,7 @@ impl Vm {
         }
         self.heap.alloc(Obj::Instance {
             class_idx: self.canon(ty),
-            fields: HashMap::new(),
+            fields: hashbrown::HashMap::new(),
         })
     }
 
@@ -9050,7 +9050,7 @@ impl Vm {
         self.heap.alloc(Obj::Host {
             class_idx,
             desc: desc.to_string(),
-            fields: HashMap::new(),
+            fields: hashbrown::HashMap::new(),
             state,
         })
     }
@@ -10917,7 +10917,7 @@ impl Vm {
                 let h = self.heap.alloc(Obj::Host {
                     class_idx: ci,
                     desc,
-                    fields: HashMap::new(),
+                    fields: hashbrown::HashMap::new(),
                     state: HostState::Empty,
                 });
                 Ok(Some(V::Ref(h)))
@@ -13608,8 +13608,9 @@ impl Vm {
             // machinery fixed the dex path works unaccelerated end-to-end —
             // K-9 typing composes with SNAPFAST=0. The acceleration remains
             // available for bisection via OVELO_SNAPFAST=1 or the vm flag.
+            static SNAPFAST_ENV: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
             let snapfast_enabled = self.snapfast_on
-                || std::env::var_os("OVELO_SNAPFAST").is_some_and(|v| v == "1");
+                || *SNAPFAST_ENV.get_or_init(|| std::env::var_os("OVELO_SNAPFAST").is_some_and(|v| v == "1"));
             if snapfast_enabled && !matches!(kind, InvokeKind::Static) {
                 if let Some(V::Ref(recv)) = args.first().copied() {
                     let nm = self
@@ -18190,7 +18191,7 @@ impl Vm {
                     self.heap.alloc(Obj::Host {
                         class_idx: self.canon(ty),
                         desc,
-                        fields: HashMap::new(),
+                        fields: hashbrown::HashMap::new(),
                         state,
                     })
                 } else {
@@ -23256,6 +23257,146 @@ mod tests {
             v.run("LT;", "sum", &[V::I32(100)]).unwrap(),
             Some(V::I32(4950))
         );
+    }
+
+    #[test]
+    #[ignore]
+    fn interp_iget_loop_throughput() {
+        // iget-dominated throughput measurement — isolates the field-access
+        // lane (canon lookup + heap get + per-object fields hit) from the
+        // arithmetic lane interp_dense_loop_throughput measures. Run with:
+        //   cargo test -p ovelo-dexrt interp_iget_loop_throughput --release -- --ignored --nocapture
+        let cls = C {
+            ext: false,
+            class: "LT2;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "x")],
+            methods: vec![M {
+                name: "loop",
+                ret: "I",
+                params: &["I"],
+                is_virtual: true,
+                regs: 6,
+                ins: 2,
+                outs: 0,
+                // virtual method, regs=6 ins=2: this=v4, n=v5 (last two regs)
+                insns: vec![
+                    0x0012,             // const/4 v0,0          sum
+                    0x0112,             // const/4 v1,0          i
+                    0x5135, 0x0008,     // if-ge v1,v5,+8        byte2=0x51 → A=1,B=5 (verified vs 0x3135=v1,v3 at line 23279)
+                    0x4252, 0x0000,     // iget v2,v4,field      22x byte2=B<<4|A=0x42 — idx patched below
+                    0x20b0,             // add-int/2addr v0,v2
+                    0x01d8, 0x0101,     // add-int/lit8 v1,v1,+1
+                    0xf928,             // goto -7
+                    0x000f,             // return v0
+                ],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (mut bytes, ix) = build(&[cls]);
+        let fi = ix.f("LT2;", "x") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+            if w == 0x4252 {
+                bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+            }
+        }
+        let mut v = vm(bytes);
+        // NOTE: if instantiate_with fails on the implicit default ctor, either
+        // add an explicit no-arg <init> to the fixture or use v.instantiate("LT2;")
+        let h = v.instantiate_with("LT2;", &[])
+            .or_else(|_| v.instantiate("LT2;")).unwrap();
+        // warm-up (fills decode/canon caches; field x stays default 0 — the
+        // value content does not affect the lookup path being measured)
+        assert!(v.call_virtual(h, "loop", &[V::I32(100)]).unwrap().is_some());
+        let n: i32 = 5_000_000;
+        let t0 = std::time::Instant::now();
+        let r = v.call_virtual(h, "loop", &[V::I32(n)]).unwrap();
+        let dt = t0.elapsed();
+        assert!(r.is_some());
+        let insns = n as f64 * 5.0 + 6.0;
+        eprintln!("[bench] iget-loop({n}) in {dt:?} — {:.2}M insn/s",
+            insns / dt.as_secs_f64() / 1_000_000.0);
+    }
+
+
+    #[test]
+    #[ignore]
+    fn interp_invoke_loop_throughput() {
+        // invoke-dominated throughput: virtual call per loop iteration —
+        // isolates the invoke machinery (resolution cache, compact_args,
+        // frame alloc, per-invoke flag reads) from arithmetic. Run with:
+        //   cargo test -p ovelo-dexrt interp_invoke_loop_throughput -- --ignored --nocapture
+        let leaf = M {
+            name: "leaf",
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x1012, // const/4 v0,1
+                0x000f, // return v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let loopm = M {
+            name: "loop",
+            ret: "I",
+            params: &["I"],
+            is_virtual: true,
+            regs: 6,
+            ins: 2,
+            outs: 1,
+            insns: vec![
+                0x0012,             // const/4 v0,0          sum      @0
+                0x0112,             // const/4 v1,0          i        @1
+                0x5135, 0x000a,     // if-ge v1,v5,+10                @2 (2u)
+                0x106e, 0x0000, 0x0004, // invoke-virtual {v4},leaf   @4 (3u) idx patched
+                0x020a,             // move-result v2                 @7
+                0x20b0,             // add-int/2addr v0,v2            @8
+                0x01d8, 0x0101,     // add-int/lit8 v1,v1,+1          @9 (2u)
+                0xf728,             // goto -9                        @11
+                0x000f,             // return v0                      @12
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let cls = C {
+            ext: false,
+            class: "LT3;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![leaf, loopm],
+        };
+        let (mut bytes, ix) = build(&[cls]);
+        let mi = ix.m("LT3;", "leaf") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+            if w == 0x106e {
+                bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+            }
+        }
+        let mut v = vm(bytes);
+        let h = v.instantiate_with("LT3;", &[])
+            .or_else(|_| v.instantiate("LT3;")).unwrap();
+        assert!(v.call_virtual(h, "loop", &[V::I32(100)]).unwrap().is_some());
+        let n: i32 = 2_000_000;
+        let t0 = std::time::Instant::now();
+        let r = v.call_virtual(h, "loop", &[V::I32(n)]).unwrap();
+        let dt = t0.elapsed();
+        assert!(r.is_some());
+        let insns = n as f64 * 7.0 + 6.0;
+        eprintln!("[bench] invoke-loop({n}) in {dt:?} — {:.2}M insn/s ({:.0} ns/invoke)",
+            insns / dt.as_secs_f64() / 1_000_000.0,
+            dt.as_nanos() as f64 / n as f64);
     }
 
     #[test]
