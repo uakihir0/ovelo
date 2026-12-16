@@ -53295,3 +53295,6 @@ cont.8255 (defect #158 — Path.toString unimplemented): probe-driven Path
 audit found toString falling through unresolved — every displayed/logged/
 persisted path rendered empty. resolve join/absolute-replace and
 normalize lexical collapse verified correct once paths could render.
+
+cont.8256 (Path depth probes): getFileName leaf, getParent chain exact.
+Healthy.

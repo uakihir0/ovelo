@@ -54734,6 +54734,25 @@ mod path_ops_probe_tests {
         }
     }
 
+    /// getFileName answers the leaf; getParent the chain; equality
+    /// is path-string based.
+    #[test]
+    fn probe_path_getfilename_parent() {
+        let mut vm = fvm();
+        const P: &str = "Ljava/nio/file/Path;";
+        let p = mkpath(&mut vm, "/data/app/files/x.txt");
+        let r = crate::jdk::call(&mut vm, P, "getFileName", "()Ljava/nio/file/Path;", &[p]);
+        match r {
+            Ok(Some(Some(x))) => assert_eq!(pathstr(&mut vm, x), "x.txt", "leaf"),
+            _ => panic!("getFileName unresolved"),
+        }
+        let r2 = crate::jdk::call(&mut vm, P, "getParent", "()Ljava/nio/file/Path;", &[p]);
+        match r2 {
+            Ok(Some(Some(x))) => assert_eq!(pathstr(&mut vm, x), "/data/app/files", "parent chain"),
+            _ => panic!("getParent unresolved"),
+        }
+    }
+
     /// normalize collapses . and .. lexically — zip-slip defenses and
     /// canonical comparisons depend on it.
     #[test]
