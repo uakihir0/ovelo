@@ -7133,3 +7133,66 @@ mod objects_checks_contract_tests {
     }
 }
 
+#[cfg(test)]
+mod jul_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LG: &str = "Ljava/util/logging/Logger;";
+    const LV: &str = "Ljava/util/logging/Level;";
+
+    /// JUL lane: getLogger resolves, name round-trips, level gating
+    /// honors setLevel, logging methods resolve without throwing.
+    #[test]
+    fn probe_jul_lane() {
+        let mut vm = avm();
+        let nm = jstr(&mut vm, "probe.logger");
+        let lg = match crate::jdk::call(&mut vm, LG, "getLogger", "", &[nm]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getLogger unresolved"),
+        };
+        // name round-trips
+        let gn = crate::jdk::call(&mut vm, LG, "getName", "", &[lg]);
+        match gn {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("probe.logger"), "name"),
+            _ => panic!("getName unresolved"),
+        }
+        // default INFO: fine (500) not loggable, warning (900) loggable
+        let fine = host(&mut vm, LV, crate::value::HostState::Millis(500));
+        let warning = host(&mut vm, LV, crate::value::HostState::Millis(900));
+        match crate::jdk::call(&mut vm, LG, "isLoggable", "", &[lg, fine]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("fine not loggable at INFO: {:?}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, LG, "isLoggable", "", &[lg, warning]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("warning loggable at INFO"),
+        }
+        // setLevel(FINE=500) makes fine loggable
+        let _ = crate::jdk::call(&mut vm, LG, "setLevel", "", &[lg, fine]);
+        match crate::jdk::call(&mut vm, LG, "isLoggable", "", &[lg, fine]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => panic!("fine loggable after setLevel"),
+        }
+        // logging methods resolve
+        let msg = jstr(&mut vm, "hello");
+        assert!(crate::jdk::call(&mut vm, LG, "info", "", &[lg, msg]).is_ok());
+        assert!(crate::jdk::call(&mut vm, LG, "severe", "", &[lg, msg]).is_ok());
+        let lv = host(&mut vm, LV, crate::value::HostState::Millis(800));
+        assert!(crate::jdk::call(&mut vm, LG, "log", "", &[lg, lv, msg]).is_ok());
+    }
+}
+

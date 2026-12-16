@@ -53039,3 +53039,15 @@ Evidence captures: /tmp/reader-rendered-evidence.png (fully rendered
 2.24.0 article at tap+4s). Note the parse is still pure interpretation
 — tier-2 compilation remains the structural answer, but the scaffolding
 cost that dominated the lane is gone.
+
+cont.8236 (JUL lane consolidation + real semantics): probe-driven work
+nearly shipped a DUPLICATE java.util.logging lane in util.rs — the
+existing mod.rs lane (LogManager registry, LogRecord beans, Handler
+surface) shadowed it; the duplicate was removed and the canonical lane
+upgraded instead: getName was the constant "ovelo" (every name-keyed
+logging config lookup broken), isLoggable constant-true (libraries pay
+trace-level formatting costs they configured off), setLevel a silent
+no-op. Logger objects now carry their registry name and honor level
+gating with java's INFO default. Keys rekeyed to the 703x range to keep
+the audit pin's keyspace discipline legible (handler lane's 526x keys
+are per-object-safe but the overlap was invisible).
