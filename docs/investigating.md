@@ -49991,3 +49991,35 @@ multiplyExact throw ArithmeticException on int and long overflow;
 floorMod/floorDiv floor-negative semantics exact (floorMod(-7,3)==2,
 floorDiv(-7,3)==-3) — the contracts overflow-sensitive arithmetic and
 hash-bucketing depend on.
+
+## cont.7856 — verticalScroll frame-text positions frozen: pixels move, coordinates never update (bitmap-mediation hypothesis)
+
+Feeder add-feed verification v4, with the out-of-surface tapview guard
+live: tapview "OK" re-armed 131 times over minutes, EVERY resolution at
+exactly the un-scrolled (314,802) — while OCR of the same window showed
+the column fully scrolled (Block/Allow rules sections visible). So for
+`Modifier.verticalScroll` content specifically, frame-text positions
+never move AT ALL, ruling out the pure animation-dilation explanation
+(cont.7850 covers LazyColumn, whose positions DO track — REPLAYFULL
+showed top items exiting negative-y after a swipe). The paradox:
+scrolled pixels visibly move, yet text positions are frozen at the
+initial raster position forever. Since pixels and text rasterize
+through the same canvas draw in a re-render, the only consistent model
+is that the scrolled content's PIXELS come from a cached offscreen
+bitmap re-blitted at new offsets — text was recorded once at raster
+time into frame_texts and is never re-emitted because the content is
+never re-rasterized. LazyColumn instead re-records/re-places item
+layers, so its positions stay live. Open questions for the gfx lane:
+(1) which capture path emits the scrollable column as bitmap ops vs
+text ops — check whether the Edit feed column's capture is bitmap-
+dominated; (2) if bitmap-mediated, frame-text truth requires attaching
+recorded text runs to the offscreen bitmap at raster time and
+re-emitting them translated at blit time, or suppressing offscreen-
+raster text records entirely. Harness-side mitigation landed meanwhile:
+frame_text_center_in prefers in-surface runs over shortest-run globally,
+so when BOTH a stale frozen copy and a live in-surface copy of a label
+exist in one frame (the double-render overlapping-view shape from the
+cont.1717 capture-materialization question), the tap resolves the live
+one. Also noted: clickview cannot substitute — it walks the classic dex
+view tree (listeners/P_TEXT), pure-compose clickables are invisible to
+it; frame-text resolution is the only semantic input path for compose.
