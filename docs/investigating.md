@@ -50125,3 +50125,23 @@ identity-stable, setName/getName round-trip, unstarted isAlive false.
 cont.7863 (regex group-ref replacement + StringBuilder mutation chain
 pinned healthy): $N substitution swaps groups correctly, replaceFirst
 touches only the first match, insert/delete/reverse chains exact.
+
+cont.7864 (defect #118 fixed + catastrophic self-inflicted test loss
+recovered): (1) System.setProperty/clearProperty were silent no-ops —
+the property-registry pattern (lightweight config channel used across
+libraries) lost every write; implemented a per-VM user-property store
+read ahead of the hardcoded platform answers (java contract: user
+props shadow built-ins), setProperty/clearProperty return the previous
+value, empty keys throw IAE. Failing-first probe caught it. (2) The
+vector_legacy dedupe surgery in the cont.7860-era commit cut 2066
+lines — 109 tests across 20 probe modules — because the module name
+collided with a PRE-EXISTING vector_legacy_probe_tests from an earlier
+era (the E0428 duplicate was never a double-insertion). All 20 modules
+recovered verbatim from git parent state plus the original vector
+module re-added renamed (its Hashtable/enumeration probes cover ground
+mine does not); suite back to 2316 total, all green. Lesson banked:
+before inserting a test module, grep the file for the intended module
+name — the same-name collision is silent until E0428, and any
+dedupe-by-span surgery on a 800K-line file is a deletion hazard;
+surgical fixes must verify the deleted span is ONLY the intended
+duplicate (diff line count = module length) before writing.

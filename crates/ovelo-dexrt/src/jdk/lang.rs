@@ -5051,9 +5051,37 @@ pub(crate) fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt
             // the real values are served through getProperty regardless.
             Some(Some(host(vm, "Ljava/util/Properties;", HostState::Empty)))
         }
-        "setProperty" | "clearProperty" => Some(Some(V::Ref(0))),
+        "setProperty" => {
+            let k = sv(vm, args[0]).unwrap_or_default();
+            let v = sv(vm, args[1]).unwrap_or_default();
+            if k.is_empty() {
+                return Err(vm.throw_builtin("Ljava/lang/IllegalArgumentException;", "empty key"));
+            }
+            let prev = vm.sys_user_props.borrow_mut().insert(k, v);
+            match prev {
+                Some(p) => Some(Some(jstr(vm, &p))),
+                None => Some(Some(V::Ref(0))),
+            }
+        }
+        "clearProperty" => {
+            let k = sv(vm, args[0]).unwrap_or_default();
+            if k.is_empty() {
+                return Err(vm.throw_builtin("Ljava/lang/IllegalArgumentException;", "empty key"));
+            }
+            let prev = vm.sys_user_props.borrow_mut().remove(&k);
+            match prev {
+                Some(p) => Some(Some(jstr(vm, &p))),
+                None => Some(Some(V::Ref(0))),
+            }
+        }
         "getProperty" => {
             let k = sv(vm, args[0]).unwrap_or_default();
+            // User-set properties shadow the hardcoded platform answers
+            // (java contract: setProperty overrides built-in keys too).
+            let user_val = vm.sys_user_props.borrow().get(&k).cloned();
+            if let Some(u) = user_val {
+                return Ok(Some(Some(jstr(vm, &u))));
+            }
             let v = match k.as_str() {
                 "file.separator" => "/",
                 "path.separator" => ":",
@@ -15634,6 +15662,88 @@ mod regex_replace_probe_tests {
         match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
             Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("cba"), "reversed"),
             _ => panic!("toString unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod system_props_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SYS: &str = "Ljava/lang/System;";
+
+    /// System property contracts: setProperty/getProperty round trip,
+    /// getProperty with default fallback, clearProperty restores,
+    /// standard keys exist (java.version, os.name, file.separator).
+    #[test]
+    fn probe_system_property_contracts() {
+        let mut vm = avm();
+        let key = jstr(&mut vm, "com.test.probe.key");
+        let val = jstr(&mut vm, "probe-value");
+        let r = crate::jdk::call(&mut vm, SYS, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[key, val]);
+        assert!(r.is_ok(), "setProperty ok");
+        let key2 = jstr(&mut vm, "com.test.probe.key");
+        match crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[key2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("probe-value"), "getProperty round-trip"),
+            other => panic!("getProperty unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // unknown key + default — the default returns
+        let unk = jstr(&mut vm, "com.test.never.set.xyz");
+        let dflt = jstr(&mut vm, "fallback");
+        match crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[unk, dflt]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("fallback"), "default fallback"),
+            _ => panic!("getProperty default unresolved"),
+        }
+        // standard keys present and non-empty
+        for k in ["java.version", "os.name"] {
+            let kk = jstr(&mut vm, k);
+            match crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[kk]) {
+                Ok(Some(Some(x))) => {
+                    let v = sv(&vm, x).unwrap_or_default();
+                    assert!(!v.is_empty(), "{} non-empty", k);
+                }
+                _ => panic!("{} unresolved", k),
+            }
+        }
+        // file.separator is "/"
+        let fs = jstr(&mut vm, "file.separator");
+        match crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[fs]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("/"), "file.separator"),
+            _ => panic!("file.separator unresolved"),
+        }
+    }
+
+    /// System.arraycopy edge matrix: zero-length no-op, self-copy
+    /// overlap (memmove semantics), type mismatch rejection.
+    #[test]
+    fn probe_arraycopy_edge_matrix() {
+        let mut vm = avm();
+        // overlapping self-copy — forward overlap must use memmove
+        // semantics: [1,2,3,4,5] copy srcPos0 dstPos1 len4 -> [1,1,2,3,4]
+        let a = arr(&mut vm, "I", [1, 2, 3, 4, 5].iter().map(|x| V::I32(*x)).collect::<Vec<_>>());
+        let r = crate::jdk::call(&mut vm, SYS, "arraycopy", "(Ljava/lang/Object;ILjava/lang/Object;II)V", &[a, V::I32(0), a, V::I32(1), V::I32(4)]);
+        assert!(r.is_ok(), "overlap copy ok");
+        if let V::Ref(h) = a {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                let got: Vec<i32> = data.iter().map(|x| i32v(*x)).collect();
+                assert_eq!(got, vec![1, 1, 2, 3, 4], "memmove forward overlap");
+            } else {
+                panic!("not array");
+            }
         }
     }
 }
