@@ -177,3 +177,31 @@ Concrete facts for the step-1 patch, verified against the source:
 - iput handler is at lib.rs ~18869 (`0x59..=0x5f`), iget at ~18744
   (`0x52..=0x58`). Both canonicalize via `canon_field(gi(ins.idx))` first —
   the slot write/read inserts right after that point.
+
+## Step-2 prerequisite audit (cont.8228 era) — write-path centralization
+
+Step 1 established that dex iput mirrors into slots. But dense READS cannot
+trust slots until EVERY write to an Instance's fields map also mirrors —
+a host direct write bypassing slots would go stale in the dense read.
+Counted 41 direct `fields.insert`/`entry` sites: view.rs 11, lib.rs 10,
+android.rs 6, mod.rs 4, jni.rs 3, io.rs 2, gfx.rs 2, text/lang/http 1 each.
+Sites writing Host objects (no slots — overflow-only by design) are
+harmless, but or-patterns covering both families make per-site typing
+ambiguous, so the safe migration is uniform:
+
+- introduce `Vm::write_instance_field(&mut self, h, canon_f, v)` — does the
+  heap borrow, the legacy insert, and the slot mirror (reusing the
+  slot_pos_of cache); Host receivers pass through to the plain insert
+- migrate all 41 sites + the iput opcode body itself to the helper
+- pseudo_set is unaffected: pseudo keys never resolve in slot_pos_of, so
+  they stay overflow-only naturally — no migration needed there
+- THEN step 2 dense reads are sound: slot hit → value; miss (pos beyond
+  materialized len or field unslotted) → legacy map / default. The
+  never-written/write-zero erasure is acceptable per the JVM zero-init
+  argument already documented.
+
+Fallback note: because slots and the legacy map are written with the same
+value at the same moment, a slot value can never be NEWER than the map;
+the only staleness direction is host-bypass writes, which the helper
+eliminates. After migration, dense read `slots[pos]` is authoritative
+whenever `pos < slots.len()`.
