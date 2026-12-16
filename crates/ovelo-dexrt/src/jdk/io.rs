@@ -1705,6 +1705,97 @@ pub(crate) fn call(
         json_arr(vm, name, args)?
     } else if class == "Lorg/json/JSONStringer;" {
         json_stringer(vm, name, sig, args)?
+        } else if class == "Ljava/util/jar/Manifest;" {
+            match name {
+                "getMainAttributes" => {
+                    // Share the parsed main-attribute pairs through the
+                    // backing slot the zip lane populated.
+                    let backing = match args.first().copied() {
+                        Some(V::Ref(h)) => pseudo_get(vm, h, P_MANIFEST_BACKING).unwrap_or(V::Ref(0)),
+                        _ => V::Ref(0),
+                    };
+                    let attrs = host(vm, "Ljava/util/jar/Attributes;", HostState::Empty);
+                    if let V::Ref(ah) = attrs {
+                        pseudo_set(vm, ah, P_MANIFEST_BACKING, backing);
+                    }
+                    Some(Some(attrs))
+                }
+                "getEntries" => Some(Some(host(vm, "Ljava/util/HashMap;", HostState::Map(vec![])))),
+                "read" | "write" | "clear" => Some(None),
+                _ => None,
+            }
+        } else if class == "Ljava/util/jar/Attributes;" {
+            match name {
+                "getValue" => {
+                    // Attribute names are case-insensitive per the jar
+                    // spec (Manifest-Version == manifest-version).
+                    let backing = match args.first().copied() {
+                        Some(V::Ref(h)) => match pseudo_get(vm, h, P_MANIFEST_BACKING) {
+                            Some(V::Ref(b)) => b,
+                            _ => 0,
+                        },
+                        _ => 0,
+                    };
+                    let wanted = args
+                        .get(1)
+                        .and_then(|v| sv(vm, *v))
+                        .unwrap_or_default()
+                        .to_ascii_lowercase();
+                    let mut hit: Option<V> = None;
+                    if let Some(Obj::Host {
+                        state: HostState::Map(m),
+                        ..
+                    }) = vm.heap.get(backing)
+                    {
+                        let pairs = m.clone();
+                        for (k, v) in pairs {
+                            if sv(vm, k)
+                                .map(|ks| ks.to_ascii_lowercase() == wanted)
+                                .unwrap_or(false)
+                            {
+                                hit = Some(v);
+                                break;
+                            }
+                        }
+                    }
+                    Some(Some(hit.unwrap_or(V::Ref(0))))
+                }
+                "size" => {
+                    let backing = match args.first().copied() {
+                        Some(V::Ref(h)) => match pseudo_get(vm, h, P_MANIFEST_BACKING) {
+                            Some(V::Ref(b)) => b,
+                            _ => 0,
+                        },
+                        _ => 0,
+                    };
+                    let n = match vm.heap.get(backing) {
+                        Some(Obj::Host {
+                            state: HostState::Map(m),
+                            ..
+                        }) => m.len() as i32,
+                        _ => 0,
+                    };
+                    Some(Some(V::I32(n)))
+                }
+                _ => None,
+            }
+        } else if class == "Ljava/util/jar/Attributes$Name;" {
+            match name {
+                "<init>" => {
+                    if let Some(V::Ref(h)) = args.first().copied() {
+                        pseudo_set(vm, h, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                    }
+                    Some(None)
+                }
+                "toString" | "getName" => match args.first().copied() {
+                    Some(V::Ref(h)) => match pseudo_get(vm, h, P_DATA) {
+                        Some(v) => Some(Some(v)),
+                        _ => Some(Some(jstr(vm, ""))),
+                    },
+                    _ => Some(Some(V::Ref(0))),
+                },
+                _ => None,
+            }
         } else if class == "Ljavax/net/ssl/KeyManagerFactory;" {
         match name {
             // PKIX/X509 is the platform default on every Android —
@@ -6089,9 +6180,11 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     }
                 }
             }
-            if n < want {
-                break; // short read = EOF for blocking streams
-            }
+            // java contract: a short read is NOT EOF — InputStream may
+            // legally return fewer bytes than requested at any time
+            // (SequenceInputStream rolling over between component
+            // streams is the canonical case). Only -1/0-progress ends
+            // the drain, handled inside the array-read matching above.
         }
         return Ok(Some(match name {
             "transferTo" => {
@@ -6102,6 +6195,79 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             _ => Some(byte_arr(vm, &out)),
         }));
+    }
+    // SequenceInputStream — concatenating reads across two sources
+    // (multipart bodies, chunked resources). The component streams
+    // live in pseudo slots; reads re-dispatch into each source's own
+    // read lane, rolling over at EOF. P_DATA = first stream, P_COMPONENT
+    // = second stream, P_SEQ_SECOND carries the rollover.
+    if vm.assignable_desc(&crate::jdk::class_of(vm, args[0]), "Ljava/io/SequenceInputStream;")
+        || crate::jdk::class_of(vm, args[0]) == "Ljava/io/SequenceInputStream;"
+    {
+        match name {
+            "<init>" => {
+                pseudo_set(vm, this, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                pseudo_set(vm, this, P_COMPONENT, args.get(2).copied().unwrap_or(V::Ref(0)));
+                return Ok(Some(None));
+            }
+            "read" => {
+                let one = pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0));
+                let two = pseudo_get(vm, this, P_COMPONENT).unwrap_or(V::Ref(0));
+                let on_second = matches!(pseudo_get(vm, this, P_SEQ_SECOND), Some(V::I32(1)));
+                let cur = if on_second { two } else { one };
+                if matches!(cur, V::Ref(0) | V::I32(0)) {
+                    return Ok(Some(Some(if args.len() > 1 { V::I32(0) } else { V::I32(-1) })));
+                }
+                let mut rargs: Vec<V> = vec![cur];
+                rargs.extend_from_slice(&args[1..]);
+                let rr = stream_call(vm, "read", &rargs)?;
+                let eof = match rr {
+                    Some(Some(v)) => {
+                        let n = i32v(v);
+                        n == -1 || (args.len() > 1 && n == 0)
+                    }
+                    _ => true,
+                };
+                if eof && !on_second && !matches!(two, V::Ref(0) | V::I32(0)) {
+                    // first stream exhausted — roll to the second
+                    pseudo_set(vm, this, P_SEQ_SECOND, V::I32(1));
+                    let mut rargs2: Vec<V> = vec![two];
+                    rargs2.extend_from_slice(&args[1..]);
+                    let rr2 = stream_call(vm, "read", &rargs2)?;
+                    return Ok(Some(match rr2 {
+                        Some(Some(v)) => Some(v),
+                        _ => Some(if args.len() > 1 { V::I32(0) } else { V::I32(-1) }),
+                    }));
+                }
+                return Ok(Some(match rr {
+                    Some(Some(v)) => Some(v),
+                    _ => Some(if args.len() > 1 { V::I32(0) } else { V::I32(-1) }),
+                }));
+            }
+            "available" => {
+                let on_second = matches!(pseudo_get(vm, this, P_SEQ_SECOND), Some(V::I32(1)));
+                let cur = pseudo_get(vm, this, if on_second { P_COMPONENT } else { P_DATA })
+                    .unwrap_or(V::Ref(0));
+                if matches!(cur, V::Ref(0) | V::I32(0)) {
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                let rr = stream_call(vm, "available", &[cur])?;
+                return Ok(Some(match rr {
+                    Some(Some(v)) => Some(v),
+                    _ => Some(V::I32(0)),
+                }));
+            }
+            "close" => {
+                for key in [P_DATA, P_COMPONENT] {
+                    let st = pseudo_get(vm, this, key).unwrap_or(V::Ref(0));
+                    if !matches!(st, V::Ref(0) | V::I32(0)) {
+                        let _ = stream_call(vm, "close", &[st])?;
+                    }
+                }
+                return Ok(Some(None));
+            }
+            _ => {}
+        }
     }
     // FileInputStream/RandomAccessFile.getChannel — a FileChannel over a
     // clone of the same host file (the channel contract shares the file
@@ -14985,6 +15151,21 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             }
             Some(V::I32(map_len(vm, h) as i32))
         }
+        "getNames" => {
+            // static: JSONObject.getNames(obj) — the key set as a String
+            // array (null when the object is empty). Static dispatch
+            // passes the object as args[0], same slot the instance lane
+            // reads.
+            let ks: Vec<V> = crate::jdk::map_pairs_for_lookup(vm, h)
+                .iter()
+                .map(|(k, _)| *k)
+                .collect();
+            if ks.is_empty() {
+                Some(V::Ref(0))
+            } else {
+                Some(arr(vm, "Ljava/lang/String;", ks))
+            }
+        }
         "keys" => {
             // Backing-aware: dex subclasses of JSONObject keep their
             // pairs on the lazily created backing host object, not on
@@ -19305,6 +19486,33 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             };
             Some(Some(host(vm, d, HostState::StrBuf(flavor.into()))))
         }
+        "withoutPadding" => {
+            // java: answers an encoder sharing the flavor but omitting
+            // the trailing '=' padding — the JWT idiom
+            // (getUrlEncoder().withoutPadding() is how every ES256/HS256
+            // token gets its compact form). Flavor carries in the
+            // string state, the padding suppression in P_DATA.
+            let src = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let flavor = match vm.heap.get(src) {
+                Some(Obj::Host {
+                    state: HostState::StrBuf(f),
+                    ..
+                }) => f.clone(),
+                _ => "basic".into(),
+            };
+            let d = match vm.heap.get(src) {
+                Some(Obj::Host { desc, .. }) => desc.clone(),
+                _ => "Ljava/util/Base64$Encoder;".into(),
+            };
+            let out = host(vm, &d, HostState::StrBuf(flavor));
+            if let V::Ref(oh) = out {
+                pseudo_set(vm, oh, P_DATA, V::I32(1));
+            }
+            Some(Some(out))
+        }
         "encode" | "encodeToString" | "encodeToByteArray" => {
             // Instance-method receivers (java.util.Base64.Encoder) sit
             // in args[0]; the static android.util.Base64 form passes the
@@ -19353,10 +19561,16 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 },
                 _ => String::new(),
             };
+            let nopad = match args.first() {
+                Some(V::Ref(h)) => {
+                    matches!(pseudo_get(vm, *h, P_DATA), Some(V::I32(1)))
+                }
+                _ => false,
+            };
             let (url_safe, padding) = if flavor.is_empty() {
                 (flags & 8 != 0, flags & 1 == 0)
             } else {
-                (flavor == "url", true)
+                (flavor == "url", !nopad)
             };
             let mut enc = b64_encode_flags(&data, url_safe, padding);
             if flavor.is_empty() && flags & 2 == 0 && !enc.is_empty() {
@@ -26864,7 +27078,58 @@ fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 HostState::Iter(std::rc::Rc::new(items), 0),
             )))
         }
-        "getManifest" => Some(Some(host(vm, "Ljava/util/jar/Manifest;", HostState::Empty))),
+        "getManifest" => {
+            // Real manifest: read META-INF/MANIFEST.MF out of the zip
+            // and parse the main attributes — version metadata and
+            // Class-Path lookups are how libraries self-identify.
+            let mf_entry = entries
+                .iter()
+                .find(|e| e.name.eq_ignore_ascii_case("META-INF/MANIFEST.MF"))
+                .cloned();
+            let mut pairs: Vec<(V, V)> = vec![];
+            if let Some(entry) = mf_entry {
+                if let Ok(content) = ovelo_apk::zip::read_entry(&bytes, &entry) {
+                    let text = String::from_utf8_lossy(&content);
+                    // Manifest format: "Key: Value" lines; continuation
+                    // lines start with a single space; sections split on
+                    // blank lines — the FIRST section is the main attrs.
+                    let mut cur_key: Option<String> = None;
+                    for raw_line in text.lines() {
+                        if raw_line.is_empty() || raw_line == "\r" {
+                            break; // end of main section
+                        }
+                        let line = raw_line.trim_end_matches('\r');
+                        if let Some(cont) = line.strip_prefix(' ') {
+                            // continuation of the previous value
+                            if let Some(k) = &cur_key {
+                                if let Some((_, v)) = pairs.iter_mut().rev().next() {
+                                    if let Some(vs) = sv(vm, *v) {
+                                        let joined = format!("{vs}{cont}");
+                                        *v = jstr(vm, &joined);
+                                    }
+                                    let _ = k;
+                                }
+                            }
+                            continue;
+                        }
+                        if let Some((k, v)) = line.split_once(':') {
+                            let value = v.strip_prefix(' ').unwrap_or(v);
+                            let kv = jstr(vm, k.trim());
+                            let vv = jstr(vm, value.trim_end());
+                            pairs.push((kv, vv));
+                            cur_key = Some(k.trim().to_string());
+                        }
+                    }
+                }
+            }
+            let backing = host(vm, "Ljava/util/HashMap;", HostState::Map(pairs));
+            let m = host(vm, "Ljava/util/jar/Manifest;", HostState::Empty);
+            if let (V::Ref(mh), V::Ref(bh)) = (m, backing) {
+                let _ = bh;
+                pseudo_set(vm, mh, P_MANIFEST_BACKING, backing);
+            }
+            Some(Some(m))
+        }
         _ => Some(Some(stub_ret(vm, ""))),
     };
     Ok(out)
@@ -27746,6 +28011,13 @@ const P_INET_HOST: u32 = u32::MAX - 919;
 const P_INET_PORT: u32 = u32::MAX - 920;
 const P_STREAM_MARK: u32 = u32::MAX - 6102;
 const P_FILELOCK_VALID: u32 = u32::MAX - 7005;
+/// SequenceInputStream rollover — reads currently draw from the second
+/// component stream.
+const P_SEQ_SECOND: u32 = u32::MAX - 7012;
+/// Jar manifest/attributes backing — parsed attribute pairs live on a
+/// shared map object referenced from both the Manifest and Attributes
+/// host shells.
+const P_MANIFEST_BACKING: u32 = u32::MAX - 7013;
 const P_CONN_DOINPUT: u32 = u32::MAX - 7006;
 const P_CONN_USECACHES: u32 = u32::MAX - 7007;
 const P_PUSHBACK: u32 = u32::MAX - 6121;
@@ -29136,19 +29408,31 @@ fn inet_address_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Opt
             // answered instantly with the unresolved hostname, making every
             // classification false and every count 1. Numeric literals and
             // localhost skip the resolver exactly like the platform. The
-            // lookup blocks the cooperative runtime for its duration —
-            // typically single-digit milliseconds through the system cache;
-            // async resolver integration is the documented future work.
+            // lookup runs on a spawned thread paced over the worker-
+            // coroutine suspension machinery (poll_work_paced — the same
+            // pattern as connect_socket_state): a blocking lookup on a VM
+            // thread stalls the whole cooperative runtime for its
+            // duration — worst on captive or intercepted DNS paths where
+            // resolution takes seconds — while the spawned worker only
+            // ever holds a real thread. Main-attributed callers still
+            // block in 15ms slices, strictly no worse than the
+            // synchronous lookup this replaced.
             let bare = host_name_s.trim_start_matches('[').trim_end_matches(']');
             if inet_literal_bytes(&host_name_s).is_some() {
                 let one = inet_host_from_name(vm, &host_name_s);
                 return Ok(Some(Some(arr(vm, "Ljava/net/InetAddress;", vec![one]))));
             }
             use std::net::ToSocketAddrs;
-            let resolved: Vec<std::net::IpAddr> = (bare, 0u16)
-                .to_socket_addrs()
-                .map(|it| it.map(|sa| sa.ip()).collect())
-                .unwrap_or_default();
+            let bare_owned = bare.to_string();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let resolved: Vec<std::net::IpAddr> = (bare_owned.as_str(), 0u16)
+                    .to_socket_addrs()
+                    .map(|it| it.map(|sa| sa.ip()).collect())
+                    .unwrap_or_default();
+                let _ = tx.send(resolved);
+            });
+            let resolved = poll_work_paced(vm, rx).unwrap_or_default();
             if resolved.is_empty() {
                 // Platform behavior for an unresolvable name is
                 // UnknownHostException; the guest handles that exactly —
@@ -41736,6 +42020,239 @@ mod file_roundtrip_probe_tests {
         let b2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
         assert!(matches!(b1, Ok(Some(Some(V::I32(65))))) && matches!(b2, Ok(Some(Some(V::I32(66))))),
             "append preserves: {:?}/{:?}", matches!(b1, Ok(Some(Some(V::I32(65))))), matches!(b2, Ok(Some(Some(V::I32(66))))));
+    }
+}
+
+#[cfg(test)]
+mod jar_manifest_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Minimal stored-entry zip in memory: one MANIFEST.MF.
+    fn build_zip(name: &str, content: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let crc = {
+            // tiny crc32
+            let mut c: u32 = 0xFFFF_FFFF;
+            for &b in content {
+                c ^= b as u32;
+                for _ in 0..8 {
+                    c = if c & 1 != 0 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 };
+                }
+            }
+            c ^ 0xFFFF_FFFF
+        };
+        // local header
+        out.extend_from_slice(&0x04034b50u32.to_le_bytes());
+        out.extend_from_slice(&20u16.to_le_bytes()); // version
+        out.extend_from_slice(&0u16.to_le_bytes()); // flags
+        out.extend_from_slice(&0u16.to_le_bytes()); // method=stored
+        out.extend_from_slice(&0u16.to_le_bytes()); // time
+        out.extend_from_slice(&0u16.to_le_bytes()); // date
+        out.extend_from_slice(&crc.to_le_bytes());
+        out.extend_from_slice(&(content.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(content.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes()); // extra len
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(content);
+        // central directory
+        let cd_start = out.len();
+        out.extend_from_slice(&0x02014b50u32.to_le_bytes());
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&crc.to_le_bytes());
+        out.extend_from_slice(&(content.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(content.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes()); // offset
+        out.extend_from_slice(name.as_bytes());
+        let cd_len = out.len() - cd_start;
+        // end record
+        out.extend_from_slice(&0x06054b50u32.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&(cd_len as u32).to_le_bytes());
+        out.extend_from_slice(&(cd_start as u32).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    /// JarFile.getManifest parses MANIFEST.MF main attributes —
+    /// case-insensitive lookup through the Attributes shell.
+    #[test]
+    fn probe_jar_manifest_parses() {
+        let mut vm = avm();
+        let mf = "Manifest-Version: 1.0\r\nImplementation-Version: 2.5\r\n\r\n";
+        let zip = build_zip("META-INF/MANIFEST.MF", mf.as_bytes());
+        // resolve the guest path through the sandbox mapping and write
+        // the fixture at the HOST location the open will read
+        let guest_path = "/data/local/tmp/lib.jar";
+        let host_path = super::fspath(&vm, guest_path);
+        if let Some(parent) = host_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        std::fs::write(&host_path, &zip).unwrap();
+        let path_str = jstr(&mut vm, guest_path);
+        let jf = host(&mut vm, "Ljava/util/jar/JarFile;", HostState::Empty);
+        let init = crate::jdk::call(&mut vm, "Ljava/util/jar/JarFile;", "<init>", "(Ljava/lang/String;)V", &[jf, path_str]);
+        assert!(init.is_ok(), "jar opens");
+        let mf_v = match crate::jdk::call(&mut vm, "Ljava/util/jar/JarFile;", "getManifest", "", &[jf]) {
+            Ok(Some(Some(m))) => m,
+            _ => panic!("getManifest unresolved"),
+        };
+        let attrs = match crate::jdk::call(&mut vm, "Ljava/util/jar/Manifest;", "getMainAttributes", "", &[mf_v]) {
+            Ok(Some(Some(a))) => a,
+            _ => panic!("getMainAttributes unresolved"),
+        };
+        let key = jstr(&mut vm, "Implementation-Version");
+        match crate::jdk::call(&mut vm, "Ljava/util/jar/Attributes;", "getValue", "", &[attrs, key]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("2.5"), "attribute value exact"),
+            _ => panic!("getValue unresolved"),
+        }
+        // case-insensitive: manifest-version matches Manifest-Version
+        let key2 = jstr(&mut vm, "manifest-version");
+        match crate::jdk::call(&mut vm, "Ljava/util/jar/Attributes;", "getValue", "", &[attrs, key2]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("1.0"), "case-insensitive hit"),
+            _ => panic!("getValue unresolved"),
+        }
+        let _ = std::fs::remove_file(&host_path);
+    }
+}
+
+#[cfg(test)]
+mod b64_nopad_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// withoutPadding: JWT compact form — url-safe alphabet, no '='.
+    #[test]
+    fn probe_base64_without_padding_jwt_form() {
+        let mut vm = avm();
+        let enc = match crate::jdk::call(&mut vm, "Ljava/util/Base64;", "getUrlEncoder", "", &[]) {
+            Ok(Some(Some(e))) => e,
+            _ => panic!("getUrlEncoder unresolved"),
+        };
+        let np = match crate::jdk::call(&mut vm, "Ljava/util/Base64$Encoder;", "withoutPadding", "", &[enc]) {
+            Ok(Some(Some(e))) => e,
+            _ => panic!("withoutPadding unresolved"),
+        };
+        let data = crate::jdk::arr(&mut vm, "B", b"hi".iter().map(|b| V::I32(*b as i32)).collect());
+        match crate::jdk::call(&mut vm, "Ljava/util/Base64$Encoder;", "encodeToString", "", &[np, data]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("aGk"), "no padding, url alphabet"),
+            _ => panic!("encodeToString unresolved"),
+        }
+        // padded encoder still pads
+        let data2 = crate::jdk::arr(&mut vm, "B", b"hi".iter().map(|b| V::I32(*b as i32)).collect());
+        match crate::jdk::call(&mut vm, "Ljava/util/Base64$Encoder;", "encodeToString", "", &[enc, data2]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("aGk="), "base encoder still pads"),
+            _ => panic!("encodeToString unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod sequence_stream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SEQ: &str = "Ljava/io/SequenceInputStream;";
+
+    fn byte_input(vm: &mut crate::Vm, data: &[u8]) -> V {
+        host(
+            vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(data.to_vec()), 0),
+        )
+    }
+
+    /// Reads roll over from the first component stream into the second
+    /// exactly at EOF — concatenated content emerges byte-exact.
+    #[test]
+    fn probe_sequence_stream_concatenates() {
+        let mut vm = avm();
+        let a = byte_input(&mut vm, b"hello ");
+        let b = byte_input(&mut vm, b"world");
+        let seq = host(&mut vm, SEQ, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SEQ, "<init>", "(Ljava/io/InputStream;Ljava/io/InputStream;)V", &[seq, a, b]);
+        let r = crate::jdk::call(&mut vm, SEQ, "readAllBytes", "()[B", &[seq]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got: Vec<u8> = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| i64v(*x) as u8).collect(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                assert_eq!(got, b"hello world", "concatenated byte-exact");
+            }
+            _ => panic!("readAllBytes on sequence unresolved"),
+        }
+    }
+
+    /// EOF after both streams reads -1.
+    #[test]
+    fn probe_sequence_stream_eof() {
+        let mut vm = avm();
+        let a = byte_input(&mut vm, b"x");
+        let b = byte_input(&mut vm, b"");
+        let seq = host(&mut vm, SEQ, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SEQ, "<init>", "", &[seq, a, b]);
+        let r1 = crate::jdk::call(&mut vm, SEQ, "read", "()I", &[seq]);
+        assert!(matches!(r1, Ok(Some(Some(V::I32(120))))), "first byte reads");
+        let r2 = crate::jdk::call(&mut vm, SEQ, "read", "()I", &[seq]);
+        assert!(matches!(r2, Ok(Some(Some(V::I32(-1))))), "eof after both");
     }
 }
 

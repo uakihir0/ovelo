@@ -4497,6 +4497,8 @@ pub(crate) fn call(
                 | "getHoldCount"
                 | "isWriteLocked"
                 | "isWriteLockedByCurrentThread"
+                | "hasQueuedThread"
+                | "getReadLockCount"
                 | "signal"
                 | "signalAll"
                 | "await"
@@ -4670,7 +4672,16 @@ pub(crate) fn call(
                             }
                             Some(None)
                         }
-                        "readLockCount" | "getReadHoldCount" => Some(Some(V::I32(readers))),
+                        "readLockCount" | "getReadLockCount" | "getReadHoldCount" => {
+                            Some(Some(V::I32(readers)))
+                        }
+                        "hasQueuedThread" | "hasQueuedThreads" => {
+                            // Diagnostic surface: queued writers/readers
+                            // are not observably distinguishable in the
+                            // cooperative pump — false is the honest
+                            // steady-state answer.
+                            Some(Some(V::I32(0)))
+                        }
                         "isHeldByCurrentThread" => {
                             Some(Some(V::I32((owner == cur_tid && owner != 0) as i32)))
                         }

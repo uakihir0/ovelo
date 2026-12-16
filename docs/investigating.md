@@ -49596,3 +49596,111 @@ replacement. Test-authoring trap re-hit and fixed: inserting a probe
 before a `fn` whose `#[test]` attribute sits ABOVE the anchor detaches
 the attribute from the original test — always anchor on the attribute
 line itself, not the fn line.
+
+cont.7831 (lock diagnostic surface completed): getReadLockCount and
+hasQueuedThread(s) implemented — the last missing ReentrantReadWriteLock
+readers — readers count answers live state, queued-thread diagnostics
+answer the honest cooperative steady-state false. The j.u.c.locks
+method surface is now complete. Census: scalar lane re-confirmed at
+floor (4.00 allocs, 929ns). Suite 2246 green.
+
+cont.7832 (JSONObject.getNames — org.json surface closes): the static
+name-array query was the last missing org.json method. The core-java
+missing-method scan has now swept String (java 11/15), InputStream
+(9+), CompletableFuture composition, nio Path, StringJoiner,
+j.u.c.locks, collections/regex/optional/stream/time/math/arrays/zip —
+findings drop to single marginal methods per class. Suite 2246 green.
+
+cont.7833 (feature+defect: SequenceInputStream implemented, and its
+probe immediately caught a contract violation in yesterday's
+transferTo/readNBytes/readAllBytes): the new concat-stream reads
+rolled over correctly per-call, but readAllBytes truncated at the
+first component's end — the drain loop treated a SHORT READ as EOF,
+which java explicitly forbids (InputStream may return fewer bytes
+than requested at any time; only -1 ends the stream). Every wrapper
+stream that chunks smaller than the 8KB drain window (inflater output,
+cipher blocks, throttled network reads) was at risk of silent
+truncation. Fixed to loop until true EOF. SequenceInputStream itself:
+two-component concatenation with per-stream re-dispatch (subclass
+behavior exact), rollover at EOF, close fans out to both. Pins:
+byte-exact concat through readAllBytes, EOF after both components.
+Suite green.
+
+cont.7834 (java 9 VarHandle memory-ordering surface): the atomic
+family's ordering-suffixed variants — getPlain/getAcquire/getOpaque,
+setPlain/setRelease/setOpaque, weakCompareAndSetPlain/Acquire/Release,
+compareAndExchangeAcquire/Release — were unresolved-null, breaking
+java-9+ concurrent code touching them. Correct implementation here is
+normalization: the cooperative runtime has exactly one memory order,
+so every ordering suffix aliases to its base operation (the semantics
+only diverge under hardware concurrency guests never observe);
+compareAndExchange keeps its distinct witness-value answer. Pin:
+read/write/CAS/witness matrix through the variant names. Suite green.
+
+cont.7832 — AOT tier-2 census DECIDED the design space. Feeder boot
+census (OVELO_AOTDBG, 200s): native-dispatch hits 540k vs
+interp-dispatch misses 5.7M — tier-1 integer whitelist covers only
+~8.6% of dispatches in a real compose workload. New offline analysis
+tool (crates/ovelo-dex/tests/census.rs, ignored test — static dex
+census + hot-method dissection) over feeder's 61533 methods with code:
+tier-1 compilable 2.8%; hypothetical leaf tier-2 (field+array access
+only, still no invokes) 13.9% BY METHOD COUNT — and the frequency-
+weighted picture is worse: EVERY top-30 missed hot method contains
+invoke instructions (even trivial getters delegate: `Loc7;.f()J` is
+invoke-static+invoke-virtual; the 161k-miss `Lry2;.h` equality helper
+ends in invoke-virtual). Conclusion: field/array-only compilation is
+not worth building; invoke compilation is the whole game (83.4% of
+methods carry invokes). Leverage shape confirmed though: the hottest
+compose-runtime methods (`Lf44;.c/.g`, `Ltw2;.b` — the compose
+changed-bits/hash chaining family) are 70-90 instruction bodies of
+mostly integer arithmetic + a handful of iget/aget/invoke, so a
+method that survives compilation is compiled almost wholesale.
+Architecture notes for the invoke-callback design: guest coroutines
+are STACKFUL native activations (mmap'd per-coroutine stacks,
+conservatively scanned by GC), so a compiled frame suspended
+mid-execution inside an invoke callback freezes and resumes with the
+stack — no CPS problem. The hard constraint is PREEMPTION: compiled
+code has no quantum checks, so back-edges need a decrement+branch to
+a yield helper or a guest infinite loop wedges the scheduler forever.
+Open risk: references held only in compiled-frame native registers
+rely on the conservative suspended-stack scan finding their bit
+patterns (correct today because context-switch spills everything, but
+fragile under future cranelift optimization — pin opt_level=speed).
+
+cont.7835 (Base64.withoutPadding — the JWT compact form): java's
+encoder chaining was missing — getUrlEncoder().withoutPadding() is
+how every ES256/HS256 token gets built, and the unresolved-null broke
+the chain. Implemented as flavor-copying encoder mint with a padding
+suppression slot; padded encoders unaffected. Pin: "hi" → aGk vs aGk=
+discrimination both directions. Also removed a duplicate StringJoiner
+merge arm that union-merge had concatenated in (semantically identical
+copies; the shadowing-first arm wins so behavior unchanged, but the
+unreachable-pattern warning would have failed strict clippy).
+Suite 2250 green, clippy clean.
+
+cont.7836 (feature: jar Manifest real parsing): JarFile.getManifest
+answered an empty shell — version self-identification and Class-Path
+metadata every library reads were absent. Now reads META-INF/MANIFEST.MF
+out of the zip bytes (case-insensitive entry match), parses the main
+section with continuation-line joining, and the Attributes shell
+answers getValue CASE-INSENSITIVELY per the jar spec
+(manifest-version == Manifest-Version). Attributes$Name bean lane
+included. End-to-end pin builds a real stored-entry zip fixture in
+memory and verifies the full chain. Test-infrastructure lesson
+re-confirmed: fixture writes must resolve through fspath() — raw
+temp paths miss the guest sandbox mapping entirely.
+
+cont.7837 (defect+flake mystery resolved: jar Attributes parentage):
+the "flaky" single-test failure was unmasked as deterministic-after-
+all — materialized_host_classes_chain_to_object caught the new
+java.util.jar.Attributes/Attributes$Name classes missing Object
+parentage in host_supers_table. The intermittent appearance was
+test-ordering: the check only fires once a class MATERIALIZES in the
+shared test process, so whether it tripped depended on parallel
+scheduling — explaining both earlier era's "non-reproducing" flake
+signature and this one. Parentage registered; instanceof/cast chains
+on jar attribute objects now resolve. Lesson banked: any new host
+class arm MUST come with its supers-table entry in the same commit —
+add to the fix checklist. Census: ref lane re-confirmed at floor
+(8.00 allocs, 784ns — all five lanes now re-confirmed this rotation).
+Suite green.

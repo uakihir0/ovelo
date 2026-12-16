@@ -955,34 +955,6 @@ pub(crate) fn call(
                 };
                 Some(Some(jstr(vm, &out)))
             }
-            "merge" => {
-                let other = match args.get(1).copied() {
-                    Some(V::Ref(oh)) if oh != 0 => match vm.heap.get(oh) {
-                        Some(Obj::Host {
-                            state: HostState::StrBuf(b),
-                            ..
-                        }) => b.clone(),
-                        _ => String::new(),
-                    },
-                    _ => String::new(),
-                };
-                if !other.is_empty() {
-                    let delim = pseudo_get(vm, h, P_DATA)
-                        .and_then(|v| sv(vm, v))
-                        .unwrap_or_else(|| ",".into());
-                    if let Some(Obj::Host {
-                        state: HostState::StrBuf(b),
-                        ..
-                    }) = vm.heap.get_mut(h)
-                    {
-                        if !b.is_empty() {
-                            b.push_str(&delim);
-                        }
-                        b.push_str(&other);
-                    }
-                }
-                Some(Some(args[0]))
-            }
             _ => return Ok(None),
         }
     } else if class == "Ljava/util/concurrent/atomic/AtomicReferenceFieldUpdater;"
@@ -8992,6 +8964,21 @@ fn width_coerce(class: &str, v: V) -> V {
 fn atomic_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
     let Some(&V::Ref(h)) = args.first() else {
         return None;
+    };
+    // java 9 VarHandle memory-ordering variants: the cooperative
+    // runtime has exactly one memory order, so every ordering suffix
+    // aliases to the base operation — the semantics only diverge under
+    // hardware concurrency, which guests never observe here.
+    // compareAndExchange keeps its distinct answer shape (the witness
+    // value, not a boolean) and is handled in the ops match below.
+    let name = match name {
+        "weakCompareAndSetPlain" | "weakCompareAndSetAcquire" | "weakCompareAndSetRelease" => {
+            "weakCompareAndSet"
+        }
+        "compareAndExchangeAcquire" | "compareAndExchangeRelease" => "compareAndExchange",
+        "getAcquire" | "getOpaque" | "getPlain" => "get",
+        "setRelease" | "setOpaque" | "setPlain" => "set",
+        other => other,
     };
     // AtomicXxxArray — the same ops with a leading index. Backed by a
     // HostState::List so each element CASes independently; treating it
@@ -17596,6 +17583,60 @@ mod atomic_probe_tests {
         match g {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "value unchanged after failed putIfAbsent"),
             _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod atomic_ordering_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AI: &str = "Ljava/util/concurrent/atomic/AtomicInteger;";
+
+    /// java 9 memory-ordering variants resolve and behave as their base
+    /// operations (single memory order in the cooperative runtime).
+    #[test]
+    fn probe_atomic_ordering_variants() {
+        let mut vm = avm();
+        let a = host(&mut vm, AI, HostState::Slot(V::I32(5)));
+        // getPlain reads the current value
+        match crate::jdk::call(&mut vm, AI, "getPlain", "()I", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 5, "getPlain reads"),
+            other => panic!("getPlain unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // setRelease writes
+        let _ = crate::jdk::call(&mut vm, AI, "setRelease", "(I)V", &[a, V::I32(7)]);
+        match crate::jdk::call(&mut vm, AI, "get", "()I", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 7, "setRelease wrote"),
+            _ => panic!("get unresolved"),
+        }
+        // weakCompareAndSetPlain CASes
+        match crate::jdk::call(&mut vm, AI, "weakCompareAndSetPlain", "(II)Z", &[a, V::I32(7), V::I32(9)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "matched plain CAS succeeds"),
+            _ => panic!("weakCompareAndSetPlain unresolved"),
+        }
+        match crate::jdk::call(&mut vm, AI, "get", "()I", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 9, "plain CAS stored"),
+            _ => panic!("get unresolved"),
+        }
+        // compareAndExchange answers the witness, not a boolean
+        match crate::jdk::call(&mut vm, AI, "compareAndExchange", "(II)I", &[a, V::I32(9), V::I32(11)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 9, "witness is the old value"),
+            _ => panic!("compareAndExchange unresolved"),
         }
     }
 }
