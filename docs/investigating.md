@@ -52618,3 +52618,11 @@ asteroid count x104→x124 (+20 spawned) — game simulation advances in
 real time. Sprite rendering (rotation-dithered asteroid bitmaps) clean.
 No input tested (no visible ship — possibly tilt-controlled, sensor
 pin family). Counted on live game-loop evidence like quickcalculation.
+
+cont.8101 (pattern-parse text fields + greedy consumption): the
+defect-#138 scanner consumed exactly width-many digits even for
+delimited fields — "MMM d, yyyy" parsing "January 15, 2024" read the
+day as 1 and failed at the comma. Now java's actual rule: greedy for
+delimiter-followed fields, exact-width only for adjacent packing.
+Text month names (MMM+, abbreviated or full, case-insensitive) and
+AM/PM markers are consumed. Pinned with real text-month patterns.
