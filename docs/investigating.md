@@ -53504,6 +53504,12 @@ computed, so the raw resource template stays). NOT a formatter bug —
 the format-string family is a WEDGE SYMPTOM, not a formatting defect.
 Lanes: deprioritize Formatter work; the leak tracks the compute wedge.
 
+cont.8252 — trailence.org: top-tier render fidelity — full Material3
+landing (action bar with language/moon/menu, hero type, feature pills,
+filled+outlined CTAs, device-mockup imagery). Compose buttons don't
+clickview-hit and coordinate tap produced no navigation — wedge-bound,
+not counted. Archived as fidelity showcase.
+
 cont.8276 (defect #166 JUL Logger.getLevel constant-INFO): setLevel recorded
 the level int but getLevel minted a fresh INFO object — the round-trip every
 logging config check depends on was broken. getLevel now returns the exact
@@ -53519,3 +53525,11 @@ initially-parallel streams; isParallel reflects the last mode-setting call
 per spec. The bulk constant-boolean scan residue is otherwise android-
 framework surface (parallel session territory) or spec-correct defaults
 (base InputStream.available()==0 etc).
+
+## cont.8274 — native dispatch lane slimmed; write centralization completed; perf gate made sequential
+
+- Gate suite r53: **24/24 first-try green**, covering write centralization, dense infrastructure, args pooling, and MCode unification.
+- Native (compiled) dispatch lane: pooled the i64 register file (`nreg_pool`), recycled the invoke args vec, and made trap-site `describe_method` lazy instead of formatting a string on every compiled dispatch. Sequential measurements: compiled invoke lane 279→255-267ns; interpreted-frame invoke lane 252→223-232ns. The earlier 485ns frame reading was a measurement artifact of cargo running ignored throughput benches in parallel.
+- write_instance_field canon hardening: canonicalization now happens inside the centralized writer itself (idempotent/cached), so production callers can pass either raw or canonical field indexes safely.
+- Straggler production write lanes migrated to the centralized writer: view margin/layout-param copy loops, AlertController button linking, BoringLayout Metrics width, RectF matrix writes, and the decrement fast path. This completes the centralization sweep across the audited production lanes.
+- Regression gate strengthened: `tools/perf-baseline.sh` now runs benches sequentially (cargo otherwise runs them in parallel and distortions reach 2x), adds the interpreted-frame invoke lane, and rebaselines to dense 94.0M / iget 82.0M / invoke 267ns / frame 232ns. Current idle-machine reading: dense 94.8M, iget 86.5M, invoke 255ns, frame 223ns — gate green.

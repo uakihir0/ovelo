@@ -1394,6 +1394,8 @@ pub struct Vm {
     /// lexer/parser code calls tiny methods millions of times, and a
     /// fresh zeroed Vec per call dominates allocation traffic.
     reg_pool: Vec<Vec<V>>,
+    /// Pooled i64 register files for the native (AOT) dispatch lane.
+    nreg_pool: Vec<Vec<i64>>,
     /// `midx` → display name `Lcls;.name(sig)ret` — `last_call` was
     /// formatting one per invoke.
     method_desc_cache: std::cell::RefCell<HashMap<GIdx, std::rc::Rc<str>>>,
@@ -2767,6 +2769,7 @@ impl Vm {
             table_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             simple_getter_cache: std::cell::RefCell::new(HashMap::new()),
             reg_pool: Vec::new(),
+            nreg_pool: Vec::new(),
             method_desc_cache: std::cell::RefCell::new(HashMap::new()),
             json_put_zparams_cache: std::cell::RefCell::new(HashMap::new()),
             compact_plan_cache: std::cell::RefCell::new(HashMap::new()),
@@ -3042,6 +3045,9 @@ impl Vm {
     /// here so slots stay authoritative; Host receivers pass through to the
     /// plain insert (they carry no slots — overflow-only by design).
     pub(crate) fn write_instance_field(&mut self, h: u32, canon_f: GIdx, v: V) -> bool {
+        // Centralized writers must tolerate either a raw reference or an
+        // already-canonical index; canon_field is idempotent and cached.
+        let canon_f = self.canon_field(canon_f);
         let obj_class = if let Some(Obj::Instance { class_idx, .. }) = self.heap.get(h) {
             Some(*class_idx)
         } else {
@@ -15502,11 +15508,7 @@ impl Vm {
                                                             // returning — the
                                                             // dex body does
                                                             // the iput first.
-                                                            if let Some(Obj::Instance { fields, .. }) =
-                                                                self.heap.get_mut(h)
-                                                            {
-                                                                fields.insert(tf, V::I32(ntos));
-                                                            }
+                                                            self.write_instance_field(h, tf, V::I32(ntos));
                                                             return Ok(void_resolved(Some(V::I32(v))));
                                                         }
                                                     }
@@ -16903,7 +16905,11 @@ impl Vm {
         let nregs = code.registers_size as usize;
         let ins = code.ins_size as usize;
         let start = nregs.saturating_sub(ins);
-        let mut regs = vec![0i64; nregs];
+        // Pooled i64 register file — a fresh vec![0; nregs] per native
+        // dispatch was a malloc+memset per invoke (cont.8265 follow-up).
+        let mut regs = self.nreg_pool.pop().unwrap_or_default();
+        regs.clear();
+        regs.resize(nregs, 0i64);
         let write = |regs: &mut Vec<i64>, i: usize, a: &V| {
             if i < regs.len() {
                 regs[i] = match a {
@@ -16938,14 +16944,22 @@ impl Vm {
         #[allow(unsafe_code)]
         let ret = unsafe { f(regs.as_mut_ptr(), &mut trap) };
         self.stack.pop();
-        let site = self.describe_method(midx).to_string();
+        if regs.capacity() <= 1024 && self.nreg_pool.len() < 128 {
+            regs.clear();
+            self.nreg_pool.push(regs);
+        }
+        give_args_vec(args);
         let trap_throw = |v: &mut Self, desc: &str| {
+            // describe_method is string formatting — computed lazily
+            // here because the trap path fires approximately never
+            // (was unconditional per-dispatch overhead, cont.8265).
+            let site = v.describe_method(midx).to_string();
             let h = v.heap.alloc(crate::value::Obj::Throwable {
                 descriptor: "Ljava/lang/ArithmeticException;".into(),
                 detail: desc.into(),
                 fields: Default::default(),
             });
-            v.throw_sites.insert(h, ThrowSite::Desc(site.clone().into()));
+            v.throw_sites.insert(h, ThrowSite::Desc(site.into()));
             Err(E::Throw(h))
         };
         match trap {
