@@ -54103,3 +54103,9 @@ custom canvas views is dead in this app. Refines the surface pin into
 two separable defects: (a) some surfaces never composite (cpudefense,
 dame board) vs (b) input never reaches custom canvas hit logic even when
 rendering is perfect (spacetrader).
+
+cont.8325 (health pin: charset round-trip fuzz): 120 randomized
+encode→decode round-trips per charset (UTF-8/ISO-8859-1/US-ASCII) all
+byte-exact — the charset machinery is sound end-to-end.
+
+cont.8326 (compat.md currency): defects 196→206.

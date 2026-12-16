@@ -57718,3 +57718,63 @@ mod piped_stream_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod charset_roundtrip_fuzz_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Charset encode→decode round-trip invariant: a string encoded in
+    /// a charset and decoded back must reproduce it byte-exactly, as
+    /// long as the corpus is representable (BMP for utf-8/utf-16,
+    /// latin-1 range for iso-8859-1, ascii for us-ascii).
+    #[test]
+    fn probe_charset_roundtrip_fuzz() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        let mut seed = 0x1357_9BDF_2468_ACE1u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for (cs, hi) in [("UTF-8", 0xD800u32), ("ISO-8859-1", 0x100), ("US-ASCII", 0x80)] {
+            let csj = jstr(&mut vm, cs);
+            for _round in 0..40 {
+                let n = (next() % 40) as usize;
+                let mut text = String::new();
+                for _ in 0..n {
+                    let c = (next() % hi as u64) as u32;
+                    text.push(char::from_u32(c).unwrap_or('x'));
+                }
+                let sj = jstr(&mut vm, &text);
+                let enc = crate::jdk::call(&mut vm, STR, "getBytes", "(Ljava/lang/String;)[B", &[sj, csj]);
+                let barr = match enc {
+                    Ok(Some(Some(v))) => v,
+                    _ => panic!("getBytes unresolved for {cs}"),
+                };
+                // new String(bytes, charsetName) — mint the host then init.
+                let so = host(&mut vm, STR, HostState::Empty);
+                let _ = crate::jdk::call(
+                    &mut vm,
+                    STR,
+                    "<init>",
+                    "([BLjava/lang/String;)V",
+                    &[so, barr, csj],
+                );
+                let back = sv(&vm, so).unwrap_or_default();
+                assert_eq!(back, text, "{cs} round-trip broke {text:?} → {back:?}");
+            }
+        }
+    }
+}
+
