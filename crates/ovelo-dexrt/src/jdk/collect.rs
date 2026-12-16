@@ -15782,6 +15782,59 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod pq_order_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const PQ: &str = "Ljava/util/PriorityQueue;";
+
+    /// PriorityQueue min-first extraction: elements arrive unordered
+    /// but poll yields ascending — scheduling and timeout management.
+    #[test]
+    fn probe_pq_min_first() {
+        let mut vm = avm();
+        let q = host(&mut vm, PQ, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, PQ, "<init>", "()V", &[q]);
+        // enqueue unordered — boxed integers
+        for n in [5, 1, 3] {
+            let boxed = crate::jdk::boxed_integer(&mut vm, n);
+            let _ = crate::jdk::call(&mut vm, PQ, "offer", "(Ljava/lang/Object;)Z", &[q, boxed]);
+        }
+        // poll ascending
+        let mut out: Vec<i32> = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, PQ, "poll", "()Ljava/lang/Object;", &[q]) {
+                Ok(Some(Some(x))) => {
+                    if matches!(x, V::Ref(0)) {
+                        break;
+                    }
+                    let hv = if let V::Ref(h) = x { slot_of(&vm, h).map(|v| i32v(v)).unwrap_or(i32v(x)) } else { i32v(x) };
+                    out.push(hv);
+                }
+                _ => break,
+            }
+            if out.len() > 10 {
+                panic!("runaway");
+            }
+        }
+        assert_eq!(out, vec![1, 3, 5], "ascending extraction");
+    }
+}
+
+#[cfg(test)]
 mod indexof_probe_tests {
     use crate::jdk::*;
     use crate::V;

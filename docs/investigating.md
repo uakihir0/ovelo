@@ -51225,3 +51225,19 @@ evil.spin needs multi-step entry creation before SPIN does anything
 java.time TZif fixes: action bar correct ("December 2026") but month
 grid still empty — consistent with the RecyclerView rebind pin rather
 than timezone.
+
+cont.7985 (priority queue ordering pinned healthy): min-first
+extraction from unordered input.
+
+cont.7986 (reader utf8 decode pinned healthy): multibyte chars decode
+exactly across the byte/char boundary.
+
+cont.7987 (prefix/suffix predicates pinned healthy): offset-aware
+startsWith, endsWith, contains negative, empty/blank discrimination.
+
+cont.7988 (bytebuffer flip semantics pinned healthy): position advance,
+flip rewind/limit transition, remaining window, readback. Latch lane
+already covered — collision evidence of breadth.
+
+cont.7989 (builder-as-charsequence pinned healthy): charAt/length/
+subSequence over mutable content.

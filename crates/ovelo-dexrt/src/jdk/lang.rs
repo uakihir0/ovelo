@@ -17935,6 +17935,117 @@ mod parseint_err_probe_tests {
 }
 
 #[cfg(test)]
+mod stringjoin_edge_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String startsWith/endsWith/contains discrimination with
+    /// position offsets — prefix validation logic.
+    #[test]
+    fn probe_prefix_suffix_predicates() {
+        let mut vm = avm();
+        let s1 = jstr(&mut vm, "hello world");
+        let pre = jstr(&mut vm, "hello");
+        match crate::jdk::call(&mut vm, STR, "startsWith", "(Ljava/lang/String;)Z", &[s1, pre]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "prefix detected"),
+            other => panic!("startsWith unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // startsWith with offset — "world" at index 6
+        let s2 = jstr(&mut vm, "hello world");
+        let w = jstr(&mut vm, "world");
+        match crate::jdk::call(&mut vm, STR, "startsWith", "(Ljava/lang/String;I)Z", &[s2, w, V::I32(6)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "offset prefix"),
+            other => panic!("startsWith offset unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // endsWith
+        let s3 = jstr(&mut vm, "hello world");
+        let ld = jstr(&mut vm, "world");
+        match crate::jdk::call(&mut vm, STR, "endsWith", "(Ljava/lang/String;)Z", &[s3, ld]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "suffix detected"),
+            _ => panic!("endsWith unresolved"),
+        }
+        // contains negative
+        let s4 = jstr(&mut vm, "hello world");
+        let zz = jstr(&mut vm, "zz");
+        match crate::jdk::call(&mut vm, STR, "contains", "(Ljava/lang/CharSequence;)Z", &[s4, zz]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "absent not contained"),
+            other => panic!("contains unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // isEmpty / isBlank discrimination
+        let ws = jstr(&mut vm, "   ");
+        match crate::jdk::call(&mut vm, STR, "isEmpty", "()Z", &[ws]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "whitespace not empty"),
+            _ => panic!("isEmpty unresolved"),
+        }
+        let ws2 = jstr(&mut vm, "   ");
+        match crate::jdk::call(&mut vm, STR, "isBlank", "()Z", &[ws2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "whitespace is blank"),
+            other => panic!("isBlank unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod charseq_iface_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SB: &str = "Ljava/lang/StringBuilder;";
+
+    /// StringBuilder as CharSequence: charAt/length/subSequence read
+    /// the mutable content — apis typed on CharSequence accept builders
+    /// interchangeably.
+    #[test]
+    fn probe_builder_as_charsequence() {
+        let mut vm = avm();
+        let sb = host(&mut vm, SB, HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        let seed = jstr(&mut vm, "xyz");
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;", &[sb, seed]);
+        match crate::jdk::call(&mut vm, SB, "charAt", "(I)C", &[sb, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 'y' as i32, "charAt reads content"),
+            other => panic!("charAt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, SB, "length", "()I", &[sb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "length"),
+            _ => panic!("length unresolved"),
+        }
+        match crate::jdk::call(&mut vm, SB, "subSequence", "(II)Ljava/lang/CharSequence;", &[sb, V::I32(1), V::I32(3)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("yz"), "subSequence window"),
+            other => panic!("subSequence unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
