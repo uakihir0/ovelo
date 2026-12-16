@@ -52941,3 +52941,8 @@ surrogate-splitting divergence; adjudication needs a unit-exact oracle
 through the plane-15 escaping, deferred as too deep for the current
 lane cost. The harness itself caught its own surrogate-naive reverse
 model first — fuzz harnesses self-validate repeatedly this era.
+
+cont.8225 (census rotation): scalar 4.00/496ns (fastest reading yet),
+ref-deep-chain 8.00/969ns, deep 7.02/1758ns, shallow 5.02/1004ns — all
+lanes at floor. instantiate remains 3.00/4.00 under the concurrent
+lane's dense-layout migration (no assert by design; observation only).
