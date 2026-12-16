@@ -2526,34 +2526,258 @@ pub(crate) fn call(
     } else if class == "Ljava/net/CookieManager;" || class == "Ljava/net/CookieStore;"
         || class == "Ljava/net/HttpCookie;"
     {
+        // defect #200: the cookie surface was all-constant — parsed
+        // cookies lost name/value/attrs, the store never retained.
+        const P_CK_NAME: u64 = 0xFFFD_FF50;
+        const P_CK_VALUE: u64 = 0xFFFD_FF51;
+        const P_CK_DOMAIN: u64 = 0xFFFD_FF52;
+        const P_CK_PATH: u64 = 0xFFFD_FF53;
+        const P_CK_MAXAGE: u64 = 0xFFFD_FF54;
+        const P_CK_EXPIREMS: u64 = 0xFFFD_FF55;
+        const P_CK_FLAGS: u64 = 0xFFFD_FF56; // bit0 secure, bit1 httponly
+        const P_STORE_LIST: u64 = 0xFFFD_FF57;
+        let this_h = args.first().map(|v| match v {
+            V::Ref(h) => *h,
+            _ => 0,
+        }).unwrap_or(0);
+        let ck_str = |vm: &Vm, key: u64| -> String {
+            pseudo_get(vm, this_h, key)
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default()
+        };
+        let parse_http_ms = |s: &str| -> Option<i64> {
+            // reuse the IMF-fixdate parser; cookies carry the same
+            // date shapes in practice (Expires=Wed, 21 Oct 2015 ...)
+            parse_http_date(s)
+        };
         match name {
             "<init>" => {
-                // CookieManager() installs itself as the process default
-                // in most app wiring — mirror that so later getDefault
-                // reads see it without an explicit setDefault call.
                 if class == "Ljava/net/CookieManager;" {
+                    // CookieManager() installs itself as the process
+                    // default in most app wiring — mirror that so later
+                    // getDefault reads see it without an explicit
+                    // setDefault call.
                     if let Some(&V::Ref(this)) = args.first() {
                         if vm.cookie_handler == 0 {
                             vm.cookie_handler = this;
                         }
                     }
+                } else if class == "Ljava/net/HttpCookie;" {
+                    // (name, value) — java also accepts a 3-arg
+                    // (name, value, header) internal ctor.
+                    let n = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                        .unwrap_or_default();
+                    let v = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0)))
+                        .unwrap_or_default();
+                    let __ck_j2571 = jstr(vm, &n);
+                    pseudo_set(vm, this_h, P_CK_NAME, __ck_j2571);
+                    let __ck_j2572 = jstr(vm, &v);
+                    pseudo_set(vm, this_h, P_CK_VALUE, __ck_j2572);
+                    pseudo_set(vm, this_h, P_CK_MAXAGE, V::I64(-1));
                 }
                 Some(None)
             }
-            "getCookieStore" => Some(Some(host(vm, "Ljava/net/CookieStore;", HostState::Empty))),
-            "setCookiePolicy" | "add" | "remove" | "removeAll" => Some(None),
-            "getCookies" | "get" => Some(Some(host(
+            "parse" => {
+                // HttpCookie.parse(set-cookie-header) → List<HttpCookie>
+                // (static — the header lands in args[0]).
+                let header = sv(vm, args.first().copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default();
+                let mut items = Vec::new();
+                let mut it = header.splitn(2, ';');
+                if let Some(pair) = it.next() {
+                    if let Some((n, v)) = pair.split_once('=') {
+                        let ck = host(vm, "Ljava/net/HttpCookie;", HostState::Empty);
+                        let ch = match ck { V::Ref(h) => h, _ => 0 };
+                        let __ck_j2587 = jstr(vm, n.trim());
+                        pseudo_set(vm, ch, P_CK_NAME, __ck_j2587);
+                        let __ck_j2588 = jstr(vm, v.trim().trim_matches('"'));
+                        pseudo_set(vm, ch, P_CK_VALUE, __ck_j2588);
+                        pseudo_set(vm, ch, P_CK_MAXAGE, V::I64(-1));
+                        let mut flags = 0i32;
+                        for attr in it.next().unwrap_or("").split(';') {
+                            let a = attr.trim();
+                            let (an, av) = a
+                                .split_once('=')
+                                .map(|(x, y)| (x.trim(), y.trim()))
+                                .unwrap_or((a, ""));
+                            match an.to_ascii_lowercase().as_str() {
+                                "max-age" => {
+                                    if let Ok(m) = av.parse::<i64>() {
+                                        pseudo_set(vm, ch, P_CK_MAXAGE, V::I64(m));
+                                        if m >= 0 {
+                                            let now = std::time::SystemTime::now()
+                                                .duration_since(std::time::UNIX_EPOCH)
+                                                .map(|d| d.as_millis() as i64)
+                                                .unwrap_or(0);
+                                            pseudo_set(vm, ch, P_CK_EXPIREMS, V::I64(now + m * 1000));
+                                        }
+                                    }
+                                }
+                                "expires" => {
+                                    if let Some(ms) = parse_http_ms(av) {
+                                        pseudo_set(vm, ch, P_CK_EXPIREMS, V::I64(ms));
+                                    }
+                                }
+                                "domain" => {
+                                    let dj = jstr(vm, av.trim_start_matches('.'));
+                                    pseudo_set(vm, ch, P_CK_DOMAIN, dj);
+                                }
+                                "path" => {
+                                    let pj = jstr(vm, av);
+                                    pseudo_set(vm, ch, P_CK_PATH, pj);
+                                }
+                                "secure" => flags |= 1,
+                                "httponly" => flags |= 2,
+                                _ => {}
+                            }
+                        }
+                        pseudo_set(vm, ch, P_CK_FLAGS, V::I32(flags));
+                        items.push(ck);
+                    }
+                }
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(items))))
+            }
+            "setName" => {
+                if let Some(n) = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))) {
+                    let __ck_j2632 = jstr(vm, &n);
+                    pseudo_set(vm, this_h, P_CK_NAME, __ck_j2632);
+                }
+                Some(None)
+            }
+            "setValue" => {
+                if let Some(v) = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))) {
+                    let __ck_j2638 = jstr(vm, &v);
+                    pseudo_set(vm, this_h, P_CK_VALUE, __ck_j2638);
+                }
+                Some(None)
+            }
+            "setDomain" | "setPath" | "setComment" | "setCommentURL"
+            | "setVersion" | "setPortlist" => {
+                let key = match name {
+                    "setDomain" => Some(P_CK_DOMAIN),
+                    "setPath" => Some(P_CK_PATH),
+                    _ => None,
+                };
+                if let (Some(k), Some(v)) = (key, sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))) {
+                    let __ck_j2650 = jstr(vm, &v);
+                    pseudo_set(vm, this_h, k, __ck_j2650);
+                }
+                Some(None)
+            }
+            "setMaxAge" => {
+                if let Some(v) = args.get(1) {
+                    pseudo_set(vm, this_h, P_CK_MAXAGE, *v);
+                }
+                Some(None)
+            }
+            "setSecure" => {
+                let on = i32v(args.get(1).copied().unwrap_or(V::I32(0))) != 0;
+                let f = pseudo_get(vm, this_h, P_CK_FLAGS).map(|v| i32v(v)).unwrap_or(0);
+                pseudo_set(vm, this_h, P_CK_FLAGS, V::I32(if on { f | 1 } else { f & !1 }));
+                Some(None)
+            }
+            "setHttpOnly" => {
+                let on = i32v(args.get(1).copied().unwrap_or(V::I32(0))) != 0;
+                let f = pseudo_get(vm, this_h, P_CK_FLAGS).map(|v| i32v(v)).unwrap_or(0);
+                pseudo_set(vm, this_h, P_CK_FLAGS, V::I32(if on { f | 2 } else { f & !2 }));
+                Some(None)
+            }
+            "getCookieStore" => {
+                // one store per manager — stable identity matters for
+                // add→getCookies round-trips.
+                match pseudo_get(vm, this_h, P_STORE_LIST) {
+                    Some(v) => Some(Some(v)),
+                    None => {
+                        let store = host(vm, "Ljava/net/CookieStore;", HostState::Empty);
+                        pseudo_set(vm, this_h, P_STORE_LIST, store);
+                        Some(Some(store))
+                    }
+                }
+            }
+            "add" => {
+                // CookieStore.add(uri, cookie) — keep the cookie in the
+                // store's pseudo list; uri filtering is domain-match
+                // approximation.
+                let store_list = pseudo_get(vm, this_h, P_STORE_LIST)
+                    .and_then(|v| match v { V::Ref(h) if h != 0 => Some(h), _ => None });
+                let list_h = match store_list {
+                    Some(h) => h,
+                    None => {
+                        let l = host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+                        pseudo_set(vm, this_h, P_STORE_LIST, l);
+                        match l { V::Ref(h) => h, _ => 0 }
+                    }
+                };
+                let cookie = args.get(2).copied().unwrap_or(V::Ref(0));
+                if let Some(Obj::Host {
+                    state: HostState::List(items),
+                    ..
+                }) = vm.heap.get_mut(list_h)
+                {
+                    items.push(cookie);
+                }
+                Some(None)
+            }
+            "remove" | "removeAll" => Some(None),
+            "getCookies" | "get" => {
+                // CookieStore.getCookies() / get(uri): the store's list.
+                match pseudo_get(vm, this_h, P_STORE_LIST) {
+                    Some(v) => Some(Some(v)),
+                    None => Some(Some(host(
+                        vm,
+                        "Ljava/util/ArrayList;",
+                        HostState::List(Vec::new()),
+                    ))),
+                }
+            }
+            "getName" => Some(Some(jstr(vm, &ck_str(vm, P_CK_NAME)))),
+            "getValue" => Some(Some(jstr(vm, &ck_str(vm, P_CK_VALUE)))),
+            "getDomain" => {
+                let d = ck_str(vm, P_CK_DOMAIN);
+                if d.is_empty() {
+                    Some(Some(V::Ref(0)))
+                } else {
+                    Some(Some(jstr(vm, &d)))
+                }
+            }
+            "getPath" => {
+                let p = ck_str(vm, P_CK_PATH);
+                if p.is_empty() {
+                    Some(Some(V::Ref(0)))
+                } else {
+                    Some(Some(jstr(vm, &p)))
+                }
+            }
+            "getMaxAge" => Some(Some(
+                pseudo_get(vm, this_h, P_CK_MAXAGE).unwrap_or(V::I64(-1)),
+            )),
+            "hasExpired" => {
+                let exp = pseudo_get(vm, this_h, P_CK_EXPIREMS)
+                    .map(|v| i64v(v))
+                    .unwrap_or(-1);
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0);
+                Some(Some(V::I32((exp >= 0 && now > exp) as i32)))
+            }
+            "getSecure" | "getHttpOnly" => {
+                let f = pseudo_get(vm, this_h, P_CK_FLAGS).map(|v| i32v(v)).unwrap_or(0);
+                Some(Some(V::I32(
+                    ((f & if name == "getSecure" { 1 } else { 2 }) != 0) as i32,
+                )))
+            }
+            "getDiscard" | "setDiscard" => {
+                if name == "getDiscard" {
+                    Some(Some(V::I32(0)))
+                } else {
+                    Some(None)
+                }
+            }
+            "toString" => Some(Some(jstr(
                 vm,
-                "Ljava/util/ArrayList;",
-                HostState::List(Vec::new()),
+                &format!("{}={}", ck_str(vm, P_CK_NAME), ck_str(vm, P_CK_VALUE)),
             ))),
-            "getName" | "getValue" | "getDomain" | "getPath" => {
-                Some(Some(jstr(vm, "")))
-            }
-            "getMaxAge" => Some(Some(V::I64(-1))),
-            "hasExpired" | "getSecure" | "getHttpOnly" | "getDiscard" => {
-                Some(Some(V::I32(0)))
-            }
             _ => return Ok(None),
         }
     } else if class == "Ljava/net/DatagramPacket;" {
@@ -57032,6 +57256,68 @@ mod idn_probe_tests {
         assert_eq!(call(&mut vm, "toUnicode", "xn--wgv71a.jp"), "日本.jp");
         // non-prefixed labels decode as-is
         assert_eq!(call(&mut vm, "toUnicode", "plain.org"), "plain.org");
+    }
+}
+
+#[cfg(test)]
+mod httpcookie_probe_tests {
+    use crate::jdk::*;
+
+    /// defect #200 — HttpCookie name/value/attrs were constant-empty,
+    /// parse unimplemented, store never retained.
+    #[test]
+    fn probe_httpcookie_parse_store() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CK: &str = "Ljava/net/HttpCookie;";
+        // parse a Set-Cookie header
+        let hj = jstr(&mut vm, "session=abc123; Max-Age=3600; Path=/app; Secure; HttpOnly");
+        let r = crate::jdk::call(&mut vm, CK, "parse", "", &[hj]);
+        let list = match r {
+            Ok(Some(Some(l))) => l,
+            _ => panic!("parse unresolved"),
+        };
+        let items = match list {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(Obj::Host { state: HostState::List(items), .. }) => items.clone(),
+                _ => panic!("not a list"),
+            },
+            _ => panic!("not a ref"),
+        };
+        assert_eq!(items.len(), 1);
+        let ck = items[0];
+        let get = |vm: &mut crate::Vm, m: &str| -> String {
+            match crate::jdk::call(vm, CK, m, "", &[ck]) {
+                Ok(Some(Some(v))) => sv(vm, v).unwrap_or_else(|| i32v(v).to_string()),
+                _ => panic!("{m} unresolved"),
+            }
+        };
+        assert_eq!(get(&mut vm, "getName"), "session");
+        assert_eq!(get(&mut vm, "getValue"), "abc123");
+        assert_eq!(get(&mut vm, "getPath"), "/app");
+        assert_eq!(get(&mut vm, "getSecure"), "1");
+        assert_eq!(get(&mut vm, "getHttpOnly"), "1");
+        // ctor + setters round-trip
+        let ck2 = host(&mut vm, CK, HostState::Empty);
+        let n = jstr(&mut vm, "uid");
+        let v = jstr(&mut vm, "42");
+        let _ = crate::jdk::call(&mut vm, CK, "<init>", "", &[ck2, n, v]);
+        let d = jstr(&mut vm, "example.com");
+        let _ = crate::jdk::call(&mut vm, CK, "setDomain", "", &[ck2, d]);
+        let ck2v = ck2;
+        let g = crate::jdk::call(&mut vm, CK, "getDomain", "", &[ck2v]);
+        match g {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("example.com")),
+            _ => panic!("getDomain unresolved"),
+        }
     }
 }
 

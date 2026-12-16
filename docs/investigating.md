@@ -53981,3 +53981,11 @@ passthroughs — non-ASCII domains (münchen.de, 日本.jp) went out unencoded o
 returned undecoded. RFC 3492 implemented (encode+decode, bias adaptation,
 correct a-z/0-9 digit alphabet) — oracle vectors xn--mnchen-3ya /
 xn--wgv71a verified against the python codec, round-trips pinned.
+
+cont.8318 (defect #200 HttpCookie surface): all-constant — parsed cookies lost
+name/value/attrs, getName/getValue/getDomain/getPath all answered "", the
+store never retained, parse unimplemented. Now: <init> stores name+value,
+parse(Set-Cookie) splits attrs (Max-Age/Expires via the IMF parser, Domain
+leading-dot strip, Path, Secure, HttpOnly flags), getCookieStore is
+identity-stable per manager, store add→getCookies round-trips, hasExpired
+is time-real. HttpCookie Object parentage registered (audit pin caught).
