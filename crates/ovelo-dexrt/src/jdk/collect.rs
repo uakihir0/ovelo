@@ -15669,6 +15669,47 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod subclass_instantiate_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// A dex subclass of ArrayList instantiated through the vm: does
+    /// the object carry usable collection state? Apps subclass platform
+    /// collections for type-tagging constantly.
+    #[test]
+    fn probe_dex_subclass_instantiation() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LMyList;",
+            sup: Some("Ljava/util/ArrayList;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // instantiate the subclass
+        let h = match vm.instantiate("LMyList;") {
+            Ok(x) => x,
+            Err(e) => panic!("instantiate failed: {e:?}"),
+        };
+        // try to add through the host lane
+        let item = jstr(&mut vm, "elem");
+        let r = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "add", "(Ljava/lang/Object;)Z", &[V::Ref(h), item]);
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(i32v(v), 1, "add works");
+                match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "size", "()I", &[V::Ref(h)]) {
+                    Ok(Some(Some(sv2))) => assert_eq!(i32v(sv2), 1, "size reflects add"),
+                    other => panic!("size unresolved after add: {}", matches!(other, Ok(Some(Some(_))))),
+                }
+            }
+            other => panic!("add unresolved on dex subclass: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod deque_dual_probe_tests {
     use crate::jdk::*;
     use crate::V;

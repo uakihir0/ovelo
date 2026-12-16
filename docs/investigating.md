@@ -50930,3 +50930,7 @@ objects with List state — real dex instantiation goes through
 host_state_for which handles this correctly. Open question banked:
 dex SUBCLASSES of collection classes may mint Empty-shaped depending
 on the instantiation key path — worth a targeted probe.
+
+cont.7945 (dex subclass instantiation pinned healthy): a dex class
+extending ArrayList instantiates with usable collection state —
+add/size work through the host lane. The banked worry is closed.
