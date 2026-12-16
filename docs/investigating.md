@@ -53879,6 +53879,18 @@ working through interface dispatch (put/size/firstKey pin). Redundant
 probe-only clippy warnings cleaned — remaining lib warnings are the
 concurrent session's iget_pos_cache territory.
 
+cont.8266 — texetescribe listFiles pin REFINED: ground truth was
+misplaced (external_root is shared-storage/emulated/0, not
+shared-storage — dhtest.txt was equally misplaced; both corrected,
+deadhash MD5 ground truth intact 8fbd5d4c). After correct placement
+the app STILL shows empty. Evidence chain: filedbg shows
+exists(/storage/emulated/0/Android/data/barilyuk.texetescribe/files) =
+TRUE exactly once, then the app logs "Accessible = false" and NO
+list/listFiles call ever fires. The inaccessibility verdict comes from
+something other than exists — candidates: canWrite/mkdirs semantics,
+a permission/URI check, or DocumentFile. Next probe: dex-read the
+app's accessible-check logic.
+
 cont.8304 (deferred: generics signature reflection): getGenericType/
 getGenericReturnType answer ERASED types — ParameterizedType reconstruction
 needs dex signature-attribute parsing feeding a Type machinery (Gson/moshi
@@ -53926,3 +53938,10 @@ java: off binds anchors to the INPUT edges while scanning stays region-
 bounded (the scan floor is `from`, not the anchor context `lo`). The
 deferred Matcher region-anchor item is resolved and pinned both directions:
 region(2,4)+"^bc" matches by default, misses with anchoring-bounds off.
+
+cont.8267 — com.damiengo.websiterss VERIFIED as app 106
+(passive-network): L'Équipe RSS feed fully populated — real current
+articles with correct section/time headers (21:07 Saudi Pro League,
+PSG Coupe Intercontinentale, Coupe du monde 2030), thumbnails decoded
+and rendered. RSS fetch + XML parse + list bind + image decode chain
+alive. Passive class: interaction untested.
