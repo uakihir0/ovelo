@@ -5508,7 +5508,20 @@ fn class_name_resolvable(vm: &Vm, d: &str) -> bool {
 
 fn runtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
-        "getRuntime" => Some(Some(host(vm, "Ljava/lang/Runtime;", HostState::Empty))),
+        "getRuntime" => {
+            // defect #176: fresh-per-call minting broke identity — java
+            // has exactly one Runtime per VM.
+            if let Some(&h) = vm.fw_singletons.get("Ljava/lang/Runtime;#rt") {
+                if vm.heap.get(h).is_some() {
+                    return Ok(Some(Some(V::Ref(h))));
+                }
+            }
+            let v = host(vm, "Ljava/lang/Runtime;", HostState::Empty);
+            if let V::Ref(h) = v {
+                vm.fw_singletons.insert("Ljava/lang/Runtime;#rt".to_string(), h);
+            }
+            Some(Some(v))
+        }
         "availableProcessors" => Some(Some(V::I32(4))),
         "freeMemory" => Some(Some(V::I64(64 << 20))),
         "totalMemory" => Some(Some(V::I64(256 << 20))),
@@ -20110,6 +20123,37 @@ mod system_setproperties_probe_tests {
             Ok(Some(Some(V::Ref(0)))) | Ok(Some(None)) => {}
             Ok(Some(Some(x))) => panic!("seed should be gone, got {:?}", sv(&vm, x)),
             _ => panic!("getProperty unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod runtime_identity_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #176 — Runtime.getRuntime minted fresh per call. java:
+    /// exactly one Runtime per VM.
+    #[test]
+    fn probe_runtime_singleton() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RT: &str = "Ljava/lang/Runtime;";
+        let a = crate::jdk::call(&mut vm, RT, "getRuntime", "()Ljava/lang/Runtime;", &[]);
+        let b = crate::jdk::call(&mut vm, RT, "getRuntime", "()Ljava/lang/Runtime;", &[]);
+        match (a, b) {
+            (Ok(Some(Some(V::Ref(x)))), Ok(Some(Some(V::Ref(y))))) => {
+                assert_eq!(x, y, "Runtime identity-stable");
+            }
+            _ => panic!("getRuntime unresolved"),
         }
     }
 }

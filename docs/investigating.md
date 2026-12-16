@@ -53607,3 +53607,7 @@ output effect of custom affixes stays a documented approximation.
 cont.8285 (defect #175 Throwable.setStackTrace): was discarded — crash
 reporters rehydrating exceptions lost frames. Stores into P_THROW_STACK which
 getStackTrace already reads first. Pin locks exact-frame restoration.
+
+cont.8286 (defect #176 Runtime identity): getRuntime minted fresh per call —
+identity comparisons and synchronized(Runtime.getRuntime()) blocks broke.
+Now a fw_singletons-cached singleton like System.out/in.
