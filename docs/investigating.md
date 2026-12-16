@@ -53475,3 +53475,14 @@ animates content per boot without any input. The tap-probe variance
 was therefore NOT input-caused. Methodology lesson reinforced: any
 game with procedural/animated content requires a no-input control
 before tap-attribution. squirrel-maze remains unverified.
+
+cont.8250 — formatter pin root-cause candidate: positional %N$ IS
+implemented in simple_format AND format_resource_string IS wired into
+Resources.getString. The leak mechanism is the LENIENT FALLBACK:
+format_resource_string does simple_format(...).unwrap_or(base) — ANY
+format error (missing arg, conversion mismatch, wrong slot type)
+silently returns the raw template. So %1$d leaking means the format
+THREW, most likely argument absence/type-confusion upstream. Next
+debug step: repro with OVELO_FMTDBG=1 on mastermindy — the fmt/nargs
+trace will show exactly what arrives. (Not lane-blocking: cosmetic in
+2 apps, but the same fallback may hide real arg-delivery breakage.)
