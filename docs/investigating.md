@@ -51879,3 +51879,16 @@ cont.8064 (atomic array width/identity health pinned): AtomicLongArray
 retains full 64-bit width with element isolation and pre-increment
 return; AtomicReferenceArray round-trips object identity with CAS
 semantics. Both healthy — the generic atomic catch-all handles them.
+
+cont.8042 — probe negatives batch: tip_calculator type-chain works
+(100/8 land in Subtotal/Tax fields correctly) but CALCULATE never
+fires via clickview OR coordinate tap — same form-commit wedge as
+littlepainter/todolist (cont.8040 strengthened). ipcalc renders with
+CORRECT subnet math visible (/30 = 255.255.255.252 exact) but seekbar
+neither tap-nor-swipe adjusts — slider input wedge (lane PR #132 drag
+implementation may not reach this widget shape). materialteatimer
+renders beautifully (tea photo, 2m30s, correct temperatures) but
+ViewPager swipe zero-diff — swipe wedge family. chubbyclick metronome
+fully renders but START clickview never even logged a hit attempt.
+None counted. RENDER-EVIDENCE specimens committed for teatimer and
+chubbyclick main screens (high fidelity modulo stray glyphs).
