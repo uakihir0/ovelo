@@ -7741,7 +7741,18 @@ fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                 stack_frames(vm)
             }
         })),
-        "setStackTrace" => Some(None),
+        "setStackTrace" => {
+            // defect #175: setStackTrace was discarded — crash reporters
+            // and exception-rehydration libraries restore frames through
+            // it. getStackTrace already reads P_THROW_STACK first, so
+            // storing the array is the whole contract.
+            if let (Some(V::Ref(rh)), Some(frames)) = (args.first().copied(), args.get(1).copied()) {
+                if matches!(frames, V::Ref(a) if a != 0) {
+                    pseudo_set(vm, rh, P_THROW_STACK, frames);
+                }
+            }
+            Some(None)
+        }
         "addSuppressed" => {
             // defect #169: suppressed exceptions were discarded and
             // getSuppressed answered a constant empty array — every
@@ -19980,6 +19991,39 @@ mod throwable_suppressed_probe_tests {
         // null suppression throws NPE
         let r2 = crate::jdk::call(&mut vm, TH, "addSuppressed", "(Ljava/lang/Throwable;)V", &[t1, V::Ref(0)]);
         assert!(r2.is_err(), "null suppression throws");
+    }
+
+    /// defect #175 — setStackTrace was discarded; crash-reporting
+    /// libraries restore frames through it.
+    #[test]
+    fn probe_throwable_setstacktrace() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TH: &str = "Ljava/lang/Throwable;";
+        let t = host(&mut vm, TH, HostState::Empty);
+        // one synthetic frame array
+        let frame = host(&mut vm, "Ljava/lang/StackTraceElement;", HostState::Empty);
+        let frames = arr(&mut vm, "Ljava/lang/StackTraceElement;", vec![frame]);
+        let _ = crate::jdk::call(&mut vm, TH, "setStackTrace", "([Ljava/lang/StackTraceElement;)V", &[t, frames]);
+        let g = crate::jdk::call(&mut vm, TH, "getStackTrace", "()[Ljava/lang/StackTraceElement;", &[t]);
+        match g {
+            Ok(Some(Some(V::Ref(a)))) => match vm.heap.get(a) {
+                Some(Obj::Array { data, .. }) => {
+                    assert_eq!(data.len(), 1, "restored frame count");
+                    assert!(matches!((data[0], frame), (V::Ref(x), V::Ref(y)) if x == y), "exact frame");
+                }
+                _ => panic!("not an array"),
+            },
+            _ => panic!("getStackTrace unresolved"),
+        }
     }
 }
 

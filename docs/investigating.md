@@ -53604,3 +53604,19 @@ Immediate check for lanes: EditText insertion index/selection
 tracking after each key event. SECONDARY: tap at Title-field position
 routed focus/text to the Date field instead — focus retargeting
 still broken (consistent with cont.8078).
+
+cont.8283 (defect #173 DecimalFormatSymbols setters): percent/minus/digit/
+patternSeparator/zeroDigit/NaN/infinity overrides all discarded while getters
+answered constant ASCII — custom-locale formatting never stuck. Record-and-
+readback via pseudo keys 0xFFFD_FF21-28; getDigit/getPatternSeparator also
+implemented (were unresolved before).
+
+cont.8284 (defect #174 DecimalFormat affix/grouping round-trips):
+setPositive/NegativePrefix/Suffix discarded, accessors unresolved or constant.
+Record-and-readback via 0xFFFD_FF29-2D; unset affixes answer empty string per
+spec (never null). isParseIntegerOnly now reads the recorded flag. Format-
+output effect of custom affixes stays a documented approximation.
+
+cont.8285 (defect #175 Throwable.setStackTrace): was discarded — crash
+reporters rehydrating exceptions lost frames. Stores into P_THROW_STACK which
+getStackTrace already reads first. Pin locks exact-frame restoration.

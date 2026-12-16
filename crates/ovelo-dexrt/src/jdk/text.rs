@@ -641,9 +641,46 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             }
             Some(None)
         }
-        "setGroupingSize" | "setRoundingMode" | "setParseBigDecimal"
-        | "setCurrency" | "setPositivePrefix" | "setNegativePrefix" | "setPositiveSuffix"
-        | "setNegativeSuffix" | "setMultiplier" => Some(None),
+        // defect #174: affix/grouping-size/integer-only overrides were
+        // discarded — accessors round-trip now; the format-output effect
+        // of custom affixes stays a documented approximation (patterns
+        // carry their own affixes in the dominant usage).
+        "setPositivePrefix" | "setNegativePrefix" | "setPositiveSuffix"
+        | "setNegativeSuffix" => {
+            let key = match name {
+                "setPositivePrefix" => 0xFFFD_FF29u64,
+                "setNegativePrefix" => 0xFFFD_FF2Au64,
+                "setPositiveSuffix" => 0xFFFD_FF2Bu64,
+                _ => 0xFFFD_FF2Cu64,
+            };
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, key, v);
+            }
+            Some(None)
+        }
+        "getPositivePrefix" | "getNegativePrefix" | "getPositiveSuffix"
+        | "getNegativeSuffix" => {
+            let key = match name {
+                "getPositivePrefix" => 0xFFFD_FF29u64,
+                "getNegativePrefix" => 0xFFFD_FF2Au64,
+                "getPositiveSuffix" => 0xFFFD_FF2Bu64,
+                _ => 0xFFFD_FF2Cu64,
+            };
+            // unset affixes derive from the pattern — empty string when
+            // the pattern carries none (java never answers null here).
+            let out = pseudo_get(vm, this, key)
+                .filter(|v| matches!(v, V::Ref(r) if *r != 0))
+                .unwrap_or_else(|| jstr(vm, ""));
+            Some(Some(out))
+        }
+        "setGroupingSize" => {
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, 0xFFFD_FF2Du64, V::I64(i64v(v)));
+            }
+            Some(None)
+        }
+        "setRoundingMode" | "setParseBigDecimal"
+        | "setCurrency" | "setMultiplier" => Some(None),
         // The format's currency is the default locale's — the same
         // region logic Currency.getInstance(Locale) applies; callers
         // render `getSymbol` off it.
@@ -658,7 +695,12 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
         "getMaximumFractionDigits" => Some(Some(V::I32(
             pseudo_get(vm, this, P_DF_MAXFRAC).map(i64v).unwrap_or(3) as i32,
         ))),
-        "getGroupingSize" => Some(Some(V::I32(3))),
+        "getGroupingSize" => Some(Some(V::I32(
+            pseudo_get(vm, this, 0xFFFD_FF2Du64).map(i64v).unwrap_or(3) as i32,
+        ))),
+        "isParseIntegerOnly" => Some(Some(V::I32(
+            (pseudo_get(vm, this, P_DF_INT_ONLY).map(i64v).unwrap_or(0) != 0) as i32,
+        ))),
         "isGroupingUsed" => Some(Some(V::I32(
             if pseudo_get(vm, this, P_DF_GROUPING).map(|v| i64v(v) != 0).unwrap_or(true) { 1 } else { 0 },
         ))),
@@ -695,13 +737,57 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
         "getMonetaryDecimalSeparator" => Some(Some(V::I32(
             dfs_sep(vm, this, P_DFS_DECIMAL_SEP, b'.' as i64) as i32,
         ))),
-        "getPercent" => Some(Some(V::I32(b'%' as i32))),
-        "getMinusSign" => Some(Some(V::I32(b'-' as i32))),
-        "setPercent" | "setMinusSign" | "setInfinity" | "setNaN" | "setDigit"
-        | "setPatternSeparator" | "setZeroDigit" => Some(None),
-        "getInfinity" => Some(Some(V::Ref(vm.heap.intern_str("\u{221e}")))),
-        "getNaN" => Some(Some(V::Ref(vm.heap.intern_str("NaN")))),
-        "getZeroDigit" => Some(Some(V::I32(b'0' as i32))),
+        "getPercent" => Some(Some(V::I32(
+            pseudo_get(vm, this, 0xFFFD_FF21u64).map(i64v).unwrap_or(b'%' as i64) as i32,
+        ))),
+        "getMinusSign" => Some(Some(V::I32(
+            pseudo_get(vm, this, 0xFFFD_FF22u64).map(i64v).unwrap_or(b'-' as i64) as i32,
+        ))),
+        // defect #173: the symbol setters discarded every override while
+        // the getters answered constant ASCII — locale-customized
+        // formatting (Arabic-Indic digits, comma decimals) never stuck.
+        "setPercent" | "setMinusSign" | "setDigit" | "setPatternSeparator"
+        | "setZeroDigit" => {
+            let key = match name {
+                "setPercent" => 0xFFFD_FF21u64,
+                "setMinusSign" => 0xFFFD_FF22u64,
+                "setZeroDigit" => 0xFFFD_FF23u64,
+                "setDigit" => 0xFFFD_FF25u64,
+                _ => 0xFFFD_FF26u64,
+            };
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, key, V::I64(i64v(v)));
+            }
+            Some(None)
+        }
+        "setInfinity" | "setNaN" => {
+            let key = if name == "setInfinity" { 0xFFFD_FF27u64 } else { 0xFFFD_FF28u64 };
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, key, v);
+            }
+            Some(None)
+        }
+        "getInfinity" => Some(Some(
+            match pseudo_get(vm, this, 0xFFFD_FF27u64) {
+                Some(V::Ref(r)) if r != 0 => V::Ref(r),
+                _ => V::Ref(vm.heap.intern_str("\u{221e}")),
+            },
+        )),
+        "getNaN" => Some(Some(
+            match pseudo_get(vm, this, 0xFFFD_FF28u64) {
+                Some(V::Ref(r)) if r != 0 => V::Ref(r),
+                _ => V::Ref(vm.heap.intern_str("NaN")),
+            },
+        )),
+        "getZeroDigit" => Some(Some(V::I32(
+            pseudo_get(vm, this, 0xFFFD_FF23u64).map(i64v).unwrap_or(b'0' as i64) as i32,
+        ))),
+        "getDigit" => Some(Some(V::I32(
+            pseudo_get(vm, this, 0xFFFD_FF25u64).map(i64v).unwrap_or(b'#' as i64) as i32,
+        ))),
+        "getPatternSeparator" => Some(Some(V::I32(
+            pseudo_get(vm, this, 0xFFFD_FF26u64).map(i64v).unwrap_or(b';' as i64) as i32,
+        ))),
         _ => None,
     }
 }
@@ -4589,6 +4675,101 @@ mod line_starts_tests {
         assert_eq!(utf16_len("\u{1F600}"), 2, "one emoji = two units");
         assert_eq!(utf16_len("a\u{1F600}b"), 4);
         assert_eq!(utf16_len("éé"), 2, "BMP non-ascii still one unit each");
+    }
+}
+
+#[cfg(test)]
+mod dfs_symbols_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #173 — DecimalFormatSymbols setters discarded overrides
+    /// while getters answered constant ASCII. Custom-locale formatting
+    /// (Arabic-Indic digits, comma separators) never stuck.
+    #[test]
+    fn probe_dfs_symbol_roundtrip() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DFS: &str = "Ljava/text/DecimalFormatSymbols;";
+        let syms = host(&mut vm, DFS, HostState::Empty);
+        let call = |vm: &mut crate::Vm, name: &str, args: &[V]| -> Option<V> {
+            let mut full = vec![syms];
+            full.extend_from_slice(args);
+            match crate::jdk::call(vm, DFS, name, "", &full) {
+                Ok(Some(Some(x))) => Some(x),
+                _ => None,
+            }
+        };
+        // defaults oracle-exact
+        assert_eq!(call(&mut vm, "getZeroDigit", &[]).map(i32v), Some(b'0' as i32), "default zero digit");
+        assert_eq!(call(&mut vm, "getMinusSign", &[]).map(i32v), Some(b'-' as i32), "default minus");
+        // Arabic-Indic zero digit U+0660 round-trips
+        call(&mut vm, "setZeroDigit", &[V::I32(0x0660)]);
+        assert_eq!(call(&mut vm, "getZeroDigit", &[]).map(i32v), Some(0x0660), "custom zero digit");
+        // custom minus sign
+        call(&mut vm, "setMinusSign", &[V::I32(b'!' as i32)]);
+        assert_eq!(call(&mut vm, "getMinusSign", &[]).map(i32v), Some(b'!' as i32), "custom minus");
+        // NaN/Infinity strings round-trip objects
+        let nan = jstr(&mut vm, "not-a-number");
+        call(&mut vm, "setNaN", &[nan]);
+        let g = call(&mut vm, "getNaN", &[]);
+        assert_eq!(g.and_then(|x| sv(&vm, x)).as_deref(), Some("not-a-number"), "custom NaN text");
+        // default percent untouched by the other overrides
+        assert_eq!(call(&mut vm, "getPercent", &[]).map(i32v), Some(b'%' as i32), "percent default intact");
+    }
+}
+
+#[cfg(test)]
+mod df_affix_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #174 — affix/groupingSize overrides discarded. Round-trips
+    /// through the accessors are java-exact now.
+    #[test]
+    fn probe_df_affix_roundtrip() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DF: &str = "Ljava/text/DecimalFormat;";
+        let df = host(&mut vm, DF, HostState::Empty);
+        let call = |vm: &mut crate::Vm, name: &str, args: &[V]| -> Option<V> {
+            let mut full = vec![df];
+            full.extend_from_slice(args);
+            match crate::jdk::call(vm, DF, name, "", &full) {
+                Ok(Some(Some(x))) => Some(x),
+                _ => None,
+            }
+        };
+        // negative prefix override round-trips
+        let p = jstr(&mut vm, "NEG");
+        call(&mut vm, "setNegativePrefix", &[p]);
+        let g = call(&mut vm, "getNegativePrefix", &[]);
+        assert_eq!(g.and_then(|x| sv(&vm, x)).as_deref(), Some("NEG"), "neg prefix round-trips");
+        // unset suffix answers empty, never null
+        let s = call(&mut vm, "getPositiveSuffix", &[]);
+        assert_eq!(s.and_then(|x| sv(&vm, x)).as_deref(), Some(""), "unset affix empty");
+        // grouping size override
+        call(&mut vm, "setGroupingSize", &[V::I32(4)]);
+        assert_eq!(call(&mut vm, "getGroupingSize", &[]).map(i32v), Some(4), "grouping 4");
+        // integer-only flag round-trips
+        call(&mut vm, "setParseIntegerOnly", &[V::I32(1)]);
+        assert_eq!(call(&mut vm, "isParseIntegerOnly", &[]).map(i32v), Some(1), "int-only true");
     }
 }
 
