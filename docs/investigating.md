@@ -52836,3 +52836,10 @@ cont.8217 (null streams + skipNBytes): java 11 nullInputStream/
 nullOutputStream factories and java 12 skipNBytes implemented —
 strict negative-length rejection (unlike lenient legacy skip), exact
 consumption verified by readback, EOF-discard semantics pinned.
+
+cont.8218 (charset adversarial fuzz): 400 rounds of random bytes across
+all 13 implemented charsets decode+re-encode without panic — wire-format
+parsers feed attacker-controlled bytes through these paths. Method-coverage
+scan residue now sits at java 12+ rarities only (Matcher replaceAll-as-function,
+BigInteger sqrtAndRemainder, Condition awaitUninterruptibly) — the broad
+JDK surface method scan is effectively saturated.

@@ -2705,6 +2705,36 @@ mod charset_oracle_tests {
         assert_eq!(canonical_charset_name("UTF-32").as_deref(), Some("UTF-32"));
     }
 
+    /// Adversarial byte fuzz across every implemented charset: random
+    /// buffers must decode WITHOUT panicking — wire-format parsers feed
+    /// attacker-controlled bytes through these paths (defect mine for
+    /// slice-index and shift-overflow panics).
+    #[test]
+    fn charset_decode_adversarial_fuzz_no_panic() {
+        let charsets = [
+            "UTF-8", "UTF-16", "UTF-16BE", "UTF-16LE", "UTF-32", "UTF-32BE", "UTF-32LE",
+            "ISO-8859-1", "US-ASCII", "Shift_JIS", "EUC-JP", "ISO-2022-JP", "windows-31j",
+        ];
+        let mut state = 0x853c49e6748fea9bu64;
+        let mut rng = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for round in 0..400 {
+            let len = (rng() % 24) as usize;
+            let bytes: Vec<u8> = (0..len).map(|_| rng() as u8).collect();
+            let cs = charsets[(round as usize + len) % charsets.len()];
+            // must not panic; output sanity: no panics is the contract —
+            // the internal string invariant (plane-15 escaping) is upheld
+            // inside charset_decode itself.
+            let out = charset_decode(&bytes, cs);
+            // round-trip encode must also not panic on arbitrary decode output
+            let _ = charset_encode(&out, cs);
+        }
+    }
+
     #[test]
     fn euc_jp_and_iso2022_match_oracle() {
         assert_eq!(charset_encode("あ", "EUC-JP"), vec![0xA4u8, 0xA2]);
