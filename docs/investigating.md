@@ -52710,3 +52710,18 @@ cont.8205 (epoch-second floor semantics): pre-1970 negative instants
 truncated toward zero in three epoch conversion lanes (java floors —
 -500ms is second -1). Birthdays/historical dates before the epoch hit
 this. toEpochSecond-family lanes now div_euclid.
+
+cont.8068 — com.codedead.deadhash PIN (form-commit evidence #5):
+file-path input chain works perfectly (/sdcard/dhtest.txt typed into
+File field — external-storage alias mapping confirmed end-to-end);
+clickview CALCULATE fires hit=true; the rate-app review dialog IS
+dismissible by coordinate tap (clickview hit=false on its NEVER/
+CANCEL/OK text — those are not hit-testable views, custom rate-app
+library overlay). BUT the hash results region below CALCULATE stays
+EMPTY — no MD5/SHA rows render despite tiny 29-byte input file.
+Either the compute chain never runs (form-commit wedge family: vpc
+CALCULATE #4) or results fill through RecyclerView/async-adapter
+path that never populates. Ground truth prepared for future
+verification: MD5 8fbd5d4ce63e03b26ad93a3d3028044e SHA1
+97c01a075c764cdee47ee905dcaf9b149315ab5a SHA256 e5399f8d...dff497
+of "hello ovelo crypto test 12345" at /sdcard/dhtest.txt.
