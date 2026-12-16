@@ -52648,3 +52648,9 @@ cont.8201 (clippy zero sweep): the era's probe edits left lint drift —
 unused bindings in the format_temporal zone shift, no-effect
 multiplications in truth arithmetic, an orphaned doc comment in
 view.rs. All swept; dexrt lib+tests clippy is zero-warning again.
+
+cont.8202 (ZipEntry.getTime): the central-directory parser now captures
+DOS mod time/date fields and getTime decodes them (bit-packed
+yyyyyyy-mmmm-ddddd / hhhhh-mmmmmm-sssss; zero date answers -1 per
+java). setTime accepts the write. Parser pinned with a hand-patched
+DOS timestamp zip.
