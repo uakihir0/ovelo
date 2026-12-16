@@ -45343,6 +45343,45 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod file_decomp_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const FILE: &str = "Ljava/io/File;";
+
+    /// File path decomposition: getName is the trailing component,
+    /// getParent the prefix — path logic in file managers.
+    #[test]
+    fn probe_path_decomposition() {
+        let mut vm = avm();
+        let path = jstr(&mut vm, "/a/b/c.txt");
+        let f = host(&mut vm, FILE, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FILE, "<init>", "(Ljava/lang/String;)V", &[f, path]);
+        match crate::jdk::call(&mut vm, FILE, "getName", "()Ljava/lang/String;", &[f]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("c.txt"), "trailing name"),
+            other => panic!("getName unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, FILE, "getParent", "()Ljava/lang/String;", &[f]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("/a/b"), "parent prefix"),
+            other => panic!("getParent unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod seqstream_order_probe_tests {
     use crate::jdk::*;
     use crate::V;

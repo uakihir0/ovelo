@@ -51596,3 +51596,6 @@ before second contributes.
 
 cont.8043 (cow add/get pinned healthy): mutation visibility, index
 access exactness.
+
+cont.8044 (path decomposition pinned healthy): trailing name, parent
+prefix extraction.
