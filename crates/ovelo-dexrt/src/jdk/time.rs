@@ -2209,11 +2209,17 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
             let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(local));
             if let (V::Ref(zhh), Some(V::Ref(srch))) = (zh, args.first().copied()) {
                 if let Some(off) = pseudo_get(vm, srch, P_ZONED_OFF) {
-                    pseudo_set(vm, zhh, P_ZONED_OFF, off);
+                    let off_ms = match off {
+                        V::I64(o) => o,
+                        V::I32(o) => o as i64,
+                        _ => 0,
+                    };
+                    let new_off = zdt_reresolve_off(vm, V::Ref(srch), local, off_ms);
+                    pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(new_off));
                     if let Some(zv) = pseudo_get(vm, srch, P_ZONED_ZONE) {
                         pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
                     }
-}
+                }
             }
             Some(Some(zh))
         }

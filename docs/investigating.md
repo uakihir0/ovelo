@@ -52333,3 +52333,9 @@ storms hit the same lock. Fix priority confirmed for snapfast first;
 the measure/lexer memos are cheap and worth doing but are not the
 reader-churn explanation on their own — the churn census still needs
 the opcode distribution. Benchmark harness preserved at /tmp/envcost*.rs.
+
+cont.8083 (withX family joins the DST re-resolution): withYear/withMonth/
+withDayOfMonth/withHour/withMinute/withSecond re-resolve the zone
+offset at the recombined wall reading — civil-field replacement across
+a transition no longer carries the stale offset (same defect-#141
+shape, no separate pin needed beyond the family coverage).
