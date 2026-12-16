@@ -49681,7 +49681,7 @@ mod file_perm_probe_tests {
                 Ok(Some(Some(v))) => {
                     assert_eq!(i32v(v), 1, "{name} on existing user file must be true");
                 }
-                other => panic!("{name} unresolved"),
+                _other => panic!("{name} unresolved"),
             }
         }
         let _ = std::fs::remove_file(&hostpath);

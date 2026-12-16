@@ -52631,3 +52631,8 @@ cont.8200 (LocalTime.atDate): combines the date midnight wall with the
 time-of-day into a LocalDateTime — closes the last missing conversion
 in the time API scan. (Note: cont numbering jumped to 8200 to stay
 clear of the concurrent session's 80xx append space.)
+
+cont.8201 (clippy zero sweep): the era's probe edits left lint drift —
+unused bindings in the format_temporal zone shift, no-effect
+multiplications in truth arithmetic, an orphaned doc comment in
+view.rs. All swept; dexrt lib+tests clippy is zero-warning again.

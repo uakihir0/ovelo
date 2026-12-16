@@ -1685,6 +1685,7 @@ fn formatter_pattern(vm: &Vm, v: V) -> String {
 
 /// Small but useful java.time formatter subset. Literal letters pass
 /// through; the common ISO/localized fields used by apps are expanded.
+#[allow(dead_code)]
 fn format_time_pattern(pattern: &str, ms: i64) -> String {
     format_time_pattern_off(pattern, ms, None)
 }
@@ -1968,7 +1969,7 @@ fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
                     // zone offset — an Instant input converts; a
                     // ZonedDateTime renders its own wall
                     let has_own = matches!(temporal, V::Ref(h) if pseudo_get(vm, h, P_ZONED_OFF).is_some());
-                    let is_instantish = matches!(temporal, V::Ref(h) if crate::jdk::class_of(vm, temporal).contains("Instant"));
+                    let is_instantish = matches!(temporal, V::Ref(_) if crate::jdk::class_of(vm, temporal).contains("Instant"));
                     if is_instantish && !has_own {
                         ms + zone_off_ms_at(vm, zv, ms)
                     } else {
@@ -8794,7 +8795,7 @@ mod zdt_dst_arith_probe_tests {
                     Ok(Some(Some(i))) => super::millis_of(&vm, i),
                     _ => panic!("toInstant unresolved"),
                 };
-                let truth = super::civil_ms(2024, 1, 15) + 1 * 3_600_000 + 30 * 60_000;
+                let truth = super::civil_ms(2024, 1, 15) + 3_600_000 + 30 * 60_000;
                 assert_eq!(ti, truth, "of() instant resolves through the zone");
             }
             other => panic!("ZonedDateTime.of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
@@ -8848,7 +8849,7 @@ mod zdt_dst_arith_probe_tests {
             Ok(Some(Some(i))) => super::millis_of(&vm, i),
             _ => panic!("toInstant2 unresolved"),
         };
-        let truth2 = super::civil_ms(2024, 1, 31) + 1 * 3_600_000;
+        let truth2 = super::civil_ms(2024, 1, 31) + 3_600_000;
         assert_eq!(ti2, truth2, "atZone instant resolves through the zone");
         // defect #147: LocalDateTime.toInstant resolves the zone AT
         // the converted instant — a JANUARY wall in America/Los_Angeles
@@ -8987,7 +8988,6 @@ mod zdt_dst_arith_probe_tests {
 #[cfg(test)]
 mod dtf_fuzz_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// Mutation fuzz: pattern-driven parse must never panic — hostile
     /// input text against fixed patterns, plus hostile patterns.
