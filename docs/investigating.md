@@ -54041,3 +54041,12 @@ cont.8319b (pseudo-key collision repair): the uniqueness audit caught real
 collisions — my new P_CK_* keys (FF50-57) vs concurrent session's P_PKG_*,
 plus older P_RX_ANCHOR_BOUNDS/P_RX_TRANS_BOUNDS/P_FMT_LOCALE (FF4A-4C) vs
 P_TLS/P_SUBLIST_*. Moved mine to FF66-6D and FF6E/6F/71; suite green.
+
+cont.8271 — io.github.double77x.radioscout VERIFIED as app 109
+(passive-network): live radio-browser directory data — header "69.1K
+stations" matches the real radio-browser database scale, "Most loved"
+list populated with real stations (MANGORADIO 128k MP3 with 834,409
+votes + German flag, Dance Wave!, Classic Vinyl HD), genre filter
+chips, player bar correct empty state. Directory fetch + parse + list
+bind + per-station metadata chain alive. Passive class: playback
+untapped (compose input expected wedged).
