@@ -52183,3 +52183,24 @@ cont.8078 (io error-edge health pins): FileInputStream on a directory
 correctly throws FileNotFoundException (fs::read errors on dirs surface
 through the existing FNFE lane); EOF is sticky across repeated reads.
 Both pinned without implementation change.
+
+cont.8077 (AOT tier-1 coverage anatomy — layout redesign is the shared
+unlock): reading aot.rs support tables. Compiled today: moves, returns,
+consts, branches, integer arithmetic only — PLUS the structural gates
+(no try/catch regions at all, method must end in a return). NOT
+compiled: iget/iput, sget/sput, arrays, every invoke kind, new-instance
+— i.e. all real application logic still interprets; tier-1 only accelerates
+pure-arithmetic leaf methods. Key design insight: iget in compiled code
+is blocked on the same thing as interpreter iget cost — the per-object
+HashMap field access. With a dense class-assigned slot layout, compiled
+iget becomes an inline memory load (no runtime callback) AND interpreter
+iget loses its second SipHash — the layout redesign pays in both lanes
+simultaneously, before any invoke-callback tier-2 work. Hybrid migration
+shape: Vec<V> dense slots for class-declared fields (superclass offsets
+stable) + overflow HashMap for undeclared dynamic writes (host pseudo
+fields, ref_field_stub read-created entries, R8 cross-dex canonical
+surprises). Dense hit needs only: decode handle → Vec index obj →
+slot index → bounds check. Overflow path keeps today's semantics
+bit-exact. Census still gates the investment: OVELO_OPCENSUS on a real
+boot decides whether iget+iput share justifies the migration vs the
+cheap unconditional fast-hasher patch (prepared, applies post-gates).
