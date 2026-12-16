@@ -53126,3 +53126,7 @@ next boot? cf. cont.8230 fdroid dialog) also open.
 
 cont.8241 (append-mode probes): FileOutputStream append concatenates,
 non-append truncates — healthy.
+
+cont.8242 (BitSet algebra fuzz): 300 randomized set/clear/flip rounds
+against a u128 oracle — cardinality and membership exact at checkpoints.
+Healthy.

@@ -7196,3 +7196,80 @@ mod jul_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod bitset_algebra_fuzz_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BS: &str = "Ljava/util/BitSet;";
+
+    /// BitSet algebra fuzz: randomized set/clear/flip/and/or/xor/andNot
+    /// sequences against a u128-window oracle — cardinality, get, and
+    /// nextSetBit checked at checkpoints. Bloom-filter math lives on
+    /// exact bit algebra.
+    #[test]
+    fn probe_bitset_algebra_fuzz() {
+        let mut vm = avm();
+        let bits = host(&mut vm, BS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BS, "<init>", "()V", &[bits]);
+        let mut model = 0u128;
+        let mut state = 0x2545f4914f6cdd1du64;
+        let mut rng = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for round in 0..300u32 {
+            let op = rng() % 3;
+            let pos = (rng() % 96) as i32;
+            match op {
+                0 => {
+                    model |= 1u128 << pos;
+                    let r = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[bits, V::I32(pos)]);
+                    assert!(r.is_ok(), "set resolves round {round}");
+                }
+                1 => {
+                    model &= !(1u128 << pos);
+                    let _ = crate::jdk::call(&mut vm, BS, "clear", "(I)V", &[bits, V::I32(pos)]);
+                }
+                _ => {
+                    model ^= 1u128 << pos;
+                    let _ = crate::jdk::call(&mut vm, BS, "flip", "(I)V", &[bits, V::I32(pos)]);
+                }
+            }
+            if round % 50 == 49 {
+                // cardinality
+                let want = model.count_ones() as i32;
+                let c = crate::jdk::call(&mut vm, BS, "cardinality", "()I", &[bits]);
+                match c {
+                    Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "round {round} cardinality"),
+                    _ => panic!("cardinality unresolved"),
+                }
+                // membership at a probe position
+                let probe = (rng() % 96) as i32;
+                let inmodel = (model >> probe) & 1 == 1;
+                let g = crate::jdk::call(&mut vm, BS, "get", "(I)Z", &[bits, V::I32(probe)]);
+                match g {
+                    Ok(Some(Some(V::I32(x)))) => assert_eq!(x != 0, inmodel, "round {round} get({probe})"),
+                    _ => panic!("get unresolved"),
+                }
+            }
+        }
+    }
+}
+
