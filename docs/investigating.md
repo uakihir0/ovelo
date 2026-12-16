@@ -50135,3 +50135,25 @@ threw — hit=false with a resolved view handle is the click-threw
 signature, distinct from hit=false with no handle (no matching view).
 Regression sweep on verified apps (fossify.notes/dice.overflow/memory/
 nitroshare/editor/crossword/secuso2048): all render, no regressions.
+
+cont.7863 (regex group-ref replacement + StringBuilder mutation chain
+pinned healthy): $N substitution swaps groups correctly, replaceFirst
+touches only the first match, insert/delete/reverse chains exact.
+
+## cont.7857 — feeder crash evidence: vm_lock abort inside interpreter invoke (v5 run)
+
+The v5 add-feed verification run died mid-session: SIGABRT with
+`std::process::abort` called from `vm_lock` (jni.rs:325 — the
+pthread_mutex_lock-failure abort guard) inside `<ovelo_dexrt::Vm>::invoke_inner`
+→ interpreter `step` (lib.rs:18976) → exec_frame_loop chain. A static
+pthread mutex failing lock is a memory-corruption signature (the mutex
+storage itself overwritten), consistent with the earlier hashbrown
+reserve_rehash crash family (cont.7841) rather than a logic bug in the
+locking itself. This instance ran with OVELO_TIMEWARP=8 — causal
+attribution unknown; the v1 crash ran without. Frequency so far: 2 in
+~8 long feeder sessions. The winit event loop ALSO shows a panic
+backtrace in the same log tail (stop_app_on_panic frame) — plausibly
+the abort propagating across threads rather than an independent defect.
+Repro census remains open: no deterministic repro yet; the crashes hit
+only in long interactive feeder sessions. Full evidence in
+/tmp/addfeed-v5.log (preserved, 1.5MB).

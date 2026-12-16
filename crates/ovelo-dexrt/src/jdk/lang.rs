@@ -15562,6 +15562,83 @@ mod thread_identity_probe_tests {
 }
 
 #[cfg(test)]
+mod regex_replace_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String.replaceAll/replaceFirst with group references — $1
+    /// substitution is the single most common regex-replacement idiom.
+    #[test]
+    fn probe_regex_replace_group_refs() {
+        let mut vm = avm();
+        let input = jstr(&mut vm, "hello world");
+        let pat = jstr(&mut vm, "(\\w+) (\\w+)");
+        let rep = jstr(&mut vm, "$2 $1");
+        match crate::jdk::call(&mut vm, STR, "replaceAll", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[input, pat, rep]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("world hello"), "$N group swap"),
+            other => panic!("replaceAll unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // replaceFirst on multi-match input touches only the first
+        let in2 = jstr(&mut vm, "aaa aaa");
+        let p2 = jstr(&mut vm, "a+");
+        let r2 = jstr(&mut vm, "b");
+        match crate::jdk::call(&mut vm, STR, "replaceFirst", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[in2, p2, r2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("b aaa"), "replaceFirst single"),
+            _ => panic!("replaceFirst unresolved"),
+        }
+    }
+
+    /// StringBuilder chaining contracts: append chaining, insert at
+    /// position, delete range, reverse, capacity growth.
+    #[test]
+    fn probe_stringbuilder_mutation_chain() {
+        let mut vm = avm();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let sb = host(&mut vm, SB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        let a = jstr(&mut vm, "abc");
+        let r = crate::jdk::call(&mut vm, SB, "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;", &[sb, a]);
+        assert!(r.is_ok(), "append ok");
+        let b = jstr(&mut vm, "XYZ");
+        let r2 = crate::jdk::call(&mut vm, SB, "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb, V::I32(1), b]);
+        assert!(r2.is_ok(), "insert ok");
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("aXYZbc"), "insert at index 1"),
+            _ => panic!("toString unresolved"),
+        }
+        // delete range [1,4) removes XYZ
+        let r3 = crate::jdk::call(&mut vm, SB, "delete", "(II)Ljava/lang/StringBuilder;", &[sb, V::I32(1), V::I32(4)]);
+        assert!(r3.is_ok(), "delete ok");
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("abc"), "delete restored"),
+            _ => panic!("toString unresolved"),
+        }
+        // reverse
+        let r4 = crate::jdk::call(&mut vm, SB, "reverse", "()Ljava/lang/StringBuilder;", &[sb]);
+        assert!(r4.is_ok(), "reverse ok");
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("cba"), "reversed"),
+            _ => panic!("toString unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
