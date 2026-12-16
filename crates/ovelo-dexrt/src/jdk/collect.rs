@@ -17631,6 +17631,60 @@ mod atomic_probe_tests {
 }
 
 #[cfg(test)]
+mod binarysearch_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Collections.binarySearch contract: found keys answer their
+    /// index; MISSING keys answer -(insertion_point) - 1 — callers use
+    /// the encoding to insert in sorted order, and a wrong encoding
+    /// corrupts every sorted-insert data structure.
+    #[test]
+    fn probe_binarysearch_insertion_point_encoding() {
+        let mut vm = avm();
+        let items: Vec<V> = [10, 20, 30]
+            .iter()
+            .map(|k| match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(*k)]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("valueOf unresolved"),
+            })
+            .collect();
+        let l = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(items));
+        let find = |vm: &mut crate::Vm, k: i32| -> i32 {
+            let key = match crate::jdk::call(vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(k)]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("valueOf unresolved"),
+            };
+            match crate::jdk::call(vm, "Ljava/util/Collections;", "binarySearch", "(Ljava/util/List;Ljava/lang/Object;)I", &[l, key]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => panic!("binarySearch unresolved"),
+            }
+        };
+        // found: index of 20 is 1
+        assert_eq!(find(&mut vm, 20), 1, "found key answers index");
+        // missing 25: insertion point 2 → answer -(2)-1 = -3
+        assert_eq!(find(&mut vm, 25), -3, "missing key answers encoded insertion point");
+        // missing 5: insertion point 0 → -1
+        assert_eq!(find(&mut vm, 5), -1, "before-all insertion point");
+        // missing 35: insertion point 3 → -4
+        assert_eq!(find(&mut vm, 35), -4, "after-all insertion point");
+    }
+}
+
+#[cfg(test)]
 mod treemap_nav_probe_tests {
     use crate::jdk::*;
     use crate::V;

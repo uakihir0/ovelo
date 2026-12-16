@@ -49948,3 +49948,10 @@ complete this era: scalar 4.00/929ns, ref 8.00/784ns, deep 7.02/2402ns,
 shallow 5.02/1134ns, instantiate confirmed earlier. The internal
 .max(0) clamps in the sublist bookkeeping sweep verified legitimate
 (defensive on stored state, never user-input validation).
+
+cont.7851 (binarySearch insertion-point encoding + DecimalFormat
+matrix — both healthy): the -(insertion)-1 missing-key encoding is
+the contract sorted-insert data structures everywhere depend on;
+grouping/negative-prefix/integer-rounding decimal formatting matrix
+oracle-exact. Probe-driven verification continues to confirm health
+at contract depth across the remaining unpinned surface.
