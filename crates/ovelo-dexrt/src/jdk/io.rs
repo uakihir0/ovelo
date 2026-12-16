@@ -42258,6 +42258,84 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod gzip_roundtrip_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// GZIP write-then-read round trip through in-memory streams —
+    /// compressed transport payloads (HTTP content-encoding, cache
+    /// files) depend on byte-exact deflate/inflate symmetry.
+    #[test]
+    fn probe_gzip_roundtrip() {
+        let mut vm = avm();
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "()V", &[sink]);
+        let gos = host(&mut vm, "Ljava/util/zip/GZIPOutputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "<init>", "(Ljava/io/OutputStream;)V", &[gos, sink]);
+        assert!(r0.is_ok(), "gzip ctor ok");
+        let payload = arr(&mut vm, "B", b"gzip-roundtrip-probe-payload".iter().map(|b| V::I32(*b as i32)).collect());
+        let r1 = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "write", "([B)V", &[gos, payload]);
+        assert!(r1.is_ok(), "write ok");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "finish", "()V", &[gos]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "close", "()V", &[gos]);
+        // harvest compressed bytes
+        let bytes_v = match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "toByteArray", "()[B", &[sink]) {
+            Ok(Some(Some(b))) => b,
+            other => panic!("toByteArray unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let raw: Vec<u8> = match bytes_v {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| i32v(*x) as u8).collect(),
+                _ => vec![],
+            },
+            _ => vec![],
+        };
+        assert!(raw.len() > 10, "compressed payload exists ({} bytes)", raw.len());
+        // gzip magic bytes 1f 8b
+        assert_eq!(&raw[..2], &[0x1f, 0x8b], "gzip magic");
+        // inflate back
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(raw), 0),
+        );
+        let gis = host(&mut vm, "Ljava/util/zip/GZIPInputStream;", HostState::Empty);
+        let r2 = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPInputStream;", "<init>", "(Ljava/io/InputStream;)V", &[gis, src]);
+        assert!(r2.is_ok(), "gzip input ctor ok");
+        let mut out = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPInputStream;", "read", "()I", &[gis]) {
+                Ok(Some(Some(v))) => {
+                    let b = i32v(v);
+                    if b < 0 {
+                        break;
+                    }
+                    out.push(b as u8);
+                }
+                _ => panic!("read unresolved"),
+            }
+            if out.len() > 4096 {
+                panic!("runaway inflate");
+            }
+        }
+        assert_eq!(out, b"gzip-roundtrip-probe-payload", "round trip byte-exact");
+    }
+}
+
+#[cfg(test)]
 mod checksum_probe_tests {
     use crate::jdk::*;
     use crate::V;

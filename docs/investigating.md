@@ -50283,3 +50283,7 @@ re-confirmed at floor. Suite 2300+20 green.
 
 cont.7870 (CRC32 oracle vector pinned healthy): canonical "123456789"
 check value 0xCBF43926 exact, reset restores zero.
+
+cont.7871 (GZIP round trip pinned healthy): deflate/inflate byte-exact
+through in-memory streams, gzip magic verified — compressed transport
+chapter confirmed.
