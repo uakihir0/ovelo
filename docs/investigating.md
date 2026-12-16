@@ -50655,6 +50655,15 @@ in org.woheller69.level (repro: holdkey script above).
 cont.7913 (PrintWriter composition pinned healthy): print/println
 chaining, line termination, flush delivery.
 
+cont.7834 — tuty.fruty.slot partial: game screen reached (casino
+banner, golden reel frame showing single "3" tile, BET/LINES/CREDIT
+labels) but layout broken (compressed/offset) and label values empty;
+SPIN clickview no visible response — inconclusive, not counted.
+STUBDBG census negative result: 6 diverse apps (omweather, filemanager,
+diary, hourglass, spacetrader, regexcrossword) hit ZERO unimplemented-
+framework stubs in first 16s of boot — the boot-path framework surface
+is mature; defects now live in semantics/rendering, not missing methods.
+
 cont.7914 (stream structural ops pinned healthy): count, distinct
 dedup, limit capping.
 
