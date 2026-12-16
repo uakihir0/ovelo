@@ -54182,3 +54182,6 @@ compiled native frame can freeze inside the service and resume with correct
 control/register state. This becomes important precisely because tier-2
 coverage now reaches long loops that previously fell back to interpreted
 quantum accounting.
+
+cont.8331: ServiceLoader.reload resolves as a truthful no-op (this
+implementation never caches — load() re-reads META-INF/services per call).
