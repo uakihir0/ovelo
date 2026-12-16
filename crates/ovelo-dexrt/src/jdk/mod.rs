@@ -7330,6 +7330,8 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         ],
         "Ljava/nio/file/attribute/FileTime;" => &["Ljava/lang/Comparable;", "Ljava/io/Serializable;", OBJ],
         "Ljava/text/BreakIterator;" | "Ljava/util/jar/Manifest;" => &["Ljava/lang/Cloneable;", OBJ],
+        "Ljava/util/jar/Attributes;" => &["Ljava/util/Map;", "Ljava/lang/Cloneable;", OBJ],
+        "Ljava/util/jar/Attributes$Name;" => &[OBJ],
         "Ljava/time/temporal/ChronoUnit;" => &["Ljava/time/temporal/TemporalUnit;", "Ljava/lang/Enum;", OBJ],
         "Ljava/util/stream/Stream;" | "Ljava/util/stream/IntStream;" => &[
             "Ljava/util/stream/BaseStream;",

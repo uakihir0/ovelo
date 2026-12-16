@@ -49689,3 +49689,18 @@ included. End-to-end pin builds a real stored-entry zip fixture in
 memory and verifies the full chain. Test-infrastructure lesson
 re-confirmed: fixture writes must resolve through fspath() — raw
 temp paths miss the guest sandbox mapping entirely.
+
+cont.7837 (defect+flake mystery resolved: jar Attributes parentage):
+the "flaky" single-test failure was unmasked as deterministic-after-
+all — materialized_host_classes_chain_to_object caught the new
+java.util.jar.Attributes/Attributes$Name classes missing Object
+parentage in host_supers_table. The intermittent appearance was
+test-ordering: the check only fires once a class MATERIALIZES in the
+shared test process, so whether it tripped depended on parallel
+scheduling — explaining both earlier era's "non-reproducing" flake
+signature and this one. Parentage registered; instanceof/cast chains
+on jar attribute objects now resolve. Lesson banked: any new host
+class arm MUST come with its supers-table entry in the same commit —
+add to the fix checklist. Census: ref lane re-confirmed at floor
+(8.00 allocs, 784ns — all five lanes now re-confirmed this rotation).
+Suite green.
