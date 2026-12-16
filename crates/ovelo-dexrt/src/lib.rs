@@ -943,7 +943,32 @@ impl ThrowSite {
     }
 }
 
-type MethodTables = hashbrown::HashMap<GIdx, (std::rc::Rc<Vec<Insn>>, std::rc::Rc<Vec<u32>>)>;
+thread_local! {
+    static ARGS_POOL: std::cell::RefCell<Vec<Vec<V>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+/// Pooled args vector for the invoke lane — one malloc/free pair per
+/// invoke otherwise (cont.8261). Capacity-bounded on return.
+fn take_args_vec() -> Vec<V> {
+    ARGS_POOL.with(|p| p.borrow_mut().pop().unwrap_or_default())
+}
+fn give_args_vec(mut v: Vec<V>) {
+    if v.capacity() <= 64 {
+        v.clear();
+        ARGS_POOL.with(|p| {
+            let mut p = p.borrow_mut();
+            if p.len() < 64 {
+                p.push(v);
+            }
+        });
+    }
+}
+
+type MethodTables = hashbrown::HashMap<GIdx, MCode>;
+/// Per-method cached compile products: code item + decoded table + pc map,
+/// behind one Rc so a frame setup is one hashbrown hit + one refcount
+/// instead of two hits and three clones (cont.8261).
+type MCode = std::rc::Rc<(std::rc::Rc<ovelo_dex::CodeItem>, std::rc::Rc<Vec<Insn>>, std::rc::Rc<Vec<u32>>)>;
 /// `(object class, canon field)` → `(slot, layout len)` dense-write cache.
 type FieldSlots = hashbrown::HashMap<(GIdx, GIdx), Option<(u32, u32)>>;
 
@@ -17710,27 +17735,21 @@ impl Vm {
                 }
             }
         }
-        let code_hit = self.code_cache.borrow().get(&loc.midx).cloned();
-        let code = if let Some(c) = code_hit {
-            c
-        } else {
-            let c = std::rc::Rc::new(
-                self.dex_of(loc.midx)
-                    .ok_or_else(|| E::Vm(err("dexrt.dex.idx")))?
-                    .code_item(loc.em.code_off)
-                    .map_err(E::Vm)?
-                    .ok_or_else(|| E::Vm(err("dexrt.method.no_code")))?,
-            );
-            if let Ok(mut cache_guard) = self.code_cache.try_borrow_mut() {
-                cache_guard.insert(loc.midx, c.clone());
-            }
-            c
-        };
-        let (table, pcmap) = {
+        let mc = {
             let hit = self.table_cache.borrow().get(&loc.midx).cloned();
-            if let Some(pair) = hit {
-                pair
+            if let Some(mc) = hit {
+                mc
             } else {
+                let code = std::rc::Rc::new(
+                    self.dex_of(loc.midx)
+                        .ok_or_else(|| E::Vm(err("dexrt.dex.idx")))?
+                        .code_item(loc.em.code_off)
+                        .map_err(E::Vm)?
+                        .ok_or_else(|| E::Vm(err("dexrt.method.no_code")))?,
+                );
+                if let Ok(mut cache_guard) = self.code_cache.try_borrow_mut() {
+                    cache_guard.insert(loc.midx, code.clone());
+                }
                 let t = std::rc::Rc::new(decode_all(&code.insns).map_err(E::Vm)?);
                 let mut m = vec![0u32; code.insns.len().saturating_add(1)];
                 for (pos, insn) in t.iter().enumerate() {
@@ -17738,13 +17757,14 @@ impl Vm {
                         *slot = pos as u32 + 1;
                     }
                 }
-                let m = std::rc::Rc::new(m);
+                let mc: MCode = std::rc::Rc::new((code, t, std::rc::Rc::new(m)));
                 if let Ok(mut cache_guard) = self.table_cache.try_borrow_mut() {
-                    cache_guard.insert(loc.midx, (t.clone(), m.clone()));
+                    cache_guard.insert(loc.midx, mc.clone());
                 }
-                (t, m)
+                mc
             }
         };
+        let (code, table, pcmap) = (mc.0.clone(), mc.1.clone(), mc.2.clone());
         let nregs = code.registers_size as usize;
         let mut regs = self.reg_pool.pop().unwrap_or_default();
         regs.clear();
@@ -17786,6 +17806,10 @@ impl Vm {
                 };
             }
         }
+        // Recycle the args vec — the invoke opcode allocates one per
+        // call; pooling it here (after the register copy is the last
+        // use) removes a malloc/free pair per invoke (cont.8261).
+        give_args_vec(args);
         let out = self.exec_frame_loop(&mut fr);
         let mut regs = std::mem::take(&mut fr.regs);
         if regs.capacity() <= 1024 && self.reg_pool.len() < 128 {
@@ -19355,17 +19379,18 @@ impl Vm {
                 if crate::hotflags().invdbg {
                     eprintln!("[invdbg] op={:#x} fmt={:?} regs={:?} count_lit={:?}", op, ins.format, ins.regs, ins.lit);
                 }
-                let args: Vec<V> = if ins.format == ovelo_dex::Format::F3rc {
+                let mut args: Vec<V> = take_args_vec();
+                if ins.format == ovelo_dex::Format::F3rc {
                     // {vCCCC..+AA}: `regs`=[range start], `lit`=reg count
                     let (first, n) = (regs[0] as usize, ins.lit.unwrap_or(0) as usize);
-                    (first..first + n)
-                        .map(|i| Self::reg(fr, i))
-                        .collect::<Rt<_>>()?
+                    for i in first..first + n {
+                        args.push(Self::reg(fr, i)?);
+                    }
                 } else {
-                    regs.iter()
-                        .map(|&i| Self::reg(fr, i as usize))
-                        .collect::<Rt<_>>()?
-                };
+                    for &i in regs.iter() {
+                        args.push(Self::reg(fr, i as usize)?);
+                    }
+                }
                 let this_arg = args.first().copied();
                 // Cheap gate first: only build the expensive arg dump
                 // when the callee name actually matches the filter.
@@ -23861,6 +23886,89 @@ mod tests {
         assert!(r.is_some());
         let insns = n as f64 * 7.0 + 6.0;
         eprintln!("[bench] invoke-loop({n}) in {dt:?} — {:.2}M insn/s ({:.0} ns/invoke)",
+            insns / dt.as_secs_f64() / 1_000_000.0,
+            dt.as_nanos() as f64 / n as f64);
+    }
+
+    #[test]
+    #[ignore = "bench"]
+    fn interp_invoke_frame_lane_throughput() {
+        // Interpreted-frame invoke lane: the leaf touches a field, which
+        // tier-1 AOT rejects — this measures the FULL frame path
+        // (resolution + args pooling + frame setup + reg pool + teardown)
+        // that the large majority of real-app methods take (cont.8260
+        // census: only ~3% of feeder methods compile). The compiled-
+        // dispatch lane the sibling bench measures is the minority case.
+        let leaf = M {
+            name: "leaf",
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 3,
+            ins: 1,
+            outs: 0,
+            insns: vec![
+                0x2052, 0x0000, // iget v0,v2,field — 22x byte2=(B<<4)|A=(2<<4)|0=0x20; idx patched
+                0x000f, // return v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let loopm = M {
+            name: "loop",
+            ret: "I",
+            params: &["I"],
+            is_virtual: true,
+            regs: 6,
+            ins: 2,
+            outs: 1,
+            insns: vec![
+                0x0012,             // const/4 v0,0
+                0x0112,             // const/4 v1,0
+                0x5135, 0x000a,     // if-ge v1,v5,+10
+                0x106e, 0x0000, 0x0004, // invoke-virtual {v4},leaf — idx patched
+                0x020a,             // move-result v2
+                0x20b0,             // add-int/2addr v0,v2
+                0x01d8, 0x0101,     // add-int/lit8 v1,v1,+1
+                0xf728,             // goto -9
+                0x000f,             // return v0
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let cls = C {
+            ext: false,
+            class: "LT4;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "x")],
+            methods: vec![leaf, loopm],
+        };
+        let (mut bytes, ix) = build(&[cls]);
+        let mi = ix.m("LT4;", "leaf") as u16;
+        let fi = ix.f("LT4;", "x") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+            if w == 0x106e {
+                bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+            } else if w == 0x2052 {
+                bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+            }
+        }
+        let mut v = vm(bytes);
+        let h = v.instantiate_with("LT4;", &[])
+            .or_else(|_| v.instantiate("LT4;")).unwrap();
+        let cf = v.canon_field(ix.f("LT4;", "x").into());
+        assert!(v.write_instance_field(h, cf, V::I32(3)));
+        assert!(v.call_virtual(h, "loop", &[V::I32(100)]).unwrap().is_some());
+        let n: i32 = 2_000_000;
+        let t0 = std::time::Instant::now();
+        let r = v.call_virtual(h, "loop", &[V::I32(n)]).unwrap();
+        let dt = t0.elapsed();
+        assert!(r.is_some());
+        let insns = n as f64 * 7.0 + 6.0;
+        eprintln!("[bench] invoke-frame-loop({n}) in {dt:?} — {:.2}M insn/s ({:.0} ns/invoke)",
             insns / dt.as_secs_f64() / 1_000_000.0,
             dt.as_nanos() as f64 / n as f64);
     }
