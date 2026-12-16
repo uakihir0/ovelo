@@ -19395,6 +19395,33 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             };
             Some(Some(host(vm, d, HostState::StrBuf(flavor.into()))))
         }
+        "withoutPadding" => {
+            // java: answers an encoder sharing the flavor but omitting
+            // the trailing '=' padding — the JWT idiom
+            // (getUrlEncoder().withoutPadding() is how every ES256/HS256
+            // token gets its compact form). Flavor carries in the
+            // string state, the padding suppression in P_DATA.
+            let src = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let flavor = match vm.heap.get(src) {
+                Some(Obj::Host {
+                    state: HostState::StrBuf(f),
+                    ..
+                }) => f.clone(),
+                _ => "basic".into(),
+            };
+            let d = match vm.heap.get(src) {
+                Some(Obj::Host { desc, .. }) => desc.clone(),
+                _ => "Ljava/util/Base64$Encoder;".into(),
+            };
+            let out = host(vm, &d, HostState::StrBuf(flavor));
+            if let V::Ref(oh) = out {
+                pseudo_set(vm, oh, P_DATA, V::I32(1));
+            }
+            Some(Some(out))
+        }
         "encode" | "encodeToString" | "encodeToByteArray" => {
             // Instance-method receivers (java.util.Base64.Encoder) sit
             // in args[0]; the static android.util.Base64 form passes the
@@ -19443,10 +19470,16 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 },
                 _ => String::new(),
             };
+            let nopad = match args.first() {
+                Some(V::Ref(h)) => {
+                    matches!(pseudo_get(vm, *h, P_DATA), Some(V::I32(1)))
+                }
+                _ => false,
+            };
             let (url_safe, padding) = if flavor.is_empty() {
                 (flags & 8 != 0, flags & 1 == 0)
             } else {
-                (flavor == "url", true)
+                (flavor == "url", !nopad)
             };
             let mut enc = b64_encode_flags(&data, url_safe, padding);
             if flavor.is_empty() && flags & 2 == 0 && !enc.is_empty() {
@@ -41829,6 +41862,50 @@ mod file_roundtrip_probe_tests {
         let b2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
         assert!(matches!(b1, Ok(Some(Some(V::I32(65))))) && matches!(b2, Ok(Some(Some(V::I32(66))))),
             "append preserves: {:?}/{:?}", matches!(b1, Ok(Some(Some(V::I32(65))))), matches!(b2, Ok(Some(Some(V::I32(66))))));
+    }
+}
+
+#[cfg(test)]
+mod b64_nopad_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// withoutPadding: JWT compact form — url-safe alphabet, no '='.
+    #[test]
+    fn probe_base64_without_padding_jwt_form() {
+        let mut vm = avm();
+        let enc = match crate::jdk::call(&mut vm, "Ljava/util/Base64;", "getUrlEncoder", "", &[]) {
+            Ok(Some(Some(e))) => e,
+            _ => panic!("getUrlEncoder unresolved"),
+        };
+        let np = match crate::jdk::call(&mut vm, "Ljava/util/Base64$Encoder;", "withoutPadding", "", &[enc]) {
+            Ok(Some(Some(e))) => e,
+            _ => panic!("withoutPadding unresolved"),
+        };
+        let data = crate::jdk::arr(&mut vm, "B", b"hi".iter().map(|b| V::I32(*b as i32)).collect());
+        match crate::jdk::call(&mut vm, "Ljava/util/Base64$Encoder;", "encodeToString", "", &[np, data]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("aGk"), "no padding, url alphabet"),
+            _ => panic!("encodeToString unresolved"),
+        }
+        // padded encoder still pads
+        let data2 = crate::jdk::arr(&mut vm, "B", b"hi".iter().map(|b| V::I32(*b as i32)).collect());
+        match crate::jdk::call(&mut vm, "Ljava/util/Base64$Encoder;", "encodeToString", "", &[enc, data2]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("aGk="), "base encoder still pads"),
+            _ => panic!("encodeToString unresolved"),
+        }
     }
 }
 

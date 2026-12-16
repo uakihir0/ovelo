@@ -955,34 +955,6 @@ pub(crate) fn call(
                 };
                 Some(Some(jstr(vm, &out)))
             }
-            "merge" => {
-                let other = match args.get(1).copied() {
-                    Some(V::Ref(oh)) if oh != 0 => match vm.heap.get(oh) {
-                        Some(Obj::Host {
-                            state: HostState::StrBuf(b),
-                            ..
-                        }) => b.clone(),
-                        _ => String::new(),
-                    },
-                    _ => String::new(),
-                };
-                if !other.is_empty() {
-                    let delim = pseudo_get(vm, h, P_DATA)
-                        .and_then(|v| sv(vm, v))
-                        .unwrap_or_else(|| ",".into());
-                    if let Some(Obj::Host {
-                        state: HostState::StrBuf(b),
-                        ..
-                    }) = vm.heap.get_mut(h)
-                    {
-                        if !b.is_empty() {
-                            b.push_str(&delim);
-                        }
-                        b.push_str(&other);
-                    }
-                }
-                Some(Some(args[0]))
-            }
             _ => return Ok(None),
         }
     } else if class == "Ljava/util/concurrent/atomic/AtomicReferenceFieldUpdater;"

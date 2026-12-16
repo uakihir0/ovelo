@@ -49666,3 +49666,14 @@ Open risk: references held only in compiled-frame native registers
 rely on the conservative suspended-stack scan finding their bit
 patterns (correct today because context-switch spills everything, but
 fragile under future cranelift optimization — pin opt_level=speed).
+
+cont.7835 (Base64.withoutPadding — the JWT compact form): java's
+encoder chaining was missing — getUrlEncoder().withoutPadding() is
+how every ES256/HS256 token gets built, and the unresolved-null broke
+the chain. Implemented as flavor-copying encoder mint with a padding
+suppression slot; padded encoders unaffected. Pin: "hi" → aGk vs aGk=
+discrimination both directions. Also removed a duplicate StringJoiner
+merge arm that union-merge had concatenated in (semantically identical
+copies; the shadowing-first arm wins so behavior unchanged, but the
+unreachable-pattern warning would have failed strict clippy).
+Suite 2250 green, clippy clean.
