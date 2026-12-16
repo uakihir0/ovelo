@@ -51722,3 +51722,11 @@ poll null, fifo order.
 
 cont.8055 (string repeat pinned healthy): exact replication, zero
 empty, negative throws.
+
+cont.8056 (defect #135 fixed — InflaterInputStream passed compressed
+bytes through): the class had no dispatch arm at all, so reads fell
+to the passthrough fallback and callers received the compressed bytes
+verbatim — any app decoding raw-deflate wire data (zip inner entries
+read via InflaterInputStream, custom protocol compression) silently
+misinterpreted the stream. Implemented eager raw-deflate decompression
+matching the gzip lane's buffered shape.
