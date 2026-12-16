@@ -52169,3 +52169,18 @@ small, C never clears the bar and A alone suffices; the census
 instrumentation already exists (stepfl & 4, 4M-step eprintln buckets).
 A is unconditional value regardless of distribution — implement first,
 measure with the throughput benchmark, then let census decide B vs C.
+
+cont.8050 — cos.premy.mines GAME 73 (nav-chain + real-time passive):
+clickview "START 5X5" hit=true → game board renders: 5x5 covered-cell
+grid + HUD "Time/Placed mines: 0/7/Level: 1/2". Timer advanced
+56.769→96.834 across 40s wall = real-time game loop. CAVEATS: cell
+taps (3 positions incl. center) produced NO visual change — covered
+cells never reveal, board interaction unproven (input may not reach
+the custom board or reveal rendering broken — can't distinguish);
+board fidelity unverifiable without real-device reference (X-in-cell
+pattern may be the covered-cell texture, or a rendering artifact).
+Counted on navigation + real-time loop like quickcalculation.
+one.scarecrow.games.OPMT NEGATIVE: PLAY WITH COMPUTER hit=true →
+"Who will go first" dialog → Human hit=true → screen goes COMPLETELY
+BLANK (game surface renders nothing — GL or custom surface wedge).
+Navigation chain works but game unplayable. Not counted.
