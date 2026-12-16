@@ -50545,3 +50545,6 @@ MSB-first writeInt bytes, exact read inversion.
 
 cont.7907 (Instant arithmetic pinned healthy): plusSeconds composition,
 negative instants, epoch conversions, ordering.
+
+cont.7908 (array reflection cycle pinned healthy): newInstance typed
+arrays, length, set/get round trip, null-default slots.

@@ -16301,6 +16301,62 @@ mod identity_probe_tests2 {
 }
 
 #[cfg(test)]
+mod array_reflect_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ARR: &str = "Ljava/lang/reflect/Array;";
+
+    /// Array reflection: newInstance produces typed arrays of the
+    /// requested length, getLength reads it, set/get round trip —
+    /// serializer libraries (Gson/Jackson) build arrays reflectively.
+    #[test]
+    fn probe_array_reflection_cycle() {
+        let mut vm = avm();
+        // component type: java.lang.String class object — obtain through forName
+        let cn = jstr(&mut vm, "java.lang.String");
+        let kls = match crate::jdk::call(&mut vm, "Ljava/lang/Class;", "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[cn]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("forName unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let a = match crate::jdk::call(&mut vm, ARR, "newInstance", "(Ljava/lang/Class;I)Ljava/lang/Object;", &[kls, V::I32(4)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("newInstance unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, ARR, "getLength", "(Ljava/lang/Object;)I", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 4, "length correct"),
+            other => panic!("getLength unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // set then get round trip
+        let elem = jstr(&mut vm, "element");
+        let r = crate::jdk::call(&mut vm, ARR, "set", "(Ljava/lang/Object;ILjava/lang/Object;)V", &[a, V::I32(2), elem]);
+        assert!(r.is_ok(), "set ok");
+        match crate::jdk::call(&mut vm, ARR, "get", "(Ljava/lang/Object;I)Ljava/lang/Object;", &[a, V::I32(2)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("element"), "round trip"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // unset slot is null
+        match crate::jdk::call(&mut vm, ARR, "get", "(Ljava/lang/Object;I)Ljava/lang/Object;", &[a, V::I32(0)]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "unset null"),
+            _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
