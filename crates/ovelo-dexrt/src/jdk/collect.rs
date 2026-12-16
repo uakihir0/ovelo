@@ -7706,7 +7706,19 @@ pub(crate) fn natural_cmp(vm: &mut Vm, a: V, b: V) -> i32 {
                             if ca == cb && ca == "Ljava/lang/Float;" {
                                 return java_float_cmp_values(f64v(va) as f32, f64v(vb) as f32);
                             }
-                            (f64v(va) - f64v(vb)).signum() as i32
+                            {
+                                // f64::signum(+0.0) == 1.0 — equality
+                                // must compare explicitly (defect #128
+                                // sibling).
+                                let (xa, xb) = (f64v(va), f64v(vb));
+                                if xa == xb {
+                                    0
+                                } else if xa < xb {
+                                    -1
+                                } else {
+                                    1
+                                }
+                            }
                         }
                     }
                 }
@@ -7714,7 +7726,19 @@ pub(crate) fn natural_cmp(vm: &mut Vm, a: V, b: V) -> i32 {
         }
         (V::F64(x), V::F64(y)) => java_double_cmp_values(x, y),
         (V::F32(x), V::F32(y)) => java_float_cmp_values(x, y),
-        _ => (f64v(a) - f64v(b)).signum() as i32,
+        // Rust's f64::signum maps +0.0 to 1.0 — using it on the
+        // difference made exact equality compare as "greater" forever,
+        // so primitive binary searches never hit (defect #128).
+        _ => {
+            let (fa, fb) = (f64v(a), f64v(b));
+            if fa == fb {
+                0
+            } else if fa < fb {
+                -1
+            } else {
+                1
+            }
+        }
     }
 }
 
@@ -15708,6 +15732,51 @@ mod chm_null_probe_tests {
         match crate::jdk::call(&mut vm, CHM, "size", "()I", &[m]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "nothing inserted"),
             other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod sublist_view_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Binary search contract: sorted arrays hit exact indexes, misses
+    /// return the negative insertion-point encoding (-(ip)-1) —
+    /// Collections.binarySearch drives sorted-container maintenance.
+    #[test]
+    fn probe_binary_search_encoding() {
+        let mut vm = avm();
+        let sorted = arr(&mut vm, "I", vec![V::I32(10), V::I32(20), V::I32(30), V::I32(40)]);
+        // hit: 30 at index 2
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "binarySearch", "([II)I", &[sorted, V::I32(30)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "hit exact index"),
+            other => panic!("binarySearch unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // miss: 25 would insert at index 2 → -(2)-1 = -3
+        let sorted2 = arr(&mut vm, "I", vec![V::I32(10), V::I32(20), V::I32(30), V::I32(40)]);
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "binarySearch", "([II)I", &[sorted2, V::I32(25)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -3, "miss insertion encoding"),
+            other => panic!("binarySearch unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // miss below all: 5 → insert at 0 → -1
+        let sorted3 = arr(&mut vm, "I", vec![V::I32(10), V::I32(20), V::I32(30), V::I32(40)]);
+        match crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "binarySearch", "([II)I", &[sorted3, V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "below-all encoding"),
+            _ => panic!("binarySearch unresolved"),
         }
     }
 }

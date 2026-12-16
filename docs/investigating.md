@@ -51077,3 +51077,17 @@ preservation, delimiter interleaving, multiplication, zero-empty.
 
 cont.7972 (group-reference substitution pinned healthy): $N capture
 expansion in replaceAll through the Matcher lane.
+
+cont.7973 (defects #128/#129 fixed — f64::signum zero treachery):
+rust's f64::signum maps +0.0 to 1.0, so (a-b).signum() never reads
+zero for equal values. Two production sites broken: natural_cmp's
+primitive fallback made Arrays.binarySearch on primitive arrays NEVER
+hit equality — every search reported a miss with correct insertion
+ordering, the worst kind of quiet corruption (sorted-container
+maintenance inserts duplicates). The compareTo-fallback inside the
+Ref arm had the same shape. And Math.signum itself violated the java
+contract: signum(+0.0) is +0.0 in java, not 1.0. All three fixed with
+explicit zero-compare; pins: binarySearch hit/miss encoding matrix,
+signum zero/nonzero. Systematic scan of remaining signum sites: i32/
+i64/enum sites safe (integer signum preserves zero), comparator-result
+signums operate on already-normalized ints.

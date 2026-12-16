@@ -4742,10 +4742,22 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "toRadians" => V::F64(f64v(args[0]).to_radians()),
         "toDegrees" => V::F64(f64v(args[0]).to_degrees()),
         "signum" => match args[0] {
-            // signum(float) must return a float — cmpl-float on the
-            // caller side rejects an F64.
-            V::F32(f) => V::F32(f.signum()),
-            _ => V::F64(f64v(args[0]).signum()),
+            // java contract: signum(+0.0) is +0.0 and signum(-0.0) is
+            // -0.0 — rust f64::signum maps both zeros to ±1.0, breaking
+            // zero detection downstream (defect #129).
+            V::F32(f) => V::F32(if f == 0.0 || f.is_nan() {
+                f
+            } else {
+                f.signum()
+            }),
+            _ => {
+                let d = f64v(args[0]);
+                V::F64(if d == 0.0 || d.is_nan() {
+                    d
+                } else {
+                    d.signum()
+                })
+            }
         },
         "floorDiv" | "floorMod" => {
             // Java semantics: floorDiv rounds toward negative infinity
@@ -17562,6 +17574,40 @@ mod regex_sub_probe_tests {
         match crate::jdk::call(&mut vm, &mc, "replaceAll", "(Ljava/lang/String;)Ljava/lang/String;", &[m, rep]) {
             Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("host@user"), "group swap substitution"),
             other => panic!("replaceAll unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod signum_zero_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Math.signum zero contract (defect #129 pin): signum(+0.0) is
+    /// +0.0, nonzero values map to ±1.0.
+    #[test]
+    fn probe_signum_zero() {
+        let mut vm = avm();
+        match crate::jdk::call(&mut vm, "Ljava/lang/Math;", "signum", "(D)D", &[V::F64(0.0)]) {
+            Ok(Some(Some(v))) => assert_eq!(f64v(v), 0.0, "signum(0) is 0"),
+            other => panic!("signum unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/lang/Math;", "signum", "(D)D", &[V::F64(-7.5)]) {
+            Ok(Some(Some(v))) => assert_eq!(f64v(v), -1.0, "negative maps -1"),
+            other => panic!("signum unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }
