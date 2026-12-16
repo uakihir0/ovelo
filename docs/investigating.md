@@ -52443,3 +52443,10 @@ the same simple stock framework — prime verification vein.
 
 cont.8089 (dtf pattern-parse fuzz): 300 rounds of hostile pattern+text
 combinations against the defect-#138 scanner — no panics.
+
+cont.8057 — v4lpt.vpt.c016.TPC APP 87 (interactive real-time):
+clickview "START TIMER" hit=true → pomodoro clock face appears
+(circular red/green segment dial + white hand). mid vs end captures
+38s apart show the hand ROTATED clockwise ~9° — consistent with
+real-time advance (25min/revolution ⇒ ~9° per 38s). Click → state
+machine → animated real-time clock chain verified.
