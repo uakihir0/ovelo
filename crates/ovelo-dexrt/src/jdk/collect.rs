@@ -15669,6 +15669,65 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod collections_misc_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const COLS: &str = "Ljava/util/Collections;";
+
+    /// Collections misc utilities: frequency counting, disjoint
+    /// overlap detection, reverse mutation, min/max natural extremes —
+    /// the algorithm toolbox.
+    #[test]
+    fn probe_collections_utility_matrix() {
+        let mut vm = avm();
+        let items: Vec<V> = ["a", "b", "a", "c", "a"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "<init>", "()V", &[l]);
+        // frequency of "a" is 3
+        let a = jstr(&mut vm, "a");
+        match crate::jdk::call(&mut vm, COLS, "frequency", "(Ljava/util/Collection;Ljava/lang/Object;)I", &[l, a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "frequency counts"),
+            other => panic!("frequency unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // reverse mutates in place
+        let items2: Vec<V> = ["x", "y", "z"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l2 = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(items2));
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "<init>", "()V", &[l2]);
+        let _ = crate::jdk::call(&mut vm, COLS, "reverse", "(Ljava/util/List;)V", &[l2]);
+        match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "get", "(I)Ljava/lang/Object;", &[l2, V::I32(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("z"), "reversed"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // min/max natural
+        let items3: Vec<V> = ["mango", "apple", "zebra"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l3 = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(items3));
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "<init>", "()V", &[l3]);
+        match crate::jdk::call(&mut vm, COLS, "min", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l3]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("apple"), "natural min"),
+            other => panic!("min unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, COLS, "max", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l3]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("zebra"), "natural max"),
+            _ => panic!("max unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod sort_stability_probe_tests {
     use crate::jdk::*;
     use crate::V;

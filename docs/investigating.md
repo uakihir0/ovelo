@@ -50880,3 +50880,6 @@ whitespace/case ascii+unicode exactness, radix digit values.
 
 cont.7936 (urlcodec matrix pinned healthy): space-as-plus form rule,
 uppercase UTF-8 triplets, decode inversion, unreserved passthrough.
+
+cont.7937 (Collections utility matrix pinned healthy): frequency
+counting, in-place reverse, natural min/max.
