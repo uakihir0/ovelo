@@ -52399,3 +52399,19 @@ mtimes was deciding on wall-clock accidents. Now writes through
 set_modified and answers true only on success; setReadOnly
 write-protects honestly too. Failing-first pinned with a 2020 fixed
 point readback.
+
+cont.8082 (opcode census DECISION DATA — feeder boot, first 12M insns):
+iget 15.4%, iput 4.4%, sget 1.7%, arr 3.0%, invoke 11.9%, new 3.3%,
+other 60.2%; steady-state interval shares match (iget 16.3, invoke
+10.7). Two consequences: (1) iget+iput at ~20% is the largest opcode
+family — the dense object layout CLEARS the investment bar set in
+cont.8076; (2) but cost-weighted the ordering inverts: at 464 ns/invoke
+vs ~100ns/iget vs ~12ns simple-op, invoke instructions alone burn
+roughly 55-65% of interpreter time despite being 12% of count — the
+unified invoke-plan cache (20-40% of invoke overhead per the layered-
+lookup anatomy) is the largest single microarchitectural lever,
+estimated 12-24% of total interpreter time. Implementation order:
+invoke-plan consolidation first, dense layout second, tier-2 compilation
+as the multi-session capstone both feed into. Perf baselines on record:
+dense 82.7→85.0M insn/s, iget 33.8→35.1M, invoke 496→464 ns/invoke
+after the env-memo+fasthash batch (05bf92a6f).
