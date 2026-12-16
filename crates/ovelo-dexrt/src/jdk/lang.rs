@@ -18155,6 +18155,215 @@ mod split_regex_probe_tests {
 }
 
 #[cfg(test)]
+mod string_edge_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String degenerate-input matrix: empty haystack/needle behavior
+    /// in indexOf/contains/replace — boundary logic in parsers.
+    #[test]
+    fn probe_degenerate_input_matrix() {
+        let mut vm = avm();
+        // indexOf of empty needle is 0
+        let s1 = jstr(&mut vm, "abc");
+        let e = jstr(&mut vm, "");
+        match crate::jdk::call(&mut vm, STR, "indexOf", "(Ljava/lang/String;)I", &[s1, e]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "empty needle at start"),
+            other => panic!("indexOf unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // indexOf in empty haystack — only empty needle matches
+        let s2 = jstr(&mut vm, "");
+        let x = jstr(&mut vm, "x");
+        match crate::jdk::call(&mut vm, STR, "indexOf", "(Ljava/lang/String;)I", &[s2, x]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "absent in empty"),
+            _ => panic!("indexOf unresolved"),
+        }
+        // replace empty target — java inserts replacement between every char
+        let s3 = jstr(&mut vm, "ab");
+        let e2 = jstr(&mut vm, "");
+        let dash = jstr(&mut vm, "-");
+        match crate::jdk::call(&mut vm, STR, "replace", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;", &[s3, e2, dash]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("-a-b-"), "empty-target interleave"),
+            other => panic!("replace unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // length/charAt consistency on empty
+        let s4 = jstr(&mut vm, "");
+        match crate::jdk::call(&mut vm, STR, "length", "()I", &[s4]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "empty length"),
+            other => panic!("length unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod float_string_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DBL: &str = "Ljava/lang/Double;";
+
+    /// Double.toString java rendering: integral doubles render with
+    /// trailing .0 (unlike rust), scientific notation for extremes —
+    /// number formatting in json serialization.
+    #[test]
+    fn probe_double_rendering() {
+        let mut vm = avm();
+        match crate::jdk::call(&mut vm, DBL, "toString", "(D)Ljava/lang/String;", &[V::F64(2.0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("2.0"), "integral renders .0"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, DBL, "toString", "(D)Ljava/lang/String;", &[V::F64(2.5)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("2.5"), "fraction exact"),
+            _ => panic!("toString unresolved"),
+        }
+        // infinity renders "Infinity"
+        match crate::jdk::call(&mut vm, DBL, "toString", "(D)Ljava/lang/String;", &[V::F64(f64::INFINITY)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("Infinity"), "infinity text"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // NaN renders "NaN"
+        match crate::jdk::call(&mut vm, DBL, "toString", "(D)Ljava/lang/String;", &[V::F64(f64::NAN)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("NaN"), "nan text"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod matcher_pos_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const PAT: &str = "Ljava/util/regex/Pattern;";
+
+    /// Matcher start/end positions: exact half-open span of the match,
+    /// group(0) is the whole match — positional extraction for
+    /// tokenizers.
+    #[test]
+    fn probe_match_positions() {
+        let mut vm = avm();
+        let psrc = jstr(&mut vm, "\\d+");
+        let pat = match crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[psrc]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let inp = jstr(&mut vm, "ab123cd");
+        let m = match crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, inp]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("matcher unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let mc = crate::jdk::class_of(&vm, m);
+        let _ = crate::jdk::call(&mut vm, &mc, "find", "()Z", &[m]);
+        match crate::jdk::call(&mut vm, &mc, "start", "()I", &[m]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "match start"),
+            other => panic!("start unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, &mc, "end", "()I", &[m]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 5, "match end half-open"),
+            other => panic!("end unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, &mc, "group", "()Ljava/lang/String;", &[m]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("123"), "whole match group"),
+            other => panic!("group unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod char_digit_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CH: &str = "Ljava/lang/Character;";
+
+    /// Character classification: isDigit/isLetter/isWhitespace
+    /// discrimination, digit(char, radix) numeric extraction — parser
+    /// character tests.
+    #[test]
+    fn probe_char_classification() {
+        let mut vm = avm();
+        let cases: [(&str, i32, i32); 6] = [
+            ("isDigit", '5' as i32, 1),
+            ("isDigit", 'a' as i32, 0),
+            ("isLetter", 'a' as i32, 1),
+            ("isLetter", '5' as i32, 0),
+            ("isWhitespace", ' ' as i32, 1),
+            ("isWhitespace", 'a' as i32, 0),
+        ];
+        for (m2, c, want) in cases {
+            match crate::jdk::call(&mut vm, CH, m2, "(C)Z", &[V::I32(c)]) {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "{m2} discrimination"),
+                other => panic!("{m2} unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+        // digit('f', 16) = 15
+        match crate::jdk::call(&mut vm, CH, "digit", "(CI)I", &[V::I32('f' as i32), V::I32(16)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 15, "hex digit extraction"),
+            other => panic!("digit unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // digit('z', 10) = -1 invalid
+        match crate::jdk::call(&mut vm, CH, "digit", "(CI)I", &[V::I32('z' as i32), V::I32(10)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "invalid digit -1"),
+            other => panic!("digit unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

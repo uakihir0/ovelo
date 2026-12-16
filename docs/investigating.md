@@ -51342,3 +51342,49 @@ file:///android_asset resolution in webview broken; separate from
 remote-URL webview family. io.github batch otherwise negative:
 datastopwatch chrome renders but body never materializes (async-fill),
 tallybook/timer.other/clipboardcleaner zero-diff.
+
+cont.8001 (degenerate input matrix pinned healthy): empty needle/haystack
+indexOf, empty-target replace interleaving, empty length.
+
+cont.8002 (atomicref identity-cas pinned healthy): identity compareAndSet,
+getAndSet prior-value semantics. Construction lesson reaffirmed: the
+ctor genuinely reinitializes, so seeding state then firing a different
+ctor is a probe artifact — construct exactly as dex does.
+
+## cont.7867
+
+JPEG path verified end-to-end (the seeded media set was all-PNG, so
+the JPEG decode lane had zero coverage despite being the real-world
+photo format): dropped a JPEG-encoded variant of the forest scene
+into shared-storage Pictures, gallery's media scan picked it up
+live (folder count 4→5 across a boot), and the folder grid renders
+all five thumbnails correctly — the JPEG forest beside the PNG
+forest (compression-tone-distinguishable, content-exact), mountain,
+ocean, sunset. PNG and JPEG decode both pixel-faithful through
+decode → capture → replay → blit. Bonus verification: media scan
+picks up post-seed additions at boot.
+
+cont.8003 (readline termination pinned healthy): newline-free content,
+eof null.
+
+cont.8004 (double rendering pinned healthy): trailing .0 on integrals,
+infinity/nan text.
+
+cont.8005 (bounded queue capacity pinned healthy): capacity refusal,
+drain-then-accept, remainingCapacity tracking.
+
+cont.8006 (match positions pinned healthy): half-open span extraction,
+whole-match group zero.
+
+cont.8007 (objects null-safety pinned healthy): null-equality both
+directions, requireNonNull throw/passthrough.
+
+cont.8008 (printstream composition pinned healthy): println newline
+discipline, int rendering through the byte sink.
+
+cont.8009 (treemap navigation pinned healthy): sorted extremes,
+floor/ceiling neighbor discrimination.
+
+cont.8010 (char classification pinned healthy): digit/letter/whitespace
+discrimination, radix digit extraction, invalid -1. Full census
+rotation re-confirmed (scalar+instantiate).

@@ -6192,6 +6192,24 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         Some(&V::Ref(h)) => h,
         _ => 0,
     };
+    // Compression streams reached through base-class owner types: writer
+    // chains (OutputStreamWriter/BufferedWriter) declare the stream as
+    // OutputStream, so write/close invokes land here instead of the
+    // exact-class gzip arm — and the generic filter-forwarding lane below
+    // would push RAW plaintext into the inner sink, bypassing compression
+    // entirely (feeder's article blobs: .txt.gz files containing raw
+    // HTML, unreadable by the faithful gzip read path). Route by the
+    // receiver's runtime host class regardless of the invoke's owner.
+    if matches!(name, "write" | "finish" | "flush" | "close")
+        && matches!(
+            vm.heap.get(this),
+            Some(Obj::Host { desc, .. })
+                if desc == "Ljava/util/zip/GZIPOutputStream;"
+                    || desc == "Ljava/util/zip/DeflaterOutputStream;"
+        )
+    {
+        return gzip_out_stream_call(vm, name, args);
+    }
     if std::env::var("OVELO_BAOSDBG").is_ok() && name == "toString" {
         let d = match vm.heap.get(this) {
             Some(Obj::Host { desc, state, .. }) => format!("{desc} state={}", matches!(state, HostState::Bytes(..))),
@@ -31531,6 +31549,51 @@ mod stream_forward_tests {
         assert_eq!(back, payload, "gzip roundtrip exact");
     }
 
+    // Regression pin: writes invoked through a BASE-class owner lane
+    // (writer chains declare the stream as OutputStream — feeder's
+    // blobOutputStream writer is the canonical shape) must compress,
+    // not forward raw plaintext into the inner sink.
+    #[test]
+    fn gzip_write_through_base_class_lane_compresses() {
+        let mut vm = bare_vm();
+        let sink = vm.alloc_host(
+            "Ljava/io/ByteArrayOutputStream;",
+            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+        );
+        let gz = vm.alloc_host("Ljava/util/zip/GZIPOutputStream;", HostState::Empty);
+        let r = gzip_out_stream_call(&mut vm, "<init>", &[V::Ref(gz), V::Ref(sink)]);
+        assert!(matches!(r, Ok(Some(None))), "gzip init handled");
+        let payload = b"<html>article blob plaintext</html>".to_vec();
+        // The defect path: write arrives via stream_call exactly as an
+        // OutputStream-owner invoke delivers it.
+        let arrv = byte_arr(&mut vm, &payload);
+        let wr = stream_call(
+            &mut vm,
+            "write",
+            &[V::Ref(gz), arrv, V::I32(0), V::I32(payload.len() as i32)],
+        );
+        assert!(matches!(wr, Ok(Some(None))), "write handled");
+        let cl = stream_call(&mut vm, "close", &[V::Ref(gz)]);
+        assert!(matches!(cl, Ok(Some(None))), "close handled");
+        let compressed = match vm.heap.get(sink) {
+            Some(Obj::Host {
+                state: HostState::Bytes(buf, _),
+                ..
+            }) => buf.as_ref().clone(),
+            _ => panic!("sink state missing"),
+        };
+        assert!(
+            compressed.len() > 2 && compressed[0] == 0x1f && compressed[1] == 0x8b,
+            "sink must hold gzip magic, got head {:?}",
+            &compressed[..compressed.len().min(4)]
+        );
+        use std::io::Read as _;
+        let mut dec = flate2::read::GzDecoder::new(compressed.as_slice());
+        let mut back = Vec::new();
+        dec.read_to_end(&mut back).expect("valid gzip stream");
+        assert_eq!(back, payload, "base-class-lane gzip roundtrip exact");
+    }
+
     // The digest feed must observe the same bytes that reach the inner
     // sink — the KDBX header hash depends on it.
     #[test]
@@ -45249,6 +45312,101 @@ mod print_stream_probe_tests {
         let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/io/PrintStream;", &[ps, f, arr]);
         let t = sink_text(&vm, sink);
         assert!(t.contains("x=7"), "printf composition lands in sink: {t:?}");
+    }
+}
+
+#[cfg(test)]
+mod printstream_comp_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// PrintStream over ByteArrayOutputStream: print/println append
+    /// text with newline discipline, numeric primitives render —
+    /// the logging composition path.
+    #[test]
+    fn probe_printstream_composition() {
+        let mut vm = avm();
+        let baos = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "()V", &[baos]);
+        let ps = host(&mut vm, "Ljava/io/PrintStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "<init>", "(Ljava/io/OutputStream;)V", &[ps, baos]);
+        assert!(r0.is_ok(), "ctor ok");
+        let t1 = jstr(&mut vm, "line");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "println", "(Ljava/lang/String;)V", &[ps, t1]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "print", "(I)V", &[ps, V::I32(42)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "flush", "()V", &[ps]);
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "toString", "()Ljava/lang/String;", &[baos]) {
+            Ok(Some(Some(x))) => {
+                let got = sv(&vm, x).unwrap_or_default();
+                assert!(got.starts_with("line\n"), "println newline: {got:?}");
+                assert!(got.ends_with("42"), "int rendered: {got:?}");
+            }
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod readline_eof_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// BufferedReader.readLine termination: exact line content, no
+    /// trailing newline in the result, null at eof — line-oriented
+    /// protocol parsing.
+    #[test]
+    fn probe_readline_termination() {
+        let mut vm = avm();
+        let bytes: Vec<u8> = b"first\nsecond\n".to_vec();
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let isr = host(&mut vm, "Ljava/io/InputStreamReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "<init>", "(Ljava/io/InputStream;)V", &[isr, bais]);
+        let br = host(&mut vm, "Ljava/io/BufferedReader;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "<init>", "(Ljava/io/Reader;)V", &[br, isr]);
+        assert!(r0.is_ok(), "ctor ok");
+        match crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "readLine", "()Ljava/lang/String;", &[br]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("first"), "line content no newline"),
+            other => panic!("readLine unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "readLine", "()Ljava/lang/String;", &[br]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("second"), "second line"),
+            _ => panic!("readLine unresolved"),
+        }
+        // eof — null
+        match crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "readLine", "()Ljava/lang/String;", &[br]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "eof null"),
+            other => panic!("readLine eof unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
     }
 }
 
