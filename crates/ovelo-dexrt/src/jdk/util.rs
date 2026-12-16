@@ -69,6 +69,7 @@ const P_STREAM_SORTDEF: u32 = u32::MAX - 1104;
 const P_STREAM_SORTCMP: u32 = u32::MAX - 1105;
 const P_STREAM_BUILT: u32 = u32::MAX - 1130;
 const P_STREAM_CONSUMED: u32 = u32::MAX - 7038;
+pub(crate) const P_STREAM_PARALLEL: u32 = u32::MAX - 7039;
 // Summary-statistics accumulation state. Pseudo fields rather than
 // HostState: a dex subclass of IntSummaryStatistics instantiates as
 // Obj::Instance, and the inherited accept/getCount chain must persist
@@ -3022,10 +3023,32 @@ pub(crate) fn call(
                             "Ljava/util/Iterator;",
                             HostState::Iter(std::rc::Rc::new(items), 0),
                         ))),
-                        "isParallel" => Some(Some(V::I32(0))),
-                        "close" | "onClose" | "sequential" | "parallel" | "unordered" => {
+                        "isParallel" => {
+                            // defect #167: parallel()/sequential() set the
+                            // stream's mode but isParallel answered constant
+                            // false. java: isParallel reflects the LAST
+                            // mode-setting call on the pipeline.
+                            let p = match this {
+                                V::Ref(th) => pseudo_get(vm, th, P_STREAM_PARALLEL)
+                                    .map(i32v)
+                                    .unwrap_or(0),
+                                _ => 0,
+                            };
+                            Some(Some(V::I32(p)))
+                        }
+                        "parallel" => {
+                            if let V::Ref(th) = this {
+                                pseudo_set(vm, th, P_STREAM_PARALLEL, V::I32(1));
+                            }
                             Some(Some(args[0]))
                         }
+                        "sequential" => {
+                            if let V::Ref(th) = this {
+                                pseudo_set(vm, th, P_STREAM_PARALLEL, V::I32(0));
+                            }
+                            Some(Some(args[0]))
+                        }
+                        "close" | "onClose" | "unordered" => Some(Some(args[0])),
                         "sorted" => {
                             // Defer ordering until a downstream operation
                             // observes the stream. This preserves the lazy
@@ -7404,6 +7427,48 @@ mod cf_copy_probe_tests {
             Ok(Some(Some(V::I32(1)))) => {}
             _ => panic!("copy is done"),
         }
+    }
+}
+
+#[cfg(test)]
+mod stream_parallel_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #167 — isParallel answered constant false; parallel() and
+    /// sequential() did not track the pipeline mode. java: isParallel
+    /// reflects the LAST mode-setting call.
+    #[test]
+    fn probe_stream_parallel_mode() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mkst = |vm: &mut crate::Vm| {
+            crate::jdk::host(vm, "Ljava/util/stream/Stream;", HostState::List(vec![V::I32(1)]))
+        };
+        let call = |vm: &mut crate::Vm, st: V, name: &str| -> V {
+            match crate::jdk::call(vm, "Ljava/util/stream/Stream;", name, "", &[st]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("{} unresolved", name),
+            }
+        };
+        // fresh stream: sequential by default
+        let st = mkst(&mut vm);
+        assert_eq!(i32v(call(&mut vm, st, "isParallel")), 0, "default sequential");
+        // parallel() → isParallel true
+        let st2 = mkst(&mut vm);
+        call(&mut vm, st2, "parallel");
+        assert_eq!(i32v(call(&mut vm, st2, "isParallel")), 1, "parallel mode set");
+        // sequential() flips it back
+        call(&mut vm, st2, "sequential");
+        assert_eq!(i32v(call(&mut vm, st2, "isParallel")), 0, "sequential restores");
     }
 }
 

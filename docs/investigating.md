@@ -53510,3 +53510,12 @@ logging config check depends on was broken. getLevel now returns the exact
 level object last set (java object identity, new pseudo key u32::MAX-7037),
 falling back to default INFO. jul_level_probe_tests pins the round-trip and
 the isLoggable interaction.
+
+cont.8277 (defect #167 stream parallel-mode tracking): parallel()/sequential()
+returned the receiver without recording the mode and isParallel answered
+constant false — parallelStream()-minted pipelines also read false. Mode is
+now tracked in P_STREAM_PARALLEL (u32::MAX-7039) and parallelStream mints
+initially-parallel streams; isParallel reflects the last mode-setting call
+per spec. The bulk constant-boolean scan residue is otherwise android-
+framework surface (parallel session territory) or spec-correct defaults
+(base InputStream.available()==0 etc).

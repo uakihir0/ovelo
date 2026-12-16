@@ -4696,11 +4696,20 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 Some(None)
             } else if name.ends_with("stream") || name.ends_with("Stream") {
                 let items = list_snapshot(vm, h).unwrap_or_default();
-                Some(Some(host(
+                let st = host(
                     vm,
                     "Ljava/util/stream/Stream;",
                     HostState::List(items),
-                )))
+                );
+                // java: parallelStream() mints an initially-PARALLEL
+                // stream — isParallel must read true before any
+                // mode-setting call.
+                if name == "parallelStream" {
+                    if let V::Ref(sh) = st {
+                        pseudo_set(vm, sh, crate::jdk::util::P_STREAM_PARALLEL, V::I32(1));
+                    }
+                }
+                Some(Some(st))
             } else {
                 Some(None)
             }
