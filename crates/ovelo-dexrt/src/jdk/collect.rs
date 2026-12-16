@@ -15618,6 +15618,71 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod arrays_edge_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ARR: &str = "Ljava/util/Arrays;";
+
+    /// Arrays.copyOf/copyOfRange semantics: padding with type-zero,
+    /// truncation, range extraction — bitmap/buffer resizing idioms.
+    #[test]
+    fn probe_arrays_copyof_matrix() {
+        let mut vm = avm();
+        let src = arr(&mut vm, "I", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        // copyOf grow — padded with zeros
+        match crate::jdk::call(&mut vm, ARR, "copyOf", "([II)[I", &[src, V::I32(5)]) {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                    let got: Vec<i32> = data.iter().map(|x| i32v(*x)).collect();
+                    assert_eq!(got, vec![1, 2, 3, 0, 0], "grown with zero padding");
+                } else {
+                    panic!("not array");
+                }
+            }
+            other => panic!("copyOf unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // copyOf shrink — truncated
+        match crate::jdk::call(&mut vm, ARR, "copyOf", "([II)[I", &[src, V::I32(2)]) {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                    let got: Vec<i32> = data.iter().map(|x| i32v(*x)).collect();
+                    assert_eq!(got, vec![1, 2], "truncated");
+                } else {
+                    panic!("not array");
+                }
+            }
+            _ => panic!("copyOf unresolved"),
+        }
+        // copyOfRange [1,3) — [2,3]
+        match crate::jdk::call(&mut vm, ARR, "copyOfRange", "([III)[I", &[src, V::I32(1), V::I32(3)]) {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                    let got: Vec<i32> = data.iter().map(|x| i32v(*x)).collect();
+                    assert_eq!(got, vec![2, 3], "range extraction");
+                } else {
+                    panic!("not array");
+                }
+            }
+            _ => panic!("copyOfRange unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod bitset_ops_probe_tests {
     use crate::jdk::*;
     use crate::V;

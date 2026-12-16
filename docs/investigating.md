@@ -50343,3 +50343,6 @@ cont.7880 (readLine endings matrix pinned healthy): LF/CRLF/bare-CR
 terminators all recognized, EOF null. Harness lesson: probe strings
 with control chars must use rust escape sequences in source — a python
 heredoc writing raw \r bytes produces uncompilable rust (bare CR).
+
+cont.7881 (Arrays copyOf matrix pinned healthy): zero-padding growth,
+truncation, range extraction exact.
