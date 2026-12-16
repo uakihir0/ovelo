@@ -54223,3 +54223,12 @@ ArithmeticException on zero divisor AND on the overflow pair MIN_VALUE/-1
 nothing — divideExact was the final residue. Deferred: Character.isEmoji/
 isEmojiPresentation (java 7 unicode emoji property tables — large static
 tables, negligible app usage), Matcher.replaceAll(Function) (java 9).
+
+cont.8337 (defect #216 Period misnomer + withX): the arm was keyed
+"totalMonths" but java's method is "toTotalMonths" — dex calls never
+resolved and the existing probe mirrored the wrong name (test-bug mirror,
+never caught). Renamed both. Added the withDays/withMonths/withYears
+copy-with-field factories (immutability verified). Method-name-scan
+discipline note: name scans catch misnomer-keyed arms, not just missing
+methods — worth scanning ALL string-literal arm keys against real java
+signatures.

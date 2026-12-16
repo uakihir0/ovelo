@@ -3757,7 +3757,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             }
             Some(Some(h2))
         }
-        ("Ljava/time/Period;", "totalMonths") => {
+        ("Ljava/time/Period;", "toTotalMonths") => {
             let (py, pm) = match args.first() {
                 Some(V::Ref(h)) => (
                     pseudo_get(vm, *h, P_PERIOD_Y).map(i64v).unwrap_or(0),
@@ -3766,6 +3766,26 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 _ => (0, 0),
             };
             Some(Some(V::I64(py * 12 + pm)))
+        }
+        ("Ljava/time/Period;", "withDays" | "withMonths" | "withYears") => {
+            // defect #216 family: copy-with-field factories missing. java
+            // returns a NEW Period with the one component replaced.
+            let h2 = host(vm, "Ljava/time/Period;", HostState::Millis(0));
+            if let (Some(V::Ref(src)), V::Ref(hh)) = (args.first(), h2) {
+                for slot in [P_PERIOD_Y, P_PERIOD_M, P_PERIOD_D] {
+                    let v = pseudo_get(vm, *src, slot).map(i64v).unwrap_or(0);
+                    pseudo_set(vm, hh, slot, V::I64(v));
+                }
+                let slot = match name {
+                    "withYears" => P_PERIOD_Y,
+                    "withMonths" => P_PERIOD_M,
+                    _ => P_PERIOD_D,
+                };
+                // instance call — first real arg at args[1]
+                let nv = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+                pseudo_set(vm, hh, slot, V::I64(nv));
+            }
+            Some(Some(h2))
         }
         ("Ljava/time/Period;", "addTo" | "subtractFrom") => {
             // java: apply the period to a temporal — the common receiver
@@ -9283,7 +9303,7 @@ mod duration_period_scale_probe_tests {
             Ok(Some(Some(x))) => x,
             _ => panic!("Period.of unresolved"),
         };
-        match crate::jdk::call(&mut vm, PER, "totalMonths", "", &[p]) {
+        match crate::jdk::call(&mut vm, PER, "toTotalMonths", "", &[p]) {
             Ok(Some(Some(v))) => assert_eq!(i64v(v), 14, "1y2m = 14 months"),
             _ => panic!("totalMonths unresolved"),
         }
@@ -9291,9 +9311,32 @@ mod duration_period_scale_probe_tests {
             Ok(Some(Some(x))) => x,
             _ => panic!("multipliedBy unresolved"),
         };
-        match crate::jdk::call(&mut vm, PER, "totalMonths", "", &[p2]) {
+        match crate::jdk::call(&mut vm, PER, "toTotalMonths", "", &[p2]) {
             Ok(Some(Some(v))) => assert_eq!(i64v(v), 28, "scaled to 28 months"),
             _ => panic!(),
+        }
+        // defect #216: withX copy-with-field factories.
+        let w = match crate::jdk::call(&mut vm, PER, "withDays", "", &[p, V::I32(9)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("withDays unresolved"),
+        };
+        match crate::jdk::call(&mut vm, PER, "getDays", "", &[w]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 9, "withDays(9)"),
+            _ => panic!("getDays unresolved"),
+        }
+        // untouched components carry over
+        match crate::jdk::call(&mut vm, PER, "getYears", "", &[w]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 1, "years carried"),
+            _ => panic!("getYears unresolved"),
+        }
+        match crate::jdk::call(&mut vm, PER, "getMonths", "", &[w]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 2, "months carried"),
+            _ => panic!("getMonths unresolved"),
+        }
+        // source unchanged (immutability)
+        match crate::jdk::call(&mut vm, PER, "getDays", "", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "original untouched"),
+            _ => panic!("getDays unresolved"),
         }
         // addTo: Jan 31 2024 + P1M → Feb 29 (clamped leap)
         let ld = match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(1), V::I32(31)]) {
