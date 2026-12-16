@@ -1496,6 +1496,184 @@ pub(crate) unsafe extern "C" fn ovelo_alloc_trampoline(
     }
 }
 
+/// Tier-2e runtime service: locate the guest catch handler for a throwing
+/// instruction. Returns `handler_addr + 1` so zero can mean "no handler";
+/// the JIT compares that answer against its statically decoded handler
+/// addresses and branches to the corresponding Cranelift block.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_find_handler_trampoline(
+    caller_midx: u64,
+    pc: u64,
+    exc: u64,
+) -> i64 {
+    let vm_ptr = AOT_VM.with(|c| c.get()) as *mut Vm;
+    if vm_ptr.is_null() {
+        return 0;
+    }
+    let vm = unsafe { &mut *vm_ptr };
+    let Some((_, em)) = vm.defined.get(&caller_midx).copied() else {
+        return 0;
+    };
+    let Some(dex) = vm.dex_of(caller_midx) else {
+        return 0;
+    };
+    let Ok(Some(code)) = dex.code_item(em.code_off) else {
+        return 0;
+    };
+    let pc = pc as u32;
+    let h = exc as u32;
+    for t in &code.tries {
+        let end = t.start_addr + t.insn_count as u32;
+        if pc < t.start_addr || pc >= end {
+            continue;
+        }
+        let Some(hnd) = code.handlers.get(t.handler_idx) else {
+            return 0;
+        };
+        let di = gd(caller_midx);
+        for (ty, addr) in &hnd.handlers {
+            if vm.is_instance(h, gx(di, *ty)) {
+                return *addr as i64 + 1;
+            }
+        }
+        if let Some(addr) = hnd.catch_all_addr {
+            return addr as i64 + 1;
+        }
+    }
+    0
+}
+
+/// Tier-2e runtime service: materialize the same ArithmeticException a
+/// compiled-frame division boundary would have produced. The JIT has
+/// already marked the trap as a guest throw; this service only builds the
+/// object so catch dispatch can type-match it inside the throwing method.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_arith_throw_trampoline(
+    caller_midx: u64,
+    trap_code: u64,
+) -> i64 {
+    let vm_ptr = AOT_VM.with(|c| c.get()) as *mut Vm;
+    if vm_ptr.is_null() {
+        return 0;
+    }
+    let vm = unsafe { &mut *vm_ptr };
+    let desc = if trap_code as u8 == TRAP_DIV_ZERO {
+        "divide by zero"
+    } else {
+        "rem by zero"
+    };
+    let site = vm.describe_method(caller_midx).to_string();
+    let h = vm.heap.alloc(crate::value::Obj::Throwable {
+        descriptor: "Ljava/lang/ArithmeticException;".into(),
+        detail: desc.into(),
+        fields: Default::default(),
+    });
+    vm.throw_sites.insert(h, ThrowSite::Desc(site.into()));
+    h as i64
+}
+
+/// Tier-2d runtime service: truncating floating-point remainder. Rust's
+/// `%` is exactly the Java/dex truncation semantics, including NaN,
+/// infinities, signed zero, and subnormal edge cases.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_float_rem_trampoline(
+    a_bits: u64,
+    b_bits: u64,
+    op: u64,
+) -> i64 {
+    match op as u8 {
+        0xaa => {
+            let a = f32::from_bits(a_bits as u32);
+            let b = f32::from_bits(b_bits as u32);
+            (a % b).to_bits() as i64
+        }
+        _ => {
+            let a = f64::from_bits(a_bits);
+            let b = f64::from_bits(b_bits);
+            (a % b).to_bits() as i64
+        }
+    }
+}
+
+/// Tier-2c runtime service: filled-new-array. Element lanes arrive as raw
+/// i64 bit lanes; the array element descriptor is the only type evidence
+/// available to both the interpreter and the compiler. References must be
+/// reconstituted as `V::Ref` so later object lanes and host runtime users
+/// see object-ness exactly; primitive bits are representation-identical.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_filledarr_trampoline(
+    caller_midx: u64,
+    type_gidx: u64,
+    args_ptr: u64,
+    nargs: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.filledarr.no_vm");
+    let r = (|| -> Rt<u32> {
+        let Some(dex) = vm.dexes.get(gd(type_gidx)) else {
+            return Err(E::Vm(err("dexrt.aot.filledarr.dex")));
+        };
+        let desc = dex.type_descriptor(gl(type_gidx)).map_err(E::Vm)?;
+        let elem = desc.strip_prefix('[').unwrap_or(&desc).to_string();
+        let mut data = Vec::with_capacity(nargs as usize);
+        for i in 0..nargs as usize {
+            let bits = unsafe { *(args_ptr as *const i64).add(i) };
+            data.push(if elem.starts_with('L') || elem.starts_with('[') {
+                V::Ref(bits as u32)
+            } else if elem == "J" {
+                V::I64(bits)
+            } else if elem == "F" {
+                V::F32(f32::from_bits(bits as u32))
+            } else if elem == "D" {
+                V::F64(f64::from_bits(bits as u64))
+            } else {
+                V::I32(bits as i32)
+            });
+        }
+        Ok(vm.heap.alloc(Obj::Array { elem, data }))
+    })();
+    match r {
+        Ok(h) => h as i64,
+        Err(e) => aot_trap_error(vm, caller_midx, trap, e),
+    }
+}
+
+/// Tier-2c runtime service: fill-array-data. The JIT passes the absolute
+/// payload code-unit offset for its own instruction; the service decodes
+/// the caller's code item and delegates to the exact interpreter payload
+/// routine, preserving width/size/type fault behavior.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_fillarr_trampoline(
+    caller_midx: u64,
+    array_bits: u64,
+    payload_off: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.fillarr.no_vm");
+    let r = (|| -> Rt<()> {
+        let Some((_, em)) = vm.defined.get(&caller_midx).copied() else {
+            return Err(E::Vm(err("dexrt.aot.fillarr.caller")));
+        };
+        let Some(dex) = vm.dex_of(caller_midx) else {
+            return Err(E::Vm(err("dexrt.aot.fillarr.dex")));
+        };
+        let code = match dex.code_item(em.code_off) {
+            Ok(Some(code)) => code,
+            Ok(None) => return Err(E::Vm(err("dexrt.aot.fillarr.code"))),
+            Err(e) => return Err(E::Vm(e)),
+        };
+        let table = match decode_all(&code.insns) {
+            Ok(table) => table,
+            Err(e) => return Err(E::Vm(e)),
+        };
+        vm.fill_array(array_bits as u32, &table, payload_off as usize)
+    })();
+    match r {
+        Ok(()) => 0,
+        Err(e) => aot_trap_error(vm, caller_midx, trap, e),
+    }
+}
+
 /// Tier-2b runtime service: athrow. The service never returns normally;
 /// the handle is both the trap payload and the ABI return bits.
 #[allow(unsafe_code)]
@@ -17672,8 +17850,9 @@ impl Vm {
     }
 
     /// Run a compiled method under the shared register/ABI contract
-    /// (see `aot` module docs). A `TRAP_DIV_ZERO` flag becomes the same
-    /// `ArithmeticException` the interpreter raises.
+    /// (see `aot` module docs). Division-by-zero exceptions are normally
+    /// materialized inside the compiled frame so guest catch handlers can
+    /// receive them; the legacy trap-code path below remains defensive.
     fn run_native(&mut self, f: AotFn, midx: GIdx, code_off: u32, args: Vec<V>) -> Rt<Option<V>> {
         let code = self
             .dex_of(midx)
@@ -17688,7 +17867,9 @@ impl Vm {
         // dispatch was a malloc+memset per invoke (cont.8265 follow-up).
         let mut regs = self.nreg_pool.pop().unwrap_or_default();
         regs.clear();
-        regs.resize(nregs, 0i64);
+        // One hidden spill slot after the dex registers roots an in-flight
+        // exception handle while compiled catch dispatch resolves it.
+        regs.resize(nregs + 1, 0i64);
         // JIT SSA values are type-erased machine values invisible to the
         // coroutine-stack scan. The compiler spills them back into this
         // backing store before every runtime-service call; registering the
@@ -17724,6 +17905,22 @@ impl Vm {
                 };
             }
         }
+        // Native frames are Java frames too: once invokes can compile, a
+        // compiled recursion chain must hit the same StackOverflowError
+        // boundary as the interpreter instead of consuming host stack until
+        // the process faults. `exec` keeps the canonical depth accounting;
+        // mirror it around the native call exactly.
+        static DEPTH_CAP: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+        let depth_cap = *DEPTH_CAP.get_or_init(|| {
+            std::env::var("OVELO_DEPTH_CAP")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(16384)
+        });
+        if self.depth >= depth_cap {
+            return Err(self.throw_builtin("Ljava/lang/StackOverflowError;", "call depth exceeded"));
+        }
+        self.depth += 1;
         let mut trap: u8 = 0;
         AOT_VM_ERROR.with(|c| *c.borrow_mut() = None);
         let prev_vm = AOT_VM.with(|c| c.replace(self as *mut Vm as usize));
@@ -17731,6 +17928,7 @@ impl Vm {
         #[allow(unsafe_code)]
         let ret = unsafe { f(regs.as_mut_ptr(), &mut trap) };
         self.stack.pop();
+        self.depth -= 1;
         AOT_VM.with(|c| c.set(prev_vm));
         if regs.capacity() <= 1024 && self.nreg_pool.len() < 128 {
             regs.clear();
@@ -17774,6 +17972,8 @@ impl Vm {
         Ok(match ret_desc.as_str() {
             "V" => None,
             "J" => Some(V::I64(ret)),
+            "F" => Some(V::F32(f32::from_bits(ret as u32))),
+            "D" => Some(V::F64(f64::from_bits(ret as u64))),
             d if d.starts_with('L') || d.starts_with('[') => Some(V::Ref(ret as u32)),
             _ => Some(V::I32(ret as i32)),
         })
@@ -21960,7 +22160,7 @@ mod tests {
                 outs: 0,
                 insns: vec![
                     0x1012, // const/4 v0,1
-                    0x0069, 0x0000, // sput v0,Ltest/Action.x (patched)
+                    0x0067, 0x0000, // sput v0,Ltest/Action.x (patched)
                     0x000e, // return-void
                 ],
                 tries: vec![],
@@ -21971,7 +22171,7 @@ mod tests {
         let (mut b, ix) = build(&[action]);
         let fx = ix.f("Ltest/Action;", "x");
         for i in (0..b.len() - 4).step_by(2) {
-            if u16::from_le_bytes([b[i], b[i + 1]]) == 0x0069 {
+            if u16::from_le_bytes([b[i], b[i + 1]]) == 0x0067 {
                 b[i + 2..i + 4].copy_from_slice(&(fx as u16).to_le_bytes());
             }
         }
@@ -23677,20 +23877,19 @@ mod tests {
                 },
             ],
         );
-        let entry = cls(
-            "LT;",
-            vec![dir(
-                "main",
-                0,
-                vec![
-                    0x0022, 0x0000, // new-instance v0,state (patched)
-                    0x206e, 0x0000, 0x0100, // invoke-virtual {v0,v0},setValue (patched)
-                    0x106e, 0x0000, 0x0000, // invoke-virtual {v0},getValue (patched)
-                    0x020c, // move-result-object v2
-                    0x0211, // return-object v2
-                ],
-            )],
+        let mut main = dir(
+            "main",
+            0,
+            vec![
+                0x0022, 0x0000, // new-instance v0,state (patched)
+                0x206e, 0x0000, 0x0100, // invoke-virtual {v0,v0},setValue (patched)
+                0x106e, 0x0000, 0x0000, // invoke-virtual {v0},getValue (patched)
+                0x020c, // move-result-object v2
+                0x0211, // return-object v2
+            ],
         );
+        main.ret = "Ljava/lang/Object;";
+        let entry = cls("LT;", vec![main]);
         let (mut b, ix) = build(&[state, entry]);
         let tc = ix.t("Landroidx/compose/runtime/ParcelableSnapshotMutableState;");
         let ms = ix.m("Landroidx/compose/runtime/ParcelableSnapshotMutableState;", "setValue");
@@ -24164,10 +24363,12 @@ mod tests {
         // throwing for the empty string, the catch lane never engages and the
         // parse falls through to corrupted colors. Before the fast-lane
         // extraction work this MUST hold in every string representation lane.
+        let mut charat = virt("charAt", vec![0x000e]);
+        charat.params = &["I"];
         let strcls = C {
             ext: true,
             class: "Ljava/lang/String;",
-            methods: vec![virt("charAt", vec![0x000e])],
+            methods: vec![charat],
             ..cls("Ljava/lang/String;", vec![])
         };
         let entry = cls(
@@ -24563,6 +24764,33 @@ mod tests {
             v.run("LT;", "sum", &[V::I32(100)]).unwrap(),
             Some(V::I32(4950))
         );
+    }
+
+    #[test]
+    fn aot_native_frame_counts_toward_depth_cap() {
+        let (b, ix) = build(&[cls("LT;", vec![dir("f", 0, vec![0x000e])])]);
+        let mut v = vm(b);
+        assert_eq!(v.enable_aot(), 1, "trivial native frame must compile");
+        let midx: GIdx = ix.m("LT;", "f").into();
+        let cap = std::env::var("OVELO_DEPTH_CAP")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(16384);
+        v.depth = cap;
+        let err = match v.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(r) => panic!("depth-capped native frame must not run: {r:?}"),
+            Err(E::Vm(e)) => e.to_string(),
+            Err(E::Throw(h)) => match v.heap.get(h) {
+                Some(Obj::Throwable { descriptor, .. }) => descriptor.clone(),
+                other => panic!("depth guard threw a non-throwable: {other:?}"),
+            },
+        };
+        assert!(
+            err.contains("StackOverflowError") || err.contains("call depth exceeded"),
+            "native frame must use the Java depth boundary, got {err}"
+        );
+        v.depth = 0;
+        assert!(v.invoke(midx, vec![], InvokeKind::Static).is_ok());
     }
 
     #[test]
@@ -25637,6 +25865,42 @@ mod tests {
     }
 
     #[test]
+    fn aot_div_by_zero_inside_try_is_caught_in_compiled_frame() {
+        // The division itself is inside the try region; tier-2e must route
+        // the ArithmeticException back into this compiled frame's handler
+        // rather than unwinding past it.
+        let m = M {
+            name: "f",
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 3,
+            ins: 0,
+            outs: 0,
+            insns: vec![
+                0x5012, // u0: const/4 v0,5
+                0x0112, // u1: const/4 v1,0
+                0x0093, 0x0100, // u2-3: div-int v0,v0,v1
+                0x000f, // u4: return v0 (unreached)
+                0x020d, // u5: move-exception v2 (catch-all handler)
+                0x7012, // u6: const/4 v0,7
+                0x000f, // u7: return v0
+            ],
+            tries: vec![(0, 4, vec![], Some(5))],
+            lits: &[],
+        };
+        let (b, ix) = build(&[cls("LT;", vec![m])]);
+        let mut v = Vm::new(DexFile::open(b).unwrap()).unwrap();
+        assert_eq!(v.enable_aot(), 1, "division-in-try method must compile");
+        let midx: GIdx = ix.m("LT;", "f").into();
+        let r = match v.invoke(midx, vec![], InvokeKind::Static) {
+            Ok(r) => r,
+            Err(_) => panic!("compiled catch must swallow division throw"),
+        };
+        assert_eq!(r, Some(V::I32(7)));
+    }
+
+    #[test]
     fn aot_int_min_div_neg_one_wraps() {
         // i32::MIN / -1 and i32::MIN % -1 must wrap like the interpreter
         // (MIN and 0), not trap the host process.
@@ -25682,22 +25946,19 @@ mod tests {
 
     #[test]
     fn aot_rejected_methods_stay_interpreted() {
-        // try/catch (non-empty tries) is outside the compile whitelist:
-        // enable_aot must leave it to the interpreter, which still runs
-        // the handler.
-        let mut m = dir(
+        // invoke-custom remains outside the tier-2 lattice. It is branched
+        // over here so the interpreter can prove the fallback result while
+        // the compiler must still reject the method during its full scan.
+        let m = dir(
             "f",
             0,
             vec![
-                0x0012, // const/4 v0,0
-                0x0093, 0x0000, // div-int v0,v0,v0
-                0x000f, // return v0
-                0x020d, // move-exception v2
+                0x0428, // goto +4 (over the invoke-custom payload of instructions)
+                0x00fc, 0x0000, 0x0000, // invoke-custom {} (ineligible, unreachable)
                 0xf112, // const/4 v1,-1
                 0x010f, // return v1
             ],
         );
-        m.tries = vec![(1, 2, vec![], Some(4))];
         let (b, _ix) = build(&[cls("LT;", vec![m])]);
         let mut v = vm(b);
         assert_eq!(v.enable_aot(), 0);
@@ -27512,6 +27773,8 @@ fn guest_catch_all_swallows_athrow() {
         }
     }
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    vm.enable_aot();
+    assert_eq!(vm.aot_len(), 2, "catching method and constructor must compile");
     let midx: GIdx = ix.m("Lpin/Ca;", "run").into();
     for _ in 0..10 {
         match vm.invoke(midx, vec![], InvokeKind::Static) {
@@ -27587,6 +27850,8 @@ fn guest_typed_catch_matches_only_declared_type() {
         }
     }
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    vm.enable_aot();
+    assert_eq!(vm.aot_len(), 2, "typed-catch method and constructor must compile");
     let midx: GIdx = ix.m("Lpin/Ty;", "run").into();
     for _ in 0..5 {
         match vm.invoke(midx, vec![], InvokeKind::Static) {
@@ -27670,6 +27935,8 @@ fn guest_typed_catch_mismatch_propagates() {
         }
     }
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    vm.enable_aot();
+    assert_eq!(vm.aot_len(), 2, "typed-mismatch method and constructor must compile");
     let midx: GIdx = ix.m("Lpin/Tm;", "run").into();
     for _ in 0..5 {
         match vm.invoke(midx, vec![], InvokeKind::Static) {
@@ -29008,6 +29275,8 @@ fn sparse_switch_dispatches_on_key_and_default() {
     };
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    vm.enable_aot();
+    assert_eq!(vm.aot_len(), 2, "both switch methods must compile");
     let hit: GIdx = ix.m("Lpin/Sw;", "hit").into();
     let r = match vm.invoke(hit, vec![], InvokeKind::Static) {
         Ok(v) => v,
@@ -29121,6 +29390,8 @@ fn fill_array_data_seeds_elements_exactly() {
         }
     }
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    vm.enable_aot();
+    assert_eq!(vm.aot_len(), 1, "fill-array method must compile");
     let midx: GIdx = ix.m("Lpin/Fa;", "mk").into();
     let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
         Ok(v) => v,
@@ -29216,6 +29487,8 @@ fn float_arithmetic_roundtrip_is_exact() {
     };
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    vm.enable_aot();
+    assert_eq!(vm.aot_len(), 1, "float conversion+arithmetic method must compile");
     let midx: GIdx = ix.m("Lpin/Fl;", "mk").into();
     let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
         Ok(v) => v,
@@ -29257,6 +29530,7 @@ fn double_arithmetic_roundtrip_is_exact() {
     };
     let (bytes, _ix) = build(&[cls]);
     let mut v = vm(bytes);
+    assert_eq!(v.enable_aot(), 1, "double conversion+arithmetic method must compile");
     let r = v.run("Lpin/Db;", "mk", &[]).unwrap();
     assert_eq!(r, Some(V::I32(10)), "5.0 + 5.0 must convert back to 10");
 }
@@ -32665,6 +32939,8 @@ fn int_min_div_minus_one_wraps_silently() {
     ];
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    vm.enable_aot();
+    assert_eq!(vm.aot_len(), 1, "int_min_div edge method must compile");
     let midx: GIdx = ix.m("Lpin/Min;", "mk").into();
     let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
         Ok(v) => v,
@@ -32706,6 +32982,8 @@ fn int_min_rem_minus_one_is_zero() {
     };
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    vm.enable_aot();
+    assert_eq!(vm.aot_len(), 1, "int_min_rem edge method must compile");
     let midx: GIdx = ix.m("Lpin/Mr;", "mk").into();
     let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
         Ok(v) => v,
@@ -33090,8 +33368,8 @@ fn wide_array_roundtrip_preserves_high_bits() {
                 0x0123, 0x0000, // u1-2 new-array v1,v1?? — A=v1(dest) B=v1(size)? no: 22c A in bits 8-11, B bits 12-15 — want dest v1 size v1: first u16 op|A<<8|B<<12 = 0x23|0x100|0x1000 = 0x1123 — patched below
                 0x0218, 0x0000, 0x0000, 0x0001, 0x0000, // u3-6 const-wide v2 = 0x0000000100000000 — pair v2-v3
                 0x0012, // u7 const/4 v0,0 — index 0
-                0x024e, 0x0001, // u8-9 aput-wide v2,v1,v0 — AA=2 op 0x4e; BB arr=v1 low byte, CC idx=v0 high byte → 0x0001
-                0x0447, 0x0001, // u10-11 aget-wide v4,v1,v0 — AA=4 op 0x47 — pair v4-v5
+                0x024c, 0x0001, // u8-9 aput-wide v2,v1,v0 — AA=2 op 0x4c; BB arr=v1 low byte, CC idx=v0 high byte → 0x0001
+                0x0445, 0x0001, // u10-11 aget-wide v4,v1,v0 — AA=4 op 0x45 — pair v4-v5
                 0x0431, 0x0204, // u12-13 cmp-long v4,v4,v2 — AA=4 op 0x31; BB=v4 low, CC=v2 high → 0x0204 — 0 if equal
                 0x040f, // u14 return v4
             ],
@@ -34540,6 +34818,8 @@ fn rem_float_follows_dividend_sign() {
     };
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    vm.enable_aot();
+    assert_eq!(vm.aot_len(), 2, "float remainder methods must compile");
     for name in ["neg", "pos"] {
         let midx: GIdx = ix.m("Lpin/Rf;", name).into();
         let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
@@ -35006,6 +35286,8 @@ fn rem_double_follows_dividend_sign() {
     cls.methods[0].insns[18] = 0x0802; // BB=v2 low=2 CC=v8 high=8
     let (bytes, ix) = build(&[cls]);
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    vm.enable_aot();
+    assert_eq!(vm.aot_len(), 1, "double remainder method must compile");
     let midx: GIdx = ix.m("Lpin/Rd;", "mk").into();
     let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
         Ok(v) => v,
@@ -38002,6 +38284,8 @@ fn filled_new_array_seeds_elements_in_register_order() {
     bytes[pos + 2] = (ty & 0xff) as u8;
     bytes[pos + 3] = (ty >> 8) as u8;
     let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    vm.enable_aot();
+    assert_eq!(vm.aot_len(), 1, "filled-new-array method must compile");
     let midx: GIdx = ix.m("Lpin/Fna;", "mk").into();
     let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
         Ok(v) => v,
@@ -45948,7 +46232,7 @@ fn add_float_2addr_writes_back_to_first() {
         methods: vec![M {
             name: "mk",
             lits: &[],
-            ret: "I",
+            ret: "F",
             params: &[],
             is_virtual: false,
             regs: 2,
