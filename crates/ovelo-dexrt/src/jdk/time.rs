@@ -2209,6 +2209,23 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let (_y, m, _d) = civil_from_days(ms.div_euclid(86_400_000));
             Some(Some(V::I32(m as i32)))
         }
+        // YearMonth length queries — missing arms fell unresolved and
+        // billing-cycle day counts read nothing (missing-method).
+        ("Ljava/time/YearMonth;", "lengthOfMonth") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (y, m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            Some(Some(V::I32(dim(y, m) as i32)))
+        }
+        ("Ljava/time/YearMonth;", "isLeapYear") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (y, _m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            Some(Some(V::I32(if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 { 1 } else { 0 })))
+        }
+        ("Ljava/time/YearMonth;", "lengthOfYear") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (y, _m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            Some(Some(V::I32(if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 { 366 } else { 365 })))
+        }
         ("Ljava/time/YearMonth;", "plusMonths" | "minusMonths") => {
             let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
             let delta = i64v(args.get(1).copied().unwrap_or(V::I64(0)))
@@ -6902,6 +6919,55 @@ mod localdate_compare_probe_tests {
         match crate::jdk::call(&mut vm, LD, "isBefore", "(Ljava/time/chrono/ChronoLocalDate;)Z", &[d1, d3]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "same not before"),
             other => panic!("isBefore unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod year_month_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const YM: &str = "Ljava/time/YearMonth;";
+
+    /// YearMonth arithmetic: plusMonths carries across year boundary,
+    /// lengthOfMonth leap-aware — billing-cycle math.
+    #[test]
+    fn probe_yearmonth_arithmetic() {
+        let mut vm = avm();
+        let ym = match crate::jdk::call(&mut vm, YM, "of", "(II)Ljava/time/YearMonth;", &[V::I32(2023), V::I32(12)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, YM, "lengthOfMonth", "()I", &[ym]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 31, "dec length"),
+            other => panic!("lengthOfMonth unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // plusMonths(1) — january 2024 (year carry)
+        let next = match crate::jdk::call(&mut vm, YM, "plusMonths", "(J)Ljava/time/YearMonth;", &[ym, V::I64(1)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("plusMonths unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, YM, "getYear", "()I", &[next]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2024, "year carry"),
+            other => panic!("getYear unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, YM, "getMonthValue", "()I", &[next]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "month rollover"),
+            other => panic!("getMonthValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }

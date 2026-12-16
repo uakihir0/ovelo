@@ -51580,3 +51580,7 @@ cas boolean, prior-return.
 
 cont.8038 (constant collection immutability pinned healthy): sizes
 exact, mutation throws.
+
+cont.8039 (YearMonth length queries implemented): lengthOfMonth
+leap-aware, isLeapYear, lengthOfYear — missing-method family.
+plusMonths year-carry pinned healthy.
