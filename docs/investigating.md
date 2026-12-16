@@ -51331,3 +51331,8 @@ the only multi-x lever.
 
 cont.8001 (degenerate input matrix pinned healthy): empty needle/haystack
 indexOf, empty-target replace interleaving, empty length.
+
+cont.8002 (atomicref identity-cas pinned healthy): identity compareAndSet,
+getAndSet prior-value semantics. Construction lesson reaffirmed: the
+ctor genuinely reinitializes, so seeding state then firing a different
+ctor is a probe artifact — construct exactly as dex does.

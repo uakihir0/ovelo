@@ -15782,6 +15782,58 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod atomicref_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AR: &str = "Ljava/util/concurrent/atomic/AtomicReference;";
+
+    /// AtomicReference identity-cas: compareAndSet compares by REFERENCE
+    /// identity (not equals) — the distinction lock-free algorithms
+    /// depend on.
+    #[test]
+    fn probe_atomicref_identity_cas() {
+        let mut vm = avm();
+        let initial = jstr(&mut vm, "initial");
+        // construct like dex: empty object, then ctor WITH the initial
+        // value — the no-arg ctor would reinitialize away seeded state.
+        let a0 = host(&mut vm, AR, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, AR, "<init>", "(Ljava/lang/Object;)V", &[a0, initial]);
+        let a = a0;
+        // cas with the SAME reference — succeeds
+        let n1 = jstr(&mut vm, "next");
+        match crate::jdk::call(&mut vm, AR, "compareAndSet", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[a, initial, n1]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "identity cas succeeds"),
+            other => panic!("cas unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // value updated
+        match crate::jdk::call(&mut vm, AR, "get", "()Ljava/lang/Object;", &[a]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("next"), "updated"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // getAndSet — prior returned
+        let n2 = jstr(&mut vm, "third");
+        match crate::jdk::call(&mut vm, AR, "getAndSet", "(Ljava/lang/Object;)Ljava/lang/Object;", &[a, n2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("next"), "prior returned"),
+            other => panic!("getAndSet unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod atomiclong_probe_tests {
     use crate::jdk::*;
     use crate::V;
