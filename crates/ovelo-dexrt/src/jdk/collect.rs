@@ -15669,6 +15669,50 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod chm_null_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CHM: &str = "Ljava/util/concurrent/ConcurrentHashMap;";
+
+    /// CHM null rejection: unlike HashMap, null keys AND null values
+    /// throw NPE — concurrent code depends on the never-null invariant
+    /// (a null answer unambiguously means absent).
+    #[test]
+    fn probe_chm_null_rejection() {
+        let mut vm = avm();
+        let m = host(&mut vm, CHM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, CHM, "<init>", "()V", &[m]);
+        // null value throws
+        let k = jstr(&mut vm, "k");
+        let r = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, V::Ref(0)]);
+        assert!(r.is_err(), "null value throws");
+        // null key throws
+        let v1 = jstr(&mut vm, "v");
+        let r2 = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0), v1]);
+        assert!(r2.is_err(), "null key throws");
+        // nothing inserted
+        match crate::jdk::call(&mut vm, CHM, "size", "()I", &[m]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "nothing inserted"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod iterator_edge_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -50977,3 +50977,6 @@ rotation circularity, reversal, hex rendering.
 
 cont.7952 (iterator edge contracts pinned healthy): exhaustion throw,
 non-destructive hasNext, empty-collection immediate exhaustion.
+
+cont.7953 (CHM null rejection pinned healthy): null key/value throw,
+nothing inserted on violation.
