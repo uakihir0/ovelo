@@ -824,6 +824,16 @@ pub(crate) fn call(
         };
         match name {
             "<init>" => {
+                // The receiver must become a StrBuf-backed host object
+                // or every add() write falls through the state check
+                // and toString emits an empty body — dex instantiation
+                // mints these with HostState::Empty since StringJoiner
+                // is not in host_state_for's list (defect #133).
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                    if matches!(state, HostState::Empty) {
+                        *state = HostState::StrBuf(String::new());
+                    }
+                }
                 let delim = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
                     .unwrap_or_else(|| ",".into());
                 let dv = jstr(vm, &delim);
@@ -15386,6 +15396,48 @@ mod deep_toarray_probe_tests {
         match crate::jdk::call(&mut vm, ARR, "deepToString", "([Ljava/lang/Object;)Ljava/lang/String;", &[outer]) {
             Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("[[a], [b]]"), "nested rendering"),
             other => panic!("deepToString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod joiner_wrap_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SJ: &str = "Ljava/util/StringJoiner;";
+
+    /// StringJoiner prefix/suffix wrapping: "[a, b]" bracket style —
+    /// csv and display formatting.
+    #[test]
+    fn probe_joiner_wrapping() {
+        let mut vm = avm();
+        let j = host(&mut vm, SJ, HostState::Empty);
+        let delim = jstr(&mut vm, ", ");
+        let pre = jstr(&mut vm, "[");
+        let post = jstr(&mut vm, "]");
+        let r0 = crate::jdk::call(&mut vm, SJ, "<init>", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;)V", &[j, delim, pre, post]);
+        assert!(r0.is_ok(), "ctor ok");
+        let e1 = jstr(&mut vm, "a");
+        let _ = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[j, e1]);
+        let e2 = jstr(&mut vm, "b");
+        let _ = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[j, e2]);
+        match crate::jdk::call(&mut vm, SJ, "toString", "()Ljava/lang/String;", &[j]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("[a, b]"), "bracket wrapping"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }

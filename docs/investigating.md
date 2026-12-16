@@ -51602,3 +51602,10 @@ prefix extraction.
 
 cont.8045 (atomic array element isolation pinned healthy): per-index
 writes don't bleed, elementwise increments. Suite passes 2500.
+
+cont.8046 (defect #133 fixed — StringJoiner add writes dropped):
+dex-instantiated joiners carry Empty state since the class is absent
+from host_state_for, and every add() write fell through the StrBuf
+check — toString emitted the bare prefix+suffix forever. Text assembly
+paths (csv building, log formatting) lost all content. Fixed by
+initializing the receiver to StrBuf in the constructor.
