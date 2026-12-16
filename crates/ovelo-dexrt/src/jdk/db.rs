@@ -267,18 +267,6 @@ fn sql_err(vm: &mut Vm, e: impl std::fmt::Display) -> E {
 }
 
 
-fn txdbg(d: &Db, conn: &Rc<RefCell<Db>>, what: String) {
-    if crate::dbg_flag("OVELO_TXDBG") {
-        eprintln!(
-            "[txdbg] {what} depth={} autocommit={} conn={:x}",
-            d.tx_stack.len(),
-            d.conn.is_autocommit(),
-            Rc::as_ptr(conn) as usize
-        );
-    }
-}
-
-
 /// True for `PRAGMA [schema.]wal_checkpoint...` statements. SQLite
 /// refuses a checkpoint inside a write transaction on the SAME
 /// connection with SQLITE_LOCKED, while Android's connection pool
@@ -3707,6 +3695,61 @@ mod tests {
             Ok(Some(Some(V::I32(0)))) => {}
             _ => panic!("needUpgrade(0) at version 0 must be false"),
         }
+    }
+
+    // Regression for F-Droid's RepoUpdateWorker failure chain: with the
+    // writer transaction still open, `pragma wal_checkpoint` must answer
+    // a result cursor instead of throwing SQLITE_LOCKED — the pragma is
+    // routed onto an independent maintenance connection like AOSP's pool
+    // would, so contention degrades to a busy row rather than an error.
+    #[test]
+    fn wal_checkpoint_inside_open_write_transaction_does_not_throw() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/sqlite/SQLiteDatabase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let root = std::env::temp_dir().join(format!("ovelo-ckpt-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        vm.external_root = root.clone();
+        let db = match open_or_create(&mut vm, "ckpttest") {
+            Ok(V::Ref(h)) => h,
+            _ => panic!("no db object"),
+        };
+        let sql = |vm: &mut Vm, s: &str| jstr(vm, s);
+        let create = sql(&mut vm, "CREATE TABLE t(x)");
+        assert!(sqlite_call(&mut vm, "execSQL", &[V::Ref(db), create]).is_ok());
+        assert!(sqlite_call(&mut vm, "beginTransaction", &[V::Ref(db)]).is_ok());
+        let ins = sql(&mut vm, "INSERT INTO t VALUES(1)");
+        assert!(sqlite_call(&mut vm, "execSQL", &[V::Ref(db), ins]).is_ok());
+        // Open write transaction on the pooled connection now — the
+        // checkpoint query must still succeed.
+        let ckpt = sql(&mut vm, "pragma wal_checkpoint(truncate)");
+        match sqlite_call(&mut vm, "rawQuery", &[V::Ref(db), ckpt, V::Ref(0)]) {
+            Ok(Some(Some(V::Ref(c)))) if c != 0 => {}
+            Ok(other) => panic!("checkpoint must yield a cursor: {other:?}"),
+            Err(_) => panic!("checkpoint must not throw"),
+        }
+        assert!(sqlite_call(&mut vm, "setTransactionSuccessful", &[V::Ref(db)]).is_ok());
+        assert!(sqlite_call(&mut vm, "endTransaction", &[V::Ref(db)]).is_ok());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // The predicate itself: schema-prefixed, case-insensitive, and never
+    // matching plain selects or other pragmas.
+    #[test]
+    fn wal_checkpoint_predicate_matches_only_the_pragma() {
+        assert!(is_wal_checkpoint("pragma wal_checkpoint(truncate)"));
+        assert!(is_wal_checkpoint("PRAGMA wal_checkpoint"));
+        assert!(is_wal_checkpoint("  pragma main.wal_checkpoint(FULL) ;"));
+        assert!(!is_wal_checkpoint("select wal_checkpoint from t"));
+        assert!(!is_wal_checkpoint("pragma journal_mode=WAL"));
+        assert!(!is_wal_checkpoint("pragma user_version"));
     }
 
     // Failing-first regression: media-store scan durations for m4a/mp4
