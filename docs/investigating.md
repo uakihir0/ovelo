@@ -53172,3 +53172,6 @@ family or tap-position miss; honestly not counted.
 cont.8245 (ByteBuffer invariant fuzz): 200 randomized
 put/get/flip/clear/rewind rounds — remaining == limit - position at
 every step, reads replay written content exactly. Healthy.
+
+cont.8246 (buffer overflow contracts): put past limit throws overflow,
+get past limit underflow — never silent clamps. Healthy.

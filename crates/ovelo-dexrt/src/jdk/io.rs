@@ -54401,6 +54401,31 @@ mod bytebuffer_invariant_fuzz_tests {
 
     const BB: &str = "Ljava/nio/ByteBuffer;";
 
+    /// Overflow/underflow contracts: put past the limit throws
+    /// BufferOverflowException, get past it throws BufferUnderflow —
+    /// never a silent clamp, which corrupts framing protocols.
+    #[test]
+    fn probe_buffer_overflow_contracts() {
+        let mut vm = fvm();
+        let r = crate::jdk::call(&mut vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(2)]);
+        let buf = match r {
+            Ok(Some(Some(b))) => b,
+            _ => panic!("allocate unresolved"),
+        };
+        // fill both slots
+        let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[buf, V::I32(1)]);
+        let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[buf, V::I32(2)]);
+        // third put must throw overflow
+        let r3 = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[buf, V::I32(3)]);
+        assert!(r3.is_err(), "put past limit throws overflow");
+        // flip then drain both, third get must throw underflow
+        let _ = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[buf]);
+        let _ = crate::jdk::call(&mut vm, BB, "get", "()B", &[buf]);
+        let _ = crate::jdk::call(&mut vm, BB, "get", "()B", &[buf]);
+        let r4 = crate::jdk::call(&mut vm, BB, "get", "()B", &[buf]);
+        assert!(r4.is_err(), "get past limit throws underflow");
+    }
+
     /// ByteBuffer invariant fuzz: randomized put/get/flip/clear/rewind
     /// sequences — invariants checked at every step: remaining ==
     /// limit - position, flip makes position 0 and limit the old
