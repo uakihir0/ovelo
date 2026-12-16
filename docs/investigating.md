@@ -51488,6 +51488,17 @@ confirmation of the gzip blob fix (cont.7868), which otherwise stands
 on the exact-shape unit pin. Probe harness: wipe feed_items, insert
 feed row manually, boot with OVELO_INPUT_SCRIPT swipes, count blobs.
 
+cont.7994 — billthefarmer NETWORK-FETCH PIN consolidated: specie and
+currency both boot to identical state — action bar + EU flag only,
+rate list never populates even after async-DNS fix (cont.7839 lane).
+These are the smallest possible HttpsURLConnection-fetch repros in
+the corpus (single-screen apps, ~1 network call on refresh). Refresh
+button tap produces zero change. PIN: HttpURLConnection (non-okhttp)
+fetch path in billthefarmer apps never delivers data — candidates:
+response-stream read blocking, cert/TLS, or callback delivery. Contrast:
+NewPipe okhttp path DOES fetch live data. Minimal repro makes this a
+clean lane target.
+
 cont.8022 (integer decode prefix matrix pinned healthy): 0x/#
 hex, 0 octal, plain decimal.
 
