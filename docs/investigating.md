@@ -51520,3 +51520,6 @@ discrimination, same-date neither.
 
 cont.8028 (files.write convenience pinned healthy): exact byte landing
 through the nio one-shot idiom.
+
+cont.8029 (atomiclong cas matrix pinned healthy): match/mismatch
+outcomes, getAndAdd prior-return.
