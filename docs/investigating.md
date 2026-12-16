@@ -51204,3 +51204,6 @@ contract.
 
 cont.7983 (directional index search pinned healthy): first/last
 occurrence discrimination, absent -1.
+
+cont.7984 (parse error matrix pinned healthy): overflow/non-numeric/
+empty throw discrimination, radix parsing.

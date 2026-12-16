@@ -17882,6 +17882,59 @@ mod mathutil_probe_tests {
 }
 
 #[cfg(test)]
+mod parseint_err_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const INT: &str = "Ljava/lang/Integer;";
+
+    /// Integer.parseInt error matrix: overflow, non-numeric, empty all
+    /// throw NumberFormatException — config parsing relies on the throw
+    /// to fall back to defaults.
+    #[test]
+    fn probe_parse_error_matrix() {
+        let mut vm = avm();
+        // valid negative
+        let ok = jstr(&mut vm, "-42");
+        match crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[ok]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -42, "negative parses"),
+            other => panic!("parseInt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // overflow throws
+        let big = jstr(&mut vm, "99999999999");
+        let r = crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[big]);
+        assert!(r.is_err(), "overflow throws");
+        // non-numeric throws
+        let bad = jstr(&mut vm, "12ab");
+        let r2 = crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[bad]);
+        assert!(r2.is_err(), "non-numeric throws");
+        // empty throws
+        let empty = jstr(&mut vm, "");
+        let r3 = crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[empty]);
+        assert!(r3.is_err(), "empty throws");
+        // radix parsing: parseInt("ff", 16) = 255
+        let hex = jstr(&mut vm, "ff");
+        match crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;I)I", &[hex, V::I32(16)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 255, "radix parses"),
+            other => panic!("parseInt radix unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
