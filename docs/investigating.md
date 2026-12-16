@@ -50455,3 +50455,11 @@ cont.7895 (ByteBuffer cursor machine pinned healthy): put position
 advancement, flip semantics, remaining tracking, drain order exact.
 Second module-name collision (bytebuffer_probe_tests existed) —
 renamed; the grep-before-insert lesson re-confirmed as necessary.
+
+cont.7896 (defect #124 fixed — isNaN/isInfinite/isFinite never unboxed
+the receiver): f64v of a boxed Double/Float Ref is 0.0, so every boxed
+NaN answered false to isNaN and every infinity false to isInfinite —
+validation branches on special values silently inverted. Extraction
+now goes through the slot. This is the receiver-unboxing defect class
+surfacing in production lanes (the probe-side i32v lesson's dual); a
+systematic receiver-extraction scan is queued.
