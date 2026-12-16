@@ -53486,3 +53486,11 @@ THREW, most likely argument absence/type-confusion upstream. Next
 debug step: repro with OVELO_FMTDBG=1 on mastermindy — the fmt/nargs
 trace will show exactly what arrives. (Not lane-blocking: cosmetic in
 2 apps, but the same fallback may hide real arg-delivery breakage.)
+
+cont.8251 — formatter pin INVERTED by FMTDBG repro: mastermindy boot
+produces ZERO simple_format calls — the leaked template never even
+reaches the formatter. The substitution code path never executes at
+all (upstream app-logic wedge: the level/score value is never
+computed, so the raw resource template stays). NOT a formatter bug —
+the format-string family is a WEDGE SYMPTOM, not a formatting defect.
+Lanes: deprioritize Formatter work; the leak tracks the compute wedge.
