@@ -52781,3 +52781,13 @@ cont.8211 (Arrays.mismatch): java 9 contract implemented — first pairwise
 difference index, length-difference point past the shorter array, -1 for
 equal; shares the NaN-bit/signed-byte equality rules with the equals arm.
 Pin covers divergence index, equality, and length mismatch.
+
+cont.8071 — x653.bullseye VERIFIED 94 (darts scorer, arithmetic-exact):
+clickview keypad digits 1/8/0 all hit=true → score entry "180"
+accumulates correctly under HOME 501 → enter commit → remaining score
+displays 321 (501-180=321 EXACT) with turn history row "180 321".
+Full chain: keypad input → multi-digit accumulation → commit →
+subtraction arithmetic → scoreboard update. Dartboard artwork,
+keypad layout, HOME/AWAY legs UI all render with high fidelity.
+NOTE: clickview hit on bare digit text — the keypad IS hit-testable
+(stock buttons), unlike compose/custom keypads.
