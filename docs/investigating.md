@@ -51009,3 +51009,6 @@ detection, exact replay from the marked position.
 cont.7957 (sdf zone rendering pinned healthy): SimpleDateFormat with
 explicit TimeZone renders the zone wall clock — the TZif machinery
 propagates end to end.
+
+cont.7958 (string/bytes conversion pinned healthy): UTF-8 multibyte
+expansion, decode inversion through the charset ctor.

@@ -17251,6 +17251,60 @@ mod longbit_probe_tests {
 }
 
 #[cfg(test)]
+mod stringconv_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String conversion matrix: getBytes UTF-8 multibyte expansion,
+    /// new String(bytes) inversion, ascii identity — the wire boundary
+    /// where text becomes bytes.
+    #[test]
+    fn probe_string_bytes_conversion() {
+        let mut vm = avm();
+        let cs = jstr(&mut vm, "UTF-8");
+        let s1 = jstr(&mut vm, "A\u{6f22}");
+        match crate::jdk::call(&mut vm, STR, "getBytes", "(Ljava/lang/String;)[B", &[s1, cs]) {
+            Ok(Some(Some(x))) => {
+                if let V::Ref(h) = x {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let got: Vec<u8> = data.iter().map(|v| i32v(*v) as u8).collect();
+                        assert_eq!(got, vec![0x41, 0xe6, 0xbc, 0xa2], "utf8 expansion");
+                    } else {
+                        panic!("not array");
+                    }
+                }
+            }
+            other => panic!("getBytes unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // inversion — new String(bytes, charset)
+        let bytes = arr(&mut vm, "B", vec![V::I32(0x41), V::I32(0xe6u8 as i32), V::I32(0xbcu8 as i32), V::I32(0xa2u8 as i32)]);
+        let cs2 = jstr(&mut vm, "UTF-8");
+        let st = host(&mut vm, STR, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, STR, "<init>", "([BLjava/lang/String;)V", &[st, bytes, cs2]);
+        assert!(r0.is_ok(), "ctor ok");
+        match crate::jdk::call(&mut vm, STR, "toString", "()Ljava/lang/String;", &[st]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("A\u{6f22}"), "decode inversion"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
