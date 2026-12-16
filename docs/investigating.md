@@ -50208,3 +50208,12 @@ instead of least-recently-used, degrading every image/cache layer to
 FIFO. The flag now lives in a pseudo slot and hit-gets move the entry
 to the backing tail; pinned through keySet iteration order (b,c,a
 after touching a).
+
+cont.7822 — fossify.filemanager post-unicode-fix: full chrome renders
+(app bar icons, Internal header, bottom nav Files/Recents/Storage, +FAB)
+but the directory listing NEVER fills even after 90s — async-fill
+defect family (same as sqliteviewer '..' -only listing). The emulated
+storage has content (Music/ seed tones), so the listing should
+populate — file-enumeration or the coroutine/Rx chain feeding the
+adapter never completes. Specimen for the async-fill family with a
+clean minimal repro (no network involved, pure local file listing).
