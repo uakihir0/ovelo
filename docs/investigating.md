@@ -49774,3 +49774,14 @@ made fixtures real, and vanished after unique counters); attribution
 is inferential since the failing test name wasn't captured in time,
 but the collision itself is real regardless. Counters added to both.
 Three consecutive full-suite runs green (2257).
+
+cont.7841 (charset streaming contract pinned healthy):
+InputStreamReader multibyte correctness verified both directions —
+multibyte UTF-8 sequences decode whole across reads, and astral
+characters surface as exactly two UTF-16 units per java's read()
+contract (consumers accumulating into StringBuilder reassemble the
+original text; a scalar-emitting implementation would desynchronize
+every length/index calculation downstream). PriorityQueue priority
+ordering also verified implemented (poll/peek both min-index). The
+probe-driven scan increasingly confirms health rather than finding
+defects — core-java lanes are deep; remaining finds are rare.

@@ -42120,6 +42120,94 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod isr_multibyte_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java read() yields UTF-16 UNITS, not scalars: an astral
+    /// character arrives as the high-surrogate unit then the low —
+    /// consumers accumulating units into StringBuilder must reassemble
+    /// exactly the original text.
+    #[test]
+    fn probe_isr_astral_chars_two_units() {
+        let mut vm = avm();
+        let text = "a\u{1F600}b"; // a, emoji, b
+        let bytes: Vec<u8> = text.as_bytes().to_vec();
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let isr = host(&mut vm, "Ljava/io/InputStreamReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "<init>", "(Ljava/io/InputStream;)V", &[isr, src]);
+        let mut units: Vec<u32> = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "read", "()I", &[isr]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c < 0 {
+                        break;
+                    }
+                    units.push(c as u32);
+                }
+                _ => panic!("read unresolved"),
+            }
+        }
+        // java: 4 units — a, high surrogate, low surrogate, b
+        assert_eq!(units.len(), 4, "astral char must surface as two UTF-16 units, got {units:?}");
+        assert_eq!(units[0], 'a' as u32);
+        assert!(units[3] == 'b' as u32);
+    }
+
+    /// Multibyte UTF-8 sequences split across read calls must decode
+    /// whole — the incremental decoder buffers partial sequences. "日"
+    /// is 3 bytes; reading one char at a time must yield the scalar,
+    /// never a replacement or a truncated misdecode.
+    #[test]
+    fn probe_isr_multibyte_utf8_whole_chars() {
+        let mut vm = avm();
+        let text = "日本語";
+        let bytes: Vec<u8> = text.as_bytes().to_vec();
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let isr = host(&mut vm, "Ljava/io/InputStreamReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "<init>", "(Ljava/io/InputStream;)V", &[isr, src]);
+        let mut got = String::new();
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "read", "()I", &[isr]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c < 0 {
+                        break;
+                    }
+                    if let Some(ch) = char::from_u32(c as u32) {
+                        got.push(ch);
+                    }
+                }
+                _ => panic!("read unresolved"),
+            }
+        }
+        assert_eq!(got, text, "multibyte chars decode whole");
+    }
+}
+
+#[cfg(test)]
 mod jar_manifest_probe_tests {
     use crate::jdk::*;
     use crate::V;
