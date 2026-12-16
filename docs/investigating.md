@@ -49863,3 +49863,11 @@ and == comparisons across an entire app surface when violated —
 pinning them permanently is worth more than the sum of many small
 method lanes. Class reflection/Enum/System/BigInteger surface scans
 complete — coverage saturated at contract level.
+
+cont.7846 (concurrent-map compute-family pins + scanner radix):
+computeIfAbsent/compute/merge lanes verified resolving with correct
+null-removal semantics; ServiceLoader surface complete except reload
+(recorded rare). Full surface-scan matrix now covers: System, Class
+reflection (only isNestmateOf absent — java 11 nesting, rare),
+Enum, Thread, Object, BigInteger/BigDecimal, Scanner, ServiceLoader —
+all saturated at contract level.

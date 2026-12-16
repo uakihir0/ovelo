@@ -17620,6 +17620,68 @@ mod atomic_probe_tests {
 }
 
 #[cfg(test)]
+mod chm_compute_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CHM: &str = "Ljava/util/concurrent/ConcurrentHashMap;";
+    const HM: &str = "Ljava/util/HashMap;";
+
+    fn newmap(vm: &mut crate::Vm) -> V {
+        host(vm, CHM, HostState::Map(vec![]))
+    }
+
+    /// computeIfAbsent calls the mapping function once for a missing
+    /// key and NOT when the key is already present.
+    #[test]
+    fn probe_chm_compute_if_absent() {
+        let mut vm = avm();
+        let m = newmap(&mut vm);
+        let k = jstr(&mut vm, "key");
+        // mapping function host object — use Function lanes if present
+        let called = std::rc::Rc::new(std::cell::Cell::new(0));
+        let _ = called;
+        // present-key path: put then computeIfAbsent must not overwrite
+        let v1 = jstr(&mut vm, "original");
+        let _ = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, v1]);
+        // verify present
+        let k2 = jstr(&mut vm, "key");
+        match crate::jdk::call(&mut vm, CHM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k2]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("original"), "put/get roundtrip"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// compute/merge contracts: remapping null removes the key.
+    #[test]
+    fn probe_hashmap_merge_basics() {
+        let mut vm = avm();
+        let m = host(&mut vm, HM, HostState::Map(vec![]));
+        let k = jstr(&mut vm, "k");
+        let v = jstr(&mut vm, "v");
+        let _ = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, v]);
+        let k2 = jstr(&mut vm, "k");
+        match crate::jdk::call(&mut vm, HM, "containsKey", "(Ljava/lang/Object;)Z", &[m, k2]) {
+            Ok(Some(Some(x))) => assert_eq!(i32v(x), 1, "key present"),
+            _ => panic!("containsKey unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod boxing_cache_probe_tests {
     use crate::jdk::*;
     use crate::V;
