@@ -2485,3 +2485,85 @@ mod bigint_prime_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bigint_invariant_fuzz_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// BigInteger add/subtract/multiply/divide agreement against an i128
+    /// oracle within 64-bit-exact range — sign conventions, division
+    /// truncation toward zero, and zero handling pinned across 500
+    /// randomized rounds.
+    #[test]
+    fn probe_bigint_invariants_fuzz() {
+        let mut vm = avm();
+        const BI: &str = "Ljava/math/BigInteger;";
+        let mk = |vm: &mut crate::Vm, v: i64| -> V {
+            match crate::jdk::call(vm, BI, "valueOf", "", &[V::I64(v)]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("valueOf unresolved"),
+            }
+        };
+        let readback = |vm: &mut crate::Vm, x: V| -> i64 {
+            match crate::jdk::call(vm, BI, "longValue", "", &[x]) {
+                Ok(Some(Some(v))) => i64v(v),
+                _ => panic!("longValue unresolved"),
+            }
+        };
+        let mut state = 0x94d049bb133111ebu64;
+        let mut rng = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for round in 0..500u32 {
+            // small magnitude operands keep products in i64 range
+            let a = (rng() % 20000) as i64 - 10000;
+            let b = (rng() % 2000) as i64 - 1000;
+            let (x, y) = (mk(&mut vm, a), mk(&mut vm, b));
+            let op = round % 4;
+            let (name, want) = match op {
+                0 => ("add", a as i128 + b as i128),
+                1 => ("subtract", a as i128 - b as i128),
+                2 => ("multiply", a as i128 * b as i128),
+                _ => {
+                    if b == 0 {
+                        continue;
+                    }
+                    ("divide", (a as i128) / (b as i128)) // truncates toward zero like java
+                }
+            };
+            let r = crate::jdk::call(&mut vm, BI, name, "", &[x, y]);
+            match r {
+                Ok(Some(Some(z))) => {
+                    let got = readback(&mut vm, z) as i128;
+                    assert_eq!(got, want, "round {round}: {a} {name} {b}");
+                }
+                other => {
+                    assert!(matches!(other, Ok(Some(Some(_)))), "{name} unresolved at round {round}");
+                }
+            }
+        }
+        // division by zero throws ArithmeticException in java
+        let x = mk(&mut vm, 5);
+        let z = mk(&mut vm, 0);
+        let dz = crate::jdk::call(&mut vm, BI, "divide", "", &[x, z]);
+        assert!(dz.is_err(), "divide by zero must throw");
+    }
+}
+
