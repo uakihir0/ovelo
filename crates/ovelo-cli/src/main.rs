@@ -3086,7 +3086,14 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                             "enter" => 66,
                             "tab" => 61,
                             "space" => 62,
-                            raw => raw.parse().unwrap_or(0),
+                            "dpad_up" => 19,
+                            "dpad_down" => 20,
+                            "dpad_left" => 21,
+                            "dpad_right" => 22,
+                            raw => raw.parse().unwrap_or_else(|_| {
+                                eprintln!("[input-script] unknown key name '{raw}' — keycode 0");
+                                0
+                            }),
                         };
                         script_events.push((t, 1, code, 0, 0, 0));
                         script_events.push((t + 90, 1, code, 0, 1, 0));
@@ -3102,6 +3109,24 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t, 1, code, 0, 0, 1));
                         script_events.push((t + 90, 1, code, 0, 1, 1));
                         t += 120;
+                    }
+                    "holdkey" if parts.len() >= 4 => {
+                        // Held key: down at t, up after <ms> — sustained
+                        // DPAD holds drive the sensor tilt emulation long
+                        // enough for sensor-polled apps (level, compass)
+                        // to observe nonzero acceleration.
+                        let code = match parts[2].to_ascii_lowercase().as_str() {
+                            "back" => 4,
+                            "dpad_up" => 19,
+                            "dpad_down" => 20,
+                            "dpad_left" => 21,
+                            "dpad_right" => 22,
+                            raw => raw.parse().unwrap_or(0),
+                        };
+                        let ms: u128 = parts[3].parse().unwrap_or(1000);
+                        script_events.push((t, 1, code, 0, 0, 0));
+                        script_events.push((t + ms, 1, code, 0, 1, 0));
+                        t += ms + 30;
                     }
                     "pause" => {
                         // Lifecycle probe primitive (cont.317): fire the

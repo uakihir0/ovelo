@@ -50637,3 +50637,17 @@ scrollable (or the scrollable content measuring short by ~300px).
 cont.7912 (DST seasonal resolution pinned healthy): LA -7h july/-8h
 january through getOffset(at), Tokyo +9 year-round — the TZif
 transition table verified end to end.
+
+cont.7833 — input harness: holdkey primitive + dpad key names added
+(cli main.rs). Discovery: `key dpad_up` silently parsed to keycode 0
+before this fix (unknown names fell through unwrap_or(0)) — the first
+level probe was invalid, echoing the tapview lesson: silent parse
+fallbacks produce false-negative probes. Now names log a warning.
+LEVEL SENSOR PIN: even with `holdkey dpad_right 12000` (sustained
+tilt, capture mid-hold) the angle readouts stay 00.0° and the bubble
+does not displace. balancetheball DID respond to the same mask
+mechanism — but through physics integration where sparse events
+suffice. Sensor chain for polling-style apps is broken somewhere
+between runner dispatch and display update — lane target: trace
+SensorEvent delivery frequency + the angle-display invalidation path
+in org.woheller69.level (repro: holdkey script above).
