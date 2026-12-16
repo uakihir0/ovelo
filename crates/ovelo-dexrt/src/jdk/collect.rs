@@ -15669,6 +15669,58 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod tokenizer_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ST: &str = "Ljava/util/StringTokenizer;";
+
+    /// StringTokenizer contracts: delimiter run collapsing (consecutive
+    /// delimiters produce NO empty tokens — unlike String.split),
+    /// custom delimiter sets, countTokens accuracy.
+    #[test]
+    fn probe_tokenizer_contracts() {
+        let mut vm = avm();
+        let input = jstr(&mut vm, "a,,b,c");
+        let delim = jstr(&mut vm, ",");
+        let tk = host(&mut vm, ST, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, ST, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[tk, input, delim]);
+        assert!(r0.is_ok(), "ctor ok");
+        // consecutive delimiters collapse — 3 tokens not 4
+        match crate::jdk::call(&mut vm, ST, "countTokens", "()I", &[tk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "delimiter runs collapse"),
+            other => panic!("countTokens unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        for want in ["a", "b", "c"] {
+            match crate::jdk::call(&mut vm, ST, "nextToken", "()Ljava/lang/String;", &[tk]) {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(want), "token"),
+                other => panic!("nextToken unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+        // exhausted — hasMoreTokens false, nextToken throws
+        match crate::jdk::call(&mut vm, ST, "hasMoreTokens", "()Z", &[tk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "exhausted"),
+            _ => panic!("hasMoreTokens unresolved"),
+        }
+        let r = crate::jdk::call(&mut vm, ST, "nextToken", "()Ljava/lang/String;", &[tk]);
+        assert!(r.is_err(), "exhausted nextToken throws NoSuchElementException");
+    }
+}
+
+#[cfg(test)]
 mod string_case_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -50520,3 +50520,6 @@ the two remaining keyed-ctor-write candidates both use safe patterns
 cont.7902 (Date construction regression guard pinned): exact instant
 carriage, before/after ordering, setTime mutation — the defect #125
 guard at the Date site.
+
+cont.7903 (StringTokenizer contracts pinned healthy): delimiter-run
+collapsing, countTokens accuracy, exhaustion throw.
