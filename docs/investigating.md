@@ -51201,3 +51201,6 @@ choosing the compilation substrate.
 cont.7982 (math direction exactness pinned healthy): floor/ceil
 infinity directions, java round half-up on both signs, abs overflow
 contract.
+
+cont.7983 (directional index search pinned healthy): first/last
+occurrence discrimination, absent -1.

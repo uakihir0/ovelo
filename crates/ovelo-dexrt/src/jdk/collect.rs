@@ -15782,6 +15782,51 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod indexof_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// List indexOf/lastIndexOf directional search: first vs last
+    /// occurrence, -1 for absent — dedup and diff logic.
+    #[test]
+    fn probe_directional_index_search() {
+        let mut vm = avm();
+        const AL: &str = "Ljava/util/ArrayList;";
+        let items: Vec<V> = ["a", "b", "a", "c"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let t1 = jstr(&mut vm, "a");
+        match crate::jdk::call(&mut vm, AL, "indexOf", "(Ljava/lang/Object;)I", &[l, t1]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "first occurrence"),
+            other => panic!("indexOf unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let t2 = jstr(&mut vm, "a");
+        match crate::jdk::call(&mut vm, AL, "lastIndexOf", "(Ljava/lang/Object;)I", &[l, t2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "last occurrence"),
+            other => panic!("lastIndexOf unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let t3 = jstr(&mut vm, "zz");
+        match crate::jdk::call(&mut vm, AL, "indexOf", "(Ljava/lang/Object;)I", &[l, t3]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "absent -1"),
+            _ => panic!("indexOf unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod reentrant_probe_tests {
     use crate::jdk::*;
     use crate::V;
