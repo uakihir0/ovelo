@@ -50287,3 +50287,11 @@ check value 0xCBF43926 exact, reset restores zero.
 cont.7871 (GZIP round trip pinned healthy): deflate/inflate byte-exact
 through in-memory streams, gzip magic verified — compressed transport
 chapter confirmed.
+
+cont.7872 (defect #121 fixed — Duration.compareTo missing): the
+compareTo arm never existed for java.time.Duration — invocations fell
+through to a null answer that every comparator consumer read as
+"equal" (i32v of null is 0), so deadline/timeout priority ordering
+silently collapsed. Signed millisecond comparison implemented; the
+negative-math probe (ofMillis/isNegative/negated/compareTo) now green
+end to end.

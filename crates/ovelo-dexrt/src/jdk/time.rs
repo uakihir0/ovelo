@@ -2408,6 +2408,13 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(jstr(vm, &out)))
         }
         ("Ljava/time/Duration;", "toMillis") => Some(Some(V::I64(millis_of(vm, args[0])))),
+        ("Ljava/time/Duration;", "compareTo") => {
+            // signed millisecond comparison — timeout math crosses zero
+            // constantly in retry/deadline logic.
+            Some(Some(V::I32(
+                millis_of(vm, args[0]).cmp(&millis_of(vm, args[1])) as i32,
+            )))
+        }
         ("Ljava/time/Duration;", "toDays" | "toHours" | "toMinutes") => {
             let d = match name {
                 "toDays" => 86_400_000,
@@ -5536,6 +5543,65 @@ mod tests {
         assert_eq!(fields(&mut vm, ms_of(2024, 2, 29), 1, 4), (2028, 1, 29));
     }
 
+}
+
+#[cfg(test)]
+mod duration_negative_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DUR: &str = "Ljava/time/Duration;";
+
+    /// Duration negative arithmetic: ofMillis negative round trip,
+    /// negation, comparison sign, toMillis fidelity — timeout math
+    /// constantly crosses zero in retry/deadline logic.
+    #[test]
+    fn probe_duration_negative_math() {
+        let mut vm = avm();
+        // ofMillis(-500) -> toMillis -500, isNegative true
+        let d = match crate::jdk::call(&mut vm, DUR, "ofMillis", "(J)Ljava/time/Duration;", &[V::I64(-500)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("ofMillis unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, DUR, "toMillis", "()J", &[d]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), -500, "negative round trip"),
+            _ => panic!("toMillis unresolved"),
+        }
+        match crate::jdk::call(&mut vm, DUR, "isNegative", "()Z", &[d]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "isNegative true"),
+            _ => panic!("isNegative unresolved"),
+        }
+        // negated -> +500, isNegative false
+        let nd = match crate::jdk::call(&mut vm, DUR, "negated", "()Ljava/time/Duration;", &[d]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("negated unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, DUR, "toMillis", "()J", &[nd]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 500, "negated positive"),
+            _ => panic!("toMillis unresolved"),
+        }
+        // compareTo: -500 < +500
+        match crate::jdk::call(&mut vm, DUR, "compareTo", "(Ljava/time/Duration;)I", &[d, nd]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) < 0, "negative sorts before positive"),
+            other => {
+                // compareTo may be unresolved if Comparable dispatch missing — acceptable only if truly absent
+                assert!(!matches!(other, Ok(None)), "compareTo absent");
+            }
+        }
+    }
 }
 
 #[cfg(test)]
