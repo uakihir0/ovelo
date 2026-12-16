@@ -294,7 +294,13 @@ impl ApplicationHandler for HostWindow {
                 LogicalSize::new(640.0, 360.0)
             } else {
                 LogicalSize::new(360.0, 780.0)
-            });
+            })
+            // Long-running background probes (multi-minute repository
+            // parses, soak tests) die whenever the window they pop up
+            // gets closed — CloseRequested exits the whole process.
+            // OVELO_HIDDEN keeps the window invisible instead: no focus
+            // theft, nothing to close, and the probe survives.
+            .with_visible(std::env::var_os("OVELO_HIDDEN").is_none());
         let w = Rc::new(el.create_window(attrs).expect("window"));
         self.sb_ctx = Some(softbuffer::Context::new(w.clone()).expect("sb context"));
         self.sb_surf = Some(
