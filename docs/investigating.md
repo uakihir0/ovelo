@@ -50157,3 +50157,17 @@ the abort propagating across threads rather than an independent defect.
 Repro census remains open: no deterministic repro yet; the crashes hit
 only in long interactive feeder sessions. Full evidence in
 /tmp/addfeed-v5.log (preserved, 1.5MB).
+
+cont.7821 — RecyclerView redraw pin sharpened: `onBindViewHolder`
+appears NOWHERE in host runtime code. The notify* handler
+(jdk/view.rs ~7296) only marks already-tracked views layout-requested
+and gen-bumps — it never triggers rebind. Where rows are
+host-materialized (bridged groups), the dex RecyclerView layout
+machinery never runs its passes, so notifyItemChanged cannot rebind —
+holders display their initially-bound state forever. Minesweeper cell
+reveal is the repro: game logic acknowledges the tap (its own log),
+notify fires, zero visual change. Alternative hypothesis not excluded:
+the reveal cascade itself dies in dex execution — but the structural
+gap (no rebind path) exists regardless and matches the symptom
+exactly. Memory-game flip worked because its ImageView is mutated
+directly in the click handler (no rebind needed) — consistent.
