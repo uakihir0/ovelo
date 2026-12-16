@@ -5311,6 +5311,14 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 // the tail — LruCache eviction order depends on it.
                 if v.is_some() && pseudo_get(vm, h, P_LHM_ACCESS_ORDER).is_some() {
                     if let Some(pos) = map_key_pos(vm, h, args[1]) {
+                        // The remove+push reorder shifts intermediate
+                        // positions — mutating the pairs vector directly
+                        // escapes map_mut's generation bump and certifies
+                        // the hash index at pre-reorder positions (same
+                        // family as defect #152). Bump explicitly.
+                        if let Some(owner) = map_owner_handle_create(vm, h) {
+                            map_mutgen_bump(vm, owner);
+                        }
                         if let Some(Obj::Host {
                             state: HostState::Map(m),
                             ..
@@ -10348,6 +10356,12 @@ fn sparse_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
             // at the sorted position; replace existing keys in place.
             let key = i32v(args[1]);
             let v = *args.last().unwrap();
+            // insert-in-the-middle shifts positions — same index
+            // invalidation requirement as any mutation (defect #152
+            // family).
+            if let Some(owner) = map_owner_handle_create(vm, h) {
+                map_mutgen_bump(vm, owner);
+            }
             if let Some(Obj::Host {
                 state: HostState::Map(m),
                 ..

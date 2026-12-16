@@ -3509,6 +3509,12 @@ pub(crate) fn call(
                         if let Some(V::Ref(mh)) = args.first().copied() {
                             let key = V::Ref(vm.intern_str(&format!("{domain}\u{1f}{cname}")));
                             let val = V::Ref(vm.intern_str(pair));
+                            // cookie mutations shift positions — bump the
+                            // index generation like any map mutation
+                            // (defect #152 family).
+                            if let Some(owner) = crate::jdk::map_owner_handle_create(vm, mh) {
+                                crate::jdk::map_mutgen_bump(vm, owner);
+                            }
                             if let Some(Obj::Host { state: HostState::Map(m), .. }) = vm.heap.get_mut(mh) {
                                 m.retain(|(k, _)| *k != key);
                                 if !pair.split('=').nth(1).unwrap_or("").is_empty() {
@@ -3568,6 +3574,9 @@ pub(crate) fn call(
             }
             "removeAllCookie" | "removeSessionCookie" => {
                 if let Some(V::Ref(mh)) = args.first().copied() {
+                    if let Some(owner) = crate::jdk::map_owner_handle_create(vm, mh) {
+                        crate::jdk::map_mutgen_bump(vm, owner);
+                    }
                     if let Some(Obj::Host { state: HostState::Map(m), .. }) = vm.heap.get_mut(mh) {
                         m.clear();
                     }

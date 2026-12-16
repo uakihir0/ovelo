@@ -52914,3 +52914,12 @@ The TreeMap navigable-invariant fuzz (400 rounds vs BTreeMap oracle:
 size/floorKey/ceilingKey agreement) passes end-to-end. Any app using
 medium+ maps with interleaved put/remove was exposed — this is the
 highest-severity defect of the era's tail.
+
+cont.8221 (defect #152 family sweep): same-shape hazards closed at the
+remaining direct-mutation sites — LinkedHashMap access-order reorder
+(remove+push shifting intermediate positions with NO generation bump,
+invisible even to the generation check), the sorted-insert path, and
+the webview cookie store mutations. All now bump the mutation
+generation explicitly. The audit rule going forward: NO mutation of a
+HostState::Map pairs vector may bypass map_mut or an explicit bump —
+positions are index-certified state.

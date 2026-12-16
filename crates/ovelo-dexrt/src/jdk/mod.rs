@@ -3704,7 +3704,7 @@ fn map_mutgen(vm: &Vm, owner: u32) -> u64 {
 /// Bump the mutation generation — invalidates any hash index built
 /// against the backing. Conservative: callers that turn out not to
 /// mutate cost a rebuild, never correctness.
-fn map_mutgen_bump(vm: &mut Vm, owner: u32) {
+pub(crate) fn map_mutgen_bump(vm: &mut Vm, owner: u32) {
     let cur = map_mutgen(vm, owner);
     pseudo_set(vm, owner, P_MAP_MUTGEN, V::I64((cur + 1) as i64));
 }
@@ -3739,7 +3739,7 @@ pub(crate) fn map_mut(vm: &mut Vm, h: u32) -> Option<&mut Vec<(V, V)>> {
 
 /// Owner resolution for the mutation path: creates the backing for
 /// guest instances when missing, mirroring `backing_handle(_, true)`.
-fn map_owner_handle_create(vm: &mut Vm, h: u32) -> Option<u32> {
+pub(crate) fn map_owner_handle_create(vm: &mut Vm, h: u32) -> Option<u32> {
     match vm.heap.get(h) {
         Some(Obj::Instance { .. }) => {
             let bh = backing_handle(vm, h, true)?;
