@@ -2256,6 +2256,88 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 HostState::Millis(ms + (day - 1) * 86_400_000),
             )))
         }
+        // Year — zero-implementation class. Stored as millis at Jan 1
+        // (UTC-neutral civil math like YearMonth).
+        ("Ljava/time/Year;", "now") => {
+            let (y, _m, _d) = civil_from_days(now_ms().div_euclid(86_400_000));
+            Some(Some(host(vm, class, HostState::Millis(civil_ms(y, 1, 1)))))
+        }
+        ("Ljava/time/Year;", "of") => {
+            let y = args.first().copied().map(i32v).unwrap_or(1970) as i64;
+            Some(Some(host(vm, class, HostState::Millis(civil_ms(y, 1, 1)))))
+        }
+        ("Ljava/time/Year;", "getValue") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (y, _m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            Some(Some(V::I32(y as i32)))
+        }
+        ("Ljava/time/Year;", "isLeap") => {
+            // static isLeap(long) and instance isLeap() share the name —
+            // with a receiver the first arg is the object; static calls
+            // pass the year directly.
+            let recv_ms = args.first().copied().map(|v| millis_of(vm, v));
+            let y = match args.first().copied() {
+                Some(V::Ref(h)) if h != 0 => {
+                    let (yy, _m, _d) = civil_from_days(
+                        recv_ms.unwrap_or(0).div_euclid(86_400_000),
+                    );
+                    yy
+                }
+                Some(v) => i64v(v),
+                _ => 1970,
+            };
+            Some(Some(V::I32(if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 { 1 } else { 0 })))
+        }
+        ("Ljava/time/Year;", "length") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (y, _m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            Some(Some(V::I32(if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 { 366 } else { 365 })))
+        }
+        ("Ljava/time/Year;", "plusYears" | "minusYears") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let delta = i64v(args.get(1).copied().unwrap_or(V::I64(0)))
+                * if name == "minusYears" { -1 } else { 1 };
+            let (y, _m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            Some(Some(host(
+                vm,
+                class,
+                HostState::Millis(civil_ms(y + delta, 1, 1)),
+            )))
+        }
+        ("Ljava/time/Year;", "atMonth") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (y, _m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            // int month overload and Month-enum overload both expose a
+            // numeric month — enum ordinals are 0-based, ints are 1-based;
+            // discriminate by argument shape.
+            let mv = args.get(1).copied().unwrap_or(V::I32(1));
+            let m = match mv {
+                V::I32(x) => x as i64,
+                V::Ref(h) if h != 0 => super::lang::enum_ordinal(vm, mv) as i64 + 1,
+                _ => 1,
+            };
+            Some(Some(host(
+                vm,
+                "Ljava/time/YearMonth;",
+                HostState::Millis(civil_ms(y, m.clamp(1, 12), 1)),
+            )))
+        }
+        ("Ljava/time/Year;", "atDay") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (y, _m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            let doy = i32v(args.get(1).copied().unwrap_or(V::I32(1))) as i64;
+            Some(Some(host(
+                vm,
+                "Ljava/time/LocalDate;",
+                HostState::Millis(civil_ms(y, 1, 1) + (doy - 1) * 86_400_000),
+            )))
+        }
+        ("Ljava/time/Year;", "isBefore" | "isAfter") => {
+            let a = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let b = millis_of(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+            let r = if name == "isBefore" { a < b } else { a > b };
+            Some(Some(V::I32(r as i32)))
+        }
         ("Ljava/time/Instant;", "ofEpochMilli" | "ofEpochSecond") => {
             let ms = if name == "ofEpochMilli" {
                 i64v(args[0])
@@ -7064,6 +7146,90 @@ mod tzif_fuzz_probe_tests {
                 m[off..off + 4].copy_from_slice(&u32::MAX.to_be_bytes());
                 let _ = super::tzif_parse_bytes(&m);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod year_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn yvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java.time.Year ISO semantics: value/leap/length arithmetic and
+    /// conversions — age verification, license validity windows.
+    #[test]
+    fn probe_year_iso_semantics() {
+        let mut vm = yvm();
+        const Y: &str = "Ljava/time/Year;";
+        let y2024 = match crate::jdk::call(&mut vm, Y, "of", "(I)Ljava/time/Year;", &[V::I32(2024)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("Year.of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, Y, "getValue", "()I", &[y2024]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2024),
+            other => panic!("getValue unresolved"),
+        }
+        match crate::jdk::call(&mut vm, Y, "isLeap", "()Z", &[y2024]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "2024 is leap"),
+            other => panic!("isLeap unresolved"),
+        }
+        match crate::jdk::call(&mut vm, Y, "length", "()I", &[y2024]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 366),
+            other => panic!("length unresolved"),
+        }
+        // 1900 not leap (century rule), 2000 leap (400 rule)
+        let y1900 = match crate::jdk::call(&mut vm, Y, "of", "(I)Ljava/time/Year;", &[V::I32(1900)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("of unresolved"),
+        };
+        match crate::jdk::call(&mut vm, Y, "isLeap", "()Z", &[y1900]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "1900 not leap"),
+            other => panic!("isLeap unresolved"),
+        }
+        let y2000 = match crate::jdk::call(&mut vm, Y, "of", "(I)Ljava/time/Year;", &[V::I32(2000)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("of unresolved"),
+        };
+        match crate::jdk::call(&mut vm, Y, "isLeap", "()Z", &[y2000]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "2000 leap"),
+            other => panic!("isLeap unresolved"),
+        }
+        // plusYears
+        match crate::jdk::call(&mut vm, Y, "plusYears", "(J)Ljava/time/Year;", &[y2024, V::I64(3)]) {
+            Ok(Some(Some(x))) => {
+                match crate::jdk::call(&mut vm, Y, "getValue", "()I", &[x]) {
+                    Ok(Some(Some(v))) => assert_eq!(i32v(v), 2027),
+                    other => panic!("getValue unresolved"),
+                }
+            }
+            other => panic!("plusYears unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // atDay(60) of 2024 (leap) → feb 29
+        match crate::jdk::call(&mut vm, Y, "atDay", "(I)Ljava/time/LocalDate;", &[y2024, V::I32(60)]) {
+            Ok(Some(Some(x))) => {
+                match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "getMonthValue", "()I", &[x]) {
+                    Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "day 60 of leap year is february"),
+                    other => panic!("getMonthValue unresolved"),
+                }
+                match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "getDayOfMonth", "()I", &[x]) {
+                    Ok(Some(Some(v))) => assert_eq!(i32v(v), 29, "leap feb 29"),
+                    other => panic!("getDayOfMonth unresolved"),
+                }
+            }
+            other => panic!("atDay unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }

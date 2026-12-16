@@ -51849,3 +51849,8 @@ with a static log, so the body chain is idle-wedged or silently empty,
 not slow. The blob HTML (<h3 id="-features">...) needs html-to-text
 conversion for display — prime suspect is the conversion chain producing
 empty output silently rather than the read itself.
+
+cont.8062 (java.time.Year implemented): zero-implementation class — of/
+getValue/isLeap (incl. century+400 rules)/length/plusYears/minusYears/
+atMonth/atDay/isBefore/isAfter. Leap-rule matrix pinned (2024 leap,
+1900 not, 2000 leap).
