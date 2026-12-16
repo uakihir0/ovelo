@@ -46,7 +46,7 @@ pub fn dbg_drawable_resid(vm: &Vm, h: u32) -> u32 {
 pub use value::{CanvasOp, PaintState, PathCmd};
 pub use value::{Heap, HostState, Obj, V};
 
-use aot::{AotFn, TRAP_DIV_ZERO, TRAP_REM_ZERO};
+use aot::{AotFn, TRAP_DIV_ZERO, TRAP_GUEST_THROW, TRAP_REM_ZERO, TRAP_VM_ERROR};
 
 /// Input passed when resuming a suspended worker coroutine.
 pub(crate) type WorkerInput = (*mut Vm, u32);
@@ -985,6 +985,144 @@ fn give_args_vec(mut v: Vec<V>) {
                 p.push(v);
             }
         });
+    }
+}
+
+thread_local! {
+    /// The VM whose `run_native` frame is currently executing on this
+    /// thread. JIT code uses it to re-enter `Vm::invoke`; saved/restored
+    /// around every native dispatch so nested or sequential VMs cannot
+    /// leak context into one another.
+    static AOT_VM: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Host-side VM error from the innermost invoke trampoline. Only a
+    /// single i64 crosses the JIT ABI, so the structured error travels
+    /// through this thread-local side channel.
+    static AOT_VM_ERROR: std::cell::RefCell<Option<OveloError>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Tier-2a runtime service: invoke one dex method reference on behalf of
+/// JIT-compiled code. The JIT passes raw i64 register lanes; this service
+/// reconstructs typed `V` entries from the callee prototype, performs the
+/// ordinary `Vm::invoke` dispatch (including virtual/interface resolution),
+/// and marshals guest throws/VM faults back through the trap byte.
+///
+/// ABI (all args I64 lanes): caller midx, callee midx, normalized invoke
+/// kind (0 virtual, 1 super, 2 direct, 3 static, 4 interface), pointer to
+/// raw argument lanes, argument lane count, trap byte pointer.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
+    caller_midx: u64,
+    callee_midx: u64,
+    kind_tag: u64,
+    args_ptr: *const i64,
+    nargs: u64,
+    trap: *mut u8,
+) -> i64 {
+    fn fail_vm(trap: *mut u8, e: OveloError) -> i64 {
+        AOT_VM_ERROR.with(|c| *c.borrow_mut() = Some(e));
+        unsafe { *trap = TRAP_VM_ERROR };
+        0
+    }
+    if nargs > 4096 {
+        return fail_vm(trap, err("dexrt.aot.invoke.args"));
+    }
+    let vm_ptr = AOT_VM.with(|c| c.get()) as *mut Vm;
+    if vm_ptr.is_null() {
+        return fail_vm(trap, err("dexrt.aot.invoke.no_vm"));
+    }
+    let vm = unsafe { &mut *vm_ptr };
+    let raw: &[i64] = if nargs == 0 {
+        &[]
+    } else if args_ptr.is_null() {
+        return fail_vm(trap, err("dexrt.aot.invoke.null_args"));
+    } else {
+        unsafe { std::slice::from_raw_parts(args_ptr, nargs as usize) }
+    };
+
+    let mut args = take_args_vec();
+    args.clear();
+    args.resize(nargs as usize, V::I32(0));
+    let instance = kind_tag != 3;
+    if instance {
+        if let Some(first) = raw.first() {
+            args[0] = V::Ref(*first as u32);
+        }
+    }
+    // Reconstruct only the low lane of each declared parameter. Wide high
+    // lanes are dex register-pair padding; ovelo's interpreter keeps wide
+    // values in the low slot, so high lanes are inert. Object/integer
+    // identity cannot be recovered from raw bits, but the callee prototype
+    // is the static type contract the verifier already enforced.
+    let plan = {
+        let mut cache = vm.compact_plan_cache.borrow_mut();
+        cache
+            .entry(callee_midx)
+            .or_insert_with(|| {
+                let d = vm.dex_of(callee_midx)?;
+                let mid = d.method(gl(callee_midx)).ok()?;
+                let p = d.proto(mid.proto_idx as u32).ok()?;
+                let ps = d.proto_params(p).ok()?;
+                let mut descs = Vec::new();
+                for ty in ps {
+                    descs.push(d.type_descriptor(ty as u32).ok()?);
+                }
+                Some(std::rc::Rc::new(descs))
+            })
+            .clone()
+    };
+    if let Some(plan) = plan {
+        let mut pos = usize::from(instance);
+        for desc in plan.iter() {
+            if pos >= raw.len() {
+                break;
+            }
+            let x = raw[pos];
+            args[pos] = match desc.as_str() {
+                "J" => V::I64(x),
+                "F" => V::F32(f32::from_bits(x as u32)),
+                "D" => V::F64(f64::from_bits(x as u64)),
+                d if d.starts_with('L') || d.starts_with('[') => V::Ref(x as u32),
+                _ => V::I32(x as i32),
+            };
+            pos += if matches!(desc.as_str(), "J" | "D") { 2 } else { 1 };
+        }
+    }
+
+    let caller_class = vm
+        .defined
+        .get(&caller_midx)
+        .map(|(class_idx, _)| *class_idx)
+        .unwrap_or(GX_NONE);
+    let kind = match kind_tag {
+        0 => InvokeKind::Virtual,
+        1 => InvokeKind::Super { caller_class },
+        2 => InvokeKind::Direct,
+        3 => InvokeKind::Static,
+        _ => InvokeKind::Interface,
+    };
+    match vm.invoke(callee_midx, args, kind) {
+        Ok(res) => match res.unwrap_or(V::I32(0)) {
+            V::I32(x) => x as i64,
+            V::I64(x) => x,
+            V::F32(x) => x.to_bits() as i64,
+            V::F64(x) => x.to_bits() as i64,
+            V::Ref(h) => h as i64,
+        },
+        Err(E::Throw(h)) => {
+            // Mirror the interpreter opcode path: annotate the throwable
+            // with the compiled caller before propagating it outward.
+            let caller = vm.describe_method(caller_midx);
+            if let Some(Obj::Throwable { detail, .. }) = vm.heap.get_mut(h) {
+                *detail = format!("{} in {}", detail, caller);
+            }
+            unsafe { *trap = TRAP_GUEST_THROW };
+            h as i64
+        }
+        Err(E::Vm(v)) => {
+            let d = format!("{v} in {}", vm.describe_method(caller_midx));
+            fail_vm(trap, v.with_detail(d))
+        }
     }
 }
 
@@ -3909,9 +4047,20 @@ impl Vm {
         self.compile_aot_defined()
     }
 
+    /// Enable lazy dispatch-time compilation without the eager whole-dex
+    /// warmup. Production callers use this shape: compiling every eligible
+    /// method in a large app costs hundreds of milliseconds for methods
+    /// that may never execute, while lazy compilation pays only for code
+    /// actually dispatched.
+    pub fn enable_aot_lazy(&mut self) {
+        if self.aot.is_none() {
+            self.aot = Aot::new();
+        }
+    }
+
     /// Eagerly compile every int-typed method currently defined.
-    /// Lazy dispatch compiles on first use regardless; this batch is a
-    /// warmup for callers that want the cost paid up front.
+    /// Lazy dispatch uses the hotness threshold; this batch is a warmup
+    /// for callers that deliberately want the cost paid up front.
     pub fn compile_aot_defined(&mut self) -> usize {
         if self.aot.is_none() {
             return 0;
@@ -15731,15 +15880,24 @@ impl Vm {
                 // Lazy compilation: methods become defined long after
                 // startup (lazy class loading), so an eager boot-time
                 // batch can never cover them — and compiling thousands
-                // of never-executed methods dominates boot. Compile on
-                // first dispatch instead; rejects are cached inside
-                // `Aot` so each method is attempted at most once.
+                // of never-executed methods dominates boot. Count
+                // dispatches instead and compile only past the hotness
+                // threshold; rejects are cached inside `Aot` so each
+                // method is attempted at most once.
                 if !self.aot.as_ref().is_some_and(|a| a.attempted(loc.midx)) {
-                    let eligible = self.sig_int_typed(loc.midx);
-                    if eligible && crate::hotflags().aotdbg {
-                        eprintln!("[aot] attempt m{} {}", loc.midx, self.describe_method(loc.midx));
-                    }
-                    if eligible {
+                    let needs_eligibility = self
+                        .aot
+                        .as_ref()
+                        .is_some_and(|a| a.heat_needs_eligibility(loc.midx));
+                    let eligible = needs_eligibility.then(|| self.sig_int_typed(loc.midx));
+                    let hot = self
+                        .aot
+                        .as_mut()
+                        .is_some_and(|a| a.heat_for_compile(loc.midx, || eligible.unwrap_or(false)));
+                    if hot {
+                        if crate::hotflags().aotdbg {
+                            eprintln!("[aot] attempt m{} {}", loc.midx, self.describe_method(loc.midx));
+                        }
                         let code = self
                             .dex_of(loc.midx)
                             .and_then(|d| d.code_item(loc.em.code_off).ok().flatten());
@@ -15747,9 +15905,12 @@ impl Vm {
                             if let Some(aot) = self.aot.as_mut() {
                                 aot.compile(loc.midx, &code);
                             }
+                        } else if let Some(aot) = self.aot.as_mut() {
+                            // Abstract/native methods have no code item;
+                            // without the negative mark every dispatch
+                            // would re-walk the dex lookup forever.
+                            aot.mark_attempted(loc.midx);
                         }
-                    } else if let Some(aot) = self.aot.as_mut() {
-                        aot.mark_attempted(loc.midx);
                     }
                 }
             }
@@ -15762,8 +15923,24 @@ impl Vm {
                     static AHIT: std::sync::atomic::AtomicU64 =
                         std::sync::atomic::AtomicU64::new(0);
                     let n = AHIT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                    // Per-method hit attribution: compile economics depend
+                    // on whether native dispatches concentrate in a small
+                    // hot set or smear across one-shot methods.
+                    thread_local! {
+                        static HITS: std::cell::RefCell<HashMap<GIdx, u32>> =
+                            std::cell::RefCell::new(HashMap::new());
+                    }
                     if n.is_multiple_of(8192) {
+                        let mut top: Vec<(GIdx, u32)> = HITS.with(|m| {
+                            m.borrow().iter().map(|(k, v)| (*k, *v)).collect()
+                        });
+                        top.sort_by_key(|e| std::cmp::Reverse(e.1));
                         eprintln!("[aot] native-dispatch hits={n}");
+                        for (m, c) in top.iter().take(30) {
+                            eprintln!("[aot]   hit  {c:>7} {}", self.describe_method(*m));
+                        }
+                    } else {
+                        HITS.with(|m| *m.borrow_mut().entry(loc.midx).or_insert(0) += 1);
                     }
                 }
                 return self
@@ -16968,10 +17145,13 @@ impl Vm {
             }
         }
         let mut trap: u8 = 0;
+        AOT_VM_ERROR.with(|c| *c.borrow_mut() = None);
+        let prev_vm = AOT_VM.with(|c| c.replace(self as *mut Vm as usize));
         self.stack.push(midx);
         #[allow(unsafe_code)]
         let ret = unsafe { f(regs.as_mut_ptr(), &mut trap) };
         self.stack.pop();
+        AOT_VM.with(|c| c.set(prev_vm));
         if regs.capacity() <= 1024 && self.nreg_pool.len() < 128 {
             regs.clear();
             self.nreg_pool.push(regs);
@@ -16993,6 +17173,13 @@ impl Vm {
         match trap {
             TRAP_DIV_ZERO => return trap_throw(self, "divide by zero"),
             TRAP_REM_ZERO => return trap_throw(self, "rem by zero"),
+            TRAP_GUEST_THROW => return Err(E::Throw(ret as u32)),
+            TRAP_VM_ERROR => {
+                let e = AOT_VM_ERROR
+                    .with(|c| c.borrow_mut().take())
+                    .unwrap_or_else(|| err("dexrt.aot.invoke.vm_error"));
+                return Err(E::Vm(e));
+            }
             _ => {}
         }
         let ret_desc = self
@@ -24013,6 +24200,88 @@ mod tests {
         eprintln!("[bench] invoke-frame-loop({n}) in {dt:?} — {:.2}M insn/s ({:.0} ns/invoke)",
             insns / dt.as_secs_f64() / 1_000_000.0,
             dt.as_nanos() as f64 / n as f64);
+    }
+
+    #[test]
+    #[ignore = "bench"]
+    fn aot_invoke_loop_throughput() {
+        // Tier-2a value measurement: the SAME invoke-heavy loop interpreted
+        // versus compiled. The compiled caller still re-enters the ordinary
+        // invoke machinery through the trampoline, so any win comes from
+        // removing the caller's per-instruction dispatch rather than from
+        // bypassing semantic resolution.
+        let leaf = M {
+            name: "leaf",
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 2,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x1012, 0x000f],
+            tries: vec![],
+            lits: &[],
+        };
+        let loopm = M {
+            name: "loop",
+            ret: "I",
+            params: &["I"],
+            is_virtual: true,
+            regs: 6,
+            ins: 2,
+            outs: 1,
+            insns: vec![
+                0x0012,
+                0x0112,
+                0x5135, 0x000a,
+                0x106e, 0x0000, 0x0004,
+                0x020a,
+                0x20b0,
+                0x01d8, 0x0101,
+                0xf728,
+                0x000f,
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        let cls = C {
+            ext: false,
+            class: "LTAotBench;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![leaf, loopm],
+        };
+        let (mut bytes, ix) = build(&[cls]);
+        let mi = ix.m("LTAotBench;", "leaf") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x106e {
+                bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+            }
+        }
+        let measure = |aot: bool| {
+            let mut v = vm(bytes.clone());
+            if aot {
+                assert!(v.enable_aot() >= 2, "leaf and loop must compile");
+            }
+            let h = v
+                .instantiate_with("LTAotBench;", &[])
+                .or_else(|_| v.instantiate("LTAotBench;"))
+                .unwrap();
+            assert!(v.call_virtual(h, "loop", &[V::I32(100)]).unwrap().is_some());
+            let n: i32 = 2_000_000;
+            let t0 = std::time::Instant::now();
+            let r = v.call_virtual(h, "loop", &[V::I32(n)]).unwrap();
+            let dt = t0.elapsed();
+            assert!(r.is_some());
+            dt.as_nanos() as f64 / n as f64
+        };
+        let interp = measure(false);
+        let compiled = measure(true);
+        eprintln!(
+            "[bench] aot-invoke-loop interpreted {interp:.0} ns/invoke vs tier2a {compiled:.0} ns/invoke"
+        );
     }
 
     // cont.8101 regression pin: the consolidated fp_cache must produce the
@@ -47602,4 +47871,407 @@ mod window_size_tests {
         vm.set_window_size(360, 780);
         assert_eq!(vm.view_gen, gen2, "an unchanged size must not invalidate");
     }
+
+}
+
+#[cfg(test)]
+mod aot_invoke_tests {
+    use super::*;
+    use ovelo_dex::testdex::*;
+
+    /// Tier-2a regression pin: compiled invoke trampolines marshal int,
+    /// reference, and wide arguments/results through the ordinary
+    /// `Vm::invoke` machinery. The exact compiled count is part of the
+    /// assertion — an interpreter fallback producing the right value must
+    /// not masquerade as JIT coverage.
+    #[test]
+    fn aot_invoke_trampoline_marshals_int_ref_and_wide() {
+        fn patch_method(bytes: &mut [u8], needle: u16, value: u16) {
+            let mut hits = 0;
+            for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+                if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == needle {
+                    bytes[i..i + 2].copy_from_slice(&value.to_le_bytes());
+                    hits += 1;
+                }
+            }
+            assert_eq!(hits, 1, "method-reference placeholder {needle:#x}");
+        }
+        method_flags("LAotInvoke;", "addOne", 0x9);
+        method_flags("LAotInvoke;", "callAdd", 0x9);
+        method_flags("LAotInvoke;", "identity", 0x9);
+        method_flags("LAotInvoke;", "roundObj", 0x9);
+        method_flags("LAotInvoke;", "addLong", 0x9);
+        method_flags("LAotInvoke;", "callLong", 0x9);
+        let (mut bytes, ix) = build(&[C {
+            ext: false,
+            class: "LAotInvoke;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "addOne",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![
+                        c4(0, 1),
+                        0x0090, 0x0100, // add-int v0, v1, v0
+                        0x000f, // return v0
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "callAdd",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x1071, 0xeeee, 0x0002, // invoke-static {v2}, addOne
+                        0x000a, // move-result v0
+                        0x000f, // return v0
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "identity",
+                    lits: &[],
+                    ret: "Ljava/lang/Object;",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0011], // return-object v0
+                    tries: vec![],
+                },
+                M {
+                    name: "roundObj",
+                    lits: &[],
+                    ret: "Ljava/lang/Object;",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x1071, 0xdddd, 0x0001, // invoke-static {v1}, identity
+                        0x000c, // move-result-object v0
+                        0x0011, // return-object v0
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "addLong",
+                    lits: &[],
+                    ret: "J",
+                    params: &["J"],
+                    is_virtual: false,
+                    regs: 4,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![
+                        0x009b, 0x0202, // add-long v0, v2, v2
+                        0x0010, // return-wide v0
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "callLong",
+                    lits: &[],
+                    ret: "J",
+                    params: &["J"],
+                    is_virtual: false,
+                    regs: 4,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x2071, 0xcccc, 0x0032, // invoke-static {v2,v3}, addLong
+                        0x000b, // move-result-wide v0
+                        0x0010, // return-wide v0
+                    ],
+                    tries: vec![],
+                },
+            ],
+        }]);
+        patch_method(&mut bytes, 0xeeee, ix.m("LAotInvoke;", "addOne") as u16);
+        patch_method(&mut bytes, 0xdddd, ix.m("LAotInvoke;", "identity") as u16);
+        patch_method(&mut bytes, 0xcccc, ix.m("LAotInvoke;", "addLong") as u16);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 6, "all six fixture methods must compile");
+        let got = vm.run("LAotInvoke;", "callAdd", &[V::I32(41)]);
+        assert!(matches!(got, Ok(Some(V::I32(42)))), "int round trip: {got:?}");
+
+        let h = vm.alloc_instance_raw("LAotInvoke;").unwrap();
+        let got = vm.run("LAotInvoke;", "roundObj", &[V::Ref(h)]);
+        assert!(
+            matches!(got, Ok(Some(V::Ref(h2))) if h2 == h),
+            "reference identity round trip: {got:?}"
+        );
+
+        let got = vm.run("LAotInvoke;", "callLong", &[V::I64(0x2000_0000)]);
+        assert!(
+            matches!(got, Ok(Some(V::I64(0x4000_0000)))),
+            "wide register-pair round trip: {got:?}"
+        );
+    }
+
+    /// Production-shape regression pin: `enable_aot_lazy` performs no
+    /// whole-dex warmup and compiles only after the hotness threshold.
+    /// This is the economic contract that keeps large apps from paying
+    /// hundreds of milliseconds for methods that execute only a few times.
+    #[test]
+    fn aot_lazy_compiles_on_first_dispatch_only() {
+        method_flags("LAotLazy;", "one", 0x9);
+        let (bytes, _) = build(&[C {
+            ext: false,
+            class: "LAotLazy;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "one",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![c4(0, 1), 0x000f],
+                tries: vec![],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        vm.enable_aot_lazy();
+        assert_eq!(vm.aot_len(), 0, "lazy setup must not eager-compile");
+        for i in 1..128 {
+            let got = vm.run("LAotLazy;", "one", &[]);
+            assert!(matches!(got, Ok(Some(V::I32(1)))), "lazy result {i}: {got:?}");
+            assert_eq!(vm.aot_len(), 0, "dispatch {i} must remain below the hotness threshold");
+        }
+        let got = vm.run("LAotLazy;", "one", &[]);
+        assert!(matches!(got, Ok(Some(V::I32(1)))), "lazy result: {got:?}");
+        assert_eq!(vm.aot_len(), 1, "the 128th dispatch must compile exactly once");
+    }
+
+    /// Tier-2a regression pins for the two marshaling shapes the basic
+    /// pin does not cover: `/range` register expansion and a virtual
+    /// receiver lane whose method reference must still resolve dynamically.
+    #[test]
+    fn aot_invoke_trampoline_range_and_virtual_receiver() {
+        fn patch_method(bytes: &mut [u8], needle: u16, value: u16) {
+            let mut hits = 0;
+            for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+                if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == needle {
+                    bytes[i..i + 2].copy_from_slice(&value.to_le_bytes());
+                    hits += 1;
+                }
+            }
+            assert_eq!(hits, 1, "method-reference placeholder {needle:#x}");
+        }
+        method_flags("LAotRange;", "add3", 0x9);
+        method_flags("LAotRange;", "callRange", 0x9);
+        method_flags("LAotRange;", "callVirtual", 0x9);
+        let base = C {
+            ext: false,
+            class: "LAotBase;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "val",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![c4(0, 1), 0x000f],
+                tries: vec![],
+            }],
+        };
+        let sub = C {
+            ext: false,
+            class: "LAotSub;",
+            sup: Some("LAotBase;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "val",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![c4(0, 2), 0x000f],
+                tries: vec![],
+            }],
+        };
+        let invoker = C {
+            ext: false,
+            class: "LAotRange;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "add3",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I", "I", "I"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![
+                        0x0090, 0x0100, // add-int v0, v0, v1
+                        0x0090, 0x0200, // add-int v0, v0, v2
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "callRange",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 4,
+                    ins: 0,
+                    outs: 3,
+                    insns: vec![
+                        c4(0, 1),
+                        c4(1, 2),
+                        c4(2, 3),
+                        0x0377, 0xaaaa, 0x0000, // invoke-static/range {v0..v2}, add3
+                        0x030a, // move-result v3
+                        0x030f, // return v3
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "callVirtual",
+                    lits: &[],
+                    ret: "I",
+                    params: &["LAotBase;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x106e, 0x9999, 0x0001, // invoke-virtual {v1}, LAotBase;.val
+                        0x000a, // move-result v0
+                        0x000f, // return v0
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[base, sub, invoker]);
+        patch_method(&mut bytes, 0xaaaa, ix.m("LAotRange;", "add3") as u16);
+        patch_method(&mut bytes, 0x9999, ix.m("LAotBase;", "val") as u16);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 5, "all five fixture methods must compile");
+        let got = vm.run("LAotRange;", "callRange", &[]);
+        assert!(matches!(got, Ok(Some(V::I32(6)))), "range invoke: {got:?}");
+
+        let subh = vm.alloc_instance_raw("LAotSub;").unwrap();
+        let got = vm.run("LAotRange;", "callVirtual", &[V::Ref(subh)]);
+        assert!(
+            matches!(got, Ok(Some(V::I32(2)))),
+            "virtual receiver must dispatch to the override: {got:?}"
+        );
+    }
+
+    /// Tier-2a regression pin: a guest throw raised inside a trampoline
+    /// invoke terminates the compiled caller as a throw, not as a normal
+    /// zero result. Continuing after a failed invoke would corrupt every
+    /// downstream move-result consumer.
+    #[test]
+    fn aot_invoke_trampoline_propagates_guest_throw() {
+        fn patch_method(bytes: &mut [u8], needle: u16, value: u16) {
+            let mut hits = 0;
+            for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+                if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == needle {
+                    bytes[i..i + 2].copy_from_slice(&value.to_le_bytes());
+                    hits += 1;
+                }
+            }
+            assert_eq!(hits, 1, "method-reference placeholder {needle:#x}");
+        }
+        method_flags("LAotThrow;", "divZero", 0x9);
+        method_flags("LAotThrow;", "callDiv", 0x9);
+        let (mut bytes, ix) = build(&[C {
+            ext: false,
+            class: "LAotThrow;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "divZero",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        c4(0, 1),
+                        c4(1, 0),
+                        0x0093, 0x0100, // div-int v0, v0, v1
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "callDiv",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0071, 0xbbbb, 0x0000, // invoke-static {}, divZero
+                        0x000a, // move-result v0
+                        0x000f, // return v0
+                    ],
+                    tries: vec![],
+                },
+            ],
+        }]);
+        patch_method(&mut bytes, 0xbbbb, ix.m("LAotThrow;", "divZero") as u16);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 2, "both fixture methods must compile");
+        let err = vm
+            .run("LAotThrow;", "callDiv", &[])
+            .expect_err("guest ArithmeticException must escape");
+        let text = format!("{err}");
+        assert!(
+            text.contains("ArithmeticException"),
+            "unexpected error surface: {text}"
+        );
+    }
+
 }

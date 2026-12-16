@@ -2704,7 +2704,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 v.grant_manifest_permissions(&info.manifest.permissions);
                 v.manifest_meta_data = info.manifest.meta_data.clone();
                 if std::env::var_os("OVELO_NO_AOT").is_none() {
-                    v.enable_aot();
+                    v.enable_aot_lazy();
                 }
                 register_compat_shims(
                     &mut v,
