@@ -53552,3 +53552,10 @@ a Locale argument (P_FMT_LOCALE) and locale() round-trips the exact object,
 falling back to the default locale. Receiver-return scan residue after this:
 close/flush receiver returns are void-method harmless; String.toString
 returning the receiver is java-exact.
+
+## cont.8275 — invoke probe gauntlet consolidated; controlled A/B shows 15-17ns/invoke win
+
+- INVOKE_PROBES is now one process-lifetime master answer (`invoke_probes_enabled`) covering the universal invoke prefix AND the outer `invoke()` wrapper. The first sweep alone measured neutral because the real hot opcode path also paid two wrapper probes every invoke: a `dbg_flag(OVELO_CRYPTODBG)` registry lookup before entry and a `dbg_value(OVELO_MTRACERET)` TLS lookup after return.
+- Gated probe families: wtrace/obsdbg/cryptodbg/invdbg/mcount/mtrace/eqdbg/cordbg/appdbg/dsdbg/canceldbg/scope_nocancel/hotcall/viewdbg/fragdbg/imgdbg2/ctorres/methdbg/kpdbg/movedbg/mtraceret and the nested mtrace options. Debug behavior verified positive with `OVELO_INVDBG=1` (`[inv]` lines still fire).
+- Controlled A/B methodology: same-machine test binaries compiled pre/post patch, alternated 7 runs each to cancel thermal and cache drift. Compiled invoke lane median **263→246ns**; interpreted-frame invoke lane median **227→212ns** (about -6.5%). Earlier single-run contradictions were process-to-process noise.
+- 2597 lib tests green; strict clippy errors 0. perf-baseline thresholds tightened for the two invoke lanes (306/257ns respectively); dense/iget unchanged.

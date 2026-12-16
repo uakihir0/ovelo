@@ -210,3 +210,10 @@ alternative to dense layout for part of the win.
   2x. Current: compiled invoke 255-267ns, interpreted-frame invoke
   223-232ns. perf-baseline.sh now measures sequentially and gates the
   frame lane too. Gates r53 24/24 green.
+- 2026-12-17 cont.8275: invoke probe gauntlet consolidated under one
+  process-lifetime master gate, including the outer invoke() wrapper
+  probes that the first sweep missed. Controlled pre/post binary A/B
+  (7 alternating runs each): compiled invoke 263→246ns median,
+  interpreted-frame invoke 227→212ns median. Positive probe behavior
+  verified. This closes the mechanical invoke-prefix cleanup; remaining
+  invoke cost is resolution/frame semantics and tier-2 territory.
