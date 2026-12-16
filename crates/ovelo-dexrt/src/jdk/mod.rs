@@ -5063,7 +5063,7 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
             )))
         }
         "naturalOrder" | "reverseOrder" | "comparing" | "comparingInt" | "comparingLong"
-        | "comparingDouble" if class == "Ljava/util/Comparator;" => {
+        | "comparingDouble" | "nullsFirst" | "nullsLast" if class == "Ljava/util/Comparator;" => {
             collect::comparator_static(vm, name, args).map(Some)
         }
         "reversed" if class == "Ljava/util/Comparator;" => {

@@ -3083,6 +3083,25 @@ pub(crate) fn host_comparator_cmp(vm: &mut Vm, cmp: u32, a: V, b: V) -> Rt<Optio
                 }
             }
         }
+        V::I32(7) | V::I32(8) => {
+            // nullsFirst: null sorts before everything; nullsLast after.
+            // null==null is 0; non-null pairs delegate to the wrapped
+            // comparator (null inner = natural order per java spec).
+            let a_null = matches!(a, V::Ref(0));
+            let b_null = matches!(b, V::Ref(0));
+            let first = mode == V::I32(7);
+            match (a_null, b_null) {
+                (true, true) => 0,
+                (true, false) => if first { -1 } else { 1 },
+                (false, true) => if first { 1 } else { -1 },
+                (false, false) => match pseudo_get(vm, cmp, P_CMP_KEYFN) {
+                    Some(V::Ref(inner)) if inner != 0 => {
+                        comparator_dispatch(vm, inner, a, b)?
+                    }
+                    _ => natural_cmp_rt(vm, a, b)?,
+                },
+            }
+        }
         V::I32(2) => {
             let x = sv(vm, a).unwrap_or_else(|| v_to_s(vm, a)).to_lowercase();
             let y = sv(vm, b).unwrap_or_else(|| v_to_s(vm, b)).to_lowercase();
@@ -6771,10 +6790,20 @@ pub(crate) fn comparator_static(vm: &mut Vm, name: &str, args: &[V]) -> Option<V
         "comparingInt" => V::I32(4),
         "comparingLong" => V::I32(5),
         "comparingDouble" => V::I32(6),
+        // defect #198: nullsFirst/nullsLast were missing from the
+        // static factory map — sorted null-tolerant structures
+        // unresolve the comparator.
+        "nullsFirst" => V::I32(7),
+        "nullsLast" => V::I32(8),
         _ => return None,
     };
     let c = host(vm, "Ljava/util/Comparator;", HostState::Slot(mode));
     if let V::Ref(ch) = c {
+        if matches!(name, "nullsFirst" | "nullsLast") {
+            if let Some(inner) = args.first().copied() {
+                pseudo_set(vm, ch, P_CMP_KEYFN, inner);
+            }
+        }
         if matches!(name, "comparing" | "comparingInt" | "comparingLong" | "comparingDouble") {
             if let Some(f) = args.first().copied() {
                 pseudo_set(vm, ch, P_CMP_KEYFN, f);
@@ -25504,6 +25533,55 @@ mod skiplistmap_probe_tests {
         let first = crate::jdk::call(&mut vm, CSLM, "firstKey", "", &[m]);
         assert!(matches!(first, Ok(Some(Some(V::Ref(h)))) if h != 0), "firstKey answers the key");
         assert!(matches!(size, Ok(Some(Some(sz))) if i32v(sz) == 1), "size 1 after put");
+    }
+}
+
+#[cfg(test)]
+mod nulls_comparator_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #198 — Comparator.nullsFirst/nullsLast unimplemented.
+    #[test]
+    fn probe_nulls_comparators() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CMP: &str = "Ljava/util/Comparator;";
+        let mut cmp = |name: &str, args: &[V]| -> V {
+            match crate::jdk::call(&mut vm, CMP, name, "", args) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("{name} unresolved"),
+            }
+        };
+        let nat = cmp("naturalOrder", &[]);
+        let nf = cmp("nullsFirst", &[nat]);
+        let nl = cmp("nullsLast", &[nat]);
+        let a = jstr(&mut vm, "a");
+        let b = jstr(&mut vm, "b");
+        let mut compare = |cmp_v: V, x: V, y: V| -> i32 {
+            match crate::jdk::call(&mut vm, CMP, "compare", "", &[cmp_v, x, y]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => panic!("compare unresolved"),
+            }
+        };
+        // nullsFirst: null < anything, null==null, delegates otherwise
+        assert_eq!(compare(nf, V::Ref(0), a), -1);
+        assert_eq!(compare(nf, a, V::Ref(0)), 1);
+        assert_eq!(compare(nf, V::Ref(0), V::Ref(0)), 0);
+        assert_eq!(compare(nf, a, b), -1, "natural delegation a<b");
+        // nullsLast mirror
+        assert_eq!(compare(nl, V::Ref(0), a), 1);
+        assert_eq!(compare(nl, a, V::Ref(0)), -1);
+        assert_eq!(compare(nl, V::Ref(0), V::Ref(0)), 0);
+        assert_eq!(compare(nl, b, a), 1, "natural delegation b>a");
     }
 }
 

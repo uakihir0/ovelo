@@ -7520,3 +7520,69 @@ mod currency_avail_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod properties_escape_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn load_and_get(vm: &mut crate::Vm, text: &str, key: &str) -> Option<String> {
+        let bytes: Vec<V> = text.bytes().map(|b| V::I32(b as i32)).collect();
+        let arr = vm.alloc_array("B", bytes);
+        let bais = host(vm, "Ljava/io/ByteArrayInputStream;", HostState::Empty);
+        let _ = crate::jdk::call(vm, "Ljava/io/ByteArrayInputStream;", "<init>", "([B)V", &[bais, arr]);
+        let p = host(vm, "Ljava/util/Properties;", HostState::Map(vec![]));
+        let _ = crate::jdk::call(vm, "Ljava/util/Properties;", "load", "", &[p, bais]);
+        let kj = jstr(vm, key);
+        match crate::jdk::call(vm, "Ljava/util/Properties;", "getProperty", "", &[p, kj]) {
+            Ok(Some(Some(v))) => sv(vm, v),
+            _ => None,
+        }
+    }
+
+    /// java.util.Properties format escape matrix — the spec's lexical
+    /// rules config files depend on.
+    #[test]
+    fn probe_properties_escape_matrix() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // unicode escape in value
+        let r = load_and_get(&mut vm, "k=\\u0041BC", "k");
+        assert_eq!(r.as_deref(), Some("ABC"), "\\u0041 decodes to A, got {r:?}");
+        // separator variants: colon and space
+        let r2 = load_and_get(&mut vm, "a:1
+b 2
+c=3", "a");
+        assert_eq!(r2.as_deref(), Some("1"), "colon separator");
+        let r3 = load_and_get(&mut vm, "a:1
+b 2
+c=3", "b");
+        assert_eq!(r3.as_deref(), Some("2"), "space separator");
+        // escaped newline/tab literals in value
+        let r4 = load_and_get(&mut vm, "k=x\\ny", "k");
+        assert_eq!(r4.as_deref(), Some("x
+y"), "\\n is a real newline");
+        let r5 = load_and_get(&mut vm, "k=x\\ty", "k");
+        assert_eq!(r5.as_deref(), Some("x	y"), "\\t is a real tab");
+        // continuation line: backslash-newline joins, leading ws stripped
+        let r6 = load_and_get(&mut vm, "k=abc\
+    def", "k");
+        assert_eq!(r6.as_deref(), Some("abcdef"), "continuation joins, got {r6:?}");
+        // escaped space in key
+        let r7 = load_and_get(&mut vm, "a\\ b=v", "a b");
+        assert_eq!(r7.as_deref(), Some("v"), "escaped space in key");
+        // comment lines ignored
+        let r8 = load_and_get(&mut vm, "! bang comment
+# hash comment
+k=v", "k");
+        assert_eq!(r8.as_deref(), Some("v"), "both comment forms ignored");
+    }
+}
+

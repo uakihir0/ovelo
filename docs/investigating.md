@@ -53932,6 +53932,13 @@ footprint — file-watching (WatchService/WatchKey) and the NIO selector family
 deferred (NIO nonblocking+selector internals). Both surfaces are rare in
 Android apps (desktop-java holdovers); record-together with that project.
 
+cont.8311 (defect #195 useAnchoringBounds application): the flag was recorded
+(#163) but never applied — `^` anchored at the region start regardless.
+java: off binds anchors to the INPUT edges while scanning stays region-
+bounded (the scan floor is `from`, not the anchor context `lo`). The
+deferred Matcher region-anchor item is resolved and pinned both directions:
+region(2,4)+"^bc" matches by default, misses with anchoring-bounds off.
+
 cont.8267 — com.damiengo.websiterss VERIFIED as app 106
 (passive-network): L'Équipe RSS feed fully populated — real current
 articles with correct section/time headers (21:07 Saudi Pro League,
@@ -53946,3 +53953,25 @@ history (0.9303 current, +2.36%, High 0.9303/Low 0.9088 — internally
 consistent: high equals latest rate, uptrend matches positive delta).
 Rate fetch + parse + chart rendering chain alive. Passive class: amount
 entry conversion untested (compose input expected wedged).
+
+cont.8312 (approximation note: transparent bounds): useTransparentBounds(true)
+is recorded but lookaround visibility stays region-bounded (opaque semantics —
+which IS the java default, so only the rare transparent-opt-in diverges).
+Widening visibility is rx-engine surgery; documented approximation.
+
+cont.8313 (defect #196 Scanner.nextBigInteger/nextBigDecimal): unimplemented —
+data files carrying big hashes/crypto material scan through these. Token scan
+shared with the numeric family; bignums mint through the real math
+constructors so magnitude is exact (30-digit round-trip pinned). InputMismatch
+keeps the scan position unmoved (defect-#102 shape).
+
+cont.8314 (compat.md currency): defects 188→196, tests ~2650→~2660.
+
+cont.8315 (health pin: properties escape matrix): .properties lexical spec —
+\uXXXX escapes, colon/space separators, \n\t escapes, continuation lines,
+escaped-space keys, both comment forms. All confirmed correct.
+
+cont.8316 (defect #198 Comparator.nullsFirst/nullsLast): unimplemented factory
+pair — null-tolerant sorting (sorted lists over nullable data) unresolves.
+Mode-keyed dispatch extended (7/8, wrapped comparator in the keyfn slot);
+null==null→0, delegate otherwise, null inner = natural order per spec.

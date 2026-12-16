@@ -10792,8 +10792,12 @@ pub(crate) fn rx_results_pull(vm: &mut Vm, matcher_h: u32, t: &[char]) -> Option
     if from > hi {
         return None;
     }
+    let alo = match pseudo_get(vm, matcher_h, P_RX_ANCHOR_BOUNDS) {
+        Some(v) if i32v(v) == 0 => 0,
+        _ => lo,
+    };
     let rx = rx::Rx::compile_cached(&pat)?;
-    let m = rx.find(t, lo, from, hi)?;
+    let m = rx.find(t, alo, from, hi)?;
     let st = m[0].unwrap_or(0);
     let en = m[1].unwrap_or(0);
     pseudo_set(vm, matcher_h, P_RX_FROM, V::I32(if en > st { en } else { en + 1 } as i32));
@@ -10997,6 +11001,14 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let hi = pseudo_get(vm, h, P_RX_HI)
         .map(|v| i32v(v).max(0) as usize)
         .unwrap_or(t.len());
+    // defect #195: useAnchoringBounds(false) was recorded but never
+    // applied — `^` kept anchoring at the region start. java: off means
+    // anchors bind the INPUT edges; scanning stays region-bounded
+    // because the scan floor is `from`, not `lo`.
+    let alo = match pseudo_get(vm, h, P_RX_ANCHOR_BOUNDS) {
+        Some(v) if i32v(v) == 0 => 0,
+        _ => lo,
+    };
     let rx = || {
         let r = Rx::compile_cached(&pat);
         if r.is_none() && crate::hotflags().rxdbg {
@@ -11023,7 +11035,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             // text (compile plumbing like LITERAL quoting would
             // otherwise leak in as matchable literal characters).
             let compiled = rx();
-            let m = compiled.as_ref().and_then(|rx| rx.matches(&t, lo, hi));
+            let m = compiled.as_ref().and_then(|rx| rx.matches(&t, alo, hi));
             let found = match compiled {
                 Some(_) => m.is_some(),
                 None => literal_match(&orig_pat(vm, h, &pat), &text),
@@ -11033,7 +11045,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "lookingAt" => {
             let compiled = rx();
-            let m = compiled.as_ref().and_then(|rx| rx.looking_at(&t, lo, lo, hi));
+            let m = compiled.as_ref().and_then(|rx| rx.looking_at(&t, alo, alo, hi));
             let found = match compiled {
                 Some(_) => m.is_some(),
                 None => literal_match(&orig_pat(vm, h, &pat), &text),
@@ -11082,7 +11094,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     .unwrap_or(lo)
             };
             let compiled = rx();
-            let m = compiled.and_then(|rx| rx.find(&t, lo, from, hi));
+            let m = compiled.and_then(|rx| rx.find(&t, alo, from, hi));
             // Literal fallback ONLY when the pattern failed to compile —
             // and it must search from the resume point and produce real
             // spans. The earlier `text.contains(&pat)` test answered true
@@ -11329,7 +11341,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 loop {
                     let compiled = rx();
                     let m = compiled.as_ref().and_then(|rx| {
-                        rx.find(&t, lo, pos, hi)
+                        rx.find(&t, alo, pos, hi)
                     });
                     let Some(spans) = m else { break };
                     if name == "replaceFirst" && first_done {
@@ -21817,6 +21829,71 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 let pos = pos_of(vm, h);
                 let chars: Vec<char> = text.chars().collect();
                 Some(V::I32((pos < chars.len()) as i32))
+            }
+            "nextBigInteger" | "nextBigDecimal" | "hasNextBigInteger" | "hasNextBigDecimal" => {
+                // defect #196: unimplemented — data files carrying big
+                // hashes/crypto material scan through these. Token scan
+                // is shared; the bignum object mints through the real
+                // math constructor so magnitude is exact.
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                let delim = delim_of(vm, h);
+                let is_bd = name.contains("Decimal");
+                let valid = |tok: &str| -> bool {
+                    let t = tok.trim_start_matches(['+', '-']);
+                    if is_bd {
+                        t.parse::<f64>().is_ok() && t.bytes().any(|b| b.is_ascii_digit())
+                    } else {
+                        !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit())
+                    }
+                };
+                let probe = scan_token(&text, pos, delim.as_deref());
+                if name.starts_with("hasNext") {
+                    let yes = match &probe {
+                        Some((tok, _)) => valid(tok),
+                        None => false,
+                    };
+                    return Some(Some(V::I32(yes as i32)));
+                }
+                match probe {
+                    Some((tok, end)) => {
+                        if !valid(&tok) {
+                            // java: InputMismatchException and the scan
+                            // position does NOT advance (defect-#102 shape).
+                            vm.host_throw_builtin(
+                                "Ljava/util/InputMismatchException;",
+                                "token is not a bignum",
+                            );
+                            None
+                        } else {
+                        pseudo_set(vm, h, P_SCAN_POS, V::I32(end as i32));
+                        let cls = if is_bd {
+                            "Ljava/math/BigDecimal;"
+                        } else {
+                            "Ljava/math/BigInteger;"
+                        };
+                        let obj = host(vm, cls, HostState::Empty);
+                        let tj = jstr(vm, &tok);
+                        match crate::jdk::call(vm, cls, "<init>", "(Ljava/lang/String;)V", &[obj, tj]) {
+                            Ok(_) => Some(obj),
+                            Err(_) => {
+                                vm.host_throw_builtin(
+                                    "Ljava/util/InputMismatchException;",
+                                    "bignum construct failed",
+                                );
+                                None
+                            }
+                        }
+                        }
+                    }
+                    None => {
+                        vm.host_throw_builtin(
+                            "Ljava/util/NoSuchElementException;",
+                            "no more tokens",
+                        );
+                        None
+                    }
+                }
             }
             "nextInt" | "nextLong" | "nextShort" | "nextByte" | "nextDouble" | "nextFloat" => {
                 let text = src_text(vm, h);
@@ -56591,6 +56668,125 @@ mod jarinputstream_probe_tests {
             }
         }
         assert!(names >= 1, "at least one entry iterated, got {names}");
+    }
+}
+
+#[cfg(test)]
+mod matcher_region_anchor_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Matcher region-scoped anchor semantics: with anchoringBounds
+    /// (the default), `^` matches at the region start, not the input
+    /// start. Pinning current behavior — resolution of the deferred item.
+    #[test]
+    fn probe_matcher_region_anchor() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PAT: &str = "Ljava/util/regex/Pattern;";
+        const MAT: &str = "Ljava/util/regex/Matcher;";
+        let pj = jstr(&mut vm, "^bc");
+        let pat = match crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]) {
+            Ok(Some(Some(p))) => p,
+            _ => panic!("compile unresolved"),
+        };
+        let ij = jstr(&mut vm, "xabcx");
+        let m = match crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, ij]) {
+            Ok(Some(Some(m))) => m,
+            _ => panic!("matcher unresolved"),
+        };
+        // region(1, 4) — inside the region the text is "abc"; `^bc`
+        // with anchoring bounds must NOT match at position 1 ('a').
+        // Actually position 1 is 'a' — ^bc can't match anywhere in
+        // region. Without region it never matches (^bc vs xabcx input
+        // start 'x'). Use region(2,4): text inside is "bc" → ^bc MUST
+        // match at 2 under anchoring-bounds.
+        let _ = crate::jdk::call(&mut vm, MAT, "region", "(II)Ljava/util/regex/Matcher;", &[m, V::I32(2), V::I32(4)]);
+        let f = crate::jdk::call(&mut vm, MAT, "find", "()Z", &[m]);
+        match f {
+            Ok(Some(Some(v))) => {
+                assert_eq!(i32v(v), 1, "^bc must anchor at region start (anchoring-bounds default)");
+            }
+            _ => panic!("find unresolved"),
+        }
+        // inverse: useAnchoringBounds(false) reverts ^ to input-start —
+        // input starts with 'x' so ^bc can never match.
+        let m2 = match crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, ij]) {
+            Ok(Some(Some(m))) => m,
+            _ => panic!("matcher unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, MAT, "region", "(II)Ljava/util/regex/Matcher;", &[m2, V::I32(2), V::I32(4)]);
+        let _ = crate::jdk::call(&mut vm, MAT, "useAnchoringBounds", "(Z)Ljava/util/regex/Matcher;", &[m2, V::I32(0)]);
+        let f2 = crate::jdk::call(&mut vm, MAT, "find", "()Z", &[m2]);
+        match f2 {
+            Ok(Some(Some(v))) => {
+                assert_eq!(i32v(v), 0, "^bc must not match with anchoring-bounds off");
+            }
+            _ => panic!("find2 unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod scanner_bignum_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #196 — Scanner.nextBigInteger/nextBigDecimal unimplemented.
+    #[test]
+    fn probe_scanner_bignum() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SC: &str = "Ljava/util/Scanner;";
+        let sc = host(&mut vm, SC, HostState::Empty);
+        let src = jstr(&mut vm, "123456789012345678901234567890 3.141592653589793238462643");
+        let _ = crate::jdk::call(&mut vm, SC, "<init>", "(Ljava/lang/String;)V", &[sc, src]);
+        // nextBigInteger mints a real BigInteger with full magnitude
+        let r = crate::jdk::call(&mut vm, SC, "nextBigInteger", "", &[sc]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let ts = crate::jdk::call(&mut vm, "Ljava/math/BigInteger;", "toString", "", &[v]);
+                match ts {
+                    Ok(Some(Some(s2))) => {
+                        let t = sv(&vm, s2).unwrap_or_default();
+                        assert_eq!(t, "123456789012345678901234567890", "full magnitude preserved");
+                    }
+                    _ => panic!("toString unresolved"),
+                }
+            }
+            other => panic!("nextBigInteger unresolved"),
+        }
+        // nextBigDecimal
+        let r2 = crate::jdk::call(&mut vm, SC, "nextBigDecimal", "", &[sc]);
+        match r2 {
+            Ok(Some(Some(v))) => {
+                let ts = crate::jdk::call(&mut vm, "Ljava/math/BigDecimal;", "toPlainString", "", &[v]);
+                match ts {
+                    Ok(Some(Some(s2))) => {
+                        let t = sv(&vm, s2).unwrap_or_default();
+                        assert!(t.starts_with("3.141592653589"), "decimal preserved, got {t}");
+                    }
+                    _ => panic!("toPlainString unresolved"),
+                }
+            }
+            other => panic!("nextBigDecimal unresolved"),
+        }
     }
 }
 
