@@ -51413,3 +51413,6 @@ cont.8016 (gzip write compression pinned healthy): magic header,
 nonempty compressed output.
 
 cont.8017 (weakreference pinned healthy): referent held, clear nulls.
+
+cont.8018 (bais available/skip pinned healthy): exact remaining count,
+skip advancement.

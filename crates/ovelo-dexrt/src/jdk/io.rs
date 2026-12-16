@@ -45343,6 +45343,57 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod bais_mark_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// ByteArrayInputStream available/skip: available reports the exact
+    /// remaining count, skip advances — buffer-aware read logic.
+    #[test]
+    fn probe_bais_available_skip() {
+        let mut vm = avm();
+        let bytes: Vec<u8> = vec![1, 2, 3, 4, 5];
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "available", "()I", &[bais]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 5, "full available"),
+            other => panic!("available unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // read one — 4 left
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "read", "()I", &[bais]);
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "available", "()I", &[bais]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 4, "available decrements"),
+            other => panic!("available unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // skip 2 — 2 left, next read is byte 4
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "skip", "(J)J", &[bais, V::I64(2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 2, "skip count"),
+            other => panic!("skip unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "read", "()I", &[bais]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 4, "skip advances exactly"),
+            other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod gzip_write_probe_tests {
     use crate::jdk::*;
     use crate::V;
