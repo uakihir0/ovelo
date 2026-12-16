@@ -51950,3 +51950,10 @@ cont.8068 (SimpleTimeZone query surface): inDaylightTime evaluates the
 instant against the rule pack (Date argument!), useDaylightTime reports
 the pack property, getDSTSavings the configured savings — all three
 were constant-zero regardless of the ctor rules.
+
+cont.8069 (java.io.StreamTokenizer implemented): the last missing io
+scanner — word/number/quoted-string/comment lanes with EOF/EOL token
+contract, ttype/nval/sval written into the dex instance fields guests
+read directly. Documented deviation: config-table customization arms
+(whitespaceChars et al) accepted but the scanner implements the default
+tables; non-ascii units narrow to u8 in the backing store.

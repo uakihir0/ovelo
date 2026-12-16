@@ -7669,6 +7669,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/io/OutputStreamWriter;" => &["Ljava/io/Writer;", OBJ],
         "Ljava/io/StringReader;" => &["Ljava/io/Reader;", OBJ],
         "Ljava/io/StringWriter;" => &["Ljava/io/Writer;", OBJ],
+        "Ljava/io/StreamTokenizer;" => &[OBJ],
         "Ljava/io/CharArrayReader;" => &["Ljava/io/Reader;", OBJ],
         "Ljava/io/CharArrayWriter;" => &["Ljava/io/Writer;", OBJ],
         "Ljava/io/PrintWriter;" => &["Ljava/io/Writer;", OBJ],
