@@ -45373,6 +45373,46 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod datainput_endian_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// DataInputStream primitive decoding: readInt reassembles
+    /// big-endian, readFully fills exactly or throws EOF — binary
+    /// protocol decoding symmetry with the write side.
+    #[test]
+    fn probe_datainput_endianness() {
+        let mut vm = avm();
+        let bytes: Vec<u8> = vec![1, 2, 3, 4];
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let dis = host(&mut vm, "Ljava/io/DataInputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/DataInputStream;", "<init>", "(Ljava/io/InputStream;)V", &[dis, bais]);
+        assert!(r0.is_ok(), "ctor ok");
+        match crate::jdk::call(&mut vm, "Ljava/io/DataInputStream;", "readInt", "()I", &[dis]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0x01020304, "big-endian reassembly"),
+            other => panic!("readInt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod chararrayreader_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -51679,3 +51679,6 @@ the writer (the read-usage pattern works).
 
 cont.8049 (chararrayreader readback pinned healthy): exact ordering,
 eof termination.
+
+cont.8050 (datainput endianness pinned healthy): big-endian
+reassembly of primitives.
