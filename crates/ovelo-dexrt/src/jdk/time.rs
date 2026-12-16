@@ -2602,6 +2602,15 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
             }
             Some(Some(zh))
         }
+        "getOffset" => {
+            // The offset the zoned temporal resolved at its wall time —
+            // minted as a ZoneOffset carrying millis (seconds = ms/1000).
+            let off = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_ZONED_OFF).map(i64v).unwrap_or(0),
+                _ => 0,
+            };
+            Some(Some(host(vm, "Ljava/time/ZoneOffset;", HostState::Millis(off))))
+        }
         "getZone" => {
             // The zone the temporal was zoned with — the constant-UTC
             // stand-in made zone-aware round trips (formatting with
@@ -2634,7 +2643,38 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
         // withX replaces one civil field of the zoned-local reading and
         // recombines — the zone offset pseudo must carry over or later
         // toInstant calls would read the host zone instead.
-        "withYear" | "withMonth" | "withDayOfMonth" | "withHour" | "withMinute"
+        "withYear" | "withMonth" | "withNano" => {
+            // millisecond-resolution host model: nano-of-second sets the
+            // millisecond fraction (sub-ms digits are beyond the model).
+            let n = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+            let frac = n.div_euclid(1_000_000);
+            let base = ms.div_euclid(1000) * 1000;
+            let local = base + frac;
+            let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(local));
+            if let (V::Ref(zhh), Some(V::Ref(srch))) = (zh, args.first().copied()) {
+                if let Some(off) = pseudo_get(vm, srch, P_ZONED_OFF) {
+                    pseudo_set(vm, zhh, P_ZONED_OFF, off);
+                }
+                if let Some(zv) = pseudo_get(vm, srch, P_ZONED_ZONE) {
+                    pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+                }
+            }
+            Some(Some(zh))
+        }
+        "withFixedOffsetZone" => {
+            // java: same local date-time, zone replaced by a fixed-offset
+            // zone of the CURRENT offset. Host model: copy the wall and
+            // offset but drop the IANA zone pseudo — resolution then
+            // freezes at the stored offset, which IS the fixed zone.
+            let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(ms));
+            if let (V::Ref(zhh), Some(V::Ref(srch))) = (zh, args.first().copied()) {
+                if let Some(off) = pseudo_get(vm, srch, P_ZONED_OFF) {
+                    pseudo_set(vm, zhh, P_ZONED_OFF, off);
+                }
+            }
+            Some(Some(zh))
+        }
+        "withDayOfMonth" | "withHour" | "withMinute"
         | "withSecond" => {
             let v = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
             let (ny, nmo, nd, nh, nmi, nsec) = match name {
@@ -4059,6 +4099,10 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         ("Ljava/time/LocalTime;", _) => localtime_call(vm, name, args)?,
         ("Ljava/time/LocalDateTime;" | "Ljava/time/chrono/ChronoLocalDateTime;", _) => {
             localdatetime_call(vm, name, args)?
+        }
+        ("Ljava/time/ZoneOffset;", "getTotalSeconds") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::Ref(0)));
+            Some(Some(V::I32((ms.div_euclid(1000)) as i32)))
         }
         ("Ljava/time/ZoneOffset;", "ofTotalSeconds") => {
             // JDK bounds the fixed offset to ±18h — out-of-range input
@@ -8881,6 +8925,92 @@ mod zdt_compare_probe_tests {
 }
 
 #[cfg(test)]
+mod zdt_withfamily_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn dvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// withFixedOffsetZone freezes the zone at the current offset:
+    /// plusDays across a DST transition must NOT re-resolve — the fixed
+    /// zone keeps rendering at the frozen offset while the zoned twin
+    /// springs forward. withNano sets the millisecond fraction.
+    #[test]
+    fn probe_zdt_with_fixed_offset_freezes_dst() {
+        let mut vm = dvm();
+        const ZDT: &str = "Ljava/time/ZonedDateTime;";
+        if crate::jdk::time::tzif_offset_ms("America/Los_Angeles", 1710000000).is_none() {
+            return;
+        }
+        let zid = jstr(&mut vm, "America/Los_Angeles");
+        let zone = match crate::jdk::call(&mut vm, "Ljava/time/ZoneId;", "of", "(Ljava/lang/String;)Ljava/time/ZoneId;", &[zid]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ZoneId.of unresolved"),
+        };
+        // winter: 2024-01-15T12:00-08:00
+        let instant = match crate::jdk::call(&mut vm, "Ljava/time/Instant;", "ofEpochMilli", "(J)Ljava/time/Instant;", &[V::I64(1705358400000)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        let zdt = match crate::jdk::call(&mut vm, ZDT, "ofInstant", "(Ljava/time/Instant;Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[instant, zone]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        let fixed = match crate::jdk::call(&mut vm, ZDT, "withFixedOffsetZone", "", &[zdt]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("withFixedOffsetZone unresolved"),
+        };
+        // jump both across the spring-forward (plusDays 60 lands in PDT)
+        let a = crate::jdk::call(&mut vm, ZDT, "plusDays", "", &[zdt, V::I64(60)]);
+        let b = crate::jdk::call(&mut vm, ZDT, "plusDays", "", &[fixed, V::I64(60)]);
+        let (a, b) = match (a, b) {
+            (Ok(Some(Some(x))), Ok(Some(Some(y)))) => (x, y),
+            _ => panic!("plusDays unresolved"),
+        };
+        let offa = match crate::jdk::call(&mut vm, ZDT, "getOffset", "", &[a]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        let offb = match crate::jdk::call(&mut vm, ZDT, "getOffset", "", &[b]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        // the zoned twin re-resolves to PDT (-07:00); the fixed twin
+        // keeps the frozen PST offset (-08:00). Read totalSeconds.
+        let seca = match crate::jdk::call(&mut vm, "Ljava/time/ZoneOffset;", "getTotalSeconds", "", &[offa]) {
+            Ok(Some(Some(v))) => i32v(v),
+            _ => panic!("getTotalSeconds unresolved"),
+        };
+        let secb = match crate::jdk::call(&mut vm, "Ljava/time/ZoneOffset;", "getTotalSeconds", "", &[offb]) {
+            Ok(Some(Some(v))) => i32v(v),
+            _ => panic!(),
+        };
+        assert_eq!(seca, -7 * 3600, "zoned twin springs forward to PDT");
+        assert_eq!(secb, -8 * 3600, "fixed twin keeps the frozen PST offset");
+        // withNano: fraction sets milliseconds
+        let wn = match crate::jdk::call(&mut vm, ZDT, "withNano", "", &[zdt, V::I64(500_000_000)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("withNano unresolved"),
+        };
+        let nano = match crate::jdk::call(&mut vm, ZDT, "getNano", "", &[wn]) {
+            Ok(Some(Some(v))) => i32v(v),
+            _ => panic!(),
+        };
+        assert_eq!(nano, 500_000_000, "withNano(0.5s) reads back half a second");
+    }
+}
+
 mod zdt_dst_arith_probe_tests {
     use crate::jdk::*;
     use crate::V;

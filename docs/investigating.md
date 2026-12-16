@@ -52808,3 +52808,12 @@ value-keyed guard. complete/cancel/exec/isDone state machine pinned
 end-to-end through a dex-built guest task subclass. (journal entry
 belated — the clippy-count gate broke the merge chain mid-run but the
 commit itself had already been created; entry restored here.)
+
+cont.8214 (zdt with-family): probe-discovered coverage gaps closed —
+ZonedDateTime.getOffset and ZoneOffset.getTotalSeconds had NO
+implementation at all. withNano (millisecond fraction at the host model
+resolution) and withFixedOffsetZone added; the freeze semantic is pinned
+DST-exact: the zoned twin re-resolves PST→PDT across spring-forward
+while the fixed twin keeps -08:00. ofLocal/ofStrict/overlap-pair remain
+unimplemented (rare factory variants; overlap resolution needs both-side
+transition data the current iterative resolver does not surface).
