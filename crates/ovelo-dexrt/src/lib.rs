@@ -134,10 +134,10 @@ pub fn native_key_push(action: i32, keycode: i32, repeat: i32, meta_state: i32) 
 pub(crate) fn day_mode() -> bool {
     static DAY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *DAY.get_or_init(|| {
-        if std::env::var("OVELO_DAYMODE").is_ok() {
+        if crate::hotflags().daymode {
             return true;
         }
-        if std::env::var("OVELO_NIGHTMODE").is_ok() {
+        if crate::hotflags().nightmode {
             return false;
         }
         #[cfg(target_os = "macos")]
@@ -393,7 +393,53 @@ pub(crate) struct HotFlags {
     pub wdist: bool,
     pub xexpand: bool,
     pub xlatedbg: bool,
-    pub zipdbg: bool,
+    pub zipdbg: bool,    pub aeqdbg: bool,
+    pub allworker: bool,
+    pub baosdbg: bool,
+    pub builtindbg: bool,
+    pub callstack: bool,
+    pub clskeydbg: bool,
+    pub constraintdbg: bool,
+    pub content_floor: bool,
+    pub daymode: bool,
+    pub drdbg: bool,
+    pub dsddbg: bool,
+    pub exexit: bool,
+    pub gendbg: bool,
+    pub httpdbg: bool,
+    pub invdbg: bool,
+    pub itrace: bool,
+    pub kser_noccv: bool,
+    pub kser_nocnt: bool,
+    pub kser_nocntc: bool,
+    pub kser_noidx: bool,
+    pub kser_nokey: bool,
+    pub kser_nopknt: bool,
+    pub kser_noskipws: bool,
+    pub kser_nosub: bool,
+    pub kser_notcc: bool,
+    pub kser_nows: bool,
+    pub kser_trace: bool,
+    pub mainpin: bool,
+    pub mapdbg2: bool,
+    pub mcount: bool,
+    pub mondbg: bool,
+    pub mxsample: bool,
+    pub nightmode: bool,
+    pub nocache: bool,
+    pub nocorpus: bool,
+    pub nogc: bool,
+    pub no_dyndrive: bool,
+    pub no_kser: bool,
+    pub obsdbg: bool,
+    pub opcensus: bool,
+    pub permdebug: bool,
+    pub picker_cancel: bool,
+    pub psample: bool,
+    pub topmethods: bool,
+    pub wtrace: bool,
+    pub xmldump: bool,
+
 }
 
 /// One-time-computed hot-lane flag bundle — see [`HotFlags`].
@@ -569,7 +615,53 @@ pub(crate) fn hotflags() -> &'static HotFlags {
         wdist: dbg_flag("OVELO_WDIST"),
         xexpand: dbg_flag("OVELO_XEXPAND"),
         xlatedbg: dbg_flag("OVELO_XLATEDBG"),
-        zipdbg: dbg_flag("OVELO_ZIPDBG"),
+        zipdbg: dbg_flag("OVELO_ZIPDBG"),        aeqdbg: dbg_flag("OVELO_AEQDBG"),
+        allworker: dbg_flag("OVELO_ALLWORKER"),
+        baosdbg: dbg_flag("OVELO_BAOSDBG"),
+        builtindbg: dbg_flag("OVELO_BUILTINDBG"),
+        callstack: dbg_flag("OVELO_CALLSTACK"),
+        clskeydbg: dbg_flag("OVELO_CLSKEYDBG"),
+        constraintdbg: dbg_flag("OVELO_CONSTRAINTDBG"),
+        content_floor: dbg_flag("OVELO_CONTENT_FLOOR"),
+        daymode: dbg_flag("OVELO_DAYMODE"),
+        drdbg: dbg_flag("OVELO_DRDBG"),
+        dsddbg: dbg_flag("OVELO_DSDDBG"),
+        exexit: dbg_flag("OVELO_EXEXIT"),
+        gendbg: dbg_flag("OVELO_GENDBG"),
+        httpdbg: dbg_flag("OVELO_HTTPDBG"),
+        invdbg: dbg_flag("OVELO_INVDBG"),
+        itrace: dbg_flag("OVELO_ITRACE"),
+        kser_noccv: dbg_flag("OVELO_KSER_NOCCV"),
+        kser_nocnt: dbg_flag("OVELO_KSER_NOCNT"),
+        kser_nocntc: dbg_flag("OVELO_KSER_NOCNTC"),
+        kser_noidx: dbg_flag("OVELO_KSER_NOIDX"),
+        kser_nokey: dbg_flag("OVELO_KSER_NOKEY"),
+        kser_nopknt: dbg_flag("OVELO_KSER_NOPKNT"),
+        kser_noskipws: dbg_flag("OVELO_KSER_NOSKIPWS"),
+        kser_nosub: dbg_flag("OVELO_KSER_NOSUB"),
+        kser_notcc: dbg_flag("OVELO_KSER_NOTCC"),
+        kser_nows: dbg_flag("OVELO_KSER_NOWS"),
+        kser_trace: dbg_flag("OVELO_KSER_TRACE"),
+        mainpin: dbg_flag("OVELO_MAINPIN"),
+        mapdbg2: dbg_flag("OVELO_MAPDBG2"),
+        mcount: dbg_flag("OVELO_MCOUNT"),
+        mondbg: dbg_flag("OVELO_MONDBG"),
+        mxsample: dbg_flag("OVELO_MXSAMPLE"),
+        nightmode: dbg_flag("OVELO_NIGHTMODE"),
+        nocache: dbg_flag("OVELO_NOCACHE"),
+        nocorpus: dbg_flag("OVELO_NOCORPUS"),
+        nogc: dbg_flag("OVELO_NOGC"),
+        no_dyndrive: dbg_flag("OVELO_NO_DYNDRIVE"),
+        no_kser: dbg_flag("OVELO_NO_KSER"),
+        obsdbg: dbg_flag("OVELO_OBSDBG"),
+        opcensus: dbg_flag("OVELO_OPCENSUS"),
+        permdebug: dbg_flag("OVELO_PERMDEBUG"),
+        picker_cancel: dbg_flag("OVELO_PICKER_CANCEL"),
+        psample: dbg_flag("OVELO_PSAMPLE"),
+        topmethods: dbg_flag("OVELO_TOPMETHODS"),
+        wtrace: dbg_flag("OVELO_WTRACE"),
+        xmldump: dbg_flag("OVELO_XMLDUMP"),
+
     })
 }
 
@@ -5085,7 +5177,7 @@ impl Vm {
     /// `enqueue_runnable` with a millisecond delay — the runnable sits
     /// in `delayed_runnables` until `drain_runnables` sees it due.
     pub(crate) fn enqueue_runnable_delayed(&mut self, r: u32, on_main: bool, delay_ms: i64) {
-        let on_main = if std::env::var_os("OVELO_ALLWORKER").is_some() { false } else { on_main };
+        let on_main = if crate::hotflags().allworker { false } else { on_main };
         self.reparked.clear();
         self.parked_runnables.remove(&r);
         // A delayed slot that represents this runnable's interrupted
@@ -5577,7 +5669,7 @@ impl Vm {
         // OVELO_NOGC: bisect switch — nondeterministic corruption in the
         // F-Droid index parse points at collection timing; with collection
         // disabled the parse either stabilizes (GC guilty) or not.
-        if std::env::var_os("OVELO_NOGC").is_some() {
+        if crate::hotflags().nogc {
             let _ = extra_roots;
             return 0;
         }
@@ -6510,7 +6602,7 @@ impl Vm {
                     if crate::dbg_flag("OVELO_DRAINDBG") {
                         eprintln!("[drain] attr-fallback h{r} {}", self.dbg_class_of(r));
                     }
-                    std::env::var_os("OVELO_MAINPIN").is_some()
+                    crate::hotflags().mainpin
                 };
                 (r, on_main)
             } else {
@@ -11673,7 +11765,7 @@ impl Vm {
         // is submitted, ending at the frame that never resumes. Main
         // thread excluded — its animation churn swamps everything.
         static WTRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *WTRACE.get_or_init(|| std::env::var_os("OVELO_WTRACE").is_some()) {
+        if *WTRACE.get_or_init(|| crate::hotflags().wtrace) {
             let is_main = self
                 .runnable_main
                 .get(&self.cur_runnable)
@@ -11696,7 +11788,7 @@ impl Vm {
         // issuer-side guest stack: which RememberObserver lifecycle
         // callback fired and what invoked it.
         static OBSDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *OBSDBG.get_or_init(|| std::env::var_os("OVELO_OBSDBG").is_some()) {
+        if *OBSDBG.get_or_init(|| crate::hotflags().obsdbg) {
             let desc = self.describe_method(midx);
             if desc.contains("<init>") {
                 if let Some(V::Ref(sh)) = args.get(1) {
@@ -11879,7 +11971,7 @@ impl Vm {
             }
         }
         static IDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *IDBG.get_or_init(|| std::env::var_os("OVELO_INVDBG").is_some()) {
+        if *IDBG.get_or_init(|| crate::hotflags().invdbg) {
             static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if n < 40 {
@@ -11891,7 +11983,7 @@ impl Vm {
         // stderr. Mining hot unimplemented/stubbed methods starts here
         // (cont.328).
         static MCOUNT_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *MCOUNT_ON.get_or_init(|| std::env::var_os("OVELO_MCOUNT").is_some()) {
+        if *MCOUNT_ON.get_or_init(|| crate::hotflags().mcount) {
             static COUNTS: std::sync::OnceLock<std::sync::Mutex<(u64, std::collections::HashMap<u64, u64>)>> =
                 std::sync::OnceLock::new();
             let dump = {
@@ -12631,7 +12723,7 @@ impl Vm {
                                     static DSD: std::sync::OnceLock<bool> =
                                         std::sync::OnceLock::new();
                                     if *DSD.get_or_init(|| {
-                                        std::env::var_os("OVELO_DSDDBG").is_some()
+                                        crate::hotflags().dsddbg
                                     }) && matches!(
                                         ms.1.as_str(),
                                         "recordReadOf"
@@ -16789,16 +16881,39 @@ impl Vm {
     }
 
     fn exec_frame(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
+        // Master probe gate: the entry gauntlet below reads ten-plus
+        // independent OnceLock probe flags on EVERY frame — each an atomic
+        // load+branch in the common all-off case. One atomic read total
+        // instead: when no probe env is set every individual gate is false
+        // and each block below is a no-op, so short-circuiting them on one
+        // master bool is exact. Over-inclusion is harmless (inner gates
+        // decide); under-inclusion is NOT — every probe below must be
+        // covered here.
+        static FRAME_PROBES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let frame_probes = *FRAME_PROBES.get_or_init(|| {
+            crate::hotflags().callstack
+                || crate::hotflags().mxsample
+                || crate::hotflags().aeqdbg
+                || std::env::var_os("OVELO_HITDBG").is_some()
+                || std::env::var_os("OVELO_MXTRACE").is_some()
+                || std::env::var_os("OVELO_MTRACE").is_some()
+                || std::env::var_os("OVELO_EXDBG").is_some()
+                || std::env::var_os("OVELO_EXEXIT").is_some()
+                || std::env::var_os("OVELO_TOPMETHODS").is_some()
+                || std::env::var_os("OVELO_CONSTRAINTDBG").is_some()
+        });
         // Shadow call-stack for caller attribution at trace points —
         // constructor-entry probes use it to name the call site.
         // OVELO_CALLSTACK gated; entry/exit balanced by the single exit
         // below (panics leak entries, which only skews later probes).
         static CSK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let cs_on = *CSK.get_or_init(|| std::env::var_os("OVELO_CALLSTACK").is_some());
+        let cs_on = frame_probes && *CSK.get_or_init(|| crate::hotflags().callstack);
         // OVELO_HITDBG=needle1,needle2 — count method-entry hits per needle;
         // totals print from the interpreter step loop (eprintln, survives
         // block-buffering loss on timeout kills).
-        hitdbg_hit(loc.midx, self);
+        if frame_probes {
+            hitdbg_hit(loc.midx, self);
+        }
         thread_local! {
             static CSTK: std::cell::RefCell<Vec<String>> =
                 const { std::cell::RefCell::new(Vec::new()) };
@@ -16810,7 +16925,7 @@ impl Vm {
         // entries print the method being entered. Whatever dominates a
         // spin loop dominates the samples. OVELO_MXSAMPLE gated.
         static MXS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *MXS.get_or_init(|| std::env::var_os("OVELO_MXSAMPLE").is_some()) {
+        if frame_probes && *MXS.get_or_init(|| crate::hotflags().mxsample) {
             thread_local! {
                 static MXC: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
             }
@@ -16837,10 +16952,13 @@ impl Vm {
         // interpreter — the ground truth for "did the implementation
         // body ever execute".
         static MXT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-        if let Some(f) = MXT
-            .get_or_init(|| std::env::var("OVELO_MXTRACE").ok())
-            .as_deref()
-        {
+        let mxt_filter = if frame_probes {
+            MXT.get_or_init(|| std::env::var("OVELO_MXTRACE").ok())
+                .as_deref()
+        } else {
+            None
+        };
+        if let Some(f) = mxt_filter {
             if !f.is_empty() {
                 if let Some(d) = self.dex_of(loc.midx) {
                     if let Ok(m) = d.method(gl(loc.midx)) {
@@ -16894,14 +17012,14 @@ impl Vm {
             }
         }
         static ADBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let is_ae_frame = *ADBG.get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some())
+        let is_ae_frame = frame_probes && *ADBG.get_or_init(|| crate::hotflags().aeqdbg)
             && self
                 .method_sig(loc.midx)
                 .map(|s| s.1 == "areEqual" && s.0.contains("Intrinsics"))
                 .unwrap_or(false)
             && args.len() == 2;
-        let ae_sample: Option<(V, V)> = if *ADBG
-            .get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some())
+        let ae_sample: Option<(V, V)> = if frame_probes
+            && *ADBG.get_or_init(|| crate::hotflags().aeqdbg)
         {
             let is_ae = self
                 .method_sig(loc.midx)
@@ -16952,8 +17070,8 @@ impl Vm {
         } else {
             None
         };
-        let cimpl_sample: Option<String> = if !*ADBG
-            .get_or_init(|| std::env::var_os("OVELO_AEQDBG").is_some())
+        let cimpl_sample: Option<String> = if !(frame_probes
+            && *ADBG.get_or_init(|| crate::hotflags().aeqdbg))
         {
             None
         } else {
@@ -17285,7 +17403,7 @@ impl Vm {
         // apart from "entered and never returned".
         static XDBGW: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
         let traced = match XDBGW.get_or_init(|| std::env::var("OVELO_EXDBG").ok()) {
-            Some(f) if std::env::var_os("OVELO_EXEXIT").is_some() => {
+            Some(f) if crate::hotflags().exexit => {
                 let eff = self.describe_method(loc.midx);
                 if f.is_empty() || f.split(',').any(|sub| eff.contains(sub)) {
                     // Print the class of the first object argument: for
@@ -17374,7 +17492,7 @@ impl Vm {
             }
         }
         static TDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *TDBG.get_or_init(|| std::env::var_os("OVELO_TOPMETHODS").is_some()) {
+        if *TDBG.get_or_init(|| crate::hotflags().topmethods) {
             thread_local! {
                 static COUNTS: std::cell::RefCell<std::collections::HashMap<GIdx, u64>> = std::cell::RefCell::new(std::collections::HashMap::new());
                 static TOTAL: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
@@ -17416,7 +17534,7 @@ impl Vm {
             }
         }
         static CDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *CDBG.get_or_init(|| std::env::var_os("OVELO_CONSTRAINTDBG").is_some()) {
+        if *CDBG.get_or_init(|| crate::hotflags().constraintdbg) {
             if let Ok(sig) = self.method_sig(loc.midx) {
                 let n = &sig.1;
                 if n.contains("onstraints")
@@ -17607,6 +17725,27 @@ impl Vm {
         });
         let stalldbg = crate::hotflags().stalldbg;
         let ffidbg = crate::hotflags().ffidbg;
+        // PSAMPLE/PCTRACE/OPCENSUS/ITRACE step gates — process-invariant, so
+        // the OnceLock is read ONCE per frame here instead of on every
+        // instruction inside step(); the per-flag OnceLocks behind the
+        // enabled bits keep their parsed state exactly as before.
+        static STEPFL: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+        let stepfl = *STEPFL.get_or_init(|| {
+            let mut f = 0u8;
+            if crate::hotflags().psample {
+                f |= 1;
+            }
+            if std::env::var("OVELO_PCTRACE").ok().is_some_and(|v| !v.trim().is_empty()) {
+                f |= 2;
+            }
+            if crate::hotflags().opcensus {
+                f |= 4;
+            }
+            if crate::hotflags().itrace {
+                f |= 8;
+            }
+            f
+        });
         let mut steps: u64 = 0;
         // Loop-invariant hoisting: `worker_yielders.contains_key` ran a hash
         // lookup on EVERY executed instruction, but a frame's worker status
@@ -17760,7 +17899,7 @@ impl Vm {
                     eprintln!("[ffidbg] pc={pc} v1={} v5={}", desc(v1), desc(v5));
                 }
             }
-            let res = self.step(fr, pc);
+            let res = self.step(fr, pc, stepfl);
             match res {
                 Ok(Out::Next(n)) => pc = n,
                 Ok(Out::Return(v)) => return Ok(v),
@@ -18012,30 +18151,7 @@ impl Vm {
     }
 
     /// One instruction at `pc` in `fr`.
-    fn step(&mut self, fr: &mut Frame, pc: usize) -> Rt<Out> {
-        // Combined per-step debug-flag read: the PSAMPLE/PCTRACE/OPCENSUS/
-        // ITRACE gates each ran their own OnceLock atomic load on EVERY
-        // executed dex instruction — four loads+branches of pure overhead
-        // per step in the common all-off case. One bitmask load instead;
-        // the per-flag OnceLocks behind the enabled bits keep their
-        // parsed state exactly as before.
-        static STEPFL: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-        let stepfl = *STEPFL.get_or_init(|| {
-            let mut f = 0u8;
-            if std::env::var_os("OVELO_PSAMPLE").is_some() {
-                f |= 1;
-            }
-            if std::env::var("OVELO_PCTRACE").ok().is_some_and(|v| !v.trim().is_empty()) {
-                f |= 2;
-            }
-            if std::env::var_os("OVELO_OPCENSUS").is_some() {
-                f |= 4;
-            }
-            if std::env::var_os("OVELO_ITRACE").is_some() {
-                f |= 8;
-            }
-            f
-        });
+    fn step(&mut self, fr: &mut Frame, pc: usize, stepfl: u8) -> Rt<Out> {
         // Step-level poor-man's sampler: catches in-method spin loops that
         // entry sampling cannot see — the same method+pc repeating across
         // samples is a loop; varying pcs are progress. OVELO_PSAMPLE gated.
@@ -19084,7 +19200,7 @@ impl Vm {
                     _ => InvokeKind::Interface,
                 };
                 let midx = gi(ins.idx.unwrap_or(0));
-                if std::env::var_os("OVELO_INVDBG").is_some() {
+                if crate::hotflags().invdbg {
                     eprintln!("[invdbg] op={:#x} fmt={:?} regs={:?} count_lit={:?}", op, ins.format, ins.regs, ins.lit);
                 }
                 let args: Vec<V> = if ins.format == ovelo_dex::Format::F3rc {

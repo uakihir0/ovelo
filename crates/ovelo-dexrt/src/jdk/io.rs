@@ -301,7 +301,7 @@ pub(crate) fn call(
         let arg = args.get(1).copied().unwrap_or(V::Ref(0));
         if let Some(path) = stream_arg_path(vm, arg) {
             let path = fspath(vm, &path);
-            if std::env::var_os("OVELO_STREAMDBG").is_some() {
+            if crate::hotflags().streamdbg {
                 eprintln!("[sdbg] RandomAccessFile open {} exists={}", path.display(), path.exists());
             }
             let file = std::fs::OpenOptions::new()
@@ -1315,7 +1315,7 @@ pub(crate) fn call(
             // Experiment flag: neuter the glide disk-cache write lane so
             // every cache lookup misses — discriminates cache-poisoning
             // from render-pipeline defects (cont.2043 black-tile probe).
-            let cache_neutered = std::env::var_os("OVELO_NOCACHE").is_some()
+            let cache_neutered = crate::hotflags().nocache
                 && path.to_string_lossy().contains("image_manager_disk_cache");
             let file = if cache_neutered {
                 Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "nocache"))
@@ -1351,7 +1351,7 @@ pub(crate) fn call(
         // Open the real file: arg is a File (Path host), a String, or a
         // FileDescriptor already carrying bytes (`getFD`/ParcelFileDescriptor).
         let arg = args.get(1).copied().unwrap_or(V::Ref(0));
-        if std::env::var_os("OVELO_STREAMDBG").is_some() {
+        if crate::hotflags().streamdbg {
             eprintln!("[sdbg] FileInputStream<init> fd-lane probe arg={:?}", arg);
         }
         let fd_bytes = match arg {
@@ -1377,7 +1377,7 @@ pub(crate) fn call(
                 // be opened — silently yielding an empty stream made
                 // missing-resource detection impossible for guests.
                 if let Some(p) = stream_arg_path(vm, arg) {
-                    if std::env::var_os("OVELO_STREAMDBG").is_some() {
+                    if crate::hotflags().streamdbg {
                         let hp = fspath(vm, &p);
                         eprintln!("[sdbg] FileInputStream open {} host={} exists={}", p, hp.display(), hp.exists());
                     }
@@ -6310,7 +6310,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     {
         return cipher_stream_call(vm, name, args);
     }
-    if std::env::var("OVELO_BAOSDBG").is_ok() && name == "toString" {
+    if crate::hotflags().baosdbg && name == "toString" {
         let d = match vm.heap.get(this) {
             Some(Obj::Host { desc, state, .. }) => format!("{desc} state={}", matches!(state, HostState::Bytes(..))),
             _ => "nonhost".into(),
@@ -6944,7 +6944,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     _ => std::rc::Rc::new(Vec::new()),
                 };
                 let t = String::from_utf8_lossy(&bytes).into_owned();
-                if std::env::var("OVELO_BAOSDBG").is_ok() {
+                if crate::hotflags().baosdbg {
                     eprintln!("[baosdbg] toString this={this} len={} out={t:?}", bytes.len());
                 }
                 return Ok(Some(Some(jstr(vm, &t))));
@@ -9543,7 +9543,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         "exists" => {
             let r = std_path.exists();
-            if std::env::var_os("OVELO_FILEDBG").is_some() {
+            if crate::hotflags().filedbg {
                 eprintln!("[filedbg] exists guest={} host={} -> {}", path, std_path.display(), r);
             }
             Some(V::I32(r as i32))
@@ -20953,7 +20953,7 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                         })
                     ) {
                         pseudo_set(vm, h, P_DATA, V::Ref(a));
-                        if std::env::var("OVELO_FMTDBG").is_ok() {
+                        if crate::hotflags().fmtdbg {
                             eprintln!("[fmtdbg] init fmt={h} appendable={a}");
                         }
                     }
@@ -43773,7 +43773,6 @@ mod checksum_probe_tests {
     /// the ISO-HDLC oracle every implementation is validated against.
     /// Streaming digests feed integrity checks across zip/gzip lanes.
     #[test]
-    #[test]
     fn probe_crc32c_oracle_vector() {
         let mut vm = avm();
         const CRCC: &str = "Ljava/util/zip/CRC32C;";
@@ -43792,6 +43791,7 @@ mod checksum_probe_tests {
         }
     }
 
+    #[test]
     fn probe_crc32_oracle_vector() {
         let mut vm = avm();
         const CRC: &str = "Ljava/util/zip/CRC32;";
@@ -54133,8 +54133,7 @@ mod file_mutation_probe_tests {
     const FILE: &str = "Ljava/io/File;";
 
     fn mkfile(vm: &mut crate::Vm, path: &str) -> V {
-        let f = host(vm, FILE, HostState::Path(path.to_string()));
-        f
+        host(vm, FILE, HostState::Path(path.to_string()))
     }
 
     fn uniq(tag: &str) -> String {
@@ -54256,7 +54255,7 @@ mod file_mutation_probe_tests {
         match r {
             Ok(Some(Some(V::Ref(0)))) | Ok(Some(Some(V::I32(0)))) => {}
             Ok(Some(Some(_))) => panic!("list on missing path must be null, got array"),
-            other => panic!("list unresolved"),
+            _ => panic!("list unresolved"),
         }
         let r2 = crate::jdk::call(&mut vm, FILE, "listFiles", "", &[missing]);
         match r2 {
@@ -54281,7 +54280,7 @@ mod file_mutation_probe_tests {
                     _ => panic!("list answer not an array"),
                 }
             }
-            other => panic!("list on real dir must answer array"),
+            _ => panic!("list on real dir must answer array"),
         }
         let _ = std::fs::remove_dir_all(super::fspath(&vm, &base));
     }
