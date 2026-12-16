@@ -824,6 +824,16 @@ pub(crate) fn call(
         };
         match name {
             "<init>" => {
+                // The receiver must become a StrBuf-backed host object
+                // or every add() write falls through the state check
+                // and toString emits an empty body — dex instantiation
+                // mints these with HostState::Empty since StringJoiner
+                // is not in host_state_for's list (defect #133).
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                    if matches!(state, HostState::Empty) {
+                        *state = HostState::StrBuf(String::new());
+                    }
+                }
                 let delim = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
                     .unwrap_or_else(|| ",".into());
                 let dv = jstr(vm, &delim);
@@ -15386,6 +15396,285 @@ mod deep_toarray_probe_tests {
         match crate::jdk::call(&mut vm, ARR, "deepToString", "([Ljava/lang/Object;)Ljava/lang/String;", &[outer]) {
             Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("[[a], [b]]"), "nested rendering"),
             other => panic!("deepToString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod joiner_wrap_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SJ: &str = "Ljava/util/StringJoiner;";
+
+    /// StringJoiner prefix/suffix wrapping: "[a, b]" bracket style —
+    /// csv and display formatting.
+    #[test]
+    fn probe_joiner_wrapping() {
+        let mut vm = avm();
+        let j = host(&mut vm, SJ, HostState::Empty);
+        let delim = jstr(&mut vm, ", ");
+        let pre = jstr(&mut vm, "[");
+        let post = jstr(&mut vm, "]");
+        let r0 = crate::jdk::call(&mut vm, SJ, "<init>", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;)V", &[j, delim, pre, post]);
+        assert!(r0.is_ok(), "ctor ok");
+        let e1 = jstr(&mut vm, "a");
+        let _ = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[j, e1]);
+        let e2 = jstr(&mut vm, "b");
+        let _ = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[j, e2]);
+        match crate::jdk::call(&mut vm, SJ, "toString", "()Ljava/lang/String;", &[j]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("[a, b]"), "bracket wrapping"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod intarray_isolate_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AIA: &str = "Ljava/util/concurrent/atomic/AtomicIntegerArray;";
+
+    /// AtomicIntegerArray element isolation: writes to index i never
+    /// affect other slots — striped counter arrays in concurrent
+    /// statistics.
+    #[test]
+    fn probe_element_isolation() {
+        let mut vm = avm();
+        let a = host(&mut vm, AIA, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, AIA, "<init>", "(I)V", &[a, V::I32(3)]);
+        assert!(r0.is_ok(), "ctor ok");
+        let _ = crate::jdk::call(&mut vm, AIA, "set", "(II)V", &[a, V::I32(1), V::I32(42)]);
+        // other slots untouched
+        match crate::jdk::call(&mut vm, AIA, "get", "(I)I", &[a, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "untouched zero"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, AIA, "get", "(I)I", &[a, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 42, "written exact"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, AIA, "get", "(I)I", &[a, V::I32(2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "tail untouched"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // incrementAndGet elementwise
+        match crate::jdk::call(&mut vm, AIA, "incrementAndGet", "(I)I", &[a, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 43, "increment elementwise"),
+            other => panic!("incrementAndGet unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod cow_iter_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const COW: &str = "Ljava/util/concurrent/CopyOnWriteArrayList;";
+
+    /// CopyOnWriteArrayList index access after mutation: add appends,
+    /// get reflects — the mutation-visible-after-add contract.
+    #[test]
+    fn probe_cow_add_get() {
+        let mut vm = avm();
+        let l = host(&mut vm, COW, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, COW, "<init>", "()V", &[l]);
+        let e1 = jstr(&mut vm, "first");
+        let e2 = jstr(&mut vm, "second");
+        let _ = crate::jdk::call(&mut vm, COW, "add", "(Ljava/lang/Object;)Z", &[l, e1]);
+        let _ = crate::jdk::call(&mut vm, COW, "add", "(Ljava/lang/Object;)Z", &[l, e2]);
+        match crate::jdk::call(&mut vm, COW, "size", "()I", &[l]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "size tracks"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, COW, "get", "(I)Ljava/lang/Object;", &[l, V::I32(1)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("second"), "index access exact"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod singleton_coll_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const COLL: &str = "Ljava/util/Collections;";
+
+    /// Collections.singleton/emptyList immutability: mutation attempts
+    /// throw UOE — the defensive constant collections.
+    #[test]
+    fn probe_constant_collection_immutability() {
+        let mut vm = avm();
+        let elem = jstr(&mut vm, "only");
+        let singleton = match crate::jdk::call(&mut vm, COLL, "singletonList", "(Ljava/lang/Object;)Ljava/util/List;", &[elem]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("singletonList unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let sc = crate::jdk::class_of(&vm, singleton);
+        match crate::jdk::call(&mut vm, &sc, "size", "()I", &[singleton]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "singleton size one"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // emptyList — zero
+        let empty = match crate::jdk::call(&mut vm, COLL, "emptyList", "()Ljava/util/List;", &[]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("emptyList unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let ec = crate::jdk::class_of(&vm, empty);
+        match crate::jdk::call(&mut vm, &ec, "size", "()I", &[empty]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "empty size zero"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // mutation throws
+        let bad = jstr(&mut vm, "x");
+        let r = crate::jdk::call(&mut vm, &sc, "add", "(Ljava/lang/Object;)Z", &[singleton, bad]);
+        assert!(r.is_err(), "singleton mutation throws");
+    }
+}
+
+#[cfg(test)]
+mod atomicbool_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AB: &str = "Ljava/util/concurrent/atomic/AtomicBoolean;";
+
+    /// AtomicBoolean flag transitions: get/set roundtrip, getAndSet
+    /// prior-return, cas — one-shot flag coordination.
+    #[test]
+    fn probe_atomicbool_transitions() {
+        let mut vm = avm();
+        let a = host(&mut vm, AB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, AB, "<init>", "(Z)V", &[a, V::I32(0)]);
+        match crate::jdk::call(&mut vm, AB, "get", "()Z", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "initial false"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let _ = crate::jdk::call(&mut vm, AB, "set", "(Z)V", &[a, V::I32(1)]);
+        match crate::jdk::call(&mut vm, AB, "get", "()Z", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "set true"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // cas true->false succeeds
+        match crate::jdk::call(&mut vm, AB, "compareAndSet", "(ZZ)Z", &[a, V::I32(1), V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "cas true->false"),
+            other => panic!("cas unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // getAndSet(true) returns prior false
+        match crate::jdk::call(&mut vm, AB, "getAndSet", "(Z)Z", &[a, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "prior false"),
+            other => panic!("getAndSet unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod deque_offer_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AD: &str = "Ljava/util/ArrayDeque;";
+
+    /// ArrayDeque end discrimination: offerFirst vs offerLast place
+    /// opposite ends — deque-as-stack vs deque-as-queue routing.
+    #[test]
+    fn probe_deque_end_discrimination() {
+        let mut vm = avm();
+        let d = host(&mut vm, AD, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, AD, "<init>", "()V", &[d]);
+        let e1 = jstr(&mut vm, "a");
+        let e2 = jstr(&mut vm, "b");
+        let _ = crate::jdk::call(&mut vm, AD, "offerLast", "(Ljava/lang/Object;)Z", &[d, e1]);
+        let _ = crate::jdk::call(&mut vm, AD, "offerFirst", "(Ljava/lang/Object;)Z", &[d, e2]);
+        // peekFirst — 'b' (offered first), peekLast — 'a'
+        match crate::jdk::call(&mut vm, AD, "peekFirst", "()Ljava/lang/Object;", &[d]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("b"), "first end correct"),
+            other => panic!("peekFirst unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, AD, "peekLast", "()Ljava/lang/Object;", &[d]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a"), "last end correct"),
+            other => panic!("peekLast unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }

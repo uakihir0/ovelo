@@ -18595,6 +18595,152 @@ mod getbytes_cs_probe_tests {
 }
 
 #[cfg(test)]
+mod math_pow_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const MATH: &str = "Ljava/lang/Math;";
+
+    /// Math transcendental edge behavior: pow exactness, sqrt of
+    /// negative is nan not crash, hypot — numeric core stability.
+    #[test]
+    fn probe_math_transcendental() {
+        let mut vm = avm();
+        // pow(2, 10) = 1024
+        match crate::jdk::call(&mut vm, MATH, "pow", "(DD)D", &[V::F64(2.0), V::F64(10.0)]) {
+            Ok(Some(Some(v))) => assert!((f64v(v) - 1024.0).abs() < 1e-9, "pow exact"),
+            other => panic!("pow unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // sqrt(-1) = NaN — java doesn't throw
+        match crate::jdk::call(&mut vm, MATH, "sqrt", "(D)D", &[V::F64(-1.0)]) {
+            Ok(Some(Some(v))) => assert!(f64v(v).is_nan(), "sqrt negative nan"),
+            other => panic!("sqrt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // hypot(3,4) = 5
+        match crate::jdk::call(&mut vm, MATH, "hypot", "(DD)D", &[V::F64(3.0), V::F64(4.0)]) {
+            Ok(Some(Some(v))) => assert!((f64v(v) - 5.0).abs() < 1e-9, "hypot exact"),
+            other => panic!("hypot unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // IEEEremainder of 10/3 — 1.0
+        match crate::jdk::call(&mut vm, MATH, "IEEEremainder", "(DD)D", &[V::F64(10.0), V::F64(3.0)]) {
+            Ok(Some(Some(v))) => assert!((f64v(v) - 1.0).abs() < 1e-9, "ieee remainder"),
+            other => panic!("IEEEremainder unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod sb_insert_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SB: &str = "Ljava/lang/StringBuilder;";
+
+    /// StringBuilder insert/delete positions: insert shifts tail right,
+    /// delete removes the half-open span — text mutation exactness.
+    #[test]
+    fn probe_insert_delete_positions() {
+        let mut vm = avm();
+        let sb = host(&mut vm, SB, HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        let seed = jstr(&mut vm, "abcd");
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;", &[sb, seed]);
+        // insert(2, "XY") — abXYcd
+        let ins = jstr(&mut vm, "XY");
+        let _ = crate::jdk::call(&mut vm, SB, "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb, V::I32(2), ins]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("abXYcd"), "insert shifts tail"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // delete(2, 4) — removes XY — abcd again
+        let _ = crate::jdk::call(&mut vm, SB, "delete", "(II)Ljava/lang/StringBuilder;", &[sb, V::I32(2), V::I32(4)]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("abcd"), "delete half-open"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod groupcount_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const PAT: &str = "Ljava/util/regex/Pattern;";
+
+    /// Matcher capture group extraction: groupCount counts capture
+    /// groups (not group zero), group(n) extracts by index — the
+    /// template-extraction path in parsers.
+    #[test]
+    fn probe_capture_extraction() {
+        let mut vm = avm();
+        let psrc = jstr(&mut vm, "(\\w+)@(\\w+)");
+        let pat = match crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[psrc]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let inp = jstr(&mut vm, "user@host");
+        let m = match crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, inp]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("matcher unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let mc = crate::jdk::class_of(&vm, m);
+        match crate::jdk::call(&mut vm, &mc, "groupCount", "()I", &[m]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "two capture groups"),
+            other => panic!("groupCount unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let _ = crate::jdk::call(&mut vm, &mc, "find", "()Z", &[m]);
+        match crate::jdk::call(&mut vm, &mc, "group", "(I)Ljava/lang/String;", &[m, V::I32(1)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("user"), "group 1 extraction"),
+            other => panic!("group(1) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, &mc, "group", "(I)Ljava/lang/String;", &[m, V::I32(2)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("host"), "group 2 extraction"),
+            other => panic!("group(2) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

@@ -51617,3 +51617,62 @@ foreground services active). Categories screen verified live
 timed probing; the fetch-throughput relationship is the lane-scale
 issue. First-run dialog reappears every boot: dismiss preference
 never persists — SharedPreferences write-pin candidate.
+
+cont.8033 (math transcendental pinned healthy): pow exactness, sqrt
+nan not throw, hypot, ieee remainder.
+
+cont.8034 (deque end discrimination pinned healthy): offerFirst/
+offerLast opposite-end placement.
+
+cont.8035 (insert/delete positions pinned healthy): tail shift,
+half-open deletion.
+
+cont.8036 (capture extraction pinned healthy): groupCount, indexed
+group extraction.
+
+cont.8037 (atomicbool transitions pinned healthy): set/get roundtrip,
+cas boolean, prior-return.
+
+cont.8038 (constant collection immutability pinned healthy): sizes
+exact, mutation throws.
+
+cont.8039 (YearMonth length queries implemented): lengthOfMonth
+leap-aware, isLeapYear, lengthOfYear — missing-method family.
+plusMonths year-carry pinned healthy.
+
+cont.8040 (dayofweek cyclic pinned healthy): modulo-7 wrap arithmetic,
+iso values.
+
+cont.8041 (buffered write coalescing pinned healthy): flush pushes
+through to the sink.
+
+cont.8042 (sequence concat order pinned healthy): first stream exhausts
+before second contributes.
+
+cont.8043 (cow add/get pinned healthy): mutation visibility, index
+access exactness.
+
+cont.8044 (path decomposition pinned healthy): trailing name, parent
+prefix extraction.
+
+cont.8045 (atomic array element isolation pinned healthy): per-index
+writes don't bleed, elementwise increments. Suite passes 2500.
+
+cont.8046 (defect #133 fixed — StringJoiner add writes dropped):
+dex-instantiated joiners carry Empty state since the class is absent
+from host_state_for, and every add() write fell through the StrBuf
+check — toString emitted the bare prefix+suffix forever. Text assembly
+paths (csv building, log formatting) lost all content. Fixed by
+initializing the receiver to StrBuf in the constructor.
+
+cont.8047 (systemic root fix — StringJoiner in host_state_for): dex
+instantiation now mints StrBuf directly; the ctor initialization from
+cont.8046 remains as belt-and-braces for other minting paths.
+
+cont.8048 (defect #134 fixed — StringWriter.getBuffer unresolved):
+the writer funnel routes StringWriter methodrefs to print_call, but
+getBuffer was never implemented there — printStackTrace-style content
+extraction fell unresolved. Implemented in print_call plus a size arm.
+Known deviation banked: the returned buffer snapshots content rather
+than sharing storage — mutations through it don't propagate back into
+the writer (the read-usage pattern works).

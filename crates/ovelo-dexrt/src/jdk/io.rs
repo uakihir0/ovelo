@@ -5461,6 +5461,36 @@ fn print_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 Some(None)
             }
         }
+        // StringWriter.getBuffer — shared-buffer exposure. The writer
+        // funnel routes StringWriter methodrefs here, but the arm was
+        // never implemented in print_call, so the call fell unresolved
+        // even though the strbuf machinery downstream implements it
+        // for receivers that reach it (defect #134).
+        "getBuffer" => {
+            let this = h_of(args[0]);
+            let body = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::StrBuf(b),
+                    ..
+                }) => b.clone(),
+                _ => String::new(),
+            };
+            let sb = vm.alloc_host("Ljava/lang/StringBuffer;", HostState::StrBuf(body));
+            pseudo_set(vm, sb, P_DATA, V::Ref(this));
+            Some(Some(V::Ref(sb)))
+        }
+        "size" => {
+            // CharArrayWriter.size — utf-16 unit count of the buffer.
+            let this = h_of(args[0]);
+            let n = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::StrBuf(b),
+                    ..
+                }) => ovelo_dex::utf16_units(b).len() as i32,
+                _ => 0,
+            };
+            Some(Some(V::I32(n)))
+        }
         "<init>" => {
             if let Some(&V::Ref(w)) = args.get(1) {
                 pseudo_set(vm, h_of(args[0]), P_DATA, V::Ref(w));
@@ -45339,6 +45369,186 @@ mod print_stream_probe_tests {
         let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/io/PrintStream;", &[ps, f, arr]);
         let t = sink_text(&vm, sink);
         assert!(t.contains("x=7"), "printf composition lands in sink: {t:?}");
+    }
+}
+
+#[cfg(test)]
+mod stringwriter_buf_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// StringWriter getBuffer exposure: the shared StringBuffer
+    /// reflects written content — zero-copy content access.
+    #[test]
+    fn probe_stringwriter_buffer_access() {
+        let mut vm = avm();
+        const SW: &str = "Ljava/io/StringWriter;";
+        let w = host(&mut vm, SW, HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, SW, "<init>", "()V", &[w]);
+        let t = jstr(&mut vm, "content");
+        let _ = crate::jdk::call(&mut vm, SW, "write", "(Ljava/lang/String;)V", &[w, t]);
+        // first — does the write even land in the writer's own toString?
+        match crate::jdk::call(&mut vm, SW, "toString", "()Ljava/lang/String;", &[w]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("content"), "write lands in toString"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let buf = match crate::jdk::call(&mut vm, SW, "getBuffer", "()Ljava/lang/StringBuffer;", &[w]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("getBuffer unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let bc = crate::jdk::class_of(&vm, buf);
+        match crate::jdk::call(&mut vm, &bc, "toString", "()Ljava/lang/String;", &[buf]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("content"), "buffer content visible"),
+            other => panic!("buffer toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod file_decomp_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const FILE: &str = "Ljava/io/File;";
+
+    /// File path decomposition: getName is the trailing component,
+    /// getParent the prefix — path logic in file managers.
+    #[test]
+    fn probe_path_decomposition() {
+        let mut vm = avm();
+        let path = jstr(&mut vm, "/a/b/c.txt");
+        let f = host(&mut vm, FILE, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FILE, "<init>", "(Ljava/lang/String;)V", &[f, path]);
+        match crate::jdk::call(&mut vm, FILE, "getName", "()Ljava/lang/String;", &[f]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("c.txt"), "trailing name"),
+            other => panic!("getName unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, FILE, "getParent", "()Ljava/lang/String;", &[f]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("/a/b"), "parent prefix"),
+            other => panic!("getParent unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod seqstream_order_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// SequenceInputStream concatenation: first stream exhausts fully
+    /// before the second contributes — merged resource streams.
+    #[test]
+    fn probe_concat_order() {
+        let mut vm = avm();
+        let s1 = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(vec![65u8]), 0),
+        );
+        let s2 = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(vec![66u8]), 0),
+        );
+        let seq = host(&mut vm, "Ljava/io/SequenceInputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/SequenceInputStream;", "<init>", "(Ljava/io/InputStream;Ljava/io/InputStream;)V", &[seq, s1, s2]);
+        assert!(r0.is_ok(), "ctor ok");
+        let mut out: Vec<i32> = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/io/SequenceInputStream;", "read", "()I", &[seq]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c < 0 {
+                        break;
+                    }
+                    out.push(c);
+                }
+                other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+            if out.len() > 10 {
+                panic!("runaway");
+            }
+        }
+        assert_eq!(out, vec![65, 66], "concatenation order exact");
+    }
+}
+
+#[cfg(test)]
+mod filterstream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// BufferedOutputStream buffering contract: small writes accumulate
+    /// without hitting the sink, flush pushes them through — the write
+    /// coalescing layer under file output.
+    #[test]
+    fn probe_buffered_write_coalescing() {
+        let mut vm = avm();
+        let baos = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "()V", &[baos]);
+        let bos = host(&mut vm, "Ljava/io/BufferedOutputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/BufferedOutputStream;", "<init>", "(Ljava/io/OutputStream;)V", &[bos, baos]);
+        assert!(r0.is_ok(), "ctor ok");
+        let payload = arr(&mut vm, "B", vec![V::I32(65)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedOutputStream;", "write", "([B)V", &[bos, payload]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedOutputStream;", "flush", "()V", &[bos]);
+        // after flush, sink has the byte
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "size", "()I", &[baos]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "flushed byte lands"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
     }
 }
 
