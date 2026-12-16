@@ -211,6 +211,10 @@ const P_TZ_HOST: u32 = u32::MAX - 1061;
 /// exactly once (the zone object itself is not retained in the
 /// millis-only host state).
 pub(crate) const P_ZONED_OFF: u32 = u32::MAX - 5066;
+/// Pseudo key on a ZonedDateTime: the zone OBJECT it was zoned with
+/// (ZoneId/ZoneOffset host) — getZone answers it and arithmetic
+/// re-resolves DST offsets through it.
+pub(crate) const P_ZONED_ZONE: u32 = u32::MAX - 7027;
 pub(crate) const P_INSTANT_NANO: u32 = u32::MAX - 7001;
 // Period component slots — java stores years/months/days SEPARATELY
 // (Period.of(1, 14, 0).getMonths() is 14, not normalized), so each
@@ -1946,6 +1950,9 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                 );
                 if let V::Ref(zhh) = zh {
                     pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
+                    if let Some(zv) = args.get(1).copied() {
+                        pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+                    }
                 }
                 Some(Some(zh))
             }
@@ -1967,6 +1974,8 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                 let zh = host(vm, zclass, HostState::Millis(ms));
                 if let V::Ref(zhh) = zh {
                     pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
+                    let zo = host(vm, "Ljava/time/ZoneOffset;", HostState::Millis(off));
+                    pseudo_set(vm, zhh, P_ZONED_ZONE, zo);
                 }
                 Some(Some(zh))
             }
@@ -1985,7 +1994,10 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
             if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first().copied()) {
                 if let Some(off) = pseudo_get(vm, src, P_ZONED_OFF) {
                     pseudo_set(vm, zhh, P_ZONED_OFF, off);
-                }
+                    if let Some(zv) = pseudo_get(vm, src, P_ZONED_ZONE) {
+                        pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+                    }
+}
             }
             Some(Some(zh))
         },
@@ -2065,7 +2077,10 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
             if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first()) {
                 if let Some(off) = pseudo_get(vm, *src, P_ZONED_OFF) {
                     pseudo_set(vm, zhh, P_ZONED_OFF, off);
-                }
+                    if let Some(zv) = pseudo_get(vm, *src, P_ZONED_ZONE) {
+                        pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+                    }
+}
             }
             Some(Some(zh))
         }
@@ -2086,11 +2101,23 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                 HostState::Millis(ms - off),
             )))
         }
-        "getZone" => Some(Some(host(
-            vm,
-            "Ljava/time/ZoneId;",
-            HostState::StrBuf("UTC".into()),
-        ))),
+        "getZone" => {
+            // The zone the temporal was zoned with — the constant-UTC
+            // stand-in made zone-aware round trips (formatting with
+            // zone, withZoneSameInstant chains) silently zoneless.
+            if let Some(V::Ref(h)) = args.first().copied() {
+                if let Some(zv @ V::Ref(zh)) = pseudo_get(vm, h, P_ZONED_ZONE) {
+                    if zh != 0 {
+                        return Ok(Some(Some(zv)));
+                    }
+                }
+            }
+            Some(Some(host(
+                vm,
+                "Ljava/time/ZoneId;",
+                HostState::StrBuf("UTC".into()),
+            )))
+        }
         "getYear" => {
             if crate::dbg_flag("OVELO_TIMEDBG") {
                 eprintln!("[time] getYear ms={ms} -> {y}");
@@ -2125,7 +2152,10 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
             if let (V::Ref(zhh), Some(V::Ref(srch))) = (zh, args.first().copied()) {
                 if let Some(off) = pseudo_get(vm, srch, P_ZONED_OFF) {
                     pseudo_set(vm, zhh, P_ZONED_OFF, off);
-                }
+                    if let Some(zv) = pseudo_get(vm, srch, P_ZONED_ZONE) {
+                        pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+                    }
+}
             }
             Some(Some(zh))
         }
@@ -2151,7 +2181,10 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
             if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first()) {
                 if let Some(off) = pseudo_get(vm, *src, P_ZONED_OFF) {
                     pseudo_set(vm, zhh, P_ZONED_OFF, off);
-                }
+                    if let Some(zv) = pseudo_get(vm, *src, P_ZONED_ZONE) {
+                        pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+                    }
+}
             }
             Some(Some(zh))
         }
@@ -8017,6 +8050,21 @@ mod zdt_compare_probe_tests {
                 assert_eq!(i32v(v), 1, "one hour later isAfter");
             }
             _ => panic!("isAfter c unresolved"),
+        }
+        // getZone answers the zone the temporal was zoned with — the
+        // parsed +09:00 zoning must come back as an offset object, not
+        // the constant-UTC stand-in
+        match crate::jdk::call(&mut vm, ZDT, "getZone", "()Ljava/time/ZoneId;", &[a]) {
+            Ok(Some(Some(zv))) => {
+                match crate::jdk::call(&mut vm, "Ljava/time/ZoneOffset;", "getId", "()Ljava/lang/String;", &[zv]) {
+                    Ok(Some(Some(idv))) => {
+                        let zs = v_to_s(&mut vm, idv);
+                        assert!(zs.contains("+09"), "getZone echoes the offset zone, got {zs}");
+                    }
+                    other => panic!("getId unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+                }
+            }
+            other => panic!("getZone unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }

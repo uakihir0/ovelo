@@ -2562,6 +2562,27 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                         } else if desc == "Ljava/time/Instant;" {
                             let (y, mo, d, hh, mi, sec, _) = time::ms_fields(*ms);
                             format!("{y:04}-{mo:02}-{d:02}T{hh:02}:{mi:02}:{sec:02}Z")
+                        } else if desc == "Ljava/time/ZoneOffset;" {
+                            // ISO-8601 offset id — the millis-shaped host
+                            // otherwise fell into the legacy wall format
+                            // and rendered a zone as a fake 1970 date.
+                            let sec = *ms / 1000;
+                            if sec == 0 {
+                                "Z".to_string()
+                            } else {
+                                let a = sec.unsigned_abs();
+                                let base = format!(
+                                    "{}{:02}:{:02}",
+                                    if sec < 0 { "-" } else { "+" },
+                                    a / 3600,
+                                    (a % 3600) / 60
+                                );
+                                if !a.is_multiple_of(60) {
+                                    format!("{base}:{:02}", a % 60)
+                                } else {
+                                    base
+                                }
+                            }
                         } else {
                             time::date_to_string(*ms)
                         }

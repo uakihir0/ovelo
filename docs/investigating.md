@@ -52261,3 +52261,31 @@ shows 00 41.8, end (wall 80s) shows 01 16.9 — delta 35.1s in 35s
 wall = 1:1 real-time rate. Start fired ~3.1s wall both measurements
 consistent. Tenths digit live (.8→.9). Full chain: click → state
 machine → real-time chronometer. Giant-digit rendering faithful.
+
+cont.8080 (defect #140: ZonedDateTime.getZone constant-UTC stand-in +
+ZoneOffset rendering): the zone object now rides the temporal as a
+pseudo — stored at ofInstant (verbatim) and parse (minted ZoneOffset),
+propagated through arithmetic/withX/truncation alongside the offset.
+getZone answers it. Companion fix: v_to_s rendered ZoneOffset's
+millis-shaped host in the legacy wall format (a zone printed as a fake
+1970 date) — ISO offset ids now.
+
+cont.8080 (env-walk family expansion — measure + JSON lexer lanes):
+the snapfast audit (cont.8079) generalizes. Raw environ walks confirmed
+in three hot lanes, all process-launch constants that need only a
+OnceLock memo: (1) measure path — OVELO_NO_MEAS_MEMO fires per measure
+memoization and OVELO_CONTENT_FLOOR per container measure fixup
+(view.rs:12449/12388) — measure is the composition bottleneck lane and
+a plausible contributor to the minutes-long reader churn; (2) JSON
+lexer — canConsumeValue and consumeNextToken are PER-TOKEN host lanes
+and each evaluates TWO env reads per invocation (kser.rs:950-968), so
+a large JSON document pays thousands of environ walks during sync/parse;
+(3) choreographer — OVELO_FRAME_DELAY per frame post (view.rs:8238).
+Environ walks cost hundreds of nanoseconds under the process-wide
+environment lock AND serialize against thread spawns — the hidden cost
+is contention, not just the scan. Mechanical fix family: memoize each
+behind a static OnceLock at the use site, zero semantic risk (env is
+process-launch state). Combined with snapfast this family plausibly
+accounts for the majority of non-dispatch interpreter overhead in real
+apps. Fix diffs prepared in ~/ovelo-work/perf-patch/ — apply post-gates
+with before/after measurement on the iget/parse-heavy benchmarks.
