@@ -6299,6 +6299,61 @@ mod localtime_probe_tests {
 }
 
 #[cfg(test)]
+mod localdatetime_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LDT: &str = "Ljava/time/LocalDateTime;";
+
+    /// LocalDateTime composite: of() carries date+time fields,
+    /// plusDays/plusHours compose across midnight — the dominant
+    /// timestamp type in business logic.
+    #[test]
+    fn probe_localdatetime_composition() {
+        let mut vm = avm();
+        // 2024-03-15T10:30
+        let d = match crate::jdk::call(&mut vm, LDT, "of", "(IIIII)Ljava/time/LocalDateTime;", &[V::I32(2024), V::I32(3), V::I32(15), V::I32(10), V::I32(30)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, LDT, "getHour", "()I", &[d]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 10, "hour exact"),
+            other => panic!("getHour unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, LDT, "getDayOfMonth", "()I", &[d]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 15, "day exact"),
+            _ => panic!("getDayOfMonth unresolved"),
+        }
+        // plusHours 20 — crosses into the next day (mar 16, 06:30)
+        let d2 = match crate::jdk::call(&mut vm, LDT, "plusHours", "(J)Ljava/time/LocalDateTime;", &[d, V::I64(20)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("plusHours unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, LDT, "getDayOfMonth", "()I", &[d2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 16, "crossed midnight"),
+            _ => panic!("getDayOfMonth unresolved"),
+        }
+        match crate::jdk::call(&mut vm, LDT, "getHour", "()I", &[d2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 6, "06:30"),
+            _ => panic!("getHour unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod civil_tests {
     /// civil calendar conversion pin (cont.7352): days_from_civil and
     /// civil_from_days must roundtrip across the full proleptic range
