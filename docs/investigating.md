@@ -50951,3 +50951,6 @@ iterators walk the original contents — listener-list correctness.
 
 cont.7947 (replace literal/regex split pinned healthy): CharSequence
 replace literal, replaceAll regex, replaceFirst single, char replace.
+
+cont.7948 (buffered chain integrity pinned healthy): full byte delivery
+through the decorator, exact content, persistent EOF.
