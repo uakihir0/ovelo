@@ -52568,3 +52568,12 @@ window at all (2/4 attempts); interaction drill-down unproven; icons
 render but with heavy blue-ish overlay tint in rows (possible tint
 fidelity defect or the dialog scrim — scrim more likely since dialog
 was up). Index throughput still the wall for fresh installs.
+
+cont.8097 (defect #148: cross-zone Duration/ChronoUnit between): both
+measured wall-reading differences — the same instant zoned +09:00 and
+UTC reported a 9-hour duration. New temporal_instant_ms helper reads
+the instant only when the host actually carries a zone offset (unlike
+zdt_instant_ms, whose no-pseudo fallback assumes a system-zoned wall —
+wrong for plain Instant inputs). ChronoUnit time-based units measure
+instants; calendar units keep wall-field extraction. Pinned non-
+vacuously (same instant two zonings = zero).
