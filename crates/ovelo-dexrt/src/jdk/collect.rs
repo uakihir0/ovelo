@@ -17631,6 +17631,88 @@ mod atomic_probe_tests {
 }
 
 #[cfg(test)]
+mod treemap_nav_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const TM: &str = "Ljava/util/TreeMap;";
+
+    /// TreeMap navigation matrix: floor/ceiling/higher/lower boundary
+    /// exactness — the inclusive/exclusive discrimination is the whole
+    /// contract.
+    #[test]
+    fn probe_treemap_navigation_matrix() {
+        let mut vm = avm();
+        let m = host(&mut vm, TM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[m]);
+        // insert keys 10, 20, 30 (boxed integers)
+        for k in [10i32, 20, 30] {
+            let ki = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(k)]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("valueOf unresolved"),
+            };
+            let v = jstr(&mut vm, &format!("v{k}"));
+            let _ = crate::jdk::call(&mut vm, TM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, ki, v]);
+        }
+        // floorKey(20) == 20 (inclusive)
+        let k20 = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(20)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("valueOf unresolved"),
+        };
+        match crate::jdk::call(&mut vm, TM, "floorKey", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k20]) {
+            Ok(Some(Some(v))) => {
+                match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "()I", &[v]) {
+                    Ok(Some(Some(iv))) => assert_eq!(i32v(iv), 20, "floor inclusive of exact key"),
+                    _ => panic!("intValue unresolved"),
+                }
+            }
+            _ => panic!("floorKey unresolved"),
+        }
+        // higherKey(20) == 30 (exclusive)
+        let k20b = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(20)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("valueOf unresolved"),
+        };
+        match crate::jdk::call(&mut vm, TM, "higherKey", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k20b]) {
+            Ok(Some(Some(v))) => {
+                match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "()I", &[v]) {
+                    Ok(Some(Some(iv))) => assert_eq!(i32v(iv), 30, "higher exclusive of exact key"),
+                    _ => panic!("intValue unresolved"),
+                }
+            }
+            _ => panic!("higherKey unresolved"),
+        }
+        // lowerKey(10) == null (nothing below)
+        let k10 = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(10)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("valueOf unresolved"),
+        };
+        match crate::jdk::call(&mut vm, TM, "lowerKey", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k10]) {
+            Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0) | V::I32(0)), "no key below first"),
+            _ => panic!("lowerKey unresolved"),
+        }
+        // firstKey throws NoSuchElementException on empty map
+        let m2 = host(&mut vm, TM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[m2]);
+        let r = crate::jdk::call(&mut vm, TM, "firstKey", "()Ljava/lang/Object;", &[m2]);
+        assert!(r.is_err(), "firstKey on empty must throw NoSuchElementException");
+    }
+}
+
+#[cfg(test)]
 mod bitset_negative_probe_tests {
     use crate::jdk::*;
     use crate::V;

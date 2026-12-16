@@ -49950,3 +49950,12 @@ document → display end-to-end in a real utility. Note: store contains
 a template-stub APK under org.billthefarmer.notes (renders package
 name + "Tap me" button — hello-world scaffold, not the real notes
 app); store-content anomaly worth a census of template stubs.
+
+cont.7850 (TreeMap navigation matrix pinned + shallow census):
+floor/higher inclusive-exclusive boundary discrimination, null-below-
+first, firstKey-throws-on-empty all verified correct. Census shallow
+lane re-confirmed at floor (5.02 allocs, 1134ns) — full rotation now
+complete this era: scalar 4.00/929ns, ref 8.00/784ns, deep 7.02/2402ns,
+shallow 5.02/1134ns, instantiate confirmed earlier. The internal
+.max(0) clamps in the sublist bookkeeping sweep verified legitimate
+(defensive on stored state, never user-input validation).
