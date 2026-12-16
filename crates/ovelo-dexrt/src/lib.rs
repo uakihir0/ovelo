@@ -6241,7 +6241,7 @@ impl Vm {
         REG_RANGES.with(|rr| {
             for (ptr, len) in rr.borrow().iter().copied() {
                 let base = ptr as *const usize;
-                let words = len * std::mem::size_of::<V>() / 8;
+                let words = len / 8;
                 for wi in 0..words {
                     // SAFETY: registered ranges are live Vec backing
                     // stores; removal happens before the Vec drops, and
@@ -17115,6 +17115,12 @@ impl Vm {
         let mut regs = self.nreg_pool.pop().unwrap_or_default();
         regs.clear();
         regs.resize(nregs, 0i64);
+        // JIT SSA values are type-erased machine values invisible to the
+        // coroutine-stack scan. The compiler spills them back into this
+        // backing store before every runtime-service call; registering the
+        // range makes those spilled references GC-visible exactly like an
+        // interpreted frame's Vec<V> registers.
+        let _reg_guard = RegRangeGuard::new_i64(&regs);
         let write = |regs: &mut Vec<i64>, i: usize, a: &V| {
             if i < regs.len() {
                 regs[i] = match a {
@@ -18382,9 +18388,19 @@ pub(crate) struct RegRangeGuard {
 
 impl RegRangeGuard {
     fn new(regs: &[V]) -> Self {
-        let ptr = regs.as_ptr() as usize;
+        Self::new_raw(regs.as_ptr() as usize, std::mem::size_of_val(regs))
+    }
+
+    /// Register a raw i64 JIT register file. REG_RANGES lengths are bytes;
+    /// the conservative scan is type-erased already, so the width of the
+    /// original element type does not matter.
+    fn new_i64(regs: &[i64]) -> Self {
+        Self::new_raw(regs.as_ptr() as usize, std::mem::size_of_val(regs))
+    }
+
+    fn new_raw(ptr: usize, len_bytes: usize) -> Self {
         if ptr != 0 {
-            REG_RANGES.with(|r| r.borrow_mut().push((ptr, regs.len())));
+            REG_RANGES.with(|r| r.borrow_mut().push((ptr, len_bytes)));
         }
         Self { ptr }
     }
@@ -24489,6 +24505,25 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn reg_range_guard_lengths_are_bytes_for_v_and_i64() {
+        // The conservative scan interprets REG_RANGES lengths as bytes.
+        // Pin both backing-store kinds: interpreted Vec<V> frames and the
+        // raw i64 lanes used by tier-2 compiled frames.
+        let vals = [V::I32(1), V::I32(2), V::I32(3)];
+        {
+            let _g = RegRangeGuard::new(&vals);
+            let len = REG_RANGES.with(|r| r.borrow().last().map(|(_, len)| *len));
+            assert_eq!(len, Some(std::mem::size_of_val(&vals)));
+        }
+        let lanes = [0i64; 5];
+        {
+            let _g = RegRangeGuard::new_i64(&lanes);
+            let len = REG_RANGES.with(|r| r.borrow().last().map(|(_, len)| *len));
+            assert_eq!(len, Some(std::mem::size_of_val(&lanes)));
+        }
+    }
+
     fn aot_object_param_and_return_bit_exact() {
         // id(o) = o — move-object/return-object are bit copies of the
         // reference handle in the i64-slot ABI. Before reference types

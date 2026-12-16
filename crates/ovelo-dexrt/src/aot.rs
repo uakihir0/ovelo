@@ -368,6 +368,7 @@ fn build_function(
             ins,
             &vars,
             &blocks,
+            regs_ptr,
             flag_ptr,
             next,
             result_var,
@@ -398,6 +399,21 @@ fn is_terminator(ins: &Insn) -> bool {
     )
 }
 
+/// Spill every dex register SSA value into the memory-backed register
+/// file before entering a runtime service. Services can allocate and
+/// trigger GC; object handles otherwise live only in machine registers
+/// or Cranelift spill slots, neither of which the VM root scan can see.
+/// The scan is already conservative, so spilling integer lanes too is
+/// safe (it can over-pin, never under-root) and far cheaper than a full
+/// dex type-inference pass.
+fn spill_regs_for_service(b: &mut FunctionBuilder, regs_ptr: Value, vars: &[Variable]) {
+    for (i, var) in vars.iter().enumerate() {
+        let v = b.use_var(*var);
+        b.ins()
+            .store(MemFlagsData::trusted(), v, regs_ptr, i as i32 * 8);
+    }
+}
+
 /// Emit one instruction. `false` = bail to the interpreter.
 /// `next` = the block of the next instruction (brif's not-taken edge).
 #[allow(clippy::too_many_arguments)]
@@ -406,6 +422,7 @@ fn emit(
     ins: &Insn,
     vars: &[Variable],
     blocks: &HashMap<u32, Block>,
+    regs_ptr: Value,
     flag_ptr: Value,
     next: Option<Block>,
     result_var: Variable,
@@ -500,6 +517,7 @@ fn emit(
             let callee = b.ins().iconst(types::I64, callee_bits as i64);
             let kindv = b.ins().iconst(types::I64, kind);
             let nargs = b.ins().iconst(types::I64, regidxs.len() as i64);
+            spill_regs_for_service(b, regs_ptr, vars);
             let call = b
                 .ins()
                 .call(invoke_ref, &[caller, callee, kindv, args_ptr, nargs, flag_ptr]);
