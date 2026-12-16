@@ -31834,8 +31834,25 @@ fn server_socket_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             };
             Some(Some(V::I32(ms)))
         }
-        "setReuseAddress" | "setReceiveBufferSize" | "setPerformancePreferences" => Some(None),
-        "getReuseAddress" => Some(Some(V::I32(0))),
+        "setReceiveBufferSize" | "setPerformancePreferences" => Some(None),
+        "setReuseAddress" => {
+            if let Some(V::Ref(h)) = args.first().copied() {
+                pseudo_set(vm, h, P_SOCK_REUSEADDR, args.get(1).copied().unwrap_or(V::I32(1)));
+            }
+            Some(None)
+        }
+        "getReuseAddress" => {
+            let v = args
+                .first()
+                .copied()
+                .and_then(|x| match x {
+                    V::Ref(h) => pseudo_get(vm, h, P_SOCK_REUSEADDR),
+                    _ => None,
+                })
+                .map(|v| i32v(v))
+                .unwrap_or(0);
+            Some(Some(V::I32(v)))
+        }
         "getReceiveBufferSize" => Some(Some(V::I32(64 * 1024))),
         "toString" => Some(Some(jstr(vm, "ServerSocket"))),
         _ => None,
@@ -32316,6 +32333,11 @@ fn inet_desc_for(name: &str) -> &'static str {
     }
 }
 
+/// Pseudo keys for the InetSocketAddress unresolved flag (FF73) and the
+/// socket reuse-address option bit (FF74).
+pub(crate) const P_INET_UNRESOLVED: u64 = 0xFFFD_FF73;
+pub(crate) const P_SOCK_REUSEADDR: u64 = 0xFFFD_FF74;
+
 fn inet_socket_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
         "<init>" => {
@@ -32382,7 +32404,35 @@ fn inet_socket_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Optio
             };
             Some(Some(inet_host_from_name(vm, &host_name_s)))
         }
-        "isUnresolved" => Some(Some(V::I32(0))),
+        // defect #208: createUnresolved was missing entirely and
+        // isUnresolved answered constant false — dns-bypass paths (proxied
+        // networking) could not construct or recognize deferred addresses.
+        "createUnresolved" => {
+            // static: args[0]=host, args[1]=port
+            let host_name = sv(vm, args.first().copied().unwrap_or(V::Ref(0)))
+                .unwrap_or_default();
+            let port = args.get(1).copied().map(i32v).unwrap_or(0);
+            let a = host(vm, "Ljava/net/InetSocketAddress;", HostState::Empty);
+            if let V::Ref(ah) = a {
+                let hj = jstr(vm, &host_name);
+                pseudo_set(vm, ah, P_INET_HOST, hj);
+                pseudo_set(vm, ah, P_INET_PORT, V::I32(port));
+                pseudo_set(vm, ah, P_INET_UNRESOLVED, V::I32(1));
+            }
+            Some(Some(a))
+        }
+        "isUnresolved" => {
+            let un = args
+                .first()
+                .copied()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, h, P_INET_UNRESOLVED),
+                    _ => None,
+                })
+                .map(|v| i32v(v) != 0)
+                .unwrap_or(false);
+            Some(Some(V::I32(un as i32)))
+        }
         "toString" => {
             let (host, port) = args
                 .first()
@@ -33209,8 +33259,26 @@ fn datagram_socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<
             };
             Some(Some(out))
         }
-        "bind" | "setBroadcast" | "setReuseAddress" | "setTrafficClass" => Some(None),
-        "getBroadcast" | "getReuseAddress" => Some(Some(V::I32(1))),
+        "bind" | "setBroadcast" | "setTrafficClass" => Some(None),
+        "setReuseAddress" => {
+            if let Some(V::Ref(h)) = args.first().copied() {
+                pseudo_set(vm, h, P_SOCK_REUSEADDR, args.get(1).copied().unwrap_or(V::I32(1)));
+            }
+            Some(None)
+        }
+        "getBroadcast" => Some(Some(V::I32(1))),
+        "getReuseAddress" => {
+            let v = args
+                .first()
+                .copied()
+                .and_then(|x| match x {
+                    V::Ref(h) => pseudo_get(vm, h, P_SOCK_REUSEADDR),
+                    _ => None,
+                })
+                .map(|v| i32v(v))
+                .unwrap_or(1);
+            Some(Some(V::I32(v)))
+        }
         // MulticastSocket beans — multicast routing is absent on this
         // host surface, so join/leave are no-ops and the TTL/loopback/
         // buffer knobs round-trip as pure connection state. The honest
@@ -33490,12 +33558,29 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
         }
         "setTcpNoDelay"
         | "setKeepAlive"
-        | "setReuseAddress"
         | "setSoLinger"
         | "setTrafficClass"
         | "startHandshake"
         | "addHandshakeCompletedListener"
         | "removeHandshakeCompletedListener" => Some(None),
+        "setReuseAddress" => {
+            if let Some(V::Ref(h)) = args.first().copied() {
+                pseudo_set(vm, h, P_SOCK_REUSEADDR, args.get(1).copied().unwrap_or(V::I32(1)));
+            }
+            Some(None)
+        }
+        "getReuseAddress" => {
+            let v = args
+                .first()
+                .copied()
+                .and_then(|x| match x {
+                    V::Ref(h) => pseudo_get(vm, h, P_SOCK_REUSEADDR),
+                    _ => None,
+                })
+                .map(|v| i32v(v))
+                .unwrap_or(0);
+            Some(Some(V::I32(v)))
+        }
         "getEnabledProtocols" | "getSupportedProtocols" => {
             let vals = ["TLSv1.3", "TLSv1.2"]
                 .into_iter()
@@ -57928,6 +58013,59 @@ mod posix_perms_probe_tests {
             assert_eq!(std::fs::metadata(&hp).unwrap().mode() & 0o777, 0o755);
         }
         let _ = std::fs::remove_file(&hp);
+    }
+}
+
+#[cfg(test)]
+mod inet_unresolved_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #208 — InetSocketAddress.createUnresolved missing,
+    /// isUnresolved constant false, setReuseAddress discarded.
+    #[test]
+    fn probe_inet_unresolved_and_reuse() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ISA: &str = "Ljava/net/InetSocketAddress;";
+        let hj = jstr(&mut vm, "unresolved.example");
+        let addr = match crate::jdk::call(&mut vm, ISA, "createUnresolved", "", &[hj, V::I32(8080)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("createUnresolved unresolved"),
+        };
+        match crate::jdk::call(&mut vm, ISA, "isUnresolved", "", &[addr]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "createUnresolved must mark unresolved"),
+            _ => panic!("isUnresolved unresolved"),
+        }
+        // ctor-built addresses are NOT unresolved
+        let plain = host(&mut vm, ISA, HostState::Empty);
+        let hj2 = jstr(&mut vm, "127.0.0.1");
+        let _ = crate::jdk::call(&mut vm, ISA, "<init>", "", &[plain, hj2, V::I32(80)]);
+        match crate::jdk::call(&mut vm, ISA, "isUnresolved", "", &[plain]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "ctor addresses are resolved"),
+            _ => panic!("isUnresolved unresolved"),
+        }
+        // socket reuse-address round-trip
+        let sock = host(&mut vm, "Ljava/net/ServerSocket;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/net/ServerSocket;", "<init>", "", &[sock]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/net/ServerSocket;", "setReuseAddress", "", &[sock, V::I32(1)]);
+        match crate::jdk::call(&mut vm, "Ljava/net/ServerSocket;", "getReuseAddress", "", &[sock]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "setReuseAddress(true) must round-trip"),
+            _ => panic!("getReuseAddress unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, "Ljava/net/ServerSocket;", "setReuseAddress", "", &[sock, V::I32(0)]);
+        match crate::jdk::call(&mut vm, "Ljava/net/ServerSocket;", "getReuseAddress", "", &[sock]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "setReuseAddress(false) must round-trip"),
+            _ => panic!("getReuseAddress unresolved"),
+        }
     }
 }
 
