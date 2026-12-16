@@ -51416,3 +51416,25 @@ cont.8017 (weakreference pinned healthy): referent held, clear nulls.
 
 cont.8018 (bais available/skip pinned healthy): exact remaining count,
 skip advancement.
+
+## cont.7868
+
+gzip blob corruption root-caused and fixed (54eef1278): feeder's
+article blobs (.txt.gz) contained RAW HTML, not gzip — the write path
+bypassed compression entirely. Mechanism: writer chains
+(OutputStreamWriter/BufferedWriter) declare the compressed stream as
+OutputStream, so write/close invokes keyed on base-class owners landed
+in stream_call's generic filter-forwarding lane, which pushes bytes
+directly into the P_DATA inner sink. The exact-class gzip interception
+never fired for writes; the read path's strict magic check then threw
+"invalid gzip stream" on every full-article open. Fix: stream_call
+routes write/finish/flush/close to the compression machinery keyed on
+the receiver's RUNTIME host class, owner-independent. Regression pin
+gzip_write_through_base_class_lane_compresses drives the exact defect
+shape; 2444 lib tests green. Lesson: any exact-class stream interception
+is blind to the writer-chain invocation shape — writer/reader chains
+ALWAYS invoke through base-class owners; route by receiver runtime
+class. E2E confirmation deferred: feeder boot-to-sync chain currently
+sits idle (boot completes to window-open, cpu 0, no sync trigger — same
+quiet shape as healthy runs, but swipes didn't provoke sync in the
+probe; orthogonal input/sync-chain question, not gzip-related).
