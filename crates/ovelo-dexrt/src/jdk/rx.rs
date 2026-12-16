@@ -268,6 +268,10 @@ fn uclass_hit(k: u8, c: char) -> bool {
         b'x' => c.is_ascii_hexdigit(),
         b'U' => c.is_ascii_uppercase(),
         b'O' => c.is_ascii_lowercase(),
+        b'G' => c.is_ascii_graphic(),
+        b'g' => c.is_ascii_graphic() || c == ' ',
+        b'r' => c.is_ascii_control(),
+        b'I' => c.is_ascii(),
         _ => false,
     }
 }
@@ -1497,6 +1501,10 @@ fn parse_uclass(p: &mut Parser) -> Option<ClassItem> {
         "Hex" | "HexDigit" | "XDigit" => b'x',
         "Upper" => b'U',
         "Lower" => b'O',
+        "Graph" => b'G',
+        "Print" => b'g',
+        "Cntrl" => b'r',
+        "ASCII" => b'I',
         _ => {
             // Unicode block form `\p{InXxx}` — contiguous range class.
             if let Some((lo, hi)) = unicode_block_range(&name) {
@@ -2977,6 +2985,17 @@ mod tests {
         assert_eq!(find_span("\\P{InBasicLatin}", "abあ"), Some((2, 3)));
         // Inside an explicit character class too.
         assert_eq!(find_span("[\\p{InGreek}]+", "xαβy"), Some((1, 3)));
+
+        // POSIX classes (java.util.regex ASCII-scoped): Graph is visible
+        // ASCII, Print adds the space, Cntrl is C0+DEL, ASCII the full
+        // 7-bit range — billthefarmer notes's markdown tasklist pattern
+        // `(?=\p{Graph}+)` needs Graph to compile at all.
+        assert_eq!(find_span("\\p{Graph}+", " a! "), Some((1, 3)));
+        assert_eq!(find_span("^\\p{Graph}$", " "), None);
+        assert_eq!(find_span("^\\p{Print}$", " "), Some((0, 1)));
+        assert_eq!(find_span("\\p{Cntrl}", "a\u{7}b"), Some((1, 2)));
+        assert_eq!(find_span("^\\p{ASCII}+$", "abc\u{7f}"), Some((0, 4)));
+        assert_eq!(find_span("^\\p{ASCII}+$", "abé"), None);
         // Unknown blocks still throw rather than miscompile.
         assert!(super::Rx::compile("\\p{InNotARealBlockName}").is_err());
     }
