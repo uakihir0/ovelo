@@ -52562,3 +52562,10 @@ zdt_instant_ms, whose no-pseudo fallback assumes a system-zoned wall —
 wrong for plain Instant inputs). ChronoUnit time-based units measure
 instants; calendar units keep wall-field extraction. Pinned non-
 vacuously (same instant two zonings = zero).
+
+cont.8098 (defect #149: parse dropped bracketed region ids): ISO zoned
+text like 2024-03-09T12:00:00-08:00[America/Los_Angeles] minted a
+FIXED ZoneOffset — the region was discarded (and the bracket corrupts
+the offset-minute parse). The region zone is now minted through
+ZoneId.of, so DST re-resolution applies. End-to-end pin: 2 wall days
+across the 2024 spring-forward is exactly 47 instant hours.

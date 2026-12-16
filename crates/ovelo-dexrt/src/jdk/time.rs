@@ -2085,12 +2085,37 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                         &format!("Text '{t}' could not be parsed"),
                     ));
                 }
-                let (ms, off) = parse_date_off(t);
+                // ISO zoned text may carry a bracketed region id —
+                // [Asia/Tokyo]. The region (not the bare offset) is the
+                // zone of the result: it resolves DST transitions where
+                // a fixed offset never would. Peel it before the
+                // wall/offset parse so the bracket does not corrupt
+                // the offset minutes either (defect #149).
+                let (core, region) = match t.find('[') {
+                    Some(i) if t.ends_with(']') => (&t[..i], Some(&t[i + 1..t.len() - 1])),
+                    _ => (t, None),
+                };
+                let (ms, off) = parse_date_off(core);
                 let zh = host(vm, zclass, HostState::Millis(ms));
                 if let V::Ref(zhh) = zh {
                     pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
-                    let zo = host(vm, "Ljava/time/ZoneOffset;", HostState::Millis(off));
-                    pseudo_set(vm, zhh, P_ZONED_ZONE, zo);
+                    let zv = if let Some(rid) = region {
+                        // mint the region zone object the way ZoneId.of does
+                        let ridv = jstr(vm, rid);
+                        match crate::jdk::call(
+                            vm,
+                            "Ljava/time/ZoneId;",
+                            "of",
+                            "(Ljava/lang/String;)Ljava/time/ZoneId;",
+                            &[ridv],
+                        ) {
+                            Ok(Some(Some(z))) => z,
+                            _ => host(vm, "Ljava/time/ZoneOffset;", HostState::Millis(off)),
+                        }
+                    } else {
+                        host(vm, "Ljava/time/ZoneOffset;", HostState::Millis(off))
+                    };
+                    pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
                 }
                 Some(Some(zh))
             }
@@ -8735,6 +8760,33 @@ mod zdt_dst_arith_probe_tests {
             }
             other => panic!("Duration.between unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
+        // defect #149: parse with a bracketed region id keeps the
+        // REGION zone — arithmetic across the spring-forward transition
+        // then re-resolves the offset (a fixed-offset zone never would)
+        let txt = jstr(&mut vm, "2024-03-09T12:00:00-08:00[America/Los_Angeles]");
+        let zp = match crate::jdk::call(&mut vm, ZDT, "parse", "(Ljava/lang/CharSequence;)Ljava/time/ZonedDateTime;", &[txt]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("zdt parse unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // 2024-03-09T12:00-08:00 +2 days crosses the March 10 spring
+        // forward — 48 wall hours later is only 47 instant hours
+        let zp2 = match crate::jdk::call(&mut vm, ZDT, "plusDays", "(J)Ljava/time/ZonedDateTime;", &[zp, V::I64(2)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("plusDays unresolved"),
+        };
+        let i1 = match crate::jdk::call(&mut vm, ZDT, "toInstant", "()Ljava/time/Instant;", &[zp]) {
+            Ok(Some(Some(i))) => super::millis_of(&vm, i),
+            _ => panic!("ti1 unresolved"),
+        };
+        let i2 = match crate::jdk::call(&mut vm, ZDT, "toInstant", "()Ljava/time/Instant;", &[zp2]) {
+            Ok(Some(Some(i))) => super::millis_of(&vm, i),
+            _ => panic!("ti2 unresolved"),
+        };
+        assert_eq!(
+            i2 - i1,
+            47 * 3_600_000,
+            "2 wall days across spring-forward is 47 instant hours with a region zone"
+        );
     }
 }
 
