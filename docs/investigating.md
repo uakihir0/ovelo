@@ -53762,3 +53762,11 @@ Chain verified: custom-view keyboard input + network fetch + webview
 render. Caveat: the intermediate anagram-solving computation is not
 visually confirmed (no result rows observed); the lookup may key off
 the raw typed word.
+
+cont.8263 — org.billthefarmer.gurgle VERIFIED as app 105 (game 75,
+interactive game loop): typed CRANE + enter produced correct Wordle
+evaluation — N yellow (present, wrong position), C/R/A/E grey (absent);
+the on-screen keyboard simultaneously updated key states (N yellow,
+others dimmed). Input → word validation → per-letter positional
+correctness → tile coloring → keyboard state: full loop verified.
+Fidelity caveat: flip animation not observed; static end-state correct.
