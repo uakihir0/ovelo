@@ -17664,6 +17664,67 @@ mod nan_order_probe_tests {
 }
 
 #[cfg(test)]
+mod regex_flags_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const PAT: &str = "Ljava/util/regex/Pattern;";
+
+    /// Pattern CASE_INSENSITIVE flag: compile with the flag matches
+    /// mixed case, without it does not — tag/keyword scanning depends
+    /// on flag fidelity.
+    #[test]
+    fn probe_case_insensitive_flag() {
+        let mut vm = avm();
+        // CASE_INSENSITIVE = 2
+        let psrc = jstr(&mut vm, "abc");
+        let pat = match crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;I)Ljava/util/regex/Pattern;", &[psrc, V::I32(2)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let inp = jstr(&mut vm, "xxAbCxx");
+        let m = match crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, inp]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("matcher unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let mc = crate::jdk::class_of(&vm, m);
+        match crate::jdk::call(&mut vm, &mc, "find", "()Z", &[m]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "insensitive matches mixed case"),
+            other => panic!("find unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // without the flag — no match
+        let psrc2 = jstr(&mut vm, "abc");
+        let pat2 = match crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[psrc2]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("compile unresolved"),
+        };
+        let inp2 = jstr(&mut vm, "xxAbCxx");
+        let m2 = match crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat2, inp2]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("matcher unresolved"),
+        };
+        let mc2 = crate::jdk::class_of(&vm, m2);
+        match crate::jdk::call(&mut vm, &mc2, "find", "()Z", &[m2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "sensitive misses"),
+            other => panic!("find unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

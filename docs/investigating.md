@@ -51115,3 +51115,6 @@ overlap detection both directions.
 
 cont.7976 (double total ordering pinned healthy): NaN greatest, NaN
 self-equal, signed-zero ordering, ordinary magnitude.
+
+cont.7977 (regex case-insensitive flag pinned healthy): flag-driven
+matching both directions.
