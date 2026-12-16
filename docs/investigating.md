@@ -53417,3 +53417,8 @@ args HAVE a passing unit probe (probe_format_arg_index), so the %1$d
 leak in mastermindy/tacticmaster likely sits in the RESOURCES path —
 Resources.getString(id, formatArgs) substitution — not the Formatter
 itself. Lanes: check the res/getString varargs path.
+
+cont.8267 (Temporal.query implemented): the type-independent extraction
+protocol — guest TemporalQuery invoked virtually with the receiver.
+java.time scan residue closed (ofLocal/ofStrict remain the only noted
+rarities).
