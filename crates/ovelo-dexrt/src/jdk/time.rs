@@ -3744,6 +3744,21 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             let tms = truncate_ms(vm, args)?;
             Some(Some(host(vm, "Ljava/time/LocalTime;", HostState::Millis(tms))))
         },
+        "plusHours" | "minusHours" | "plusMinutes" | "minusMinutes" | "plusSeconds"
+        | "minusSeconds" | "plusNanos" | "minusNanos" => {
+            // Wall-clock arithmetic wraps midnight — LocalTime is a
+            // time-of-day value, not an instant (23:30 + 2h = 01:30).
+            let amt = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+            let signed = if name.starts_with("minus") { -amt } else { amt };
+            let delta_ms = match name {
+                n if n.contains("Hours") => signed * 3_600_000,
+                n if n.contains("Minutes") => signed * 60_000,
+                n if n.contains("Seconds") => signed * 1000,
+                _ => signed / 1_000_000,
+            };
+            let nm = (ms + delta_ms).rem_euclid(86_400_000);
+            Some(Some(host(vm, "Ljava/time/LocalTime;", HostState::Millis(nm))))
+        }
         "getHour" => Some(Some(V::I32((ms / 3_600_000) as i32))),
         "getMinute" => Some(Some(V::I32(((ms / 60_000) % 60) as i32))),
         "getSecond" => Some(Some(V::I32(((ms / 1000) % 60) as i32))),
@@ -6224,6 +6239,61 @@ mod localdate_probe_tests {
         match crate::jdk::call(&mut vm, LD, "getMonthValue", "()I", &[d3]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "march after 29 leap days"),
             _ => panic!("getMonthValue unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod localtime_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LT: &str = "Ljava/time/LocalTime;";
+
+    /// LocalTime field extraction and arithmetic: of() carries exact
+    /// wall-clock fields, plusHours wraps midnight, comparison —
+    /// scheduling UIs and time-of-day logic.
+    #[test]
+    fn probe_localtime_arithmetic() {
+        let mut vm = avm();
+        let t = match crate::jdk::call(&mut vm, LT, "of", "(II)Ljava/time/LocalTime;", &[V::I32(23), V::I32(30)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, LT, "getHour", "()I", &[t]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 23, "exact hour"),
+            other => panic!("getHour unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, LT, "getMinute", "()I", &[t]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 30, "exact minute"),
+            _ => panic!("getMinute unresolved"),
+        }
+        // plusHours 2 wraps past midnight — 1:30
+        let t2 = match crate::jdk::call(&mut vm, LT, "plusHours", "(J)Ljava/time/LocalTime;", &[t, V::I64(2)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("plusHours unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, LT, "getHour", "()I", &[t2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "midnight wrap"),
+            other => panic!("getHour unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // isBefore
+        match crate::jdk::call(&mut vm, LT, "isBefore", "(Ljava/time/LocalTime;)Z", &[t2, t]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "1:30 before 23:30"),
+            other => panic!("isBefore unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }
