@@ -53653,3 +53653,10 @@ returned the FORMAT object itself — same type-confusion family as #168
 clone produces a distinct pattern-carrying copy. Same-scan residue:
 synchronizedX/checkedX Collections wrappers returning identity documented as
 cooperative-runtime approximation (no cross-thread mutation hazard exists).
+
+cont.8289 (defect #179 scanner regex delimiters): useDelimiter patterns were
+matched as LITERAL byte sequences — `\|` / `[;,:]` / `,\s*` never split the
+input (java delimiters are regex). scan_token now compiles the pattern through
+the rx engine with anchored-at-position matching, skips leading delimiter
+runs and scans to the next anchored match. All 9 pre-existing scanner probes
+still green; pipe/char-class shapes pinned.
