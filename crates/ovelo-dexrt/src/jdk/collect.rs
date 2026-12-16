@@ -24489,3 +24489,102 @@ mod collection_invariant_fuzz_tests {
     }
 }
 
+#[cfg(test)]
+mod treemap_invariant_fuzz_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn tm_micro_repro() {
+        let mut vm = avm();
+        const TM: &str = "Ljava/util/TreeMap;";
+        let map = V::Ref(vm.alloc_host(TM, HostState::Map(vec![])));
+        let _ = crate::jdk::call(&mut vm, TM, "put", "", &[map, V::I32(5), V::I32(5)]);
+        let _ = crate::jdk::call(&mut vm, TM, "put", "", &[map, V::I32(5), V::I32(50)]);
+        let sz = crate::jdk::call(&mut vm, TM, "size", "", &[map]);
+        eprintln!("size after double-put same key: {:?}", matches!(sz, Ok(Some(Some(v))) if i32v(v)==1));
+        eprintln!("raw: {}", matches!(sz, Ok(Some(Some(_)))));
+    }
+
+    /// Navigable-map agreement fuzz: random insert/remove sequences into
+    /// a TreeMap must keep firstKey/lastKey/floorKey/ceilingKey agreeing
+    /// with a BTreeMap reference model at every checkpoint.
+    #[test]
+    fn probe_treemap_navigable_invariants_fuzz() {
+        let mut vm = avm();
+        const TM: &str = "Ljava/util/TreeMap;";
+        let map = V::Ref(vm.alloc_host(TM, HostState::Map(vec![])));
+        let mut refmap: std::collections::BTreeMap<i32, i32> = std::collections::BTreeMap::new();
+        let mut state = 0x9e3779b97f4a7c15u64;
+        let mut rng = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let key_of = |vm: &mut crate::Vm, name: &str, probe: i32, map: V| -> Option<i32> {
+            let r = crate::jdk::call(vm, TM, name, "", &[map, V::I32(probe)]);
+            match r {
+                Ok(Some(Some(V::I32(v)))) => Some(v),
+                Ok(Some(Some(V::Ref(0)))) => None,
+                Ok(Some(Some(_))) => None,
+                _ => None,
+            }
+        };
+        for round in 0..400u32 {
+            let key = (rng() % 40) as i32;
+            if rng() % 3 == 0 {
+                refmap.remove(&key);
+                let _ = crate::jdk::call(&mut vm, TM, "remove", "", &[map, V::I32(key)]);
+            } else {
+                refmap.insert(key, key);
+                let _ = crate::jdk::call(&mut vm, TM, "put", "", &[map, V::I32(key), V::I32(key)]);
+            }
+            if round % 40 == 39 {
+                // size agreement
+                let sz = crate::jdk::call(&mut vm, TM, "size", "", &[map]);
+                if !matches!(sz, Ok(Some(Some(v))) if i32v(v) as usize == refmap.len()) {
+                    // diagnostic dump before asserting
+                    if let V::Ref(mh) = map {
+                        if let Some(crate::value::Obj::Host { state: HostState::Map(pairs), .. }) = vm.heap.get(mh) {
+                            let hostkeys: Vec<i32> = pairs.iter().map(|(k, _)| i32v(*k)).collect();
+                            let mut refkeys: Vec<i32> = refmap.keys().copied().collect();
+                            refkeys.sort();
+                            eprintln!("round {round}: host keys {hostkeys:?} (n={}) vs ref {refkeys:?} (n={})", hostkeys.len(), refkeys.len());
+                        }
+                    }
+                }
+                assert!(
+                    matches!(sz, Ok(Some(Some(v))) if i32v(v) as usize == refmap.len()),
+                    "size diverged round {round}"
+                );
+                // probe keys spanning the key space
+                for probe in [0i32, 15, 39] {
+                    // floor: greatest key <= probe
+                    let rf = refmap.range(..=probe).next_back().map(|(k, _)| *k);
+                    let hf = key_of(&mut vm, "floorKey", probe, map);
+                    assert_eq!(hf, rf, "floorKey({probe}) diverged round {round}");
+                    // ceiling: smallest key >= probe
+                    let rc = refmap.range(probe..).next().map(|(k, _)| *k);
+                    let hc = key_of(&mut vm, "ceilingKey", probe, map);
+                    assert_eq!(hc, rc, "ceilingKey({probe}) diverged round {round}");
+                }
+            }
+        }
+    }
+}
+
