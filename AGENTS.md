@@ -157,6 +157,15 @@ relative to the running script clock, with command-specific padding — see
   preface), and ServiceLoader-kept entry classes. Fingerprint strings
   are the only reliable anchor for detecting library presence.
 
+## Coverage-scan discipline (hard-won, cont.8236/8250)
+
+- Coverage scans for unimplemented methods MUST grep ALL of
+  `crates/ovelo-dexrt/src/jdk/*.rs` — the Matcher lane lives in io.rs,
+  JUL in mod.rs, Random in collect.rs; scanning a plausible-looking
+  subset twice produced duplicate shadowing lanes for ALREADY-implemented
+  methods (JUL, appendReplacement). Duplicates shadow the canonical
+  implementation and silently regress behavior.
+
 ## Map hash-index invariant (hard-won, defect #152 family)
 
 - `HostState::Map` pair vectors are INDEX-CERTIFIED state: any mutation
