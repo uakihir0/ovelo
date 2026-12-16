@@ -8208,7 +8208,21 @@ fn reflect_call(
         } else {
             None
         }),
-        "isAccessible" | "canAccess" | "isEnumConstant" => Some(Some(V::I32(1))),
+        "isAccessible" | "canAccess" => Some(Some(V::I32(1))),
+        "isEnumConstant" => {
+            // ACC_ENUM (0x4000) on the field's real access flags — the
+            // constant-true answer made every reflected field an "enum
+            // constant", corrupting enum introspection in serialization
+            // libraries (defect #159).
+            let h = match args[0] {
+                V::Ref(h) => h,
+                _ => 0,
+            };
+            let flags = pseudo_get(vm, h, crate::jdk::P_FLAGS)
+                .map(|v| i32v(v))
+                .unwrap_or(0);
+            Some(Some(V::I32((flags & 0x4000 != 0) as i32)))
+        }
         "isDefault" => {
             let yes = meth_idx(vm, h).is_some_and(|m| vm.method_is_default(m));
             Some(Some(V::I32(yes as i32)))
@@ -19597,6 +19611,53 @@ mod string_intern_identity_tests {
         match r2 {
             Ok(Some(Some(V::I32(0)))) => {}
             _ => panic!("contentEquals false for different content"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod enum_constant_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const FLD: &str = "Ljava/lang/reflect/Field;";
+
+    /// isEnumConstant reads ACC_ENUM from the field's real modifiers —
+    /// ordinary fields must answer false.
+    #[test]
+    fn probe_isenumconstant_flags() {
+        let mut vm = avm();
+        // ordinary field mirror — no enum flag
+        let plain = host(&mut vm, FLD, HostState::StrBuf("regular".to_string()));
+        if let V::Ref(h) = plain {
+            pseudo_set(&mut vm, h, crate::jdk::P_FLAGS, V::I32(0x9)); // public static final
+        }
+        match crate::jdk::call(&mut vm, FLD, "isEnumConstant", "()Z", &[plain]) {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("plain field is not enum constant: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // enum constant mirror — ACC_ENUM 0x4000
+        let ec = host(&mut vm, FLD, HostState::StrBuf("VALUE".to_string()));
+        if let V::Ref(h) = ec {
+            pseudo_set(&mut vm, h, crate::jdk::P_FLAGS, V::I32(0x4000 | 0x19));
+        }
+        match crate::jdk::call(&mut vm, FLD, "isEnumConstant", "()Z", &[ec]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("enum-flagged field is enum constant"),
         }
     }
 }
