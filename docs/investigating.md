@@ -52485,6 +52485,24 @@ All three overload shapes now resolve: (ldt, zone) direct wall carry,
 Offset resolves iteratively through the zone (exact for fixed zones,
 first-guess for named). Failing-first pinned through the instant.
 
+cont.8060 — WEDGE ATTRIBUTION CORRECTION (high value for lane
+priority): dex byte-scan shows ca.vaults.randomlydie (10 dex),
+de.huepping.wortmuehle (7 dex), io.github.buildsbyben.shoppinglistcalc
+(1 dex) contain ZERO androidx/compose references — they are plain
+androidx.appcompat + kotlinx-coroutines apps. The input wedge in
+randomlydie/wortmuehle (clicks never fire) is therefore NOT the
+compose machinery: candidates are (a) custom-drawn button hit-testing,
+(b) the KOTLINX CONTINUATION pin — click listeners fire but their
+coroutine-dispatched handlers never complete (matches the
+hit=true-but-no-effect pattern in dialer CONTINUE / patolli HOW TO
+PLAY). Only geoshare is genuinely compose (45 refs) — and ITS clicks
+sometimes fire, so even compose clicks are not uniformly dead.
+COROLLARY: the "compose wedge" label has been over-attributed; the
+dominant remaining input wedge in modern stock-looking apps is
+coroutine-handler completion, not compose. Lanes: a minimal repro
+is dialer — clickview CONTINUE hit=true yet the permission screen
+never advances.
+
 cont.8092 (zdt calendar arithmetic batch): plusWeeks/plusMonths/
 plusYears and minus variants, plusNanos, toOffsetDateTime,
 getDayOfYear implemented. Month arithmetic clamps the day into the
