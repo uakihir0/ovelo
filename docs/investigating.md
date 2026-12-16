@@ -50542,3 +50542,6 @@ reference-identity, Boolean constant identity.
 
 cont.7906 (DataStream big-endian wire format pinned healthy):
 MSB-first writeInt bytes, exact read inversion.
+
+cont.7907 (Instant arithmetic pinned healthy): plusSeconds composition,
+negative instants, epoch conversions, ordering.
