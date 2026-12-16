@@ -50299,3 +50299,7 @@ end to end.
 cont.7873 (temporal compareTo matrix pinned): Instant/LocalDate/
 LocalTime ordering signs correct — Duration was the family's only
 gap. Census rotation due next segment.
+
+cont.7874 (URL codec round trip pinned healthy): space-plus
+equivalence, multibyte percent encoding, literal-plus escaping,
+reserved-char round trips all exact. ref census floor re-confirmed.

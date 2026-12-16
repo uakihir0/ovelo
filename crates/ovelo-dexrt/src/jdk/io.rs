@@ -42258,6 +42258,57 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod urlcodec_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// URLEncoder/URLDecoder round trip across the tricky alphabet:
+    /// space-vs-plus, UTF-8 multibyte percent encoding, reserved chars,
+    /// and the literal plus sign.
+    #[test]
+    fn probe_urlcodec_roundtrip() {
+        let mut vm = avm();
+        const ENC: &str = "Ljava/net/URLEncoder;";
+        const DEC: &str = "Ljava/net/URLDecoder;";
+        let utf = jstr(&mut vm, "UTF-8");
+        for raw in ["hello world", "a+b=c&d", "日本語テスト", "100%certain"] {
+            let input = jstr(&mut vm, raw);
+            let enc = match crate::jdk::call(&mut vm, ENC, "encode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[input, utf]) {
+                Ok(Some(Some(x))) => sv(&vm, x).unwrap_or_default(),
+                other => panic!("encode unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            };
+            // space becomes + in form encoding
+            if raw == "hello world" {
+                assert_eq!(enc, "hello+world", "space-to-plus");
+            }
+            // literal plus must be percent-encoded (or round trip breaks)
+            if raw == "a+b=c&d" {
+                assert!(!enc.contains('+'), "literal plus percent-encoded, got {enc}");
+            }
+            let encj = jstr(&mut vm, &enc);
+            let utf2 = jstr(&mut vm, "UTF-8");
+            match crate::jdk::call(&mut vm, DEC, "decode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[encj, utf2]) {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(raw), "round trip of {raw}"),
+                _ => panic!("decode unresolved"),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod gzip_roundtrip_probe_tests {
     use crate::jdk::*;
     use crate::V;
