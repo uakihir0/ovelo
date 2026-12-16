@@ -1894,6 +1894,23 @@ fn zdt_reresolve_off(vm: &Vm, src: V, new_wall: i64, old_off: i64) -> i64 {
 /// subtract the offset or two same-instant zonings in different zones
 /// order by their wall clocks (defect #139: 10:00+09:00 compared
 /// isAfter 02:00+01:00 though they ARE the same instant).
+/// Instant reading that subtracts the zone offset ONLY when the host
+/// actually carries one — unlike zdt_instant_ms (whose no-pseudo
+/// fallback assumes a system-zoned wall), plain Instant/LocalDateTime
+/// inputs read verbatim. Duration.between receives mixed temporal
+/// shapes and must not assume.
+fn temporal_instant_ms(vm: &Vm, v: V) -> i64 {
+    let ms = millis_of(vm, v);
+    match v {
+        V::Ref(h) => match pseudo_get(vm, h, P_ZONED_OFF) {
+            Some(V::I64(o)) => ms - o,
+            Some(V::I32(o)) => ms - o as i64,
+            _ => ms,
+        },
+        _ => ms,
+    }
+}
+
 fn zdt_instant_ms(vm: &Vm, v: V) -> i64 {
     let ms = millis_of(vm, v);
     match v {
@@ -3263,8 +3280,25 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             // closest defined arithmetic for millis-backed carriers.
             let uname = crate::jdk::gfx::enum_name(vm, args.first().copied().unwrap_or(V::I32(0)))
                 .unwrap_or_else(|| "MILLIS".to_string());
-            let start = millis_of(vm, args.get(1).copied().unwrap_or(V::I32(0)));
-            let end = millis_of(vm, args.get(2).copied().unwrap_or(V::I32(0)));
+            // time-based units measure instants (zone offsets cancel);
+            // calendar units read the civil wall fields — the civil
+            // extraction below reads the wall carrier, which is what
+            // the month/day field math expects
+            let time_based = !matches!(
+                uname.as_str(),
+                "MONTHS" | "YEARS" | "DECADES" | "CENTURIES" | "MILLENNIA"
+            );
+            let (start, end) = if time_based {
+                (
+                    temporal_instant_ms(vm, args.get(1).copied().unwrap_or(V::I32(0))),
+                    temporal_instant_ms(vm, args.get(2).copied().unwrap_or(V::I32(0))),
+                )
+            } else {
+                (
+                    millis_of(vm, args.get(1).copied().unwrap_or(V::I32(0))),
+                    millis_of(vm, args.get(2).copied().unwrap_or(V::I32(0))),
+                )
+            };
             let diff = end - start;
             let v = match uname.as_str() {
                 // oracle: calendar units count COMPLETED units —
@@ -3307,8 +3341,12 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             // host-backed temporals the millisecond difference is exact;
             // this powers coroutine retry/backoff timing (AtomicFile writes
             // in countaway stalled on this stub).
-            let start = millis_of(vm, args.first().copied().unwrap_or(V::I32(0)));
-            let end = millis_of(vm, args.get(1).copied().unwrap_or(V::I32(0)));
+            // zoned temporals compare as INSTANTS — the wall reading of
+            // a ZonedDateTime is zone-relative, so millis_of alone
+            // misreports cross-zone durations by the offset difference
+            // (defect #148)
+            let start = temporal_instant_ms(vm, args.first().copied().unwrap_or(V::I32(0)));
+            let end = temporal_instant_ms(vm, args.get(1).copied().unwrap_or(V::I32(0)));
             Some(Some(host(vm, class, HostState::Millis(end - start))))
         }
         // java.time.Period — (years, months, days) triple stored in
@@ -8659,6 +8697,43 @@ mod zdt_dst_arith_probe_tests {
                 Ok(Some(Some(v))) => assert_eq!(i32v(v), expect_hr, "month {mo} renders the season-correct LA hour"),
                 _ => panic!("getHour unresolved"),
             }
+        }
+        // defect #148: Duration.between across zones measures the
+        // INSTANT difference — the same instant zoned +09:00 and UTC
+        // is ZERO apart; one hour of real time is 3600000ms regardless
+        // of zoning
+        let zutc = match crate::jdk::call(&mut vm, "Ljava/time/ZoneOffset;", "ofTotalSeconds", "(I)Ljava/time/ZoneOffset;", &[V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("utc unresolved"),
+        };
+        let ld3 = match crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "of", "(IIIIII)Ljava/time/LocalDateTime;", &[V::I32(2024), V::I32(1), V::I32(15), V::I32(19), V::I32(0), V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ld3 unresolved"),
+        };
+        // 2024-01-15T10:00+09:00 == 01:00Z; construct the SAME instant both ways
+        let ld4 = match crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "of", "(IIIIII)Ljava/time/LocalDateTime;", &[V::I32(2024), V::I32(1), V::I32(15), V::I32(10), V::I32(0), V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ld4 unresolved"),
+        };
+        let z_tokyo = match crate::jdk::call(&mut vm, ZDT, "of", "(Ljava/time/LocalDateTime;Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[ld4, z9]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("z_tokyo unresolved"),
+        };
+        let ldutc = match crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "of", "(IIIIII)Ljava/time/LocalDateTime;", &[V::I32(2024), V::I32(1), V::I32(15), V::I32(1), V::I32(0), V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ldutc unresolved"),
+        };
+        let z_utc = match crate::jdk::call(&mut vm, ZDT, "of", "(Ljava/time/LocalDateTime;Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[ldutc, zutc]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("z_utc unresolved"),
+        };
+        let _ = ld3;
+        match crate::jdk::call(&mut vm, "Ljava/time/Duration;", "between", "(Ljava/time/temporal/Temporal;Ljava/time/temporal/Temporal;)Ljava/time/Duration;", &[z_utc, z_tokyo]) {
+            Ok(Some(Some(dur))) => {
+                let dm = super::millis_of(&vm, dur);
+                assert_eq!(dm, 0, "same instant zoned two ways is zero apart");
+            }
+            other => panic!("Duration.between unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }

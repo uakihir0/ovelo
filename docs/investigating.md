@@ -52541,3 +52541,12 @@ when the input IS an instant, iteratively for wall inputs) and
 propagate the zone object into P_ZONED_ZONE. Non-vacuous pin: the
 same UTC noon instant renders hour 4 in LA in January vs hour 5 in
 July — per-instant DST resolution proven.
+
+cont.8097 (defect #148: cross-zone Duration/ChronoUnit between): both
+measured wall-reading differences — the same instant zoned +09:00 and
+UTC reported a 9-hour duration. New temporal_instant_ms helper reads
+the instant only when the host actually carries a zone offset (unlike
+zdt_instant_ms, whose no-pseudo fallback assumes a system-zoned wall —
+wrong for plain Instant inputs). ChronoUnit time-based units measure
+instants; calendar units keep wall-field extraction. Pinned non-
+vacuously (same instant two zonings = zero).
