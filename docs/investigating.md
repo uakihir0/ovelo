@@ -50874,3 +50874,6 @@ exists accuracy, delete cleanup — full create/exists/reject/delete cycle.
 
 cont.7934 (natural sort ordering pinned healthy): lexicographic
 exactness with duplicates, reverse input.
+
+cont.7935 (character classification pinned healthy): digit/letter/
+whitespace/case ascii+unicode exactness, radix digit values.

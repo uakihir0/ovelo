@@ -16913,6 +16913,72 @@ mod append_types_probe_tests {
 }
 
 #[cfg(test)]
+mod charclass_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CH: &str = "Ljava/lang/Character;";
+
+    /// Character classification: isDigit/isLetter/isWhitespace/
+    /// isUpperCase/isLowerCase exactness across ascii and unicode —
+    /// lexers and validators branch per character class.
+    #[test]
+    fn probe_character_classification() {
+        let mut vm = avm();
+        // ascii digit
+        match crate::jdk::call(&mut vm, CH, "isDigit", "(C)Z", &[V::I32('5' as i32)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "5 is digit"),
+            other => panic!("isDigit unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CH, "isDigit", "(C)Z", &[V::I32('a' as i32)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "a not digit"),
+            _ => panic!("isDigit unresolved"),
+        }
+        // unicode letter — CJK is a letter
+        match crate::jdk::call(&mut vm, CH, "isLetter", "(C)Z", &[V::I32(0x6f22)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "CJK is letter"),
+            other => panic!("isLetter unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CH, "isLetter", "(C)Z", &[V::I32('7' as i32)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "7 not letter"),
+            _ => panic!("isLetter unresolved"),
+        }
+        // whitespace
+        match crate::jdk::call(&mut vm, CH, "isWhitespace", "(C)Z", &[V::I32(' ' as i32)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "space whitespace"),
+            other => panic!("isWhitespace unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // case classification
+        match crate::jdk::call(&mut vm, CH, "isUpperCase", "(C)Z", &[V::I32('A' as i32)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "A upper"),
+            _ => panic!("isUpperCase unresolved"),
+        }
+        match crate::jdk::call(&mut vm, CH, "isLowerCase", "(C)Z", &[V::I32('a' as i32)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "a lower"),
+            _ => panic!("isLowerCase unresolved"),
+        }
+        // digit value extraction
+        match crate::jdk::call(&mut vm, CH, "digit", "(CI)I", &[V::I32('f' as i32), V::I32(16)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 15, "hex digit value"),
+            other => panic!("digit unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
