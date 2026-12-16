@@ -54185,3 +54185,9 @@ quantum accounting.
 
 cont.8331: ServiceLoader.reload resolves as a truthful no-op (this
 implementation never caches — load() re-reads META-INF/services per call).
+
+cont.8332 (defect #211 Math tail): ceilDiv/ceilMod/unsignedMultiplyHigh/fma
+were missing — java.util.Math coverage now complete. ceilDiv rounds toward
+positive infinity, ceilMod takes the opposite sign of the divisor,
+unsignedMultiplyHigh is the unsigned 128-bit high word, fma is true
+single-rounding fused multiply-add (hardware mul_add).

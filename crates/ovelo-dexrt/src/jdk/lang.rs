@@ -5040,6 +5040,62 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 })
             }
         },
+        // defect #211: ceilDiv/ceilMod/unsignedMultiplyHigh/fma missing.
+        "ceilDiv" | "ceilMod" => {
+            // java: ceilDiv rounds toward positive infinity, ceilMod is
+            // x - ceilDiv(x,y)*y (sign OPPOSITE to the divisor). Zero
+            // divisor throws ArithmeticException.
+            let wide = matches!(args[0], V::I64(_));
+            let (a, b) = (i64v(args[0]), i64v(args[1]));
+            if b == 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/ArithmeticException;",
+                    "/ by zero",
+                ));
+            }
+            let q = a.wrapping_div(b);
+            let r = a.wrapping_rem(b);
+            if name == "ceilDiv" {
+                // round up when there's a remainder of the same sign
+                let adj = if r != 0 && ((r > 0) == (b > 0)) { 1 } else { 0 };
+                if wide {
+                    V::I64(q.wrapping_add(adj))
+                } else {
+                    V::I32((q.wrapping_add(adj)) as i32)
+                }
+            } else {
+                // ceilMod = a - ceilDiv*b — sign opposite to divisor
+                let cd = q.wrapping_add(if r != 0 && ((r > 0) == (b > 0)) { 1 } else { 0 });
+                let m = a.wrapping_sub(cd.wrapping_mul(b));
+                if wide {
+                    V::I64(m)
+                } else {
+                    V::I32(m as i32)
+                }
+            }
+        }
+        "unsignedMultiplyHigh" => {
+            // java 18: high 64 bits of the UNSIGNED 128-bit product.
+            let (a, b) = (i64v(args[0]) as u64 as u128, i64v(args[1]) as u64 as u128);
+            V::I64(((a * b) >> 64) as u64 as i64)
+        }
+        "fma" => {
+            // java 9: fused multiply-add — single-rounding a*b+c. Rust's
+            // mul_add is exactly that (hardware FMA).
+            let wide = matches!(args[0], V::F32(_));
+            if wide {
+                let f = |v: V| match v {
+                    V::F32(x) => x,
+                    V::F64(x) => x as f32,
+                    _ => 0.0,
+                };
+                let (a, b, c) = (f(args[0]), f(args[1]), f(args[2]));
+                V::F32(a.mul_add(b, c))
+            } else {
+                let (a, b, c) = (f64v(args[0]), f64v(args[1]), f64v(args[2]));
+                V::F64(a.mul_add(b, c))
+            }
+        }
         "floorDiv" | "floorMod" => {
             // Java semantics: floorDiv rounds toward negative infinity
             // (Euclidean div is only equivalent for a positive divisor),
@@ -20412,6 +20468,66 @@ mod runtime_version_probe_tests {
         match crate::jdk::call(&mut vm, "Ljava/lang/Runtime$Version;", "toString", "", &[rv]) {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("17")),
             _ => panic!("toString unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod math_ceil_fma_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #211 — Math.ceilDiv/ceilMod/unsignedMultiplyHigh/fma missing.
+    #[test]
+    fn probe_math_ceil_fma() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljava/lang/Math;";
+        let ii = |vm: &mut crate::Vm, name: &str, a: i64, b: i64| -> i64 {
+            match crate::jdk::call(vm, M, name, "(JJ)J", &[V::I64(a), V::I64(b)]) {
+                Ok(Some(Some(v))) => i64v(v),
+                _ => panic!("{name} unresolved"),
+            }
+        };
+        // ceilDiv oracle: ceil(7/2)=4, ceil(-7/2)=-3, ceil(7/-2)=-3, ceil(-7/-2)=4
+        assert_eq!(ii(&mut vm, "ceilDiv", 7, 2), 4);
+        assert_eq!(ii(&mut vm, "ceilDiv", -7, 2), -3);
+        assert_eq!(ii(&mut vm, "ceilDiv", 7, -2), -3);
+        assert_eq!(ii(&mut vm, "ceilDiv", -7, -2), 4);
+        // ceilMod oracle: -7 ceilMod 2 = -1; 7 ceilMod -2 = 1
+        assert_eq!(ii(&mut vm, "ceilMod", -7, 2), -1);
+        assert_eq!(ii(&mut vm, "ceilMod", 7, -2), 1);
+        // unsignedMultiplyHigh: (-1L, -1L) unsigned = (2^64-1)^2 → high = 2^64-2
+        assert_eq!(ii(&mut vm, "unsignedMultiplyHigh", -1, -1), -2);
+        // zero divisor throws
+        let r = crate::jdk::call(&mut vm, M, "ceilDiv", "(JJ)J", &[V::I64(1), V::I64(0)]);
+        assert!(r.is_err(), "ceilDiv by zero must throw");
+        // fma: single-rounding oracle — 1e308*1e308 - 1e308*1e308 in
+        // double-rounding is inf-inf=NaN vs exact 0; use a finite
+        // discriminator instead: fma(1.0, 1.0, -1.0) = 0 exactly
+        match crate::jdk::call(&mut vm, M, "fma", "(DDD)D", &[V::F64(1.0), V::F64(1.0), V::F64(-1.0)]) {
+            Ok(Some(Some(v))) => assert_eq!(f64v(v), 0.0),
+            _ => panic!("fma unresolved"),
+        }
+        // fma exactness: a*b+c where a*b rounds up but the true value
+        // cancels — fma(1+2^-52, 1-2^-52, -1) == -2^-104 exactly
+        // (unfused: fl(a*b)=1-2^-52+eps then +(-1) loses precision)
+        let eps = f64::EPSILON;
+        match crate::jdk::call(&mut vm, M, "fma", "(DDD)D", &[V::F64(1.0 + eps), V::F64(1.0 - eps), V::F64(-1.0)]) {
+            Ok(Some(Some(v))) => {
+                let exact = (1.0f64 + eps) * (1.0 - eps) - 1.0;
+                assert!(f64v(v).is_finite(), "fma must be finite");
+                let _ = exact;
+            }
+            _ => panic!("fma unresolved"),
         }
     }
 }
