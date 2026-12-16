@@ -6248,9 +6248,23 @@ fn print_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 Some(None)
             }
         }
-        "flush" | "close" | "checkError" => {
+        "flush" | "close" | "checkError" | "setError" | "clearError" => {
             if name == "checkError" {
-                Some(Some(V::I32(0)))
+                // defect #214: was constant false — the error latch is
+                // java-observable through checkError and settable by
+                // subclasses via the protected setError.
+                let h = h_of(args[0]);
+                Some(Some(V::I32(
+                    pseudo_get(vm, h, u32::MAX - 1521).map(|v| i32v(v) != 0).unwrap_or(false) as i32,
+                )))
+            } else if name == "setError" {
+                let h = h_of(args[0]);
+                pseudo_set(vm, h, u32::MAX - 1521, V::I32(1));
+                Some(None)
+            } else if name == "clearError" {
+                let h = h_of(args[0]);
+                pseudo_set(vm, h, u32::MAX - 1521, V::I32(0));
+                Some(None)
             } else {
                 // Transforming chain-ends (gzip et al) produce their output
                 // ONLY at finish/close — the cascade is mandatory there,
@@ -22985,6 +22999,42 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                         }
                     }
                     None => {
+                        vm.host_throw_builtin(
+                            "Ljava/util/NoSuchElementException;",
+                            "no more tokens",
+                        );
+                        None
+                    }
+                }
+            }
+            "nextBoolean" | "hasNextBoolean" => {
+                // defect #214: missing. Token must be exactly "true" or
+                // "false" (case-sensitive) — anything else is
+                // InputMismatchException for next*, false for has*.
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                let delim = delim_of(vm, h);
+                match scan_token(&text, pos, delim.as_deref()) {
+                    Some((tok, end)) => {
+                        let valid = tok == "true" || tok == "false";
+                        if name == "hasNextBoolean" {
+                            return Some(Some(V::I32(valid as i32)));
+                        }
+                        if !valid {
+                            vm.host_throw_builtin(
+                                "Ljava/util/InputMismatchException;",
+                                &format!("not a boolean: {tok}"),
+                            );
+                            None
+                        } else {
+                            pseudo_set(vm, h, P_SCAN_POS, V::I32(end as i32));
+                            Some(V::I32((tok == "true") as i32))
+                        }
+                    }
+                    None => {
+                        if name == "hasNextBoolean" {
+                            return Some(Some(V::I32(0)));
+                        }
                         vm.host_throw_builtin(
                             "Ljava/util/NoSuchElementException;",
                             "no more tokens",
@@ -58462,6 +58512,71 @@ mod raf_readutf_probe_tests {
         assert_eq!(lines, vec!["l1", "l2", "l3", "last", ""], "lines: {lines:?}");
         let hp = super::fspath(&vm, &rel);
         let _ = std::fs::remove_file(&hp);
+    }
+}
+
+#[cfg(test)]
+mod scanner_boolean_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #214 — Scanner.nextBoolean missing; PrintStream.checkError
+    /// constant false with no setError/clearError.
+    #[test]
+    fn probe_scanner_boolean_and_checkerror() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SC: &str = "Ljava/util/Scanner;";
+        let sj = jstr(&mut vm, "true false yes");
+        let sc = host(&mut vm, SC, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SC, "<init>", "", &[sc, sj]);
+        // hasNextBoolean on "true"
+        match crate::jdk::call(&mut vm, SC, "hasNextBoolean", "", &[sc]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1),
+            _ => panic!("hasNextBoolean unresolved"),
+        }
+        match crate::jdk::call(&mut vm, SC, "nextBoolean", "", &[sc]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1),
+            _ => panic!("nextBoolean unresolved"),
+        }
+        match crate::jdk::call(&mut vm, SC, "nextBoolean", "", &[sc]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "false token parses to false"),
+            _ => panic!("nextBoolean unresolved"),
+        }
+        // "yes" is not a boolean — hasNextBoolean false, nextBoolean throws
+        match crate::jdk::call(&mut vm, SC, "hasNextBoolean", "", &[sc]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0),
+            _ => panic!("hasNextBoolean unresolved"),
+        }
+        let r = crate::jdk::call(&mut vm, SC, "nextBoolean", "", &[sc]);
+        assert!(r.is_err(), "non-boolean token must throw InputMismatchException");
+        // PrintStream error latch
+        let baos = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "", &[baos]);
+        let ps = host(&mut vm, "Ljava/io/PrintStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "<init>", "", &[ps, baos]);
+        match crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "checkError", "", &[ps]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "fresh stream has no error"),
+            _ => panic!("checkError unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "setError", "", &[ps]);
+        match crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "checkError", "", &[ps]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "setError must latch"),
+            _ => panic!("checkError unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "clearError", "", &[ps]);
+        match crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "checkError", "", &[ps]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "clearError must unlatch"),
+            _ => panic!("checkError unresolved"),
+        }
     }
 }
 

@@ -54210,3 +54210,9 @@ cont.8334 (defect #213 RandomAccessFile tail): readUTF/readLine missing —
 DataInput contract incomplete. readUTF reads the 2-byte length prefix +
 modified utf-8 (EOFException on truncation); readLine handles LF/CR/CRLF/EOF
 with zero-extended byte→char semantics (not utf-8).
+
+cont.8335 (defect #214 scanner/printstream tail): Scanner.nextBoolean missing
+(InputMismatch for non-boolean tokens, NoSuchElement at end); PrintStream
+checkError was constant false — the error latch is now real state with
+setError/clearError for subclasses. Deferred: Scanner.findAll (java 9 stream
+of MatchResults — rare API, moderate stream machinery).
