@@ -54201,3 +54201,43 @@ were missing — java.util.Math coverage now complete. ceilDiv rounds toward
 positive infinity, ceilMod takes the opposite sign of the divisor,
 unsignedMultiplyHigh is the unsigned 128-bit high word, fma is true
 single-rounding fused multiply-add (hardware mul_add).
+
+cont.8333 (defect #212 TemporalAdjuster.adjustInto): unresolved — java's
+default with(TemporalAdjuster) delegates here. Routes through the target
+temporal's with() interpretation.
+
+cont.8334 (defect #213 RandomAccessFile tail): readUTF/readLine missing —
+DataInput contract incomplete. readUTF reads the 2-byte length prefix +
+modified utf-8 (EOFException on truncation); readLine handles LF/CR/CRLF/EOF
+with zero-extended byte→char semantics (not utf-8).
+
+cont.8335 (defect #214 scanner/printstream tail): Scanner.nextBoolean missing
+(InputMismatch for non-boolean tokens, NoSuchElement at end); PrintStream
+checkError was constant false — the error latch is now real state with
+setError/clearError for subclasses. Deferred: Scanner.findAll (java 9 stream
+of MatchResults — rare API, moderate stream machinery).
+
+cont.8336 (defect #215 Math.divideExact): missing — truncating division with
+ArithmeticException on zero divisor AND on the overflow pair MIN_VALUE/-1
+(int and long widths). java.lang.Math method coverage now scan-clean except
+nothing — divideExact was the final residue. Deferred: Character.isEmoji/
+isEmojiPresentation (java 7 unicode emoji property tables — large static
+tables, negligible app usage), Matcher.replaceAll(Function) (java 9).
+
+cont.8337 (defect #216 Period misnomer + withX): the arm was keyed
+"totalMonths" but java's method is "toTotalMonths" — dex calls never
+resolved and the existing probe mirrored the wrong name (test-bug mirror,
+never caught). Renamed both. Added the withDays/withMonths/withYears
+copy-with-field factories (immutability verified). Method-name-scan
+discipline note: name scans catch misnomer-keyed arms, not just missing
+methods — worth scanning ALL string-literal arm keys against real java
+signatures.
+
+cont.8338 (defects #217/#218): ZoneId.ofOffset/getAvailableZoneIds implemented
+(prefix validation + UT normalization; tzdata catalog scan memoized with the
+uppercase-file heuristic). #218 is the real catch: the pub zone_offset_ms
+reader silently answered 0 for Millis-minted fixed zones while the parallel
+zone_off_ms_at reader answered correctly — conversion correctness depended on
+WHICH lane a caller used. Failing-first pin caught it in the new ofOffset
+probe. Audit note: the two reader lanes should ideally unify; meanwhile both
+now agree.

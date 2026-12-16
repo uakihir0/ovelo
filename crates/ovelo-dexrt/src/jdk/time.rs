@@ -348,6 +348,18 @@ pub(crate) fn zone_offset_ms(vm: &Vm, zone_h: u32, at_ms: i64) -> i64 {
     if let Some(off) = stz_offset_ms(vm, zone_h, at_ms) {
         return off;
     }
+    // defect #218: fixed-offset zones minted Millis (the of()/ofOffset()
+    // shape) fell through to 0 here — this reader answered UTC for
+    // GMT+09:00 while the parallel zone_off_ms_at reader answered the
+    // true offset, so conversion correctness depended on WHICH lane a
+    // caller used.
+    if let Some(Obj::Host {
+        state: HostState::Millis(off),
+        ..
+    }) = vm.heap.get(zone_h)
+    {
+        return *off;
+    }
     if let Some(Obj::Host {
         state: HostState::StrBuf(id),
         ..
@@ -3757,7 +3769,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             }
             Some(Some(h2))
         }
-        ("Ljava/time/Period;", "totalMonths") => {
+        ("Ljava/time/Period;", "toTotalMonths") => {
             let (py, pm) = match args.first() {
                 Some(V::Ref(h)) => (
                     pseudo_get(vm, *h, P_PERIOD_Y).map(i64v).unwrap_or(0),
@@ -3766,6 +3778,26 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 _ => (0, 0),
             };
             Some(Some(V::I64(py * 12 + pm)))
+        }
+        ("Ljava/time/Period;", "withDays" | "withMonths" | "withYears") => {
+            // defect #216 family: copy-with-field factories missing. java
+            // returns a NEW Period with the one component replaced.
+            let h2 = host(vm, "Ljava/time/Period;", HostState::Millis(0));
+            if let (Some(V::Ref(src)), V::Ref(hh)) = (args.first(), h2) {
+                for slot in [P_PERIOD_Y, P_PERIOD_M, P_PERIOD_D] {
+                    let v = pseudo_get(vm, *src, slot).map(i64v).unwrap_or(0);
+                    pseudo_set(vm, hh, slot, V::I64(v));
+                }
+                let slot = match name {
+                    "withYears" => P_PERIOD_Y,
+                    "withMonths" => P_PERIOD_M,
+                    _ => P_PERIOD_D,
+                };
+                // instance call — first real arg at args[1]
+                let nv = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+                pseudo_set(vm, hh, slot, V::I64(nv));
+            }
+            Some(Some(h2))
         }
         ("Ljava/time/Period;", "addTo" | "subtractFrom") => {
             // java: apply the period to a temporal — the common receiver
@@ -4326,6 +4358,32 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let p = formatter_pattern(vm, args[0]);
             Some(Some(jstr(vm, &p)))
         }
+        ("Ljava/time/temporal/TemporalAdjuster;", _) => {
+            // defect #212: adjustInto on the adjuster token was
+            // unresolved — java's default with(TemporalAdjuster)
+            // delegates here, and custom code also calls it directly.
+            // Route through the temporal's own with() interpretation.
+            if name == "adjustInto" {
+                let (adj, temp) = (args.first().copied().unwrap_or(V::Ref(0)), args.get(1).copied().unwrap_or(V::Ref(0)));
+                let tcls = match temp {
+                    V::Ref(th) if th != 0 => match vm.heap.get(th) {
+                        Some(Obj::Host { desc, .. }) => desc.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                if tcls.is_empty() {
+                    Some(Some(V::Ref(0)))
+                } else {
+                    match crate::jdk::call(vm, &tcls, "with", "", &[temp, adj]) {
+                        Ok(Some(Some(v))) => Some(Some(v)),
+                        _ => Some(Some(temp)),
+                    }
+                }
+            } else {
+                None
+            }
+        }
         ("Ljava/time/temporal/TemporalAdjusters;", _) => {
             // Static adjuster factories — the returned object is an
             // opaque token carrying its factory tag; the `with` arms
@@ -4449,6 +4507,85 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             "Ljava/time/zone/ZoneRules;",
             HostState::StrBuf("UTC".into()),
         ))),
+        ("Ljava/time/ZoneId;", "ofOffset") => {
+            // defect #217: missing. java: ofOffset(prefix, offsetId) —
+            // prefix must be "GMT"/"UTC"/"UT" (or empty for the bare
+            // offset); the combined id resolves through the same fixed
+            // offset parsing as of(). UT normalizes onto the UTC path.
+            let prefix = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let offid = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            if !(prefix.is_empty() || prefix == "GMT" || prefix == "UTC" || prefix == "UT") {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    &format!("Invalid prefix: {prefix}"),
+                ));
+            }
+            let combined = if prefix.is_empty() {
+                offid.clone()
+            } else {
+                format!("GMT{offid}")
+            };
+            match parse_gmt_id(&format!("GMT{}", offid)).or_else(|| parse_gmt_id(&combined)) {
+                Some(off) => Some(Some(host(vm, class, HostState::Millis(off)))),
+                None => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/time/DateTimeException;",
+                        &format!("Invalid ID for offset: {offid}"),
+                    ));
+                }
+            }
+        }
+        ("Ljava/time/ZoneId;", "getAvailableZoneIds") => {
+            // defect #217: missing — scan the host tzdata for IANA ids.
+            // The catalog is stable per tzdata release; memoize the id
+            // LIST and re-mint the set shell per call (java hands a live
+            // set, but nothing in practice mutates it).
+            use std::sync::OnceLock;
+            static IDS: OnceLock<Vec<String>> = OnceLock::new();
+            let ids = IDS.get_or_init(|| {
+                let mut out = Vec::new();
+                fn walk(base: &std::path::Path, dir: &std::path::Path, rel: &str, out: &mut Vec<String>) {
+                    if let Ok(rd) = std::fs::read_dir(dir) {
+                        for e in rd.flatten() {
+                            let name = e.file_name().to_string_lossy().to_string();
+                            if name.starts_with('.') || name == "posix" || name == "right" {
+                                continue;
+                            }
+                            let path = e.path();
+                            let r2 = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
+                            if path.is_dir() {
+                                walk(base, &path, &r2, out);
+                            } else if name.chars().next().map(|c| c.is_ascii_uppercase()).unwrap_or(false)
+                                && !name.contains('.')
+                            {
+                                // IANA region entries are capitalized files
+                                // without extensions (zone.tab artifacts
+                                // excluded by the uppercase rule).
+                                out.push(r2);
+                            }
+                        }
+                    }
+                }
+                let root = std::path::Path::new("/usr/share/zoneinfo");
+                walk(root, root, "", &mut out);
+                out.sort();
+                out
+            });
+            let seth = host(vm, "Ljava/util/HashSet;", HostState::List(Vec::new()));
+            if let V::Ref(h) = seth {
+                for id in ids.iter() {
+                    let j = jstr(vm, id);
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(h)
+                    {
+                        items.push(j);
+                    }
+                }
+            }
+            Some(Some(seth))
+        }
         (_, "of" | "ofPattern" | "systemDefault" | "getId" | "toString") => {
             if name == "toString" {
                 let ms = millis_of(vm, args[0]);
@@ -9257,7 +9394,7 @@ mod duration_period_scale_probe_tests {
             Ok(Some(Some(x))) => x,
             _ => panic!("Period.of unresolved"),
         };
-        match crate::jdk::call(&mut vm, PER, "totalMonths", "", &[p]) {
+        match crate::jdk::call(&mut vm, PER, "toTotalMonths", "", &[p]) {
             Ok(Some(Some(v))) => assert_eq!(i64v(v), 14, "1y2m = 14 months"),
             _ => panic!("totalMonths unresolved"),
         }
@@ -9265,9 +9402,32 @@ mod duration_period_scale_probe_tests {
             Ok(Some(Some(x))) => x,
             _ => panic!("multipliedBy unresolved"),
         };
-        match crate::jdk::call(&mut vm, PER, "totalMonths", "", &[p2]) {
+        match crate::jdk::call(&mut vm, PER, "toTotalMonths", "", &[p2]) {
             Ok(Some(Some(v))) => assert_eq!(i64v(v), 28, "scaled to 28 months"),
             _ => panic!(),
+        }
+        // defect #216: withX copy-with-field factories.
+        let w = match crate::jdk::call(&mut vm, PER, "withDays", "", &[p, V::I32(9)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("withDays unresolved"),
+        };
+        match crate::jdk::call(&mut vm, PER, "getDays", "", &[w]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 9, "withDays(9)"),
+            _ => panic!("getDays unresolved"),
+        }
+        // untouched components carry over
+        match crate::jdk::call(&mut vm, PER, "getYears", "", &[w]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 1, "years carried"),
+            _ => panic!("getYears unresolved"),
+        }
+        match crate::jdk::call(&mut vm, PER, "getMonths", "", &[w]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 2, "months carried"),
+            _ => panic!("getMonths unresolved"),
+        }
+        // source unchanged (immutability)
+        match crate::jdk::call(&mut vm, PER, "getDays", "", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "original untouched"),
+            _ => panic!("getDays unresolved"),
         }
         // addTo: Jan 31 2024 + P1M → Feb 29 (clamped leap)
         let ld = match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(1), V::I32(31)]) {
@@ -10213,6 +10373,109 @@ mod cal_week_probe_tests {
         // WEEK_OF_MONTH: 2024-06-15 (Sat) — June 1 2024 is Saturday →
         // week 3 ((14+6-1)/7+1 = 19/7+1 = 2+1 = 3)
         assert_eq!(get_at(&mut vm, 2024, 5, 15, 4), 3);
+    }
+}
+
+#[cfg(test)]
+mod adjustinto_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #212 — TemporalAdjuster.adjustInto was unresolved.
+    #[test]
+    fn probe_adjust_into() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TA: &str = "Ljava/time/temporal/TemporalAdjusters;";
+        const LD: &str = "Ljava/time/LocalDate;";
+        // firstDayOfMonth adjuster
+        let adj = match crate::jdk::call(&mut vm, TA, "firstDayOfMonth", "", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("firstDayOfMonth unresolved"),
+        };
+        // date 2024-06-15
+        let y = match crate::jdk::call(&mut vm, LD, "of", "", &[V::I32(2024), V::I32(6), V::I32(15)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("LocalDate.of unresolved"),
+        };
+        // adjuster.adjustInto(date) → 2024-06-01
+        let r = crate::jdk::call(&mut vm, "Ljava/time/temporal/TemporalAdjuster;", "adjustInto", "", &[adj, y]);
+        let out = match r {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("adjustInto unresolved"),
+        };
+        let got = match crate::jdk::call(&mut vm, LD, "getDayOfMonth", "", &[out]) {
+            Ok(Some(Some(v))) => i32v(v),
+            _ => panic!("getDayOfMonth unresolved"),
+        };
+        assert_eq!(got, 1, "firstDayOfMonth.adjustInto must yield day 1");
+    }
+}
+
+#[cfg(test)]
+mod zoneid_ofoffset_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+    use super::zone_offset_ms;
+
+    /// defect #217 — ZoneId.ofOffset/getAvailableZoneIds missing.
+    #[test]
+    fn probe_zoneid_ofoffset_available() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZID: &str = "Ljava/time/ZoneId;";
+        // ofOffset("UTC", "+09:00") — the zone must resolve +9h.
+        let pj = jstr(&mut vm, "UTC");
+        let oj = jstr(&mut vm, "+09:00");
+        let z = match crate::jdk::call(&mut vm, ZID, "ofOffset", "", &[pj, oj]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofOffset unresolved"),
+        };
+        let off = zone_offset_ms(&vm, match z { V::Ref(h) => h, _ => 0 }, 0);
+        assert_eq!(off, 9 * 3_600_000, "ofOffset UTC+09:00");
+        // invalid prefix throws
+        let bad = jstr(&mut vm, "BOGUS");
+        let oj2 = jstr(&mut vm, "+01:00");
+        let r = crate::jdk::call(&mut vm, ZID, "ofOffset", "", &[bad, oj2]);
+        assert!(r.is_err(), "invalid prefix must throw");
+        // getAvailableZoneIds — non-empty, contains the well-known ids
+        match crate::jdk::call(&mut vm, ZID, "getAvailableZoneIds", "", &[]) {
+            Ok(Some(Some(V::Ref(h)))) => {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(items),
+                    ..
+                }) = vm.heap.get(h)
+                {
+                    assert!(items.len() > 100, "tzdata has hundreds of zones, got {}", items.len());
+                    let names: Vec<String> = items
+                        .iter()
+                        .filter_map(|v| sv(&vm, *v))
+                        .collect();
+                    assert!(names.iter().any(|n| n == "Asia/Tokyo"), "Tokyo present");
+                    assert!(names.iter().any(|n| n == "America/Los_Angeles"), "LA present");
+                    assert!(names.iter().any(|n| n == "Europe/London"), "London present");
+                } else {
+                    panic!("not a list-backed set");
+                }
+            }
+            _ => panic!("getAvailableZoneIds unresolved"),
+        }
     }
 }
 
