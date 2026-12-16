@@ -405,15 +405,104 @@ fn set_lexer_pos(vm: &mut Vm, h: u32, pos: i32) {
     vm.set_object_field(h, ALEXER, "currentPosition", V::I32(pos));
 }
 
-/// Fast simple-key case for consumeKeyString: an opening quote followed
-/// by a quote-terminated, escape-free key inside the current chunk.
-/// Anything else restores the entry position and re-enters the dex
-/// implementation (which owns chunked input and escape handling).
-/// Full consumeKeyString state machine, with the character scanning loop
-/// in Rust and escape/refill primitives delegated to the dex lexer. The
-/// dex fast path only scans one chunk; long localized descriptions in
-/// F-Droid routinely cross chunks, so falling back for them re-scans the
-/// whole string one interpreted character at a time.
+fn hex_unit(data: &[V], at: usize) -> Option<u16> {
+    match i32v(*data.get(at)?) {
+        c @ 48..=57 => Some((c - 48) as u16),
+        c @ 65..=70 => Some((c - 65 + 10) as u16),
+        c @ 97..=102 => Some((c - 97 + 10) as u16),
+        _ => None,
+    }
+}
+
+/// Validate a JSON string whose opening quote has already been consumed,
+/// scanning only the currently buffered UTF-16 window. Returns the closing
+/// quote index and whether any escape was present. Escapes are validated far
+/// enough to guarantee that decoding cannot fail, but no lexer state is
+/// touched here: an incomplete or malformed sequence simply delegates to the
+/// dex implementation, which owns refill and exact error behavior.
+fn scan_window_json_string(data: &[V], start: usize, limit: usize) -> Option<(usize, bool)> {
+    let mut i = start;
+    let mut escaped = false;
+    while i < limit {
+        match i32v(*data.get(i)?) {
+            34 => return Some((i, escaped)),
+            92 => {
+                escaped = true;
+                let esc_at = i + 1;
+                if esc_at >= limit {
+                    return None;
+                }
+                let esc = i32v(*data.get(esc_at)?);
+                if esc == 117 {
+                    // \uXXXX occupies the escape letter plus four hex digits.
+                    if esc_at + 4 >= limit {
+                        return None;
+                    }
+                    for digit in 1..=4 {
+                        hex_unit(data, esc_at + digit)?;
+                    }
+                    i = esc_at + 5;
+                } else if matches!(esc, 34 | 47 | 92 | 98 | 102 | 110 | 114 | 116) {
+                    i = esc_at + 1;
+                } else {
+                    return None;
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    None
+}
+
+/// Decode a window string already validated by scan_window_json_string.
+/// JSON unicode escapes contribute exactly one UTF-16 unit; surrogate pairing
+/// is therefore preserved byte-for-byte instead of being reinterpreted as
+/// Unicode scalar values.
+fn decode_window_json_string(data: &[V], start: usize, end: usize) -> Vec<u16> {
+    let mut out = Vec::with_capacity(end.saturating_sub(start));
+    let mut segment = start;
+    let mut i = start;
+    while i < end {
+        if i32v(data[i]) != 92 {
+            i += 1;
+            continue;
+        }
+        out.extend(data[segment..i].iter().map(|v| i32v(*v) as u16));
+        let esc = i32v(data[i + 1]);
+        if esc == 117 {
+            let mut unit = 0u16;
+            for digit in 2..=5 {
+                unit = (unit << 4) | hex_unit(data, i + digit).unwrap_or(0);
+            }
+            out.push(unit);
+            i += 6;
+        } else {
+            out.push(match esc {
+                34 => 34,
+                47 => 47,
+                92 => 92,
+                98 => 8,
+                102 => 12,
+                110 => 10,
+                114 => 13,
+                116 => 9,
+                _ => 0,
+            });
+            i += 2;
+        }
+        segment = i;
+    }
+    out.extend(data[segment..end].iter().map(|v| i32v(*v) as u16));
+    out
+}
+
+/// Peek-driven fast path for consumeKeyString. A string whose closing quote
+/// and complete escape sequences are inside the current chunk is scanned and
+/// decoded natively; anything crossing a refill boundary or malformed leaves
+/// the lexer untouched and re-enters dex, preserving exact streaming and
+/// error semantics. This distinction matters for F-Droid: localized strings
+/// contain many \n escapes and were previously rescanned one interpreted
+/// character at a time even when they fit comfortably inside one chunk.
 fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
     if std::env::var_os("OVELO_KSER_TRACE").is_some() {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -442,33 +531,30 @@ fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
     let simple = (|| {
         let source = lexer_source(vm, h)?;
         let len = seq_len(vm, source);
-        let mut pos = entry;
-        // skip whitespace inside the window
-        while pos >= 0 && pos < len {
-            match seq_char(vm, source, pos).map(i32v).unwrap_or(0) {
+        let buf = seq_buffer(vm, source)?;
+        let data = match vm.heap.get(buf) {
+            Some(Obj::Array { data, .. }) => data,
+            _ => return None,
+        };
+        let limit = (len.max(0) as usize).min(data.len());
+        if entry < 0 {
+            return None;
+        }
+        let mut pos = entry as usize;
+        while pos < limit {
+            match i32v(data[pos]) {
                 32 | 10 | 13 | 9 => pos += 1,
                 _ => break,
             }
         }
-        if pos < 0 || pos >= len {
-            return None;
-        }
-        // opening quote
-        if seq_char(vm, source, pos).map(i32v).unwrap_or(0) != 34 {
+        if pos >= limit || i32v(data[pos]) != 34 {
             return None;
         }
         let key_start = pos + 1;
-        let mut scan = key_start;
-        while scan >= 0 && scan < len {
-            match seq_char(vm, source, scan).map(i32v).unwrap_or(0) {
-                34 => return Some((key_start, scan)),
-                92 => return None, // escape — dex owns the state machine
-                _ => scan += 1,
-            }
-        }
-        None
+        let (key_end, escaped) = scan_window_json_string(data, key_start, limit)?;
+        Some((key_start, key_end, escaped))
     })();
-    let Some((key_start, key_end)) = simple else {
+    let Some((key_start, key_end, escaped)) = simple else {
         return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
     };
     // Atomic commit: the peek validated whitespace + both quotes inside
@@ -481,7 +567,24 @@ fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
     let Some(source) = lexer_source(vm, h) else {
         return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
     };
-    let out = seq_substring(vm, source, key_start, key_end);
+    let out = if escaped {
+        let decoded = seq_buffer(vm, source)
+            .and_then(|buf| match vm.heap.get(buf) {
+                Some(Obj::Array { data, .. }) => {
+                    let limit = (seq_len(vm, source).max(0) as usize).min(data.len());
+                    (key_end >= key_start && key_end <= limit)
+                        .then(|| decode_window_json_string(data, key_start, key_end))
+                }
+                _ => None,
+            })
+            .map(|units| String::from_utf16_lossy(&units));
+        match decoded {
+            Some(text) => jdynstr(vm, &text),
+            None => return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0)),
+        }
+    } else {
+        seq_substring(vm, source, key_start as i32, key_end as i32)
+    };
     if std::env::var_os("OVELO_KSER_TRACE").is_some() {
         static N3: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = N3.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -493,7 +596,7 @@ fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
             }
         }
     }
-    set_lexer_pos(vm, h, key_end + 1);
+    set_lexer_pos(vm, h, key_end as i32 + 1);
     out
 }
 
@@ -1507,10 +1610,29 @@ mod tests {
     /// JSON string escaping pin: quotes, backslashes, and control
     /// chars must escape per spec; multibyte chars pass through as
     /// UTF-16 units (NOT latin-1 mangled — the cont.7338 defect class).
+    /// Window scanner pin: simple escapes quote/backslash/newline decode to
+    /// their exact UTF-16 units, \uXXXX contributes one unit, and malformed
+    /// escapes are rejected so the dex implementation retains exact error
+    /// behavior.
+    #[test]
+    fn window_json_string_decodes_escapes_exactly() {
+        use crate::value::V;
+        let encoded = "a\\nb\\\"c\\\\d\\u0041\"";
+        let data: Vec<V> = encoded.encode_utf16().map(|u| V::I32(u as i32)).collect();
+        let (end, escaped) = super::scan_window_json_string(&data, 0, data.len()).unwrap();
+        assert!(escaped);
+        assert_eq!(end, data.len() - 1, "closing quote index");
+        let units = super::decode_window_json_string(&data, 0, end);
+        assert_eq!(String::from_utf16_lossy(&units), "a\nb\"c\\dA");
+
+        let bad: Vec<V> = "a\\x\"".encode_utf16().map(|u| V::I32(u as i32)).collect();
+        assert!(super::scan_window_json_string(&bad, 0, bad.len()).is_none());
+    }
+
     /// cont.7518 integration pin: consumeKeyString fast path over a
-    /// hand-built lexer object graph — the fast path must extract the
-    /// exact key and advance the cursor past the closing quote, and it
-    /// must delegate (not corrupt state) when the key carries an escape.
+    /// hand-built lexer object graph — the fast path must extract the exact
+    /// string, decode in-window escapes, advance the cursor past the closing
+    /// quote, and delegate chunk-crossing strings without touching state.
     #[test]
     fn consume_key_string_fast_path_extracts_and_positions() {
         use ovelo_dex::testdex::{build, C};
@@ -1563,9 +1685,9 @@ mod tests {
         // cursor lands just past the closing quote: whitespace2 + quotes2 + key3 = index 7
         assert_eq!(pos, 7, "cursor must advance past the closing quote, got {pos}");
 
-        // escape-carrying key: the fast path must delegate with PRISTINE
-        // lexer state — touching the cursor before delegating corrupts
-        // the stream at chunk boundaries (the entry.json defect family).
+        // Escape-carrying strings inside one window decode natively:
+        // \u0041 contributes exactly the UTF-16 unit 'A', and the cursor
+        // lands after the closing quote just like the dex state machine.
         let text2: Vec<V> = "  \"a\\u0041bc\" x".encode_utf16().map(|u| V::I32(u as i32)).collect();
         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(match buf { V::Ref(h) => h, _ => 0 }) {
             data.clear();
@@ -1573,9 +1695,25 @@ mod tests {
         }
         vm.set_object_field(seq_h, "Lkotlinx/serialization/json/internal/ArrayAsSequence;", "length", V::I32(text2.len() as i32));
         vm.set_object_field(lex_h, "Lkotlinx/serialization/json/internal/AbstractJsonLexer;", "currentPosition", V::I32(0));
-        let _ = super::consume_key_string_fast(&mut vm, &[V::Ref(lex_h)]);
+        let out2 = super::consume_key_string_fast(&mut vm, &[V::Ref(lex_h)]);
+        assert_eq!(super::sv(&vm, out2).unwrap_or_default(), "aAbc");
         let pos2 = vm.get_object_field(lex_h, "Lkotlinx/serialization/json/internal/AbstractJsonLexer;", "currentPosition").map(super::i32v).unwrap_or(-1);
-        assert_eq!(pos2, 0, "escape keys must delegate with pristine cursor state, got {pos2}");
+        assert_eq!(pos2, 13, "in-window escaped string must consume exactly once, got {pos2}");
+
+        // A string whose closing quote is outside the buffered window still
+        // delegates with PRISTINE lexer state — touching the cursor before
+        // delegating corrupts the stream at refill boundaries (the entry.json
+        // defect family).
+        let text3: Vec<V> = "  \"abc".encode_utf16().map(|u| V::I32(u as i32)).collect();
+        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(match buf { V::Ref(h) => h, _ => 0 }) {
+            data.clear();
+            data.extend(text3.iter().copied());
+        }
+        vm.set_object_field(seq_h, "Lkotlinx/serialization/json/internal/ArrayAsSequence;", "length", V::I32(text3.len() as i32));
+        vm.set_object_field(lex_h, "Lkotlinx/serialization/json/internal/AbstractJsonLexer;", "currentPosition", V::I32(0));
+        let _ = super::consume_key_string_fast(&mut vm, &[V::Ref(lex_h)]);
+        let pos3 = vm.get_object_field(lex_h, "Lkotlinx/serialization/json/internal/AbstractJsonLexer;", "currentPosition").map(super::i32v).unwrap_or(-1);
+        assert_eq!(pos3, 0, "chunk-crossing strings must delegate with pristine cursor state, got {pos3}");
     }
 
     /// cont.7518b: JsonToStringWriter growth contract — writes beyond
