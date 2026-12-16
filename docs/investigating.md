@@ -50029,3 +50029,8 @@ cont.1717 capture-materialization question), the tap resolves the live
 one. Also noted: clickview cannot substitute — it walks the classic dex
 view tree (listeners/P_TEXT), pure-compose clickables are invisible to
 it; frame-text resolution is the only semantic input path for compose.
+
+cont.7857 (stream mark/reset contract pinned healthy):
+BufferedInputStream markSupported/mark/reset within readlimit —
+the reset returns to the exact marked position. Stream contracts
+chapter effectively complete.

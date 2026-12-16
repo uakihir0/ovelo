@@ -42205,6 +42205,62 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod stream_mark_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BIS: &str = "Ljava/io/BufferedInputStream;";
+
+    /// BufferedInputStream mark/reset: markSupported true, reset
+    /// returns to the marked position within the readlimit window.
+    #[test]
+    fn probe_buffered_stream_mark_reset() {
+        let mut vm = avm();
+        let data: Vec<u8> = vec![10, 20, 30, 40, 50];
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(data), 0),
+        );
+        let bis = host(&mut vm, BIS, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, BIS, "<init>", "(Ljava/io/InputStream;)V", &[bis, src]);
+        assert!(r0.is_ok(), "ctor ok");
+        // markSupported true for buffered streams
+        match crate::jdk::call(&mut vm, BIS, "markSupported", "()Z", &[bis]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "buffered streams support mark"),
+            other => {
+                let _ = other;
+                panic!("markSupported unresolved");
+            }
+        }
+        // read one (10), mark, read two (20,30), reset — next read is 20
+        let _ = crate::jdk::call(&mut vm, BIS, "read", "()I", &[bis]);
+        let _ = crate::jdk::call(&mut vm, BIS, "mark", "(I)V", &[bis, V::I32(4)]);
+        let _ = crate::jdk::call(&mut vm, BIS, "read", "()I", &[bis]);
+        let _ = crate::jdk::call(&mut vm, BIS, "read", "()I", &[bis]);
+        let rr = crate::jdk::call(&mut vm, BIS, "reset", "()V", &[bis]);
+        assert!(rr.is_ok(), "reset within readlimit succeeds");
+        match crate::jdk::call(&mut vm, BIS, "read", "()I", &[bis]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 20, "reset returns to marked position"),
+            _ => panic!("read unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod bytebuffer_statemachine_probe_tests {
     use crate::jdk::*;
     use crate::V;
