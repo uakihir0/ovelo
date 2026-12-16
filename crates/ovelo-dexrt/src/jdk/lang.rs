@@ -18097,6 +18097,64 @@ mod stringchar_probe_tests2 {
 }
 
 #[cfg(test)]
+mod split_regex_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String.split regex semantics: trailing empties REMOVED by
+    /// default (the famous gotcha), kept with negative limit, regex
+    /// metacharacter delimiters interpreted.
+    #[test]
+    fn probe_split_trailing_empty_contract() {
+        let mut vm = avm();
+        let count = |vm: &mut crate::Vm, arrv: V| -> usize {
+            if let V::Ref(h) = arrv {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                    return data.len();
+                }
+            }
+            panic!("not array");
+        };
+        // "a,b," split "," — trailing empty REMOVED: 2 elements
+        let s1 = jstr(&mut vm, "a,b,");
+        let d1 = jstr(&mut vm, ",");
+        match crate::jdk::call(&mut vm, STR, "split", "(Ljava/lang/String;)[Ljava/lang/String;", &[s1, d1]) {
+            Ok(Some(Some(x))) => assert_eq!(count(&mut vm, x), 2, "trailing empty removed"),
+            other => panic!("split unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // with limit -1 — trailing kept: 3 elements
+        let s2 = jstr(&mut vm, "a,b,");
+        let d2 = jstr(&mut vm, ",");
+        match crate::jdk::call(&mut vm, STR, "split", "(Ljava/lang/String;I)[Ljava/lang/String;", &[s2, d2, V::I32(-1)]) {
+            Ok(Some(Some(x))) => assert_eq!(count(&mut vm, x), 3, "negative limit keeps"),
+            other => panic!("split limit unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // regex delimiter — "\." splits on literal dots (escaped)
+        let s3 = jstr(&mut vm, "a.b.c");
+        let d3 = jstr(&mut vm, "\\.");
+        match crate::jdk::call(&mut vm, STR, "split", "(Ljava/lang/String;)[Ljava/lang/String;", &[s3, d3]) {
+            Ok(Some(Some(x))) => assert_eq!(count(&mut vm, x), 3, "escaped regex delimiter"),
+            other => panic!("split regex unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

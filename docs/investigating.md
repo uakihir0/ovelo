@@ -51280,3 +51280,6 @@ recorded as probably-closed pending further negative evidence.
 
 cont.7997 (instant epoch roundtrip pinned healthy): milli round trip,
 epoch second derivation, ordering.
+
+cont.7998 (split trailing-empty contract pinned healthy): default
+removal, negative-limit retention, escaped regex delimiters.
