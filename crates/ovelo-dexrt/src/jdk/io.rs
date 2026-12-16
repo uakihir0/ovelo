@@ -21168,28 +21168,43 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         // Default delimiter is whitespace runs; a useDelimiter-installed
         // literal replaces it entirely (regex grammar approximated as a
         // literal string — the overwhelmingly common app usage).
+        // defect #179: custom delimiters are REGEX PATTERNS in java —
+        // `useDelimiter(",\\s*")` / `"\\|"` / `[;,:]` must match by
+        // pattern, not literally. The literal-byte matching broke every
+        // csv/pipe scanner configured with metacharacters.
         let scan_token = |text: &str, pos: usize, delim: Option<&str>| -> Option<(String, usize)> {
             let chars: Vec<char> = text.chars().collect();
             if let Some(d) = delim {
                 if d.is_empty() {
                     return None;
                 }
+                let rx = rx::Rx::compile_cached(d)?;
+                // anchored-at test helper: leftmost match starting exactly at i
+                let match_at = |i: usize| -> Option<(usize, usize)> {
+                    let m = rx.find(&chars, 0, i, chars.len())?;
+                    let st = m.first().copied().flatten()?;
+                    let en = m.get(1).copied().flatten()?;
+                    if st == i && en > st { Some((st, en)) } else { None }
+                };
+                // skip leading delimiter matches at/after pos
                 let mut i = pos.min(chars.len());
-                let dchars: Vec<char> = d.chars().collect();
-                let mut out = String::new();
-                while i < chars.len() {
-                    if i + dchars.len() <= chars.len()
-                        && chars[i..i + dchars.len()] == dchars[..]
-                    {
-                        return Some((out, i + dchars.len()));
-                    }
-                    out.push(chars[i]);
-                    i += 1;
+                while let Some((_, en)) = match_at(i) {
+                    i = en;
                 }
-                if i == pos.min(chars.len()) && i >= chars.len() {
+                if i >= chars.len() {
                     return None;
                 }
-                return Some((out, i));
+                // scan forward to the next anchored delimiter match
+                let mut j = i;
+                let mut out = String::new();
+                while j < chars.len() {
+                    if let Some((_, en)) = match_at(j) {
+                        return Some((out, en));
+                    }
+                    out.push(chars[j]);
+                    j += 1;
+                }
+                return Some((out, j));
             }
             let mut i = pos.min(chars.len());
             while i < chars.len() && chars[i].is_whitespace() {
@@ -55375,6 +55390,29 @@ mod scanner_state_probe_tests {
             assert_ne!(a, b, "custom locale cleared by reset");
         }
     }
+
+    /// defect #179 — custom delimiters are regex patterns in java, not
+    /// literal strings. `\|`-style metacharacter patterns must split.
+    #[test]
+    fn probe_scanner_regex_delimiter() {
+        // pipe-delimited: java pattern "\|" — literal matching would
+        // hunt for backslash-pipe and never split.
+        let (mut vm, sc) = scanner("aa|bb|cc");
+        let pat = jstr(&mut vm, "\\|");
+        scall(&mut vm, sc, "useDelimiter", &[pat]);
+        let t1 = scall(&mut vm, sc, "next", &[]);
+        assert_eq!(t1.and_then(|x| sv(&vm, x)).as_deref(), Some("aa"), "first pipe token");
+        let t2 = scall(&mut vm, sc, "next", &[]);
+        assert_eq!(t2.and_then(|x| sv(&vm, x)).as_deref(), Some("bb"), "second pipe token");
+        // char-class delimiter [;,:] splits on any of the three
+        let (mut vm2, sc2) = scanner("x1;y2,z3:q4");
+        let pat2 = jstr(&mut vm2, "[;,:]");
+        scall(&mut vm2, sc2, "useDelimiter", &[pat2]);
+        let r1 = scall(&mut vm2, sc2, "next", &[]);
+        assert_eq!(r1.and_then(|x| sv(&vm2, x)).as_deref(), Some("x1"), "class token 1");
+        let r2 = scall(&mut vm2, sc2, "next", &[]);
+        assert_eq!(r2.and_then(|x| sv(&vm2, x)).as_deref(), Some("y2"), "class token 2");
+    }
 }
 
 #[cfg(test)]
@@ -55482,7 +55520,7 @@ mod uri_relativize_probe_tests {
             let t = mkuri(vm, target);
             match crate::jdk::call(vm, "Ljava/net/URI;", "relativize", "(Ljava/net/URI;)Ljava/net/URI;", &[b, t]) {
                 Ok(Some(Some(V::Ref(h)))) => s(vm, h).unwrap_or_default(),
-                other => panic!("relativize unresolved"),
+                _other => panic!("relativize unresolved"),
             }
         };
         // java spec: relativize strips an exact path PREFIX only — there

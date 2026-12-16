@@ -9899,7 +9899,7 @@ mod tz_default_probe_tests {
                 let id = sv(&vm, x).unwrap_or_default();
                 assert_eq!(id, "America/Los_Angeles", "override sticks, got {id}");
             }
-            other => panic!("getDefault after setDefault unresolved"),
+            _other => panic!("getDefault after setDefault unresolved"),
         }
         // clean up so sibling probes see the host default again
         vm.sys_user_props.borrow_mut().remove("user.timezone");
@@ -9930,7 +9930,7 @@ mod dtf_locale_probe_tests {
         let pat = jstr(&mut vm, "yyyy-MM-dd");
         let fmt = match crate::jdk::call(&mut vm, DTF, "ofPattern", "(Ljava/lang/String;)Ljava/time/format/DateTimeFormatter;", &[pat]) {
             Ok(Some(Some(x))) => x,
-            other => {
+            _other => {
                 // ofPattern may not exist — mint directly
                 host(&mut vm, DTF, HostState::StrBuf("yyyy-MM-dd".into()))
             }
@@ -9953,7 +9953,7 @@ mod dtf_locale_probe_tests {
                     }
                 }
             }
-            other => panic!("withLocale unresolved"),
+            _other => panic!("withLocale unresolved"),
         }
     }
 }

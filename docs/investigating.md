@@ -53668,3 +53668,10 @@ cont.8258 — net.osmtracker VERIFIED as app 101 (navigation class):
 clickview SKIP dismisses the onboarding → main Track list renders
 (correct empty state, action chrome, add-track FAB). GPS-dependent
 function untestable; navigation chain verified.
+
+cont.8289 (defect #179 scanner regex delimiters): useDelimiter patterns were
+matched as LITERAL byte sequences — `\|` / `[;,:]` / `,\s*` never split the
+input (java delimiters are regex). scan_token now compiles the pattern through
+the rx engine with anchored-at-position matching, skips leading delimiter
+runs and scans to the next anchored match. All 9 pre-existing scanner probes
+still green; pipe/char-class shapes pinned.
