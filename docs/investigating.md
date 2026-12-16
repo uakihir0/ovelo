@@ -54205,3 +54205,8 @@ single-rounding fused multiply-add (hardware mul_add).
 cont.8333 (defect #212 TemporalAdjuster.adjustInto): unresolved — java's
 default with(TemporalAdjuster) delegates here. Routes through the target
 temporal's with() interpretation.
+
+cont.8334 (defect #213 RandomAccessFile tail): readUTF/readLine missing —
+DataInput contract incomplete. readUTF reads the 2-byte length prefix +
+modified utf-8 (EOFException on truncation); readLine handles LF/CR/CRLF/EOF
+with zero-extended byte→char semantics (not utf-8).

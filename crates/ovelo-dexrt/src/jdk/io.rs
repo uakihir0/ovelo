@@ -408,6 +408,7 @@ pub(crate) fn call(
             | "readFully" | "skipBytes" | "writeBoolean" | "writeByte" | "writeShort"
             | "writeChar" | "writeInt" | "writeLong" | "writeFloat" | "writeDouble"
             | "writeBytes" | "writeChars" | "writeUTF" | "setLength"
+            | "readUTF" | "readLine"
         )
     {
         let mut out = None;
@@ -496,7 +497,7 @@ pub(crate) fn call(
             name,
             "read" | "readFully" | "readInt" | "readLong" | "readShort" | "readUnsignedShort"
                 | "readByte" | "readUnsignedByte" | "readBoolean" | "readChar" | "readFloat"
-                | "readDouble" | "skipBytes"
+                | "readDouble" | "skipBytes" | "readUTF" | "readLine"
         ) {
             use std::io::{Read as _, Seek as _};
             // Scoped borrows: pull bytes out of the host file first, then
@@ -517,6 +518,90 @@ pub(crate) fn call(
                     _ => 0,
                 };
                 return Ok(Some(Some(V::I32(took as i32))));
+            }
+            if name == "readUTF" {
+                // defect #213: missing — DataInput contract. 2-byte
+                // unsigned length prefix + modified utf-8.
+                let res = match vm.heap.get_mut(this) {
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        let mut lenb = [0u8; 2];
+                        if f.read_exact(&mut lenb).is_err() {
+                            None
+                        } else {
+                            let n = u16::from_be_bytes(lenb) as usize;
+                            let mut buf = vec![0u8; n];
+                            if f.read_exact(&mut buf).is_err() {
+                                None
+                            } else {
+                                Some(java_mutf8_decode(&buf))
+                            }
+                        }
+                    }
+                    _ => None,
+                };
+                return Ok(Some(match res {
+                    Some(t) => Some(jstr(vm, &t)),
+                    None => {
+                        vm.host_throw_builtin("Ljava/io/EOFException;", "readUTF");
+                        None
+                    }
+                }));
+            }
+            if name == "readLine" {
+                // defect #213: missing — bytes to newline/CR(LF)/EOF,
+                // each byte ZERO-EXTENDED to a char (not utf-8). EOF
+                // before any byte answers null.
+                let mut bytes: Vec<u8> = Vec::new();
+                let mut hit_eof_empty = true;
+                loop {
+                    let mut b = [0u8; 1];
+                    let n = match vm.heap.get_mut(this) {
+                        Some(Obj::Host {
+                            state: HostState::File(f),
+                            ..
+                        }) => {
+                            use std::io::Read as _;
+                            f.read(&mut b).unwrap_or(0)
+                        }
+                        _ => 0,
+                    };
+                    if n == 0 {
+                        break;
+                    }
+                    hit_eof_empty = false;
+                    match b[0] {
+                        b'\n' => break,
+                        b'\r' => {
+                            // consume a following LF if present
+                            match vm.heap.get_mut(this) {
+                                Some(Obj::Host {
+                                    state: HostState::File(f),
+                                    ..
+                                }) => {
+                                    use std::io::{Read as _, Seek as _};
+                                    let pos = f.stream_position().unwrap_or(0);
+                                    let mut nb = [0u8; 1];
+                                    let n2 = f.read(&mut nb).unwrap_or(0);
+                                    if n2 == 1 && nb[0] != b'\n' {
+                                        let _ = f.seek(std::io::SeekFrom::Start(pos));
+                                    }
+                                }
+                                _ => {}
+                            }
+                            break;
+                        }
+                        c => bytes.push(c),
+                    }
+                }
+                return Ok(Some(if hit_eof_empty && bytes.is_empty() {
+                    Some(V::Ref(0))
+                } else {
+                    let text: String = bytes.iter().map(|b| char::from(*b)).collect();
+                    Some(jstr(vm, &text))
+                }));
             }
             if name == "read" || name == "readFully" {
                 if args.len() == 1 && name == "read" {
@@ -58322,6 +58407,61 @@ mod b64wrap_probe_tests {
             _ => panic!("toString unresolved"),
         };
         assert_eq!(got, "aGVsbG8=", "streamed encode must equal RFC vector, got {got:?}");
+    }
+}
+
+#[cfg(test)]
+mod raf_readutf_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static CTR: AtomicU64 = AtomicU64::new(0);
+
+    /// defect #213 — RandomAccessFile.readUTF/readLine missing.
+    #[test]
+    fn probe_raf_readutf_readline() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RAF: &str = "Ljava/io/RandomAccessFile;";
+        let id = CTR.fetch_add(1, Ordering::SeqCst);
+        let rel = format!("raf-probe-{}-{id}.bin", std::process::id());
+        let pj = jstr(&mut vm, &rel);
+        let mj = jstr(&mut vm, "rw");
+        let raf = host(&mut vm, RAF, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, RAF, "<init>", "", &[raf, pj, mj]);
+        // writeUTF then lines: "hi" as utf + "l1\nl2\r\nl3\rlast"
+        let tj = jstr(&mut vm, "hi");
+        let _ = crate::jdk::call(&mut vm, RAF, "writeUTF", "", &[raf, tj]);
+        let body = arr(&mut vm, "B", vec![V::I32(108),V::I32(49),V::I32(10),V::I32(108),V::I32(50),V::I32(13),V::I32(10),V::I32(108),V::I32(51),V::I32(13),V::I32(108),V::I32(97),V::I32(115),V::I32(116)]);
+        let _ = crate::jdk::call(&mut vm, RAF, "write", "", &[raf, body]);
+        // rewind
+        let _ = crate::jdk::call(&mut vm, RAF, "seek", "", &[raf, V::I64(0)]);
+        // readUTF
+        match crate::jdk::call(&mut vm, RAF, "readUTF", "", &[raf]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "hi"),
+            _ => panic!("readUTF unresolved"),
+        }
+        // readLine x5
+        let mut lines = Vec::new();
+        for _ in 0..5 {
+            match crate::jdk::call(&mut vm, RAF, "readLine", "", &[raf]) {
+                Ok(Some(Some(v))) => lines.push(sv(&vm, v).unwrap_or_default()),
+                Ok(Some(None)) => lines.push(String::new()),
+                _ => lines.push("?unresolved".into()),
+            }
+        }
+        assert_eq!(lines, vec!["l1", "l2", "l3", "last", ""], "lines: {lines:?}");
+        let hp = super::fspath(&vm, &rel);
+        let _ = std::fs::remove_file(&hp);
     }
 }
 
