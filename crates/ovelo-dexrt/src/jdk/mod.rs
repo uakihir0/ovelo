@@ -6010,10 +6010,34 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             return Some(class_obj(vm, prim.to_string()));
         }
         ("Ljava/lang/System;", "out") | ("Ljava/lang/System;", "err") => {
-            return Some(host(vm, "Ljava/io/PrintStream;", HostState::Empty))
+            // defect #171 companion: identity-stable singletons — java
+            // treats System.out as one object, and setOut/setErr replace
+            // exactly this registry entry. Fresh-per-sget minting broke
+            // both `System.out == captured` identity and redirection.
+            let key = format!("Ljava/lang/System;#{name}");
+            if let Some(&h) = vm.fw_singletons.get(&key) {
+                if vm.heap.get(h).is_some() {
+                    return Some(V::Ref(h));
+                }
+            }
+            let v = host(vm, "Ljava/io/PrintStream;", HostState::Empty);
+            if let V::Ref(h) = v {
+                vm.fw_singletons.insert(key, h);
+            }
+            return Some(v);
         }
         ("Ljava/lang/System;", "in") => {
-            return Some(host(vm, "Ljava/io/InputStream;", HostState::Empty))
+            let key = "Ljava/lang/System;#in";
+            if let Some(&h) = vm.fw_singletons.get(key) {
+                if vm.heap.get(h).is_some() {
+                    return Some(V::Ref(h));
+                }
+            }
+            let v = host(vm, "Ljava/io/InputStream;", HostState::Empty);
+            if let V::Ref(h) = v {
+                vm.fw_singletons.insert(key.to_string(), h);
+            }
+            return Some(v);
         }
         ("Ljava/nio/ByteOrder;", "BIG_ENDIAN") => {
             let h = vm.byteorder_big_h.get();

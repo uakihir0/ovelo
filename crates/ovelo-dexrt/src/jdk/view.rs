@@ -7587,11 +7587,7 @@ pub(crate) fn call(
                     .map(|(_, g)| *g)
                     .collect();
                 for g in keys.iter() {
-                    if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
-                        vm.heap.get_mut(this)
-                    {
-                        fields.insert(*g, v);
-                    }
+                    vm.write_instance_field(this, *g, v);
                 }
             }
             Some(None)
@@ -21732,11 +21728,7 @@ fn lp_copy_from(vm: &mut Vm, this: u32, src_h: u32) -> i32 {
             .map(|(_, g)| *g)
             .collect();
         for g in keys {
-            if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
-                vm.heap.get_mut(this)
-            {
-                fields.insert(g, v);
-            }
+            vm.write_instance_field(this, g, v);
         }
     }
     changes
@@ -30302,26 +30294,27 @@ fn link_alert_controller_buttons(
     }
     let buttons = declared_button_fields(vm, h);
     if buttons.len() >= 3 {
-        if let Some(fields) = fields_mut(vm, h) {
-            // Only fill EMPTY slots: a dex-constructed AlertDialog runs
-            // setupButtons and populates mButtonPositive/Negative with the
-            // real inflated views. Overwriting those with the synthetic
-            // handles corrupts the androidx click dispatch — its listener
-            // compares `v == mButtonPositive` and the tapped dex button
-            // never matches the synthetic replacement, so the positive
-            // callback silently never fires (fossify save flow, cont.1621).
-            // Host-materialized dialogs never run the dex ctor, leaving the
-            // slots null — exactly the case this link exists for.
-            let pos_empty =
-                matches!(fields.get(&buttons[0]), None | Some(V::Ref(0)) | Some(V::I32(0)));
-            let neg_empty =
-                matches!(fields.get(&buttons[1]), None | Some(V::Ref(0)) | Some(V::I32(0)));
-            if positive != 0 && pos_empty {
-                fields.insert(buttons[0], V::Ref(positive));
-            }
-            if negative != 0 && neg_empty {
-                fields.insert(buttons[1], V::Ref(negative));
-            }
+        // Only fill EMPTY slots: a dex-constructed AlertDialog runs
+        // setupButtons and populates mButtonPositive/Negative with the
+        // real inflated views. Overwriting those with the synthetic
+        // handles corrupts the androidx click dispatch — its listener
+        // compares `v == mButtonPositive` and the tapped dex button
+        // never matches the synthetic replacement, so the positive
+        // callback silently never fires (fossify save flow, cont.1621).
+        // Host-materialized dialogs never run the dex ctor, leaving the
+        // slots null — exactly the case this link exists for.
+        let (pos_empty, neg_empty) = match vm.heap.get(h) {
+            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => (
+                matches!(fields.get(&buttons[0]), None | Some(V::Ref(0)) | Some(V::I32(0))),
+                matches!(fields.get(&buttons[1]), None | Some(V::Ref(0)) | Some(V::I32(0))),
+            ),
+            _ => (false, false),
+        };
+        if positive != 0 && pos_empty {
+            vm.write_instance_field(h, buttons[0], V::Ref(positive));
+        }
+        if negative != 0 && neg_empty {
+            vm.write_instance_field(h, buttons[1], V::Ref(negative));
         }
         return true;
     }

@@ -53524,3 +53524,70 @@ Caveats: (a) FOUR identical rows — the list shows position-0 data in
 every row, a live visual instance of the RecyclerView rebind defect
 cont.7822 pin; (b) poem drill-down unverified. v4lpt vendor vein now
 6 verified apps.
+
+cont.8277 (defect #167 stream parallel-mode tracking): parallel()/sequential()
+returned the receiver without recording the mode and isParallel answered
+constant false — parallelStream()-minted pipelines also read false. Mode is
+now tracked in P_STREAM_PARALLEL (u32::MAX-7039) and parallelStream mints
+initially-parallel streams; isParallel reflects the last mode-setting call
+per spec. The bulk constant-boolean scan residue is otherwise android-
+framework surface (parallel session territory) or spec-correct defaults
+(base InputStream.available()==0 etc).
+
+## cont.8274 — native dispatch lane slimmed; write centralization completed; perf gate made sequential
+
+- Gate suite r53: **24/24 first-try green**, covering write centralization, dense infrastructure, args pooling, and MCode unification.
+- Native (compiled) dispatch lane: pooled the i64 register file (`nreg_pool`), recycled the invoke args vec, and made trap-site `describe_method` lazy instead of formatting a string on every compiled dispatch. Sequential measurements: compiled invoke lane 279→255-267ns; interpreted-frame invoke lane 252→223-232ns. The earlier 485ns frame reading was a measurement artifact of cargo running ignored throughput benches in parallel.
+- write_instance_field canon hardening: canonicalization now happens inside the centralized writer itself (idempotent/cached), so production callers can pass either raw or canonical field indexes safely.
+- Straggler production write lanes migrated to the centralized writer: view margin/layout-param copy loops, AlertController button linking, BoringLayout Metrics width, RectF matrix writes, and the decrement fast path. This completes the centralization sweep across the audited production lanes.
+- Regression gate strengthened: `tools/perf-baseline.sh` now runs benches sequentially (cargo otherwise runs them in parallel and distortions reach 2x), adds the interpreted-frame invoke lane, and rebaselines to dense 94.0M / iget 82.0M / invoke 267ns / frame 232ns. Current idle-machine reading: dense 94.8M, iget 86.5M, invoke 255ns, frame 223ns — gate green.
+
+cont.8278 (URI.relativize healthy pin): the initial pin expectation was wrong —
+java relativize strips exact path prefixes ONLY, no "../" ascent (unlike
+filesystem relpath). The implementation was already oracle-exact: prefix
+strip on segment boundaries, non-prefix/scheme-mismatch returns the target
+unchanged. Corrected pin now locks the real contract incl. the segment-
+boundary rule (/a/b does not strip inside /a/bc).
+
+cont.8279 (File canonical lexical pin): getCanonicalPath collapses dot/dotdot
+segments lexically — pinned (symlink resolution stays a documented
+approximation).
+
+cont.8280 (defect #168 Formatter.locale type confusion): the locale arm sat in
+the flush/close receiver-returning group and answered the FORMATTER object
+itself — any downstream Locale use was type-corrupt. Constructor now captures
+a Locale argument (P_FMT_LOCALE) and locale() round-trips the exact object,
+falling back to the default locale. Receiver-return scan residue after this:
+close/flush receiver returns are void-method harmless; String.toString
+returning the receiver is java-exact.
+
+## cont.8275 — invoke probe gauntlet consolidated; controlled A/B shows 15-17ns/invoke win
+
+- INVOKE_PROBES is now one process-lifetime master answer (`invoke_probes_enabled`) covering the universal invoke prefix AND the outer `invoke()` wrapper. The first sweep alone measured neutral because the real hot opcode path also paid two wrapper probes every invoke: a `dbg_flag(OVELO_CRYPTODBG)` registry lookup before entry and a `dbg_value(OVELO_MTRACERET)` TLS lookup after return.
+- Gated probe families: wtrace/obsdbg/cryptodbg/invdbg/mcount/mtrace/eqdbg/cordbg/appdbg/dsdbg/canceldbg/scope_nocancel/hotcall/viewdbg/fragdbg/imgdbg2/ctorres/methdbg/kpdbg/movedbg/mtraceret and the nested mtrace options. Debug behavior verified positive with `OVELO_INVDBG=1` (`[inv]` lines still fire).
+- Controlled A/B methodology: same-machine test binaries compiled pre/post patch, alternated 7 runs each to cancel thermal and cache drift. Compiled invoke lane median **263→246ns**; interpreted-frame invoke lane median **227→212ns** (about -6.5%). Earlier single-run contradictions were process-to-process noise.
+- 2597 lib tests green; strict clippy errors 0. perf-baseline thresholds tightened for the two invoke lanes (306/257ns respectively); dense/iget unchanged.
+
+cont.8281 (defects #169/#170/#171 discarding-setter family): the bulk scan of
+setter arms that answer Some(None) surfaced three java-side defects.
+#169 Throwable.addSuppressed discarded and getSuppressed answered constant
+empty — try-with-resources causal chains lost; now round-trips with java-exact
+IAE on self-suppression and NPE on null. #170 TimeZone.setDefault discarded —
+user-selected timezones silently rendered in the host zone; now sticks VM-wide
+via the user.timezone system property (same channel the real JDK consults).
+#171 System.setOut/setErr/setIn discarded AND System.out minted fresh per sget
+— identity-broken and redirection-deaf; now identity-stable singletons through
+fw_singletons, replaceable by the setters.
+
+cont.8282 (defect #172 System.setProperties): was discarded — java replaces
+the whole user-property table. Implemented as clear + copy through
+map_pairs_of directly (the first attempt iterating stringPropertyNames hit a
+non-List Host shape — the lane machinery lesson again: cross-lane reuse goes
+through shared helpers, not re-dispatched calls). Pin locks table-replacement
+(not merge) semantics.
+
+## cont.8282 — probe-cost follow-up landed; GC multiplier sweep resolves to status quo
+
+- RVDBG is now represented in `invoke_probes_enabled`, and both the recycler-view invoke probe and the post-return `getValue` METHDBG probe are fully skipped when the invoke-probe master gate is off. This removes the unconditional `method_sig` resolution that RVDBG previously paid on every invoke before discovering its env filter was unset.
+- Controlled alternating A/B against the post-INVOKE_PROBES binary (5 runs each): compiled invoke median 251→253ns (noise-neutral); interpreted-frame invoke median 215→211ns (small positive, within run-to-run spread). The patch is therefore primarily cost-model hygiene rather than a claimed additional large win. 2600 lib tests green (23 ignored); strict clippy errors 0.
+- GC multiplier sweep on feeder boot (90s fixed run): GCMULT=2 degenerated into 6537 collections / 55.5s scan time; default GCMULT=3 collected 5 times / 83.5ms; GCMULT=5 collected twice / 27.4ms; GCMULT=8 once / 10.5ms. Heap occupancy at the same point grew 135.9k→151.0k→197.8k slots for multipliers 3/5/8. Since even the default costs under 0.1% of the boot window while multiplier 8 costs +45% heap occupancy, GCMULT=3 remains the balanced default; no runtime change.

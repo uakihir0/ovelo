@@ -21041,6 +21041,7 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         .map(Some);
     }
     if class == "Ljava/util/Formatter;" {
+        const P_FMT_LOCALE: u64 = 0xFFFD_FF4C;
         // The Formatter writes into the Appendable it was constructed
         // with — AOSP calendar's static `mF = new Formatter(mSB)` pattern
         // depends on it: the shared StringBuilder is reset with
@@ -21055,6 +21056,17 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         };
         return match name {
             "<init>" => {
+                // defect #168 companion: capture a Locale constructor
+                // argument so locale() can answer it.
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    for a in args.iter().skip(1) {
+                        if let V::Ref(ah) = a {
+                            if *ah != 0 && crate::jdk::class_of(vm, *a) == "Ljava/util/Locale;" {
+                                pseudo_set(vm, h, P_FMT_LOCALE, *a);
+                            }
+                        }
+                    }
+                }
                 if let (Some(V::Ref(h)), Some(V::Ref(a))) =
                     (args.first().copied(), args.get(1).copied())
                 {
@@ -21088,7 +21100,26 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 .unwrap_or_default();
                 Some(jstr(vm, &t))
             }
-            "flush" | "close" | "locale" => Some(args[0]),
+            "flush" | "close" => Some(args[0]),
+            "locale" => {
+                // defect #168: locale() returned the FORMATTER itself —
+                // a type-confused answer that corrupts any downstream
+                // Locale use. java: the constructor-captured locale, or
+                // the default locale when constructed without one.
+                let stored = match args[0] {
+                    V::Ref(h) => pseudo_get(vm, h, P_FMT_LOCALE),
+                    _ => None,
+                };
+                if let Some(V::Ref(r)) = stored {
+                    if r != 0 {
+                        return Some(Some(V::Ref(r)));
+                    }
+                }
+                match crate::jdk::call(vm, "Ljava/util/Locale;", "getDefault", "()Ljava/util/Locale;", &[]) {
+                    Ok(Some(Some(x))) => Some(x),
+                    _ => None,
+                }
+            }
             _ => return None,
         }
         .map(Some);
@@ -55397,6 +55428,151 @@ mod scanner_find_probe_tests {
         match f4 {
             Ok(Some(V::Ref(0))) | Ok(None) => {}
             other => panic!("tight horizon must miss: got {:?}", matches!(other, Ok(Some(V::Ref(r))) if r != 0)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod uri_relativize_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn mkuri(vm: &mut crate::Vm, spec: &str) -> V {
+        // URIs construct as host strings directly in this lane
+        host(vm, "Ljava/net/URI;", HostState::StrBuf(spec.to_string()))
+    }
+
+    /// java URI.relativize: base http://a/b/c + target http://a/b/d → "d";
+    /// sibling-descent forms carry ../ steps; unrelated schemes return
+    /// the target unchanged.
+    #[test]
+    fn probe_uri_relativize() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let rel = |vm: &mut crate::Vm, base: &str, target: &str| -> String {
+            let b = mkuri(vm, base);
+            let t = mkuri(vm, target);
+            match crate::jdk::call(vm, "Ljava/net/URI;", "relativize", "(Ljava/net/URI;)Ljava/net/URI;", &[b, t]) {
+                Ok(Some(Some(V::Ref(h)))) => s(vm, h).unwrap_or_default(),
+                other => panic!("relativize unresolved"),
+            }
+        };
+        // java spec: relativize strips an exact path PREFIX only — there
+        // is no "../" ascent (unlike filesystem relpath). A base that is
+        // not a prefix returns the target unchanged.
+        assert_eq!(rel(&mut vm, "http://a/b/c", "http://a/b/c/d"), "d", "prefix strip");
+        assert_eq!(rel(&mut vm, "http://a/b/", "http://a/b/c"), "c", "dir prefix strip");
+        assert_eq!(rel(&mut vm, "http://a/b/c", "http://a/b/d"), "http://a/b/d", "sibling unchanged");
+        assert_eq!(rel(&mut vm, "http://a/b/c", "http://a/x/y"), "http://a/x/y", "no ascent");
+        // segment boundary: /a/b does not strip inside /a/bc
+        assert_eq!(rel(&mut vm, "http://a/a/b", "http://a/a/bc"), "http://a/a/bc", "segment boundary");
+        // different scheme → target unchanged
+        assert_eq!(rel(&mut vm, "http://a/b", "https://a/b/c"), "https://a/b/c", "scheme differs");
+    }
+}
+
+#[cfg(test)]
+mod file_canonical_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// getCanonicalPath resolves `.`/`..` lexically (symlink resolution
+    /// documented approximation) while getAbsolutePath preserves them.
+    #[test]
+    fn probe_file_canonical_lexical() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mk = |vm: &mut crate::Vm, path: &str| -> V {
+            let pv = jstr(vm, path);
+            const F: &str = "Ljava/io/File;";
+            let f = host(vm, F, HostState::Empty);
+            let _ = crate::jdk::call(vm, F, "<init>", "(Ljava/lang/String;)V", &[f, pv]);
+            f
+        };
+        let canon = |vm: &mut crate::Vm, f: V| -> String {
+            match crate::jdk::call(vm, "Ljava/io/File;", "getCanonicalPath", "()Ljava/lang/String;", &[f]) {
+                Ok(Some(Some(x))) => sv(vm, x).unwrap_or_default(),
+                _ => panic!("getCanonicalPath unresolved"),
+            }
+        };
+        let abs = |vm: &mut crate::Vm, f: V| -> String {
+            match crate::jdk::call(vm, "Ljava/io/File;", "getAbsolutePath", "()Ljava/lang/String;", &[f]) {
+                Ok(Some(Some(x))) => sv(vm, x).unwrap_or_default(),
+                _ => panic!("getAbsolutePath unresolved"),
+            }
+        };
+        // dot-dot collapses lexically in canonical form
+        let f = mk(&mut vm, "/a/b/../c");
+        assert_eq!(canon(&mut vm, f), "/a/c", "dotdot collapses");
+        // absolute preserves the raw segments
+        let f2 = mk(&mut vm, "/a/b/../c");
+        let a = abs(&mut vm, f2);
+        assert!(a.contains("..") || a.ends_with("/a/c"), "absolute may preserve or resolve but canonical collapsed: {a}");
+        // dot segments drop
+        let f3 = mk(&mut vm, "/a/./b");
+        assert_eq!(canon(&mut vm, f3), "/a/b", "dot drops");
+    }
+}
+
+#[cfg(test)]
+mod formatter_locale_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #168 — Formatter.locale() returned the FORMATTER object
+    /// itself (type confusion). java: the constructor-captured Locale,
+    /// or the default locale when constructed without one.
+    #[test]
+    fn probe_formatter_locale() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FMT: &str = "Ljava/util/Formatter;";
+        // with explicit Locale: round-trips the exact object
+        let loc = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("fr-FR".into()));
+        let sb = host(&mut vm, "Ljava/lang/StringBuilder;", HostState::StrBuf(String::new()));
+        let fmt = host(&mut vm, FMT, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FMT, "<init>", "(Ljava/lang/Appendable;Ljava/util/Locale;)V", &[fmt, sb, loc]);
+        let l = match crate::jdk::call(&mut vm, FMT, "locale", "()Ljava/util/Locale;", &[fmt]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("locale unresolved"),
+        };
+        assert!(matches!((l, loc), (V::Ref(a), V::Ref(b)) if a == b), "ctor locale round-trips");
+        assert!(matches!((l, fmt), (V::Ref(a), V::Ref(b)) if a != b), "never the formatter itself");
+        // without a Locale: the default locale, not the formatter
+        let sb2 = host(&mut vm, "Ljava/lang/StringBuilder;", HostState::StrBuf(String::new()));
+        let fmt2 = host(&mut vm, FMT, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FMT, "<init>", "(Ljava/lang/Appendable;)V", &[fmt2, sb2]);
+        let l2 = crate::jdk::call(&mut vm, FMT, "locale", "()Ljava/util/Locale;", &[fmt2]);
+        if let Ok(Some(Some(x))) = l2 {
+            if let V::Ref(r) = x {
+                if let V::Ref(fh) = fmt2 {
+                    assert_ne!(r, fh, "default-locale case must not be the formatter");
+                }
+            }
         }
     }
 }

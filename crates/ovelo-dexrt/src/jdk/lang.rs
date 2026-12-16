@@ -5372,8 +5372,44 @@ pub(crate) fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt
             crate::jni::load_native_lib(vm, &arg, name == "load")?;
             Some(None)
         }
-        "gc" | "runFinalization" | "exit" | "halt" | "setIn" | "setOut" | "setErr"
-        | "setProperties" | "setSecurityManager" => Some(None),
+        "setIn" | "setOut" | "setErr" => {
+            // defect #171: stream redirection was discarded — apps
+            // capturing their own output (logging pipelines, test
+            // harnesses) saw writes vanish into the default stream.
+            // java: replaces the static field VM-wide.
+            let which = match name {
+                "setOut" => "out",
+                "setErr" => "err",
+                _ => "in",
+            };
+            if let Some(V::Ref(nh)) = args.first().copied() {
+                if nh != 0 {
+                    vm.fw_singletons
+                        .insert(format!("Ljava/lang/System;#{which}"), nh);
+                }
+            }
+            Some(None)
+        }
+        "setProperties" => {
+            // defect #172: System.setProperties was discarded — java
+            // REPLACES the whole user-property table with the given
+            // Properties object. Implement by clearing the user map
+            // and copying every entry through the read-through lane.
+            vm.sys_user_props.borrow_mut().clear();
+            if let Some(V::Ref(ph)) = args.first().copied() {
+                if ph != 0 {
+                    let pairs = crate::jdk::map_pairs_of(vm, ph);
+                    for (k, v) in pairs {
+                        if let (Some(ks), Some(vs2)) = (sv(vm, k), sv(vm, v)) {
+                            vm.sys_user_props.borrow_mut().insert(ks, vs2);
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
+        "gc" | "runFinalization" | "exit" | "halt"
+        | "setSecurityManager" => Some(None),
         "mapLibraryName" => {
             let n = sv(vm, args[0]).unwrap_or_default();
             Some(Some(jstr(vm, &format!("lib{n}.so"))))
@@ -7705,8 +7741,50 @@ fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
                 stack_frames(vm)
             }
         })),
-        "setStackTrace" | "addSuppressed" => Some(None),
-        "getSuppressed" => Some(Some(arr(vm, THROWABLE, vec![]))),
+        "setStackTrace" => Some(None),
+        "addSuppressed" => {
+            // defect #169: suppressed exceptions were discarded and
+            // getSuppressed answered a constant empty array — every
+            // try-with-resources chain lost its causal evidence. java
+            // spec: self-suppression and null throw IAE/NPE.
+            let recv = args.first().copied().unwrap_or(V::Ref(0));
+            let sup = args.get(1).copied().unwrap_or(V::Ref(0));
+            if matches!(sup, V::Ref(0)) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NullPointerException;",
+                    "Cannot suppress a null exception.",
+                ));
+            }
+            if matches!((recv, sup), (V::Ref(a), V::Ref(b)) if a == b) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    "Self-suppression not permitted",
+                ));
+            }
+            if let V::Ref(rh) = recv {
+                let mut items: Vec<V> = match pseudo_get(vm, rh, u32::MAX - 7040) {
+                    Some(V::Ref(a)) if a != 0 => match vm.heap.get(a) {
+                        Some(Obj::Array { data, .. }) => data.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                items.push(sup);
+                let a = arr(vm, THROWABLE, items);
+                pseudo_set(vm, rh, u32::MAX - 7040, a);
+            }
+            Some(None)
+        }
+        "getSuppressed" => {
+            let out = match args.first().copied() {
+                Some(V::Ref(rh)) => match pseudo_get(vm, rh, u32::MAX - 7040) {
+                    Some(V::Ref(a)) => V::Ref(a),
+                    _ => arr(vm, THROWABLE, vec![]),
+                },
+                _ => arr(vm, THROWABLE, vec![]),
+            };
+            Some(Some(out))
+        }
         "printStackTrace" => {
             let d = class_of(vm, args[0]);
             let mut msg = slot_of(vm, h).and_then(|v| sv(vm, v)).unwrap_or_default();
@@ -19849,6 +19927,145 @@ mod math_clamp_probe_tests {
         match crate::jdk::call(&mut vm, MATH, "clamp", "", &[V::F64(2.5), V::F64(0.0), V::F64(2.0)]) {
             Ok(Some(Some(V::F64(d)))) => assert!((d - 2.0).abs() < 1e-9, "double clamped to max"),
             _ => panic!("double clamp unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod throwable_suppressed_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #169 — addSuppressed discarded the exception and
+    /// getSuppressed answered a constant empty array. java: suppressed
+    /// chains round-trip; self-suppression throws IAE, null NPE.
+    #[test]
+    fn probe_throwable_suppressed() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TH: &str = "Ljava/lang/Throwable;";
+        let t1 = host(&mut vm, TH, HostState::Empty);
+        let t2 = host(&mut vm, TH, HostState::Empty);
+        // empty before any suppression
+        let g0 = crate::jdk::call(&mut vm, TH, "getSuppressed", "()[Ljava/lang/Throwable;", &[t1]);
+        if let Ok(Some(Some(V::Ref(a)))) = g0 {
+            if let Some(Obj::Array { data, .. }) = vm.heap.get(a) {
+                assert!(data.is_empty(), "empty before");
+            }
+        }
+        // suppress t2 on t1 → getSuppressed carries exactly t2
+        let _ = crate::jdk::call(&mut vm, TH, "addSuppressed", "(Ljava/lang/Throwable;)V", &[t1, t2]);
+        let g1 = crate::jdk::call(&mut vm, TH, "getSuppressed", "()[Ljava/lang/Throwable;", &[t1]);
+        match g1 {
+            Ok(Some(Some(V::Ref(a)))) => match vm.heap.get(a) {
+                Some(Obj::Array { data, .. }) => {
+                    assert_eq!(data.len(), 1, "one suppressed");
+                    assert!(matches!((data[0], t2), (V::Ref(x), V::Ref(y)) if x == y), "exact object");
+                }
+                other => panic!("not an array"),
+            },
+            other => panic!("getSuppressed unresolved"),
+        }
+        // self-suppression throws IAE
+        let r = crate::jdk::call(&mut vm, TH, "addSuppressed", "(Ljava/lang/Throwable;)V", &[t1, t1]);
+        assert!(r.is_err(), "self-suppression throws");
+        // null suppression throws NPE
+        let r2 = crate::jdk::call(&mut vm, TH, "addSuppressed", "(Ljava/lang/Throwable;)V", &[t1, V::Ref(0)]);
+        assert!(r2.is_err(), "null suppression throws");
+    }
+}
+
+#[cfg(test)]
+mod system_stream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #169/171 — System.out must be identity-stable across sget
+    /// reads and setOut must replace the stream VM-wide.
+    #[test]
+    fn probe_system_stream_identity_and_redirect() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // sget twice → identical object
+        let a = crate::jdk::sfield(&mut vm, "Ljava/lang/System;", "out", "Ljava/io/PrintStream;");
+        let b = crate::jdk::sfield(&mut vm, "Ljava/lang/System;", "out", "Ljava/io/PrintStream;");
+        assert!(matches!((a, b), (Some(V::Ref(x)), Some(V::Ref(y))) if x == y), "System.out identity-stable");
+        // setOut replaces the stream
+        let capture = host(&mut vm, "Ljava/io/PrintStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/lang/System;", "setOut", "(Ljava/io/PrintStream;)V", &[capture]);
+        let c = crate::jdk::sfield(&mut vm, "Ljava/lang/System;", "out", "Ljava/io/PrintStream;");
+        assert!(matches!((c, capture), (Some(V::Ref(x)), V::Ref(y)) if x == y), "setOut redirects");
+        // err untouched by the out redirect
+        let e = crate::jdk::sfield(&mut vm, "Ljava/lang/System;", "err", "Ljava/io/PrintStream;");
+        if let (Some(V::Ref(oe)), Some(V::Ref(oc))) = (e, c) {
+            assert_ne!(oe, oc, "err independent");
+        }
+    }
+}
+
+#[cfg(test)]
+mod system_setproperties_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #172 — System.setProperties replaces the user property
+    /// table VM-wide; discarding it meant library-driven property
+    /// bootstrap silently no-op'd.
+    #[test]
+    fn probe_system_setproperties() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SYS: &str = "Ljava/lang/System;";
+        const PR: &str = "Ljava/util/Properties;";
+        // seed a user property, then replace the table — the seed must go
+        let k0 = jstr(&mut vm, "seed.key");
+        let v0 = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, SYS, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[k0, v0]);
+        // build a Properties with replacement.key=replacement.value
+        let props = host(&mut vm, PR, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, PR, "<init>", "()V", &[props]);
+        let k1 = jstr(&mut vm, "replacement.key");
+        let v1 = jstr(&mut vm, "replacement.value");
+        let _ = crate::jdk::call(&mut vm, PR, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;", &[props, k1, v1]);
+        let _ = crate::jdk::call(&mut vm, SYS, "setProperties", "(Ljava/util/Properties;)V", &[props]);
+        // replacement visible through System.getProperty
+        let rk = jstr(&mut vm, "replacement.key");
+        let got = crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[rk]);
+        match got {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("replacement.value"), "replacement visible"),
+            other => panic!("getProperty unresolved"),
+        }
+        // the seed is gone (table replaced, not merged)
+        let sk = jstr(&mut vm, "seed.key");
+        let gone = crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[sk]);
+        match gone {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(None)) => {}
+            Ok(Some(Some(x))) => panic!("seed should be gone, got {:?}", sv(&vm, x)),
+            _ => panic!("getProperty unresolved"),
         }
     }
 }

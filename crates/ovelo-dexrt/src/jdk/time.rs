@@ -1453,7 +1453,18 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
 
 fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
-        "getDefault" => Some(Some(host_zone(vm))),
+        "getDefault" => {
+            // defect #170 companion: a setDefault override sticks
+            // VM-wide (carried through the user.timezone system property,
+            // exactly like the real JDK's initialization consults it).
+            let over = vm.sys_user_props.borrow().get("user.timezone").cloned();
+            if let Some(id) = over {
+                if !id.is_empty() {
+                    return Some(Some(host(vm, "Ljava/util/TimeZone;", HostState::StrBuf(id))));
+                }
+            }
+            Some(Some(host_zone(vm)))
+        }
         "getTimeZone" => {
             // TimeZone.getTimeZone(id): resolve GMT±HH:MM fixed ids and
             // the host zone's own id; unknown ids fall back to GMT per
@@ -1660,7 +1671,22 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 Some(Some(V::I32(1)))
             }
         }
-        "setID" | "setRawOffset" | "setDefault" => Some(None),
+        "setDefault" => {
+            // defect #170: setDefault was discarded — apps with a
+            // user-selected timezone (calendar/scheduling apps) silently
+            // rendered in the host zone. java: VM-wide override.
+            let id = args
+                .first()
+                .and_then(|v| sv(vm, *v))
+                .unwrap_or_default();
+            if !id.is_empty() {
+                vm.sys_user_props
+                    .borrow_mut()
+                    .insert("user.timezone".to_string(), id);
+            }
+            Some(None)
+        }
+        "setID" | "setRawOffset" => Some(None),
         "getAvailableIDs" => {
             let u = jstr(vm, "UTC");
             Some(Some(arr(vm, STRING, vec![u])))
@@ -9797,6 +9823,49 @@ mod temporal_query_probe_tests {
         assert!(qh != 0, "query object instantiated");
         let r = crate::jdk::call(&mut vm, LD, "query", "", &[date, V::Ref(qh)]);
         assert!(r.is_ok(), "query resolves through virtual dispatch");
+    }
+}
+
+#[cfg(test)]
+mod tz_default_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #170 — TimeZone.setDefault was discarded; getDefault always
+    /// answered the host zone. java: the override sticks VM-wide.
+    #[test]
+    fn probe_timezone_setdefault() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TZ: &str = "Ljava/util/TimeZone;";
+        // default before override: non-null
+        let d0 = crate::jdk::call(&mut vm, TZ, "getDefault", "()Ljava/util/TimeZone;", &[]);
+        assert!(matches!(d0, Ok(Some(Some(V::Ref(r)))) if r != 0), "default non-null");
+        // override with a named zone → getDefault carries that id
+        let idv = jstr(&mut vm, "America/Los_Angeles");
+        let zone = match crate::jdk::call(&mut vm, TZ, "getTimeZone", "(Ljava/lang/String;)Ljava/util/TimeZone;", &[idv]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getTimeZone unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, TZ, "setDefault", "(Ljava/util/TimeZone;)V", &[zone]);
+        let d1 = crate::jdk::call(&mut vm, TZ, "getDefault", "()Ljava/util/TimeZone;", &[]);
+        match d1 {
+            Ok(Some(Some(x))) => {
+                let id = sv(&vm, x).unwrap_or_default();
+                assert_eq!(id, "America/Los_Angeles", "override sticks, got {id}");
+            }
+            other => panic!("getDefault after setDefault unresolved"),
+        }
+        // clean up so sibling probes see the host default again
+        vm.sys_user_props.borrow_mut().remove("user.timezone");
     }
 }
 

@@ -41,6 +41,21 @@ fn classify_op(op: u8) -> u32 {
     }
 }
 
+fn int_typed_desc(desc: &str) -> bool {
+    !matches!(desc, "F" | "D")
+}
+
+fn int_typed_signature(dex: &DexFile, method_idx: u32) -> bool {
+    let Ok(mid) = dex.method(method_idx) else { return false };
+    let Ok(proto) = dex.proto(mid.proto_idx.into()) else { return false };
+    if !int_typed_desc(&dex.type_descriptor(proto.return_type_idx).unwrap_or_default()) {
+        return false;
+    }
+    dex.proto_params(proto).unwrap_or_default().iter().all(|t| {
+        int_typed_desc(&dex.type_descriptor(*t as u32).unwrap_or_default())
+    })
+}
+
 fn classify_method(dex: &DexFile, code_off: u32) -> Option<(u32, usize)> {
     let code = dex.code_item(code_off).ok()??;
     let mut mask = if code.tries.is_empty() { 0 } else { TRYCATCH };
@@ -98,6 +113,12 @@ fn census_analysis() {
     let mut total = 0usize;
     let mut compiled_today = 0usize;
     let mut leaf_tier2 = 0usize; // ONLY field/array blockers, nothing else
+    let mut invoke_only = 0usize;
+    let mut invoke_field = 0usize;
+    let mut invoke_field_array = 0usize;
+    let mut invoke_field_array_str = 0usize;
+    let mut invoke_only_sig_ok = 0usize;
+    let mut tier1_sig_ok = 0usize;
     let mut cat_counts = [0usize; 11];
     let mut combo_counts: std::collections::HashMap<String, usize> = Default::default();
     for dex in &dexes {
@@ -109,8 +130,23 @@ fn census_analysis() {
             let Some((mask, _len)) = classify_method(dex, em.code_off) else {
                 continue;
             };
+            let sig_ok = int_typed_signature(dex, em.method_idx);
             if mask == 0 {
                 compiled_today += 1;
+                if sig_ok { tier1_sig_ok += 1; }
+            }
+            if mask & !INVOKE == 0 {
+                invoke_only += 1;
+                if sig_ok { invoke_only_sig_ok += 1; }
+            }
+            if mask & !(INVOKE | FIELD) == 0 {
+                invoke_field += 1;
+            }
+            if mask & !(INVOKE | FIELD | ARRAY) == 0 {
+                invoke_field_array += 1;
+            }
+            if mask & !(INVOKE | FIELD | ARRAY | STRCONST) == 0 {
+                invoke_field_array_str += 1;
             }
             // leaf tier-2: field/array present allowed, but no invoke/alloc/try/float/cast/strconst/switch/monitor/other
             if mask & !(FIELD | ARRAY) == 0 {
@@ -125,7 +161,12 @@ fn census_analysis() {
         }
     }
     println!("== static census over {total} methods with code ==");
-    println!("tier-1 compilable today (integer whitelist): {compiled_today} ({:.1}%)", compiled_today as f64 / total as f64 * 100.0);
+    println!("tier-1 opcode-clean today: {compiled_today} ({:.1}%)", compiled_today as f64 / total as f64 * 100.0);
+    println!("tier-1 opcode+signature compilable today: {tier1_sig_ok} ({:.1}%)", tier1_sig_ok as f64 / total as f64 * 100.0);
+    println!("tier-2a invoke-only candidates: {invoke_only} ({:.1}%), signature-ok {invoke_only_sig_ok} ({:.1}%)", invoke_only as f64 / total as f64 * 100.0, invoke_only_sig_ok as f64 / total as f64 * 100.0);
+    println!("tier-2 invoke+field candidates: {invoke_field} ({:.1}%)", invoke_field as f64 / total as f64 * 100.0);
+    println!("tier-2 invoke+field+array candidates: {invoke_field_array} ({:.1}%)", invoke_field_array as f64 / total as f64 * 100.0);
+    println!("tier-2 invoke+field+array+strconst candidates: {invoke_field_array_str} ({:.1}%)", invoke_field_array_str as f64 / total as f64 * 100.0);
     println!("leaf tier-2 candidates (only field/array blockers): {leaf_tier2} ({:.1}%)", leaf_tier2 as f64 / total as f64 * 100.0);
     for (i, name) in ["invoke", "alloc", "try", "float", "field", "array", "cast", "strconst", "switch", "monitor", "other"].iter().enumerate() {
         println!("  {name:>9}: {:>6} ({:.1}%)", cat_counts[i], cat_counts[i] as f64 / total as f64 * 100.0);
