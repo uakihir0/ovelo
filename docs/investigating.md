@@ -51138,3 +51138,6 @@ increment updated-value vs getAnd prior-value semantics.
 
 cont.7979 (reentrant lock bookkeeping pinned healthy): hold counting,
 nested unlock, full release. deep census floor re-confirmed.
+
+cont.7980 (format precision/flags pinned healthy): decimal rounding,
+forced sign, zero-padding, left-justification.
