@@ -52173,3 +52173,8 @@ small, C never clears the bar and A alone suffices; the census
 instrumentation already exists (stepfl & 4, 4M-step eprintln buckets).
 A is unconditional value regardless of distribution — implement first,
 measure with the throughput benchmark, then let census decide B vs C.
+
+cont.8077 (docs): compat.md gained the dexrt unit-correctness program
+section — the probe-driven methodology, defect count, census floors,
+and the documented-deviation list were missing from the curated
+orientation doc entirely.
