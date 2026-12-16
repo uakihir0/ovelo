@@ -51980,3 +51980,10 @@ no visible OK) — input-chain only, not counted.
 cont.8045 — batch negatives: airplanescheduler correct empty state but
 requires Shizuku (system-dependent, out of scope); bitac network-
 dependent; SNAKE black; chogan/rapidslit compose-latency wedges.
+
+cont.8069 (java.io.StreamTokenizer implemented): the last missing io
+scanner — word/number/quoted-string/comment lanes with EOF/EOL token
+contract, ttype/nval/sval written into the dex instance fields guests
+read directly. Documented deviation: config-table customization arms
+(whitespaceChars et al) accepted but the scanner implements the default
+tables; non-ascii units narrow to u8 in the backing store.

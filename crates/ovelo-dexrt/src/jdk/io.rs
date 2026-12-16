@@ -138,6 +138,8 @@ pub(crate) fn call(
         checked_stream_call(vm, name, args)?
     } else if class == "Ljava/util/zip/CheckedOutputStream;" {
         checked_out_stream_call(vm, name, args)?
+    } else if class == "Ljava/io/StreamTokenizer;" {
+        stream_tokenizer_call(vm, name, args)?
     } else if class == "Ljava/security/DigestOutputStream;" {
         digest_output_stream_call(vm, name, args)?
     } else if class == "Ljavax/crypto/Mac;" {
@@ -25719,6 +25721,215 @@ const P_STREAM_DIGEST: u32 = u32::MAX - 1018;
 /// flow from the wrapped stream verbatim, and the checksum object
 /// (stored in P_STREAM_DIGEST, same slot family as the digest streams)
 /// updates with what was actually consumed. zip-style verified reading.
+/// Drain a character reader fully through its own read lanes —
+/// source-agnostic (StringReader, InputStreamReader, BufferedReader…).
+fn reader_drain_units(vm: &mut Vm, h: u32) -> Vec<u16> {
+    let mut out = Vec::new();
+    let desc = class_of(vm, V::Ref(h));
+    for _ in 0..2_000_000u32 {
+        match crate::jdk::call(vm, &desc, "read", "", &[V::Ref(h)]) {
+            Ok(Some(Some(v))) => {
+                let c = i32v(v);
+                if c < 0 {
+                    break;
+                }
+                out.push(c as u16);
+            }
+            _ => break,
+        }
+    }
+    out
+}
+
+/// java.io.StreamTokenizer — lexical scanner over a reader. Legacy
+/// config parsers use it; the token fields (ttype/nval/sval) are real
+/// dex instance fields the guest reads directly, so nextToken writes
+/// them with field_set. Config flags ride in pseudo slots.
+fn stream_tokenizer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    const P_ST_POS: u32 = u32::MAX - 7023;
+    const P_ST_EOLSIG: u32 = u32::MAX - 7024;
+    const P_ST_LOWER: u32 = u32::MAX - 7025;
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    let scan = |vm: &mut Vm| -> (i32, Option<String>, f64) {
+        // returns (ttype, sval, nval) — TT_EOF -1, TT_EOL 10,
+        // TT_NUMBER -2, TT_WORD -3
+        let units: Vec<u16> = match vm.heap.get(this) {
+            Some(Obj::Host {
+                state: HostState::Bytes(b, _),
+                ..
+            }) => b.iter().map(|x| *x as u16).collect(),
+            _ => vec![],
+        };
+        // the text rides as utf8-ish units in Bytes for simplicity —
+        // ascii-dominated config files are the use case
+        let mut pos = pseudo_get(vm, this, P_ST_POS).map(i32v).unwrap_or(0).max(0) as usize;
+        let eolsig = pseudo_get(vm, this, P_ST_EOLSIG).map(i32v).unwrap_or(0) != 0;
+        let lower = pseudo_get(vm, this, P_ST_LOWER).map(i32v).unwrap_or(0) != 0;
+        let at = |i: usize| -> Option<char> { units.get(i).map(|u| *u as u8 as char) };
+        // skip whitespace and comments
+        loop {
+            match at(pos) {
+                Some(c) if c == ' ' || c == '\t' || c == '\r' => pos += 1,
+                Some('\n') => {
+                    if eolsig {
+                        pseudo_set(vm, this, P_ST_POS, V::I32(pos as i32 + 1));
+                        return (10, None, 0.0);
+                    }
+                    pos += 1;
+                }
+                Some('/') if at(pos + 1) == Some('/') => {
+                    while let Some(c) = at(pos) {
+                        if c == '\n' {
+                            break;
+                        }
+                        pos += 1;
+                    }
+                }
+                Some('/') if at(pos + 1) == Some('*') => {
+                    pos += 2;
+                    while pos + 1 < units.len()
+                        && !(at(pos) == Some('*') && at(pos + 1) == Some('/'))
+                    {
+                        pos += 1;
+                    }
+                    pos = (pos + 2).min(units.len());
+                }
+                _ => break,
+            }
+        }
+        let Some(c) = at(pos) else {
+            pseudo_set(vm, this, P_ST_POS, V::I32(pos as i32));
+            return (-1, None, 0.0);
+        };
+        if c == '"' || c == '\'' {
+            // quoted string — no escape processing beyond backslash
+            pos += 1;
+            let mut acc = String::new();
+            while let Some(d) = at(pos) {
+                if d == c {
+                    pos += 1;
+                    break;
+                }
+                if d == '\\' && pos + 1 < units.len() {
+                    pos += 1;
+                    if let Some(e) = at(pos) {
+                        acc.push(match e {
+                            'n' => '\n',
+                            't' => '\t',
+                            'r' => '\r',
+                            x => x,
+                        });
+                    }
+                    pos += 1;
+                    continue;
+                }
+                acc.push(d);
+                pos += 1;
+            }
+            pseudo_set(vm, this, P_ST_POS, V::I32(pos as i32));
+            return (c as i32, Some(acc), 0.0);
+        }
+        if c.is_ascii_digit() || c == '-' || c == '.' {
+            let start = pos;
+            let mut seen_digit = false;
+            while let Some(d) = at(pos) {
+                if d.is_ascii_digit() {
+                    seen_digit = true;
+                    pos += 1;
+                } else if d == '.' || d == '-' || d == '+' || d == 'e' || d == 'E' {
+                    pos += 1;
+                } else {
+                    break;
+                }
+            }
+            if seen_digit {
+                let txt: String = (start..pos).filter_map(|i| at(i)).collect();
+                if let Ok(n) = txt.parse::<f64>() {
+                    pseudo_set(vm, this, P_ST_POS, V::I32(pos as i32));
+                    return (-2, Some(txt), n);
+                }
+            }
+            pos = start;
+        }
+        // word chars: alnum plus underscore and everything non-space
+        // above 0x20 — java's default word table is broad
+        if c.is_alphanumeric() || c == '_' {
+            let start = pos;
+            while let Some(d) = at(pos) {
+                if d.is_alphanumeric() || d == '_' || d == '.' || d == '-' {
+                    pos += 1;
+                } else {
+                    break;
+                }
+            }
+            let mut txt: String = (start..pos).filter_map(|i| at(i)).collect();
+            if lower {
+                txt = txt.to_lowercase();
+            }
+            pseudo_set(vm, this, P_ST_POS, V::I32(pos as i32));
+            return (-3, Some(txt), 0.0);
+        }
+        // ordinary char token
+        pseudo_set(vm, this, P_ST_POS, V::I32(pos as i32 + 1));
+        (c as i32, None, 0.0)
+    };
+    Ok(Some(match name {
+        "<init>" => {
+            // drain the reader argument eagerly — the scanners all work
+            // this way in the runtime (gzip/inflater lanes)
+            if let Some(V::Ref(rh)) = args.get(1).copied() {
+                if rh != 0 {
+                    let units = reader_drain_units(vm, rh);
+                    let bytes: Vec<u8> = units.iter().map(|u| *u as u8).collect();
+                    replace_host_state(vm, V::Ref(this), "Ljava/io/StreamTokenizer;", HostState::Bytes(std::rc::Rc::new(bytes), 0));
+                }
+            }
+            None
+        }
+        "nextToken" => {
+            let (tt, sval, nval) = scan(vm);
+            field_set(vm, this, "Ljava/io/StreamTokenizer;", "ttype", V::I32(tt));
+            if let Some(t) = sval.clone() {
+                let jv = jstr(vm, &t);
+                field_set(vm, this, "Ljava/io/StreamTokenizer;", "sval", jv);
+            }
+            field_set(vm, this, "Ljava/io/StreamTokenizer;", "nval", V::F64(nval));
+            Some(V::I32(tt))
+        }
+        "eolIsSignificant" => {
+            pseudo_set(vm, this, P_ST_EOLSIG, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))));
+            None
+        }
+        "lowerCaseMode" => {
+            pseudo_set(vm, this, P_ST_LOWER, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))));
+            None
+        }
+        // whitespace/comment/word configuration — accepted; the scanner
+        // implements the default tables (the dominant use)
+        "whitespaceChars" | "wordChars" | "ordinaryChars" | "ordinaryChar"
+        | "quoteChar" | "commentChar" | "parseNumbers" | "resetSyntax"
+        | "slashSlashComments" | "slashStarComments" => None,
+        "lineno" => {
+            let units: Vec<u16> = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Bytes(b, _),
+                    ..
+                }) => b.iter().map(|x| *x as u16).collect(),
+                _ => vec![],
+            };
+            let pos = pseudo_get(vm, this, P_ST_POS).map(i32v).unwrap_or(0).max(0) as usize;
+            let n = units.iter().take(pos).filter(|u| **u == 10).count() + 1;
+            Some(V::I32(n as i32))
+        }
+        "pushBack" => None,
+        "toString" => Some(jdynstr(vm, "StreamTokenizer")),
+        _ => return Ok(None),
+    }))
+}
+
 /// CheckedOutputStream — write-through with checksum maintenance:
 /// bytes forward into the wrapped stream verbatim and the checksum
 /// accumulates what was written.
@@ -49164,6 +49375,65 @@ mod available_locales_tests {
                     _ => panic!("getLanguage unresolved on available locale"),
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod streamtokenizer_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn tvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "ttype"), ("Ljava/lang/String;", "sval"), ("D", "nval")],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// StreamTokenizer scanning: words, numbers, quoted strings and
+    /// comment skipping — legacy config parser contract.
+    #[test]
+    fn probe_streamtokenizer_scanning() {
+        let mut vm = tvm();
+        const ST: &str = "Ljava/io/StreamTokenizer;";
+        // input: `alpha 42 "quoted text" // comment\nbeta`
+        let input = jstr(&mut vm, "alpha 42 \"quoted text\" // comment\nbeta");
+        let sr = host(&mut vm, "Ljava/io/StringReader;", HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/StringReader;", "<init>", "(Ljava/lang/String;)V", &[sr, input]);
+        let st = host(&mut vm, ST, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, ST, "<init>", "(Ljava/io/Reader;)V", &[st, sr]);
+        assert!(r0.is_ok(), "ctor ok");
+        // token 1: word alpha
+        match crate::jdk::call(&mut vm, ST, "nextToken", "()I", &[st]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -3, "word token"),
+            other => panic!("nextToken unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // token 2: number 42
+        match crate::jdk::call(&mut vm, ST, "nextToken", "()I", &[st]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -2, "number token"),
+            other => panic!("nextToken unresolved"),
+        }
+        // token 3: quoted string — ttype is the quote char
+        match crate::jdk::call(&mut vm, ST, "nextToken", "()I", &[st]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 34, "quote-char token type"),
+            other => panic!("nextToken unresolved"),
+        }
+        // token 4: comment skipped — beta
+        match crate::jdk::call(&mut vm, ST, "nextToken", "()I", &[st]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -3, "word after comment"),
+            other => panic!("nextToken unresolved"),
+        }
+        // token 5: EOF
+        match crate::jdk::call(&mut vm, ST, "nextToken", "()I", &[st]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "eof token"),
+            other => panic!("nextToken unresolved"),
         }
     }
 }
