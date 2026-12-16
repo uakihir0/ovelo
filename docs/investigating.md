@@ -54269,3 +54269,9 @@ element, count-of-added answer, idempotence pinned). Executors
 newWorkStealingPool/newVirtualThreadPerTaskExecutor/newThreadPerTaskExecutor
 join the factory shells (sequential executor model — documented
 approximation, same contract as the existing pool shells).
+
+cont.8342 (defect #222 DOM batch): cloneNode(deep/shallow — recursive subtree
+copy, parentless per java), isSameNode (identity), isEqualNode (structural
+recursion over type/name/text/attrs/children), removeAttributeNS (symmetric
+with the setAttributeNS upsert), importNode/adoptNode (clone-based in the
+uniform heap). XML write-side coverage continues deepening after #204.

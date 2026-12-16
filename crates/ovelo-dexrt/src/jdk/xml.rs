@@ -1333,6 +1333,161 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             }
             None
         }
+        // defect #222: DOM structure-copy/comparison batch.
+        "cloneNode" => {
+            // cloneNode(deep) — copy name/type/text/attrs always; deep
+            // clones the child subtree recursively. The clone is
+            // parentless (java never auto-attaches).
+            fn clone_sub(vm: &mut crate::Vm, h: u32, deep: bool) -> V {
+                let parts = dom_parts(vm, h);
+                let Some((ty, nm, txt, attrs, kids, _p, _i)) = parts else {
+                    return V::Ref(0);
+                };
+                let nh = vm.alloc_host(
+                    "Lorg/w3c/dom/Element;",
+                    HostState::Dom {
+                        node_type: ty,
+                        name: nm,
+                        text: txt,
+                        attrs: attrs.clone(),
+                        children: Vec::new(),
+                        parent: V::Ref(0),
+                        index: 0,
+                    },
+                );
+                if deep {
+                    let mut cloned_kids = Vec::new();
+                    for kv in kids.iter() {
+                        if let V::Ref(kh) = kv {
+                            let ck = clone_sub(vm, *kh, deep);
+                            cloned_kids.push(ck);
+                        }
+                    }
+                    if let Some(Obj::Host {
+                        state: HostState::Dom { children, .. },
+                        ..
+                    }) = vm.heap.get_mut(nh)
+                    {
+                        *children = cloned_kids;
+                    }
+                }
+                V::Ref(nh)
+            }
+            let deep = args.get(1).map(|v| i32v(*v) != 0).unwrap_or(false);
+            let r = clone_sub(vm, h, deep);
+            Some(r)
+        }
+        "isSameNode" => {
+            // identity comparison
+            let other = args.get(1).copied().unwrap_or(V::Ref(0));
+            Some(V::I32((other == V::Ref(h)) as i32))
+        }
+        "isEqualNode" => {
+            // structural equality: same type+name+text+attrs; children
+            // compared recursively in order.
+            fn eq_node(vm: &crate::Vm, a: u32, b: u32) -> bool {
+                let (Some(pa), Some(pb)) = (dom_parts(vm, a), dom_parts(vm, b)) else {
+                    return false;
+                };
+                if pa.0 != pb.0 || pa.1 != pb.1 || pa.2 != pb.2 {
+                    return false;
+                }
+                if pa.3.len() != pb.3.len() {
+                    return false;
+                }
+                for (x, y) in pa.3.iter().zip(pb.3.iter()) {
+                    if x.name != y.name || x.qname != y.qname || x.value != y.value {
+                        return false;
+                    }
+                }
+                if pa.4.len() != pb.4.len() {
+                    return false;
+                }
+                for (x, y) in pa.4.iter().zip(pb.4.iter()) {
+                    if let (V::Ref(xh), V::Ref(yh)) = (x, y) {
+                        if !eq_node(vm, *xh, *yh) {
+                            return false;
+                        }
+                    } else if x != y {
+                        return false;
+                    }
+                }
+                true
+            }
+            let other = args.get(1).copied().unwrap_or(V::Ref(0));
+            let eq = match other {
+                V::Ref(oh) if oh != 0 => eq_node(vm, h, oh),
+                _ => false,
+            };
+            Some(V::I32(eq as i32))
+        }
+        "removeAttributeNS" => {
+            // removeAttributeNS(ns, localName) — symmetric with the
+            // setAttributeNS upsert.
+            let local = args
+                .iter()
+                .skip(1)
+                .filter_map(|v| sv(vm, *v))
+                .last()
+                .unwrap_or_default();
+            if let Some(Obj::Host {
+                state: HostState::Dom { attrs: live, .. },
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                live.retain(|a| a.name != local && a.qname != local);
+            }
+            None
+        }
+        "importNode" | "adoptNode" => {
+            // importNode(node, deep): clone into this document —
+            // ownership is uniform in our heap, so this IS cloneNode.
+            // adoptNode additionally detaches the source from its parent;
+            // the practical difference never surfaces in the uniform heap,
+            // so both answer the (deep-)clone.
+            let src = args.get(1).copied().unwrap_or(V::Ref(0));
+            let deep = args.get(2).map(|v| i32v(*v) != 0).unwrap_or(false);
+            let V::Ref(sh) = src else {
+                return Some(None);
+            };
+            if sh == 0 {
+                return Some(None);
+            }
+            fn clone2(vm: &mut crate::Vm, h: u32, deep: bool) -> V {
+                let Some((ty, nm, txt, attrs, kids, _p, _i)) = dom_parts(vm, h) else {
+                    return V::Ref(0);
+                };
+                let nh = vm.alloc_host(
+                    "Lorg/w3c/dom/Element;",
+                    HostState::Dom {
+                        node_type: ty,
+                        name: nm,
+                        text: txt,
+                        attrs: attrs.clone(),
+                        children: Vec::new(),
+                        parent: V::Ref(0),
+                        index: 0,
+                    },
+                );
+                if deep {
+                    let mut cloned_kids = Vec::new();
+                    for kv in kids.iter() {
+                        if let V::Ref(kh) = kv {
+                            cloned_kids.push(clone2(vm, *kh, deep));
+                        }
+                    }
+                    if let Some(Obj::Host {
+                        state: HostState::Dom { children, .. },
+                        ..
+                    }) = vm.heap.get_mut(nh)
+                    {
+                        *children = cloned_kids;
+                    }
+                }
+                V::Ref(nh)
+            }
+            Some(clone2(vm, sh, deep))
+        }
         "appendChild" | "insertBefore" | "replaceChild" => {
             let child_v = args.get(1).copied().unwrap_or(V::Ref(0));
             let V::Ref(child_h) = child_v else {
@@ -2828,6 +2983,136 @@ mod dom_write_probe_tests {
         assert!(out.contains("<root version=\"2\">"), "root+attr, got {out:?}");
         assert!(out.contains("<item>hello &amp; &lt;world&gt;</item>"), "child+escaped text, got {out:?}");
         assert!(out.contains("</root>"), "root closed, got {out:?}");
+    }
+}
+
+#[cfg(test)]
+mod dom_clone_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #222 — cloneNode/isSameNode/isEqualNode/removeAttributeNS/
+    /// importNode batch.
+    #[test]
+    fn probe_dom_clone_and_compare() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
+        let builder = host(&mut vm, DB, HostState::Empty);
+        let doc = match crate::jdk::call(&mut vm, DB, "newDocument", "", &[builder]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocument unresolved"),
+        };
+        // root with attr + child text
+        let tag = jstr(&mut vm, "root");
+        let root = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "createElement", "", &[doc, tag]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("createElement unresolved"),
+        };
+        let an = jstr(&mut vm, "version");
+        let av = jstr(&mut vm, "3");
+        let _ = crate::jdk::call(&mut vm, EL, "setAttribute", "", &[root, an, av]);
+        let cn = jstr(&mut vm, "item");
+        let child = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "createElement", "", &[doc, cn]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("createElement unresolved"),
+        };
+        let tn = jstr(&mut vm, "hello");
+        let txt = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "createTextNode", "", &[doc, tn]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("createTextNode unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, EL, "appendChild", "", &[child, txt]);
+        let _ = crate::jdk::call(&mut vm, EL, "appendChild", "", &[root, child]);
+        // shallow clone: attrs present, no children
+        let shallow = match crate::jdk::call(&mut vm, EL, "cloneNode", "", &[root, V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("cloneNode unresolved"),
+        };
+        if let V::Ref(sh) = shallow {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::Dom { attrs, children, name, .. },
+                ..
+            }) = vm.heap.get(sh)
+            {
+                assert_eq!(name, "root", "clone carries name");
+                assert_eq!(attrs.len(), 1, "clone carries attrs");
+                assert!(children.is_empty(), "shallow clone has no children");
+            } else {
+                panic!("clone not dom");
+            }
+        }
+        // deep clone: child subtree present
+        let deep = match crate::jdk::call(&mut vm, EL, "cloneNode", "", &[root, V::I32(1)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("cloneNode unresolved"),
+        };
+        if let V::Ref(dh) = deep {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::Dom { children, .. },
+                ..
+            }) = vm.heap.get(dh)
+            {
+                assert_eq!(children.len(), 1, "deep clone carries child");
+            } else {
+                panic!("clone not dom");
+            }
+        }
+        // isSameNode identity
+        match crate::jdk::call(&mut vm, EL, "isSameNode", "", &[root, root]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "self is same"),
+            _ => panic!("isSameNode unresolved"),
+        }
+        match crate::jdk::call(&mut vm, EL, "isSameNode", "", &[root, deep]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "clone is not same"),
+            _ => panic!("isSameNode unresolved"),
+        }
+        // isEqualNode structural
+        match crate::jdk::call(&mut vm, EL, "isEqualNode", "", &[root, deep]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "deep clone equals"),
+            _ => panic!("isEqualNode unresolved"),
+        }
+        match crate::jdk::call(&mut vm, EL, "isEqualNode", "", &[root, shallow]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "shallow differs in children"),
+            _ => panic!("isEqualNode unresolved"),
+        }
+        // removeAttributeNS removes by local name
+        let ns = jstr(&mut vm, "http://x");
+        let ln = jstr(&mut vm, "version");
+        let _ = crate::jdk::call(&mut vm, EL, "removeAttributeNS", "", &[root, ns, ln]);
+        if let V::Ref(rh) = root {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::Dom { attrs, .. },
+                ..
+            }) = vm.heap.get(rh)
+            {
+                assert!(attrs.is_empty(), "removeAttributeNS removed version");
+            }
+        }
+        // importNode deep clone
+        let imp = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "importNode", "", &[doc, root, V::I32(1)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("importNode unresolved"),
+        };
+        if let V::Ref(ih) = imp {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::Dom { children, parent, .. },
+                ..
+            }) = vm.heap.get(ih)
+            {
+                assert_eq!(children.len(), 1, "import carries subtree");
+                assert_eq!(*parent, V::Ref(0), "import is parentless");
+            }
+        }
     }
 }
 
