@@ -49939,3 +49939,12 @@ which R8 full-mode obfuscation rewrites (feeder's compose view is
 `Lz01;`) — obfuscated apps fall into the custom_draw path instead;
 both paths share the invalid-seq caching so behavior is equivalent,
 but name-keyed diagnostics (OVELO_HIDECLS et al) are blind for them.
+
+cont.7850 (TreeMap navigation matrix pinned + shallow census):
+floor/higher inclusive-exclusive boundary discrimination, null-below-
+first, firstKey-throws-on-empty all verified correct. Census shallow
+lane re-confirmed at floor (5.02 allocs, 1134ns) — full rotation now
+complete this era: scalar 4.00/929ns, ref 8.00/784ns, deep 7.02/2402ns,
+shallow 5.02/1134ns, instantiate confirmed earlier. The internal
+.max(0) clamps in the sublist bookkeeping sweep verified legitimate
+(defensive on stored state, never user-input validation).
