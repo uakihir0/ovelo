@@ -51005,3 +51005,7 @@ PDT through the full ZoneId→ZonedDateTime chain.
 
 cont.7956 (mark/reset lookahead pinned healthy): mark support
 detection, exact replay from the marked position.
+
+cont.7957 (sdf zone rendering pinned healthy): SimpleDateFormat with
+explicit TimeZone renders the zone wall clock — the TZif machinery
+propagates end to end.

@@ -4127,6 +4127,51 @@ mod numberformat_probe_tests {
 }
 
 #[cfg(test)]
+mod sdf_zone_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// SimpleDateFormat with an explicit TimeZone renders the zone's
+    /// wall clock — log timestamps and server protocols format in
+    /// specific zones.
+    #[test]
+    fn probe_sdf_zone_rendering() {
+        let mut vm = avm();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        let pat = jstr(&mut vm, "HH:mm");
+        let f = host(&mut vm, SDF, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[f, pat]);
+        assert!(r0.is_ok(), "ctor ok");
+        // set zone to America/Los_Angeles
+        let zid = jstr(&mut vm, "America/Los_Angeles");
+        let tz = match crate::jdk::call(&mut vm, "Ljava/util/TimeZone;", "getTimeZone", "(Ljava/lang/String;)Ljava/util/TimeZone;", &[zid]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("getTimeZone unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let _ = crate::jdk::call(&mut vm, SDF, "setTimeZone", "(Ljava/util/TimeZone;)V", &[f, tz]);
+        // format 2024-01-15T20:00:00Z = noon in LA
+        let d = host(&mut vm, "Ljava/util/Date;", HostState::Millis(1705348800000));
+        match crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[f, d]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("12:00"), "LA noon rendering"),
+            other => panic!("format unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod line_starts_tests {
     /// line_starts pin (cont.7353): static-layout line offsets must
     /// accumulate exact CHARACTER counts per line — a miscount shifts
