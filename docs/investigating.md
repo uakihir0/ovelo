@@ -51548,3 +51548,6 @@ handled upstream of the fallback constant.
 
 cont.8032 (stringreader marksupport pinned healthy): true in java,
 matched.
+
+cont.8033 (math transcendental pinned healthy): pow exactness, sqrt
+nan not throw, hypot, ieee remainder.

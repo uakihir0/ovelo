@@ -18595,6 +18595,54 @@ mod getbytes_cs_probe_tests {
 }
 
 #[cfg(test)]
+mod math_pow_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const MATH: &str = "Ljava/lang/Math;";
+
+    /// Math transcendental edge behavior: pow exactness, sqrt of
+    /// negative is nan not crash, hypot — numeric core stability.
+    #[test]
+    fn probe_math_transcendental() {
+        let mut vm = avm();
+        // pow(2, 10) = 1024
+        match crate::jdk::call(&mut vm, MATH, "pow", "(DD)D", &[V::F64(2.0), V::F64(10.0)]) {
+            Ok(Some(Some(v))) => assert!((f64v(v) - 1024.0).abs() < 1e-9, "pow exact"),
+            other => panic!("pow unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // sqrt(-1) = NaN — java doesn't throw
+        match crate::jdk::call(&mut vm, MATH, "sqrt", "(D)D", &[V::F64(-1.0)]) {
+            Ok(Some(Some(v))) => assert!(f64v(v).is_nan(), "sqrt negative nan"),
+            other => panic!("sqrt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // hypot(3,4) = 5
+        match crate::jdk::call(&mut vm, MATH, "hypot", "(DD)D", &[V::F64(3.0), V::F64(4.0)]) {
+            Ok(Some(Some(v))) => assert!((f64v(v) - 5.0).abs() < 1e-9, "hypot exact"),
+            other => panic!("hypot unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // IEEEremainder of 10/3 — 1.0
+        match crate::jdk::call(&mut vm, MATH, "IEEEremainder", "(DD)D", &[V::F64(10.0), V::F64(3.0)]) {
+            Ok(Some(Some(v))) => assert!((f64v(v) - 1.0).abs() < 1e-9, "ieee remainder"),
+            other => panic!("IEEEremainder unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
