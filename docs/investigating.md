@@ -50556,3 +50556,15 @@ emptyList zero-size + UOE on mutation, unmodifiable view read-through
 cont.7910 (Math edge functions pinned healthy): MIN_VALUE abs wrap,
 NaN propagation, floor/ceil/round-half-up, signum. scalar census floor
 re-confirmed.
+
+cont.7911 (defect #126 fixed — IANA named zones read as UTC):
+TimeZone.getTimeZone("America/Los_Angeles") dropped the id to a GMT
+fallback and zone offsets resolved through parse_gmt_id only, so every
+real named zone computed as UTC — world-clock, calendar, and flight
+apps rendered wrong local times. Implemented a TZif v1/v2 parser
+resolving at-time offsets (with DST) from the host's real tzdata at
+/usr/share/zoneinfo, memoized process-wide; getRawOffset correctly
+splits to the modern standard-time offset (scanning recent transitions
+for the non-DST ttinfo — the naive first-std rule surfaces historical
+Local Mean Time). IANA ids now survive construction; truly unknown ids
+still fall back to GMT per the java contract.

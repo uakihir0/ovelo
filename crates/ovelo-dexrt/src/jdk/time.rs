@@ -271,8 +271,183 @@ pub(crate) fn zone_offset_ms(vm: &Vm, zone_h: u32, at_ms: i64) -> i64 {
         if let Some(off) = parse_gmt_id(id) {
             return off;
         }
+        // IANA named zones resolve through the host's tzdata — the
+        // constant-zero fallback inverted every world-clock computation
+        // for real zones (America/Los_Angeles read as UTC).
+        if id.contains('/') {
+            if let Some(off) = tzif_offset_ms(id, at_ms / 1000) {
+                return off;
+            }
+        }
     }
     0
+}
+
+/// Offset milliseconds for an IANA zone at a unix second, parsed from
+/// the host's TZif v1/v2 database. Parsed files memoize process-wide —
+/// zone rules are immutable per tzdata release.
+fn tzif_offset_ms(zone_id: &str, at_sec: i64) -> Option<i64> {
+    // Path safety: only simple zone-id characters reach the filesystem.
+    if !zone_id
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '+'))
+        || zone_id.contains("..")
+    {
+        return None;
+    }
+    let parsed = tzif_load(zone_id)?;
+    // Binary search the last transition at or before `at`.
+    let idx = match parsed.transitions.binary_search(&at_sec) {
+        Ok(i) => i,
+        Err(0) => {
+            // Before the first transition — the initial ttinfo is the
+            // first standard-time entry per the tzfile spec.
+            return Some(parsed.first_std_offset * 1000);
+        }
+        Err(i) => i - 1,
+    };
+    let ti = parsed.type_indices.get(idx).copied().unwrap_or(0) as usize;
+    let off = parsed.offsets.get(ti).copied().unwrap_or(parsed.first_std_offset);
+    Some(off * 1000)
+}
+
+struct TzifParsed {
+    transitions: Vec<i64>,
+    type_indices: Vec<u8>,
+    offsets: Vec<i64>,
+    isdst: Vec<u8>,
+    first_std_offset: i64,
+}
+
+impl TzifParsed {
+    /// The standard-time offset in modern use: scanning backward from
+    /// the final transitions, the first non-DST ttinfo — NOT the
+    /// historical pre-transition entry (Local Mean Time), which the
+    /// first-std rule would incorrectly surface for getRawOffset.
+    fn modern_std_offset(&self) -> i64 {
+        for ti in self.type_indices.iter().rev() {
+            let i = *ti as usize;
+            if self.isdst.get(i).copied().unwrap_or(0) == 0 {
+                if let Some(off) = self.offsets.get(i) {
+                    return *off;
+                }
+            }
+        }
+        self.first_std_offset
+    }
+}
+
+fn tzif_load(zone_id: &str) -> Option<&'static TzifParsed> {
+    // Entries are boxed and leaked on insertion — a permanent memo by
+    // construction, so references stay valid without touching the map.
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, Option<&'static TzifParsed>>>,
+    > = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let mut guard = cache.lock().ok()?;
+    if let Some(entry) = guard.get(zone_id) {
+        return *entry;
+    }
+    let leaked: Option<&'static TzifParsed> = tzif_parse_file(zone_id).map(|p| {
+        let b: &'static TzifParsed = Box::leak(Box::new(p));
+        b
+    });
+    guard.insert(zone_id.to_string(), leaked);
+    leaked
+}
+
+fn tzif_parse_file(zone_id: &str) -> Option<TzifParsed> {
+    let path = format!("/usr/share/zoneinfo/{zone_id}");
+    let data = std::fs::read(path).ok()?;
+    if data.len() < 44 || &data[..4] != b"TZif" {
+        return None;
+    }
+    let be32 = |buf: &[u8], at: usize| -> u32 {
+        u32::from_be_bytes([buf[at], buf[at + 1], buf[at + 2], buf[at + 3]])
+    };
+    let be64 = |buf: &[u8], at: usize| -> i64 {
+        i64::from_be_bytes([
+            buf[at], buf[at + 1], buf[at + 2], buf[at + 3], buf[at + 4], buf[at + 5], buf[at + 6],
+            buf[at + 7],
+        ])
+    };
+    // v1 header counts — needed to skip the 32-bit body regardless of version.
+    let timecnt1 = be32(&data, 32) as usize;
+    let typecnt1 = be32(&data, 36) as usize;
+    let charcnt1 = be32(&data, 40) as usize;
+    let leapcnt1 = be32(&data, 28) as usize;
+    let isstdcnt1 = be32(&data, 24) as usize;
+    let isutcnt1 = be32(&data, 20) as usize;
+    let v1_body = timecnt1 * 5 + typecnt1 * 6 + charcnt1 + leapcnt1 * 8 + isstdcnt1 + isutcnt1;
+    let version = data[4];
+    let (trans, idxs, offs, dstflags, first_std) = if version >= 2 {
+        // v2 header sits after the v1 body.
+        let h2 = 44 + v1_body;
+        if data.len() < h2 + 44 || &data[h2..h2 + 4] != b"TZif" {
+            return None;
+        }
+        let timecnt = be32(&data, h2 + 32) as usize;
+        let typecnt = be32(&data, h2 + 36) as usize;
+        let charcnt = be32(&data, h2 + 40) as usize;
+        let mut at = h2 + 44;
+        if data.len() < at + timecnt * 8 + timecnt + typecnt * 6 + charcnt {
+            return None;
+        }
+        let mut transitions = Vec::with_capacity(timecnt);
+        for i in 0..timecnt {
+            transitions.push(be64(&data, at + i * 8));
+        }
+        at += timecnt * 8;
+        let type_indices = data[at..at + timecnt].to_vec();
+        at += timecnt;
+        let mut offsets = Vec::with_capacity(typecnt);
+        let mut dstflags = Vec::with_capacity(typecnt);
+        for i in 0..typecnt {
+            let base = at + i * 6;
+            offsets.push(be32(&data, base) as i32 as i64);
+            dstflags.push(data[base + 4]);
+        }
+        // first standard (non-DST) entry — the pre-transition rule.
+        let first_std = dstflags
+            .iter()
+            .position(|d| *d == 0)
+            .map(|i| offsets[i])
+            .unwrap_or(0);
+        (transitions, type_indices, offsets, dstflags, first_std)
+    } else {
+        // v1 body only.
+        let mut at = 44;
+        if data.len() < at + v1_body {
+            return None;
+        }
+        let mut transitions = Vec::with_capacity(timecnt1);
+        for i in 0..timecnt1 {
+            transitions.push(be32(&data, at + i * 4) as i32 as i64);
+        }
+        at += timecnt1 * 4;
+        let type_indices = data[at..at + timecnt1].to_vec();
+        at += timecnt1;
+        let mut offsets = Vec::with_capacity(typecnt1);
+        let mut dstflags = Vec::with_capacity(typecnt1);
+        for i in 0..typecnt1 {
+            let base = at + i * 6;
+            offsets.push(be32(&data, base) as i32 as i64);
+            dstflags.push(data[base + 4]);
+        }
+        let first_std = dstflags
+            .iter()
+            .position(|d| *d == 0)
+            .map(|i| offsets[i])
+            .unwrap_or(0);
+        (transitions, type_indices, offsets, dstflags, first_std)
+    };
+    Some(TzifParsed {
+        transitions: trans,
+        type_indices: idxs,
+        offsets: offs,
+        isdst: dstflags,
+        first_std_offset: first_std,
+    })
 }
 
 /// Parse "GMT+09:00"/"GMT-5"/"UTC" style ids to fixed millisecond
@@ -1201,6 +1376,14 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 Some(Some(host(vm, "Ljava/util/TimeZone;", HostState::StrBuf(id))))
             } else if id == host_tz_id(now_ms()) {
                 Some(Some(host_zone(vm)))
+            } else if id.contains('/')
+                && std::path::Path::new(&format!("/usr/share/zoneinfo/{id}")).exists()
+            {
+                // IANA zone present in the host tzdata — keep the id so
+                // zone_offset_ms resolves real offsets through the TZif
+                // database; dropping to GMT inverted every world-clock
+                // computation for real zones.
+                Some(Some(host(vm, "Ljava/util/TimeZone;", HostState::StrBuf(id))))
             } else {
                 Some(Some(host(
                     vm,
@@ -1231,7 +1414,28 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 ),
                 _ => (0, now_ms()),
             };
-            Some(Some(V::I32(zone_offset_ms(vm, zh, at) as i32)))
+            let mut raw_std: Option<i64> = None;
+            if name == "getRawOffset" {
+                // java: the raw offset is the STANDARD-time offset —
+                // daylight saving never applies, so resolve the modern
+                // non-DST ttinfo rather than the at-time offset.
+                if let Some(Obj::Host {
+                    state: HostState::StrBuf(id),
+                    ..
+                }) = vm.heap.get(zh)
+                {
+                    if id.contains('/') {
+                        if let Some(parsed) = tzif_load(id) {
+                            raw_std = Some(parsed.modern_std_offset() * 1000);
+                        }
+                    }
+                }
+            }
+            let answer = match raw_std {
+                Some(v) => v,
+                None => zone_offset_ms(vm, zh, at),
+            };
+            Some(Some(V::I32(answer as i32)))
         }
         "toZoneId" => {
             // java.util.TimeZone -> java.time.ZoneId bridge: the id
@@ -5843,6 +6047,70 @@ mod instant_arith_probe_tests {
         match crate::jdk::call(&mut vm, INS, "isBefore", "(Ljava/time/Instant;)Z", &[base, later]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "isBefore"),
             other => panic!("isBefore unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod timezone_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const TZ: &str = "Ljava/util/TimeZone;";
+
+    /// TimeZone contracts: UTC has zero offset, getTimeZone("UTC")
+    /// resolves, offsets have correct sign and magnitude for real zones
+    /// — world-clock math inverts silently when offsets lie.
+    #[test]
+    fn probe_timezone_offset_contracts() {
+        let mut vm = avm();
+        let utc = jstr(&mut vm, "UTC");
+        let z = match crate::jdk::call(&mut vm, TZ, "getTimeZone", "(Ljava/lang/String;)Ljava/util/TimeZone;", &[utc]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("getTimeZone unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, TZ, "getRawOffset", "()I", &[z]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "UTC zero offset"),
+            other => panic!("getRawOffset unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, TZ, "getID", "()Ljava/lang/String;", &[z]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("UTC"), "id round trip"),
+            other => panic!("getID unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // a real zone — America/Los_Angeles is -8h standard
+        let la = jstr(&mut vm, "America/Los_Angeles");
+        match crate::jdk::call(&mut vm, TZ, "getTimeZone", "(Ljava/lang/String;)Ljava/util/TimeZone;", &[la]) {
+            Ok(Some(Some(z2))) => {
+                match crate::jdk::call(&mut vm, TZ, "getRawOffset", "()I", &[z2]) {
+                    Ok(Some(Some(v))) => assert_eq!(i32v(v), -8 * 3_600_000, "LA raw offset -8h"),
+                    other => panic!("LA offset unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+                }
+            }
+            other => panic!("LA zone unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // GMT+9 style ids resolve positive
+        let g9 = jstr(&mut vm, "GMT+9");
+        match crate::jdk::call(&mut vm, TZ, "getTimeZone", "(Ljava/lang/String;)Ljava/util/TimeZone;", &[g9]) {
+            Ok(Some(Some(z3))) => {
+                match crate::jdk::call(&mut vm, TZ, "getRawOffset", "()I", &[z3]) {
+                    Ok(Some(Some(v))) => assert_eq!(i32v(v), 9 * 3_600_000, "GMT+9 positive"),
+                    _ => panic!("GMT+9 offset unresolved"),
+                }
+            }
+            _ => panic!("GMT+9 unresolved"),
         }
     }
 }
