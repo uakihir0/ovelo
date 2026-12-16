@@ -49966,3 +49966,10 @@ the contract sorted-insert data structures everywhere depend on;
 grouping/negative-prefix/integer-rounding decimal formatting matrix
 oracle-exact. Probe-driven verification continues to confirm health
 at contract depth across the remaining unpinned surface.
+
+cont.7852 (HttpURLConnection bean completion): setConnectTimeout/
+setReadTimeout were no-op fire-and-forget with the getters entirely
+missing — real state round-trips now, negative values throw IAE per
+contract; ifModifiedSince bean round-trips as millis; usingProxy
+answers false honestly. Apps composing per-request timeout policies
+by reading back connection state now see their own configuration.
