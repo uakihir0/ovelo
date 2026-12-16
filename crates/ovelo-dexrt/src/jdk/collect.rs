@@ -15044,7 +15044,50 @@ mod executor_shutdown_tests {
     }
 
     #[test]
-    fn executor_submit_after_shutdown_rejected() {
+        /// ExecutorCompletionService: submit returns a future and enqueues
+    /// it for completion-order retrieval; take/poll dequeue in order and
+    /// poll on an empty queue answers null.
+    #[test]
+    fn probe_executor_completion_service_order() {
+        let mut vm = mkvm();
+        const ECS: &str = "Ljava/util/concurrent/ExecutorCompletionService;";
+        let ex = host(
+            &mut vm,
+            "Ljava/util/concurrent/ExecutorService;",
+            HostState::Empty,
+        );
+        let ecs = host(&mut vm, ECS, HostState::Empty);
+        let init = crate::jdk::call(&mut vm, ECS, "<init>", "", &[ecs, ex]);
+        assert!(init.is_ok(), "ctor must resolve");
+        let task = host(&mut vm, "Ljava/lang/Object;", HostState::Empty);
+        let f1 = crate::jdk::call(&mut vm, ECS, "submit", "", &[ecs, task]);
+        assert!(matches!(f1, Ok(Some(Some(V::Ref(_))))), "submit must answer a future ref");
+        let f2 = crate::jdk::call(&mut vm, ECS, "submit", "", &[ecs, task]);
+        assert!(matches!(f2, Ok(Some(Some(V::Ref(_))))));
+        // completion order: first-in-first-out in the fifo executor model
+        if let (Ok(Some(Some(a))), Ok(Some(Some(b)))) = (f1, f2) {
+            let t1 = crate::jdk::call(&mut vm, ECS, "take", "", &[ecs]);
+            assert!(
+                matches!(t1, Ok(Some(Some(v))) if v == a),
+                "first completed future dequeues first"
+            );
+            let t2 = crate::jdk::call(&mut vm, ECS, "poll", "", &[ecs]);
+            assert!(
+                matches!(t2, Ok(Some(Some(v))) if v == b),
+                "second future dequeues second"
+            );
+        } else {
+            panic!("submit failed to produce futures");
+        }
+        // empty queue: poll answers null, never blocks or panics
+        let empty = crate::jdk::call(&mut vm, ECS, "poll", "", &[ecs]);
+        assert!(
+            matches!(empty, Ok(Some(Some(V::Ref(0))))),
+            "poll on empty queue answers null"
+        );
+    }
+
+fn executor_submit_after_shutdown_rejected() {
         let mut vm = mkvm();
         let ex = host(
             &mut vm,

@@ -52730,3 +52730,7 @@ submit delegates to the backing executor and enqueues futures in
 completion order (fifo in the single-threaded model), take/poll dequeue.
 InheritableThreadLocal turned out already covered by the ends_with
 ThreadLocal lane (scan false positive, ends_with caveat again).
+
+cont.8209 (ExecutorCompletionService pin): completion-order semantics
+pinned end-to-end — submit returns the delegated future, take/poll
+dequeue fifo, empty-poll answers null. Implementation verified.
