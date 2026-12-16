@@ -53503,3 +53503,10 @@ all (upstream app-logic wedge: the level/score value is never
 computed, so the raw resource template stays). NOT a formatter bug —
 the format-string family is a WEDGE SYMPTOM, not a formatting defect.
 Lanes: deprioritize Formatter work; the leak tracks the compute wedge.
+
+cont.8276 (defect #166 JUL Logger.getLevel constant-INFO): setLevel recorded
+the level int but getLevel minted a fresh INFO object — the round-trip every
+logging config check depends on was broken. getLevel now returns the exact
+level object last set (java object identity, new pseudo key u32::MAX-7037),
+falling back to default INFO. jul_level_probe_tests pins the round-trip and
+the isLoggable interaction.
