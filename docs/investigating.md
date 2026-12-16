@@ -53919,3 +53919,10 @@ footprint — file-watching (WatchService/WatchKey) and the NIO selector family
 (Selector/SelectionKey) need the nonblocking-channel design project already
 deferred (NIO nonblocking+selector internals). Both surfaces are rare in
 Android apps (desktop-java holdovers); record-together with that project.
+
+cont.8311 (defect #195 useAnchoringBounds application): the flag was recorded
+(#163) but never applied — `^` anchored at the region start regardless.
+java: off binds anchors to the INPUT edges while scanning stays region-
+bounded (the scan floor is `from`, not the anchor context `lo`). The
+deferred Matcher region-anchor item is resolved and pinned both directions:
+region(2,4)+"^bc" matches by default, misses with anchoring-bounds off.
