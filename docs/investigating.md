@@ -54285,3 +54285,9 @@ getParameter round-trip too. Two existing exact-output pins updated to the
 java-exact contract. Python-embedded-rust escaping lesson re-confirmed twice
 this segment (\" in rust needs \\" in python source; '\n' char literals need
 double backslashes).
+
+cont.8344 (defect #224 Files batch): newBufferedWriter (write-side mirror of
+newBufferedReader — FileOutputStream/OutputStreamWriter/BufferedWriter chain),
+isSameFile (canonical-path equality — documented approximation of the
+device+inode identity), probeContentType (curated extension mime table —
+java's own default provider is platform-specific, so this is conforming).
