@@ -54296,3 +54296,14 @@ cont.8345 (defect #225 socket option round-trips): setTcpNoDelay/setKeepAlive/
 setSoLinger/setOOBInline were bare discards with missing-or-constant getters —
 per-socket pseudo round-trips now (java defaults verified: tcpnodelay=false,
 keepalive=false, linger=-1 disabled; linger encodes enabled as secs+1).
+
+cont.8346 (scan notes): reflection (Class/Method/Field/Constructor/Array/
+Modifier) scan-clean — zero method gaps. Stream/collectors near-saturated;
+deferred: Collectors.toUnmodifiableMap/toConcurrentMap/groupingByConcurrent
+(collector-kind dispatch exists but unmodifiable-view wiring into collect
+output is deeper than the shell layer), ProcessHandle children/descendants/
+onExit family (java 9 process-tree introspection, negligible), ProcessBuilder
+redirect* round-trips, ZipFile.getComment, Inflater/Deflater setDictionary
+(preset-dictionary zlib — rare outside specialized protocols), SAXParser
+entity/error-resolver wiring (external-entity control — security-relevant
+but rare in Android), formatToCharacterIterator (attributed-text machinery).
