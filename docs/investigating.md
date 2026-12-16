@@ -51135,3 +51135,6 @@ matching both directions.
 
 cont.7978 (atomic array slots pinned healthy): per-slot independence,
 increment updated-value vs getAnd prior-value semantics.
+
+cont.7979 (reentrant lock bookkeeping pinned healthy): hold counting,
+nested unlock, full release. deep census floor re-confirmed.

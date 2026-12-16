@@ -15782,6 +15782,62 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod reentrant_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const RL: &str = "Ljava/util/concurrent/locks/ReentrantLock;";
+
+    /// ReentrantLock bookkeeping: lock increments the hold count,
+    /// tryLock succeeds when free or re-entering, unlock decrements —
+    /// miscounting either deadlocks or corrupts critical sections.
+    #[test]
+    fn probe_reentrant_hold_counting() {
+        let mut vm = avm();
+        let lk = host(&mut vm, RL, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, RL, "<init>", "()V", &[lk]);
+        assert!(r0.is_ok(), "ctor ok");
+        // initially unlocked
+        match crate::jdk::call(&mut vm, RL, "isLocked", "()Z", &[lk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "initially free"),
+            other => panic!("isLocked unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // lock twice — hold count 2 (reentrancy)
+        let _ = crate::jdk::call(&mut vm, RL, "lock", "()V", &[lk]);
+        let _ = crate::jdk::call(&mut vm, RL, "lock", "()V", &[lk]);
+        match crate::jdk::call(&mut vm, RL, "getHoldCount", "()I", &[lk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "reentrant hold count"),
+            other => panic!("getHoldCount unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // unlock once — still locked
+        let _ = crate::jdk::call(&mut vm, RL, "unlock", "()V", &[lk]);
+        match crate::jdk::call(&mut vm, RL, "isLocked", "()Z", &[lk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "still held after one unlock"),
+            _ => panic!("isLocked unresolved"),
+        }
+        // unlock fully
+        let _ = crate::jdk::call(&mut vm, RL, "unlock", "()V", &[lk]);
+        match crate::jdk::call(&mut vm, RL, "isLocked", "()Z", &[lk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "fully released"),
+            other => panic!("isLocked unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod atomic_array_probe_tests {
     use crate::jdk::*;
     use crate::V;
