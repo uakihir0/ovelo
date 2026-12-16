@@ -41273,10 +41273,12 @@ mod filechannel_neg_tests {
     fn open_channel(vm: &mut Vm) -> V {
         // the fixture must land where the sandbox mapping reads — raw
         // temp paths miss it entirely (cont.7836 lesson).
+        static CTR2: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let guest_path = format!(
-            "/data/local/tmp/ovelo-fc-test-{}-{}.bin",
+            "/data/local/tmp/ovelo-fc-test-{}-{}-{}.bin",
             std::process::id(),
-            crate::jdk::now_ms()
+            crate::jdk::now_ms(),
+            CTR2.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         );
         let host_path = fspath(vm, &guest_path);
         if let Some(parent) = host_path.parent() {
@@ -41452,14 +41454,20 @@ mod fc_posread_tests {
     use super::*;
 
     fn raf_channel(vm: &mut Vm) -> V {
-        let path = std::env::temp_dir().join(format!(
-            "ovelo-fcpos-test-{}-{}.bin",
+        static CTR2: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let guest_path = format!(
+            "/data/local/tmp/ovelo-fcpos-test-{}-{}-{}.bin",
             std::process::id(),
-            crate::jdk::now_ms()
-        ));
-        std::fs::write(&path, b"0123456789abcdef").unwrap();
+            crate::jdk::now_ms(),
+            CTR2.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        );
+        let host_path = fspath(vm, &guest_path);
+        if let Some(parent) = host_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        std::fs::write(&host_path, b"0123456789abcdef").unwrap();
         let raf = host(vm, "Ljava/io/RandomAccessFile;", HostState::Empty);
-        let pstr = jstr(vm, path.to_str().unwrap());
+        let pstr = jstr(vm, &guest_path);
         let mode = jstr(vm, "rw");
         let _ = crate::jdk::call(
             vm,

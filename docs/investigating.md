@@ -49763,3 +49763,14 @@ counts. Also: the run died with SIGABRT post-script (hashbrown
 reserve_rehash<(u8, Vec<u32>)> frames, evidence in
 /tmp/addfeed-crash-evidence.log) — memory-corruption-class crash,
 frequency unknown, needs a repro census before it is actionable.
+
+cont.7840 (test-harness collision hardening): both filechannel fixture
+helpers keyed their temp paths pid+now_ms ONLY — parallel tests in
+the same process starting within the same millisecond collided on
+one path, racing truncate/write/read against each other. This is the
+best-supported explanation for the rare single-test flake signature
+seen across eras (the failure appeared exactly when the harness fix
+made fixtures real, and vanished after unique counters); attribution
+is inferential since the failing test name wasn't captured in time,
+but the collision itself is real regardless. Counters added to both.
+Three consecutive full-suite runs green (2257).
