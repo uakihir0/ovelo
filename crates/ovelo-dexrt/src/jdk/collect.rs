@@ -15671,7 +15671,7 @@ mod thread_state_probe_tests {
 #[cfg(test)]
 mod tokenizer_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15723,7 +15723,7 @@ mod tokenizer_probe_tests {
 #[cfg(test)]
 mod string_case_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15882,12 +15882,8 @@ mod iterator_remove_probe_tests {
         };
         let ic = crate::jdk::class_of(&vm, it);
         // walk: remove "drop"
-        loop {
-            let hn = match crate::jdk::call(&mut vm, &ic, "hasNext", "()Z", &[it]) {
-                Ok(Some(Some(v))) => i32v(v),
-                _ => break,
-            };
-            if hn == 0 {
+        while let Ok(Some(Some(hnv))) = crate::jdk::call(&mut vm, &ic, "hasNext", "()Z", &[it]) {
+            if i32v(hnv) == 0 {
                 break;
             }
             let elem = match crate::jdk::call(&mut vm, &ic, "next", "()Ljava/lang/Object;", &[it]) {
@@ -16263,7 +16259,7 @@ mod bitset_ops_probe_tests {
             }
             b
         };
-        let x = mk(&mut vm, &[1, 3, 5]);
+        let _x = mk(&mut vm, &[1, 3, 5]);
         let y = mk(&mut vm, &[3, 5, 7]);
         // xor: {1,7}
         let xx = mk(&mut vm, &[1, 3, 5]);

@@ -2246,9 +2246,7 @@ mod biginteger_compare_probe_tests {
         let mut vm = avm();
         let mk = |vm: &mut crate::Vm, s: &str| {
             let svv = jstr(vm, s);
-            match crate::jdk::call(vm, BI, "<init>", "(Ljava/lang/String;)V", &[V::Ref(0), svv]) {
-                _ => ()
-            }
+            let _ = crate::jdk::call(vm, BI, "<init>", "(Ljava/lang/String;)V", &[V::Ref(0), svv]);
         };
         let _ = mk;
         // construct via valueOf instead — the static path
@@ -2284,7 +2282,7 @@ mod biginteger_compare_probe_tests {
 #[cfg(test)]
 mod bigdecimal_cmp_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {

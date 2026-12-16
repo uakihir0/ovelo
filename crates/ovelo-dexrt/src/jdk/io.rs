@@ -42321,7 +42321,7 @@ mod bytebuffer_probe_tests {
 #[cfg(test)]
 mod reader_malformed_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -42488,7 +42488,7 @@ mod readline_endings_probe_tests {
 #[cfg(test)]
 mod file_compare_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -42541,7 +42541,7 @@ mod file_compare_probe_tests {
 #[cfg(test)]
 mod urlcodec_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -45402,7 +45402,7 @@ mod charset_alias_probe_tests {
             let n = jstr(&mut vm, name);
             match crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[n]) {
                 Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(h) if h != 0), "{name} resolves non-null"),
-                other => panic!("forName({name}) unresolved or threw: {}", matches!(other, Err(_))),
+                other => panic!("forName({name}) unresolved or threw: {}", other.is_err()),
             }
         }
         // name() canonicalizes
