@@ -9062,6 +9062,62 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 let _ = std::fs::create_dir_all(p);
                 Some(args.first().copied().unwrap_or(V::Ref(0)))
             }
+            "walk" | "list" => {
+                // defect #184: Files.walk streams the whole tree lazily in
+                // java; here an eager depth-first snapshot — same content.
+                // Files.list is direct-children-only (NOT recursive).
+                let start_guest = path_at(0).unwrap_or_default();
+                let start_host = fspath(vm, &start_guest);
+                let recursive = name == "walk";
+                let mut items: Vec<V> = Vec::new();
+                fn walk_into(
+                    vm: &mut Vm,
+                    host_p: &std::path::Path,
+                    guest_rel: &str,
+                    recursive: bool,
+                    items: &mut Vec<V>,
+                    depth: usize,
+                ) {
+                    if depth > 64 {
+                        return;
+                    }
+                    if host_p.is_dir() {
+                        if let Ok(rd) = std::fs::read_dir(host_p) {
+                            let mut names: Vec<String> = rd
+                                .filter_map(|e| e.ok())
+                                .map(|e| e.file_name().to_string_lossy().to_string())
+                                .collect();
+                            names.sort();
+                            for n in names {
+                                let child_host = host_p.join(&n);
+                                let child_guest = if guest_rel.is_empty() {
+                                    n.clone()
+                                } else {
+                                    format!("{guest_rel}/{n}")
+                                };
+                                items.push(host(
+                                    vm,
+                                    "Ljava/nio/file/Path;",
+                                    HostState::StrBuf(child_guest.clone()),
+                                ));
+                                if recursive && child_host.is_dir() {
+                                    walk_into(vm, &child_host, &child_guest, recursive, items, depth + 1);
+                                }
+                            }
+                        }
+                    }
+                }
+                // walk includes the start path itself in java; list does not.
+                if recursive {
+                    items.push(host(
+                        vm,
+                        "Ljava/nio/file/Path;",
+                        HostState::StrBuf(start_guest.clone()),
+                    ));
+                }
+                walk_into(vm, &start_host, &start_guest, recursive, &mut items, 0);
+                Some(host(vm, "Ljava/util/stream/Stream;", HostState::List(items)))
+            }
             "find" => {
                 // defect #183: unimplemented — file managers search with
                 // Files.find(start, maxDepth, predicate). Recursive walk
@@ -56180,6 +56236,64 @@ mod files_find_probe_tests {
         let r = crate::jdk::call(&mut vm, FILES, "find", "", &[start, V::I32(4), V::Ref(ph)]);
         assert!(r.is_err(), "predicate exception must propagate — proves virtual test() fires");
         let _ = std::fs::remove_dir_all(super::fspath(&vm, "find-probe"));
+    }
+}
+
+#[cfg(test)]
+mod files_walk_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #184 — Files.walk/list unimplemented. walk is recursive
+    /// and includes the start path; list is direct children only.
+    #[test]
+    fn probe_files_walk_list() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // sandbox tree: walk-probe/{sub/deep.txt, top.txt}
+        let base = super::fspath(&vm, "walk-probe/sub");
+        let _ = std::fs::create_dir_all(&base);
+        let _ = std::fs::write(super::fspath(&vm, "walk-probe/sub/deep.txt"), b"x");
+        let _ = std::fs::write(super::fspath(&vm, "walk-probe/top.txt"), b"x");
+        let ps = jstr(&mut vm, "walk-probe");
+        let start = match crate::jdk::call(&mut vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, V::Ref(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("Paths.get unresolved"),
+        };
+        const FILES: &str = "Ljava/nio/file/Files;";
+        let count = |vm: &mut crate::Vm, st: V| -> usize {
+            match crate::jdk::call(vm, "Ljava/util/stream/Stream;", "count", "", &[st]) {
+                Ok(Some(Some(v))) => i32v(v) as usize,
+                other => panic!("count unresolved"),
+            }
+        };
+        // walk: start + sub + top.txt + deep.txt = 4 entries
+        let w = crate::jdk::call(&mut vm, FILES, "walk", "", &[start]);
+        match w {
+            Ok(Some(Some(st))) => {
+                let n = count(&mut vm, st);
+                assert_eq!(n, 4, "walk counts whole tree incl start, got {n}");
+            }
+            other => panic!("walk unresolved"),
+        }
+        // list: direct children only — sub + top.txt = 2
+        let l = crate::jdk::call(&mut vm, FILES, "list", "", &[start]);
+        match l {
+            Ok(Some(Some(st))) => {
+                let n = count(&mut vm, st);
+                assert_eq!(n, 2, "list counts direct children only, got {n}");
+            }
+            other => panic!("list unresolved"),
+        }
+        let _ = std::fs::remove_dir_all(super::fspath(&vm, "walk-probe"));
     }
 }
 

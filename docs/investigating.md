@@ -53782,3 +53782,8 @@ the on-screen keyboard simultaneously updated key states (N yellow,
 others dimmed). Input → word validation → per-letter positional
 correctness → tile coloring → keyboard state: full loop verified.
 Fidelity caveat: flip animation not observed; static end-state correct.
+
+cont.8295 (defect #184 Files.walk/list): unimplemented — walk streams the whole
+tree (incl. the start path, recursive); list is direct-children-only. Eager
+depth-first snapshot implementations pinned: walk counts 4 in a nested probe
+tree, list counts 2.
