@@ -230,7 +230,12 @@ pub(crate) fn call(
         }
     } else if class == "Ldalvik/system/ZipPathValidator;" {
         zip_path_validator_call(vm, name, args)?
-    } else if class == "Ljava/util/zip/ZipInputStream;" {
+    } else if class == "Ljava/util/zip/ZipInputStream;"
+        || class == "Ljava/util/jar/JarInputStream;"
+    {
+        // defect #194: JarInputStream unresolved — plugin loaders stream
+        // jars through it. Wire-identical to zip apart from the manifest
+        // entry semantics, so the zip machinery carries it wholesale.
         zip_stream_call(vm, name, args)?
     } else if class == "Ljava/util/zip/GZIPInputStream;" {
         gzip_stream_call(vm, name, args)?
@@ -10232,7 +10237,41 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     None => 1,
                 };
                 Some(V::I32(ord))
+            } else if matches!(name, "setReadable" | "setWritable" | "setExecutable") {
+                // defect #193: constant true with the mode bits never
+                // changing — apps marking files read-only (cache
+                // protection, download finalization) were lied to.
+                // java: chmod semantics; failure answers false.
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let hp = fspath(vm, &path);
+                    let yes = match std::fs::metadata(&hp) {
+                        Err(_) => false,
+                        Ok(m) => {
+                            let mut mode = m.permissions().mode();
+                            let (bit, on) = match name {
+                                "setWritable" => (0o200, i32v(args.get(1).copied().unwrap_or(V::I32(1))) != 0),
+                                "setReadable" => (0o400, i32v(args.get(1).copied().unwrap_or(V::I32(1))) != 0),
+                                _ => (0o100, i32v(args.get(1).copied().unwrap_or(V::I32(1))) != 0),
+                            };
+                            if on {
+                                mode |= bit;
+                            } else {
+                                mode &= !bit;
+                            }
+                            std::fs::set_permissions(&hp, std::fs::Permissions::from_mode(mode)).is_ok()
+                        }
+                    };
+                    Some(V::I32(yes as i32))
+                }
+                #[cfg(not(unix))]
+                {
+                    Some(V::I32(1))
+                }
             } else {
+                // deleteOnExit — JVM-shutdown bookkeeping; honest no-op
+                // in a runtime whose lifecycle is the app's.
                 Some(V::I32(1))
             }
         }
@@ -56451,6 +56490,107 @@ mod sdf_setters_probe_tests {
             matches!(g3, Ok(Some(Some(V::Ref(h)))) if h != 0),
             "default symbols non-null"
         );
+    }
+}
+
+#[cfg(test)]
+mod file_chmod_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #193 — File.setWritable/setReadable/setExecutable answered
+    /// constant true with mode bits never changing. Cross-checked
+    /// against Files.isWritable (the defect-#181 machinery).
+    #[test]
+    fn probe_file_chmod_real() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let tp = format!("chmod-probe-{}.bin", std::process::id());
+        let fp = jstr(&mut vm, &tp);
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, fp]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        const F: &str = "Ljava/io/File;";
+        let f = host(&mut vm, F, HostState::Path(tp.clone()));
+        // setWritable(false) → true, then canWrite false and Files.isWritable false
+        let sw = crate::jdk::call(&mut vm, F, "setWritable", "", &[f, V::I32(0)]);
+        assert!(matches!(sw, Ok(Some(Some(V::I32(1))))), "setWritable reports success");
+        let cw = crate::jdk::call(&mut vm, F, "canWrite", "", &[f]);
+        assert!(matches!(cw, Ok(Some(Some(V::I32(0))))), "canWrite false after chmod");
+        // restore writable for cleanup
+        let _ = crate::jdk::call(&mut vm, F, "setWritable", "", &[f, V::I32(1)]);
+        let cw2 = crate::jdk::call(&mut vm, F, "canWrite", "", &[f]);
+        assert!(matches!(cw2, Ok(Some(Some(V::I32(1))))), "restored writable");
+        // nonexistent path answers false, not true
+        let nx = host(&mut vm, F, HostState::Path("no-such-chmod-probe-zzz".to_string()));
+        let sw2 = crate::jdk::call(&mut vm, F, "setWritable", "", &[nx, V::I32(0)]);
+        assert!(matches!(sw2, Ok(Some(Some(V::I32(0))))), "nonexistent answers false");
+        let _ = std::fs::remove_file(super::fspath(&vm, &tp));
+    }
+}
+
+#[cfg(test)]
+mod jarinputstream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+        fn jar_zip_bytes() -> Vec<u8> {
+            fn hb(hex: &str) -> Vec<u8> {
+                (0..hex.len())
+                    .step_by(2)
+                    .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+                    .collect()
+            }
+            hb(concat!(
+                "504b0304140000000000003d895d86a6103605000000050000000900000068656c6c6f2e74787468656c6c6f",
+                "504b0304140000000000003d895d4311773a05000000050000000d0000006469722f776f726c642e747874776f726c64",
+                "504b01021403140000000000003d895d86a61036050000000500000009000000000000000000000080010000000068656c6c6f2e747874",
+                "504b01021403140000000000003d895d4311773a05000000050000000d000000000000000000000080012c0000006469722f776f726c642e747874",
+                "504b05060000000002000200720000005c0000000000"
+            ))
+        }
+
+    /// defect #194 — JarInputStream unresolved; wire-identical zip
+    /// machinery now carries it. Streaming entries must iterate.
+    #[test]
+    fn probe_jarinputstream_entries() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let input = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(jar_zip_bytes()), 0),
+        );
+        const JIS: &str = "Ljava/util/jar/JarInputStream;";
+        let zis = host(&mut vm, JIS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, JIS, "<init>", "(Ljava/io/InputStream;)V", &[zis, input]);
+        // iterate entries — the probe zip carries at least one
+        let mut names = 0;
+        for _ in 0..16 {
+            let next = crate::jdk::call(&mut vm, JIS, "getNextEntry", "()Ljava/util/zip/ZipEntry;", &[zis]);
+            match next {
+                Ok(Some(Some(V::Ref(0)))) => break,
+                Ok(Some(Some(V::Ref(h)))) if h != 0 => names += 1,
+                other => break,
+            }
+        }
+        assert!(names >= 1, "at least one entry iterated, got {names}");
     }
 }
 

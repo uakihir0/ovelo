@@ -53890,3 +53890,44 @@ list/listFiles call ever fires. The inaccessibility verdict comes from
 something other than exists — candidates: canWrite/mkdirs semantics,
 a permission/URI check, or DocumentFile. Next probe: dex-read the
 app's accessible-check logic.
+
+cont.8304 (deferred: generics signature reflection): getGenericType/
+getGenericReturnType answer ERASED types — ParameterizedType reconstruction
+needs dex signature-attribute parsing feeding a Type machinery (Gson/moshi
+TypeToken graphs depend on it). Sized as a design project, not a unit fix:
+the signature attribute lives in dex annotations, needs a parser plus
+ParameterizedType/TypeVariable/WildcardType host surfaces. Recorded deferred
+until an app-level failure demands it.
+
+cont.8305 (sdf format-oracle fuzz): 300 deterministic rounds of random millis
+spanning ±100y formatted yyyy-MM-dd HH:mm:ss in UTC match the civil-math
+inverse exactly — leap years, month lengths, seconds folding all green.
+Instantiate census observation this era: 3.00/4.00 allocs under the dense
+layout migration.
+
+cont.8306 (defect #191 reverseBytes/reverse): unimplemented — byte-order
+conversion in binary protocol code. Full-width swap/reverse for Integer/
+Long/Short pinned with oracle vectors and the involution identity.
+
+cont.8307 (defect #192 Boolean logicals + Character code-point classes):
+logicalAnd/Or/Xor unimplemented (stream-reducer method refs); isBmpCodePoint/
+isValidCodePoint/isSupplementaryCodePoint/isSurrogatePair unimplemented
+(text validators).
+
+cont.8308 (defect #193 File.setWritable/setReadable/setExecutable): constant
+true with the mode bits never changing — apps marking downloads read-only
+were lied to. Real chmod semantics; nonexistent paths answer false; round-
+trip cross-checked through File.canWrite.
+
+cont.8309 (defect #194 JarInputStream): unresolved entirely — plugin loaders
+stream jars through it. Routes through the zip machinery wholesale (wire-
+identical apart from manifest semantics). Coverage-scan discipline note:
+math.rs/rx.rs were missing from the ad-hoc scan concatenation — several
+"missing" methods (modInverse family) were already implemented there. Full
+jdk/*.rs concatenation restored.
+
+cont.8310 (deferred: WatchService/SelectionKey machinery): zero implementation
+footprint — file-watching (WatchService/WatchKey) and the NIO selector family
+(Selector/SelectionKey) need the nonblocking-channel design project already
+deferred (NIO nonblocking+selector internals). Both surfaces are rare in
+Android apps (desktop-java holdovers); record-together with that project.
