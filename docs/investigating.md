@@ -50364,3 +50364,6 @@ cont.7882 (stream lifecycle contracts pinned + full workspace
 re-verified): ByteArrayInputStream close-is-noop contract and skip
 count exactness/capping green; full workspace suite re-verified — 21
 test binaries, zero failures.
+
+cont.7883 (regex flags + group extraction pinned healthy):
+CASE_INSENSITIVE matching, whole/capture group extraction exact.
