@@ -2256,6 +2256,60 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 HostState::Millis(ms + (day - 1) * 86_400_000),
             )))
         }
+        // MonthDay — recurring-date carrier (birthdays, anniversaries).
+        // Stored as millis at 1970-month-day (leap-year-neutral base so
+        // feb 29 is representable — use the leap year 1972 actually:
+        // 1972 is leap, keeping the representation lossless).
+        ("Ljava/time/MonthDay;", "of") => {
+            // int month+day or Month enum+day — enum ordinals 0-based
+            let mv = args.first().copied().unwrap_or(V::I32(1));
+            let m = match mv {
+                V::I32(x) => x as i64,
+                V::Ref(h) if h != 0 => super::lang::enum_ordinal(vm, mv) as i64 + 1,
+                _ => 1,
+            };
+            let d = args.get(1).copied().map(i32v).unwrap_or(1) as i64;
+            Some(Some(host(
+                vm,
+                class,
+                HostState::Millis(civil_ms(1972, m.clamp(1, 12), d)),
+            )))
+        }
+        ("Ljava/time/MonthDay;", "getMonthValue") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (_y, m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            Some(Some(V::I32(m as i32)))
+        }
+        ("Ljava/time/MonthDay;", "getDayOfMonth") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (_y, _m, d) = civil_from_days(ms.div_euclid(86_400_000));
+            Some(Some(V::I32(d as i32)))
+        }
+        ("Ljava/time/MonthDay;", "atYear") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (_y, m, d) = civil_from_days(ms.div_euclid(86_400_000));
+            let y = args.get(1).copied().map(i32v).unwrap_or(1970) as i64;
+            // clamp day-of-month to the target year's month length —
+            // feb 29 lands on feb 28 in non-leap years per ISO
+            let dd = d.min(dim(y, m));
+            Some(Some(host(
+                vm,
+                "Ljava/time/LocalDate;",
+                HostState::Millis(civil_ms(y, m, dd)),
+            )))
+        }
+        ("Ljava/time/MonthDay;", "isValidYear") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (_y, m, d) = civil_from_days(ms.div_euclid(86_400_000));
+            let y = args.get(1).copied().map(i32v).unwrap_or(1970) as i64;
+            Some(Some(V::I32((d <= dim(y, m)) as i32)))
+        }
+        ("Ljava/time/MonthDay;", "isBefore" | "isAfter") => {
+            let a = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let b = millis_of(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+            let r = if name == "isBefore" { a < b } else { a > b };
+            Some(Some(V::I32(r as i32)))
+        }
         // Year — zero-implementation class. Stored as millis at Jan 1
         // (UTC-neutral civil math like YearMonth).
         ("Ljava/time/Year;", "now") => {
@@ -7230,6 +7284,45 @@ mod year_probe_tests {
                 }
             }
             other => panic!("atDay unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// MonthDay recurring-date semantics: feb 29 atYear clamps to feb 28
+    /// in non-leap years per ISO — birthday/anniversary logic.
+    #[test]
+    fn probe_monthday_recurring_semantics() {
+        let mut vm = yvm();
+        const MD: &str = "Ljava/time/MonthDay;";
+        let leapday = match crate::jdk::call(&mut vm, MD, "of", "(II)Ljava/time/MonthDay;", &[V::I32(2), V::I32(29)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("MonthDay.of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, MD, "getMonthValue", "()I", &[leapday]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2),
+            other => panic!("getMonthValue unresolved"),
+        }
+        match crate::jdk::call(&mut vm, MD, "getDayOfMonth", "()I", &[leapday]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 29),
+            other => panic!("getDayOfMonth unresolved"),
+        }
+        // atYear(2023) — non-leap — clamps to feb 28
+        match crate::jdk::call(&mut vm, MD, "atYear", "(I)Ljava/time/LocalDate;", &[leapday, V::I32(2023)]) {
+            Ok(Some(Some(x))) => {
+                match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "getDayOfMonth", "()I", &[x]) {
+                    Ok(Some(Some(v))) => assert_eq!(i32v(v), 28, "clamps to feb 28 non-leap"),
+                    other => panic!("getDayOfMonth unresolved"),
+                }
+            }
+            other => panic!("atYear unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // isValidYear: feb29 invalid in 2023, valid in 2024
+        match crate::jdk::call(&mut vm, MD, "isValidYear", "(I)Z", &[leapday, V::I32(2023)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "feb 29 invalid 2023"),
+            other => panic!("isValidYear unresolved"),
+        }
+        match crate::jdk::call(&mut vm, MD, "isValidYear", "(I)Z", &[leapday, V::I32(2024)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "feb 29 valid 2024"),
+            other => panic!("isValidYear unresolved"),
         }
     }
 }

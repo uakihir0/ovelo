@@ -51854,3 +51854,7 @@ cont.8062 (java.time.Year implemented): zero-implementation class — of/
 getValue/isLeap (incl. century+400 rules)/length/plusYears/minusYears/
 atMonth/atDay/isBefore/isAfter. Leap-rule matrix pinned (2024 leap,
 1900 not, 2000 leap).
+
+cont.8063 (java.time.MonthDay implemented): recurring-date carrier —
+of/getMonthValue/getDayOfMonth/atYear/isValidYear/isBefore/isAfter.
+ISO clamp rule pinned: feb 29 atYear lands on feb 28 in non-leap years.
