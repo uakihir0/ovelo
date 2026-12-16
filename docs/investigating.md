@@ -51966,3 +51966,17 @@ cont.8068 (SimpleTimeZone query surface): inDaylightTime evaluates the
 instant against the rule pack (Date argument!), useDaylightTime reports
 the pack property, getDSTSavings the configured savings — all three
 were constant-zero regardless of the ctor rules.
+
+cont.8044 — fossify.clock VERIFIED real-time (app 79, passive-class):
+clock digits 8:56:59 → 8:57:44 across a 45.07s wall gap — exactly
+45s, tick rate 1:1 with real time; date "Wed, 16 Dec" correct.
+Honest caveats: time-of-day doesn't match host JST (tz sourcing
+ambiguity shared with aoc_normal — needs lane tz pin); tab switching
+taps (Stopwatch) never navigated — bottom-tab input wedge or latency,
+interaction unproven so this is passive-class verification. silinote:
+NEW NOTE hit=true navigates but dialog layout broken (input collapsed,
+no visible OK) — input-chain only, not counted.
+
+cont.8045 — batch negatives: airplanescheduler correct empty state but
+requires Shizuku (system-dependent, out of scope); bitac network-
+dependent; SNAKE black; chogan/rapidslit compose-latency wedges.
