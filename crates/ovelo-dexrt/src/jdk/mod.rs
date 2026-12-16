@@ -9411,13 +9411,51 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     .unwrap_or_else(|| "anonymous".to_string());
                 let cache_key = format!("Ljava/util/logging/Logger;#{key}");
                 let r = fw_singleton(vm, &cache_key);
+                // carry the registry name on the object itself — getName
+                // reads it back (idempotent on the singleton).
+                if let V::Ref(h) = r {
+                    let nj = jstr(vm, &key);
+                    pseudo_set(vm, h, u32::MAX - 7033, nj);
+                    if pseudo_get(vm, h, u32::MAX - 7034).is_none() {
+                        // java default level: INFO (800)
+                        pseudo_set(vm, h, u32::MAX - 7034, V::I32(800));
+                    }
+                }
                 if crate::dbg_flag("OVELO_JULDBG") {
                     eprintln!("[juldbg] getLogger({key:?}) -> {r:?}");
                 }
                 Some(r)
             }
-            "getName" => Some(jstr(vm, "ovelo")),
-            "isLoggable" | "getUseParentHandlers" => Some(V::I32(1)),
+            "getName" => {
+                // the registry name carried on the object — the constant
+                // "ovelo" stub broke every name-keyed logging config
+                // lookup (cont.8236).
+                let n = match args.first().copied() {
+                    Some(V::Ref(h)) if h != 0 => pseudo_get(vm, h, u32::MAX - 7033)
+                        .unwrap_or_else(|| jstr(vm, "ovelo")),
+                    _ => jstr(vm, "ovelo"),
+                };
+                Some(n)
+            }
+            "isLoggable" => {
+                // honor setLevel — a constant-true answer makes libraries
+                // pay for trace-level formatting they configured off.
+                let cur = match args.first().copied() {
+                    Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 7034).map(|v| i32v(v)).unwrap_or(800),
+                    _ => 800,
+                };
+                let want = match args.get(1).copied() {
+                    Some(V::Ref(lh)) if lh != 0 => match vm.heap.get(lh) {
+                        Some(Obj::Host { state: HostState::Slot(v), .. }) => i32v(*v),
+                        Some(Obj::Host { state: HostState::Millis(ms), .. }) => *ms as i32,
+                        _ => 800,
+                    },
+                    Some(V::I32(x)) => x,
+                    _ => 800,
+                };
+                Some(V::I32((want >= cur) as i32))
+            }
+            "getUseParentHandlers" => Some(V::I32(1)),
             "getLevel" => Some(host(
                 vm,
                 "Ljava/util/logging/Level;",
@@ -9426,10 +9464,24 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             "getHandlers" => Some(arr(vm, "Ljava/util/logging/Handler;", vec![])),
             "getParent" => Some(V::Ref(0)),
             "getFilter" => Some(V::Ref(0)),
+            "setLevel" => {
+                if let (Some(V::Ref(h)), Some(lv)) = (args.first().copied(), args.get(1).copied()) {
+                    let v = match lv {
+                        V::Ref(lh) if lh != 0 => match vm.heap.get(lh) {
+                            Some(Obj::Host { state: HostState::Slot(x), .. }) => i32v(*x),
+                            Some(Obj::Host { state: HostState::Millis(ms), .. }) => *ms as i32,
+                            _ => 800,
+                        },
+                        V::I32(x) => x,
+                        _ => 800,
+                    };
+                    pseudo_set(vm, h, u32::MAX - 7034, V::I32(v));
+                }
+                None
+            }
             "log"
             | "logp"
             | "logrb"
-            | "setLevel"
             | "setUseParentHandlers"
             | "addHandler"
             | "removeHandler"
