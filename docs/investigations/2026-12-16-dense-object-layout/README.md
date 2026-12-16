@@ -1,0 +1,102 @@
+# Dense object layout redesign — design note (cont.8076/8077 expansion)
+
+Status: DESIGN ONLY — not started. Census (OVELO_OPCENSUS) gates the
+investment decision. This note exists so the migration can be executed
+without re-deriving the constraints.
+
+## Problem
+
+Every field access in the runtime costs 1-2 SipHash HashMap lookups:
+
+- guest `iget`/`iput`: per-object `fields: HashMap<u64, V>` hit
+- host pseudo fields (`pseudo_get`/`pseudo_set`): SAME map, hit constantly
+  by framework code (view properties, colors, measurement bookkeeping)
+- `canon_field` resolution cache: additional SipHash hit per guest access
+
+SipHash-1-3 costs ~25-40 cycles on small keys where a multiply-xor or
+foldhash costs ~4, and a dense Vec index costs ~1-2. Field access is the
+most frequent operation family in object-oriented bytecode — if the
+census shows iget+iput at even 15% of executed instructions, the layout
+is the single largest interpreter-cost lever available.
+
+## Constraints discovered in static analysis
+
+1. **Pseudo keys share the guest field map.** P_* keys (u32::MAX-range
+   pseudo indices) live in the same `fields` HashMap as guest-visible
+   fields. Any dense layout MUST retain an overflow map; the overflow is
+   not a legacy path but a permanent part of the design.
+2. **Fields can be written that the class never declared.** Sources:
+   `ref_field_stub` creates entries on READ for null ref-typed fields;
+   host objects receive pseudo writes; cross-dex canonical resolution
+   can surprise. Overflow must preserve today's semantics bit-exact.
+3. **Inheritance.** Layout must assign superclass fields at stable
+   offsets — subclass instances are read through superclass-typed field
+   references resolved canonically to the DECLARING class. Since
+   canon_field already resolves to the declaring class's field identity,
+   slot indices can be assigned per-CLASS-DEFINITION (not per
+   inheritance-aware flattening) as long as the instance's layout covers
+   the whole hierarchy. Simplest correct shape: layout = concatenation
+   of hierarchy fields in superclass-first order, computed once per
+   class at first use.
+4. **No order-dependent iteration consumers** (audited cont.8076) — but
+   the dense+overflow split changes what `fields.iter()` means. Every
+   iteration site must become dense-slots-then-overflow. The three audit
+   sites (sorted collect, first-match scan, debug dump) all tolerate this.
+5. **Host objects.** `Obj::Host` carries the same fields map. Host
+   objects never have class-declared layouts — they are ALL overflow by
+   nature. The migration can leave Host untouched and only rework
+   `Obj::Instance`, halving the blast radius.
+6. **Mutable at runtime.** Classes are defined per-dex at load time;
+   layout computation must be lazy (first instance allocation or first
+   field access) and cached per class. Multi-dex field identity is
+   already canonicalized through `canon_field` — the layout table keys
+   on canonical GIdx.
+
+## Proposed shape
+
+```
+Obj::Instance {
+    class_idx,
+    slots: Box<[V]>,        // dense, len = layout.nslots, zero-init = V::I32(0)? — CAREFUL: default depends on field type; see open q1
+    overflow: HashMap<u64, V>,  // pseudo keys + undeclared + read-created stubs
+}
+```
+
+Per-class layout cache: `HashMap<class GIdx, Rc<Layout>>` where
+`Layout { map: HashMap<canon field GIdx, u32 slot>, nslots: u32 }`.
+
+Access path (iget): canon field → lookup class layout (one hash hit,
+cacheable per instruction site later) → slot index → bounds-checked Vec
+read → if I32(0)-equivalent-empty marker AND overflow has key, overflow
+wins? — NO: simpler, writes always write through to the right place;
+slot presence is authoritative for declared fields. Read-created stubs
+for DECLARED ref fields go in the slot, not overflow.
+
+## Open questions (resolve before implementation)
+
+1. Empty-slot representation: V has no uninit marker. Options: extra
+   per-slot presence bitset, or treat slots as authoritative-from-birth
+   (field_default at allocation — matches JVM semantics! instance fields
+   ARE zero-init at allocation in java). The JVM-semantics answer is
+   correct AND simplifies: today's None-in-map means "never written"
+   which java treats as default — same thing. Verify: does any consumer
+   distinguish never-written from written-default? ref_field_stub does
+   (stub creation fires on null read) — but stub creation can key on
+   slot==Ref(0) exactly as it keys on None-today.
+2. Layout invalidation: none needed — classes immutable post-load.
+3. Memory cost: dense slots waste memory for sparse objects; Android
+   objects are typically fully-written — acceptable.
+4. AOT payoff: compiled iget = load [obj + slot*8 + header] — requires
+   the layout index baked at compile time (field is static per
+   instruction — resolution at compile time is correct as long as class
+   hierarchy is stable, which it is per boot).
+
+## Sequencing
+
+1. OVELO_OPCENSUS on feeder boot — decision gate
+2. fast-hasher patch first regardless (prepared in
+   ~/ovelo-work/perf-patch/fasthash-plan.md) — cheap, unconditional,
+   and it de-risks the layout migration by making the overflow path
+   fast too
+3. Layout migration behind OVELO_DENSE_LAYOUT flag, bisectable
+4. Regression: full gate suite + 2500-pin lib suite + per-app smoke
