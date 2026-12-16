@@ -54109,3 +54109,12 @@ encode→decode round-trips per charset (UTF-8/ISO-8859-1/US-ASCII) all
 byte-exact — the charset machinery is sound end-to-end.
 
 cont.8326 (compat.md currency): defects 196→206.
+
+cont.8274 — com.vecturagames.android.app.passwordgenerator VERIFIED as
+app 110: boot shows generated password GFtrmoe7U3QGXNIFEP22; clickview
+GENERATE hit=true regenerates to 3tsUX6OHITXagSPxbQle — click → secure-
+random generation → display chain alive (same class as v4lpt pwg).
+Caveats: "%s (~%d bits)" entropy label leaks the raw format string
+(write-path wedge symptom — the entropy computation never commits);
+checkbox row layout overlaps badly. Only 1 of 3 spaced clickviews fired
+(input intermittency cont.8270) but one sufficed.
