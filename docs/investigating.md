@@ -51328,3 +51328,17 @@ interpreter-side iget chain is itself a micro-optimization candidate
 (per-callsite memoized field resolution + direct slot access) but the
 ceiling on such work is tens of percent; the compilation substrate is
 the only multi-x lever.
+
+cont.7991 — memetastic VERIFIED END-TO-END (verified app 71): clickview
+OK dismisses license dialog → full meme template grid renders (dozens of
+rage-comic/meme bitmap assets crisp, favorite stars, bottom nav) → tap
+on template opens MEME EDITOR with correct template large + "Enter
+caption" field + editor toolbar. Content-creation workflow chain:
+dialog-dismiss → grid-render → selection → editor-open all verified.
+gsantner apps are quality stock+webview hybrid.
+PIN: kreuungching shows webview LOCAL-ASSET failure — "The connection
+to the server was unsuccessful (file:///android_asset/index.html)" —
+file:///android_asset resolution in webview broken; separate from
+remote-URL webview family. io.github batch otherwise negative:
+datastopwatch chrome renders but body never materializes (async-fill),
+tallybook/timer.other/clipboardcleaner zero-diff.
