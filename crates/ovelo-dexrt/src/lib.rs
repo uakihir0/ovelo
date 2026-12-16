@@ -1393,6 +1393,11 @@ pub struct Vm {
     /// on first miss. Positions are hierarchy-stable by the shared
     /// superclass-prefix invariant of `field_layout_of`.
     field_slot_cache: std::cell::RefCell<FieldSlots>,
+    /// Per-callsite iget dense cache (cont.8229 step 2b): `(midx, pc)` →
+    /// `(canon_f, pos)` — the position is hierarchy-stable (shared-prefix
+    /// layout) so one lookup serves every receiver class. Replaces two
+    /// hashbrown hits (canon_field + slot_pos_of) with one.
+    iget_pos_cache: std::cell::RefCell<hashbrown::HashMap<u64, (GIdx, Option<(u32, u32)>)>>,
     /// `midx` → registered host impl — `host_named` decoded the ref's
     /// name+proto and re-ran assignability on every unresolved invoke.
     host_named_cache: std::cell::RefCell<HashMap<GIdx, Option<HostCall>>>,
@@ -2746,6 +2751,7 @@ impl Vm {
             canon_field_cache: std::cell::RefCell::new(HashMap::new()),
             field_layout_cache: std::cell::RefCell::new(HashMap::new()),
             field_slot_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
+            iget_pos_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             host_named_cache: std::cell::RefCell::new(HashMap::new()),
             host_method_index: std::cell::RefCell::new(None),
             named_chain_cache: std::cell::RefCell::new(HashMap::new()),
@@ -18970,22 +18976,44 @@ impl Vm {
                     );
                     return Err(self.throw_builtin("Ljava/lang/NullPointerException;", &d));
                 }
-                let f = self.canon_field(gi(ins.idx.unwrap_or(0)));
-                // Dense-layout read (cont.8229 step 2, OVELO_DENSE_LAYOUT):
-                // once an instance's slots are materialized they are
-                // authoritative — construction seeds are bulk-synced at
-                // materialization and every later write funnels through
-                // write_instance_field. Unmaterialized objects, unsliced
-                // fields (pseudo/foreign) and Host objects fall through
-                // to the legacy map.
+                // Dense-layout read (cont.8229 step 2/2b,
+                // OVELO_DENSE_LAYOUT): once an instance's slots are
+                // materialized they are authoritative — construction
+                // seeds are bulk-synced at materialization and every
+                // later write funnels through write_instance_field.
+                // The per-callsite cache keys `(midx, pc)` → canon_f +
+                // slot position (hierarchy-stable, so receiver-class
+                // independent); unmaterialized objects, unslotted fields
+                // and Host objects fall through to the legacy map.
                 static DENSE_LAYOUT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 let dense_on = *DENSE_LAYOUT.get_or_init(|| std::env::var_os("OVELO_DENSE_LAYOUT").is_some());
+                let (f, cpos) = if dense_on {
+                    let ckey = (fr.loc.midx << 32) | (pc as u64);
+                    match self.iget_pos_cache.borrow().get(&ckey).copied() {
+                        Some(e) => e,
+                        None => {
+                            let f = self.canon_field(gi(ins.idx.unwrap_or(0)));
+                            // Only Instance receivers yield a cacheable
+                            // position — a Host first-receiver must not
+                            // poison the callsite with a negative entry.
+                            if let Some(Obj::Instance { class_idx, .. }) = self.heap.get(h) {
+                                let pos = self.slot_pos_of(*class_idx, f);
+                                if let Ok(mut c) = self.iget_pos_cache.try_borrow_mut() {
+                                    c.insert(ckey, (f, pos));
+                                }
+                                (f, pos)
+                            } else {
+                                (f, None)
+                            }
+                        }
+                    }
+                } else {
+                    (self.canon_field(gi(ins.idx.unwrap_or(0))), None)
+                };
                 let dense_hit = if dense_on {
-                    match self.heap.get(h) {
-                        Some(Obj::Instance { class_idx, slots, .. }) if !slots.is_empty() => {
-                            self.slot_pos_of(*class_idx, f)
-                                .and_then(|(pos, _)| slots.get(pos as usize).copied())
-                                .map(Some)
+                    match (cpos, self.heap.get(h)) {
+                        (Some((pos, _)), Some(Obj::Instance { slots, .. })) if !slots.is_empty() => {
+                            slots.get(pos as usize).copied().map(Some)
                         }
                         _ => None,
                     }
@@ -23743,8 +23771,12 @@ mod tests {
         // add an explicit no-arg <init> to the fixture or use v.instantiate("LT2;")
         let h = v.instantiate_with("LT2;", &[])
             .or_else(|_| v.instantiate("LT2;")).unwrap();
-        // warm-up (fills decode/canon caches; field x stays default 0 — the
-        // value content does not affect the lookup path being measured)
+        // Write the field once so the dense slots materialize — without
+        // this the bench measures the never-written path where the dense
+        // lane can never hit, which no real workload resembles.
+        let cf = v.canon_field(ix.f("LT2;", "x").into());
+        assert!(v.write_instance_field(h, cf, V::I32(3)));
+        // warm-up (fills decode/canon caches)
         assert!(v.call_virtual(h, "loop", &[V::I32(100)]).unwrap().is_some());
         let n: i32 = 5_000_000;
         let t0 = std::time::Instant::now();
