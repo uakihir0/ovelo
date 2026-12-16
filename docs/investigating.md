@@ -53962,3 +53962,8 @@ cont.8314 (compat.md currency): defects 188→196, tests ~2650→~2660.
 cont.8315 (health pin: properties escape matrix): .properties lexical spec —
 \uXXXX escapes, colon/space separators, \n\t escapes, continuation lines,
 escaped-space keys, both comment forms. All confirmed correct.
+
+cont.8316 (defect #198 Comparator.nullsFirst/nullsLast): unimplemented factory
+pair — null-tolerant sorting (sorted lists over nullable data) unresolves.
+Mode-keyed dispatch extended (7/8, wrapped comparator in the keyfn slot);
+null==null→0, delegate otherwise, null inner = natural order per spec.
