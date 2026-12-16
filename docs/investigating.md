@@ -54421,3 +54421,8 @@ SIOOBE on negative/past-end/inverted ranges, substring(len) legal empty,
 startsWith negative toffset false, indexOf negative fromIndex clamps to 0
 while past-end answers -1. All java-exact behaviors already correct — probe
 locks them.
+
+cont.8351: StringBuilder/Arrays boundary contract matrix pinned — sb
+charAt(-1)/delete(inverted)/delete(negative)/insert-past-end all throw;
+Arrays.copyOfRange inverted/negative throws, copyOf negative length throws
+NegativeArraySizeException. All already java-exact — locked by probe.

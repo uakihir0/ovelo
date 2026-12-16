@@ -20672,3 +20672,56 @@ mod string_boundary_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod sb_boundary_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// StringBuilder/Arrays boundary contract matrix — negative indexes
+    /// and inverted ranges must throw, never silently clamp or wrap.
+    #[test]
+    fn probe_sb_arrays_boundary_matrix() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let sb = host(&mut vm, SB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "", &[sb]);
+        let h = jstr(&mut vm, "hello");
+        let _ = crate::jdk::call(&mut vm, SB, "append", "", &[sb, h]);
+        // charAt(-1) throws
+        let r = crate::jdk::call(&mut vm, SB, "charAt", "", &[sb, V::I32(-1)]);
+        assert!(r.is_err(), "sb charAt(-1) throws");
+        // delete(3,2) inverted throws
+        let r = crate::jdk::call(&mut vm, SB, "delete", "", &[sb, V::I32(3), V::I32(2)]);
+        assert!(r.is_err(), "sb delete inverted throws");
+        // delete(-1, 2) negative throws
+        let r = crate::jdk::call(&mut vm, SB, "delete", "", &[sb, V::I32(-1), V::I32(2)]);
+        assert!(r.is_err(), "sb delete negative throws");
+        // insert past end throws
+        let ins = jstr(&mut vm, "x");
+        let r = crate::jdk::call(&mut vm, SB, "insert", "", &[sb, V::I32(99), ins]);
+        assert!(r.is_err(), "sb insert past end throws");
+        // Arrays.copyOfRange inverted throws IllegalArgumentException
+        const ARR: &str = "Ljava/util/Arrays;";
+        // values are irrelevant for boundary contracts — a zero array serves
+        let a = super::new_array_dims(&mut vm, "I", &[3]);
+        let r = crate::jdk::call(&mut vm, ARR, "copyOfRange", "", &[a, V::I32(2), V::I32(1)]);
+        assert!(r.is_err(), "copyOfRange inverted throws");
+        // copyOfRange negative from throws
+        let r = crate::jdk::call(&mut vm, ARR, "copyOfRange", "", &[a, V::I32(-1), V::I32(2)]);
+        assert!(r.is_err(), "copyOfRange negative throws");
+        // copyOf negative length throws NegativeArraySizeException
+        let r = crate::jdk::call(&mut vm, ARR, "copyOf", "", &[a, V::I32(-1)]);
+        assert!(r.is_err(), "copyOf negative length throws");
+    }
+}
+
