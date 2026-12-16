@@ -52817,3 +52817,11 @@ DST-exact: the zoned twin re-resolves PST→PDT across spring-forward
 while the fixed twin keeps -08:00. ofLocal/ofStrict/overlap-pair remain
 unimplemented (rare factory variants; overlap resolution needs both-side
 transition data the current iterative resolver does not surface).
+
+cont.8215 (Duration/Period scaling family): missing-method scan caught
+another coverage gap tier — Duration.multipliedBy/dividedBy (backoff
+arithmetic) and toNanosPart, Period.multipliedBy/totalMonths/addTo/
+subtractFrom all unimplemented. addTo/subtractFrom shift the receiver
+with month-end clamping (Jan31+P1M=Feb29 pinned) and preserve the
+receiver class. query() and the overlap-offset pair remain open
+(rare temporal-framework surface).

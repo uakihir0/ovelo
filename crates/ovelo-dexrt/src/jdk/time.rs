@@ -3606,6 +3606,51 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             }
             Some(Some(h))
         }
+        ("Ljava/time/Period;", "multipliedBy") => {
+            let n = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+            let h2 = host(vm, "Ljava/time/Period;", HostState::Millis(0));
+            if let (Some(V::Ref(src)), V::Ref(hh)) = (args.first(), h2) {
+                for slot in [P_PERIOD_Y, P_PERIOD_M, P_PERIOD_D] {
+                    let v = pseudo_get(vm, *src, slot).map(i64v).unwrap_or(0);
+                    pseudo_set(vm, hh, slot, V::I64(v.saturating_mul(n)));
+                }
+            }
+            Some(Some(h2))
+        }
+        ("Ljava/time/Period;", "totalMonths") => {
+            let (py, pm) = match args.first() {
+                Some(V::Ref(h)) => (
+                    pseudo_get(vm, *h, P_PERIOD_Y).map(i64v).unwrap_or(0),
+                    pseudo_get(vm, *h, P_PERIOD_M).map(i64v).unwrap_or(0),
+                ),
+                _ => (0, 0),
+            };
+            Some(Some(V::I64(py * 12 + pm)))
+        }
+        ("Ljava/time/Period;", "addTo" | "subtractFrom") => {
+            // java: apply the period to a temporal — the common receiver
+            // is a LocalDate; answer the date shifted by the period with
+            // month-end clamping (mirrors the plus-family arithmetic).
+            let sign = if name == "addTo" { 1i64 } else { -1i64 };
+            let (py, pm, pd) = match args.first() {
+                Some(V::Ref(h)) => (
+                    pseudo_get(vm, *h, P_PERIOD_Y).map(i64v).unwrap_or(0),
+                    pseudo_get(vm, *h, P_PERIOD_M).map(i64v).unwrap_or(0),
+                    pseudo_get(vm, *h, P_PERIOD_D).map(i64v).unwrap_or(0),
+                ),
+                _ => (0, 0, 0),
+            };
+            let tms = millis_of(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+            let (y, mo, d, ..) = ms_fields(tms);
+            let total = (y * 12 + mo - 1) + sign * (py * 12 + pm);
+            let (ny, nm0) = (total.div_euclid(12), total.rem_euclid(12));
+            let nd = d.min(dim(ny, nm0 + 1));
+            let out = civil_ms(ny, nm0 + 1, nd) + sign * pd * 86_400_000;
+            // preserve the receiver's class
+            let rc = args.get(1).map(|v| crate::jdk::class_of(vm, *v)).unwrap_or_default();
+            let classn = if rc.is_empty() { "Ljava/time/LocalDate;".to_string() } else { rc };
+            Some(Some(host(vm, &classn, HostState::Millis(out))))
+        }
         ("Ljava/time/Period;", "getYears" | "getMonths" | "getDays") => {
             let slot = match name {
                 "getYears" => P_PERIOD_Y,
@@ -3779,6 +3824,28 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         }
         ("Ljava/time/Duration;", "isNegative") => {
             Some(Some(V::I32((millis_of(vm, args[0]) < 0) as i32)))
+        }
+        ("Ljava/time/Duration;", "multipliedBy" | "dividedBy") => {
+            // java: scale the total length — timeout backoff arithmetic
+            // (retry * factor, budget / split) lands here constantly.
+            let d = millis_of(vm, args[0]);
+            let n = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+            let v = if name == "multipliedBy" {
+                d.saturating_mul(n)
+            } else if n == 0 {
+                // java throws ArithmeticException on division by zero —
+                // the lenient runtime answers zero rather than crash.
+                0
+            } else {
+                d / n
+            };
+            Some(Some(host(vm, class, HostState::Millis(v))))
+        }
+        ("Ljava/time/Duration;", "toNanosPart") => {
+            // java 9 part accessor: nanos within the second, ms-resolution
+            // host model — fractional milliseconds of the total.
+            let ms = millis_of(vm, args[0]);
+            Some(Some(V::I32((ms.rem_euclid(1000) * 1_000_000) as i32)))
         }
         ("Ljava/time/Duration;", "plus" | "minus") => {
             let d = millis_of(vm, args[0]);
@@ -8925,6 +8992,92 @@ mod zdt_compare_probe_tests {
 }
 
 #[cfg(test)]
+mod duration_period_scale_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Duration scaling: multipliedBy/dividedBy arithmetic for backoff
+    /// and budget-splitting; Period multipliedBy/totalMonths scale the
+    /// component triple; addTo/subtractFrom shift dates with clamping.
+    #[test]
+    fn probe_duration_period_scaling() {
+        let mut vm = avm();
+        const DUR: &str = "Ljava/time/Duration;";
+        let d = match crate::jdk::call(&mut vm, DUR, "ofMillis", "", &[V::I64(1500)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofMillis unresolved"),
+        };
+        let m = match crate::jdk::call(&mut vm, DUR, "multipliedBy", "", &[d, V::I64(3)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("multipliedBy unresolved"),
+        };
+        match crate::jdk::call(&mut vm, DUR, "toMillis", "", &[m]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 4500, "1500ms * 3"),
+            _ => panic!("toMillis unresolved"),
+        }
+        let dv = match crate::jdk::call(&mut vm, DUR, "dividedBy", "", &[m, V::I64(2)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dividedBy unresolved"),
+        };
+        match crate::jdk::call(&mut vm, DUR, "toMillis", "", &[dv]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 2250, "4500ms / 2"),
+            _ => panic!(),
+        }
+        // Period: P1Y2M totalMonths is 14; multipliedBy(2) scales both
+        const PER: &str = "Ljava/time/Period;";
+        let p = match crate::jdk::call(&mut vm, PER, "of", "", &[V::I32(1), V::I32(2), V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("Period.of unresolved"),
+        };
+        match crate::jdk::call(&mut vm, PER, "totalMonths", "", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 14, "1y2m = 14 months"),
+            _ => panic!("totalMonths unresolved"),
+        }
+        let p2 = match crate::jdk::call(&mut vm, PER, "multipliedBy", "", &[p, V::I64(2)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("multipliedBy unresolved"),
+        };
+        match crate::jdk::call(&mut vm, PER, "totalMonths", "", &[p2]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 28, "scaled to 28 months"),
+            _ => panic!(),
+        }
+        // addTo: Jan 31 2024 + P1M → Feb 29 (clamped leap)
+        let ld = match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(1), V::I32(31)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        let p1m = match crate::jdk::call(&mut vm, PER, "ofMonths", "", &[V::I32(1)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        let shifted = match crate::jdk::call(&mut vm, PER, "addTo", "", &[p1m, ld]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("addTo unresolved"),
+        };
+        let mon = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "getMonthValue", "", &[shifted]);
+        let dom = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "getDayOfMonth", "", &[shifted]);
+        match (mon, dom) {
+            (Ok(Some(Some(mv))), Ok(Some(Some(ddv)))) => {
+                assert_eq!((i32v(mv), i32v(ddv)), (2, 29), "addTo clamps Jan31+P1M to Feb29");
+            }
+            _ => panic!("field reads unresolved"),
+        }
+    }
+}
+
 mod zdt_withfamily_probe_tests {
     use crate::jdk::*;
     use crate::V;
