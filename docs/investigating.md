@@ -50640,3 +50640,6 @@ transition table verified end to end.
 
 cont.7913 (PrintWriter composition pinned healthy): print/println
 chaining, line termination, flush delivery.
+
+cont.7914 (stream structural ops pinned healthy): count, distinct
+dedup, limit capping.

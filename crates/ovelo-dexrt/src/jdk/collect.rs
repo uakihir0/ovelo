@@ -15669,6 +15669,75 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod stream_pipeline_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Stream count/distinct/skip/limit terminal+intermediate semantics
+    /// that don't need guest lambdas — the structural contracts.
+    #[test]
+    fn probe_stream_structural_ops() {
+        let mut vm = avm();
+        let items: Vec<V> = ["a", "b", "b", "c"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let list = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "<init>", "()V", &[list]);
+        let stream = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "stream", "()Ljava/util/stream/Stream;", &[list]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("stream unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let sc = crate::jdk::class_of(&vm, stream);
+        // count is 4
+        match crate::jdk::call(&mut vm, &sc, "count", "()J", &[stream]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 4, "count"),
+            other => panic!("count unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // distinct then count is 3 — need a fresh stream (consumed)
+        let stream2 = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "stream", "()Ljava/util/stream/Stream;", &[list]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("stream unresolved"),
+        };
+        let sc2 = crate::jdk::class_of(&vm, stream2);
+        let d = match crate::jdk::call(&mut vm, &sc2, "distinct", "()Ljava/util/stream/Stream;", &[stream2]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("distinct unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let dc = crate::jdk::class_of(&vm, d);
+        match crate::jdk::call(&mut vm, &dc, "count", "()J", &[d]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 3, "distinct count"),
+            other => panic!("count unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // limit then count
+        let stream3 = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "stream", "()Ljava/util/stream/Stream;", &[list]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("stream unresolved"),
+        };
+        let sc3 = crate::jdk::class_of(&vm, stream3);
+        let lim = match crate::jdk::call(&mut vm, &sc3, "limit", "(J)Ljava/util/stream/Stream;", &[stream3, V::I64(2)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("limit unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let lc = crate::jdk::class_of(&vm, lim);
+        match crate::jdk::call(&mut vm, &lc, "count", "()J", &[lim]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 2, "limit caps"),
+            _ => panic!("count unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod collections_immut_probe_tests {
     use crate::jdk::*;
     use crate::V;
