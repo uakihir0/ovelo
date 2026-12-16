@@ -20860,19 +20860,22 @@ impl Vm {
         // path in the runtime. `is_worker` alone can change, and only at
         // a suspension resume, which recomputes `quantum` alongside it.
         static WQ: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-        // Measured calibration (browser boot hosts-parse census):
-        // the quantum is the ONLY interleave the UI gets while a
-        // compute-bound worker spins — 100k instructions owned the
-        // cooperative scheduler for ~0.6s at a time (6 frames in
-        // 13s); 1k interleaves at display rate (668 frames in 11s,
-        // ~60fps) with the worker's aggregate throughput intact —
-        // suspension cost is coroutine-yield cheap, and fairness,
-        // not speed, was the starvation mechanism all along.
+        // Measured calibration: quantum size trades UI interleave
+        // granularity against per-activation guest dispatch glue.
+        // Suspension is coroutine-yield cheap for the host, but every
+        // resume re-enters the kotlinx worker loop and re-dispatches
+        // through hundreds of interpreted instructions before reaching
+        // payload work — at 1k the glue:work ratio approaches 1:1.
+        // F-Droid index-parse sweep (packages per fixed window):
+        //   1k -> 725, 10k -> 1408, 100k -> 1775.
+        // 10k captures most of the throughput while bounding a
+        // compute-bound slice to ~7ms at typical interpretation speed —
+        // inside one 16ms frame budget, so UI interleave survives.
         let worker_quantum: u64 = *WQ.get_or_init(|| {
             std::env::var("OVELO_WORKER_QUANTUM")
                 .ok()
                 .and_then(|s| s.parse().ok())
-                .unwrap_or(1_000)
+                .unwrap_or(10_000)
         });
         // Busy worker threads need a much shorter quantum than the
         // loud-failure budget: a game loop spinning in `run()` must
