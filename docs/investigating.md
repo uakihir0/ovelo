@@ -53570,3 +53570,10 @@ via the user.timezone system property (same channel the real JDK consults).
 #171 System.setOut/setErr/setIn discarded AND System.out minted fresh per sget
 — identity-broken and redirection-deaf; now identity-stable singletons through
 fw_singletons, replaceable by the setters.
+
+cont.8282 (defect #172 System.setProperties): was discarded — java replaces
+the whole user-property table. Implemented as clear + copy through
+map_pairs_of directly (the first attempt iterating stringPropertyNames hit a
+non-List Host shape — the lane machinery lesson again: cross-lane reuse goes
+through shared helpers, not re-dispatched calls). Pin locks table-replacement
+(not merge) semantics.

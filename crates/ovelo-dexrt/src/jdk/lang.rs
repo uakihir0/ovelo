@@ -5390,8 +5390,26 @@ pub(crate) fn system_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt
             }
             Some(None)
         }
+        "setProperties" => {
+            // defect #172: System.setProperties was discarded — java
+            // REPLACES the whole user-property table with the given
+            // Properties object. Implement by clearing the user map
+            // and copying every entry through the read-through lane.
+            vm.sys_user_props.borrow_mut().clear();
+            if let Some(V::Ref(ph)) = args.first().copied() {
+                if ph != 0 {
+                    let pairs = crate::jdk::map_pairs_of(vm, ph);
+                    for (k, v) in pairs {
+                        if let (Some(ks), Some(vs2)) = (sv(vm, k), sv(vm, v)) {
+                            vm.sys_user_props.borrow_mut().insert(ks, vs2);
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
         "gc" | "runFinalization" | "exit" | "halt"
-        | "setProperties" | "setSecurityManager" => Some(None),
+        | "setSecurityManager" => Some(None),
         "mapLibraryName" => {
             let n = sv(vm, args[0]).unwrap_or_default();
             Some(Some(jstr(vm, &format!("lib{n}.so"))))
@@ -19997,6 +20015,57 @@ mod system_stream_probe_tests {
         let e = crate::jdk::sfield(&mut vm, "Ljava/lang/System;", "err", "Ljava/io/PrintStream;");
         if let (Some(V::Ref(oe)), Some(V::Ref(oc))) = (e, c) {
             assert_ne!(oe, oc, "err independent");
+        }
+    }
+}
+
+#[cfg(test)]
+mod system_setproperties_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #172 — System.setProperties replaces the user property
+    /// table VM-wide; discarding it meant library-driven property
+    /// bootstrap silently no-op'd.
+    #[test]
+    fn probe_system_setproperties() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SYS: &str = "Ljava/lang/System;";
+        const PR: &str = "Ljava/util/Properties;";
+        // seed a user property, then replace the table — the seed must go
+        let k0 = jstr(&mut vm, "seed.key");
+        let v0 = jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, SYS, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[k0, v0]);
+        // build a Properties with replacement.key=replacement.value
+        let props = host(&mut vm, PR, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, PR, "<init>", "()V", &[props]);
+        let k1 = jstr(&mut vm, "replacement.key");
+        let v1 = jstr(&mut vm, "replacement.value");
+        let _ = crate::jdk::call(&mut vm, PR, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;", &[props, k1, v1]);
+        let _ = crate::jdk::call(&mut vm, SYS, "setProperties", "(Ljava/util/Properties;)V", &[props]);
+        // replacement visible through System.getProperty
+        let rk = jstr(&mut vm, "replacement.key");
+        let got = crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[rk]);
+        match got {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("replacement.value"), "replacement visible"),
+            other => panic!("getProperty unresolved"),
+        }
+        // the seed is gone (table replaced, not merged)
+        let sk = jstr(&mut vm, "seed.key");
+        let gone = crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[sk]);
+        match gone {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(None)) => {}
+            Ok(Some(Some(x))) => panic!("seed should be gone, got {:?}", sv(&vm, x)),
+            _ => panic!("getProperty unresolved"),
         }
     }
 }
