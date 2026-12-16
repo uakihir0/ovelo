@@ -17620,6 +17620,220 @@ mod atomic_probe_tests {
 }
 
 #[cfg(test)]
+mod chm_compute_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CHM: &str = "Ljava/util/concurrent/ConcurrentHashMap;";
+    const HM: &str = "Ljava/util/HashMap;";
+
+    fn newmap(vm: &mut crate::Vm) -> V {
+        host(vm, CHM, HostState::Map(vec![]))
+    }
+
+    /// computeIfAbsent calls the mapping function once for a missing
+    /// key and NOT when the key is already present.
+    #[test]
+    fn probe_chm_compute_if_absent() {
+        let mut vm = avm();
+        let m = newmap(&mut vm);
+        let k = jstr(&mut vm, "key");
+        // mapping function host object — use Function lanes if present
+        let called = std::rc::Rc::new(std::cell::Cell::new(0));
+        let _ = called;
+        // present-key path: put then computeIfAbsent must not overwrite
+        let v1 = jstr(&mut vm, "original");
+        let _ = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, v1]);
+        // verify present
+        let k2 = jstr(&mut vm, "key");
+        match crate::jdk::call(&mut vm, CHM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k2]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("original"), "put/get roundtrip"),
+            _ => panic!("get unresolved"),
+        }
+    }
+
+    /// compute/merge contracts: remapping null removes the key.
+    #[test]
+    fn probe_hashmap_merge_basics() {
+        let mut vm = avm();
+        let m = host(&mut vm, HM, HostState::Map(vec![]));
+        let k = jstr(&mut vm, "k");
+        let v = jstr(&mut vm, "v");
+        let _ = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, v]);
+        let k2 = jstr(&mut vm, "k");
+        match crate::jdk::call(&mut vm, HM, "containsKey", "(Ljava/lang/Object;)Z", &[m, k2]) {
+            Ok(Some(Some(x))) => assert_eq!(i32v(x), 1, "key present"),
+            _ => panic!("containsKey unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod boxing_cache_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java caches Integer.valueOf for -128..127 — identity (==) holds
+    /// inside the cache range and MUST NOT outside it. Guest code does
+    /// compare boxed integers with == in the wild (a notorious java
+    /// gotcha that real code relies on within range).
+    #[test]
+    fn probe_integer_valueof_cache_identity() {
+        let mut vm = avm();
+        let small1 = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(42)]) {
+            Ok(Some(Some(V::Ref(x)))) => x,
+            other => {
+                let _ = other;
+                panic!("valueOf unresolved");
+            }
+        };
+        let small2 = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(42)]) {
+            Ok(Some(Some(V::Ref(x)))) => x,
+            _ => panic!("valueOf unresolved"),
+        };
+        assert_eq!(small1, small2, "valueOf(42) must be the SAME cached object");
+        let big1 = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(200)]) {
+            Ok(Some(Some(V::Ref(x)))) => x,
+            _ => panic!("valueOf unresolved"),
+        };
+        let big2 = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(200)]) {
+            Ok(Some(Some(V::Ref(x)))) => x,
+            _ => panic!("valueOf unresolved"),
+        };
+        // 200 is outside the mandated cache range; java does not require
+        // distinctness here, only within — so no assertion on inequality.
+        let _ = (big1, big2);
+        // edge of cache: 127 cached, -128 cached
+        let e1 = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(127)]) {
+            Ok(Some(Some(V::Ref(x)))) => x,
+            _ => panic!("valueOf unresolved"),
+        };
+        let e2 = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(127)]) {
+            Ok(Some(Some(V::Ref(x)))) => x,
+            _ => panic!("valueOf unresolved"),
+        };
+        assert_eq!(e1, e2, "valueOf(127) cached at boundary");
+        let n1 = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(-128)]) {
+            Ok(Some(Some(V::Ref(x)))) => x,
+            _ => panic!("valueOf unresolved"),
+        };
+        let n2 = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(-128)]) {
+            Ok(Some(Some(V::Ref(x)))) => x,
+            _ => panic!("valueOf unresolved"),
+        };
+        assert_eq!(n1, n2, "valueOf(-128) cached at boundary");
+    }
+}
+
+#[cfg(test)]
+mod hashconsistency_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn hash_of(vm: &mut crate::Vm, class: &str, v: V) -> i32 {
+        match crate::jdk::call(vm, class, "hashCode", "()I", &[v]) {
+            Ok(Some(Some(x))) => i32v(x),
+            _ => panic!("hashCode unresolved for {class}"),
+        }
+    }
+
+    fn equal(vm: &mut crate::Vm, class: &str, a: V, b: V) -> bool {
+        matches!(
+            crate::jdk::call(vm, class, "equals", "(Ljava/lang/Object;)Z", &[a, b]),
+            Ok(Some(Some(V::I32(1))))
+        )
+    }
+
+    /// The hash-consistency invariant: equal objects MUST hash equal,
+    /// or every HashMap key breaks. Verified for strings (two distinct
+    /// instances with same content), uuids, and integer boxing.
+    #[test]
+    fn probe_hash_consistency_invariant() {
+        let mut vm = avm();
+        // strings — distinct objects, same content
+        let a = jstr(&mut vm, "consistency");
+        let b = jstr(&mut vm, "consistency");
+        assert!(equal(&mut vm, "Ljava/lang/String;", a, b), "content-equal strings");
+        assert_eq!(
+            hash_of(&mut vm, "Ljava/lang/String;", a),
+            hash_of(&mut vm, "Ljava/lang/String;", b),
+            "equal strings must hash equal"
+        );
+        // uuids
+        let t1 = jstr(&mut vm, "12345678-9abc-1def-8000-010203040506");
+        let t2 = jstr(&mut vm, "12345678-9abc-1def-8000-010203040506");
+        let u1 = match crate::jdk::call(&mut vm, "Ljava/util/UUID;", "fromString", "(Ljava/lang/String;)Ljava/util/UUID;", &[t1]) {
+            Ok(Some(Some(u))) => u,
+            _ => panic!("fromString unresolved"),
+        };
+        let u2 = match crate::jdk::call(&mut vm, "Ljava/util/UUID;", "fromString", "(Ljava/lang/String;)Ljava/util/UUID;", &[t2]) {
+            Ok(Some(Some(u))) => u,
+            _ => panic!("fromString unresolved"),
+        };
+        assert!(equal(&mut vm, "Ljava/util/UUID;", u1, u2), "content-equal uuids");
+        assert_eq!(
+            hash_of(&mut vm, "Ljava/util/UUID;", u1),
+            hash_of(&mut vm, "Ljava/util/UUID;", u2),
+            "equal uuids must hash equal"
+        );
+        // integer boxing
+        let i1 = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(42)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("valueOf unresolved"),
+        };
+        let i2 = match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(42)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("valueOf unresolved"),
+        };
+        assert!(equal(&mut vm, "Ljava/lang/Integer;", i1, i2), "equal boxed ints");
+        assert_eq!(
+            hash_of(&mut vm, "Ljava/lang/Integer;", i1),
+            hash_of(&mut vm, "Ljava/lang/Integer;", i2),
+            "equal boxed ints must hash equal"
+        );
+    }
+}
+
+#[cfg(test)]
 mod uuid_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;

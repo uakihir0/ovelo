@@ -468,6 +468,58 @@ impl Dec {
     }
 }
 
+/// Miller-Rabin with small-prime bases — shared by isProbablePrime
+/// and nextProbablePrime. Composites are detected soundly within the
+/// 2^-16-ish error bound eight bases provide.
+fn mr_probable_prime(n: &num_bigint::BigInt) -> bool {
+    use num_bigint::BigInt;
+    let zero = BigInt::default();
+    let one = BigInt::from(1);
+    let two = BigInt::from(2);
+    let small_primes: [u32; 13] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41];
+    if *n <= one {
+        return false;
+    }
+    for &p in &small_primes {
+        let bp = BigInt::from(p);
+        if *n == bp {
+            return true;
+        }
+        if n.clone() % bp == zero {
+            return false;
+        }
+    }
+    let nm1 = n.clone() - one.clone();
+    let mut d = nm1.clone();
+    let mut r = 0u32;
+    while d.clone() % two.clone() == zero {
+        d = d / two.clone();
+        r += 1;
+    }
+    for &a in &small_primes[..8] {
+        let base = BigInt::from(a) % n.clone();
+        if base == zero {
+            continue;
+        }
+        let mut x = base.modpow(&d, n);
+        if x == one || x == nm1 {
+            continue;
+        }
+        let mut hit_minus_one = false;
+        for _ in 0..r.saturating_sub(1) {
+            x = x.modpow(&two, n);
+            if x == nm1 {
+                hit_minus_one = true;
+                break;
+            }
+        }
+        if !hit_minus_one {
+            return false;
+        }
+    }
+    true
+}
+
 fn pow10(k: usize) -> num_bigint::BigInt {
     let ten = num_bigint::BigInt::from(10u32);
     let mut out = num_bigint::BigInt::from(1u32);
@@ -1026,7 +1078,8 @@ pub(crate) fn call(
                 Some(Some(jdynstr(vm, &text)))
             }
             "add" | "subtract" | "multiply" | "divide" | "remainder" | "gcd" | "pow"
-            | "min" | "max" | "and" | "or" | "xor" | "andNot" | "mod" | "modPow" => {
+            | "min" | "max" | "and" | "or" | "xor" | "andNot" | "mod" | "modPow"
+            | "modInverse" => {
                 let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
                 let b = args.get(1).map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default()).unwrap_or_default();
                 use num_bigint::BigInt;
@@ -1048,6 +1101,38 @@ pub(crate) fn call(
                         let e = b.to_u32_digits().1.first().copied().unwrap_or(0);
                         a.pow(e)
                     }
+                    "modInverse" => {
+                        // modInverse(modulus) — extended Euclidean;
+                        // java throws ArithmeticException when the
+                        // value is non-invertible (gcd != 1) or the
+                        // modulus is non-positive. Pure-java crypto in
+                        // wallets/legacy libs lives on this.
+                        let m = b;
+                        if m.sign() != num_bigint::Sign::Plus {
+                            return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "modulus not positive"));
+                        }
+                        let zero = BigInt::default();
+                        let one = BigInt::from(1);
+                        // egcd over non-negative representatives
+                        let mut r0 = m.clone();
+                        let mut r1 = {
+                            let r = a.clone() % m.clone();
+                            if r.sign() == num_bigint::Sign::Minus { r + m.clone() } else { r }
+                        };
+                        let mut x0 = zero.clone();
+                        let mut x1 = one.clone();
+                        while r1 != zero {
+                            let q = r0.clone() / r1.clone();
+                            let r2 = r0.clone() - q.clone() * r1.clone();
+                            let x2 = x0.clone() - q * x1.clone();
+                            r0 = r1; r1 = r2; x0 = x1; x1 = x2;
+                        }
+                        if r0 != one {
+                            return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "BigInteger not invertible"));
+                        }
+                        let inv = x0 % m.clone();
+                        if inv.sign() == num_bigint::Sign::Minus { inv + m } else { inv }
+                    }
                     "modPow" => {
                         // modPow(exponent, modulus) — three args
                         let m = args.get(2).map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default()).unwrap_or_default();
@@ -1065,6 +1150,34 @@ pub(crate) fn call(
                     _ => unreachable!(),
                 };
                 Some(Some(big_to_bi(vm, out)))
+            }
+            "isProbablePrime" => {
+                let n = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                return Ok(Some(Some(V::I32(mr_probable_prime(&n) as i32))));
+            }
+            "nextProbablePrime" => {
+                // scan odd candidates upward — java semantics
+                use num_bigint::BigInt;
+                let one = BigInt::from(1);
+                let two = BigInt::from(2);
+                let n = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let mut cand = n + one.clone();
+                if cand.clone() % two.clone() == BigInt::default() {
+                    cand = cand + one.clone();
+                }
+                if cand < BigInt::from(2) {
+                    cand = two.clone();
+                }
+                for _ in 0..4000 {
+                    if mr_probable_prime(&cand) {
+                        return Ok(Some(Some(big_to_bi(vm, cand))));
+                    }
+                    cand = cand + two.clone();
+                }
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/ArithmeticException;",
+                    "no prime found within scan bound",
+                ));
             }
             "negate" | "abs" | "not" => {
                 let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
@@ -2101,6 +2214,88 @@ mod bigdecimal_probe_tests {
                 }
             }
             other => panic!("add unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+
+#[cfg(test)]
+mod bigint_prime_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BI: &str = "Ljava/math/BigInteger;";
+
+    fn bigint(vm: &mut crate::Vm, text: &str) -> V {
+        let t = jstr(vm, text);
+        let bi = host(vm, BI, HostState::Empty);
+        let r = crate::jdk::call(vm, BI, "<init>", "(Ljava/lang/String;)V", &[bi, t]);
+        assert!(r.is_ok(), "ctor ok");
+        bi
+    }
+
+    /// modInverse oracle: inverse of 3 mod 7 is 5 since 3*5=15≡1 (mod 7).
+    #[test]
+    fn probe_bigint_mod_inverse_oracle() {
+        let mut vm = avm();
+        let three = bigint(&mut vm, "3");
+        let seven = bigint(&mut vm, "7");
+        let inv = match crate::jdk::call(&mut vm, BI, "modInverse", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[three, seven]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("modInverse unresolved"),
+        };
+        match crate::jdk::call(&mut vm, BI, "toString", "()Ljava/lang/String;", &[inv]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("5"), "inverse of 3 mod 7 is 5"),
+            _ => panic!("toString unresolved"),
+        }
+        // non-invertible throws: 6 mod 3 shares factor 3
+        let six = bigint(&mut vm, "6");
+        let three2 = bigint(&mut vm, "3");
+        let r = crate::jdk::call(&mut vm, BI, "modInverse", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[six, three2]);
+        assert!(r.is_err(), "non-invertible must throw ArithmeticException");
+    }
+
+    /// isProbablePrime oracle matrix including the Carmichael number
+    /// 561 (fools Fermat-only tests; MR must reject).
+    #[test]
+    fn probe_bigint_probable_prime_matrix() {
+        let mut vm = avm();
+        for (n, expect) in [("2", 1), ("3", 1), ("17", 1), ("7919", 1), ("4", 0), ("9", 0), ("15", 0), ("561", 0), ("7918", 0), ("1", 0), ("0", 0)] {
+            let bi = bigint(&mut vm, n);
+            match crate::jdk::call(&mut vm, BI, "isProbablePrime", "(I)Z", &[bi, V::I32(16)]) {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), expect, "{n} primality"),
+                _ => panic!("isProbablePrime unresolved"),
+            }
+        }
+    }
+
+    /// nextProbablePrime oracles.
+    #[test]
+    fn probe_bigint_next_probable_prime() {
+        let mut vm = avm();
+        for (n, expect) in [("100", "101"), ("101", "103"), ("7900", "7901")] {
+            let bi = bigint(&mut vm, n);
+            let np = match crate::jdk::call(&mut vm, BI, "nextProbablePrime", "()Ljava/math/BigInteger;", &[bi]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("nextProbablePrime unresolved"),
+            };
+            match crate::jdk::call(&mut vm, BI, "toString", "()Ljava/lang/String;", &[np]) {
+                Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some(expect), "next prime after {n}"),
+                _ => panic!("toString unresolved"),
+            }
         }
     }
 }

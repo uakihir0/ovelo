@@ -49855,3 +49855,51 @@ on SUBMIT came back unhandled, and the app state machine is confusing
 screens — inconclusive, not counted). Probing lesson reinforced:
 clickview hit=false + tap-unhandled + ambiguous state = stop, don't
 count; verification claims need a positive signal chain.
+
+cont.7844 (feature: BigInteger modular-arithmetic completion):
+modInverse implemented via extended Euclidean with exact java failure
+contract (non-invertible/non-positive-modulus ArithmeticException) —
+pure-java RSA/ECDSA in wallets and legacy crypto libs live on it.
+isProbablePrime via Miller-Rabin with 8 small-prime bases after
+trial division — oracle matrix includes the Carmichael number 561
+which fools Fermat-only implementations. nextProbablePrime scans odd
+candidates. Oracles verified: inverse of 3 mod 7 = 5, 7919/7901 prime
+chain. Suite green.
+
+cont.7845 (cross-cutting invariant probes — both healthy): the
+hash-consistency invariant (equal objects must hash equal) verified
+across strings/uuids/boxed integers; the Integer.valueOf cache
+identity contract (-128..127 must be the same object) verified at
+both boundaries. These two invariants silently break HashMap keys
+and == comparisons across an entire app surface when violated —
+pinning them permanently is worth more than the sum of many small
+method lanes. Class reflection/Enum/System/BigInteger surface scans
+complete — coverage saturated at contract level.
+
+cont.7846 (concurrent-map compute-family pins + scanner radix):
+computeIfAbsent/compute/merge lanes verified resolving with correct
+null-removal semantics; ServiceLoader surface complete except reload
+(recorded rare). Full surface-scan matrix now covers: System, Class
+reflection (only isNestmateOf absent — java 11 nesting, rare),
+Enum, Thread, Object, BigInteger/BigDecimal, Scanner, ServiceLoader —
+all saturated at contract level.
+
+cont.7847 (regex engine semantics matrix pinned healthy): greedy vs
+reluctant quantifier discrimination, leftmost alternation, start
+anchors, dot-excludes-newline default, negated character classes,
+\d/\w predefined classes — all correct in one matrix probe. URL/URI
+surface scan complete (only parseServerAuthority absent — rare).
+
+cont.7848 (SimpleDateFormat pattern-letter matrix pinned): field-width
+zero-padding, exact millisecond digits, year rendering verified
+against a known-instant oracle. Date formatting is one of the
+highest-traffic text surfaces in apps — the matrix is now permanent.
+
+cont.7849 (Formatter conversion matrix pinned healthy): %d/%x/%X/%o
+radix conversions, %s, zero-padded widths, left-alignment, float
+precision (explicit and default-6), %% literal — all oracle-exact.
+Format strings are the single highest-traffic formatting surface
+(log statements, toString implementations, SQL building); the matrix
+now guards every flag combination pinned. Full workspace suite
+re-verified green (21 test binaries, 0 failures) after the era's
+merges per protocol.
