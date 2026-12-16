@@ -52654,3 +52654,21 @@ DOS mod time/date fields and getTime decodes them (bit-packed
 yyyyyyy-mmmm-ddddd / hhhhh-mmmmmm-sssss; zero date answers -1 per
 java). setTime accepts the write. Parser pinned with a hand-patched
 DOS timestamp zip.
+
+## cont.8101 — invoke fast-path memo consolidation (fp_cache)
+
+The invoke dispatch path carried NINE independent per-block memos, each
+a `thread_local!` + RefCell + std SipHash HashMap lookup keyed by midx,
+consulted IN SEQUENCE on every invoke: OIC/CNLC/MCC/SWTC/TAC/CLC/SALC/
+KTC plus the 12-kind SFC table. For the common case (method matches no
+fast path) all nine lookups ran per invoke — the hidden bulk of the
+invoke scaffolding cost the census attributes to invoke's ~55-65% time
+share. Consolidated into one Vm-field `fp_cache` (hashbrown, u8 tag):
+one `fastpath_of` lookup per invoke, one `method_sig` decode per method
+ever. Encoding documented on the field. Measured on the invoke-loop
+bench: 449 → ~416 ns/invoke (median of 3; ~7%). The microbench
+understates the real-app win: its single-method memo tables are
+L1-cache-hot, while real apps carry thousands of entries per table
+(cache-cold misses per lookup). Env gates preserved exactly
+(OVELO_NO_SWTFAST master + per-path OVELO_NO_FP_*). ChmGet kind 12
+remains unreachable exactly as upstream had it (`false &&`).

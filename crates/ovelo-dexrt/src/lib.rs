@@ -970,6 +970,14 @@ pub struct Vm {
     /// parse per invoke was pure repeated work; plan is the list of
     /// param descriptors (as Rc<str>) in order, applied per call.
     compact_plan_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, Option<std::rc::Rc<Vec<String>>>>>,
+    /// cont.8083: consolidated invoke fast-path identity per `midx` —
+    /// one hashbrown lookup replaces the nine independent thread-local
+    /// SipHash memos every invoke used to consult in sequence (the
+    /// negative path cost ~200-300ns of the ~449ns invoke scaffolding).
+    /// Encoding: 0=none, 1=OInit, 2=CheckNullParam, 3=MapCapacity,
+    /// 4=StartsWith, 5=TabAt, 6=CanLog, 7=SubstringAfterLast, 8=KtNow,
+    /// 20+kind (1..=12) for the SfKind family.
+    fp_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, u8>>,
     /// descriptor → superclass descriptor — `super_desc` resolved the
     /// dex class_def + its super string on every hop of every
     /// `assignable_desc` walk.
@@ -2275,6 +2283,7 @@ impl Vm {
             method_desc_cache: std::cell::RefCell::new(HashMap::new()),
             json_put_zparams_cache: std::cell::RefCell::new(HashMap::new()),
             compact_plan_cache: std::cell::RefCell::new(HashMap::new()),
+            fp_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             main_getter_cache: std::cell::RefCell::new(HashMap::new()),
             resolve_cache: std::cell::RefCell::new(HashMap::new()),
             canon_field_cache: std::cell::RefCell::new(HashMap::new()),
@@ -9737,6 +9746,124 @@ impl Vm {
 
     /// Virtual/interface dispatch: find the override in `start_class`'s
     /// virtual table matching the target's (name, proto). Name and proto
+    /// cont.8083: one consolidated lookup for the invoke fast-path
+    /// identity of a resolved method — see `fp_cache` for the encoding.
+    fn fastpath_of(&self, midx: GIdx) -> u8 {
+        if let Some(hit) = self.fp_cache.borrow().get(&midx) {
+            return *hit;
+        }
+        let v = self.compute_fastpath(midx);
+        if let Ok(mut cache_guard) = self.fp_cache.try_borrow_mut() {
+            cache_guard.insert(midx, v);
+        }
+        v
+    }
+
+    /// Signature-matching for every fast path in original dispatch order;
+    /// the patterns are mutually exclusive by construction.
+    fn compute_fastpath(&self, midx: GIdx) -> u8 {
+        let Ok(ms) = self.method_sig(midx) else {
+            return 0;
+        };
+        let s = &*ms;
+        if s.0 == "Ljava/lang/Object;" && s.1 == "<init>" && s.2 == "()V" {
+            return 1;
+        }
+        if s.0 == "Lkotlin/jvm/internal/Intrinsics;"
+            && s.1 == "checkNotNullParameter"
+            && s.2 == "(Ljava/lang/Object;Ljava/lang/String;)V"
+        {
+            return 2;
+        }
+        if s.1 == "mapCapacity" && s.0.starts_with("Lkotlin/collections/MapsKt__") && s.2 == "(I)I" {
+            return 3;
+        }
+        if s.1 == "startsWith"
+            && s.0 == "Lkotlin/text/StringsKt__StringsJVMKt;"
+            && s.2 == "(Ljava/lang/String;Ljava/lang/String;Z)Z"
+        {
+            return 4;
+        }
+        if s.0 == "Lj$/util/concurrent/ConcurrentHashMap;"
+            && s.1 == "k"
+            && s.2 == "([Lj$/util/concurrent/l;I)Lj$/util/concurrent/l;"
+        {
+            return 5;
+        }
+        if s.1 == "$default$canLog"
+            && s.0 == "Lkotlinx/io/Sink$-CC;"
+            && s.2 == "(Lnet/thunderbird/core/logging/LogSink;Lnet/thunderbird/core/logging/LogLevel;)Z"
+        {
+            return 6;
+        }
+        if s.1 == "substringAfterLast"
+            && s.0 == "Lkotlin/text/StringsKt;"
+            && s.2 == "(CLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
+        {
+            return 7;
+        }
+        if s.1 == "now" && s.0 == "Lkotlin/time/Clock$System;" && s.2 == "()Lkotlin/time/Instant;" {
+            return 8;
+        }
+        // SfKind family (encoded 20+kind) — same order as the original memo.
+        let sfk: u8 = if s.1 == "getValue"
+            && s.0 == "Lkotlinx/coroutines/flow/StateFlowImpl;"
+            && s.2 == "()Ljava/lang/Object;"
+        {
+            1
+        } else if s.1 == "getLevel"
+            && s.0 == "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;"
+            && s.2 == "()Lnet/thunderbird/core/logging/LogLevel;"
+        {
+            2
+        } else if s.1 == "getLevel"
+            && s.0 == "Lnet/thunderbird/core/logging/composite/DefaultCompositeLogSink;"
+            && s.2 == "()Lnet/thunderbird/core/logging/LogLevel;"
+        {
+            3
+        } else if s.1 == "groupIndexToAddress"
+            && s.0 == "Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;"
+            && s.2 == "(I)I"
+        {
+            4
+        } else if s.1 == "dataIndexToDataAddress"
+            && s.0 == "Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;"
+            && s.2 == "(I)I"
+        {
+            5
+        } else if s.1 == "getCapacity"
+            && s.0 == "Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;"
+            && s.2 == "()I"
+        {
+            6
+        } else if s.1 == "pop" && s.0 == "Landroidx/compose/runtime/IntStack;" && s.2 == "()I" {
+            7
+        } else if s.1 == "equals"
+            && s.0 == "Lorg/koin/core/module/Module;"
+            && s.2 == "(Ljava/lang/Object;)Z"
+        {
+            8
+        } else if s.1 == "getContext"
+            && s.0 == "Lkotlin/coroutines/jvm/internal/ContinuationImpl;"
+            && s.2 == "()Lkotlin/coroutines/CoroutineContext;"
+        {
+            9
+        } else if s.1 == "getJavaObjectType"
+            && s.0 == "Lio/ktor/network/tls/ParserKt;"
+            && s.2 == "(Lkotlin/reflect/KClass;)Ljava/lang/Class;"
+        {
+            10
+        } else if s.1 == "hashCode" && s.0 == "Lkotlin/jvm/internal/ClassReference;" && s.2 == "()I" {
+            11
+        } else {
+            0
+        };
+        if sfk != 0 {
+            return 20 + sfk;
+        }
+        0
+    }
+
     /// indexes are dex-local — compare descriptors, never raw indexes.
     fn resolve_virtual(&self, midx: GIdx, start_class: GIdx, fallback: bool) -> Rt<Loc> {
         let key = (midx, start_class, fallback);
@@ -13933,6 +14060,10 @@ impl Vm {
                     .stub_placeholder(loc.midx, &ret_desc, &name, &class, &args)
                     .map(void_resolved);
             }
+            // cont.8083: one consolidated fast-path lookup for every
+            // fast-path block below — replaces nine independent
+            // thread-local SipHash memos consulted per invoke.
+            let fp = self.fastpath_of(loc.midx);
             // Host fast path for `java.lang.Object.<init>` — the framework
             // dex defines it as a lone return-void (guest.rs ext() stub), so
             // skipping the frame is bit-exact. Every constructor in every
@@ -13942,27 +14073,7 @@ impl Vm {
             {
                 static OIC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *OIC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_OIC").is_none()) {
-                    let is_oinit = {
-                        thread_local! {
-                            static OIC2: std::cell::RefCell<HashMap<GIdx, bool>> =
-                                std::cell::RefCell::new(HashMap::new());
-                        }
-                        OIC2.with(|c| {
-                            if let Some(hit) = c.borrow().get(&loc.midx) {
-                                return *hit;
-                            }
-                            let v = self
-                                .method_sig(loc.midx)
-                                .map(|s| {
-                                    s.0 == "Ljava/lang/Object;"
-                                        && s.1 == "<init>"
-                                        && s.2 == "()V"
-                                })
-                                .unwrap_or(false);
-                            c.borrow_mut().insert(loc.midx, v);
-                            v
-                        })
-                    };
+                    let is_oinit = fp == 1;
                     if is_oinit {
                         return Ok(void_resolved(None));
                     }
@@ -13977,27 +14088,7 @@ impl Vm {
             {
                 static CNLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *CNLC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_CNLC").is_none()) {
-                    let is_cnl = {
-                        thread_local! {
-                            static CNLC2: std::cell::RefCell<HashMap<GIdx, bool>> =
-                                std::cell::RefCell::new(HashMap::new());
-                        }
-                        CNLC2.with(|c| {
-                            if let Some(hit) = c.borrow().get(&loc.midx) {
-                                return *hit;
-                            }
-                            let v = self
-                                .method_sig(loc.midx)
-                                .map(|s| {
-                                    s.0 == "Lkotlin/jvm/internal/Intrinsics;"
-                                        && s.1 == "checkNotNullParameter"
-                                        && s.2 == "(Ljava/lang/Object;Ljava/lang/String;)V"
-                                })
-                                .unwrap_or(false);
-                            c.borrow_mut().insert(loc.midx, v);
-                            v
-                        })
-                    };
+                    let is_cnl = fp == 2;
                     if is_cnl && !args.is_empty() && !matches!(args[0], V::Ref(0)) {
                         return Ok(void_resolved(None));
                     }
@@ -14012,27 +14103,7 @@ impl Vm {
             {
                 static MCC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *MCC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_MCC").is_none()) {
-                    let is_mc = {
-                        thread_local! {
-                            static MCC2: std::cell::RefCell<HashMap<GIdx, bool>> =
-                                std::cell::RefCell::new(HashMap::new());
-                        }
-                        MCC2.with(|c| {
-                            if let Some(hit) = c.borrow().get(&loc.midx) {
-                                return *hit;
-                            }
-                            let v = self
-                                .method_sig(loc.midx)
-                                .map(|s| {
-                                    s.1 == "mapCapacity"
-                                        && s.0.starts_with("Lkotlin/collections/MapsKt__")
-                                        && s.2 == "(I)I"
-                                })
-                                .unwrap_or(false);
-                            c.borrow_mut().insert(loc.midx, v);
-                            v
-                        })
-                    };
+                    let is_mc = fp == 3;
                     if is_mc && args.len() == 1 {
                         if let V::I32(n) = args[0] {
                             let r = if n < 3 {
@@ -14060,27 +14131,7 @@ impl Vm {
             {
                 static SWTC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *SWTC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_SWTC").is_none()) {
-                    let is_swt = {
-                        thread_local! {
-                            static SWTC2: std::cell::RefCell<HashMap<GIdx, bool>> =
-                                std::cell::RefCell::new(HashMap::new());
-                        }
-                        SWTC2.with(|c| {
-                            if let Some(hit) = c.borrow().get(&loc.midx) {
-                                return *hit;
-                            }
-                            let v = self
-                                .method_sig(loc.midx)
-                                .map(|s| {
-                                    s.1 == "startsWith"
-                                        && s.0 == "Lkotlin/text/StringsKt__StringsJVMKt;"
-                                        && s.2 == "(Ljava/lang/String;Ljava/lang/String;Z)Z"
-                                })
-                                .unwrap_or(false);
-                            c.borrow_mut().insert(loc.midx, v);
-                            v
-                        })
-                    };
+                    let is_swt = fp == 4;
                     if is_swt && args.len() == 3 {
                         let strs = (crate::jdk::sv(self, args[0]), crate::jdk::sv(self, args[1]));
                         if let (Some(t), Some(n)) = strs {
@@ -14117,27 +14168,7 @@ impl Vm {
             {
                 static TAC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *TAC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_TABAT").is_none()) {
-                    let is_ta = {
-                        thread_local! {
-                            static TAC2: std::cell::RefCell<HashMap<GIdx, bool>> =
-                                std::cell::RefCell::new(HashMap::new());
-                        }
-                        TAC2.with(|c| {
-                            if let Some(hit) = c.borrow().get(&loc.midx) {
-                                return *hit;
-                            }
-                            let v = self
-                                .method_sig(loc.midx)
-                                .map(|s| {
-                                    s.0 == "Lj$/util/concurrent/ConcurrentHashMap;"
-                                        && s.1 == "k"
-                                        && s.2 == "([Lj$/util/concurrent/l;I)Lj$/util/concurrent/l;"
-                                })
-                                .unwrap_or(false);
-                            c.borrow_mut().insert(loc.midx, v);
-                            v
-                        })
-                    };
+                    let is_ta = fp == 5;
                     if is_ta && args.len() == 2 {
                         if let (V::Ref(h), V::I32(i)) = (args[0], args[1]) {
                             if h != 0 && i >= 0 {
@@ -14164,27 +14195,7 @@ impl Vm {
             {
                 static CLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *CLC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_CLC").is_none()) {
-                    let is_cl = {
-                        thread_local! {
-                            static CLC2: std::cell::RefCell<HashMap<GIdx, bool>> =
-                                std::cell::RefCell::new(HashMap::new());
-                        }
-                        CLC2.with(|c| {
-                            if let Some(hit) = c.borrow().get(&loc.midx) {
-                                return *hit;
-                            }
-                            let v = self
-                                .method_sig(loc.midx)
-                                .map(|s| {
-                                    s.1 == "$default$canLog"
-                                        && s.0 == "Lkotlinx/io/Sink$-CC;"
-                                        && s.2 == "(Lnet/thunderbird/core/logging/LogSink;Lnet/thunderbird/core/logging/LogLevel;)Z"
-                                })
-                                .unwrap_or(false);
-                            c.borrow_mut().insert(loc.midx, v);
-                            v
-                        })
-                    };
+                    let is_cl = fp == 6;
                     if is_cl && args.len() == 2 {
                         if let (V::Ref(sink), V::Ref(lvl)) = (args[0], args[1]) {
                             if sink != 0 && lvl != 0 {
@@ -14284,27 +14295,7 @@ impl Vm {
             {
                 static SALC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *SALC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_SALC").is_none()) {
-                    let is_sal = {
-                        thread_local! {
-                            static SALC2: std::cell::RefCell<HashMap<GIdx, bool>> =
-                                std::cell::RefCell::new(HashMap::new());
-                        }
-                        SALC2.with(|c| {
-                            if let Some(hit) = c.borrow().get(&loc.midx) {
-                                return *hit;
-                            }
-                            let v = self
-                                .method_sig(loc.midx)
-                                .map(|s| {
-                                    s.1 == "substringAfterLast"
-                                        && s.0 == "Lkotlin/text/StringsKt;"
-                                        && s.2 == "(CLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
-                                })
-                                .unwrap_or(false);
-                            c.borrow_mut().insert(loc.midx, v);
-                            v
-                        })
-                    };
+                    let is_sal = fp == 7;
                     if is_sal && args.len() == 3 {
                         let ch = match args[0] {
                             V::I32(c) => c,
@@ -14340,27 +14331,7 @@ impl Vm {
             {
                 static KTC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *KTC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_KTC").is_none()) {
-                    let is_ktn = {
-                        thread_local! {
-                            static KTC2: std::cell::RefCell<HashMap<GIdx, bool>> =
-                                std::cell::RefCell::new(HashMap::new());
-                        }
-                        KTC2.with(|c| {
-                            if let Some(hit) = c.borrow().get(&loc.midx) {
-                                return *hit;
-                            }
-                            let v = self
-                                .method_sig(loc.midx)
-                                .map(|s| {
-                                    s.1 == "now"
-                                        && s.0 == "Lkotlin/time/Clock$System;"
-                                        && s.2 == "()Lkotlin/time/Instant;"
-                                })
-                                .unwrap_or(false);
-                            c.borrow_mut().insert(loc.midx, v);
-                            v
-                        })
-                    };
+                    let is_ktn = fp == 8;
                     if is_ktn {
                         let built = (|| {
                             let tci = self.type_index_of("Lkotlin/time/Instant;")?;
@@ -14454,134 +14425,9 @@ impl Vm {
                 if *SFC.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none() && std::env::var_os("OVELO_NO_FP_SFC").is_none()) {
                     enum SfKind { GetValue, ConsoleLevel, CompositeLevel, SwGroup, SwData, SwCap, IsPop, KoinEq, CtxRead, JotType, CrHash, ChmGet, No }
                     let kind = {
-                        thread_local! {
-                            static SFC2: std::cell::RefCell<HashMap<GIdx, u8>> =
-                                std::cell::RefCell::new(HashMap::new());
-                        }
-                        let k = SFC2.with(|c| {
-                            if let Some(hit) = c.borrow().get(&loc.midx) {
-                                return *hit;
-                            }
-                            let v = self
-                                .method_sig(loc.midx)
-                                .map(|s| {
-                                    if s.1 == "getValue"
-                                        && s.0 == "Lkotlinx/coroutines/flow/StateFlowImpl;"
-                                        && s.2 == "()Ljava/lang/Object;"
-                                    {
-                                        1u8
-                                    } else if s.1 == "getLevel"
-                                        && s.0 == "Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;"
-                                        && s.2 == "()Lnet/thunderbird/core/logging/LogLevel;"
-                                    {
-                                        2u8
-                                    } else if s.1 == "getLevel"
-                                        && s.0 == "Lnet/thunderbird/core/logging/composite/DefaultCompositeLogSink;"
-                                        && s.2 == "()Lnet/thunderbird/core/logging/LogLevel;"
-                                    {
-                                        3u8
-                                    } else if s.1 == "groupIndexToAddress"
-                                        && s.0 == "Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;"
-                                        && s.2 == "(I)I"
-                                    {
-                                        // Census 2026-12-09: 5805 frames in the
-                                        // first 200k of K-9 boot — the hottest
-                                        // compose gapbuffer arithmetic. Pure
-                                        // function of groupGapLen/groupGapStart
-                                        // (dex-verified): x + (x >= start ? len : 0).
-                                        4u8
-                                    } else if s.1 == "dataIndexToDataAddress"
-                                        && s.0 == "Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;"
-                                        && s.2 == "(I)I"
-                                    {
-                                        // Same shape over slotsGapLen/slotsGapStart
-                                        // (3110 frames/200k).
-                                        5u8
-                                    } else if s.1 == "getCapacity"
-                                        && s.0 == "Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;"
-                                        && s.2 == "()I"
-                                    {
-                                        // groups.length / 5 (3587 frames/200k).
-                                        6u8
-                                    } else if s.1 == "pop"
-                                        && s.0 == "Landroidx/compose/runtime/IntStack;"
-                                        && s.2 == "()I"
-                                    {
-                                        // slots[--tos] with the write-back —
-                                        // dex-verified exact semantics
-                                        // (2146 frames/200k). push() stays in
-                                        // dex: its grow branch calls
-                                        // Arrays.copyOf and re-entering that
-                                        // host-side risks divergence.
-                                        7u8
-                                    } else if s.1 == "equals"
-                                        && s.0 == "Lorg/koin/core/module/Module;"
-                                        && s.2 == "(Ljava/lang/Object;)Z"
-                                    {
-                                        // Census top after the gapbuffer
-                                        // fast paths: 4199 frames/200k.
-                                        // Dex-verified exact semantics:
-                                        // ref-eq -> true; !instanceof ->
-                                        // false; else null-safe areEqual
-                                        // on the `id` string fields.
-                                        // Pure method — any shape mismatch
-                                        // falls through with zero mutation
-                                        // risk.
-                                        8u8
-                                    } else if s.1 == "getContext"
-                                        && s.0 == "Lkotlin/coroutines/jvm/internal/ContinuationImpl;"
-                                        && s.2 == "()Lkotlin/coroutines/CoroutineContext;"
-                                    {
-                                        // Pure field read: returns _context
-                                        // (the trailing getClass in dex is a
-                                        // discard-result null check — if the
-                                        // field is null we fall through so
-                                        // the dex body throws the real NPE).
-                                        9u8
-                                    } else if s.1 == "getJavaObjectType"
-                                        && s.0 == "Lio/ktor/network/tls/ParserKt;"
-                                        && s.2 == "(Lkotlin/reflect/KClass;)Ljava/lang/Class;"
-                                    {
-                                        // Census top (4536 frames/200k).
-                                        // Dex-verified: non-primitive jClass
-                                        // returns unchanged (sparse-switch
-                                        // only maps the 9 primitive names to
-                                        // wrappers); primitives fall through.
-                                        10u8
-                                    } else if s.1 == "hashCode"
-                                        && s.0 == "Lkotlin/jvm/internal/ClassReference;"
-                                        && s.2 == "()I"
-                                    {
-                                        // = getJavaObjectType(this).hashCode()
-                                        // — for non-primitive jClass that is
-                                        // the universal host hashcode of the
-                                        // class object itself (2638 frames).
-                                        11u8
-                                    } else if false
-                                        && s.1 == "get"
-                                        && s.0 == "Lj$/util/concurrent/ConcurrentHashMap;"
-                                        && s.2 == "(Ljava/lang/Object;)Ljava/lang/Object;"
-                                    {
-                                        // Desugared CHM read-side chain:
-                                        // get+tabAt+unsafe volatiles are
-                                        // ~9.5k frames/200k of koin boot.
-                                        // Single-threaded interpreter —
-                                        // the volatile/CAS machinery is
-                                        // plain reads. Reference-equality
-                                        // hits and definite misses return
-                                        // exactly; anything needing
-                                        // key.equals or treebin/forwarding
-                                        // nodes falls through untouched
-                                        // (read-only — zero mutation risk).
-                                        12u8
-                                    } else {
-                                        0u8
-                                    }
-                                })
-                                .unwrap_or(0);
-                            c.borrow_mut().insert(loc.midx, v);
-                            v
-                        });
+                        // cont.8083: kind identity now comes from the
+                        // consolidated fp cache (encoded 20+kind).
+                        let k = if fp > 20 && fp <= 32 { fp - 20 } else { 0 };
                         match k {
                             1 => SfKind::GetValue,
                             2 => SfKind::ConsoleLevel,
