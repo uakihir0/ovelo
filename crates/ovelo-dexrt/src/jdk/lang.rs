@@ -16121,6 +16121,65 @@ mod string_bounds_probe_tests {
 }
 
 #[cfg(test)]
+mod parse_edge_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Integer/Long parse edge contracts: MIN_VALUE parses (the
+    /// asymmetric magnitude), overflow throws, radix handling,
+    /// leading-plus acceptance, garbage rejection.
+    #[test]
+    fn probe_parse_edge_matrix() {
+        let mut vm = avm();
+        const INT: &str = "Ljava/lang/Integer;";
+        // MIN_VALUE parses exactly — magnitude 2147483648 overflows
+        // positive but is legal negative
+        let min = jstr(&mut vm, "-2147483648");
+        match crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[min]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), i32::MIN, "MIN_VALUE exact"),
+            other => panic!("parseInt MIN unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // positive overflow throws
+        let ovf = jstr(&mut vm, "2147483648");
+        let r = crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[ovf]);
+        assert!(r.is_err(), "positive overflow throws NumberFormatException");
+        // garbage throws
+        let junk = jstr(&mut vm, "12x");
+        let r2 = crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[junk]);
+        assert!(r2.is_err(), "garbage throws");
+        // leading plus accepted
+        let plus = jstr(&mut vm, "+42");
+        match crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[plus]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 42, "leading plus accepted"),
+            _ => panic!("leading plus unresolved"),
+        }
+        // radix-16 parse
+        let hex = jstr(&mut vm, "ff");
+        match crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;I)I", &[hex, V::I32(16)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 255, "hex parse"),
+            other => panic!("radix parse unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // empty string throws
+        let empty = jstr(&mut vm, "");
+        let r3 = crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[empty]);
+        assert!(r3.is_err(), "empty throws");
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
