@@ -49795,3 +49795,23 @@ made fixtures real, and vanished after unique counters); attribution
 is inferential since the failing test name wasn't captured in time,
 but the collision itself is real regardless. Counters added to both.
 Three consecutive full-suite runs green (2257).
+
+cont.7812 — canvas-input pin RETRACTED: re-probing bagaturchess with
+correct `tap` coordinates shows the full touch chain working into
+custom-drawn game views: hit-test finds View_Loading at tap point,
+OnTouchListener.onTouch fires for BOTH action=0 and action=1, the
+listener returns consumed=true, and the app's OWN log line
+"View_Loading_Base.onTouch: action=N" prints — events arrive in game
+code. The earlier "custom-canvas input family" pin was an artifact of
+the tapview/tap confusion (cont.7811). Remaining open question for
+bagatur: the hit view is the LOADING view even in menu state — either
+a persistent overlay swallowing menu touches or the app wedges in
+loading state (separate investigation). fish.rings rotation-arrow tap
+produced no hit-test dump at all in the window — inconclusive whether
+missed coordinates or a dispatch-entry gap; veldsoft board input
+confirmed working in brainstonz/dice.overflow (ImageView tiles), but
+fish.rings uses a different (custom-drawn) board structure.
+Practical guidance: per-game input verification needs TOUCHDBG
+confirmation of dispatch entry before concluding anything; raw
+pixel-diff zero is NOT evidence of input failure (timing, missed
+coordinates, or correct game semantics are all equally consistent).
