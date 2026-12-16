@@ -126,6 +126,7 @@ struct MemTramps<T> {
     find_handler: T,
     athrow: T,
     monitor: T,
+    quantum: T,
 }
 
 /// Compiled-code cache. Owns the JIT module that backs the code pages.
@@ -247,6 +248,10 @@ impl Aot {
             "ovelo_monitor_trampoline",
             crate::ovelo_monitor_trampoline as *const () as usize as *const u8,
         );
+        jb.symbol(
+            "ovelo_quantum_trampoline",
+            crate::ovelo_quantum_trampoline as *const () as usize as *const u8,
+        );
         let mut module = JITModule::new(jb);
         fn import(module: &mut JITModule, name: &str, nargs: usize) -> Option<FuncId> {
             let mut sig = Signature::new(CallConv::SystemV);
@@ -276,6 +281,7 @@ impl Aot {
             find_handler: import(&mut module, "ovelo_find_handler_trampoline", 3)?,
             athrow: import(&mut module, "ovelo_athrow_trampoline", 3)?,
             monitor: import(&mut module, "ovelo_monitor_trampoline", 4)?,
+            quantum: import(&mut module, "ovelo_quantum_trampoline", 2)?,
         };
         let hotness = std::env::var("OVELO_AOT_HOTNESS")
             .ok()
@@ -414,6 +420,20 @@ fn aotdbg() -> bool {
     *D.get_or_init(|| std::env::var_os("OVELO_AOTDBG").is_some())
 }
 
+/// Whether compiled loop headers charge cooperative scheduling quanta.
+/// Temporarily env-switchable so the throughput cost of the countdown lane
+/// can be measured against the same binary; the intended production default
+/// is on because otherwise expanded tier-2 coverage reintroduces worker
+/// starvation in long compiled loops.
+fn aot_quantum_enabled() -> bool {
+    static Q: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *Q.get_or_init(|| {
+        std::env::var("OVELO_AOT_QUANTUM")
+            .map(|v| v != "0")
+            .unwrap_or(true)
+    })
+}
+
 fn build_function(
     midx: u64,
     code: &CodeItem,
@@ -485,6 +505,7 @@ fn build_function(
         find_handler: module.declare_func_in_func(mem_tramps.find_handler, b.func),
         athrow: module.declare_func_in_func(mem_tramps.athrow, b.func),
         monitor: module.declare_func_in_func(mem_tramps.monitor, b.func),
+        quantum: module.declare_func_in_func(mem_tramps.quantum, b.func),
     };
     let nregs = code.registers_size as usize;
     let vars: Vec<Variable> = (0..nregs).map(|_| b.declare_var(types::I64)).collect();
@@ -494,7 +515,13 @@ fn build_function(
     for ins in &table {
         blocks.insert(ins.offset, b.create_block());
     }
-    let entry = blocks[&table[0].offset];
+    // Keep the ABI/prologue in a dedicated entry block rather than in the
+    // first dex instruction's block. A backward branch may legitimately target
+    // offset zero; branching into a prologue-bearing block would either fail
+    // Cranelift validation (the entry carries the ABI params) or re-run the
+    // initialization. The explicit entry jumps once into the instruction
+    // lattice, making offset-zero loop headers ordinary branch targets.
+    let entry = b.create_block();
     b.append_block_params_for_function_params(entry);
     b.switch_to_block(entry);
     let regs_ptr = b.block_params(entry)[0];
@@ -515,10 +542,68 @@ fn build_function(
     }
     let result_var = b.declare_var(types::I64);
     let exc_var = b.declare_var(types::I64);
+    let quantum_var = b.declare_var(types::I64);
     let zero = b.ins().iconst(types::I64, 0);
     b.def_var(result_var, zero);
     b.def_var(exc_var, zero);
+    let quantum_start = b
+        .ins()
+        .iconst(types::I64, crate::AOT_QUANTUM_TICKS);
+    b.def_var(quantum_var, quantum_start);
+    let first_insn_block = blocks[&table[0].offset];
+    b.ins().jump(first_insn_block, &[]);
 
+    // Loop headers receive the cooperative quantum charge. A direct
+    // backward branch is the exact dex evidence of a loop edge; packed
+    // and sparse switch case backedges are included through the shared
+    // payload parser so switch-shaped loops receive the same charge.
+    let mut backward_headers = hashbrown::HashMap::new();
+    let mut mark_backedge = |target: u32, source: u32| {
+        if target <= source {
+            // The interpreter charges per executed instruction, not per
+            // code unit; count executable instructions in the static edge
+            // span rather than using the raw u16 offset distance.
+            let weight = execs
+                .iter()
+                .filter(|x| x.offset >= target && x.offset <= source)
+                .count() as u32;
+            backward_headers
+                .entry(target)
+                .and_modify(|w: &mut u32| *w = (*w).max(weight))
+                .or_insert(weight);
+        }
+    };
+    for ins in &execs {
+        if matches!(ins.opcode, 0x2b | 0x2c) {
+            for (_, delta) in switch_cases(&table, ins).unwrap_or_default() {
+                let abs = ins.offset as i64 + delta as i64;
+                if (0..=u32::MAX as i64).contains(&abs) {
+                    mark_backedge(abs as u32, ins.offset);
+                }
+            }
+        } else if let Some(target) = ins.target {
+            mark_backedge(target, ins.offset);
+        }
+    }
+    // Exception dispatch is control flow too. A handler whose address lies
+    // before the end of its try region can form a backward edge even when no
+    // explicit branch does; charge it conservatively so catch-shaped loops
+    // cannot starve the cooperative worker quantum.
+    for t in &code.tries {
+        let end = t.start_addr.saturating_add(t.insn_count as u32);
+        let Some(last) = end.checked_sub(1) else { continue };
+        let Some(handler) = code.handlers.get(t.handler_idx) else { continue };
+        for addr in handler
+            .handlers
+            .iter()
+            .map(|(_, addr)| *addr)
+            .chain(handler.catch_all_addr)
+        {
+            if addr < end {
+                mark_backedge(addr, last);
+            }
+        }
+    }
     for (i, ins) in execs.iter().enumerate() {
         if !whitelisted(ins.opcode) {
             if aotdbg() {
@@ -526,9 +611,23 @@ fn build_function(
             }
             return None;
         }
-        if i > 0 {
-            // insn 0 shares the entry block (already the current block).
-            b.switch_to_block(blocks[&ins.offset]);
+        b.switch_to_block(blocks[&ins.offset]);
+        let quantum_weight = if aot_quantum_enabled() {
+            backward_headers.get(&ins.offset).copied()
+        } else {
+            None
+        };
+        if let Some(weight) = quantum_weight {
+            emit_quantum_check(
+                &mut b,
+                regs_ptr,
+                flag_ptr,
+                &vars,
+                midx,
+                mem_refs.quantum,
+                weight,
+                quantum_var,
+            );
         }
         let next = execs.get(i + 1).map(|t| blocks[&t.offset]);
         if !emit(
@@ -558,11 +657,56 @@ fn build_function(
             return None; // falls off the end without a return
         }
     }
+    b.seal_block(entry);
     for blk in blocks.values() {
         b.seal_block(*blk);
     }
     b.finalize(cfg);
     Some(func)
+}
+
+/// Decode a switch payload's `(key, relative-target)` pairs. Payloads are
+/// pseudo-instructions and therefore absent from the executable instruction
+/// walk, so both loop-edge discovery and emission need this shared lookup
+/// against the full decoded table.
+fn switch_cases(table: &[Insn], ins: &Insn) -> Option<Vec<(i32, i32)>> {
+    let payload_off = ins.target?;
+    let payload = table
+        .iter()
+        .find(|p| p.is_payload() && p.offset == payload_off)?;
+    let raw = &payload.raw;
+    let mut cases = Vec::new();
+    if ins.opcode == 0x2b {
+        if raw.len() < 4 || raw[0] != 0x0100 {
+            return None;
+        }
+        let size = raw[1] as usize;
+        if raw.len() < 4 + size * 2 {
+            return None;
+        }
+        let first = ((raw[3] as i32) << 16) | raw[2] as i32;
+        for k in 0..size {
+            let i = 4 + k * 2;
+            let delta = ((raw[i + 1] as i32) << 16) | raw[i] as i32;
+            cases.push((first.wrapping_add(k as i32), delta));
+        }
+    } else {
+        if raw.len() < 2 || raw[0] != 0x0200 {
+            return None;
+        }
+        let size = raw[1] as usize;
+        if raw.len() < 2 + size * 4 {
+            return None;
+        }
+        for k in 0..size {
+            let ki = 2 + k * 2;
+            let key = ((raw[ki + 1] as i32) << 16) | raw[ki] as i32;
+            let ti = 2 + size * 2 + k * 2;
+            let delta = ((raw[ti + 1] as i32) << 16) | raw[ti] as i32;
+            cases.push((key, delta));
+        }
+    }
+    Some(cases)
 }
 
 fn is_terminator(ins: &Insn) -> bool {
@@ -585,6 +729,51 @@ fn spill_regs_for_service(b: &mut FunctionBuilder, regs_ptr: Value, vars: &[Vari
         b.ins()
             .store(MemFlagsData::trusted(), v, regs_ptr, i as i32 * 8);
     }
+}
+
+/// Charge cooperative scheduling quanta at compiled backward-edge headers.
+/// The counter is an ordinary SSA integer: coroutine freeze preserves the
+/// compiled native frame's machine state, and a non-reference countdown
+/// needs no GC backing-store root. Most iterations are only subtract +
+/// branch; only an exhausted slice crosses into the runtime service.
+#[allow(clippy::too_many_arguments)]
+fn emit_quantum_check(
+    b: &mut FunctionBuilder,
+    regs_ptr: Value,
+    flag_ptr: Value,
+    vars: &[Variable],
+    caller_midx: u64,
+    quantum_ref: FuncRef,
+    weight: u32,
+    quantum_var: Variable,
+) {
+    let cnt = b.use_var(quantum_var);
+    let dec = b.ins().iadd_imm_s(cnt, -(weight.max(1) as i64));
+    b.def_var(quantum_var, dec);
+    let do_call = b.create_block();
+    let done = b.create_block();
+    b.set_cold_block(do_call);
+    let empty = b.ins().icmp_imm_s(IntCC::SignedLessThanOrEqual, dec, 0);
+    b.ins().brif(empty, do_call, &[], done, &[]);
+
+    b.switch_to_block(do_call);
+    b.seal_block(do_call);
+    spill_regs_for_service(b, regs_ptr, vars);
+    let caller = b.ins().iconst(types::I64, caller_midx as i64);
+    let reset = b
+        .ins()
+        .iconst(types::I64, crate::AOT_QUANTUM_TICKS);
+    b.def_var(quantum_var, reset);
+    let call = b.ins().call(quantum_ref, &[caller, flag_ptr]);
+    let rv = b.inst_results(call)[0];
+    // Budget exhaustion is an internal VM guard rather than guest dex
+    // control flow, so it bypasses catch dispatch exactly like the
+    // interpreter's direct Err return does.
+    emit_service_trap_branch(b, flag_ptr, rv, None);
+    b.ins().jump(done, &[]);
+
+    b.switch_to_block(done);
+    b.seal_block(done);
 }
 
 /// Branch out of compiled code when a tier-2 runtime service trapped.
@@ -1178,45 +1367,9 @@ fn emit(
             // branch deltas relative to the switch instruction itself;
             // keep that exact arithmetic here rather than reconstructing
             // it from interpreter state.
-            let Some(payload_off) = ins.target else { return false };
-            let Some(payload) = table
-                .iter()
-                .find(|p| p.is_payload() && p.offset == payload_off)
-            else {
+            let Some(cases) = switch_cases(table, ins) else {
                 return false;
             };
-            let raw = &payload.raw;
-            let mut cases: Vec<(i32, i32)> = Vec::new();
-            if op == 0x2b {
-                if raw.len() < 4 || raw[0] != 0x0100 {
-                    return false;
-                }
-                let size = raw[1] as usize;
-                if raw.len() < 4 + size * 2 {
-                    return false;
-                }
-                let first = ((raw[3] as i32) << 16) | raw[2] as i32;
-                for k in 0..size {
-                    let i = 4 + k * 2;
-                    let delta = ((raw[i + 1] as i32) << 16) | raw[i] as i32;
-                    cases.push((first.wrapping_add(k as i32), delta));
-                }
-            } else {
-                if raw.len() < 2 || raw[0] != 0x0200 {
-                    return false;
-                }
-                let size = raw[1] as usize;
-                if raw.len() < 2 + size * 4 {
-                    return false;
-                }
-                for k in 0..size {
-                    let ki = 2 + k * 2;
-                    let key = ((raw[ki + 1] as i32) << 16) | raw[ki] as i32;
-                    let ti = 2 + size * 2 + k * 2;
-                    let delta = ((raw[ti + 1] as i32) << 16) | raw[ti] as i32;
-                    cases.push((key, delta));
-                }
-            }
             let v = r(b, ins.regs[0] as usize);
             for (key, delta) in cases {
                 let abs = ins.offset as i64 + delta as i64;

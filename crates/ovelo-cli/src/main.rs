@@ -3264,6 +3264,24 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     Some((_, _, first)) => {
                         // Frame generation moved: restart the quiet window
                         // but keep the first-contact instant for the cap.
+                        // The cap itself must also be evaluated here: a
+                        // blinking selection handle can advance generation
+                        // on EVERY frame, meaning two equal samples never
+                        // occur and the equality-only cap check is unreachable
+                        // (waitidle generation-churn cap).
+                        let held = now.duration_since(first).as_millis();
+                        let cap = (a1 as u128) * 10 + 5000;
+                        if held >= cap {
+                            for ev in script_events[script_pos + 1..].iter_mut() {
+                                ev.0 += held;
+                            }
+                            if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                                eprintln!("[inputdbg] waitidle churn-capped {held}ms");
+                            }
+                            script_pos += 1;
+                            waitidle_state = None;
+                            continue;
+                        }
                         waitidle_state = Some((gen, now, first));
                         break;
                     }

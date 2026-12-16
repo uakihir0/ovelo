@@ -54263,6 +54263,13 @@ same OS-entropy contract as generateSeed with negative-count
 NegativeArraySizeException. Deferred: Random ints/longs/doubles stream
 factories (java 17 — stream machinery for marginal app usage).
 
+cont.8277 — F-Droid regression check PASS at dca6c0305: full store renders
+identically to the cont.8062 baseline — New apps with downloaded icons
+(Phone Sense/Parked/Nightjar/ReciPath), Recently updated, Categories,
+bottom nav with My-apps badge 150. App-hiding dialog still intercepts
+(scrim) as before — unchanged behavior, no regression from this week's
+tier-2b/Security-provider/JDK lanes.
+
 cont.8341 (defect #221 COW bulk-add + executor factories):
 CopyOnWriteArrayList.addAllAbsent implemented (equals-driven dedupe per
 element, count-of-added answer, idempotence pinned). Executors
@@ -54315,3 +54322,78 @@ SAX Attributes accessors → null (SAX spec), XmlPullParser getAttributeName/
 Namespace/Value → IndexOutOfBoundsException (kxml2 contract). The
 negative-clamp audit lane's remaining hits are defensive-indexing inside
 layout/range math (correct) or already guarded — family audit closed.
+
+## cont.8347 — register-root ownership made coroutine-migration safe
+
+`RegRangeGuard` registrations were thread-local while the frames they protect
+are coroutine-local. A worker coroutine can yield on one dispatcher thread and
+resume on another; a guard created before the yield would then remain
+registered only on the original thread, scanned unpredictably while live, and
+leak as a stale registration if dropped on the resume thread. This affected
+interpreted frames as well as tier-2 native frames whenever a call chain
+suspended.
+
+The registry is now owned by the `Vm` itself (`Rc<RefCell<Vec<_>>>`). Guards
+clone that registry handle, so scanning and deregistration follow the VM/heap
+rather than the host thread. The regression pin recreates the hazardous shape
+explicitly: create a guard on one thread, move it live to another, verify the
+VM registry still scans it, then drop it there and verify removal. Ownership
+microbenchmarks show the VM-Rc shape is performance-neutral versus the old
+thread-local push/pop (~1ns class in both shapes), unlike a global mutex.
+
+
+## cont.8348 — Cranelift prologue separated from dex entry instruction
+
+A backward dex branch may legitimately target offset zero. The tier-2 emitter
+previously made the first instruction's IR block double as the Cranelift ABI
+entry, so such a branch either targeted a block carrying function parameters
+(validation failure) or would have rerun prologue initialization. Feeder census
+found 203 methods with direct backward branches to offset zero, meaning the
+"100% opcode-compilable" opcode census overestimated real emission coverage.
+
+The compiler now emits a dedicated prologue entry block that initializes the
+lane state once and jumps into the ordinary instruction lattice. Offset-zero
+loop headers are therefore ordinary branch targets. The regression pin builds
+a loop whose header is literally dex offset zero, requires successful AOT
+compilation, and compares 100- and 10,000-iteration sums with interpreter
+semantics.
+
+
+## cont.8349 — compiled backward edges charge cooperative quanta
+
+Tier-2 exact-service expansion made long dex loops eligible for native
+compilation, but compiled frames initially had no interpreter-equivalent
+scheduling charge: an expanded hot loop could monopolize a worker activation
+and reintroduce the starvation shape that tier-2a avoided only because fewer
+methods compiled. Compiled backward-edge headers now decrement an SSA
+countdown weighted by the static instruction span and enter a runtime service
+in fixed quanta. The service uses the exact worker-suspension path as the
+interpreter; most iterations remain only subtract+branch.
+
+Loop discovery covers direct backward branches, packed/sparse-switch case
+backedges through a shared payload parser, and conservative catch-handler
+backedges. Regression pins cover exact arithmetic across quantum boundaries,
+a real stackful-coroutine freeze/resume of a compiled native frame, and a
+catch-shaped loop whose only backward control edge is exception dispatch.
+The dense-loop benchmark is env-controllable (`OVELO_AOT_QUANTUM=0/1`) so the
+countdown cost is measured rather than assumed.
+
+Controlled release A/B on the dense-loop benchmark shows the countdown is
+within noise at extreme header frequency: quantum off 0.70-0.71 ns/iter,
+quantum on 0.70-0.72 ns/iter across alternating runs. Budget exhaustion now
+mirrors the interpreter shape by propagating a guest InternalError rather
+than raising a host VM fault, and clinit suppression is honored.
+
+## cont.8350 — waitidle churn cap made reachable
+
+The input harness's `waitidle` cap was evaluated only after two consecutive
+samples saw the same frame generation. Selection handles and caret blink can
+advance generation on every frame, so the generation-change arm kept
+restarting the quiet window and the cumulative cap was unreachable. Longpress
+and selection-handle gates therefore consumed the full 400s input cap even
+though the semantic OCR detectors passed.
+
+The generation-change arm now evaluates the same cumulative cap before
+restarting the quiet window. This is a harness determinism fix, not a runtime
+semantic change; the longpress/selhandle gates are the regression evidence
+and should no longer spend minutes parked after the correct final render.
