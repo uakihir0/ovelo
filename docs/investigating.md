@@ -52643,3 +52643,10 @@ cont.8200 (LocalTime.atDate): combines the date midnight wall with the
 time-of-day into a LocalDateTime — closes the last missing conversion
 in the time API scan. (Note: cont numbering jumped to 8200 to stay
 clear of the concurrent session's 80xx append space.)
+
+cont.8066 — vocabletrainer VERIFIED 92 (navigation-class): clickview
+TLDR hit=true dismisses the beta-warning dialog → clickview EDIT LIST
+hit=true navigates to the Lists activity (correct empty state, cyan
+FAB, action-bar icons render). CAVEATS: FAB coordinate tap did not
+open the list-creation form (form-commit/icon-button wedge family);
+chain stops at navigation. Counted at audiometry navigation standard.
