@@ -50856,3 +50856,16 @@ handling. Decisive experiment ready-made: OVELO_BMPDUMP dumps source
 rasters as PPM — clean source + striped screen incriminates the blit,
 striped source incriminates decode/commit. Run against fossify gallery
 thumbnails after the gate suite.
+
+cont.7838 — compose pin NUANCED FINAL: first navigation (menu → level
+select) reproducibly works. But SECOND-level interaction never lands
+across 3 probe designs: fixed 60s spacing, fixed 75s spacing, and
+waitidle-3000 choreography — the Continue button and level-1 chip taps
+produce no navigation even 65-95s post-tap. Timing alone cannot
+explain it (waitidle pauses until frame generation stabilizes).
+Refined hypothesis for lanes: simple compose layouts hit-test
+correctly, but scrollable/LazyColumn content (the level grid is a
+lazy list) has genuinely displaced or broken hit frames — the
+original hitframe pin survives scoped to lazy/virtualized compose
+content. Repro: io.github.cuso4deposit.regexcrossword, tap Easy (works,
+navigates), then tap any level chip or Continue (never navigates).
