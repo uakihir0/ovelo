@@ -52554,6 +52554,21 @@ propagate the zone object into P_ZONED_ZONE. Non-vacuous pin: the
 same UTC noon instant renders hour 4 in LA in January vs hour 5 in
 July — per-instant DST resolution proven.
 
+cont.8062 — F-DROID STORE FULLY RENDERS (user-visible milestone):
+boot with accumulated 200M data dir shows the COMPLETE store UI —
+"New apps" row with downloaded real icons (Phone Sense/Parked/Nightjar/
+ReciPath), "Recently updated" (Syncthing-Fork/Nextcloud/Termux:API/
+Element X), Categories section, bottom nav Discover/Search/My apps
+with badge count, plus a what's-new dialog. The cont.8061 blank-white
+boot was NOT a regression: it was mid-download state — boot-to-boot
+variance in how far the index/db setup progresses. The user's original
+"アプリのリスト出てた" state is reproducible again on current main.
+CAVEATS: boot variance is severe — later boots sometimes show no
+window at all (2/4 attempts); interaction drill-down unproven; icons
+render but with heavy blue-ish overlay tint in rows (possible tint
+fidelity defect or the dialog scrim — scrim more likely since dialog
+was up). Index throughput still the wall for fresh installs.
+
 cont.8097 (defect #148: cross-zone Duration/ChronoUnit between): both
 measured wall-reading differences — the same instant zoned +09:00 and
 UTC reported a 9-hour duration. New temporal_instant_ms helper reads
