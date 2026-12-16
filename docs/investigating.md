@@ -49823,3 +49823,13 @@ parsing either mismatched hex tokens or misread digit strings as
 decimal. Real radix state now: integer parse/hasNext both go through
 from_str_radix (signs preserved), radix() echoes. Pin: hex ff/10/zz
 discrimination matrix. Suite green.
+
+cont.7844 (feature: BigInteger modular-arithmetic completion):
+modInverse implemented via extended Euclidean with exact java failure
+contract (non-invertible/non-positive-modulus ArithmeticException) —
+pure-java RSA/ECDSA in wallets and legacy crypto libs live on it.
+isProbablePrime via Miller-Rabin with 8 small-prime bases after
+trial division — oracle matrix includes the Carmichael number 561
+which fools Fermat-only implementations. nextProbablePrime scans odd
+candidates. Oracles verified: inverse of 3 mod 7 = 5, 7919/7901 prime
+chain. Suite green.
