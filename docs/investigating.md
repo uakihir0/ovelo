@@ -49939,3 +49939,14 @@ which R8 full-mode obfuscation rewrites (feeder's compose view is
 `Lz01;`) — obfuscated apps fall into the custom_draw path instead;
 both paths share the invalid-seq caching so behavior is equivalent,
 but name-keyed diagnostics (OVELO_HIDECLS et al) are blind for them.
+
+cont.7814 — nitroshare intro chain verified: clickview SKIP hit=true →
+main screen ("No transfers in progress" empty state + pink upload FAB
++ drawer) — the material-intro-library onboarding pattern navigates
+end-to-end (same lib family as many apps). billthefarmer.editor text
+chain verified: typed "the quick brown fox" appears in the editor
+document with Editor.txt/UTF-8 toolbar chrome — keyboard input →
+document → display end-to-end in a real utility. Note: store contains
+a template-stub APK under org.billthefarmer.notes (renders package
+name + "Tap me" button — hello-world scaffold, not the real notes
+app); store-content anomaly worth a census of template stubs.
