@@ -117,3 +117,28 @@ distinguish these states either, so the erasure is arguably more
 correct; validate with the RecyclerView lp.mDecorInsets stub pin during
 implementation — it is the canonical consumer of the never-written stub
 path.
+
+## Migration sequencing — shadow-write pattern (lowest risk)
+
+Instance construction surface is small (~5-6 allocation sites in lib.rs,
+inventoried). Field access centralizes through the iget/iput handlers,
+pseudo_get/pseudo_set, and ~35 direct read sites. Migration in three
+independently-shippable steps:
+
+1. **shadow write**: instances gain `slots`/`overflow` alongside the
+   existing map; every write writes BOTH the legacy map and the correct
+   new location; reads unchanged. Zero behavioral delta by construction —
+   validates write-path correctness (layout assignment, overflow routing)
+   under the full gate suite with zero read risk. Cost: temporary double
+   write + memory.
+2. **dense read** behind OVELO_DENSE_LAYOUT (default off, then default
+   on): reads go dense-first for declared fields, overflow/legacy for
+   the rest. Any divergence is bisectable per-boot with the flag; the
+   RecyclerView stub pin and the sorted-collect audit sites validate
+   the edge semantics.
+3. **legacy cleanup**: drop the redundant storage for declared fields
+   (the map stays as the overflow container). Memory and write cost
+   return to single.
+
+Each step is its own commit + gate suite. Step 1 alone is expected to
+cost 5-10% write-path time; steps 2-3 recover it with the read win.
