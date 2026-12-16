@@ -266,6 +266,134 @@ pub(crate) struct HotFlags {
     pub scope_nocancel: bool,
     pub sofdbg: bool,
     pub superdbg: bool,
+    pub actdbg: bool,
+    pub actxdbg: bool,
+    pub adapterdbg: bool,
+    pub adddbg: bool,
+    pub alpha1: bool,
+    pub alphadbg: bool,
+    pub assetdbg: bool,
+    pub asyncddbg: bool,
+    pub atomicdbg: bool,
+    pub basedbg: bool,
+    pub bgdbg: bool,
+    pub bgwrite: bool,
+    pub binddbg: bool,
+    pub canvasdbg: bool,
+    pub casdbg: bool,
+    pub cctordbg: bool,
+    pub cddbg: bool,
+    pub clipdbg: bool,
+    pub cl_simple: bool,
+    pub cmsdbg: bool,
+    pub coldbg: bool,
+    pub collapsedbg: bool,
+    pub colordbg: bool,
+    pub compose_exact: bool,
+    pub containsdbg: bool,
+    pub contentdbg: bool,
+    pub csldbg: bool,
+    pub ctordbg: bool,
+    pub ctxdbg: bool,
+    pub dbounds: bool,
+    pub dlgdbg: bool,
+    pub dnsdbg: bool,
+    pub draindbg: bool,
+    pub drawdbg: bool,
+    pub drawdbg_dump: bool,
+    pub fabdbg: bool,
+    pub fabdbg2: bool,
+    pub factdbg: bool,
+    pub filedbg: bool,
+    pub fitdbg: bool,
+    pub fmtdbg: bool,
+    pub framedbg: bool,
+    pub gldbg: bool,
+    pub imgdbg: bool,
+    pub infldbg: bool,
+    pub inputdbg: bool,
+    pub intentdbg: bool,
+    pub iterdbg: bool,
+    pub jobdbg: bool,
+    pub jsondbg: bool,
+    pub keydbg: bool,
+    pub layerdbg: bool,
+    pub layoutdbg: bool,
+    pub listwatch: bool,
+    pub loaderdbg: bool,
+    pub mapdbg: bool,
+    pub matchexact: bool,
+    pub matdbg: bool,
+    pub mcdbg: bool,
+    pub measdbg: bool,
+    pub measdbg_all: bool,
+    pub measwho: bool,
+    pub meas_strict: bool,
+    pub mediadbg: bool,
+    pub metadbg: bool,
+    pub modal_passthrough: bool,
+    pub msrdbg: bool,
+    pub negframedbg: bool,
+    pub netdbg: bool,
+    pub niodbg: bool,
+    pub nodedump: bool,
+    pub no_meas_fixup: bool,
+    pub no_meas_memo: bool,
+    pub no_winmirror: bool,
+    pub nullget: bool,
+    pub numfmtdbg: bool,
+    pub ondrawdbg: bool,
+    pub opsdbg: bool,
+    pub orddbg: bool,
+    pub osdbg: bool,
+    pub p12dbg: bool,
+    pub paintdbg: bool,
+    pub paneldbg: bool,
+    pub parkdbg: bool,
+    pub pathdbg: bool,
+    pub picdbg: bool,
+    pub pkgdbg: bool,
+    pub popdbg: bool,
+    pub prefdbg: bool,
+    pub recbt: bool,
+    pub rendbg: bool,
+    pub reoffer_input_conn: bool,
+    pub restart_noop: bool,
+    pub rlspec: bool,
+    pub rndbg: bool,
+    pub rnposdbg: bool,
+    pub rxdbg: bool,
+    pub seldbg: bool,
+    pub settext_dex: bool,
+    pub streamdbg: bool,
+    pub stubdbg: bool,
+    pub sublistdbg: bool,
+    pub tadbg: bool,
+    pub tcdbg: bool,
+    pub tcolordbg: bool,
+    pub textdbg: bool,
+    pub textmeas: bool,
+    pub textstack: bool,
+    pub text_simple: bool,
+    pub themedbg: bool,
+    pub tilfloor: bool,
+    pub tintcensus: bool,
+    pub tlsdbg: bool,
+    pub touchdbg: bool,
+    pub trace_draw: bool,
+    pub trace_menu: bool,
+    pub tvldbg: bool,
+    pub uimodedbg: bool,
+    pub undead_spec: bool,
+    pub uridbg: bool,
+    pub uuiddbg: bool,
+    pub vecdbg: bool,
+    pub visdbg: bool,
+    pub vtdbg: bool,
+    pub wdist: bool,
+    pub xexpand: bool,
+    pub xlatedbg: bool,
+    pub zipdbg: bool,
 }
 
 /// One-time-computed hot-lane flag bundle — see [`HotFlags`].
@@ -314,6 +442,134 @@ pub(crate) fn hotflags() -> &'static HotFlags {
         scope_nocancel: dbg_flag("OVELO_SCOPE_NOCANCEL"),
         sofdbg: dbg_flag("OVELO_SOFDBG"),
         superdbg: dbg_flag("OVELO_SUPERDBG"),
+        actdbg: dbg_flag("OVELO_ACTDBG"),
+        actxdbg: dbg_flag("OVELO_ACTXDBG"),
+        adapterdbg: dbg_flag("OVELO_ADAPTERDBG"),
+        adddbg: dbg_flag("OVELO_ADDDBG"),
+        alpha1: dbg_flag("OVELO_ALPHA1"),
+        alphadbg: dbg_flag("OVELO_ALPHADBG"),
+        assetdbg: dbg_flag("OVELO_ASSETDBG"),
+        asyncddbg: dbg_flag("OVELO_ASYNCDDBG"),
+        atomicdbg: dbg_flag("OVELO_ATOMICDBG"),
+        basedbg: dbg_flag("OVELO_BASEDBG"),
+        bgdbg: dbg_flag("OVELO_BGDBG"),
+        bgwrite: dbg_flag("OVELO_BGWRITE"),
+        binddbg: dbg_flag("OVELO_BINDDBG"),
+        canvasdbg: dbg_flag("OVELO_CANVASDBG"),
+        casdbg: dbg_flag("OVELO_CASDBG"),
+        cctordbg: dbg_flag("OVELO_CCTORDBG"),
+        cddbg: dbg_flag("OVELO_CDDBG"),
+        clipdbg: dbg_flag("OVELO_CLIPDBG"),
+        cl_simple: dbg_flag("OVELO_CL_SIMPLE"),
+        cmsdbg: dbg_flag("OVELO_CMSDBG"),
+        coldbg: dbg_flag("OVELO_COLDBG"),
+        collapsedbg: dbg_flag("OVELO_COLLAPSEDBG"),
+        colordbg: dbg_flag("OVELO_COLORDBG"),
+        compose_exact: dbg_flag("OVELO_COMPOSE_EXACT"),
+        containsdbg: dbg_flag("OVELO_CONTAINSDBG"),
+        contentdbg: dbg_flag("OVELO_CONTENTDBG"),
+        csldbg: dbg_flag("OVELO_CSLDBG"),
+        ctordbg: dbg_flag("OVELO_CTORDBG"),
+        ctxdbg: dbg_flag("OVELO_CTXDBG"),
+        dbounds: dbg_flag("OVELO_DBOUNDS"),
+        dlgdbg: dbg_flag("OVELO_DLGDBG"),
+        dnsdbg: dbg_flag("OVELO_DNSDBG"),
+        draindbg: dbg_flag("OVELO_DRAINDBG"),
+        drawdbg: dbg_flag("OVELO_DRAWDBG"),
+        drawdbg_dump: dbg_flag("OVELO_DRAWDBG_DUMP"),
+        fabdbg: dbg_flag("OVELO_FABDBG"),
+        fabdbg2: dbg_flag("OVELO_FABDBG2"),
+        factdbg: dbg_flag("OVELO_FACTDBG"),
+        filedbg: dbg_flag("OVELO_FILEDBG"),
+        fitdbg: dbg_flag("OVELO_FITDBG"),
+        fmtdbg: dbg_flag("OVELO_FMTDBG"),
+        framedbg: dbg_flag("OVELO_FRAMEDBG"),
+        gldbg: dbg_flag("OVELO_GLDBG"),
+        imgdbg: dbg_flag("OVELO_IMGDBG"),
+        infldbg: dbg_flag("OVELO_INFLDBG"),
+        inputdbg: dbg_flag("OVELO_INPUTDBG"),
+        intentdbg: dbg_flag("OVELO_INTENTDBG"),
+        iterdbg: dbg_flag("OVELO_ITERDBG"),
+        jobdbg: dbg_flag("OVELO_JOBDBG"),
+        jsondbg: dbg_flag("OVELO_JSONDBG"),
+        keydbg: dbg_flag("OVELO_KEYDBG"),
+        layerdbg: dbg_flag("OVELO_LAYERDBG"),
+        layoutdbg: dbg_flag("OVELO_LAYOUTDBG"),
+        listwatch: dbg_flag("OVELO_LISTWATCH"),
+        loaderdbg: dbg_flag("OVELO_LOADERDBG"),
+        mapdbg: dbg_flag("OVELO_MAPDBG"),
+        matchexact: dbg_flag("OVELO_MATCHEXACT"),
+        matdbg: dbg_flag("OVELO_MATDBG"),
+        mcdbg: dbg_flag("OVELO_MCDBG"),
+        measdbg: dbg_flag("OVELO_MEASDBG"),
+        measdbg_all: dbg_flag("OVELO_MEASDBG_ALL"),
+        measwho: dbg_flag("OVELO_MEASWHO"),
+        meas_strict: dbg_flag("OVELO_MEAS_STRICT"),
+        mediadbg: dbg_flag("OVELO_MEDIADBG"),
+        metadbg: dbg_flag("OVELO_METADBG"),
+        modal_passthrough: dbg_flag("OVELO_MODAL_PASSTHROUGH"),
+        msrdbg: dbg_flag("OVELO_MSRDBG"),
+        negframedbg: dbg_flag("OVELO_NEGFRAMEDBG"),
+        netdbg: dbg_flag("OVELO_NETDBG"),
+        niodbg: dbg_flag("OVELO_NIODBG"),
+        nodedump: dbg_flag("OVELO_NODEDUMP"),
+        no_meas_fixup: dbg_flag("OVELO_NO_MEAS_FIXUP"),
+        no_meas_memo: dbg_flag("OVELO_NO_MEAS_MEMO"),
+        no_winmirror: dbg_flag("OVELO_NO_WINMIRROR"),
+        nullget: dbg_flag("OVELO_NULLGET"),
+        numfmtdbg: dbg_flag("OVELO_NUMFMTDBG"),
+        ondrawdbg: dbg_flag("OVELO_ONDRAWDBG"),
+        opsdbg: dbg_flag("OVELO_OPSDBG"),
+        orddbg: dbg_flag("OVELO_ORDDBG"),
+        osdbg: dbg_flag("OVELO_OSDBG"),
+        p12dbg: dbg_flag("OVELO_P12DBG"),
+        paintdbg: dbg_flag("OVELO_PAINTDBG"),
+        paneldbg: dbg_flag("OVELO_PANELDBG"),
+        parkdbg: dbg_flag("OVELO_PARKDBG"),
+        pathdbg: dbg_flag("OVELO_PATHDBG"),
+        picdbg: dbg_flag("OVELO_PICDBG"),
+        pkgdbg: dbg_flag("OVELO_PKGDBG"),
+        popdbg: dbg_flag("OVELO_POPDBG"),
+        prefdbg: dbg_flag("OVELO_PREFDBG"),
+        recbt: dbg_flag("OVELO_RECBT"),
+        rendbg: dbg_flag("OVELO_RENDBG"),
+        reoffer_input_conn: dbg_flag("OVELO_REOFFER_INPUT_CONN"),
+        restart_noop: dbg_flag("OVELO_RESTART_NOOP"),
+        rlspec: dbg_flag("OVELO_RLSPEC"),
+        rndbg: dbg_flag("OVELO_RNDBG"),
+        rnposdbg: dbg_flag("OVELO_RNPOSDBG"),
+        rxdbg: dbg_flag("OVELO_RXDBG"),
+        seldbg: dbg_flag("OVELO_SELDBG"),
+        settext_dex: dbg_flag("OVELO_SETTEXT_DEX"),
+        streamdbg: dbg_flag("OVELO_STREAMDBG"),
+        stubdbg: dbg_flag("OVELO_STUBDBG"),
+        sublistdbg: dbg_flag("OVELO_SUBLISTDBG"),
+        tadbg: dbg_flag("OVELO_TADBG"),
+        tcdbg: dbg_flag("OVELO_TCDBG"),
+        tcolordbg: dbg_flag("OVELO_TCOLORDBG"),
+        textdbg: dbg_flag("OVELO_TEXTDBG"),
+        textmeas: dbg_flag("OVELO_TEXTMEAS"),
+        textstack: dbg_flag("OVELO_TEXTSTACK"),
+        text_simple: dbg_flag("OVELO_TEXT_SIMPLE"),
+        themedbg: dbg_flag("OVELO_THEMEDBG"),
+        tilfloor: dbg_flag("OVELO_TILFLOOR"),
+        tintcensus: dbg_flag("OVELO_TINTCENSUS"),
+        tlsdbg: dbg_flag("OVELO_TLSDBG"),
+        touchdbg: dbg_flag("OVELO_TOUCHDBG"),
+        trace_draw: dbg_flag("OVELO_TRACE_DRAW"),
+        trace_menu: dbg_flag("OVELO_TRACE_MENU"),
+        tvldbg: dbg_flag("OVELO_TVLDBG"),
+        uimodedbg: dbg_flag("OVELO_UIMODEDBG"),
+        undead_spec: dbg_flag("OVELO_UNDEAD_SPEC"),
+        uridbg: dbg_flag("OVELO_URIDBG"),
+        uuiddbg: dbg_flag("OVELO_UUIDDBG"),
+        vecdbg: dbg_flag("OVELO_VECDBG"),
+        visdbg: dbg_flag("OVELO_VISDBG"),
+        vtdbg: dbg_flag("OVELO_VTDBG"),
+        wdist: dbg_flag("OVELO_WDIST"),
+        xexpand: dbg_flag("OVELO_XEXPAND"),
+        xlatedbg: dbg_flag("OVELO_XLATEDBG"),
+        zipdbg: dbg_flag("OVELO_ZIPDBG"),
     })
 }
 
@@ -594,6 +850,8 @@ impl ThrowSite {
         }
     }
 }
+
+type MethodTables = hashbrown::HashMap<GIdx, (std::rc::Rc<Vec<Insn>>, std::rc::Rc<Vec<u32>>)>;
 
 /// DEX interpreter over one or more [`DexFile`]s (multi-dex apps) —
 /// heap, threads, and interpreter state for one guest.
@@ -1005,11 +1263,10 @@ pub struct Vm {
     code_cache: std::cell::RefCell<HashMap<GIdx, std::rc::Rc<ovelo_dex::CodeItem>>>,
     /// `midx` → decoded instruction table — `exec_frame` re-decoded
     /// every instruction of a method on every call into it.
-    insn_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, std::rc::Rc<Vec<Insn>>>>,
+    table_cache: std::cell::RefCell<MethodTables>,
     /// `midx` → dense code-unit offset → instruction-index map. A
     /// binary search per executed opcode is the interpreter's hottest
     /// fixed cost in large parser methods.
-    pcmap_cache: std::cell::RefCell<HashMap<GIdx, std::rc::Rc<Vec<u32>>>>,
     /// `midx` → canonical field for methods exactly shaped as a simple
     /// instance getter (`iget* this; return*`). Compose/data classes
     /// call these hundreds of thousands of times per frame.
@@ -2376,8 +2633,7 @@ impl Vm {
             ancestor_memo: std::cell::RefCell::new(HashMap::new()),
             method_sig_cache: std::cell::RefCell::new(HashMap::new()),
             code_cache: std::cell::RefCell::new(HashMap::new()),
-            insn_cache: std::cell::RefCell::new(HashMap::new()),
-            pcmap_cache: std::cell::RefCell::new(HashMap::new()),
+            table_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             simple_getter_cache: std::cell::RefCell::new(HashMap::new()),
             reg_pool: Vec::new(),
             method_desc_cache: std::cell::RefCell::new(HashMap::new()),
@@ -2461,8 +2717,7 @@ impl Vm {
         self.ancestor_memo.borrow_mut().clear();
         self.method_sig_cache.borrow_mut().clear();
         self.code_cache.borrow_mut().clear();
-        self.insn_cache.borrow_mut().clear();
-        self.pcmap_cache.borrow_mut().clear();
+        self.table_cache.borrow_mut().clear();
         self.method_desc_cache.borrow_mut().clear();
         self.main_getter_cache.borrow_mut().clear();
         self.resolve_cache.borrow_mut().clear();
@@ -17244,31 +17499,24 @@ impl Vm {
             }
             c
         };
-        let table_hit = self.insn_cache.borrow().get(&loc.midx).cloned();
-        let table = if let Some(t) = table_hit {
-            t
-        } else {
-            let t = std::rc::Rc::new(decode_all(&code.insns).map_err(E::Vm)?);
-            if let Ok(mut cache_guard) = self.insn_cache.try_borrow_mut() {
-                cache_guard.insert(loc.midx, t.clone());
-            }
-            t
-        };
-        let pcmap_hit = self.pcmap_cache.borrow().get(&loc.midx).cloned();
-        let pcmap = if let Some(m) = pcmap_hit {
-            m
-        } else {
-            let mut m = vec![0u32; code.insns.len().saturating_add(1)];
-            for (pos, insn) in table.iter().enumerate() {
-                if let Some(slot) = m.get_mut(insn.offset as usize) {
-                    *slot = pos as u32 + 1;
+        let (table, pcmap) = {
+            let hit = self.table_cache.borrow().get(&loc.midx).cloned();
+            if let Some(pair) = hit {
+                pair
+            } else {
+                let t = std::rc::Rc::new(decode_all(&code.insns).map_err(E::Vm)?);
+                let mut m = vec![0u32; code.insns.len().saturating_add(1)];
+                for (pos, insn) in t.iter().enumerate() {
+                    if let Some(slot) = m.get_mut(insn.offset as usize) {
+                        *slot = pos as u32 + 1;
+                    }
                 }
+                let m = std::rc::Rc::new(m);
+                if let Ok(mut cache_guard) = self.table_cache.try_borrow_mut() {
+                    cache_guard.insert(loc.midx, (t.clone(), m.clone()));
+                }
+                (t, m)
             }
-            let m = std::rc::Rc::new(m);
-            if let Ok(mut cache_guard) = self.pcmap_cache.try_borrow_mut() {
-                cache_guard.insert(loc.midx, m.clone());
-            }
-            m
         };
         let nregs = code.registers_size as usize;
         let mut regs = self.reg_pool.pop().unwrap_or_default();

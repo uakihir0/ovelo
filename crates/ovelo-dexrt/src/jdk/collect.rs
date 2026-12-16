@@ -576,7 +576,7 @@ pub(crate) fn enqueue_executor_task_pub(vm: &mut Vm, ex: u32, r: u32) {
 }
 
 fn enqueue_executor_task(vm: &mut Vm, ex: u32, r: u32) {
-    if crate::dbg_flag("OVELO_DRAINDBG") {
+    if crate::hotflags().draindbg {
         let cls = vm
             .heap
             .class_of(r)
@@ -2128,7 +2128,7 @@ pub(crate) fn call(
                 }
             }
             "park" | "parkNanos" | "parkUntil" => {
-                if crate::dbg_flag("OVELO_CORDBG") {
+                if crate::hotflags().cordbg {
                     eprintln!(
                         "[cordbg] {name} cur_thread={} cur_runnable={}",
                         vm.cur_thread, vm.cur_runnable
@@ -2203,7 +2203,7 @@ pub(crate) fn call(
                         0
                     };
                     if suspend_due != 0 {
-                        if crate::dbg_flag("OVELO_PARKDBG") && suspend_due == u64::MAX {
+                        if crate::hotflags().parkdbg && suspend_due == u64::MAX {
                             let frames: Vec<String> =
                                 vm.describe_stack().iter().rev().take(8).cloned().collect();
                             eprintln!(
@@ -2276,7 +2276,7 @@ pub(crate) fn call(
                         return Ok(Some(None));
                     }
                     if !vm.worker_yielders.contains_key(&vm.cur_runnable) {
-                        if crate::dbg_flag("OVELO_PARKDBG") {
+                        if crate::hotflags().parkdbg {
                             let frames: Vec<String> = vm
                                 .describe_stack()
                                 .iter()
@@ -2301,14 +2301,14 @@ pub(crate) fn call(
                     vm.sleep_until.insert(vm.cur_runnable, due_ms.max(0) as u64);
                     vm.park_waiters.insert(vm.cur_runnable);
                     if vm.cur_thread != 0 {
-                        if crate::dbg_flag("OVELO_DRAINDBG") {
+                        if crate::hotflags().draindbg {
                             let cls = super::class_of(vm, V::Ref(vm.cur_thread));
                             eprintln!("[parkreg] thread={} cls={cls} runnable={}", vm.cur_thread, vm.cur_runnable);
                         }
                         vm.parked_thread_runnable
                             .insert(vm.cur_thread, vm.cur_runnable);
                     }
-                    if crate::dbg_flag("OVELO_PARKDBG") {
+                    if crate::hotflags().parkdbg {
                         let leaf = vm.stack.last().map(|m| vm.describe_method(*m)).unwrap_or_default();
                         eprintln!("[parkraise] {leaf}");
                     }
@@ -2335,7 +2335,7 @@ pub(crate) fn call(
                     || vm.cur_runnable == 0
                     || !vm.worker_yielders.contains_key(&vm.cur_runnable)
                 {
-                    if crate::dbg_flag("OVELO_PARKDBG") {
+                    if crate::hotflags().parkdbg {
                         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
                         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         if n.is_multiple_of(500) {
@@ -2357,7 +2357,7 @@ pub(crate) fn call(
                 Some(None)
             }
             "unpark" => {
-                if crate::dbg_flag("OVELO_CORDBG") {
+                if crate::hotflags().cordbg {
                     eprintln!("[cordbg] unpark args0={:?}", args.first());
                 }
                 if let Some(V::Ref(thread)) = args.first().copied() {
@@ -3620,7 +3620,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             // source order.
             if let Some(V::Ref(sh)) = args.get(1).copied() {
                 let src = list_snapshot(vm, sh);
-                if crate::dbg_flag("OVELO_CCTORDBG") {
+                if crate::hotflags().cctordbg {
                     eprintln!(
                         "[cctordbg] <init> {} sig={sig} srcclass={} srclen={:?} dstbacked={}",
                         crate::jdk::class_of(vm, args[0]),
@@ -3655,7 +3655,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             let dup = is_set
                 && list_snapshot(vm, h)
                     .is_some_and(|l| l.iter().any(|e| value_eq(vm, *e, args[1])));
-            let lw_line = if crate::dbg_flag("OVELO_LISTWATCH")
+            let lw_line = if crate::hotflags().listwatch
                 && matches!(vm.heap.get(h), Some(Obj::Instance { .. }))
             {
                 Some(format!(
@@ -3688,7 +3688,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             } else if dup {
                 Some(Some(V::I32(0)))
             } else {
-                if crate::dbg_flag("OVELO_ITERDBG") && is_null(args[1]) {
+                if crate::hotflags().iterdbg && is_null(args[1]) {
                     eprintln!("[iterdbg] add(null) on h{h} len={}", l.len());
                 }
                 l.push(args[1]);
@@ -3926,7 +3926,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 // later (NewPipe Tab.getTabName on the default tab
                 // list).
                 Some(v) => {
-                    if crate::dbg_flag("OVELO_NULLGET") && matches!(v, V::Ref(0)) {
+                    if crate::hotflags().nullget && matches!(v, V::Ref(0)) {
                         eprintln!("[nullget] list h{h} idx{i} yields stored null");
                     }
                     Some(Some(v))
@@ -4246,7 +4246,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                     }
                 }
             }
-            if crate::dbg_flag("OVELO_CONTAINSDBG") {
+            if crate::hotflags().containsdbg {
                 let kind = |e: &V| match e {
                     V::Ref(eh) => {
                         let k = match vm.heap.get(*eh) {
@@ -4314,7 +4314,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 _ => return Ok(Some(Some(V::I32(0)))),
             };
             let eq = collections_eq(vm, h, other, 0)?.unwrap_or(false);
-            if crate::dbg_flag("OVELO_FILEDBG") {
+            if crate::hotflags().filedbg {
                 let la = list_snapshot(vm, h).map(|l| l.len());
                 let lb = list_snapshot(vm, other).map(|l| l.len());
                 eprintln!("[filedbg] listeq sizes={la:?}/{lb:?} -> {eq}");
@@ -4367,7 +4367,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                             l.truncate(n);
                         }
                     }
-                    if crate::dbg_flag("OVELO_ITERDBG") {
+                    if crate::hotflags().iterdbg {
                         eprintln!(
                             "[iterdbg] iterator on h{h} {} len={}",
                             vm.dbg_class_of(h),
@@ -4377,7 +4377,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                     l
                 }
                 None => {
-                    if crate::dbg_flag("OVELO_ITERDBG") {
+                    if crate::hotflags().iterdbg {
                         let cls = vm.dbg_class_of(h);
                         let kind = match vm.heap.get(h) {
                             Some(Obj::Host { state, .. }) => format!("host:{state:?}"),
@@ -4483,7 +4483,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 Some(items) => items,
                 None => collection_elements_rt(vm, h)?.unwrap_or_default(),
             };
-            if crate::dbg_flag("OVELO_ITERDBG") && items.iter().any(|v| is_null(*v)) {
+            if crate::hotflags().iterdbg && items.iter().any(|v| is_null(*v)) {
                 let caller = vm
                     .stack
                     .last()
@@ -4535,7 +4535,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 // lexer crash chain — dump the list's first elements
                 // and the java stack so the exact input and caller
                 // computation are pinned instead of inferred.
-                if crate::dbg_flag("OVELO_SUBLISTDBG") {
+                if crate::hotflags().sublistdbg {
                     let preview: Vec<String> = source
                         .iter()
                         .take(12)
@@ -5129,7 +5129,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             Some(None)
         }
         "put" => {
-            if crate::dbg_flag("OVELO_MAPDBG") {
+            if crate::hotflags().mapdbg {
                 let ks = s(
                     vm,
                     match args[1] {
@@ -5249,7 +5249,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         | "putStringArray"
         | "putParcelableArray"
         | "putCharSequenceArray" => {
-            if crate::dbg_flag("OVELO_MAPDBG") {
+            if crate::hotflags().mapdbg {
                 let ks = s(
                     vm,
                     match args[1] {
@@ -5264,7 +5264,7 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             Some(None)
         }
         "get" | "getOrDefault" | "remove" | "removeObject" => {
-            if crate::dbg_flag("OVELO_MAPDBG") {
+            if crate::hotflags().mapdbg {
                 let ks = s(
                     vm,
                     match args[1] {
@@ -6320,7 +6320,7 @@ fn iter_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                         _ => None,
                     })
                     .unwrap_or(V::Ref(0));
-                if crate::dbg_flag("OVELO_ITERDBG") && matches!(v, V::Ref(0)) {
+                if crate::hotflags().iterdbg && matches!(v, V::Ref(0)) {
                     eprintln!("[iterdbg] next on h{h} at={at} yields null");
                 }
                 if let Some(Obj::Host {
@@ -6458,7 +6458,7 @@ fn iter_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 return Err(e);
             }
             if iter_remove_unsupported(vm, h) {
-                if crate::dbg_flag("OVELO_ITERDBG") {
+                if crate::hotflags().iterdbg {
                     let srcdesc = match pseudo_get(vm, h, P_ITER_SOURCE) {
                         Some(V::Ref(s)) => match vm.heap.get(s) {
                             Some(Obj::Host { desc, .. }) => desc.clone(),
@@ -8683,7 +8683,7 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 (args.first(), args.get(1), args.get(2))
             {
                 let bits = (i64v(*msb), i64v(*lsb));
-                if crate::dbg_flag("OVELO_UUIDDBG") {
+                if crate::hotflags().uuiddbg {
                     eprintln!("[uuuid] <init> {:#x}/{:#x}", bits.0, bits.1);
                 }
                 if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(*h) {
@@ -8710,7 +8710,7 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 Some(V::Ref(h)) if *h != 0 => uuid_bits(vm, *h),
                 _ => None,
             };
-            if crate::dbg_flag("OVELO_UUIDDBG") {
+            if crate::hotflags().uuiddbg {
                 eprintln!("[uuuid] equals a={a:?} b={b:?}");
             }
             Some(Some(V::I32((a.is_some() && a == b) as i32)))
@@ -8757,7 +8757,7 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 );
 return Ok(Some(Some(V::Ref(0))));
             };
-            if crate::dbg_flag("OVELO_UUIDDBG") {
+            if crate::hotflags().uuiddbg {
                 eprintln!("[uuuid] fromString({text:?}) -> {msb:#x}/{lsb:#x}");
             }
             Some(Some(uuid_obj(vm, msb, lsb)))
@@ -9775,7 +9775,7 @@ fn atomic_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             let nv = i64v(cur).wrapping_add(delta);
             let next = width_coerce(class, V::I64(nv));
             slot_put(vm, h, next);
-            if crate::dbg_flag("OVELO_ATOMICDBG") {
+            if crate::hotflags().atomicdbg {
                 eprintln!("[atomic] {class}.{name} h={h} cur={cur:?} -> {next:?}");
             }
             Some(if name.starts_with("getAnd") {
@@ -10130,7 +10130,7 @@ fn latch_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         count(vm, this)
                     );
                 }
-                if crate::dbg_flag("OVELO_PARKDBG") {
+                if crate::hotflags().parkdbg {
                     let leaf = vm.stack.last().map(|m| vm.describe_method(*m)).unwrap_or_default();
                     eprintln!("[parkraise] {leaf}");
                 }
@@ -10188,7 +10188,7 @@ fn fieldupdater_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Opt
             let resolved = fname
                 .as_deref()
                 .and_then(|n| vm.field_index_on_chain(&owner, n));
-            if crate::dbg_flag("OVELO_CASDBG") {
+            if crate::hotflags().casdbg {
                 eprintln!(
                     "[casdbg] updater {} field={:?} owner={} resolved={}",
                     name,
@@ -24664,7 +24664,6 @@ mod lhm_access_order_fuzz_tests {
         crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
     }
 
-    const P_LHM_ACCESS_ORDER_TEST: u32 = u32::MAX - 7017;
 
     /// Access-order LinkedHashMap invariant fuzz (the LruCache shape):
     /// random puts and gets against a reference LRU model — iteration's
@@ -24677,7 +24676,7 @@ mod lhm_access_order_fuzz_tests {
         const LHM: &str = "Ljava/util/LinkedHashMap;";
         let map = V::Ref(vm.alloc_host(LHM, HostState::Map(vec![])));
         if let V::Ref(mh) = map {
-            pseudo_set(&mut vm, mh, P_LHM_ACCESS_ORDER_TEST, V::I32(1));
+            pseudo_set(&mut vm, mh, super::P_LHM_ACCESS_ORDER, V::I32(1));
         }
         // reference LRU: vec ordered oldest-first
         let mut reforder: Vec<i32> = Vec::new();
