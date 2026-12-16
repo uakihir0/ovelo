@@ -53956,3 +53956,5 @@ data files carrying big hashes/crypto material scan through these. Token scan
 shared with the numeric family; bignums mint through the real math
 constructors so magnitude is exact (30-digit round-trip pinned). InputMismatch
 keeps the scan position unmoved (defect-#102 shape).
+
+cont.8314 (compat.md currency): defects 188→196, tests ~2650→~2660.
