@@ -52204,3 +52204,14 @@ slot index → bounds check. Overflow path keeps today's semantics
 bit-exact. Census still gates the investment: OVELO_OPCENSUS on a real
 boot decides whether iget+iput share justifies the migration vs the
 cheap unconditional fast-hasher patch (prepared, applies post-gates).
+
+cont.8078 (singleton-semantics audit followup, cont.7452 family): the
+major context getters are already identity-correct — getResources,
+getTheme, getPackageManager, getMainLooper all cache per-context or
+process-wide with comments explicitly citing identity comparisons. One
+residual deviation flagged for the fix queue: getMainExecutor /
+getMainHandler (android.rs:20225) mints a FRESH Handler object per
+call — AOSP returns stable instances, and executor-keyed caching in
+androidx work/coroutines machinery can silently never-hit exactly like
+the ClassLoader leaf did. Not yet observed as a live defect; fix is a
+one-line fw_singleton conversion when the lane next opens.
