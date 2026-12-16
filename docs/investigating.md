@@ -51242,6 +51242,25 @@ already covered — collision evidence of breadth.
 cont.7989 (builder-as-charsequence pinned healthy): charAt/length/
 subSequence over mutable content.
 
+cont.7990 — secuso game-family IN-GAME BOARD RENDERING PIN (6-game
+batch, all zero-diff but diagnostic): dame reaches IN-GAME state —
+"Black player's turn" label alive, turn state machine running — but
+the checkerboard surface itself NEVER DRAWS (blank body). Same pattern
+battleship/solitaire/pin: navigation+logic proceed, custom game-board
+view invisible. CONTRAST within-family: memory (card grid renders,
+flips work — game verified) and dicer (dice pips render — game 69)
+both use ImageView-based boards; dame/battleship/solitaire use
+custom-canvas board views. REFINED PIN: secuso custom-canvas GameBoard
+views don't render at all (not even initial state) while veldsoft
+custom canvas boards DO render (brainstonz/fish.rings) — so it's not
+canvas drawing per se; likely the secuso board views' specific draw
+path (shape draws? path ops? or a measure/layout collapse to zero
+size). HIGH-VALUE: one fix unblocks 4+ secuso board games whose logic
+already runs. recknoningskills fragments (cont.7848) look like the
+same family. boardgameclock setup form renders with heavy label
+overlap defects (RESET/INCREASE text collision) — separate fidelity
+issue. ludo player-setup body never materializes (async-fill family).
+
 cont.7990 (putIfAbsent conditional pinned healthy): absent-insert null
 return, present no-overwrite existing-value return.
 
