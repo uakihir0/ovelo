@@ -51352,3 +51352,6 @@ picks up post-seed additions at boot.
 
 cont.8003 (readline termination pinned healthy): newline-free content,
 eof null.
+
+cont.8004 (double rendering pinned healthy): trailing .0 on integrals,
+infinity/nan text.

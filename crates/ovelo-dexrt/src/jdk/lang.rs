@@ -18211,6 +18211,53 @@ mod string_edge_probe_tests {
 }
 
 #[cfg(test)]
+mod float_string_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DBL: &str = "Ljava/lang/Double;";
+
+    /// Double.toString java rendering: integral doubles render with
+    /// trailing .0 (unlike rust), scientific notation for extremes —
+    /// number formatting in json serialization.
+    #[test]
+    fn probe_double_rendering() {
+        let mut vm = avm();
+        match crate::jdk::call(&mut vm, DBL, "toString", "(D)Ljava/lang/String;", &[V::F64(2.0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("2.0"), "integral renders .0"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, DBL, "toString", "(D)Ljava/lang/String;", &[V::F64(2.5)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("2.5"), "fraction exact"),
+            _ => panic!("toString unresolved"),
+        }
+        // infinity renders "Infinity"
+        match crate::jdk::call(&mut vm, DBL, "toString", "(D)Ljava/lang/String;", &[V::F64(f64::INFINITY)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("Infinity"), "infinity text"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // NaN renders "NaN"
+        match crate::jdk::call(&mut vm, DBL, "toString", "(D)Ljava/lang/String;", &[V::F64(f64::NAN)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("NaN"), "nan text"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
