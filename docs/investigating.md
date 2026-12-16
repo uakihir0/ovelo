@@ -52362,3 +52362,16 @@ the no-zone host-tz path answered every shape — now(UTC) on a zoned
 host produced host-local wall times. Zone resolution through
 zone_off_ms_at with the zone object retained (pinned non-vacuously
 with a fixed +14:00 zone — no host tz can accidentally pass it).
+
+cont.8054 — probe negatives batch: de.huepping.wortmuehle — STUNNING
+fidelity compose word-game render (3x3 letter grid with point
+subscripts, connection lines, letter-tile shadows, score chips) but
+ZERO interaction: clickview hit=false on all buttons (compose),
+coordinate taps on letter tiles produce no selection state, Enter no
+effect. Not counted — the prettiest compose-wedge specimen yet.
+nl.hansdezwart.bgclock — correct dual-clock render incl. upside-down
+top clock (intentional rotation correct!) but taps never start either
+timer. compose/custom wedge. Not counted.
+org.billthefarmer.print — help/about screen renders perfectly
+(markdown help text with hyperlinks!) but the app is a print/sharing
+utility with no self-contained interactive flow to verify. Not counted.
