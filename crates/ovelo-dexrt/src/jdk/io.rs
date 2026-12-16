@@ -45343,6 +45343,62 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod seqstream_order_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// SequenceInputStream concatenation: first stream exhausts fully
+    /// before the second contributes — merged resource streams.
+    #[test]
+    fn probe_concat_order() {
+        let mut vm = avm();
+        let s1 = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(vec![65u8]), 0),
+        );
+        let s2 = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(vec![66u8]), 0),
+        );
+        let seq = host(&mut vm, "Ljava/io/SequenceInputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/SequenceInputStream;", "<init>", "(Ljava/io/InputStream;Ljava/io/InputStream;)V", &[seq, s1, s2]);
+        assert!(r0.is_ok(), "ctor ok");
+        let mut out: Vec<i32> = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/io/SequenceInputStream;", "read", "()I", &[seq]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c < 0 {
+                        break;
+                    }
+                    out.push(c);
+                }
+                other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+            if out.len() > 10 {
+                panic!("runaway");
+            }
+        }
+        assert_eq!(out, vec![65, 66], "concatenation order exact");
+    }
+}
+
+#[cfg(test)]
 mod filterstream_probe_tests {
     use crate::jdk::*;
     use crate::V;

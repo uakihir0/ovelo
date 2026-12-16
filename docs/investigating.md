@@ -51590,3 +51590,6 @@ iso values.
 
 cont.8041 (buffered write coalescing pinned healthy): flush pushes
 through to the sink.
+
+cont.8042 (sequence concat order pinned healthy): first stream exhausts
+before second contributes.
