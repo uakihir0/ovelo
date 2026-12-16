@@ -53273,3 +53273,8 @@ edge. Scan residue on the java.util.concurrent surface is now closed.
 
 cont.8254 (AGENTS.md: coverage-scan discipline banked): scans must span
 all jdk/*.rs — lane placement is historical, not thematic.
+
+cont.8255 (defect #158 — Path.toString unimplemented): probe-driven Path
+audit found toString falling through unresolved — every displayed/logged/
+persisted path rendered empty. resolve join/absolute-replace and
+normalize lexical collapse verified correct once paths could render.
