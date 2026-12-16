@@ -649,12 +649,15 @@ pub(crate) fn millis_of(vm: &Vm, v: V) -> i64 {
 }
 
 pub(crate) fn set_millis(vm: &mut Vm, h: u32, ms: i64) {
-    if let Some(Obj::Host {
-        state: HostState::Millis(m),
-        ..
-    }) = vm.heap.get_mut(h)
-    {
-        *m = ms;
+    // The receiver is whatever shape instantiation minted — dex `new
+    // GregorianCalendar(y,m,d)` arrives as HostState::Empty, and a
+    // write keyed on Millis never landed, silently pinning every
+    // constructed calendar/date at the epoch (the Random #122 family).
+    // Replace the state wholesale; non-host receivers (pure-dex
+    // subclasses) have no writable channel here, matching prior
+    // behavior.
+    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+        *state = HostState::Millis(ms);
     }
 }
 
@@ -5665,6 +5668,69 @@ mod duration_negative_probe_tests {
                 // compareTo may be unresolved if Comparable dispatch missing — acceptable only if truly absent
                 assert!(!matches!(other, Ok(None)), "compareTo absent");
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod calendar_add_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CAL: &str = "Ljava/util/GregorianCalendar;";
+
+    /// Calendar.add month overflow: Jan 31 + 1 month lands on the last
+    /// valid day of February (java clamps, doesn't march into March) —
+    /// recurrence logic depends on the clamp.
+    #[test]
+    fn probe_calendar_add_month_clamp() {
+        let mut vm = avm();
+        let cal = host(&mut vm, CAL, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, CAL, "<init>", "(IIIIII)V", &[cal, V::I32(2024), V::I32(0), V::I32(31), V::I32(12), V::I32(0), V::I32(0)]);
+        assert!(r0.is_ok(), "ctor ok");
+        // MONTH is field 2 in java.util.Calendar constants
+        let r = crate::jdk::call(&mut vm, CAL, "add", "(II)V", &[cal, V::I32(2), V::I32(1)]);
+        assert!(r.is_ok(), "add ok");
+        // read back DAY_OF_MONTH (field 5) and MONTH (2)
+        match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal, V::I32(2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "february (month 1)"),
+            other => panic!("month get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal, V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 29, "2024 leap feb clamps to 29, got {}", i32v(v)),
+            other => panic!("day get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
+    /// Calendar.add negative amounts move backward across year
+    /// boundaries.
+    #[test]
+    fn probe_calendar_add_negative_crossing() {
+        let mut vm = avm();
+        let cal = host(&mut vm, CAL, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CAL, "<init>", "(IIIIII)V", &[cal, V::I32(2024), V::I32(0), V::I32(15), V::I32(0), V::I32(0), V::I32(0)]);
+        // subtract 20 days — crosses into December 2023
+        let _ = crate::jdk::call(&mut vm, CAL, "add", "(II)V", &[cal, V::I32(5), V::I32(-20)]);
+        match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2023, "year rolled back"),
+            other => panic!("year get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal, V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 26, "dec 26"),
+            _ => panic!("day get unresolved"),
         }
     }
 }

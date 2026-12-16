@@ -50484,3 +50484,14 @@ module name first.
 
 cont.7899 (CHM conditional replace contracts pinned healthy): 3-arg
 expectation matching, 2-arg prior-value return, absent never-inserts.
+
+cont.7900 (defect #125 fixed — set_millis write-through failure, the
+Random #122 family in the time lane): set_millis keyed its write on
+Millis-shaped receivers, but dex `new GregorianCalendar(y,m,d,...)`
+arrives Empty-shaped — the constructor's composed civil time never
+landed and every constructed calendar/date read as epoch+zone
+(1969-12-31 in negative-offset zones). Every `new Date(ms)`, calendar
+construction, and setTime/setTimeInMillis on freshly-instantiated
+objects was affected. State now replaced wholesale. Month-overflow
+clamping (Jan31+1M → Feb29 in leap 2024) and negative-amount
+year-crossing pinned green alongside.
