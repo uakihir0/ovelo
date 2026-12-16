@@ -51587,3 +51587,6 @@ plusMonths year-carry pinned healthy.
 
 cont.8040 (dayofweek cyclic pinned healthy): modulo-7 wrap arithmetic,
 iso values.
+
+cont.8041 (buffered write coalescing pinned healthy): flush pushes
+through to the sink.

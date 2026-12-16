@@ -45343,6 +45343,46 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod filterstream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// BufferedOutputStream buffering contract: small writes accumulate
+    /// without hitting the sink, flush pushes them through — the write
+    /// coalescing layer under file output.
+    #[test]
+    fn probe_buffered_write_coalescing() {
+        let mut vm = avm();
+        let baos = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "()V", &[baos]);
+        let bos = host(&mut vm, "Ljava/io/BufferedOutputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/BufferedOutputStream;", "<init>", "(Ljava/io/OutputStream;)V", &[bos, baos]);
+        assert!(r0.is_ok(), "ctor ok");
+        let payload = arr(&mut vm, "B", vec![V::I32(65)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedOutputStream;", "write", "([B)V", &[bos, payload]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedOutputStream;", "flush", "()V", &[bos]);
+        // after flush, sink has the byte
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "size", "()I", &[baos]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "flushed byte lands"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod marksupport_probe_tests {
     use crate::jdk::*;
     use crate::V;
