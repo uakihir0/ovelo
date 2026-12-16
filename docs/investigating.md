@@ -50734,3 +50734,20 @@ as one scalar through InputStreamReader.
 
 cont.7922 (DecimalFormat rendering pinned healthy): grouping
 separators, decimal padding, negative sign placement.
+
+cont.7836 — COMPOSE PIN REFRACTURED (supersedes "hitframe" framing):
+TOUCHDBG on regexcrossword shows taps hit the compose leaf view
+correctly (176,314 a0/a1 hit h1398 Ls0/v — full dispatch chain). MORE
+IMPORTANTLY: after the tap the view tree GREW — new views h12705 LC/t
+(312x82) with child LC/x materialized under the compose leaf. The
+compose dex machinery IS processing input and reacting structurally
+(view materialization). The failure is downstream: the reaction never
+becomes visible pixels — recomposition/render visualization path, NOT
+hit-testing. Lane target reframed: trace what LC/t materialization
+should trigger (popup? ripple? navigation?) and why the screen never
+updates — repro: tap Easy card in io.github.cuso4deposit.regexcrossword,
+compare viewdump before/after. The clickview-noop on compose is
+explained differently too: compose UI is a single flat custom view
+(Ls0/v) with no per-button text-carrying views, so text search finds
+nothing — clickview is structurally blind to compose, coordinate taps
+are the only channel.
