@@ -9596,7 +9596,21 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .map(|d| d.as_millis() as i64)
                 .unwrap_or(0),
         )),
-        "mkdir" | "mkdirs" => Some(V::I32(std::fs::create_dir_all(&std_path).is_ok() as i32)),
+        "mkdir" => {
+            // java contract: create ONLY the final component — false
+            // when the parent is missing or the target already exists.
+            // create_dir_all here silently succeeded both ways (defect
+            // #155): failure detection in install/rollback logic died.
+            let ok = !std_path.exists() && std::fs::create_dir(&std_path).is_ok();
+            Some(V::I32(ok as i32))
+        }
+        "mkdirs" => {
+            // java contract: true only when the call actually created
+            // the directory (or part of the chain) — idempotent success
+            // of create_dir_all answered true for pre-existing dirs.
+            let ok = !std_path.exists() && std::fs::create_dir_all(&std_path).is_ok() && std_path.exists();
+            Some(V::I32(ok as i32))
+        }
         "delete" => {
             // `new File("")` maps onto the storage root — deleting it
             // would wipe the whole sandbox, which a failed delete must
@@ -53993,6 +54007,98 @@ mod nullstream_probe_tests {
             matches!(rd, Ok(Some(Some(v))) if i32v(v) == b'd' as i32),
             "after skipping 3 the next byte is 'd'"
         );
+    }
+}
+
+#[cfg(test)]
+mod file_mutation_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn fvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const FILE: &str = "Ljava/io/File;";
+
+    fn mkfile(vm: &mut crate::Vm, path: &str) -> V {
+        let f = host(vm, FILE, HostState::Path(path.to_string()));
+        f
+    }
+
+    fn uniq(tag: &str) -> String {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static C: AtomicU64 = AtomicU64::new(0);
+        format!(
+            "fmt-{}-{}-{tag}",
+            std::process::id(),
+            C.fetch_add(1, Ordering::Relaxed)
+        )
+    }
+
+    fn exists(vm: &mut crate::Vm, f: V) -> bool {
+        matches!(
+            crate::jdk::call(vm, FILE, "exists", "", &[f]),
+            Ok(Some(Some(V::I32(1))))
+        )
+    }
+
+    /// mkdirs creates the whole nested chain and answers true exactly
+    /// when it created something; mkdir on a missing parent fails false.
+    #[test]
+    fn probe_mkdirs_chain() {
+        let mut vm = fvm();
+        let base = uniq("mk");
+        let deep = format!("{base}/a/b/c");
+        let f = mkfile(&mut vm, &deep);
+        let r = crate::jdk::call(&mut vm, FILE, "mkdirs", "", &[f]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "mkdirs creates chain");
+        assert!(exists(&mut vm, f), "chain exists");
+        // second call: already exists → false per java
+        let r2 = crate::jdk::call(&mut vm, FILE, "mkdirs", "", &[f]);
+        assert!(matches!(r2, Ok(Some(Some(V::I32(0))))), "existing mkdirs false");
+        // mkdir (single) on missing parent → false, no throw
+        let orphan = format!("{base}/x/y");
+        let of = mkfile(&mut vm, &orphan);
+        let r3 = crate::jdk::call(&mut vm, FILE, "mkdir", "", &[of]);
+        assert!(matches!(r3, Ok(Some(Some(V::I32(0))))), "mkdir missing parent false");
+        let _ = std::fs::remove_dir_all(super::fspath(&vm, &base));
+    }
+
+    /// renameTo moves content: source disappears, destination carries
+    /// the bytes.
+    #[test]
+    fn probe_renameto_moves_content() {
+        let mut vm = fvm();
+        let src = uniq("rn-src");
+        let dst = uniq("rn-dst");
+        // write source through guest lanes
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let pj = jstr(&mut vm, &src);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, pj]);
+        let bytes = arr(&mut vm, "B", b"rnpayload".iter().map(|&x| V::I32(x as i32)).collect());
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([B)V", &[fos, bytes]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        let sf = mkfile(&mut vm, &src);
+        let df = mkfile(&mut vm, &dst);
+        let r = crate::jdk::call(&mut vm, FILE, "renameTo", "", &[sf, df]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "renameTo true");
+        assert!(!exists(&mut vm, sf), "source gone");
+        assert!(exists(&mut vm, df), "dest exists");
+        // content follows
+        let text = std::fs::read(super::fspath(&vm, &dst)).unwrap_or_default();
+        assert_eq!(text, b"rnpayload", "content moved");
+        let _ = std::fs::remove_file(super::fspath(&vm, &dst));
     }
 }
 

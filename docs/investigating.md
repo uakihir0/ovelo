@@ -53057,3 +53057,11 @@ verification through boot regression record) were written against a
 stale tail scan and collide with same-numbered lane entries; the
 content is distinct (verification-lane evidence), numbering resumes
 at the true tail here.
+
+cont.8237 (defect #155 — mkdir/mkdirs contract violations): file
+mutation probes caught both methods degenerating to create_dir_all:
+mkdir silently created missing parent chains and both answered true
+for pre-existing directories — install/rollback logic that gates on
+the boolean lost every failure signal. Now mkdir creates only the
+final component and both answer true only when creation happened.
+renameTo content-move verified healthy.
