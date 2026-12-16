@@ -51222,3 +51222,7 @@ exactly across the byte/char boundary.
 
 cont.7987 (prefix/suffix predicates pinned healthy): offset-aware
 startsWith, endsWith, contains negative, empty/blank discrimination.
+
+cont.7988 (bytebuffer flip semantics pinned healthy): position advance,
+flip rewind/limit transition, remaining window, readback. Latch lane
+already covered — collision evidence of breadth.
