@@ -50960,3 +50960,6 @@ monotonicity, nanoTime positivity.
 
 cont.7950 (trim contracts pinned healthy): space/control whitespace
 removal, interior preservation, all-whitespace emptying.
+
+cont.7951 (long bit ops pinned healthy): popcount, bit isolation,
+rotation circularity, reversal, hex rendering.

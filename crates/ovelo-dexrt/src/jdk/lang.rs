@@ -17192,6 +17192,65 @@ mod trim_strip_probe_tests {
 }
 
 #[cfg(test)]
+mod longbit_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LONG: &str = "Ljava/lang/Long;";
+
+    /// Long bit manipulation exactness: bitCount, highestOneBit/
+    /// lowestOneBit isolation, rotateLeft/Right circularity — hash
+    /// functions and bitset algorithms are bit-exact consumers.
+    #[test]
+    fn probe_long_bit_ops() {
+        let mut vm = avm();
+        // bitCount of 0b1011 = 3
+        match crate::jdk::call(&mut vm, LONG, "bitCount", "(J)I", &[V::I64(0b1011)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "popcount"),
+            other => panic!("bitCount unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // highestOneBit of 9 (0b1001) = 8
+        match crate::jdk::call(&mut vm, LONG, "highestOneBit", "(J)J", &[V::I64(9)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 8, "highest isolation"),
+            other => panic!("highestOneBit unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // lowestOneBit of 12 (0b1100) = 4
+        match crate::jdk::call(&mut vm, LONG, "lowestOneBit", "(J)J", &[V::I64(12)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 4, "lowest isolation"),
+            _ => panic!("lowestOneBit unresolved"),
+        }
+        // rotateLeft of 1 by 63 sets the high bit
+        match crate::jdk::call(&mut vm, LONG, "rotateLeft", "(JI)J", &[V::I64(1), V::I32(63)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), i64::MIN, "rotation circularity"),
+            other => panic!("rotateLeft unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // reverse of 1 = MIN
+        match crate::jdk::call(&mut vm, LONG, "reverse", "(J)J", &[V::I64(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), i64::MIN, "bit reversal"),
+            other => panic!("reverse unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // toHexString lowercase no padding
+        match crate::jdk::call(&mut vm, LONG, "toHexString", "(J)Ljava/lang/String;", &[V::I64(255)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("ff"), "hex rendering"),
+            other => panic!("toHexString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
