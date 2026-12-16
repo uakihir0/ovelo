@@ -50397,3 +50397,19 @@ nextInt is -1170105035 on every runtime, now including ours.
 
 cont.7885 (String.format conversion matrix pinned healthy):
 width/zero padding, hex, precision, percent literal exact.
+
+cont.7827 — regex gap corpus scan + second regex fix batch: scanned
+200 random store APKs for `\p{...}` class usage in dex strings.
+Frequency-ranked missing classes: javaWhitespace ×33,
+javaJavaIdentifierStart/Part ×16 each, Unicode punctuation
+subcategories Pc/Pe/Ps/Sc/Pd/Pf/Pi/Po ×3-6 each. Implemented all of
+them: java* properties with java.lang.Character semantics
+(whitespace excludes non-breaking spaces; identifier start = letter +
+currency + connector punct), punctuation subcategories as precise
+UCD-generated range tables (Pc 6 ranges … Po 181). Tests 2318 green.
+Notes: `Emoji` property (×1) deliberately skipped — multi-property
+emoji semantics out of scope for a range table. Triage census
+negative result: 30 random apps ALL dispatched past onCreate —
+early-gate instantiation crashes are rare in the corpus (notes was
+an unlucky hit); the regex fixes matter because such crashes are
+invisible fallback screens otherwise.
