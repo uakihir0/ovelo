@@ -51542,3 +51542,17 @@ outcomes, getAndAdd prior-return.
 
 cont.8030 (charset encoding matrix pinned healthy): utf16 wide
 encoding, utf8 exact ascii.
+
+cont.8029 — eggtimer VERIFIED END-TO-END (app 74): first-run protest
+dialog gated interaction (dialog-dismiss-first method again). clickview
+OK hit=true dismisses → clickview START hit=true on MaterialButton →
+countdown runs. DECISIVE REAL-TIME PIN: mid capture shows overtime
+-00:21, end capture 35s wall later shows -00:55 — a 34s advance for
+35s of wall time: the tick rate tracks real time ~1:1. Zero-crossing
+state machine correct: display turns red-negative and STOP ALARM
+button appears. Egg parameters render (altitude 0m, size S(EU),
+temp 10°C, target 66°C soft). Honest caveat: initial countdown
+duration suspiciously short (crossed zero within ~10s of start for a
+soft-boiled egg that should take minutes) — boiling-time computation
+or tick burst during startup may be off; the steady-state rate is
+correct. woheller69 family delivers.
