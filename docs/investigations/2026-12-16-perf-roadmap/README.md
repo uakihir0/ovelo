@@ -1,0 +1,66 @@
+# Performance lane roadmap — consolidated analysis (2026-12-16)
+
+Static-analysis-driven ordering of the interpreter/runtime performance
+work. Every item here is analysis-complete or analysis-ready; the
+census run (OVELO_OPCENSUS, already instrumented) supplies the final
+evidence for the structural investments.
+
+## Ordered levers (payoff per unit risk)
+
+### 1. snapfast env-walk removal — READY TO APPLY, biggest known win
+`lib.rs:13612`: `std::env::var_os("OVELO_SNAPFAST")` evaluates on EVERY
+non-static invoke when the vm flag is off (production default). Environ
+walks cost hundreds of ns; simple dex steps cost tens of ns. At a
+representative invoke share this is plausibly 30-50% of total
+interpreter wall time in real apps. Fix is 3 lines (OnceLock memo —
+exact diff in ~/ovelo-work/perf-patch/snapfast-fix.diff). Verified
+unfixed upstream at 8222c44cf. Zero semantic risk: env is
+process-launch state. Analysis: cont.8079.
+
+### 2. fast-hasher swap — READY TO APPLY, broad moderate win
+SipHash-1-3 on every hot u64-keyed map: per-object fields (hit by guest
+iget AND all host pseudo access), statics, canon_field_cache,
+insn_cache, compact_plan_cache, simple_getter_cache. hashbrown 0.15
+(foldhash) is already a dependency. Iteration-order audit clean
+(cont.8076). Plan in ~/ovelo-work/perf-patch/fasthash-plan.md including
+the iget-loop benchmark for before/after measurement.
+
+### 3. GC tuning — measurement needed, known 42% lane
+GC cost measured at 42% of wall on the K-9 focus workload (cont.200).
+The headroom knob exists (OVELO_GCMULT, default 1.5x growth). Work:
+measure collection frequency/scan cost across representative apps,
+tune the growth factor or make it adaptive, consider incremental
+marking if scan pauses dominate. This is possibly larger than items 1-2
+combined on allocation-heavy workloads but needs measurement first.
+
+### 4. dense object layout — design complete, census-gated
+Full design: docs/investigations/2026-12-16-dense-object-layout.
+Replaces per-object HashMap field access with class-assigned dense
+slots + permanent overflow (pseudo keys force the hybrid). Pays in BOTH
+interpreter and AOT lanes — compiled iget becomes an inline memory load
+without runtime callbacks. The structural prerequisite for serious AOT
+tier-2. Open question 1 resolved with one flagged edge (explicit-null
+vs never-written stub lane). Multi-day migration, high blast radius —
+gate on census iget+iput share.
+
+### 5. AOT tier-2 (invoke callbacks) — largest project
+Tier-1 compiles only pure-arithmetic leaf methods: no field access, no
+arrays, no invokes, no try/catch (cont.8077 coverage anatomy). Real
+application hot paths all contain invokes. Design needed: compiled-code
+→ runtime callback ABI for invokes/field access, object layout (item 4)
+interaction, deopt/on-stack-replacement story. Multi-week.
+
+## Measurement infrastructure (existing)
+
+- `interp_dense_loop_throughput` — arithmetic baseline, `--ignored`
+- OVELO_OPCENSUS — per-opcode-class bucket census every 4M steps
+- OVELO_MEMDBG — GC scan cost per collection
+- [aot] native-dispatch hits / interp-dispatch misses counters
+- planned: iget-loop benchmark (in fasthash-plan.md)
+
+## Protocol discipline
+
+- measure before/after with matching profiles (both debug or both release)
+- never apply perf patches during gate suite runs (crates/ freeze)
+- every perf change: full lib suite + one app boot smoke + gate suite
+  if the change touches central machinery
