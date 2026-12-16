@@ -53664,6 +53664,11 @@ clone produces a distinct pattern-carrying copy. Same-scan residue:
 synchronizedX/checkedX Collections wrappers returning identity documented as
 cooperative-runtime approximation (no cross-thread mutation hazard exists).
 
+cont.8258 — net.osmtracker VERIFIED as app 101 (navigation class):
+clickview SKIP dismisses the onboarding → main Track list renders
+(correct empty state, action chrome, add-track FAB). GPS-dependent
+function untestable; navigation chain verified.
+
 cont.8289 (defect #179 scanner regex delimiters): useDelimiter patterns were
 matched as LITERAL byte sequences — `\|` / `[;,:]` / `,\s*` never split the
 input (java delimiters are regex). scan_token now compiles the pattern through
