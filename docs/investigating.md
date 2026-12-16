@@ -54216,3 +54216,10 @@ cont.8335 (defect #214 scanner/printstream tail): Scanner.nextBoolean missing
 checkError was constant false — the error latch is now real state with
 setError/clearError for subclasses. Deferred: Scanner.findAll (java 9 stream
 of MatchResults — rare API, moderate stream machinery).
+
+cont.8336 (defect #215 Math.divideExact): missing — truncating division with
+ArithmeticException on zero divisor AND on the overflow pair MIN_VALUE/-1
+(int and long widths). java.lang.Math method coverage now scan-clean except
+nothing — divideExact was the final residue. Deferred: Character.isEmoji/
+isEmojiPresentation (java 7 unicode emoji property tables — large static
+tables, negligible app usage), Matcher.replaceAll(Function) (java 9).

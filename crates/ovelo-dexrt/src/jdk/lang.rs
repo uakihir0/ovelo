@@ -5040,6 +5040,33 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 })
             }
         },
+        // defect #215: divideExact missing. java: plain truncating
+        // division EXCEPT (a) divisor 0 throws ArithmeticException,
+        // (b) the single overflow pair MIN_VALUE/-1 throws instead of
+        // wrapping.
+        "divideExact" => {
+            let wide = matches!(args[0], V::I64(_));
+            let (x, y) = (i64v(args[0]), i64v(args[1]));
+            if y == 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/ArithmeticException;",
+                    "/ by zero",
+                ));
+            }
+            let minv = if wide { i64::MIN } else { i32::MIN as i64 };
+            if x == minv && y == -1 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/ArithmeticException;",
+                    "integer overflow",
+                ));
+            }
+            let q = x.wrapping_div(y);
+            if wide {
+                V::I64(q)
+            } else {
+                V::I32(q as i32)
+            }
+        }
         // defect #211: ceilDiv/ceilMod/unsignedMultiplyHigh/fma missing.
         "ceilDiv" | "ceilMod" => {
             // java: ceilDiv rounds toward positive infinity, ceilMod is
@@ -20530,5 +20557,45 @@ mod math_ceil_fma_probe_tests {
             _ => panic!("fma unresolved"),
         }
     }
+    /// defect #215 — divideExact: overflow pair MIN/-1 and zero divisor
+    /// throw; ordinary division truncates toward zero.
+    #[test]
+    fn probe_divide_exact() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljava/lang/Math;";
+        // 7/2 = 3 (i32)
+        match crate::jdk::call(&mut vm, M, "divideExact", "(II)I", &[V::I32(7), V::I32(2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3),
+            other => panic!("divideExact i32 unresolved"),
+        }
+        // -7/2 = -3 (truncating)
+        match crate::jdk::call(&mut vm, M, "divideExact", "(II)I", &[V::I32(-7), V::I32(2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -3),
+            _ => panic!("divideExact truncating unresolved"),
+        }
+        // i64: i64::MAX/1
+        match crate::jdk::call(&mut vm, M, "divideExact", "(JJ)J", &[V::I64(i64::MAX), V::I64(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), i64::MAX),
+            _ => panic!("divideExact i64 unresolved"),
+        }
+        // MIN/-1 overflows → ArithmeticException
+        let r = crate::jdk::call(&mut vm, M, "divideExact", "(JJ)J", &[V::I64(i64::MIN), V::I64(-1)]);
+        assert!(r.is_err(), "MIN/-1 must throw");
+        let _ = crate::jdk::call(&mut vm, M, "divideExact", "(II)I", &[V::I32(1), V::I32(1)]);
+        let r2 = crate::jdk::call(&mut vm, M, "divideExact", "(II)I", &[V::I32(i32::MIN), V::I32(-1)]);
+        assert!(r2.is_err(), "i32 MIN/-1 must throw");
+        let r3 = crate::jdk::call(&mut vm, M, "divideExact", "(II)I", &[V::I32(5), V::I32(0)]);
+        assert!(r3.is_err(), "zero divisor must throw");
+    }
+
 }
 
