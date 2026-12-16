@@ -45253,6 +45253,50 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod printstream_comp_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// PrintStream over ByteArrayOutputStream: print/println append
+    /// text with newline discipline, numeric primitives render —
+    /// the logging composition path.
+    #[test]
+    fn probe_printstream_composition() {
+        let mut vm = avm();
+        let baos = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "()V", &[baos]);
+        let ps = host(&mut vm, "Ljava/io/PrintStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "<init>", "(Ljava/io/OutputStream;)V", &[ps, baos]);
+        assert!(r0.is_ok(), "ctor ok");
+        let t1 = jstr(&mut vm, "line");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "println", "(Ljava/lang/String;)V", &[ps, t1]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "print", "(I)V", &[ps, V::I32(42)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "flush", "()V", &[ps]);
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "toString", "()Ljava/lang/String;", &[baos]) {
+            Ok(Some(Some(x))) => {
+                let got = sv(&vm, x).unwrap_or_default();
+                assert!(got.starts_with("line\n"), "println newline: {got:?}");
+                assert!(got.ends_with("42"), "int rendered: {got:?}");
+            }
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod readline_eof_probe_tests {
     use crate::jdk::*;
     use crate::V;

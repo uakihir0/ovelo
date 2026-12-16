@@ -51364,3 +51364,6 @@ whole-match group zero.
 
 cont.8007 (objects null-safety pinned healthy): null-equality both
 directions, requireNonNull throw/passthrough.
+
+cont.8008 (printstream composition pinned healthy): println newline
+discipline, int rendering through the byte sink.
