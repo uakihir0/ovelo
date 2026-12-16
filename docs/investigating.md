@@ -54086,3 +54086,7 @@ and clear(field) wiped the whole calendar to epoch. Field-set state is now a
 P_CAL_SETMASK bitmask — set() marks, clear() clears all+epoch, clear(f) only
 unsets bit f, setTime/setTimeInMillis reset the mask (java recomputes fields
 from the assigned instant).
+
+cont.8325 (health pin: charset round-trip fuzz): 120 randomized
+encode→decode round-trips per charset (UTF-8/ISO-8859-1/US-ASCII) all
+byte-exact — the charset machinery is sound end-to-end.
