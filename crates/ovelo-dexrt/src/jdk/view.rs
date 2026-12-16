@@ -7192,6 +7192,15 @@ pub(crate) fn call(
             }
             pseudo_set(vm, this, P_EDIT_SEL_START, V::I32(start));
             pseudo_set(vm, this, P_EDIT_SEL_END, V::I32(end));
+            // Mirror onto the current text object so the static
+            // Selection API observes the same caret (cont.8254 pin).
+            
+            if let Some(V::Ref(th)) = pseudo_get(vm, this, P_TEXT) {
+                if th != 0 {
+                    pseudo_set(vm, th, crate::jdk::text::P_SEL_START, V::I32(start));
+                    pseudo_set(vm, th, crate::jdk::text::P_SEL_END, V::I32(end));
+                }
+            }
             Some(None)
         }
         "setSelection"
@@ -25845,6 +25854,24 @@ fn dispatch_key_inner(
                     pseudo_set(vm, view, P_TEXT, new_v);
                     mark_layout_requested(vm, view);
                 }
+                // Mirror the caret onto the freshly committed text object:
+                // Android keeps the selection as marker spans on the
+                // editable itself, so Selection.getSelectionStart(getText())
+                // observes the caret. Here every commit mints a new text
+                // object and the span state would never carry over — apps
+                // reading the static Selection API (masked/programmatic
+                // insert fields) otherwise always see position 0/-1 and
+                // prepend every character (esw reversed-input, cont.8254).
+                if let V::Ref(th) = new_v {
+                    if th != 0 {
+                        if let Some(V::I32(ss)) = pseudo_get(vm, view, P_EDIT_SEL_START) {
+                            pseudo_set(vm, th, crate::jdk::text::P_SEL_START, V::I32(ss));
+                        }
+                        if let Some(V::I32(se)) = pseudo_get(vm, view, P_EDIT_SEL_END) {
+                            pseudo_set(vm, th, crate::jdk::text::P_SEL_END, V::I32(se));
+                        }
+                    }
+                }
                 notify_text_changed_watchers(vm, view, new_v, start, removed, added);
                 if crate::hotflags().keydbg {
                     eprintln!("[keydbg] insert h{view} text={text:?} routed={}", routed.is_some());
@@ -35609,6 +35636,41 @@ mod tests {
             .expect("post-delete readback")
             .and_then(|v| sv(&vm, v));
         assert_eq!(before.as_deref(), Some("h"));
+    }
+
+    #[test]
+    fn edittext_setselection_mirrors_caret_onto_text_object() {
+        // Android exposes the caret through the static Selection API as
+        // marker spans on the editable itself; the runtime tracks it on
+        // the view pseudos. The mirror keeps Selection.getSelectionStart
+        // observers (masked/programmatic-insert fields) consistent with
+        // the view-level caret (cont.8254 reversed-input pin).
+        let mut vm = test_vm();
+        let edit = vm.alloc_host("Landroid/widget/EditText;", HostState::Empty);
+        let initial = jdynstr(&mut vm, "hello");
+        set_text_value(&mut vm, edit, initial);
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/widget/EditText;",
+            "setSelection",
+            "(II)V",
+            &[V::Ref(edit), V::I32(2), V::I32(2)],
+        );
+        assert!(r.is_ok(), "setSelection dispatch failed");
+        
+        
+        let Some(V::Ref(text_obj)) = pseudo_get(&vm, edit, P_TEXT) else {
+            panic!("edit text object must be a ref")
+        };
+        assert_eq!(
+            pseudo_get(&vm, text_obj, crate::jdk::text::P_SEL_START),
+            Some(V::I32(2)),
+            "caret must mirror onto the text object for the static Selection API"
+        );
+        assert_eq!(
+            pseudo_get(&vm, text_obj, crate::jdk::text::P_SEL_END),
+            Some(V::I32(2))
+        );
     }
 
     #[test]
