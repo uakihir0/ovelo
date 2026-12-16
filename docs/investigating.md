@@ -53938,3 +53938,11 @@ articles with correct section/time headers (21:07 Saudi Pro League,
 PSG Coupe Intercontinentale, Coupe du monde 2030), thumbnails decoded
 and rendered. RSS fetch + XML parse + list bind + image decode chain
 alive. Passive class: interaction untested.
+
+cont.8268 — com.offlinecurrencyconverter.app VERIFIED as app 107
+(passive-network): "Last synced: Just now" fresh-fetch timestamp, USD/EUR
+pickers with flag rendering, 30-day trend chart with real exchange-rate
+history (0.9303 current, +2.36%, High 0.9303/Low 0.9088 — internally
+consistent: high equals latest rate, uptrend matches positive delta).
+Rate fetch + parse + chart rendering chain alive. Passive class: amount
+entry conversion untested (compose input expected wedged).
