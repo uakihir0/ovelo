@@ -21041,6 +21041,7 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         .map(Some);
     }
     if class == "Ljava/util/Formatter;" {
+        const P_FMT_LOCALE: u64 = 0xFFFD_FF4C;
         // The Formatter writes into the Appendable it was constructed
         // with — AOSP calendar's static `mF = new Formatter(mSB)` pattern
         // depends on it: the shared StringBuilder is reset with
@@ -21055,6 +21056,17 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         };
         return match name {
             "<init>" => {
+                // defect #168 companion: capture a Locale constructor
+                // argument so locale() can answer it.
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    for a in args.iter().skip(1) {
+                        if let V::Ref(ah) = a {
+                            if *ah != 0 && crate::jdk::class_of(vm, *a) == "Ljava/util/Locale;" {
+                                pseudo_set(vm, h, P_FMT_LOCALE, *a);
+                            }
+                        }
+                    }
+                }
                 if let (Some(V::Ref(h)), Some(V::Ref(a))) =
                     (args.first().copied(), args.get(1).copied())
                 {
@@ -21088,7 +21100,26 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 .unwrap_or_default();
                 Some(jstr(vm, &t))
             }
-            "flush" | "close" | "locale" => Some(args[0]),
+            "flush" | "close" => Some(args[0]),
+            "locale" => {
+                // defect #168: locale() returned the FORMATTER itself —
+                // a type-confused answer that corrupts any downstream
+                // Locale use. java: the constructor-captured locale, or
+                // the default locale when constructed without one.
+                let stored = match args[0] {
+                    V::Ref(h) => pseudo_get(vm, h, P_FMT_LOCALE),
+                    _ => None,
+                };
+                if let Some(V::Ref(r)) = stored {
+                    if r != 0 {
+                        return Some(Some(V::Ref(r)));
+                    }
+                }
+                match crate::jdk::call(vm, "Ljava/util/Locale;", "getDefault", "()Ljava/util/Locale;", &[]) {
+                    Ok(Some(Some(x))) => Some(x),
+                    _ => None,
+                }
+            }
             _ => return None,
         }
         .map(Some);
@@ -55496,6 +55527,53 @@ mod file_canonical_probe_tests {
         // dot segments drop
         let f3 = mk(&mut vm, "/a/./b");
         assert_eq!(canon(&mut vm, f3), "/a/b", "dot drops");
+    }
+}
+
+#[cfg(test)]
+mod formatter_locale_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #168 — Formatter.locale() returned the FORMATTER object
+    /// itself (type confusion). java: the constructor-captured Locale,
+    /// or the default locale when constructed without one.
+    #[test]
+    fn probe_formatter_locale() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FMT: &str = "Ljava/util/Formatter;";
+        // with explicit Locale: round-trips the exact object
+        let loc = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("fr-FR".into()));
+        let sb = host(&mut vm, "Ljava/lang/StringBuilder;", HostState::StrBuf(String::new()));
+        let fmt = host(&mut vm, FMT, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FMT, "<init>", "(Ljava/lang/Appendable;Ljava/util/Locale;)V", &[fmt, sb, loc]);
+        let l = match crate::jdk::call(&mut vm, FMT, "locale", "()Ljava/util/Locale;", &[fmt]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("locale unresolved"),
+        };
+        assert!(matches!((l, loc), (V::Ref(a), V::Ref(b)) if a == b), "ctor locale round-trips");
+        assert!(matches!((l, fmt), (V::Ref(a), V::Ref(b)) if a != b), "never the formatter itself");
+        // without a Locale: the default locale, not the formatter
+        let sb2 = host(&mut vm, "Ljava/lang/StringBuilder;", HostState::StrBuf(String::new()));
+        let fmt2 = host(&mut vm, FMT, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FMT, "<init>", "(Ljava/lang/Appendable;)V", &[fmt2, sb2]);
+        let l2 = crate::jdk::call(&mut vm, FMT, "locale", "()Ljava/util/Locale;", &[fmt2]);
+        if let Ok(Some(Some(x))) = l2 {
+            if let V::Ref(r) = x {
+                if let V::Ref(fh) = fmt2 {
+                    assert_ne!(r, fh, "default-locale case must not be the formatter");
+                }
+            }
+        }
     }
 }
 

@@ -53544,3 +53544,11 @@ boundary rule (/a/b does not strip inside /a/bc).
 cont.8279 (File canonical lexical pin): getCanonicalPath collapses dot/dotdot
 segments lexically — pinned (symlink resolution stays a documented
 approximation).
+
+cont.8280 (defect #168 Formatter.locale type confusion): the locale arm sat in
+the flush/close receiver-returning group and answered the FORMATTER object
+itself — any downstream Locale use was type-corrupt. Constructor now captures
+a Locale argument (P_FMT_LOCALE) and locale() round-trips the exact object,
+falling back to the default locale. Receiver-return scan residue after this:
+close/flush receiver returns are void-method harmless; String.toString
+returning the receiver is java-exact.
