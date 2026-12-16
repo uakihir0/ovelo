@@ -50905,3 +50905,8 @@ the plus/minus Hours/Minutes/Seconds/Nanos family was unresolved on
 LocalTime (the probe caught it live), so all wall-clock arithmetic
 fell through. Implemented with midnight wrapping — time-of-day
 semantics, not instant semantics.
+
+cont.7839 — diceapp GAMEPLAY VERIFIED (game 66): clickview ROLL →
+display changes from "Roll the Dice!" to rolled value "3" — click →
+randomize → display chain. Stock-UI app with Dice/Sides numeric
+inputs and images checkbox all rendering correctly.
