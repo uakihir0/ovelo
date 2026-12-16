@@ -53494,3 +53494,9 @@ all (upstream app-logic wedge: the level/score value is never
 computed, so the raw resource template stays). NOT a formatter bug —
 the format-string family is a WEDGE SYMPTOM, not a formatting defect.
 Lanes: deprioritize Formatter work; the leak tracks the compute wedge.
+
+cont.8252 — trailence.org: top-tier render fidelity — full Material3
+landing (action bar with language/moon/menu, hero type, feature pills,
+filled+outlined CTAs, device-mockup imagery). Compose buttons don't
+clickview-hit and coordinate tap produced no navigation — wedge-bound,
+not counted. Archived as fidelity showcase.
