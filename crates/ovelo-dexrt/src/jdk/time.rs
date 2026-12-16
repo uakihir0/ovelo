@@ -5736,6 +5736,57 @@ mod calendar_add_probe_tests {
 }
 
 #[cfg(test)]
+mod date_construct_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DATE: &str = "Ljava/util/Date;";
+
+    /// new Date(ms) carries the exact instant — the defect #125
+    /// regression guard at the Date construction site itself.
+    #[test]
+    fn probe_date_millis_constructor() {
+        let mut vm = avm();
+        let d = host(&mut vm, DATE, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DATE, "<init>", "(J)V", &[d, V::I64(1_700_000_000_000)]);
+        match crate::jdk::call(&mut vm, DATE, "getTime", "()J", &[d]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 1_700_000_000_000, "exact instant carried"),
+            other => panic!("getTime unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // before/after ordering
+        let d2 = host(&mut vm, DATE, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DATE, "<init>", "(J)V", &[d2, V::I64(1_700_000_001_000)]);
+        match crate::jdk::call(&mut vm, DATE, "before", "(Ljava/util/Date;)Z", &[d, d2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "earlier before later"),
+            other => panic!("before unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, DATE, "after", "(Ljava/util/Date;)Z", &[d2, d]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "later after earlier"),
+            _ => panic!("after unresolved"),
+        }
+        // setTime mutation lands
+        let _ = crate::jdk::call(&mut vm, DATE, "setTime", "(J)V", &[d, V::I64(42)]);
+        match crate::jdk::call(&mut vm, DATE, "getTime", "()J", &[d]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 42, "setTime mutation lands"),
+            _ => panic!("getTime unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod civil_tests {
     /// civil calendar conversion pin (cont.7352): days_from_civil and
     /// civil_from_days must roundtrip across the full proleptic range

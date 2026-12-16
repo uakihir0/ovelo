@@ -50516,3 +50516,7 @@ cont.7901 (case conversion matrix pinned healthy): ASCII/accented
 upper/lower, equalsIgnoreCase exact. Write-through defect scan closed:
 the two remaining keyed-ctor-write candidates both use safe patterns
 (replace_host_state fallback / unconditional pseudo write).
+
+cont.7902 (Date construction regression guard pinned): exact instant
+carriage, before/after ordering, setTime mutation — the defect #125
+guard at the Date site.
