@@ -50751,3 +50751,54 @@ explained differently too: compose UI is a single flat custom view
 (Ls0/v) with no per-button text-carrying views, so text search finds
 nothing — clickview is structurally blind to compose, coordinate taps
 are the only channel.
+
+cont.7923 (Class introspection pinned healthy): simple names,
+isInstance type discrimination both directions, CNFE on unknown.
+
+cont.7924 (identityHashCode contracts pinned healthy): per-object
+stability, null-zero.
+
+## cont.7861
+
+vm_lock migration leak FIXED — dispatcher levels released across
+coroutine resume; EPERM rate 9055/min → zero.
+
+The cont.7860 root cause left one question open: if migration is
+structural (coroutines resume on whichever thread dispatches them) and
+`suspend_worker_until` already releases all levels across the freeze,
+why did anything leak? Answer: the suspend-time release count is the
+resuming thread's WHOLE depth — when the dispatcher itself held vm_lock
+levels while calling `co.resume()`, those outer levels were unlocked
+alongside the coroutine's own and then relocked, inside the coroutine's
+continuation, on whatever thread next resumed it. The dispatcher's host
+stack frames kept their RAII guards, but the mutex ownership had
+migrated to another pthread: every one of those guard drops EPERMed,
+and each EPERM orphaned one recursion level permanently (measured
+~9055/min during a feeder boot, reaching the 65535 EAGAIN ceiling in
+10-20 minutes of heavy activity — the exact shape of the status-134
+crash family).
+
+Fix (commit 4a79447e4): wrap both `co.resume()` call sites in
+`without_vm_lock` — the same discipline already proven for native calls
+and for the suspension itself. With the dispatcher at zero levels at
+the moment of resumption, the suspend-time release covers exactly the
+coroutine's own levels, ownership migrates cleanly with the coroutine,
+and no host stack ever drops guards against a mutex owned elsewhere.
+The release is sound because the dispatcher is host-blocked inside
+`co.resume()` for the entire window — it cannot touch the Vm while the
+coroutine runs, which is exactly the without_vm_lock precondition.
+
+Validation: pre-fix feeder boot ~9055 EPERM in the first minute;
+post-fix boot 0 failures of any kind (60s, lifecycle progressing
+through onStart, WAL growing, cpu active). dexrt 2353 tests green.
+Regression gate tools/vmlock-verify.sh (90s feeder boot, asserts zero
+vmlock failure lines plus onStart liveness) integrated into the suite.
+
+cont.7925 (string search matrix pinned healthy): first/last positions,
+absent minus-one, empty-needle zero edge, contains.
+
+cont.7926 (Arrays utility matrix pinned healthy): fill saturation,
+copyOfRange slicing, equals elementwise+length.
+
+cont.7927 (UUID contracts pinned healthy): random uniqueness, canonical
+8-4-4-4-12 format, fromString round-trip equality.

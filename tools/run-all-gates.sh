@@ -75,6 +75,10 @@ run tsnav bash tools/tsnav-verify.sh
 run pushback bash tools/pushback-verify.sh
 run coroshapes bash tools/coroshapes-verify.sh
 run fossbrowser bash tools/fossbrowser-verify.sh
+# vm_lock migration leak (cont.7860/7861): dispatcher-held levels once
+# migrated with suspended coroutines and EPERM-leaked the pthread
+# recursion count to the 65535 EAGAIN ceiling — the status-134 family.
+run vmlock bash tools/vmlock-verify.sh
 echo "=== gate summary ==="
 printf "%b\n" "$results"
 printf "%b\n" "$results" | grep -q FAIL && exit 1
