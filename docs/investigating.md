@@ -51463,3 +51463,18 @@ the per-vm store — the defect #118 fix holding.
 
 cont.8021 (list toArray pinned healthy): exact length, order
 preservation.
+
+## cont.7869
+
+feeder sync-trigger leaf (deferred, precise state): boot completes to a
+fully-rendered empty state ("Nothing to read here"), input injection
+dispatches touches correctly (INPUTDBG lines fire), but pull-to-refresh
+swipes across multiple coordinate shapes never trigger a sync — no
+network activity, no feed_items, no blob writes. Unknown whether boot-
+time sync ever ran under ovelo (all historical syncs may have been
+PTR-triggered) or whether the empty-state layout simply doesn't wrap in
+the SwipeRefresh — the gesture machinery itself is proven healthy
+(script swipes scrolled the Edit feed same-day). Blocks: e2e
+confirmation of the gzip blob fix (cont.7868), which otherwise stands
+on the exact-shape unit pin. Probe harness: wipe feed_items, insert
+feed row manually, boot with OVELO_INPUT_SCRIPT swipes, count blobs.
