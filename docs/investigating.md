@@ -51682,3 +51682,6 @@ eof termination.
 
 cont.8050 (datainput endianness pinned healthy): big-endian
 reassembly of primitives.
+
+cont.8051 (pushback reinsertion pinned healthy): unread byte re-read
+before stream continuation.
