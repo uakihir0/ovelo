@@ -50450,3 +50450,8 @@ ranges exact.
 
 cont.7894 (parse edge matrix pinned healthy): MIN_VALUE asymmetric
 magnitude, overflow/garbage/empty rejection, leading-plus, radix-16.
+
+cont.7895 (ByteBuffer cursor machine pinned healthy): put position
+advancement, flip semantics, remaining tracking, drain order exact.
+Second module-name collision (bytebuffer_probe_tests existed) —
+renamed; the grep-before-insert lesson re-confirmed as necessary.

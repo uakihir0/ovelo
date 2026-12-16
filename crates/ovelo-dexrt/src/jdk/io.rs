@@ -42258,6 +42258,67 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod bytebuffer_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BB: &str = "Ljava/nio/ByteBuffer;";
+
+    /// ByteBuffer position/limit state machine: put advances position,
+    /// flip prepares for draining, remaining tracks, get advances —
+    /// every nio pipeline depends on the cursor discipline.
+    #[test]
+    fn probe_bytebuffer_cursor_machine() {
+        let mut vm = avm();
+        let bb = match crate::jdk::call(&mut vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(8)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("allocate unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // position starts 0, remaining capacity
+        match crate::jdk::call(&mut vm, BB, "remaining", "()I", &[bb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 8, "full remaining initially"),
+            _ => panic!("remaining unresolved"),
+        }
+        // put 3 bytes — position advances
+        let payload = arr(&mut vm, "B", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let r = crate::jdk::call(&mut vm, BB, "put", "([B)Ljava/nio/ByteBuffer;", &[bb, payload]);
+        assert!(r.is_ok(), "put ok");
+        match crate::jdk::call(&mut vm, BB, "position", "()I", &[bb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "position advanced by put"),
+            other => panic!("position unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // flip: limit=position, position=0
+        let _ = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[bb]);
+        match crate::jdk::call(&mut vm, BB, "position", "()I", &[bb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "flip rewinds position"),
+            _ => panic!("position unresolved"),
+        }
+        match crate::jdk::call(&mut vm, BB, "remaining", "()I", &[bb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "flip sets limit to written count"),
+            _ => panic!("remaining unresolved"),
+        }
+        // get one byte — the first written
+        match crate::jdk::call(&mut vm, BB, "get", "()B", &[bb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "drain reads written byte"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod reader_malformed_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -45192,7 +45253,7 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
-mod bytebuffer_probe_tests {
+mod bytebuffer_cursor_probe_tests {
     use crate::jdk::*;
     use crate::V;
 
