@@ -53280,3 +53280,13 @@ edge. Scan residue on the java.util.concurrent surface is now closed.
 
 cont.8254 (AGENTS.md: coverage-scan discipline banked): scans must span
 all jdk/*.rs — lane placement is historical, not thematic.
+
+cont.8242 — slimbook: WEBVIEW RENDERS REAL WEB CONTENT — facebook.com
+mobile login loads over the network with correct imagery (Meta/FB/
+Messenger/Instagram/Threads logos, bottom-sheet layout, typography).
+This REFUTES the blanket "blank webview family" pin for this class:
+the webview network+render path works. BUT coordinate taps on the
+Cancel/Continue buttons produce zero response — webview INPUT path
+dead (tap never reaches web content). Pin refined: webview renders,
+input is the breakage. High-value target: fixing webview input
+unblocks every web-wrapper app in the corpus.
