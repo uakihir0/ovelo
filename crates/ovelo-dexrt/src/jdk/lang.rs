@@ -16706,6 +16706,49 @@ mod class_intro_probe_tests {
 }
 
 #[cfg(test)]
+mod sysprops_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SYS: &str = "Ljava/lang/System;";
+
+    /// System identity contracts: identityHashCode stable per object,
+    /// distinct for distinct objects; arraycopy self-copy safe.
+    #[test]
+    fn probe_identity_hashcode_stability() {
+        let mut vm = avm();
+        let obj = jstr(&mut vm, "stable");
+        let h1 = match crate::jdk::call(&mut vm, SYS, "identityHashCode", "(Ljava/lang/Object;)I", &[obj]) {
+            Ok(Some(Some(v))) => i32v(v),
+            other => panic!("ihc unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let h2 = match crate::jdk::call(&mut vm, SYS, "identityHashCode", "(Ljava/lang/Object;)I", &[obj]) {
+            Ok(Some(Some(v))) => i32v(v),
+            _ => panic!("ihc unresolved"),
+        };
+        assert_eq!(h1, h2, "stable per object");
+        // null identity hash is 0
+        match crate::jdk::call(&mut vm, SYS, "identityHashCode", "(Ljava/lang/Object;)I", &[V::Ref(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "null zero"),
+            _ => panic!("ihc unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

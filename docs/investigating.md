@@ -50737,3 +50737,6 @@ separators, decimal padding, negative sign placement.
 
 cont.7923 (Class introspection pinned healthy): simple names,
 isInstance type discrimination both directions, CNFE on unknown.
+
+cont.7924 (identityHashCode contracts pinned healthy): per-object
+stability, null-zero.
