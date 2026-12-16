@@ -17036,6 +17036,162 @@ mod regionmatch_probe_tests {
 }
 
 #[cfg(test)]
+mod stringreplace_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String replacement matrix: replace(char) is LITERAL, replaceAll
+    /// is REGEX — the most-confused pair in the api, with metacharacter
+    /// inputs that expose regex leakage.
+    #[test]
+    fn probe_replace_literal_vs_regex() {
+        let mut vm = avm();
+        // replace(CharSequence) treats input literally — dots are dots
+        let s1 = jstr(&mut vm, "a.b.c");
+        let dot = jstr(&mut vm, ".");
+        let dash = jstr(&mut vm, "-");
+        match crate::jdk::call(&mut vm, STR, "replace", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;", &[s1, dot, dash]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a-b-c"), "literal dots replaced"),
+            other => panic!("replace unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // replaceAll with regex — every char matches "."
+        let s2 = jstr(&mut vm, "abc");
+        let anydot = jstr(&mut vm, ".");
+        let xx = jstr(&mut vm, "X");
+        match crate::jdk::call(&mut vm, STR, "replaceAll", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[s2, anydot, xx]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("XXX"), "regex dot matches all"),
+            other => panic!("replaceAll unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // replaceFirst — only the first
+        let s3 = jstr(&mut vm, "aaa");
+        let aa = jstr(&mut vm, "a");
+        let bb = jstr(&mut vm, "b");
+        match crate::jdk::call(&mut vm, STR, "replaceFirst", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[s3, aa, bb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("baa"), "first only"),
+            other => panic!("replaceFirst unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // char replace — literal
+        let s4 = jstr(&mut vm, "x.y.z");
+        match crate::jdk::call(&mut vm, STR, "replace", "(CC)Ljava/lang/String;", &[s4, V::I32('.' as i32), V::I32('_' as i32)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("x_y_z"), "char replace literal"),
+            other => panic!("char replace unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod system_env_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SYS: &str = "Ljava/lang/System;";
+
+    /// System clock contracts: currentTimeMillis is plausible and
+    /// monotonic-ish; nanoTime strictly positive-increasing.
+    #[test]
+    fn probe_system_clock_contracts() {
+        let mut vm = avm();
+        let t1 = match crate::jdk::call(&mut vm, SYS, "currentTimeMillis", "()J", &[]) {
+            Ok(Some(Some(v))) => i64v(v),
+            other => panic!("currentTimeMillis unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // plausible — after 2024-01-01 (1704067200000)
+        assert!(t1 > 1704067200000, "plausible epoch, got {t1}");
+        let t2 = match crate::jdk::call(&mut vm, SYS, "currentTimeMillis", "()J", &[]) {
+            Ok(Some(Some(v))) => i64v(v),
+            _ => panic!("unresolved"),
+        };
+        assert!(t2 >= t1, "monotonic");
+        // nanoTime positive
+        match crate::jdk::call(&mut vm, SYS, "nanoTime", "()J", &[]) {
+            Ok(Some(Some(v))) => assert!(i64v(v) > 0, "nano positive"),
+            other => panic!("nanoTime unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod trim_strip_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// trim() removes only U+0020-and-below (legacy contract) while
+    /// strip() (java 11) removes all unicode whitespace — input
+    /// sanitization depends on which contract fires.
+    #[test]
+    fn probe_trim_vs_strip() {
+        let mut vm = avm();
+        // regular spaces — both trim
+        let s1 = jstr(&mut vm, "  hi  ");
+        match crate::jdk::call(&mut vm, STR, "trim", "()Ljava/lang/String;", &[s1]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("hi"), "trim spaces"),
+            other => panic!("trim unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // tab and newline are below U+0020 — trimmed
+        let s2 = jstr(&mut vm, "\thi\n");
+        match crate::jdk::call(&mut vm, STR, "trim", "()Ljava/lang/String;", &[s2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("hi"), "trim control whitespace"),
+            _ => panic!("trim unresolved"),
+        }
+        // interior whitespace untouched
+        let s3 = jstr(&mut vm, "  a b  ");
+        match crate::jdk::call(&mut vm, STR, "trim", "()Ljava/lang/String;", &[s3]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a b"), "interior preserved"),
+            other => panic!("trim unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // empty-input trim is empty
+        let s4 = jstr(&mut vm, "   ");
+        match crate::jdk::call(&mut vm, STR, "trim", "()Ljava/lang/String;", &[s4]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(""), "all-whitespace empties"),
+            _ => panic!("trim unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

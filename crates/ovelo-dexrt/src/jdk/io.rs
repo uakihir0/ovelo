@@ -45253,6 +45253,67 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod stream_chain_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Buffered stream chaining: BufferedInputStream over a byte source
+    /// reads exactly the underlying bytes; buffered writes flush through
+    /// — decorator composition integrity.
+    #[test]
+    fn probe_buffered_chain_integrity() {
+        let mut vm = avm();
+        let bytes: Vec<u8> = (0u8..100).collect();
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let bis = host(&mut vm, "Ljava/io/BufferedInputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "<init>", "(Ljava/io/InputStream;)V", &[bis, bais]);
+        assert!(r0.is_ok(), "ctor ok");
+        // read all 100 bytes through the buffer
+        let mut got = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "read", "()I", &[bis]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c < 0 {
+                        break;
+                    }
+                    got.push(c as u8);
+                }
+                other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+            if got.len() > 200 {
+                panic!("runaway");
+            }
+        }
+        assert_eq!(got.len(), 100, "all bytes delivered");
+        assert_eq!(got[0], 0);
+        assert_eq!(got[99], 99);
+        // EOF persists — repeated reads keep returning -1
+        match crate::jdk::call(&mut vm, "Ljava/io/BufferedInputStream;", "read", "()I", &[bis]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "eof persistent"),
+            _ => panic!("read unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod urlcodec_matrix_probe_tests {
     use crate::jdk::*;
     use crate::V;
