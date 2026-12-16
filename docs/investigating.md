@@ -50402,3 +50402,6 @@ cont.7886 (StringBuilder surrogate/setLength pinned healthy):
 appendCodePoint astral pairs, codePointAt scalar reconstruction,
 setLength truncation/zero-unit padding exact. shallow+instantiate
 census floors re-confirmed — full rotation green this era.
+
+cont.7887 (collection equality contracts pinned healthy): list
+order-sensitivity, set order-insensitivity, equals/hashCode agreement.

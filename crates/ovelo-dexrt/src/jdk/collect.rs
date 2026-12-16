@@ -15622,6 +15622,67 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod collection_equality_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Collection equality contracts: List equality is order-SENSITIVE,
+    /// Set equality is order-INSENSITIVE, and equals/hashCode must agree
+    /// (hash-consistency is the entire basis of HashMap keys).
+    #[test]
+    fn probe_list_set_equality_contracts() {
+        let mut vm = avm();
+        let mklist = |vm: &mut crate::Vm, items: &[&str]| {
+            let vs: Vec<V> = items.iter().map(|t| jstr(vm, t)).collect();
+            host(vm, "Ljava/util/ArrayList;", HostState::List(vs))
+        };
+        let l1 = mklist(&mut vm, &["a", "b"]);
+        let l2 = mklist(&mut vm, &["a", "b"]);
+        let l3 = mklist(&mut vm, &["b", "a"]);
+        // list equality order-sensitive
+        match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "equals", "(Ljava/lang/Object;)Z", &[l1, l2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "same order equal"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "equals", "(Ljava/lang/Object;)Z", &[l1, l3]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "different order unequal"),
+            _ => panic!("equals unresolved"),
+        }
+        // hash consistency: equal lists same hash
+        let h1 = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "hashCode", "()I", &[l1]);
+        let h2 = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "hashCode", "()I", &[l2]);
+        match (h1, h2) {
+            (Ok(Some(Some(x))), Ok(Some(Some(y)))) => assert_eq!(i32v(x), i32v(y), "equal objects equal hashes"),
+            _ => panic!("hashCode unresolved"),
+        }
+        // set equality order-insensitive
+        let mkset = |vm: &mut crate::Vm, items: &[&str]| {
+            let vs: Vec<V> = items.iter().map(|t| jstr(vm, t)).collect();
+            host(vm, "Ljava/util/HashSet;", HostState::List(vs))
+        };
+        let s1 = mkset(&mut vm, &["a", "b"]);
+        let s2 = mkset(&mut vm, &["b", "a"]);
+        match crate::jdk::call(&mut vm, "Ljava/util/HashSet;", "equals", "(Ljava/lang/Object;)Z", &[s1, s2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "set equality order-insensitive"),
+            other => panic!("set equals unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod random_determinism_probe_tests {
     use crate::jdk::*;
     use crate::V;
