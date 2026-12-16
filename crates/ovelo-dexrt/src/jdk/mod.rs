@@ -3893,7 +3893,17 @@ fn key_hash(vm: &mut Vm, k: V, cache_ok: bool) -> Option<i32> {
 
 pub(crate) fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
     let pairs_len = map_pairs_len(vm, h);
-    let kh = key_hash(vm, k, false);
+    // IdentityHashMap keys compare by REFERENCE identity only — java's
+    // deliberate inversion of the Map contract for identity-keyed
+    // caches. Routing it through the generic value-equality walk
+    // collapsed equal-content distinct keys into one entry (defect
+    // #132). Identity mode also skips the hash prefilter since
+    // identityHashCode semantics differ from the content hash.
+    let identity_mode = match vm.heap.get(h) {
+        Some(Obj::Host { desc, .. }) => desc.contains("IdentityHashMap"),
+        _ => false,
+    };
+    let kh = if identity_mode { None } else { key_hash(vm, k, false) };
     let dbg_ts = crate::dbg_flag("OVELO_MAPDBG")
         && matches!(k, V::Ref(kh2) if matches!(vm.heap.get(kh2), Some(Obj::Str(s)) if s == "timestamp")
             || matches!(vm.heap.get(kh2), Some(Obj::Instance{..}) | Some(Obj::Host{..}) if s(vm, kh2).as_deref() == Some("timestamp")));
@@ -3955,7 +3965,12 @@ pub(crate) fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
                 continue;
             }
         }
-        let eqr = map_key_eq(vm, ek, k);
+        let eqr = if identity_mode {
+            matches!((ek, k), (V::Ref(a), V::Ref(b)) if a == b)
+                || matches!((ek, k), (V::Ref(0), V::Ref(0)))
+        } else {
+            map_key_eq(vm, ek, k)
+        };
         if crate::dbg_flag("OVELO_KEYHASHDBG") {
             let cn = if let V::Ref(kh9) = k { class_of(vm, V::Ref(kh9)) } else { String::new() };
             if cn.contains("ParserIndex") {

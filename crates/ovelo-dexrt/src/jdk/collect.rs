@@ -15782,6 +15782,56 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod identitymap_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const IHM: &str = "Ljava/util/IdentityHashMap;";
+
+    /// IdentityHashMap reference-equality keys: two equal-but-distinct
+    /// keys are DIFFERENT entries — the opposite contract of HashMap,
+    /// used by identity-keyed caches and serialization graphs.
+    #[test]
+    fn probe_identity_key_semantics() {
+        let mut vm = avm();
+        let m = host(&mut vm, IHM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, IHM, "<init>", "()V", &[m]);
+        // two distinct Integer objects with the same value (outside
+        // the -128..127 cache so references genuinely differ): HashMap
+        // would collapse them via equals, IdentityHashMap must not.
+        let mk = |vm: &mut crate::Vm| {
+            let b = host(vm, "Ljava/lang/Integer;", HostState::Slot(V::I32(1000)));
+            b
+        };
+        let k1 = mk(&mut vm);
+        let k2 = mk(&mut vm);
+        let v1 = jstr(&mut vm, "first");
+        let v2 = jstr(&mut vm, "second");
+        let _ = crate::jdk::call(&mut vm, IHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k1, v1]);
+        let _ = crate::jdk::call(&mut vm, IHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k2, v2]);
+        // identity semantics — equal content but distinct references
+        // MUST coexist as two entries
+        match crate::jdk::call(&mut vm, IHM, "size", "()I", &[m]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "distinct references are distinct keys"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod weakhash_probe_tests {
     use crate::jdk::*;
     use crate::V;

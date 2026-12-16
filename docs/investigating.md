@@ -51416,3 +51416,12 @@ cont.8017 (weakreference pinned healthy): referent held, clear nulls.
 
 cont.8018 (bais available/skip pinned healthy): exact remaining count,
 skip advancement.
+
+cont.8019 (defect #132 fixed — IdentityHashMap value-equality collapse):
+keys compared through the generic content-equality walk, so two
+distinct objects with equal content collapsed into one entry — the
+exact inverse of the class's contract. Identity-keyed caches
+(serialization graphs, object-canonicalization tables) silently lost
+entries. Fixed with reference-identity comparison in the lookup path
+when the map is an IdentityHashMap; hash prefilter skipped in identity
+mode since identityHashCode differs from content hashing.
