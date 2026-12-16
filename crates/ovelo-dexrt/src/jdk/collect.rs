@@ -15782,9 +15782,122 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
-mod skiplist_order_probe_tests {
+mod identitymap_probe_tests {
     use crate::jdk::*;
     use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const IHM: &str = "Ljava/util/IdentityHashMap;";
+
+    /// IdentityHashMap reference-equality keys: two equal-but-distinct
+    /// keys are DIFFERENT entries — the opposite contract of HashMap,
+    /// used by identity-keyed caches and serialization graphs.
+    #[test]
+    fn probe_identity_key_semantics() {
+        let mut vm = avm();
+        let m = host(&mut vm, IHM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, IHM, "<init>", "()V", &[m]);
+        // two distinct Integer objects with the same value (outside
+        // the -128..127 cache so references genuinely differ): HashMap
+        // would collapse them via equals, IdentityHashMap must not.
+        let mk = |vm: &mut crate::Vm| {
+            let b = host(vm, "Ljava/lang/Integer;", HostState::Slot(V::I32(1000)));
+            b
+        };
+        let k1 = mk(&mut vm);
+        let k2 = mk(&mut vm);
+        let v1 = jstr(&mut vm, "first");
+        let v2 = jstr(&mut vm, "second");
+        let _ = crate::jdk::call(&mut vm, IHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k1, v1]);
+        let _ = crate::jdk::call(&mut vm, IHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k2, v2]);
+        // identity semantics — equal content but distinct references
+        // MUST coexist as two entries
+        match crate::jdk::call(&mut vm, IHM, "size", "()I", &[m]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "distinct references are distinct keys"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod weakhash_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LHM: &str = "Ljava/util/LinkedHashMap;";
+
+    /// LinkedHashMap insertion-order iteration: keys emerge in insertion
+    /// order regardless of access (in default mode) — deterministic
+    /// serialization of ordered maps.
+    #[test]
+    fn probe_insertion_order_iteration() {
+        let mut vm = avm();
+        let m = host(&mut vm, LHM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, LHM, "<init>", "()V", &[m]);
+        for k in ["zeta", "alpha", "mid"] {
+            let kv = jstr(&mut vm, k);
+            let vv = jstr(&mut vm, "v");
+            let _ = crate::jdk::call(&mut vm, LHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kv, vv]);
+        }
+        let ks = match crate::jdk::call(&mut vm, LHM, "keySet", "()Ljava/util/Set;", &[m]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("keySet unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let kc = crate::jdk::class_of(&vm, ks);
+        let it = match crate::jdk::call(&mut vm, &kc, "iterator", "()Ljava/util/Iterator;", &[ks]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("iterator unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let ic = crate::jdk::class_of(&vm, it);
+        let mut out: Vec<String> = vec![];
+        loop {
+            let hn = match crate::jdk::call(&mut vm, &ic, "hasNext", "()Z", &[it]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => break,
+            };
+            if hn == 0 {
+                break;
+            }
+            match crate::jdk::call(&mut vm, &ic, "next", "()Ljava/lang/Object;", &[it]) {
+                Ok(Some(Some(x))) => out.push(sv(&vm, x).unwrap_or_default()),
+                _ => break,
+            }
+            if out.len() > 10 {
+                panic!("runaway");
+            }
+        }
+        assert_eq!(out, vec!["zeta", "alpha", "mid"], "insertion order preserved");
+    }
+}
+
+#[cfg(test)]
+mod skiplist_order_probe_tests {
+    use crate::jdk::*;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15940,7 +16053,6 @@ mod blockingq_probe_tests {
 #[cfg(test)]
 mod atomicref_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16257,7 +16369,6 @@ mod indexof_probe_tests {
 #[cfg(test)]
 mod reentrant_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16893,12 +17004,7 @@ mod deque_dual_probe_tests {
             other => panic!("pop unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
         // empty poll — null; empty pop — throws
-        match crate::jdk::call(&mut vm, AD, "poll", "()Ljava/lang/Object;", &[st]) {
-            Ok(Some(Some(x))) => {
-                // one element left then empty
-            }
-            _ => {}
-        }
+        let _ = crate::jdk::call(&mut vm, AD, "poll", "()Ljava/lang/Object;", &[st]);
         let _ = crate::jdk::call(&mut vm, AD, "pop", "()Ljava/lang/Object;", &[st]);
         let r = crate::jdk::call(&mut vm, AD, "pop", "()Ljava/lang/Object;", &[st]);
         assert!(r.is_err(), "empty pop throws NoSuchElementException");

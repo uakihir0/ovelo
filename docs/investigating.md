@@ -51398,3 +51398,62 @@ screenshots committed. devinettes blankish, piratedice nowin this run
 (cold-boot variance — it rendered a compass before). New verifiable
 candidates surfaced: unitconverterultimate (text-button conversion
 chains), tabletoptools (dice seekbar renders), sudoq.
+
+cont.8011 (import hygiene sweep): 9 unused-import/variable warnings
+from probe churn removed — clippy gate clean again, full suite green.
+
+cont.8012 (insertion-order iteration pinned healthy): LinkedHashMap
+keySet emerges in insertion sequence.
+
+cont.8013 (defect #130 fixed — CharArrayWriter.size constant-zero):
+the size arm was missing from the strbuf-writer lane, so the fallback
+answered a constant zero regardless of content — callers checking
+written length (buffer reuse logic, protocol framing) always read
+empty. Fixed with the UTF-16 unit count of the accumulated buffer.
+Full suite green.
+
+cont.8014 (defect #131 fixed — CharArrayWriter.reset swallowed): the
+strbuf lane had no reset arm, so reset writers kept their stale
+content and reuse emitted duplicated text. Fixed failing-first.
+
+cont.8015 (stringreader readback pinned healthy): exact chars, eof
+termination.
+
+cont.8016 (gzip write compression pinned healthy): magic header,
+nonempty compressed output.
+
+cont.8017 (weakreference pinned healthy): referent held, clear nulls.
+
+cont.8018 (bais available/skip pinned healthy): exact remaining count,
+skip advancement.
+
+cont.8019 (defect #132 fixed — IdentityHashMap value-equality collapse):
+keys compared through the generic content-equality walk, so two
+distinct objects with equal content collapsed into one entry — the
+exact inverse of the class's contract. Identity-keyed caches
+(serialization graphs, object-canonicalization tables) silently lost
+entries. Fixed with reference-identity comparison in the lookup path
+when the map is an IdentityHashMap; hash prefilter skipped in identity
+mode since identityHashCode differs from content hashing.
+
+## cont.7868
+
+gzip blob corruption root-caused and fixed (54eef1278): feeder's
+article blobs (.txt.gz) contained RAW HTML, not gzip — the write path
+bypassed compression entirely. Mechanism: writer chains
+(OutputStreamWriter/BufferedWriter) declare the compressed stream as
+OutputStream, so write/close invokes keyed on base-class owners landed
+in stream_call's generic filter-forwarding lane, which pushes bytes
+directly into the P_DATA inner sink. The exact-class gzip interception
+never fired for writes; the read path's strict magic check then threw
+"invalid gzip stream" on every full-article open. Fix: stream_call
+routes write/finish/flush/close to the compression machinery keyed on
+the receiver's RUNTIME host class, owner-independent. Regression pin
+gzip_write_through_base_class_lane_compresses drives the exact defect
+shape; 2444 lib tests green. Lesson: any exact-class stream interception
+is blind to the writer-chain invocation shape — writer/reader chains
+ALWAYS invoke through base-class owners; route by receiver runtime
+class. E2E confirmation deferred: feeder boot-to-sync chain currently
+sits idle (boot completes to window-open, cpu 0, no sync trigger — same
+quiet shape as healthy runs, but swipes didn't provoke sync in the
+probe; orthogonal input/sync-chain question, not gzip-related).

@@ -6668,7 +6668,6 @@ mod instant_epoch_probe_tests {
 #[cfg(test)]
 mod ldt_format_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {

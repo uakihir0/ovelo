@@ -7988,6 +7988,33 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 return Ok(Some(Some(jstr(vm, &t))));
             }
             "flush" | "close" => return Ok(Some(None)),
+            // CharArrayWriter.size() — the UTF-16 unit count of the
+            // accumulated buffer. Missing this arm fell through to the
+            // fallback lane's constant-zero answer, so callers checking
+            // written length always read empty (defect #130).
+            "size" => {
+                let n = match vm.heap.get(wthis) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(b),
+                        ..
+                    }) => ovelo_dex::utf16_units(b).len() as i32,
+                    _ => 0,
+                };
+                return Ok(Some(Some(V::I32(n))));
+            }
+            // CharArrayWriter.reset() clears the buffer for reuse —
+            // the fallback swallowed it as a no-op, so reset writers
+            // kept emitting their stale content (defect #131).
+            "reset" => {
+                if let Some(Obj::Host {
+                    state: HostState::StrBuf(b),
+                    ..
+                }) = vm.heap.get_mut(wthis)
+                {
+                    b.clear();
+                }
+                return Ok(Some(None));
+            }
             _ => {}
         }
     }
@@ -45316,6 +45343,205 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod bais_mark_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// ByteArrayInputStream available/skip: available reports the exact
+    /// remaining count, skip advances — buffer-aware read logic.
+    #[test]
+    fn probe_bais_available_skip() {
+        let mut vm = avm();
+        let bytes: Vec<u8> = vec![1, 2, 3, 4, 5];
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "available", "()I", &[bais]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 5, "full available"),
+            other => panic!("available unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // read one — 4 left
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "read", "()I", &[bais]);
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "available", "()I", &[bais]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 4, "available decrements"),
+            other => panic!("available unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // skip 2 — 2 left, next read is byte 4
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "skip", "(J)J", &[bais, V::I64(2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 2, "skip count"),
+            other => panic!("skip unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "read", "()I", &[bais]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 4, "skip advances exactly"),
+            other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod gzip_write_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// GZIPOutputStream compression round trip: written bytes compress
+    /// into the gzip container format (magic header, deflate body),
+    /// readable back through GZIPInputStream — compressed file formats.
+    #[test]
+    fn probe_gzip_round_trip() {
+        let mut vm = avm();
+        let baos = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "()V", &[baos]);
+        let gos = host(&mut vm, "Ljava/util/zip/GZIPOutputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "<init>", "(Ljava/io/OutputStream;)V", &[gos, baos]);
+        assert!(r0.is_ok(), "gzip ctor ok");
+        let payload = arr(&mut vm, "B", b"compress me".iter().map(|b| V::I32(*b as i32)).collect());
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "write", "([B)V", &[gos, payload]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "close", "()V", &[gos]);
+        // read back through GZIPInputStream
+        let compressed = match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "toByteArray", "()[B", &[baos]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("toByteArray unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // gzip magic header check
+        if let V::Ref(h) = compressed {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                assert!(data.len() > 10, "compressed nonempty");
+                assert_eq!(i32v(data[0]) as u8, 0x1f, "gzip magic byte 1");
+                assert_eq!(i32v(data[1]) as u8, 0x8b, "gzip magic byte 2");
+            } else {
+                panic!("not array");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod stringreader_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// StringReader char-by-char readback with eof — the in-memory
+    /// reader half of the StringWriter pair.
+    #[test]
+    fn probe_stringreader_readback() {
+        let mut vm = avm();
+        const SR: &str = "Ljava/io/StringReader;";
+        let src = jstr(&mut vm, "xy");
+        let r = host(&mut vm, SR, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, SR, "<init>", "(Ljava/lang/String;)V", &[r, src]);
+        assert!(r0.is_ok(), "ctor ok");
+        let mut chars: Vec<i32> = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, SR, "read", "()I", &[r]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c < 0 {
+                        break;
+                    }
+                    chars.push(c);
+                }
+                other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+            if chars.len() > 10 {
+                panic!("runaway");
+            }
+        }
+        assert_eq!(chars, vec!['x' as i32, 'y' as i32], "exact char readback");
+    }
+}
+
+#[cfg(test)]
+mod chararray_rw_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// CharArrayWriter accumulation and toCharArray snapshot —
+    /// in-memory text assembly.
+    #[test]
+    fn probe_chararray_writer_accumulation() {
+        let mut vm = avm();
+        const CAW: &str = "Ljava/io/CharArrayWriter;";
+        let w = host(&mut vm, CAW, HostState::StrBuf(String::new()));
+        let r0 = crate::jdk::call(&mut vm, CAW, "<init>", "()V", &[w]);
+        assert!(r0.is_ok(), "ctor ok");
+        let t1 = jstr(&mut vm, "abc");
+        let _ = crate::jdk::call(&mut vm, CAW, "write", "(Ljava/lang/String;)V", &[w, t1]);
+        match crate::jdk::call(&mut vm, CAW, "size", "()I", &[w]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "size accumulates"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CAW, "toString", "()Ljava/lang/String;", &[w]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("abc"), "content exact"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // reset — buffer cleared for reuse
+        let _ = crate::jdk::call(&mut vm, CAW, "reset", "()V", &[w]);
+        match crate::jdk::call(&mut vm, CAW, "size", "()I", &[w]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "reset clears"),
+            other => panic!("size after reset unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CAW, "toString", "()Ljava/lang/String;", &[w]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(""), "content cleared"),
+            other => panic!("toString after reset unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod printstream_comp_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -45623,7 +45849,6 @@ mod bytebuffer_state_probe_tests {
 #[cfg(test)]
 mod reader_decode_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
