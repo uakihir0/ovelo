@@ -53058,6 +53058,14 @@ stale tail scan and collide with same-numbered lane entries; the
 content is distinct (verification-lane evidence), numbering resumes
 at the true tail here.
 
+cont.8237 (defect #155 — mkdir/mkdirs contract violations): file
+mutation probes caught both methods degenerating to create_dir_all:
+mkdir silently created missing parent chains and both answered true
+for pre-existing directories — install/rollback logic that gates on
+the boolean lost every failure signal. Now mkdir creates only the
+final component and both answer true only when creation happened.
+renameTo content-move verified healthy.
+
 cont.8229 — F-DROID DRILL-DOWN RESOLVED-VERIFIED: the cont.8063 pin
 is cleared — the blocker was the "New F-Droid changed app hiding"
 dialog (scrim intercepts all taps; cancelable=false so scrim taps
@@ -53092,3 +53100,13 @@ curiosity" with robot illustration + pager dots + Skip). Compose
 navigation chain works at the known 40-55s-per-op throughput. Main-
 feed reach under test. NOTE: this is the top-downloaded-class app the
 user prioritizes — a compose success story on current main.
+
+cont.8238 (defect #156 — list/listFiles null contract): probe caught
+both answering empty arrays for missing/non-directory paths — java
+answers null, and callers use exactly that signal to distinguish empty
+directories from invalid paths.
+
+cont.8239 (defect #157 — delete implicit recursion): non-empty directory
+deletion silently destroyed whole trees through remove_dir_all where
+java fails the delete — a data-loss class deviation. createNewFile
+true-once/false-when-existing verified healthy.
