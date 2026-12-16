@@ -45253,6 +45253,69 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod fis_cycle_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// FileInputStream/FileOutputStream round trip through the guest
+    /// sandbox: write bytes, read them back exactly — the fundamental
+    /// file persistence cycle.
+    #[test]
+    fn probe_file_stream_round_trip() {
+        use std::io::Write as _;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static CTR: AtomicU64 = AtomicU64::new(0);
+        let n = CTR.fetch_add(1, Ordering::SeqCst);
+        let mut vm = avm();
+        let gp = format!("/tmp/fisc-{}-{n}.bin", std::process::id());
+        // write through the guest lane
+        let fp = jstr(&mut vm, &gp);
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, fp]);
+        assert!(r0.is_ok(), "fos ctor ok");
+        let payload = arr(&mut vm, "B", vec![V::I32(10), V::I32(20), V::I32(30)]);
+        let r1 = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([B)V", &[fos, payload]);
+        assert!(r1.is_ok(), "write ok");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "()V", &[fos]);
+        // read back
+        let fp2 = jstr(&mut vm, &gp);
+        let fis = host(&mut vm, "Ljava/io/FileInputStream;", HostState::Empty);
+        let r2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[fis, fp2]);
+        assert!(r2.is_ok(), "fis ctor ok");
+        let mut got = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c < 0 {
+                        break;
+                    }
+                    got.push(c as u8);
+                }
+                other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+            if got.len() > 10 {
+                panic!("runaway");
+            }
+        }
+        assert_eq!(got, vec![10, 20, 30], "exact round trip");
+    }
+}
+
+#[cfg(test)]
 mod zip_deflate_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -45274,7 +45337,6 @@ mod zip_deflate_probe_tests {
     /// compression method in real archives (jars, apks, zips).
     #[test]
     fn probe_zip_deflate_decompression() {
-        use std::io::Write as _;
         // deflate bytes precomputed via zlib raw deflate of
         // "hello deflate world hello deflate world" (crc 0xf4a4bb90)
         let payload: &[u8] = &[

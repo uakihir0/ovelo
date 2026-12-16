@@ -51064,3 +51064,6 @@ stream. ref census floor re-confirmed.
 
 cont.7968 (Vector enumeration pinned healthy): ordered traversal,
 hasMoreElements gating.
+
+cont.7969 (file stream round trip pinned healthy): guest-lane write
+then exact readback through the sandbox.
