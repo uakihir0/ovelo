@@ -17725,6 +17725,57 @@ mod regex_flags_probe_tests {
 }
 
 #[cfg(test)]
+mod stringformat_width_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String.format precision/flags: %.2f rounds to two decimals,
+    /// %+d forces the sign, %05d zero-pads, %-5s left-justifies —
+    /// formatting fidelity for user-facing numbers.
+    #[test]
+    fn probe_format_precision_flags() {
+        let mut vm = avm();
+        let cases: [(std::string::String, V, &str); 4] = [
+            ("%.2f".into(), V::F64(3.14159), "3.14"),
+            ("%+d".into(), V::I32(5), "+5"),
+            ("%05d".into(), V::I32(42), "00042"),
+            ("%-5s|".into(), V::Ref(0), ""),
+        ];
+        for (fmt, arg, want) in cases.into_iter().take(3) {
+            let fv = jstr(&mut vm, &fmt);
+            let arrv = arr(&mut vm, "Ljava/lang/Object;", vec![arg]);
+            match crate::jdk::call(&mut vm, STR, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fv, arrv]) {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(want), "{fmt} renders"),
+                other => panic!("format({fmt}) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+        // left-justify with a string arg
+        let fmt4 = jstr(&mut vm, "%-5s|");
+        let arg4 = jstr(&mut vm, "ab");
+        let arr4 = arr(&mut vm, "Ljava/lang/Object;", vec![arg4]);
+        match crate::jdk::call(&mut vm, STR, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fmt4, arr4]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("ab   |"), "left-justify"),
+            other => panic!("format(%-5s) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
