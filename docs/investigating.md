@@ -53301,3 +53301,11 @@ game state machine ("Black player's turn" renders) but the checker
 board is still BLANK — secuso custom-canvas board pin OPEN unchanged
 after dense-layout/perf work. tsukanov.counter boot renders clean
 (counter 0 centered) — wedge untouched as expected.
+
+cont.8256 (Path depth probes): getFileName leaf, getParent chain exact.
+Healthy.
+
+cont.8257 (defect #159 — isEnumConstant constant-true): every reflected
+field claimed enum-constant status, corrupting enum introspection in
+serialization libraries. Now reads ACC_ENUM (0x4000) from the field
+mirror's real access flags.
