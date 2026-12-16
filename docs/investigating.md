@@ -50571,3 +50571,13 @@ emptyList zero-size + UOE on mutation, unmodifiable view read-through
 cont.7910 (Math edge functions pinned healthy): MIN_VALUE abs wrap,
 NaN propagation, floor/ceil/round-half-up, signum. scalar census floor
 re-confirmed.
+
+cont.7832 — sweep13 woheller69 family: ALL 10 render (13-31 qcolors).
+All share the anti-Google interstitial dialog; clickview OK dismisses
+it reliably (arity, level). level probe: dialog dismissed → full
+bubble-level UI (crosshair, centered bubble, dual angle readouts) —
+but DPAD-injected accelerometer events did NOT change the 00.0°
+readings or bubble position. Inconclusive on sensor path (balancetheball
+responded to the same injection — different sensor-type registration
+or listener path suspected; not counted, not pinned without TOUCHDBG-
+equivalent sensor tracing).
