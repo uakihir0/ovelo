@@ -53090,3 +53090,8 @@ consistent with the SharedPreferences-persistence question (bullseye
 game state also did not persist across reboot, though that may be
 app design). Persistence verification needs a working save chain
 first (blocked by the same coroutine wedge).
+
+cont.8238 (defect #156 — list/listFiles null contract): probe caught
+both answering empty arrays for missing/non-directory paths — java
+answers null, and callers use exactly that signal to distinguish empty
+directories from invalid paths.

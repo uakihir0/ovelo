@@ -9663,13 +9663,16 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(V::I32(r.is_ok() as i32))
         }
         "list" | "listFiles" => {
-            let names: Vec<String> = std::fs::read_dir(&std_path)
-                .map(|rd| {
-                    rd.filter_map(|e| e.ok())
-                        .map(|e| e.file_name().to_string_lossy().to_string())
-                        .collect()
-                })
-                .unwrap_or_default();
+            // java contract: null for missing/non-directory paths — an
+            // empty array answers a DIFFERENT question (empty dir) and
+            // callers use null to detect invalid paths (defect #156).
+            let names: Vec<String> = match std::fs::read_dir(&std_path) {
+                Ok(rd) => rd
+                    .filter_map(|e| e.ok())
+                    .map(|e| e.file_name().to_string_lossy().to_string())
+                    .collect(),
+                Err(_) => return Some(Some(V::Ref(0))),
+            };
             if crate::hotflags().viewdbg {
                 eprintln!(
                     "[viewdbg] {name} {path} -> {} ({} entries)",
@@ -54072,6 +54075,47 @@ mod file_mutation_probe_tests {
         let of = mkfile(&mut vm, &orphan);
         let r3 = crate::jdk::call(&mut vm, FILE, "mkdir", "", &[of]);
         assert!(matches!(r3, Ok(Some(Some(V::I32(0))))), "mkdir missing parent false");
+        let _ = std::fs::remove_dir_all(super::fspath(&vm, &base));
+    }
+
+    /// java contract: list/listFiles answer null for non-directories
+    /// and missing paths — never an empty array, which callers use to
+    /// distinguish empty dirs from invalid ones.
+    #[test]
+    fn probe_listfiles_null_contract() {
+        let mut vm = fvm();
+        let missing = mkfile(&mut vm, &uniq("lf-missing"));
+        let r = crate::jdk::call(&mut vm, FILE, "list", "", &[missing]);
+        match r {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(Some(V::I32(0)))) => {}
+            Ok(Some(Some(_))) => panic!("list on missing path must be null, got array"),
+            other => panic!("list unresolved"),
+        }
+        let r2 = crate::jdk::call(&mut vm, FILE, "listFiles", "", &[missing]);
+        match r2 {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(Some(V::I32(0)))) => {}
+            Ok(Some(Some(_))) => panic!("listFiles on missing path must be null"),
+            _ => panic!("listFiles unresolved"),
+        }
+        // a real directory DOES list
+        let base = uniq("lf-dir");
+        let df = mkfile(&mut vm, &base);
+        let _ = crate::jdk::call(&mut vm, FILE, "mkdirs", "", &[df]);
+        // create one child through host fs — the listing is host-backed
+        let hp = super::fspath(&vm, &format!("{base}/child.txt"));
+        std::fs::write(&hp, b"x").unwrap();
+        let r3 = crate::jdk::call(&mut vm, FILE, "list", "", &[df]);
+        match r3 {
+            Ok(Some(Some(V::Ref(ah)))) if ah != 0 => {
+                match vm.heap.get(ah) {
+                    Some(crate::value::Obj::Array { data, .. }) => {
+                        assert_eq!(data.len(), 1, "one child listed");
+                    }
+                    _ => panic!("list answer not an array"),
+                }
+            }
+            other => panic!("list on real dir must answer array"),
+        }
         let _ = std::fs::remove_dir_all(super::fspath(&vm, &base));
     }
 
