@@ -50718,6 +50718,14 @@ of chunk boundaries.
 cont.7919 (regex group capture pinned healthy): group(0) whole match,
 positional capture extraction, find advancement.
 
+cont.7835 — piratedice: compass-rose randomizer renders (direction
+letters, blue needle — some rotated-text overlap). After two taps at
+the compass center the content VANISHED — both subsequent captures
+blank white. Ambiguous: spin-animation custom-canvas wedge vs boot
+variance (the render capture was a separate boot). Not counted; the
+vanish-after-tap is a reproducible-looking specimen worth a lane look
+if custom-canvas animation defects get traction.
+
 cont.7920 (ThreadLocal core pinned healthy): unset null, set/get round
 trip, remove clearing, instance independence.
 
