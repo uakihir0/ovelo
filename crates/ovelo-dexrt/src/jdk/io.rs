@@ -45253,6 +45253,62 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod baos_growth_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+
+    /// ByteArrayOutputStream accumulation: sequential writes append in
+    /// order, size tracks, toByteArray snapshots the exact content —
+    /// the in-memory assembly primitive under every serialization path.
+    #[test]
+    fn probe_baos_accumulation() {
+        let mut vm = avm();
+        let b = host(&mut vm, BAOS, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[b]);
+        assert!(r0.is_ok(), "ctor ok");
+        // single-byte writes
+        for v in [10i32, 20] {
+            let _ = crate::jdk::call(&mut vm, BAOS, "write", "(I)V", &[b, V::I32(v)]);
+        }
+        // array write
+        let payload = arr(&mut vm, "B", vec![V::I32(30), V::I32(40)]);
+        let _ = crate::jdk::call(&mut vm, BAOS, "write", "([B)V", &[b, payload]);
+        match crate::jdk::call(&mut vm, BAOS, "size", "()I", &[b]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 4, "size accumulates"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[b]) {
+            Ok(Some(Some(x))) => {
+                if let V::Ref(h) = x {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let got: Vec<i32> = data.iter().map(|v| i32v(*v)).collect();
+                        assert_eq!(got, vec![10, 20, 30, 40], "ordered accumulation");
+                    } else {
+                        panic!("not array");
+                    }
+                }
+            }
+            other => panic!("toByteArray unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod bytebuffer_state_probe_tests {
     use crate::jdk::*;
     use crate::V;

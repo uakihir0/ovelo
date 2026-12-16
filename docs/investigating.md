@@ -51247,3 +51247,6 @@ return, present no-overwrite existing-value return.
 
 cont.7991 (arrays fill/copyOfRange pinned healthy): whole fill, ranged
 window-only fill, padded range copy.
+
+cont.7992 (baos accumulation pinned healthy): ordered byte assembly,
+size tracking, exact snapshot.
