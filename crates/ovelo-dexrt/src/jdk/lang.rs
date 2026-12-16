@@ -18360,6 +18360,46 @@ mod char_digit_probe_tests {
 }
 
 #[cfg(test)]
+mod weakref_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const WR: &str = "Ljava/lang/ref/WeakReference;";
+
+    /// WeakReference basic contract: get returns the referent while
+    /// held, clear nulls it — cache canonicalization.
+    #[test]
+    fn probe_weakreference_get_clear() {
+        let mut vm = avm();
+        let target = jstr(&mut vm, "target");
+        let w = host(&mut vm, WR, HostState::Slot(target));
+        let _ = crate::jdk::call(&mut vm, WR, "<init>", "(Ljava/lang/Object;)V", &[w, target]);
+        match crate::jdk::call(&mut vm, WR, "get", "()Ljava/lang/Object;", &[w]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("target"), "referent held"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let _ = crate::jdk::call(&mut vm, WR, "clear", "()V", &[w]);
+        match crate::jdk::call(&mut vm, WR, "get", "()Ljava/lang/Object;", &[w]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "cleared null"),
+            other => panic!("get after clear unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
