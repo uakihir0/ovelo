@@ -54255,3 +54255,10 @@ cont.8340 (defect #220 SecureRandom.getSeed): static seed-read missing —
 same OS-entropy contract as generateSeed with negative-count
 NegativeArraySizeException. Deferred: Random ints/longs/doubles stream
 factories (java 17 — stream machinery for marginal app usage).
+
+cont.8341 (defect #221 COW bulk-add + executor factories):
+CopyOnWriteArrayList.addAllAbsent implemented (equals-driven dedupe per
+element, count-of-added answer, idempotence pinned). Executors
+newWorkStealingPool/newVirtualThreadPerTaskExecutor/newThreadPerTaskExecutor
+join the factory shells (sequential executor model — documented
+approximation, same contract as the existing pool shells).
