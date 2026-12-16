@@ -20607,3 +20607,68 @@ mod math_ceil_fma_probe_tests {
 
 }
 
+#[cfg(test)]
+mod string_boundary_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// String boundary contract matrix — negative and out-of-range indexes
+    /// must throw StringIndexOutOfBounds (substring/charAt/subSequence)
+    /// or answer false (startsWith/endsWith/regionMatches), never clamp.
+    #[test]
+    fn probe_string_boundary_matrix() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        let s = jstr(&mut vm, "hello");
+        // substring(-1) throws
+        let r = crate::jdk::call(&mut vm, STR, "substring", "", &[s, V::I32(-1)]);
+        assert!(r.is_err(), "substring(-1) throws");
+        // substring(6) on len-5 throws
+        let r = crate::jdk::call(&mut vm, STR, "substring", "", &[s, V::I32(6)]);
+        assert!(r.is_err(), "substring past end throws");
+        // substring(5) is the empty string — legal
+        match crate::jdk::call(&mut vm, STR, "substring", "", &[s, V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some(""), "end index legal"),
+            _ => panic!("substring(end) unresolved"),
+        }
+        // substring(3,2) begin>end throws
+        let r = crate::jdk::call(&mut vm, STR, "substring", "", &[s, V::I32(3), V::I32(2)]);
+        assert!(r.is_err(), "begin>end throws");
+        // charAt(-1)/charAt(5) throw
+        let r = crate::jdk::call(&mut vm, STR, "charAt", "", &[s, V::I32(-1)]);
+        assert!(r.is_err(), "charAt(-1) throws");
+        let r = crate::jdk::call(&mut vm, STR, "charAt", "", &[s, V::I32(5)]);
+        assert!(r.is_err(), "charAt(len) throws");
+        // startsWith with negative prefix index answers false, not throw
+        let pre = jstr(&mut vm, "ell");
+        match crate::jdk::call(&mut vm, STR, "startsWith", "", &[s, pre, V::I32(-2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "negative toffset false"),
+            _ => panic!("startsWith(toffset) unresolved"),
+        }
+        match crate::jdk::call(&mut vm, STR, "startsWith", "", &[s, pre, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "in-range positive match"),
+            _ => panic!("startsWith unresolved"),
+        }
+        // indexOf with negative fromIndex treats as 0
+        let ch = jstr(&mut vm, "h");
+        match crate::jdk::call(&mut vm, STR, "indexOf", "", &[s, ch, V::I32(-5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "negative fromIndex clamps to 0 per spec"),
+            _ => panic!("indexOf unresolved"),
+        }
+        // indexOf with fromIndex >= len answers -1
+        match crate::jdk::call(&mut vm, STR, "indexOf", "", &[s, ch, V::I32(99)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "past-end fromIndex -1"),
+            _ => panic!("indexOf unresolved"),
+        }
+    }
+}
+

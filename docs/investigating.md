@@ -54415,3 +54415,9 @@ ofStrict zone=args[2]); strict-offset validation documented approximation.
 Gate discipline re-confirmed: the statics matches! gate and the arm key must
 BOTH carry new names — the arm edit alone left the names falling into
 instance handling.
+
+cont.8350: String boundary contract matrix pinned — substring/charAt throw
+SIOOBE on negative/past-end/inverted ranges, substring(len) legal empty,
+startsWith negative toffset false, indexOf negative fromIndex clamps to 0
+while past-end answers -1. All java-exact behaviors already correct — probe
+locks them.
