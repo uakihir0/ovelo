@@ -49815,3 +49815,31 @@ Practical guidance: per-game input verification needs TOUCHDBG
 confirmation of dispatch entry before concluding anything; raw
 pixel-diff zero is NOT evidence of input failure (timing, missed
 coordinates, or correct game semantics are all equally consistent).
+
+cont.7841 (charset streaming contract pinned healthy):
+InputStreamReader multibyte correctness verified both directions —
+multibyte UTF-8 sequences decode whole across reads, and astral
+characters surface as exactly two UTF-16 units per java's read()
+contract (consumers accumulating into StringBuilder reassemble the
+original text; a scalar-emitting implementation would desynchronize
+every length/index calculation downstream). PriorityQueue priority
+ordering also verified implemented (poll/peek both min-index). The
+probe-driven scan increasingly confirms health rather than finding
+defects — core-java lanes are deep; remaining finds are rare.
+
+cont.7842 (defect #112-era family continues: UUID v1-field stand-ins):
+UUID.timestamp/clockSequence/node answered constant ZERO for every
+uuid — java restricts these fields to version-1 time-based uuids and
+throws UnsupportedOperationException on all others (randomUUID is v4).
+Fabricated zero identity bits fed any validation logic; now v4 throws
+exactly and v1 answers the real bit reconstruction (timestamp =
+time_low|time_mid<<32|time_hi<<48, clockSequence low 14, node low 48).
+Failing-first pins both directions. uuid_call converted to the Rt
+form for honest throwing. Suite 2260 green, clippy clean.
+
+cont.7843 (defect: Scanner radix was inert): useRadix was grouped in
+the no-op bean arm and radix() answered null — hex/octal config file
+parsing either mismatched hex tokens or misread digit strings as
+decimal. Real radix state now: integer parse/hasNext both go through
+from_str_radix (signs preserved), radix() echoes. Pin: hex ff/10/zz
+discrimination matrix. Suite green.

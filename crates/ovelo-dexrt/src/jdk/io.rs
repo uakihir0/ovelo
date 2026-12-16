@@ -20506,6 +20506,7 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         // silently saw empty input.
         const P_SCAN_POS: u32 = u32::MAX - 1064;
         const P_SCAN_DELIM: u32 = u32::MAX - 1078;
+        const P_SCAN_RADIX: u32 = u32::MAX - 1080;
         let src_text = |vm: &crate::Vm, h: u32| -> String {
             match pseudo_get(vm, h, P_DATA) {
                 Some(v) => sv(vm, v).unwrap_or_default(),
@@ -20622,7 +20623,10 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     ("hasNext", Some(_)) => true,
                     ("hasNextBoolean", Some(t)) => t == "true" || t == "false",
                     ("hasNextDouble" | "hasNextFloat", Some(t)) => t.parse::<f64>().is_ok(),
-                    (_, Some(t)) => t.parse::<i64>().is_ok(),
+                    (_, Some(t)) => {
+                        let radix = pseudo_get(vm, h, P_SCAN_RADIX).map(i32v).unwrap_or(10);
+                        i64::from_str_radix(t.trim_start_matches('+'), radix as u32).is_ok()
+                    }
                 };
                 Some(V::I32(has as i32))
             }
@@ -20685,9 +20689,15 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                         } else if name == "nextFloat" {
                             tok.parse::<f32>().ok().map(V::F32)
                         } else if name == "nextLong" {
-                            tok.parse::<i64>().ok().map(V::I64)
+                            let radix = pseudo_get(vm, h, P_SCAN_RADIX).map(i32v).unwrap_or(10);
+                            i64::from_str_radix(tok.trim_start_matches('+'), radix as u32)
+                                .ok()
+                                .map(V::I64)
                         } else {
-                            tok.parse::<i32>().ok().map(V::I32)
+                            let radix = pseudo_get(vm, h, P_SCAN_RADIX).map(i32v).unwrap_or(10);
+                            i32::from_str_radix(tok.trim_start_matches('+'), radix as u32)
+                                .ok()
+                                .map(V::I32)
                         };
                         match parsed {
                             Some(v) => {
@@ -20726,8 +20736,19 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 }
                 Some(args[0])
             }
-            "useLocale" | "useRadix" | "close" => Some(args[0]),
-            "delimiter" | "locale" | "radix" | "match" | "ioException" | "reset" | "skip"
+            "useRadix" => {
+                // Real radix state: hex/octal config files parse
+                // through useRadix(16) — the no-op stub parsed "ff"
+                // as a mismatch or decimal-digit prefixes.
+                let r = i32v(args.get(1).copied().unwrap_or(V::I32(10)));
+                pseudo_set(vm, h, P_SCAN_RADIX, V::I32(r));
+                Some(args[0])
+            }
+            "radix" => Some(V::I32(
+                pseudo_get(vm, h, P_SCAN_RADIX).map(i32v).unwrap_or(10),
+            )),
+            "useLocale" | "close" => Some(args[0]),
+            "delimiter" | "locale" | "match" | "ioException" | "reset" | "skip"
             | "findInLine" | "findWithinHorizon" => Some(V::Ref(0)),
             "tokens" => {
                 let text = src_text(vm, h);
@@ -42116,6 +42137,148 @@ mod file_roundtrip_probe_tests {
         let b2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
         assert!(matches!(b1, Ok(Some(Some(V::I32(65))))) && matches!(b2, Ok(Some(Some(V::I32(66))))),
             "append preserves: {:?}/{:?}", matches!(b1, Ok(Some(Some(V::I32(65))))), matches!(b2, Ok(Some(Some(V::I32(66))))));
+    }
+}
+
+#[cfg(test)]
+mod scanner_radix_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// useRadix(16) parses hex tokens — hex config files.
+    #[test]
+    fn probe_scanner_radix_hex() {
+        let mut vm = avm();
+        let input = jstr(&mut vm, "ff 10 zz");
+        let sc = host(&mut vm, "Ljava/util/Scanner;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "<init>", "(Ljava/lang/String;)V", &[sc, input]);
+        let r16 = jstr(&mut vm, "");
+        let _ = r16;
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "useRadix", "(I)Ljava/util/Scanner;", &[sc, V::I32(16)]);
+        // ff parses as 255 in radix 16
+        match crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "hasNextInt", "()Z", &[sc]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "ff is a valid hex int"),
+            _ => panic!("hasNextInt unresolved"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "nextInt", "()I", &[sc]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 255, "ff == 255"),
+            _ => panic!("nextInt unresolved"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "nextInt", "()I", &[sc]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 16, "10 hex == 16"),
+            _ => panic!("nextInt unresolved"),
+        }
+        // zz is not hex digits — hasNextInt false
+        match crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "hasNextInt", "()Z", &[sc]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "zz is not hex"),
+            _ => panic!("hasNextInt unresolved"),
+        }
+        // radix() echoes 16
+        match crate::jdk::call(&mut vm, "Ljava/util/Scanner;", "radix", "()I", &[sc]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 16, "radix echoes"),
+            _ => panic!("radix unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod isr_multibyte_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java read() yields UTF-16 UNITS, not scalars: an astral
+    /// character arrives as the high-surrogate unit then the low —
+    /// consumers accumulating units into StringBuilder must reassemble
+    /// exactly the original text.
+    #[test]
+    fn probe_isr_astral_chars_two_units() {
+        let mut vm = avm();
+        let text = "a\u{1F600}b"; // a, emoji, b
+        let bytes: Vec<u8> = text.as_bytes().to_vec();
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let isr = host(&mut vm, "Ljava/io/InputStreamReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "<init>", "(Ljava/io/InputStream;)V", &[isr, src]);
+        let mut units: Vec<u32> = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "read", "()I", &[isr]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c < 0 {
+                        break;
+                    }
+                    units.push(c as u32);
+                }
+                _ => panic!("read unresolved"),
+            }
+        }
+        // java: 4 units — a, high surrogate, low surrogate, b
+        assert_eq!(units.len(), 4, "astral char must surface as two UTF-16 units, got {units:?}");
+        assert_eq!(units[0], 'a' as u32);
+        assert!(units[3] == 'b' as u32);
+    }
+
+    /// Multibyte UTF-8 sequences split across read calls must decode
+    /// whole — the incremental decoder buffers partial sequences. "日"
+    /// is 3 bytes; reading one char at a time must yield the scalar,
+    /// never a replacement or a truncated misdecode.
+    #[test]
+    fn probe_isr_multibyte_utf8_whole_chars() {
+        let mut vm = avm();
+        let text = "日本語";
+        let bytes: Vec<u8> = text.as_bytes().to_vec();
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let isr = host(&mut vm, "Ljava/io/InputStreamReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "<init>", "(Ljava/io/InputStream;)V", &[isr, src]);
+        let mut got = String::new();
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "read", "()I", &[isr]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c < 0 {
+                        break;
+                    }
+                    if let Some(ch) = char::from_u32(c as u32) {
+                        got.push(ch);
+                    }
+                }
+                _ => panic!("read unresolved"),
+            }
+        }
+        assert_eq!(got, text, "multibyte chars decode whole");
     }
 }
 

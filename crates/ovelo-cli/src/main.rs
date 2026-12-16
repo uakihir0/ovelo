@@ -3306,13 +3306,32 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         // knows where the label actually is. Direct
                         // matches keep the view-derived center (correct
                         // for icon targets and edge-straddling text).
-                        match vm.view_center_by_text_kind(&needle) {
+                        let raw = match vm.view_center_by_text_kind(&needle) {
                             Some((x, y, true)) => Some((x, y)),
                             Some((x, y, false)) => {
                                 frame_text_center(&needle).or(Some((x, y)))
                             }
                             None => frame_text_center(&needle),
-                        }
+                        };
+                        // Visibility guard: compose rasterizes the full
+                        // scrolling column and clips at the canvas, so
+                        // frame_texts carries runs positioned OUTSIDE the
+                        // visible surface — tapping those coordinates hits
+                        // nothing (feeder's add-feed OK resolved at y=802
+                        // in a 780-tall surface and two verification runs
+                        // silently missed). An out-of-surface resolution
+                        // is a miss: fall into the re-arm path so the tap
+                        // fires only once the target is actually visible.
+                        raw.and_then(|(x, y)| {
+                            if x >= 0 && y >= 0 && x < pw as i32 && y < ph as i32 {
+                                Some((x, y))
+                            } else {
+                                if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                                    eprintln!("[inputdbg] tapview {needle:?} resolved ({x},{y}) outside surface {pw}x{ph} — treating as miss");
+                                }
+                                None
+                            }
+                        })
                     };
                     if std::env::var_os("OVELO_INPUTDBG").is_some() {
                         eprintln!("[inputdbg] tapview {needle:?} -> {center:?} a{act}");
