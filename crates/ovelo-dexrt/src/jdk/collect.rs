@@ -15782,6 +15782,50 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod defensive_copy_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// ArrayList toArray: the returned array contains exactly the list
+    /// elements in order — collection/array boundary crossing.
+    #[test]
+    fn probe_list_toarray_exactness() {
+        let mut vm = avm();
+        const AL: &str = "Ljava/util/ArrayList;";
+        let items: Vec<V> = ["e1", "e2"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        match crate::jdk::call(&mut vm, AL, "toArray", "()[Ljava/lang/Object;", &[l]) {
+            Ok(Some(Some(x))) => {
+                if let V::Ref(h) = x {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        assert_eq!(data.len(), 2, "length exact");
+                        let first = sv(&vm, data[0]).unwrap_or_default();
+                        assert_eq!(first, "e1", "order preserved");
+                    } else {
+                        panic!("not array");
+                    }
+                }
+            }
+            other => panic!("toArray unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod identitymap_probe_tests {
     use crate::jdk::*;
     use crate::V;

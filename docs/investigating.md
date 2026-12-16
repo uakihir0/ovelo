@@ -51460,3 +51460,6 @@ probe; orthogonal input/sync-chain question, not gzip-related).
 
 cont.8020 (property roundtrip pinned healthy): set/read/clear through
 the per-vm store — the defect #118 fix holding.
+
+cont.8021 (list toArray pinned healthy): exact length, order
+preservation.
