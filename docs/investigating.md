@@ -51141,3 +51141,24 @@ nested unlock, full release. deep census floor re-confirmed.
 
 cont.7980 (format precision/flags pinned healthy): decimal rounding,
 forced sign, zero-padding, left-justification.
+
+## cont.7863
+
+Green-stripe family CLOSED — not a rendering defect, never was. The
+seeded fixture forest.png literally contains a green diagonal-stripe
+pattern (verified by decoding the file with an independent decoder —
+PIL — outside the runtime entirely); fossify gallery's thumbnail
+rendered it faithfully, and the music-player cover-art variant was
+the same file reached through the media-table collision already on
+record. Every "REGRESSION WATCH" observation (cont.7089/7237/7751)
+was a faithful render misread as corruption — the bitmap
+decode/capture/replay pipeline needed no fix. Static reconnaissance
+had already exonerated decode (image-crate to_rgba8), scale_rgba and
+blit_scaled arithmetic (cont.7862). Resolution action: seed images
+regenerated as recognizable scenes (tree silhouettes, snow-capped
+peaks, wave arcs, sun disc) — corruption against known content is now
+obvious at a glance, correctness verifiable. End-to-end verification
+capture: gallery folder thumbnail renders the forest scene
+pixel-faithfully (gradient + tree triangles exact). LESSON: before
+investigating rendering corruption, decode the SOURCE FILE with an
+independent tool — the corruption may be baked into the fixture.
