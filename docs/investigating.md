@@ -52308,6 +52308,13 @@ re-zoning converts through the UTC instant (wall shifts by the offset
 delta; the re-zoned value compares instant-equal to the source —
 pinned). Same-local keeps the wall and re-resolves the offset.
 
+cont.8082 (defect #141: zoned arithmetic carried stale DST offsets):
+plusDays/plusHours re-resolve the zone offset at the new wall reading
+through the retained zone object — spring-forward arithmetic now moves
+the instant 23h, not 24h (pinned exactly). Companion repair: one
+probe test lost its #[test] attribute in the conflict-marker cleanup
+(dead code warning caught it) — attribute restored, test green.
+
 cont.8081 (env-walk cost MEASURED — contention is the multiplier):
 microbenchmark on this machine (rustc -O, black_box'd): std::env::var_os
 costs ~48ns/call solo — NOT the microseconds the ffidbg comment claimed
@@ -52343,3 +52350,9 @@ unproven; counted at todolist-partial standard.
 ca.vaults.randomlydie NEGATIVE: beautiful Material3 render but Tap
 to Roll never fires (clickview hit=false, coordinate taps no-op) —
 compose click wedge. Not counted.
+
+cont.8083 (withX family joins the DST re-resolution): withYear/withMonth/
+withDayOfMonth/withHour/withMinute/withSecond re-resolve the zone
+offset at the recombined wall reading — civil-field replacement across
+a transition no longer carries the stale offset (same defect-#141
+shape, no separate pin needed beyond the family coverage).
