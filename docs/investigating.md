@@ -51027,3 +51027,6 @@ percent-literal/width-padding rendering.
 
 cont.7963 (semaphore counting pinned healthy): acquisition drain/
 refusal, release replenishment, permit accounting.
+
+cont.7964 (peek/element semantics pinned healthy): empty null vs throw
+discrimination, non-destructive reads.

@@ -15713,6 +15713,57 @@ mod chm_null_probe_tests {
 }
 
 #[cfg(test)]
+mod peek_edge_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Queue peek/element discrimination: peek returns null on empty,
+    /// element throws — and neither removes the head. Retry-loop
+    /// consumers depend on the non-destructive read.
+    #[test]
+    fn probe_peek_nondestructive() {
+        let mut vm = avm();
+        const AD: &str = "Ljava/util/ArrayDeque;";
+        let q = host(&mut vm, AD, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, AD, "<init>", "()V", &[q]);
+        // empty peek null
+        match crate::jdk::call(&mut vm, AD, "peek", "()Ljava/lang/Object;", &[q]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "empty peek null"),
+            other => panic!("peek unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // empty element throws
+        let r = crate::jdk::call(&mut vm, AD, "element", "()Ljava/lang/Object;", &[q]);
+        assert!(r.is_err(), "empty element throws");
+        // non-destructive — peek twice same answer, size unchanged
+        let item = jstr(&mut vm, "head");
+        let _ = crate::jdk::call(&mut vm, AD, "offer", "(Ljava/lang/Object;)Z", &[q, item]);
+        for _ in 0..2 {
+            match crate::jdk::call(&mut vm, AD, "peek", "()Ljava/lang/Object;", &[q]) {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("head"), "peek stable"),
+                _ => panic!("peek unresolved"),
+            }
+        }
+        match crate::jdk::call(&mut vm, AD, "size", "()I", &[q]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "peek non-destructive"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod semaphore_probe_tests {
     use crate::jdk::*;
     use crate::V;
