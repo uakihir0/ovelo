@@ -53517,6 +53517,14 @@ level object last set (java object identity, new pseudo key u32::MAX-7037),
 falling back to default INFO. jul_level_probe_tests pins the round-trip and
 the isLoggable interaction.
 
+cont.8253 — v4lpt.vpt.f023.MYC VERIFIED as app 99 (navigation class):
+tap on the custom POEMS oval navigates main → collection list showing
+real bundled content ("Der Handschuh / Schiller" — a real poem).
+Caveats: (a) FOUR identical rows — the list shows position-0 data in
+every row, a live visual instance of the RecyclerView rebind defect
+cont.7822 pin; (b) poem drill-down unverified. v4lpt vendor vein now
+6 verified apps.
+
 cont.8277 (defect #167 stream parallel-mode tracking): parallel()/sequential()
 returned the receiver without recording the mode and isParallel answered
 constant false — parallelStream()-minted pipelines also read false. Mode is
