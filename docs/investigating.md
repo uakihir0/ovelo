@@ -53168,3 +53168,7 @@ cont.8236 — mintime (thomaskuenneth) negative: coordinate taps on the
 + counter buttons produce no increment (0 min everywhere after 3
 taps). Material3/compose-styled buttons — likely compose-widget wedge
 family or tap-position miss; honestly not counted.
+
+cont.8245 (ByteBuffer invariant fuzz): 200 randomized
+put/get/flip/clear/rewind rounds — remaining == limit - position at
+every step, reads replay written content exactly. Healthy.

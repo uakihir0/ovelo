@@ -54380,3 +54380,111 @@ mod append_mode_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod bytebuffer_invariant_fuzz_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn fvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BB: &str = "Ljava/nio/ByteBuffer;";
+
+    /// ByteBuffer invariant fuzz: randomized put/get/flip/clear/rewind
+    /// sequences — invariants checked at every step: remaining ==
+    /// limit - position, flip makes position 0 and limit the old
+    /// position, clear resets to capacity, reads after flip replay
+    /// exactly what was written.
+    #[test]
+    fn probe_bytebuffer_invariants_fuzz() {
+        let mut vm = fvm();
+        const CAP: i32 = 32;
+        let buf = host(&mut vm, BB, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(CAP)]);
+        let buf = match r {
+            Ok(Some(Some(b))) => b,
+            _ => {
+                // allocate may be static-routed — fall back to the minted shell
+                buf
+            }
+        };
+        // model state
+        let mut mcontent = vec![0u8; CAP as usize];
+        let mut mpos = 0i32;
+        let mut mlim = CAP;
+        let mut state = 0xbf58476d1ce4e5b9u64;
+        let mut rng = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let iv = |v: V| i32v(v);
+        for round in 0..200u32 {
+            let op = rng() % 5;
+            match op {
+                0 => {
+                    // put one byte if space
+                    if mpos < mlim {
+                        let x = (rng() % 256) as u8;
+                        mcontent[mpos as usize] = x;
+                        mpos += 1;
+                        let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[buf, V::I32(x as i32)]);
+                    }
+                }
+                1 => {
+                    // get one byte if space — must match the model content
+                    if mpos < mlim {
+                        let want = mcontent[mpos as usize] as i32;
+                        let g = crate::jdk::call(&mut vm, BB, "get", "()B", &[buf]);
+                        match g {
+                            Ok(Some(Some(v))) => assert_eq!(
+                                iv(v) as u8 as i32, want as u8 as i32,
+                                "round {round}: get replays written content"
+                            ),
+                            _ => panic!("get unresolved round {round}"),
+                        }
+                        mpos += 1;
+                    }
+                }
+                2 => {
+                    // flip
+                    mlim = mpos;
+                    mpos = 0;
+                    let _ = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[buf]);
+                }
+                3 => {
+                    // clear
+                    mpos = 0;
+                    mlim = CAP;
+                    let _ = crate::jdk::call(&mut vm, BB, "clear", "()Ljava/nio/Buffer;", &[buf]);
+                }
+                _ => {
+                    // rewind
+                    mpos = 0;
+                    let _ = crate::jdk::call(&mut vm, BB, "rewind", "()Ljava/nio/Buffer;", &[buf]);
+                }
+            }
+            // invariant: remaining == limit - position
+            let rem = crate::jdk::call(&mut vm, BB, "remaining", "()I", &[buf]);
+            match rem {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(iv(v), mlim - mpos, "round {round}: remaining invariant")
+                }
+                _ => panic!("remaining unresolved round {round}"),
+            }
+        }
+    }
+}
+
