@@ -53249,3 +53249,7 @@ cont.8230/8237 pin: persistence is not globally dead — app-specific
 or timing-dependent). Drill-down probes inconclusive (cold-boot
 variance: window absent in 2 of 3 boots; quoted multiword clickview
 strings don't match — single tokens do). Not counted.
+
+cont.8251 (intern/contentEquals probes): intern identity contract holds
+(same content → same object, distinct content → distinct), contentEquals
+against StringBuilder exact. Healthy.
