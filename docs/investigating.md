@@ -50776,3 +50776,6 @@ post-fix boot 0 failures of any kind (60s, lifecycle progressing
 through onStart, WAL growing, cpu active). dexrt 2353 tests green.
 Regression gate tools/vmlock-verify.sh (90s feeder boot, asserts zero
 vmlock failure lines plus onStart liveness) integrated into the suite.
+
+cont.7925 (string search matrix pinned healthy): first/last positions,
+absent minus-one, empty-needle zero edge, contains.

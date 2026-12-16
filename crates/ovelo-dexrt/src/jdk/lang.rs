@@ -16749,6 +16749,70 @@ mod sysprops_probe_tests2 {
 }
 
 #[cfg(test)]
+mod stringsearch_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String searching matrix: indexOf/lastIndexOf with fromIndex,
+    /// absent -1, empty-needle edge — parser cursors depend on the
+    /// exact positions.
+    #[test]
+    fn probe_string_search_matrix() {
+        let mut vm = avm();
+        let s1 = jstr(&mut vm, "abXabXab");
+        let needle = jstr(&mut vm, "X");
+        // indexOf first occurrence at 2
+        match crate::jdk::call(&mut vm, STR, "indexOf", "(Ljava/lang/String;)I", &[s1, needle]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "first occurrence"),
+            other => panic!("indexOf unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // lastIndexOf at 5
+        let s2 = jstr(&mut vm, "abXabXab");
+        let needle2 = jstr(&mut vm, "X");
+        match crate::jdk::call(&mut vm, STR, "lastIndexOf", "(Ljava/lang/String;)I", &[s2, needle2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 5, "last occurrence"),
+            _ => panic!("lastIndexOf unresolved"),
+        }
+        // absent — -1
+        let s3 = jstr(&mut vm, "abXabXab");
+        let needle3 = jstr(&mut vm, "Z");
+        match crate::jdk::call(&mut vm, STR, "indexOf", "(Ljava/lang/String;)I", &[s3, needle3]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "absent minus one"),
+            _ => panic!("indexOf unresolved"),
+        }
+        // empty needle found at 0 (java edge)
+        let s4 = jstr(&mut vm, "abc");
+        let empty = jstr(&mut vm, "");
+        match crate::jdk::call(&mut vm, STR, "indexOf", "(Ljava/lang/String;)I", &[s4, empty]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "empty needle at zero"),
+            other => panic!("empty needle unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // contains
+        let s5 = jstr(&mut vm, "abcdef");
+        let sub = jstr(&mut vm, "cde");
+        match crate::jdk::call(&mut vm, STR, "contains", "(Ljava/lang/CharSequence;)Z", &[s5, sub]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "contains true"),
+            other => panic!("contains unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
