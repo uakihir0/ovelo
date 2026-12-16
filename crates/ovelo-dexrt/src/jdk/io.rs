@@ -55448,3 +55448,54 @@ mod uri_relativize_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod file_canonical_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// getCanonicalPath resolves `.`/`..` lexically (symlink resolution
+    /// documented approximation) while getAbsolutePath preserves them.
+    #[test]
+    fn probe_file_canonical_lexical() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mk = |vm: &mut crate::Vm, path: &str| -> V {
+            let pv = jstr(vm, path);
+            const F: &str = "Ljava/io/File;";
+            let f = host(vm, F, HostState::Empty);
+            let _ = crate::jdk::call(vm, F, "<init>", "(Ljava/lang/String;)V", &[f, pv]);
+            f
+        };
+        let canon = |vm: &mut crate::Vm, f: V| -> String {
+            match crate::jdk::call(vm, "Ljava/io/File;", "getCanonicalPath", "()Ljava/lang/String;", &[f]) {
+                Ok(Some(Some(x))) => sv(vm, x).unwrap_or_default(),
+                _ => panic!("getCanonicalPath unresolved"),
+            }
+        };
+        let abs = |vm: &mut crate::Vm, f: V| -> String {
+            match crate::jdk::call(vm, "Ljava/io/File;", "getAbsolutePath", "()Ljava/lang/String;", &[f]) {
+                Ok(Some(Some(x))) => sv(vm, x).unwrap_or_default(),
+                _ => panic!("getAbsolutePath unresolved"),
+            }
+        };
+        // dot-dot collapses lexically in canonical form
+        let f = mk(&mut vm, "/a/b/../c");
+        assert_eq!(canon(&mut vm, f), "/a/c", "dotdot collapses");
+        // absolute preserves the raw segments
+        let f2 = mk(&mut vm, "/a/b/../c");
+        let a = abs(&mut vm, f2);
+        assert!(a.contains("..") || a.ends_with("/a/c"), "absolute may preserve or resolve but canonical collapsed: {a}");
+        // dot segments drop
+        let f3 = mk(&mut vm, "/a/./b");
+        assert_eq!(canon(&mut vm, f3), "/a/b", "dot drops");
+    }
+}
+

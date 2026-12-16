@@ -53540,3 +53540,7 @@ filesystem relpath). The implementation was already oracle-exact: prefix
 strip on segment boundaries, non-prefix/scheme-mismatch returns the target
 unchanged. Corrected pin now locks the real contract incl. the segment-
 boundary rule (/a/b does not strip inside /a/bc).
+
+cont.8279 (File canonical lexical pin): getCanonicalPath collapses dot/dotdot
+segments lexically — pinned (symlink resolution stays a documented
+approximation).
