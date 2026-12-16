@@ -52970,3 +52970,14 @@ bottom icon taps produce zero diff; proverbs rotate per boot (RNG at
 startup) which confounded earlier probe attempts. Probe lesson:
 input-script events fired before window creation are silently lost —
 script timings must be post-boot (~30s+), confirmed by zero-diff.
+
+cont.8078 — FOCUS PIN GENERALIZED (corrects compose attribution):
+krasilnikov.alexey.cryptopass is NOT a compose app — yet tapping the
+Secret field then typing, then tapping the Username field and typing,
+lands BOTH strings concatenated in one field ("mysecretuser1"). The
+focus-never-retargets defect (cont.8053, found in compose forms) is
+RUNTIME-WIDE for tap-based focus changes in multi-field forms:
+encrypttext (stock), shoppinglistcalc (stock), cryptopass (stock)
+all concatenate. Text input itself works; FOCUS RETARGETING BY TAP
+is broken — a much higher-leverage pin than the compose-scoped
+version: every multi-field form in every framework is affected.
