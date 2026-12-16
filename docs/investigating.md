@@ -50899,3 +50899,9 @@ counting, in-place reverse, natural min/max.
 
 cont.7938 (regionMatches matrix pinned healthy): exact positional,
 ignoreCase variant, case-sensitive discrimination.
+
+cont.7939 (LocalTime arithmetic implemented — missing-method defect):
+the plus/minus Hours/Minutes/Seconds/Nanos family was unresolved on
+LocalTime (the probe caught it live), so all wall-clock arithmetic
+fell through. Implemented with midnight wrapping — time-of-day
+semantics, not instant semantics.
