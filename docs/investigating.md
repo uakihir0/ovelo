@@ -54025,3 +54025,10 @@ cont.8319b (pseudo-key collision repair): the uniqueness audit caught real
 collisions — my new P_CK_* keys (FF50-57) vs concurrent session's P_PKG_*,
 plus older P_RX_ANCHOR_BOUNDS/P_RX_TRANS_BOUNDS/P_FMT_LOCALE (FF4A-4C) vs
 P_TLS/P_SUBLIST_*. Moved mine to FF66-6D and FF6E/6F/71; suite green.
+
+cont.8320 (defect #202 Security provider registry): addProvider/insertProviderAt
+accepted-and-dropped while getProvider answered null — BouncyCastle-style
+flows (register provider, look it up by name) failed. Registry retained on a
+vm singleton; getProvider resolves names via the provider's real getName()
+virtual call; removeProvider/getProviders consistent. Note: static-call args
+land in args[0] — instance-method get(1) convention is a footgun.
