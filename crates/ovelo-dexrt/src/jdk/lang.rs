@@ -874,7 +874,7 @@ pub(crate) fn call(
         let major = args
             .first()
             .and_then(|v| match v {
-                V::Ref(h) => pseudo_get(vm, *h, P_RTVER_MAJOR).map(|x| i32v(x)),
+                V::Ref(h) => pseudo_get(vm, *h, P_RTVER_MAJOR).map(i32v),
                 _ => None,
             })
             .unwrap_or(17);

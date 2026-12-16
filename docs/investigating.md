@@ -54054,3 +54054,11 @@ throws IllegalArgumentException, Vector.setSize(-n) throws
 ArrayIndexOutOfBoundsException, AtomicIntegerArray(-n) throws
 NegativeArraySizeException, Vector.removeRange bounds-checks. All were
 silent .max(0) clamps that swallowed caller bugs.
+
+cont.8322 (defect #204 DOM write side): DocumentBuilder.newDocument,
+Document.createElement/NS, createTextNode/Comment/CDATA/Fragment,
+Element.setAttribute/NS + removeAttribute, Node.appendChild/insertBefore/
+replaceChild (with java reparent semantics), setTextContent, setNodeValue —
+XML composition had no path. Mutations live in HostState::Dom and serialize
+through the existing Transformer.transform → StreamResult pipeline (verified
+end-to-end: built doc → transform → escaped, indented xml).

@@ -2744,13 +2744,13 @@ pub(crate) fn call(
             }
             "setSecure" => {
                 let on = i32v(args.get(1).copied().unwrap_or(V::I32(0))) != 0;
-                let f = pseudo_get(vm, this_h, P_CK_FLAGS).map(|v| i32v(v)).unwrap_or(0);
+                let f = pseudo_get(vm, this_h, P_CK_FLAGS).map(i32v).unwrap_or(0);
                 pseudo_set(vm, this_h, P_CK_FLAGS, V::I32(if on { f | 1 } else { f & !1 }));
                 Some(None)
             }
             "setHttpOnly" => {
                 let on = i32v(args.get(1).copied().unwrap_or(V::I32(0))) != 0;
-                let f = pseudo_get(vm, this_h, P_CK_FLAGS).map(|v| i32v(v)).unwrap_or(0);
+                let f = pseudo_get(vm, this_h, P_CK_FLAGS).map(i32v).unwrap_or(0);
                 pseudo_set(vm, this_h, P_CK_FLAGS, V::I32(if on { f | 2 } else { f & !2 }));
                 Some(None)
             }
@@ -2825,7 +2825,7 @@ pub(crate) fn call(
             )),
             "hasExpired" => {
                 let exp = pseudo_get(vm, this_h, P_CK_EXPIREMS)
-                    .map(|v| i64v(v))
+                    .map(i64v)
                     .unwrap_or(-1);
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -2834,7 +2834,7 @@ pub(crate) fn call(
                 Some(Some(V::I32((exp >= 0 && now > exp) as i32)))
             }
             "getSecure" | "getHttpOnly" => {
-                let f = pseudo_get(vm, this_h, P_CK_FLAGS).map(|v| i32v(v)).unwrap_or(0);
+                let f = pseudo_get(vm, this_h, P_CK_FLAGS).map(i32v).unwrap_or(0);
                 Some(Some(V::I32(
                     ((f & if name == "getSecure" { 1 } else { 2 }) != 0) as i32,
                 )))

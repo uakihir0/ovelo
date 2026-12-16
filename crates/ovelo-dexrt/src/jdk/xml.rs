@@ -942,6 +942,21 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     .unwrap_or_default();
                 Some(build_dom(vm, &text))
             }
+            // defect #204: write-side DOM was unimplemented — apps that
+            // BUILD xml (config export, RSS/SVG writers, plist emitters)
+            // had no newDocument/createElement/appendChild path.
+            ("Ljavax/xml/parsers/DocumentBuilder;", "newDocument") => {
+                let doc_h = vm.alloc_host("Lorg/w3c/dom/Document;", HostState::Dom {
+                    node_type: 9,
+                    name: "#document".into(),
+                    text: String::new(),
+                    attrs: Vec::new(),
+                    children: Vec::new(),
+                    parent: V::Ref(0),
+                    index: 0,
+                });
+                Some(V::Ref(doc_h))
+            }
             ("Ljavax/xml/parsers/DocumentBuilder;", "isNamespaceAware") => Some(V::I32(1)),
             ("Ljavax/xml/parsers/DocumentBuilder;", "isValidating") => Some(V::I32(0)),
             _ => return None,
@@ -1221,6 +1236,276 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 }
             }
             Some(host(vm, "Lorg/w3c/dom/NodeList;", HostState::List(found)))
+        }
+        // ---- DOM write side (defect #204) — the read tree already
+        // lived in HostState::Dom; these arms mutate it. Serializer is
+        // serialize_dom_node (Transformer.transform).
+        "createElement" | "createElementNS" | "createDocumentFragment"
+        | "createTextNode" | "createComment" | "createCDATASection" => {
+            let (ty, nname, ntext) = match name {
+                "createTextNode" => {
+                    let t = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                    (3, "#text".to_string(), t)
+                }
+                "createComment" => {
+                    let t = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                    (8, "#comment".to_string(), t)
+                }
+                "createCDATASection" => {
+                    let t = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                    (4, "#cdata-section".to_string(), t)
+                }
+                "createDocumentFragment" => (11, "#document-fragment".to_string(), String::new()),
+                _ => {
+                    // createElement(tag) / createElementNS(uri, qname) —
+                    // the qualified name is the LAST string arg.
+                    let tag = args
+                        .iter()
+                        .skip(1)
+                        .filter_map(|v| sv(vm, *v))
+                        .last()
+                        .unwrap_or_default();
+                    if tag.is_empty() {
+                        return Some(None);
+                    }
+                    (1, tag, String::new())
+                }
+            };
+            let node_h = vm.alloc_host(
+                "Lorg/w3c/dom/Element;",
+                HostState::Dom {
+                    node_type: ty,
+                    name: nname,
+                    text: ntext,
+                    attrs: Vec::new(),
+                    children: Vec::new(),
+                    parent: V::Ref(0),
+                    index: 0,
+                },
+            );
+            Some(V::Ref(node_h))
+        }
+        "setAttribute" | "setAttributeNS" => {
+            // setAttribute(name, value); setAttributeNS(ns, qname, value)
+            let (qname, value) = if name == "setAttributeNS" {
+                let q = args.get(2).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let v = args.get(3).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let ns = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                (q, (ns, v))
+            } else {
+                let q = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let v = args.get(2).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                (q, (String::new(), v))
+            };
+            let (qname, (ns, value)) = (qname, value);
+            let local = qname.rsplit(':').next().unwrap_or(&qname).to_string();
+            if let Some(Obj::Host {
+                state:
+                    HostState::Dom {
+                        attrs: live, ..
+                    },
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                match live.iter_mut().find(|a| a.name == local || a.qname == qname) {
+                    Some(a) => a.value = value,
+                    None => live.push(TextXmlAttr {
+                        name: local,
+                        qname,
+                        namespace: ns,
+                        value,
+                    }),
+                }
+            }
+            None
+        }
+        "removeAttribute" => {
+            let want = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            if let Some(Obj::Host {
+                state:
+                    HostState::Dom {
+                        attrs: live, ..
+                    },
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                live.retain(|a| a.name != want && a.qname != want);
+            }
+            None
+        }
+        "appendChild" | "insertBefore" | "replaceChild" => {
+            let child_v = args.get(1).copied().unwrap_or(V::Ref(0));
+            let V::Ref(child_h) = child_v else {
+                return Some(None);
+            };
+            if child_h == 0 {
+                return Some(None);
+            }
+            // detach from the previous parent (java reparents silently)
+            let mut detach_old: Option<u32> = None;
+            if let Some((_, _, _, _, _, V::Ref(op), _)) = dom_parts(vm, child_h) {
+                if op != 0 && op != h {
+                    detach_old = Some(op);
+                }
+            }
+            let mut old_replaced: Option<u32> = None;
+            let mut reindex: Vec<u32> = Vec::new();
+            if let Some(op) = detach_old {
+                if let Some(Obj::Host {
+                    state:
+                        HostState::Dom {
+                            children: pc, ..
+                        },
+                    ..
+                }) = vm.heap.get_mut(op)
+                {
+                    pc.retain(|c| *c != child_v);
+                    reindex.extend(pc.iter().filter_map(|c| match c {
+                        V::Ref(ch) => Some(*ch),
+                        _ => None,
+                    }));
+                }
+            }
+            // insert: appendChild appends; insertBefore lands before the
+            // ref child; replaceChild substitutes the ref child.
+            let ref_v = args.get(2).copied().unwrap_or(V::Ref(0));
+            let mut siblings: Vec<u32> = Vec::new();
+            if let Some(Obj::Host {
+                state:
+                    HostState::Dom {
+                        children: live, ..
+                    },
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                live.retain(|c| *c != child_v);
+                let pos = match (name, ref_v) {
+                    ("appendChild", _) => live.len(),
+                    (_, V::Ref(rh)) if rh != 0 => {
+                        live.iter().position(|c| *c == ref_v).unwrap_or(live.len())
+                    }
+                    _ => live.len(),
+                };
+                if name == "replaceChild" && pos < live.len() {
+                    let old_child = live[pos];
+                    live[pos] = child_v;
+                    if let V::Ref(och) = old_child {
+                        old_replaced = Some(och);
+                    }
+                } else {
+                    live.insert(pos.min(live.len()), child_v);
+                }
+                siblings.extend(live.iter().filter_map(|c| match c {
+                    V::Ref(ch) => Some(*ch),
+                    _ => None,
+                }));
+            }
+            // second pass: clear replaced child's parent, fix sibling
+            // indexes, point the inserted child at its new parent.
+            if let Some(och) = old_replaced {
+                if let Some(Obj::Host {
+                    state:
+                        HostState::Dom {
+                            parent: op, ..
+                        },
+                    ..
+                }) = vm.heap.get_mut(och)
+                {
+                    *op = V::Ref(0);
+                }
+            }
+            for (idx, ch) in reindex.iter().enumerate() {
+                if let Some(Obj::Host {
+                    state:
+                        HostState::Dom {
+                            index: ci, ..
+                        },
+                    ..
+                }) = vm.heap.get_mut(*ch)
+                {
+                    *ci = idx;
+                }
+            }
+            for (idx, ch) in siblings.iter().enumerate() {
+                if let Some(Obj::Host {
+                    state:
+                        HostState::Dom {
+                            index: ci,
+                            parent: cp,
+                            ..
+                        },
+                    ..
+                }) = vm.heap.get_mut(*ch)
+                {
+                    *ci = idx;
+                    if *ch == child_h {
+                        *cp = V::Ref(h);
+                    }
+                }
+            }
+            Some(child_v)
+        }
+        "setTextContent" => {
+            // java: replaces all children with one text node
+            let t = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let txt_h = vm.alloc_host(
+                "Lorg/w3c/dom/Text;",
+                HostState::Dom {
+                    node_type: 3,
+                    name: "#text".into(),
+                    text: t,
+                    attrs: Vec::new(),
+                    children: Vec::new(),
+                    parent: V::Ref(h),
+                    index: 0,
+                },
+            );
+            let txt = V::Ref(txt_h);
+            let mut old_children: Vec<u32> = Vec::new();
+            if let Some(Obj::Host {
+                state:
+                    HostState::Dom {
+                        children: live,
+                        text: eltext,
+                        ..
+                    },
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                old_children.extend(live.iter().filter_map(|c| match c {
+                    V::Ref(ch) => Some(*ch),
+                    _ => None,
+                }));
+                *live = vec![txt];
+                *eltext = String::new();
+            }
+            for ch in old_children {
+                if let Some(Obj::Host {
+                    state:
+                        HostState::Dom {
+                            parent: cp, ..
+                        },
+                    ..
+                }) = vm.heap.get_mut(ch)
+                {
+                    *cp = V::Ref(0);
+                }
+            }
+            None
+        }
+        "setNodeValue" => {
+            let t = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+            if let Some(Obj::Host {
+                state:
+                    HostState::Dom {
+                        text: nt, ..
+                    },
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                *nt = t;
+            }
+            None
         }
         _ => return None,
     })
@@ -2451,3 +2736,98 @@ mod xml_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod dom_write_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #204 — write-side DOM: newDocument/createElement/
+    /// appendChild/setAttribute were unimplemented; XML composition
+    /// had no path.
+    #[test]
+    fn probe_dom_write() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const DOC: &str = "Lorg/w3c/dom/Document;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
+        const NODE: &str = "Lorg/w3c/dom/Node;";
+        const TF: &str = "Ljavax/xml/transform/TransformerFactory;";
+        const TR: &str = "Ljavax/xml/transform/Transformer;";
+        const DSRC: &str = "Ljavax/xml/transform/dom/DOMSource;";
+        const SRES: &str = "Ljavax/xml/transform/stream/StreamResult;";
+
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newInstance unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let doc = match crate::jdk::call(&mut vm, DB, "newDocument", "", &[b]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newDocument unresolved"),
+        };
+        // create root + child with attribute + text
+        let tag = jstr(&mut vm, "root");
+        let root = match crate::jdk::call(&mut vm, DOC, "createElement", "", &[doc, tag]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("createElement unresolved"),
+        };
+        let an = jstr(&mut vm, "version");
+        let av = jstr(&mut vm, "2");
+        let _ = crate::jdk::call(&mut vm, EL, "setAttribute", "", &[root, an, av]);
+        let ctag = jstr(&mut vm, "item");
+        let child = match crate::jdk::call(&mut vm, DOC, "createElement", "", &[doc, ctag]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("createElement child unresolved"),
+        };
+        let tj = jstr(&mut vm, "hello & <world>");
+        let tnode = match crate::jdk::call(&mut vm, DOC, "createTextNode", "", &[doc, tj]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("createTextNode unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, NODE, "appendChild", "", &[child, tnode]);
+        let _ = crate::jdk::call(&mut vm, NODE, "appendChild", "", &[root, child]);
+        let _ = crate::jdk::call(&mut vm, NODE, "appendChild", "", &[doc, root]);
+        // serialize through Transformer
+        let tf = match crate::jdk::call(&mut vm, TF, "newInstance", "", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("TransformerFactory.newInstance unresolved"),
+        };
+        let tr = match crate::jdk::call(&mut vm, TF, "newTransformer", "", &[tf]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newTransformer unresolved"),
+        };
+        let src = host(&mut vm, DSRC, HostState::Empty);
+        if let V::Ref(sh) = src {
+            pseudo_set(&mut vm, sh, P_DATA, doc);
+        }
+        let sw = host(&mut vm, "Ljava/io/StringWriter;", HostState::StrBuf(String::new()));
+        let res = host(&mut vm, SRES, HostState::Empty);
+        if let V::Ref(rh) = res {
+            pseudo_set(&mut vm, rh, P_DATA, sw);
+        }
+        let _ = crate::jdk::call(&mut vm, TR, "transform", "", &[tr, src, res]);
+        let sw_h = match sw { V::Ref(h) => h, _ => 0 };
+        let out = match vm.heap.get(sw_h) {
+            Some(Obj::Host { state: HostState::StrBuf(b), .. }) => b.clone(),
+            _ => panic!("StringWriter has no StrBuf"),
+        };
+        assert!(out.contains("<root version=\"2\">"), "root+attr, got {out:?}");
+        assert!(out.contains("<item>hello &amp; &lt;world&gt;</item>"), "child+escaped text, got {out:?}");
+        assert!(out.contains("</root>"), "root closed, got {out:?}");
+    }
+}
+
