@@ -50922,3 +50922,11 @@ legality, containsKey discrimination, null lookup round trip.
 
 cont.7943 (BitSet byte conversion pinned healthy): little-endian bit
 packing, valueOf inversion.
+
+cont.7944 (ArrayDeque dual-mode pinned healthy — with a probe-artifact
+lesson): FIFO offer/poll, LIFO push/pop, empty-throw/null split. The
+initial failure was a fixture artifact: probes must mint collection
+objects with List state — real dex instantiation goes through
+host_state_for which handles this correctly. Open question banked:
+dex SUBCLASSES of collection classes may mint Empty-shaped depending
+on the instantiation key path — worth a targeted probe.

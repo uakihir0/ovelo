@@ -15669,6 +15669,73 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod deque_dual_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AD: &str = "Ljava/util/ArrayDeque;";
+
+    /// ArrayDeque dual mode: as a QUEUE offer/poll is FIFO; as a STACK
+    /// push/pop is LIFO — the java-recommended replacement for both
+    /// legacy Stack and LinkedList queues.
+    #[test]
+    fn probe_deque_dual_mode() {
+        let mut vm = avm();
+        // FIFO mode
+        let q = host(&mut vm, AD, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, AD, "<init>", "()V", &[q]);
+        for t in ["first", "second"] {
+            let tv = jstr(&mut vm, t);
+            let _ = crate::jdk::call(&mut vm, AD, "offer", "(Ljava/lang/Object;)Z", &[q, tv]);
+        }
+        match crate::jdk::call(&mut vm, AD, "poll", "()Ljava/lang/Object;", &[q]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("first"), "fifo order"),
+            other => panic!("poll unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // LIFO mode — push/pop
+        let st = host(&mut vm, AD, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, AD, "<init>", "()V", &[st]);
+        for t in ["bottom", "top"] {
+            let tv = jstr(&mut vm, t);
+            let _ = crate::jdk::call(&mut vm, AD, "push", "(Ljava/lang/Object;)V", &[st, tv]);
+        }
+        match crate::jdk::call(&mut vm, AD, "pop", "()Ljava/lang/Object;", &[st]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("top"), "lifo order"),
+            other => panic!("pop unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // empty poll — null; empty pop — throws
+        match crate::jdk::call(&mut vm, AD, "poll", "()Ljava/lang/Object;", &[st]) {
+            Ok(Some(Some(x))) => {
+                // one element left then empty
+            }
+            _ => {}
+        }
+        let _ = crate::jdk::call(&mut vm, AD, "pop", "()Ljava/lang/Object;", &[st]);
+        let r = crate::jdk::call(&mut vm, AD, "pop", "()Ljava/lang/Object;", &[st]);
+        assert!(r.is_err(), "empty pop throws NoSuchElementException");
+        let q2 = host(&mut vm, AD, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, AD, "<init>", "()V", &[q2]);
+        match crate::jdk::call(&mut vm, AD, "poll", "()Ljava/lang/Object;", &[q2]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "empty poll null"),
+            other => panic!("poll unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod bitset_convert_probe_tests {
     use crate::jdk::*;
     use crate::V;
