@@ -3005,6 +3005,39 @@ impl Vm {
     /// arithmetic landed on unrelated same-class fields and read
     /// reference slots as ints — AnkiDroid BackendInit serialization
     /// `i32v Ref` crash).
+    /// Centralized instance-field write (dense-layout step-2 prerequisite,
+    /// cont.8228): legacy map insert AND dense slot mirror in one place.
+    /// Every post-publication write to an Instance's fields must go through
+    /// here so slots stay authoritative; Host receivers pass through to the
+    /// plain insert (they carry no slots — overflow-only by design).
+    pub(crate) fn write_instance_field(&mut self, h: u32, canon_f: GIdx, v: V) -> bool {
+        let obj_class = if let Some(Obj::Instance { class_idx, .. }) = self.heap.get(h) {
+            Some(*class_idx)
+        } else {
+            None
+        };
+        let shadow = obj_class.and_then(|c| self.slot_pos_of(c, canon_f));
+        if let Some(Obj::Instance { fields, slots, .. }) = self.heap.get_mut(h) {
+            fields.insert(canon_f, v);
+            if let Some((pos, layout_len)) = shadow {
+                let need = layout_len as usize;
+                if slots.len() < need {
+                    let mut vec = std::mem::take(slots).into_vec();
+                    vec.resize(need, V::I32(0));
+                    *slots = vec.into_boxed_slice();
+                }
+                if let Some(cell) = slots.get_mut(pos as usize) {
+                    *cell = v;
+                }
+            }
+        } else if let Some(Obj::Host { fields, .. }) = self.heap.get_mut(h) {
+            fields.insert(canon_f, v);
+        } else {
+            return false;
+        }
+        true
+    }
+
     /// Dense slot position of canon field `f` in instances of
     /// `class_idx`, plus the class's layout length — `None` when `f` is
     /// not in the layout (pseudo keys, foreign host writes). Bulk-warms
@@ -19057,54 +19090,22 @@ impl Vm {
                     }
                 }
                 let iv = self.coerce_field_value(f, r(0)?);
-                // Dense-layout shadow write (cont.8226 step 1): compute the
-                // slot OUTSIDE the heap borrow (slot_pos_of needs &mut self
-                // for its caches), then mirror the write into the object's
-                // slots when the field is a declared member of its class
-                // layout. Reads are untouched — zero behavioral delta.
-                let obj_class = if let Some(Obj::Instance { class_idx, .. }) = self.heap.get(h) {
-                    Some(*class_idx)
-                } else {
-                    None
-                };
-                let shadow = obj_class.and_then(|c| self.slot_pos_of(c, f));
-                let message_obj = match self.heap.get_mut(h) {
-                    Some(Obj::Instance { fields, slots, .. }) => {
-                        fields.insert(f, iv);
-                        if let Some((pos, layout_len)) = shadow {
-                            let need = layout_len as usize;
-                            if slots.len() < need {
-                                let mut v = std::mem::take(slots).into_vec();
-                                v.resize(need, V::I32(0));
-                                *slots = v.into_boxed_slice();
-                            }
-                            if let Some(cell) = slots.get_mut(pos as usize) {
-                                *cell = iv;
-                            }
-                        }
-                        matches!(
-                            self.heap.get(h),
-                            Some(Obj::Host { desc, .. }) if desc == "Landroid/os/Message;"
-                        ) && self.dbg_field_name(f) == "Landroid/os/Message;.obj"
-                    }
-                    Some(Obj::Host { fields, .. }) => {
-                        fields.insert(f, iv);
-                        matches!(
-                            self.heap.get(h),
-                            Some(Obj::Host { desc, .. }) if desc == "Landroid/os/Message;"
-                        ) && self.dbg_field_name(f) == "Landroid/os/Message;.obj"
-                    }
-                    _ => {
-                        return Err(E::Vm(errd(
-                            "dexrt.type",
-                            format!(
-                                "iput h{h} field={} v={:?}",
-                                self.describe_field(gi(ins.idx.unwrap_or(0))),
-                                r(0).ok()
-                            ),
-                        )))
-                    }
-                };
+                // Centralized write — legacy insert + dense slot mirror in
+                // one place (dense-layout step-2 prerequisite, cont.8228).
+                if !self.write_instance_field(h, f, iv) {
+                    return Err(E::Vm(errd(
+                        "dexrt.type",
+                        format!(
+                            "iput h{h} field={} v={:?}",
+                            self.describe_field(gi(ins.idx.unwrap_or(0))),
+                            r(0).ok()
+                        ),
+                    )));
+                }
+                let message_obj = matches!(
+                    self.heap.get(h),
+                    Some(Obj::Host { desc, .. }) if desc == "Landroid/os/Message;"
+                ) && self.dbg_field_name(f) == "Landroid/os/Message;.obj";
                 if message_obj {
                     jdk::pseudo_set(self, h, jdk::P_MSG_OBJ, r(0)?);
                 }
