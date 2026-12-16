@@ -50296,3 +50296,15 @@ clicks (back arrow appears — navigation partially engaged, game screen
 never materializes — inconclusive). tri.peaks board reached but card
 layout broken (single ace visible, tri-peaks pyramid arrangement
 missing, garbled overlapping bottom text — custom layout failure).
+
+cont.7872 (defect #121 fixed — Duration.compareTo missing): the
+compareTo arm never existed for java.time.Duration — invocations fell
+through to a null answer that every comparator consumer read as
+"equal" (i32v of null is 0), so deadline/timeout priority ordering
+silently collapsed. Signed millisecond comparison implemented; the
+negative-math probe (ofMillis/isNegative/negated/compareTo) now green
+end to end.
+
+cont.7873 (temporal compareTo matrix pinned): Instant/LocalDate/
+LocalTime ordering signs correct — Duration was the family's only
+gap. Census rotation due next segment.
