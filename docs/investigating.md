@@ -53008,3 +53008,11 @@ tripped pseudo_key_offsets_are_globally_unique — the test now references
 the production constant directly; a duplicated `#[test]` attribute in
 io.rs; a missing `#[cfg(test)]` on zdt_withfamily_probe_tests in time.rs.
 2552 lib tests green, workspace clippy clean.
+
+cont.8079 — REGRESSION RECORD SYSTEMATIZED (user request): 197
+boot captures from batch sweeps b14-b27 committed under
+docs/app-screenshots/boots-713a0b3d5/ (hash-tagged directory per main
+revision). Each file named by package; future regression checks can
+diff boots-<newhash>/<pkg>.png against this baseline. Captures are
+cold-boot-no-input renders — the same class the user's F-Droid
+regression report was about.
