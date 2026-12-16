@@ -52458,3 +52458,11 @@ honors the clock's withZone-carried zone (P_DATA2), falling back to
 host tz for bare system clocks. Caught in post-merge self-review of
 the overload shapes — exactly why the overload families need
 argument-shape discrimination.
+
+cont.8091 (defect #145: ZonedDateTime.of unresolved): THE canonical
+zoned construction in app code — of(LocalDateTime, ZoneId) — was not
+in the static factory list at all: invocations fell through unresolved.
+All three overload shapes now resolve: (ldt, zone) direct wall carry,
+(LocalDate, LocalTime, zone) combined, and the 8-scalar field overload.
+Offset resolves iteratively through the zone (exact for fixed zones,
+first-guess for named). Failing-first pinned through the instant.

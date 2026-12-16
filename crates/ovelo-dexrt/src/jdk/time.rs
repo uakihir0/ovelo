@@ -1911,7 +1911,7 @@ fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 }
 
 fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
-    if matches!(name, "now" | "ofInstant" | "parse" | "from") {
+    if matches!(name, "now" | "ofInstant" | "parse" | "from" | "of") {
         return Ok(match name {
             // Static factory contract: a temporal that already IS a
             // ZonedDateTime answers itself unchanged; other temporals
@@ -1997,6 +1997,58 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                 if let V::Ref(zhh) = zh {
                     pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
                     if let Some(zv) = args.get(1).copied() {
+                        pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+                    }
+                }
+                Some(Some(zh))
+            }
+            "of" => {
+                // of(LocalDateTime, ZoneId) — the canonical construction
+                // in app code. The wall reading carries verbatim; the
+                // offset resolves through the zone at the instant the
+                // wall implies (first-guess through the zone exactly
+                // like ofInstant). Also serves of(LocalDate, LocalTime,
+                // ZoneId) shapes when they arrive pre-combined — the
+                // millis reading of the first arg is the wall either way.
+                // overload shapes: (LocalDateTime, ZoneId) — 2 args;
+                // (LocalDate, LocalTime, ZoneId) — 3 args, combine;
+                // (y,mo,d,h,mi,s,nano, ZoneId) — 8 scalar args + zone.
+                let (wall, zv) = if args.len() >= 8
+                    && matches!(args.first(), Some(V::I32(_) | V::I64(_)))
+                {
+                    let zi = args.len() - 1;
+                    let y = i64v(args[0]);
+                    let mo = i64v(args[1]);
+                    let d = i64v(args[2]);
+                    let h = i64v(args[3]);
+                    let mi = i64v(args[4]);
+                    let sec = i64v(args[5]);
+                    let nano = i64v(args[6]);
+                    let _ = zi;
+                    (
+                        civil_ms(y, mo, d) + h * 3_600_000 + mi * 60_000 + sec * 1000 + nano / 1_000_000,
+                        args[args.len() - 1],
+                    )
+                } else if args.len() == 3 {
+                    let dms = millis_of(vm, args[0]);
+                    let tms = millis_of(vm, args[1]);
+                    (dms + tms.rem_euclid(86_400_000), args[2])
+                } else {
+                    (
+                        millis_of(vm, args.first().copied().unwrap_or(V::Ref(0))),
+                        args.get(1).copied().unwrap_or(V::Ref(0)),
+                    )
+                };
+                // resolve: use the zone offset at the wall reading —
+                // fixed zones are exact; for named zones estimate the
+                // instant with a zero guess then re-resolve once
+                // (covers everything except transition-hour ambiguity).
+                let off0 = zone_off_ms_at(vm, zv, wall);
+                let off = zone_off_ms_at(vm, zv, wall - off0);
+                let zh = host(vm, zclass, HostState::Millis(wall));
+                if let V::Ref(zhh) = zh {
+                    pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
+                    if matches!(zv, V::Ref(h) if h != 0) {
                         pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
                     }
                 }
@@ -8286,6 +8338,31 @@ mod zdt_dst_arith_probe_tests {
         let truth_hr = ((n + 14 * 3_600_000).div_euclid(3_600_000)).rem_euclid(24) as i32;
         assert_eq!(hr_z, truth_hr, "now(+14:00) hour matches the fixed-offset conversion");
         let _ = zone;
+        // ZonedDateTime.of(LocalDateTime, ZoneId) — the canonical
+        // construction path in app code: local wall reading zoned.
+        // 2024-01-15T10:30 at +09:00 resolves the instant through the
+        // zone offset.
+        let ldt = match crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "of", "(IIIIII)Ljava/time/LocalDateTime;", &[V::I32(2024), V::I32(1), V::I32(15), V::I32(10), V::I32(30), V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("LocalDateTime.of unresolved"),
+        };
+        let z9 = match crate::jdk::call(&mut vm, "Ljava/time/ZoneOffset;", "ofTotalSeconds", "(I)Ljava/time/ZoneOffset;", &[V::I32(9 * 3600)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofTotalSeconds unresolved"),
+        };
+        let zdt2 = crate::jdk::call(&mut vm, ZDT, "of", "(Ljava/time/LocalDateTime;Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[ldt, z9]);
+        match zdt2 {
+            Ok(Some(Some(x))) => {
+                // instant truth: 2024-01-15T10:30:00+09:00 == 01:30:00Z
+                let ti = match crate::jdk::call(&mut vm, ZDT, "toInstant", "()Ljava/time/Instant;", &[x]) {
+                    Ok(Some(Some(i))) => super::millis_of(&vm, i),
+                    _ => panic!("toInstant unresolved"),
+                };
+                let truth = super::civil_ms(2024, 1, 15) + 1 * 3_600_000 + 30 * 60_000;
+                assert_eq!(ti, truth, "of() instant resolves through the zone");
+            }
+            other => panic!("ZonedDateTime.of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
     }
 }
 
