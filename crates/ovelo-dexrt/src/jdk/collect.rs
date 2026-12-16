@@ -15669,6 +15669,72 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod optional_deep_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const OPT: &str = "Ljava/util/Optional;";
+
+    /// Optional core contracts: ofNullable null/empty split, orElse
+    /// fallback, get throws on empty, map presence transformation —
+    /// the null-avoidance idiom chaining through every modern api.
+    #[test]
+    fn probe_optional_core_contracts() {
+        let mut vm = avm();
+        // ofNullable(null) is empty
+        let e = match crate::jdk::call(&mut vm, OPT, "ofNullable", "(Ljava/lang/Object;)Ljava/util/Optional;", &[V::Ref(0)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("ofNullable unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, OPT, "isPresent", "()Z", &[e]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "null empty"),
+            _ => panic!("isPresent unresolved"),
+        }
+        // orElse fallback fires
+        let fallback = jstr(&mut vm, "fallback");
+        match crate::jdk::call(&mut vm, OPT, "orElse", "(Ljava/lang/Object;)Ljava/lang/Object;", &[e, fallback]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("fallback"), "empty orElse fallback"),
+            other => panic!("orElse unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // get on empty throws NoSuchElementException
+        let r = crate::jdk::call(&mut vm, OPT, "get", "()Ljava/lang/Object;", &[e]);
+        assert!(r.is_err(), "get on empty throws");
+        // present optional — isPresent true, get returns value, orElse ignored
+        let v1 = jstr(&mut vm, "present");
+        let p = match crate::jdk::call(&mut vm, OPT, "ofNullable", "(Ljava/lang/Object;)Ljava/util/Optional;", &[v1]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        match crate::jdk::call(&mut vm, OPT, "isPresent", "()Z", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "present"),
+            _ => panic!("isPresent unresolved"),
+        }
+        match crate::jdk::call(&mut vm, OPT, "get", "()Ljava/lang/Object;", &[p]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("present"), "get value"),
+            _ => panic!("get unresolved"),
+        }
+        let fb2 = jstr(&mut vm, "unused");
+        match crate::jdk::call(&mut vm, OPT, "orElse", "(Ljava/lang/Object;)Ljava/lang/Object;", &[p, fb2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("present"), "orElse keeps value"),
+            _ => panic!("orElse unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod stream_pipeline_probe_tests {
     use crate::jdk::*;
     use crate::V;

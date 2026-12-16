@@ -50657,3 +50657,6 @@ chaining, line termination, flush delivery.
 
 cont.7914 (stream structural ops pinned healthy): count, distinct
 dedup, limit capping.
+
+cont.7915 (Optional core contracts pinned healthy): null/empty split,
+orElse semantics, get-throws-on-empty, presence passthrough.
