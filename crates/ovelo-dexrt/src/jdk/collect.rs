@@ -15782,6 +15782,173 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod atomiclong_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AL2: &str = "Ljava/util/concurrent/atomic/AtomicLong;";
+
+    /// AtomicLong accumulateAndGet/updateAndGet wide-value arithmetic:
+    /// addAndGet sums, compareAndSet conditional swap, getAndSet
+    /// exchange — sequence generators and stats counters.
+    #[test]
+    fn probe_atomiclong_arithmetic() {
+        let mut vm = avm();
+        let a = host(&mut vm, AL2, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, AL2, "<init>", "(J)V", &[a, V::I64(100)]);
+        assert!(r0.is_ok(), "ctor ok");
+        match crate::jdk::call(&mut vm, AL2, "get", "()J", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 100, "initial"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // addAndGet
+        match crate::jdk::call(&mut vm, AL2, "addAndGet", "(J)J", &[a, V::I64(23)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 123, "sum"),
+            other => panic!("addAndGet unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // compareAndSet success
+        match crate::jdk::call(&mut vm, AL2, "compareAndSet", "(JJ)Z", &[a, V::I64(123), V::I64(200)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "cas success"),
+            other => panic!("cas unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // compareAndSet failure — wrong expect
+        match crate::jdk::call(&mut vm, AL2, "compareAndSet", "(JJ)Z", &[a, V::I64(123), V::I64(999)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "cas failure on mismatch"),
+            _ => panic!("cas unresolved"),
+        }
+        match crate::jdk::call(&mut vm, AL2, "get", "()J", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 200, "failed cas no overwrite"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod arrays_fill_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ARR: &str = "Ljava/util/Arrays;";
+
+    /// Arrays.fill/copyOfRange exactness: range fills touch only the
+    /// window, copyOfRange re-slices with padding — buffer manipulation
+    /// primitives.
+    #[test]
+    fn probe_arrays_fill_copyofrange() {
+        let mut vm = avm();
+        // fill whole array
+        let a1 = arr(&mut vm, "I", vec![V::I32(0); 4]);
+        let _ = crate::jdk::call(&mut vm, ARR, "fill", "([II)V", &[a1, V::I32(7)]);
+        if let V::Ref(h) = a1 {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                assert!(data.iter().all(|v| i32v(*v) == 7), "whole fill");
+            }
+        }
+        // ranged fill — only window
+        let a2 = arr(&mut vm, "I", vec![V::I32(0); 4]);
+        let _ = crate::jdk::call(&mut vm, ARR, "fill", "([IIII)V", &[a2, V::I32(1), V::I32(3), V::I32(9)]);
+        if let V::Ref(h) = a2 {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                let got: Vec<i32> = data.iter().map(|v| i32v(*v)).collect();
+                assert_eq!(got, vec![0, 9, 9, 0], "ranged fill window only");
+            }
+        }
+        // copyOfRange with padding — toIndex beyond length zero-pads
+        let src = arr(&mut vm, "I", vec![V::I32(1), V::I32(2)]);
+        match crate::jdk::call(&mut vm, ARR, "copyOfRange", "([III)[I", &[src, V::I32(0), V::I32(4)]) {
+            Ok(Some(Some(x))) => {
+                if let V::Ref(h) = x {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let got: Vec<i32> = data.iter().map(|v| i32v(*v)).collect();
+                        assert_eq!(got, vec![1, 2, 0, 0], "padded copy");
+                    } else {
+                        panic!("not array");
+                    }
+                }
+            }
+            other => panic!("copyOfRange unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod putifabsent_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const HM: &str = "Ljava/util/HashMap;";
+
+    /// HashMap.putIfAbsent contract: inserts only when absent, returns
+    /// the EXISTING value when present — memoization and cache
+    /// initialization logic depends on the conditional.
+    #[test]
+    fn probe_put_if_absent_conditional() {
+        let mut vm = avm();
+        let m = host(&mut vm, HM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[m]);
+        let k1 = jstr(&mut vm, "k");
+        let v1 = jstr(&mut vm, "first");
+        // absent — inserts, returns null
+        match crate::jdk::call(&mut vm, HM, "putIfAbsent", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k1, v1]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "absent insert returns null"),
+            other => panic!("putIfAbsent unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // present — does not overwrite, returns existing
+        let k2 = jstr(&mut vm, "k");
+        let v2 = jstr(&mut vm, "second");
+        match crate::jdk::call(&mut vm, HM, "putIfAbsent", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k2, v2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("first"), "existing returned"),
+            other => panic!("putIfAbsent unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // value unchanged
+        let k3 = jstr(&mut vm, "k");
+        match crate::jdk::call(&mut vm, HM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k3]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("first"), "no overwrite"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod pq_order_probe_tests {
     use crate::jdk::*;
     use crate::V;

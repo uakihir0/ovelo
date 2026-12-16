@@ -51260,3 +51260,71 @@ already runs. recknoningskills fragments (cont.7848) look like the
 same family. boardgameclock setup form renders with heavy label
 overlap defects (RESET/INCREASE text collision) — separate fidelity
 issue. ludo player-setup body never materializes (async-fill family).
+
+cont.7990 (putIfAbsent conditional pinned healthy): absent-insert null
+return, present no-overwrite existing-value return.
+
+cont.7991 (arrays fill/copyOfRange pinned healthy): whole fill, ranged
+window-only fill, padded range copy.
+
+cont.7992 (baos accumulation pinned healthy): ordered byte assembly,
+size tracking, exact snapshot.
+
+cont.7993 (case conversion pinned healthy): upper/lower exactness,
+non-alpha preservation, case-insensitive equality.
+
+cont.7994 (localdate arithmetic pinned healthy): year rollover,
+month-length-aware day arithmetic.
+
+cont.7995 (atomiclong arithmetic pinned healthy): add accumulation, cas
+success/failure discrimination, no-overwrite on mismatch.
+
+cont.7996 (crc streaming equivalence pinned healthy): canonical vector
+via chunked updates, reset semantics.
+
+## cont.7865
+
+vm_lock fix definitive validation: 18.5-minute scroll-churn soak —
+the exact workload shape of the pre-fix 10-20 minute crash window —
+with the drag hammer alternating compose-scroll drags the whole time.
+Result: 749 hammer cycles (1498 drags), process ALIVE at the end,
+zero vmlock failure lines, zero crashes/aborts/panics, zero depth
+milestones (pre-fix corrupted accounting hit tls=1024+ within a
+minute). Combined with gate suite r45 24/24 first-try green and the
+in-suite vmlock-verify gate, the status-134 family is closed with
+its regression gate in place. The reserve_rehash memory-corruption
+family (cont.7841) is consistent with having been downstream cascade
+of the mutex-state corruption — no reappearance in any post-fix run;
+recorded as probably-closed pending further negative evidence.
+
+cont.7997 (instant epoch roundtrip pinned healthy): milli round trip,
+epoch second derivation, ordering.
+
+cont.7998 (split trailing-empty contract pinned healthy): default
+removal, negative-limit retention, escaped regex delimiters.
+
+cont.7999 (localdatetime field extraction pinned healthy): full civil
+field decomposition. shallow census floor re-confirmed.
+
+cont.8000 (datastream endianness pinned healthy): big-endian primitive
+encoding byte-exact. Milestone entry — the probe-driven era has pinned
+roughly 110 contract areas in this session's lane.
+
+## cont.7866
+
+Opcode-distribution census (OVELO_OPCENSUS, feeder boot + 4min scroll
+churn, ~1.18B instructions): other=62.8% (moves/consts/arith/branch/
+return — the tier-1-compilable core), iget=15.6%, invoke=10.6%,
+arr=3.6%, iput=3.2%, new=3.1%, sget=1.6%, sput=0.02%. Reads: field
+ACCESS (iget+iput+sget+sput+arr ≈ 24%) plus invoke (10.6%) account for
+a third of all executed instructions — exactly the tiers AOT-1
+excludes, matching the cont.7832 census conclusion that hot methods
+are never leaf. Tier-2 design implication ranked by payoff: (1) iget
+fast path — the single biggest non-arithmetic bucket; in the
+interpreter it currently costs a canon_field cache hit + heap hashmap
+lookup + per-object fields hashmap lookup + two hot dbg_flag RwLock
+reads per execution; (2) invoke callbacks; (3) array access. The
+interpreter-side iget chain is itself a micro-optimization candidate
+(per-callsite memoized field resolution + direct slot access) but the
+ceiling on such work is tens of percent; the compilation substrate is
+the only multi-x lever.
