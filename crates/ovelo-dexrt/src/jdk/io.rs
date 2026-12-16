@@ -21830,6 +21830,71 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 let chars: Vec<char> = text.chars().collect();
                 Some(V::I32((pos < chars.len()) as i32))
             }
+            "nextBigInteger" | "nextBigDecimal" | "hasNextBigInteger" | "hasNextBigDecimal" => {
+                // defect #196: unimplemented — data files carrying big
+                // hashes/crypto material scan through these. Token scan
+                // is shared; the bignum object mints through the real
+                // math constructor so magnitude is exact.
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                let delim = delim_of(vm, h);
+                let is_bd = name.contains("Decimal");
+                let valid = |tok: &str| -> bool {
+                    let t = tok.trim_start_matches(['+', '-']);
+                    if is_bd {
+                        t.parse::<f64>().is_ok() && t.bytes().any(|b| b.is_ascii_digit())
+                    } else {
+                        !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit())
+                    }
+                };
+                let probe = scan_token(&text, pos, delim.as_deref());
+                if name.starts_with("hasNext") {
+                    let yes = match &probe {
+                        Some((tok, _)) => valid(tok),
+                        None => false,
+                    };
+                    return Some(Some(V::I32(yes as i32)));
+                }
+                match probe {
+                    Some((tok, end)) => {
+                        if !valid(&tok) {
+                            // java: InputMismatchException and the scan
+                            // position does NOT advance (defect-#102 shape).
+                            vm.host_throw_builtin(
+                                "Ljava/util/InputMismatchException;",
+                                "token is not a bignum",
+                            );
+                            None
+                        } else {
+                        pseudo_set(vm, h, P_SCAN_POS, V::I32(end as i32));
+                        let cls = if is_bd {
+                            "Ljava/math/BigDecimal;"
+                        } else {
+                            "Ljava/math/BigInteger;"
+                        };
+                        let obj = host(vm, cls, HostState::Empty);
+                        let tj = jstr(vm, &tok);
+                        match crate::jdk::call(vm, cls, "<init>", "(Ljava/lang/String;)V", &[obj, tj]) {
+                            Ok(_) => Some(obj),
+                            Err(_) => {
+                                vm.host_throw_builtin(
+                                    "Ljava/util/InputMismatchException;",
+                                    "bignum construct failed",
+                                );
+                                None
+                            }
+                        }
+                        }
+                    }
+                    None => {
+                        vm.host_throw_builtin(
+                            "Ljava/util/NoSuchElementException;",
+                            "no more tokens",
+                        );
+                        None
+                    }
+                }
+            }
             "nextInt" | "nextLong" | "nextShort" | "nextByte" | "nextDouble" | "nextFloat" => {
                 let text = src_text(vm, h);
                 let pos = pos_of(vm, h);
@@ -56666,6 +56731,61 @@ mod matcher_region_anchor_probe_tests {
                 assert_eq!(i32v(v), 0, "^bc must not match with anchoring-bounds off");
             }
             _ => panic!("find2 unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod scanner_bignum_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #196 — Scanner.nextBigInteger/nextBigDecimal unimplemented.
+    #[test]
+    fn probe_scanner_bignum() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SC: &str = "Ljava/util/Scanner;";
+        let sc = host(&mut vm, SC, HostState::Empty);
+        let src = jstr(&mut vm, "123456789012345678901234567890 3.141592653589793238462643");
+        let _ = crate::jdk::call(&mut vm, SC, "<init>", "(Ljava/lang/String;)V", &[sc, src]);
+        // nextBigInteger mints a real BigInteger with full magnitude
+        let r = crate::jdk::call(&mut vm, SC, "nextBigInteger", "", &[sc]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let ts = crate::jdk::call(&mut vm, "Ljava/math/BigInteger;", "toString", "", &[v]);
+                match ts {
+                    Ok(Some(Some(s2))) => {
+                        let t = sv(&vm, s2).unwrap_or_default();
+                        assert_eq!(t, "123456789012345678901234567890", "full magnitude preserved");
+                    }
+                    _ => panic!("toString unresolved"),
+                }
+            }
+            other => panic!("nextBigInteger unresolved"),
+        }
+        // nextBigDecimal
+        let r2 = crate::jdk::call(&mut vm, SC, "nextBigDecimal", "", &[sc]);
+        match r2 {
+            Ok(Some(Some(v))) => {
+                let ts = crate::jdk::call(&mut vm, "Ljava/math/BigDecimal;", "toPlainString", "", &[v]);
+                match ts {
+                    Ok(Some(Some(s2))) => {
+                        let t = sv(&vm, s2).unwrap_or_default();
+                        assert!(t.starts_with("3.141592653589"), "decimal preserved, got {t}");
+                    }
+                    _ => panic!("toPlainString unresolved"),
+                }
+            }
+            other => panic!("nextBigDecimal unresolved"),
         }
     }
 }

@@ -53950,3 +53950,9 @@ cont.8312 (approximation note: transparent bounds): useTransparentBounds(true)
 is recorded but lookaround visibility stays region-bounded (opaque semantics —
 which IS the java default, so only the rare transparent-opt-in diverges).
 Widening visibility is rx-engine surgery; documented approximation.
+
+cont.8313 (defect #196 Scanner.nextBigInteger/nextBigDecimal): unimplemented —
+data files carrying big hashes/crypto material scan through these. Token scan
+shared with the numeric family; bignums mint through the real math
+constructors so magnitude is exact (30-digit round-trip pinned). InputMismatch
+keeps the scan position unmoved (defect-#102 shape).
