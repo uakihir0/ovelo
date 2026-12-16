@@ -52626,3 +52626,15 @@ day as 1 and failed at the comma. Now java's actual rule: greedy for
 delimiter-followed fields, exact-width only for adjacent packing.
 Text month names (MMM+, abbreviated or full, case-insensitive) and
 AM/PM markers are consumed. Pinned with real text-month patterns.
+
+cont.8065 — de.micmun.android.deufeitage VERIFIED 91
+(computation-exact, no interaction needed): German holiday table for
+year 2026 (correct current year auto-selected). INDEPENDENTLY
+VERIFIED ARITHMETIC: New Year Thu 01/01 correct weekday; -349 days
+difference exact for Dec 16 (day-of-year 350-1); Epiphany Tue 01/6
+correct; EASTER COMPUTUS EXACT — Easter Sunday Apr 5 2026 correct,
+Good Friday Apr 3, Ascension May 14 (+39), Whit Sunday May 24 (+49),
+Whit Monday May 25, Corpus Christi Jun 4 (+60) — every moveable
+feast correct; day-difference column consistent throughout
+(-344=-349+5 etc). The full holiday-calculation engine (incl. the
+Gauss/Meeus Easter algorithm) executes correctly in the runtime.
