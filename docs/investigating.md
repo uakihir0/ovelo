@@ -52741,3 +52741,8 @@ the concurrent lane's dense object layout migration in the instantiate
 path (their perf lane, not a correctness defect; the bench carries no
 assert by design). deep 7.02/1758ns and ref-deep-chain 8.00/969ns lanes
 re-confirmed at floor this rotation. Not colliding — observation only.
+
+cont.8211 (Arrays.mismatch): java 9 contract implemented — first pairwise
+difference index, length-difference point past the shorter array, -1 for
+equal; shares the NaN-bit/signed-byte equality rules with the equals arm.
+Pin covers divergence index, equality, and length mismatch.
