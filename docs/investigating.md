@@ -53273,3 +53273,10 @@ bullseye boots and renders identically to its verification baseline
 boot regression from the object-layout/perf work. Recorded as first
 explicit post-perfwork regression-pass evidence. dadosd negative
 (broken SOBRE fragment, no interactive surface found).
+
+cont.8253 (invokeAll/invokeAny implemented): parallel fan-out barriers —
+submission-order futures list, shutdown rejection propagated, empty-list
+edge. Scan residue on the java.util.concurrent surface is now closed.
+
+cont.8254 (AGENTS.md: coverage-scan discipline banked): scans must span
+all jdk/*.rs — lane placement is historical, not thematic.

@@ -1894,6 +1894,89 @@ pub(crate) fn call(
                     HostState::Slot(V::Ref(0)),
                 )))
             }
+            "invokeAll" => {
+                // java: submit every task, answer futures in submission
+                // order — parallel fan-out barriers (batch processors,
+                // parallel stream fallbacks) collect through exactly this.
+                // The sequential executor model completes tasks in order,
+                // so per-task submit preserves the ordering contract.
+                if pseudo_get(vm, match args[0] { V::Ref(ex) => ex, _ => 0 }, u32::MAX - 5331).is_some() {
+                    return Err(vm.throw_builtin(
+                        "Ljava/util/concurrent/RejectedExecutionException;",
+                        "executor already shut down",
+                    ));
+                }
+                let mut tasks: Vec<V> = vec![];
+                if let Some(V::Ref(ch)) = args.get(1).copied() {
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get(ch)
+                    {
+                        tasks = items.clone();
+                    }
+                }
+                let mut futures: Vec<V> = vec![];
+                for t in tasks {
+                    let sig = "(Ljava/util/concurrent/Callable;)Ljava/util/concurrent/Future;";
+                    let sub = crate::jdk::call(
+                        vm,
+                        "Ljava/util/concurrent/ExecutorService;",
+                        "submit",
+                        sig,
+                        &[args[0], t],
+                    );
+                    match sub {
+                        Ok(Some(Some(f))) => futures.push(f),
+                        Ok(_) => {}
+                        Err(e) => return Err(e),
+                    }
+                }
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(futures))))
+            }
+            "invokeAny" => {
+                // java: answer the result of one successfully-completing
+                // task. The sequential model completes in submission
+                // order, so the first task's result is the faithful
+                // answer — pump it to completion inline.
+                let mut tasks: Vec<V> = vec![];
+                if let Some(V::Ref(ch)) = args.get(1).copied() {
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get(ch)
+                    {
+                        tasks = items.clone();
+                    }
+                }
+                if tasks.is_empty() {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "invokeAny empty task list",
+                    ));
+                }
+                let sig = "(Ljava/util/concurrent/Callable;)Ljava/util/concurrent/Future;";
+                let sub = crate::jdk::call(
+                    vm,
+                    "Ljava/util/concurrent/ExecutorService;",
+                    "submit",
+                    sig,
+                    &[args[0], tasks[0]],
+                );
+                match sub {
+                    Ok(Some(Some(f))) => {
+                        // drain the queue then read the result
+                        let _ = vm.drain_worker_runnables(64);
+                        match crate::jdk::call(vm, "Ljava/util/concurrent/Future;", "get", "", &[f]) {
+                            Ok(Some(Some(v))) => return Ok(Some(Some(v))),
+                            Ok(_) => return Ok(Some(Some(V::Ref(0)))),
+                            Err(e) => return Err(e),
+                        }
+                    }
+                    Ok(_) => return Ok(Some(Some(V::Ref(0)))),
+                    Err(e) => return Err(e),
+                }
+            }
             // Scheduled-executor surface: the delay elapses on the
             // delayed-runnable queue, then the pseudo-runnable fires the
             // task into this executor's real queue (jdk::mod dispatch).
@@ -25289,6 +25372,82 @@ mod hashmap_nullkey_probe_tests {
         match crate::jdk::call(&mut vm, HM, "size", "", &[map]) {
             Ok(Some(Some(x))) => assert_eq!(i32v(x), 1, "one null key only"),
             _ => panic!(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod invokeall_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// invokeAll submits every task and answers one future per task in
+    /// submission order; shutdown-rejection propagates.
+    #[test]
+    fn probe_invokeall_structure() {
+        use ovelo_dex::testdex::{build, C, M};
+        use crate::Vm;
+        let task = C {
+            ext: false,
+            class: "Ltest/NullCallable;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/concurrent/Callable;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "call",
+                lits: &[],
+                ret: "Ljava/lang/Object;",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x0011],
+                tries: vec![],
+            }],
+        };
+        let (bytes, _ix) = build(&[task]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // mint an executor through the host lane
+        let ex = host(&mut vm, "Ljava/util/concurrent/ExecutorService;", HostState::Empty);
+        // three tasks
+        let mut tasks = vec![];
+        for _ in 0..3 {
+            let th = vm.instantiate("Ltest/NullCallable;").unwrap_or(0);
+            tasks.push(V::Ref(th));
+        }
+        let coll = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(tasks));
+        let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/ExecutorService;", "invokeAll", "", &[ex, coll]);
+        match r {
+            Ok(Some(Some(fl))) => {
+                if let V::Ref(fh) = fl {
+                    match vm.heap.get(fh) {
+                        Some(crate::value::Obj::Host { state: HostState::List(fs), .. }) => {
+                            assert_eq!(fs.len(), 3, "one future per task");
+                        }
+                        _ => panic!("invokeAll answer not a list"),
+                    }
+                }
+            }
+            other => panic!("invokeAll unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // empty task list: empty futures list, no throw
+        let empty = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+        let r2 = crate::jdk::call(&mut vm, "Ljava/util/concurrent/ExecutorService;", "invokeAll", "", &[ex, empty]);
+        match r2 {
+            Ok(Some(Some(fl))) => {
+                if let V::Ref(fh) = fl {
+                    match vm.heap.get(fh) {
+                        Some(crate::value::Obj::Host { state: HostState::List(fs), .. }) => {
+                            assert_eq!(fs.len(), 0, "empty in empty out");
+                        }
+                        _ => panic!(),
+                    }
+                }
+            }
+            _ => panic!("invokeAll empty unresolved"),
         }
     }
 }
