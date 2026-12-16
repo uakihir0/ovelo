@@ -27217,7 +27217,7 @@ fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                         if let Some(cont) = line.strip_prefix(' ') {
                             // continuation of the previous value
                             if let Some(k) = &cur_key {
-                                if let Some((_, v)) = pairs.iter_mut().rev().next() {
+                                if let Some((_, v)) = pairs.iter_mut().next_back() {
                                     if let Some(vs) = sv(vm, *v) {
                                         let joined = format!("{vs}{cont}");
                                         *v = jstr(vm, &joined);
