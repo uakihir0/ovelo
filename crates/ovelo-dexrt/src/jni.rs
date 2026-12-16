@@ -212,70 +212,8 @@ pub(crate) struct VmLock;
 /// published so the offload watchdog can name the deadlock holder.
 pub(crate) static VM_OWNER: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
-// Per-thread recursion depth of the VM mutex. The recursive pthread
-// mutex has exactly one owner thread at a time, so the owner's
-// thread-local count always equals the mutex's true recursion count —
-// unlike the process-global VM_DEPTH, which drifts whenever one
-// thread's `without_vm_lock` suspension window overlaps another
-// thread's acquisitions: the relock loop then unlocks/locks a wrong
-// count, the recursive mutex state corrupts (UB on unlocking unowned
-// levels), and a later pthread_mutex_lock returns EINVAL — the
-// abort() observed as the silent status-134 death at 2-5 minutes
-// (cont.492).
-// Recursion depth keyed by pthread id in plain memory — NOT thread_local:
-// with_guest_tls swaps TPIDR_EL0, so a #[thread_local] cell resolves to
-// guest memory inside env callbacks, and a coroutine suspended under the
-// guest window but resumed outside it writes the depth restore into a
-// DIFFERENT cell than the suspend read — the count inflates, without_vm_lock
-// then over-releases levels the thread never held, and both the pthread
-// mutex and the global accounting corrupt (MF boot: VM_DEPTH hit -5/-6,
-// millions of cross-thread cache races, cont.879). pthread ids as keys are
-// immune to the TLS swizzle.
-static DEPTHS: std::sync::Mutex<Option<hashbrown::HashMap<usize, u32>>> =
-    std::sync::Mutex::new(None);
-
-fn depths_map() -> std::sync::MutexGuard<'static, Option<hashbrown::HashMap<usize, u32>>> {
-    DEPTHS.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-extern "C" {
-    fn pthread_self() -> usize;
-}
-
-fn depth_inc() {
-    let mut g = depths_map();
-    *g.get_or_insert_with(hashbrown::HashMap::new)
-        .entry(unsafe { pthread_self() })
-        .or_insert(0) += 1;
-}
-
-fn depth_dec() {
-    let mut g = depths_map();
-    if let Some(d) = g
-        .get_or_insert_with(hashbrown::HashMap::new)
-        .get_mut(&unsafe { pthread_self() })
-    {
-        *d = d.saturating_sub(1);
-    }
-}
-
-fn depth_get() -> u32 {
-    let mut g = depths_map();
-    g.get_or_insert_with(hashbrown::HashMap::new)
-        .get(&unsafe { pthread_self() })
-        .copied()
-        .unwrap_or(0)
-}
-
-fn depth_set(v: u32) {
-    let mut g = depths_map();
-    g.get_or_insert_with(hashbrown::HashMap::new)
-        .insert(unsafe { pthread_self() }, v);
-}
-
 impl Drop for VmLock {
     fn drop(&mut self) {
-        depth_dec();
         let d = VM_DEPTH.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         if d == 1 {
             VM_OWNER.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -289,8 +227,8 @@ impl Drop for VmLock {
                 // nothing, the recursion count leaks permanently, and
                 // the mutex eventually hits the 65535 EAGAIN ceiling.
                 eprintln!(
-                    "[vmlock] guard-drop unlock FAILED rc={rc} depth_tls={} — 16=EPERM(thread migration leak) 22=EINVAL",
-                    depth_get(),
+                    "[vmlock] guard-drop unlock FAILED rc={rc} depth={} — 16=EPERM(thread migration leak) 22=EINVAL",
+                    VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed),
                 );
             }
         }
@@ -321,6 +259,9 @@ fn host_thread_id() -> u64 {
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn host_thread_id() -> u64 {
+    extern "C" {
+        fn pthread_self() -> usize;
+    }
     unsafe { pthread_self() as u64 }
 }
 
@@ -340,24 +281,21 @@ pub(crate) fn vm_lock() -> VmLock {
             // unlocks, or guest invoke recursion genuinely nests that
             // deep); 22=EINVAL is mutex-storage corruption.
             eprintln!(
-                "[vmlock] lock FAILED rc={rc} depth_tls={} depth_global={} — 35=EAGAIN(recursion ceiling 65535) 22=EINVAL(corrupt) 11=EDEADLK",
-                depth_get(),
+                "[vmlock] lock FAILED rc={rc} depth={} — 35=EAGAIN(recursion ceiling 65535) 22=EINVAL(corrupt) 11=EDEADLK",
                 VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed),
             );
             std::process::abort();
         }
     }
     let d = VM_DEPTH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    depth_inc();
-    // Depth-growth telemetry: the mutex recursion count mirrors this
-    // thread's invoke nesting. Crossing power-of-two bands past 1024
-    // logs once per band — unbounded growth in normal operation is the
-    // leak signature; a stable shallow maximum exonerates the locking
-    // and points at genuine guest recursion.
+    // Depth-growth telemetry: VM_DEPTH is the exact recursion count —
+    // post-cont.7861 ownership discipline means only the owning thread can
+    // hold levels, so the per-thread map that used to answer depth_get was
+    // two global-mutex round trips per invoke of pure diagnostic overhead.
     {
-        let td = depth_get();
+        let td = d + 1;
         if td >= 1024 && td.is_power_of_two() {
-            eprintln!("[vmlock] depth milestone tls={td} global={}", d + 1);
+            eprintln!("[vmlock] depth milestone depth={td}");
         }
     }
     if d == 0 {
@@ -389,19 +327,24 @@ pub(crate) fn vm_lock() -> VmLock {
 /// during exactly that window.
 #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
 pub(crate) fn without_vm_lock<R>(f: impl FnOnce() -> R) -> R {
-    // The unlock/relock count must be THIS thread's recursion depth.
-    // The process-global VM_DEPTH counts every owner's levels across
-    // the suspension window (another thread legitimately acquires and
-    // releases while this one is suspended), so swapping it zero and
-    // unlocking that many times could release levels this thread never
-    // held — UB that corrupts the recursive mutex state and ends in
-    // the status-134 pthread_mutex_lock EINVAL abort (cont.492). The
-    // thread-local count is exact: one owner at a time means the
-    // owner's TLS count IS the mutex's recursion count. The global is
-    // still adjusted for the owner/fairness diagnostics, but only this
-    // thread's own contribution is subtracted/returned.
-    let n = depth_get();
-    depth_set(0);
+    // The unlock/relock count must be the mutex recursion depth held by
+    // this thread. At entry that is exactly VM_DEPTH: pthread recursive
+    // mutex ownership is exclusive, post-cont.7861 coroutine discipline
+    // migrates only at zero net levels, and no other thread can hold any
+    // level while this owner is about to release. Other threads may
+    // acquire during the release window, which is why this thread's
+    // contribution is subtracted before unlocking and added back only
+    // after relocking.
+    // Revalidate ownership rather than trusting the contract blindly:
+    // VM_DEPTH is process-global, so if a future caller ever reaches this
+    // helper without holding the mutex it must release nothing (the old
+    // per-thread map naturally returned zero in that case).
+    let owns = VM_OWNER.load(std::sync::atomic::Ordering::Relaxed) == host_thread_id();
+    let n = if owns {
+        VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed)
+    } else {
+        0
+    };
     if n != 0 {
         VM_DEPTH.fetch_sub(n, std::sync::atomic::Ordering::Relaxed);
     }
@@ -435,9 +378,8 @@ pub(crate) fn without_vm_lock<R>(f: impl FnOnce() -> R) -> R {
                     let rc = pthread_mutex_lock(self.m);
                     if rc != 0 {
                         eprintln!(
-                            "[vmlock] relock FAILED rc={rc} iter={i}/{} — 22=EINVAL 11=EDEADLK 16=EBUSY depth_tls={} depth_global={}",
+                            "[vmlock] relock FAILED rc={rc} iter={i}/{} — 22=EINVAL 11=EDEADLK 16=EBUSY depth={}",
                             self.n,
-                            depth_get(),
                             VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed),
                         );
                         std::process::abort();
@@ -445,7 +387,6 @@ pub(crate) fn without_vm_lock<R>(f: impl FnOnce() -> R) -> R {
                 }
             }
             VM_DEPTH.fetch_add(self.n, std::sync::atomic::Ordering::Relaxed);
-            depth_set(depth_get() + self.n);
         }
     }
     let relock = Relock { n, m };

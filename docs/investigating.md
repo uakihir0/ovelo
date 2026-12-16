@@ -53791,3 +53791,75 @@ cont.8295 (defect #184 Files.walk/list): unimplemented — walk streams the whol
 tree (incl. the start path, recursive); list is direct-children-only. Eager
 depth-first snapshot implementations pinned: walk counts 4 in a nested probe
 tree, list counts 2.
+
+cont.8296 (defect #185 FileSystem.getPathMatcher): unimplemented — glob
+filtering in file pickers/managers. glob→regex compiler (`*` within segment,
+`**` across, `?` single non-separator, `[...]` classes) + PathMatcher.matches
+with full-span semantics. Pin locks the segment-crossing distinction.
+
+cont.8297 (defect #186 Currency.getAvailableCurrencies): constant empty set —
+money pickers enumerating ISO currencies saw nothing. Populated with the
+covered ISO codes; JPY zero-decimal sanity pinned.
+
+cont.8298 (defect #187 Thread.getAllStackTraces): answered a StackTraceElement
+ARRAY while the declared type is Map<Thread, StackTraceElement[]> — every
+consumer iterating entries type-confused. Now a real map keyed by the live
+thread (currentThread-exact identity) to its stack frames.
+
+cont.8299 (defect #188 SimpleDateFormat setter discards): setCalendar/
+setNumberFormat/setDateFormatSymbols wrote into the void. Round-trip storage
+implemented; getCalendar prefers the installed calendar. Census scalar lane
+re-verified this era: 4.00 allocs / 426ns — floor intact.
+
+cont.8297 — tier-2 GC rooting + vmlock depth accounting: static analysis
+found that tier-2a compiled SSA values were invisible to the conservative
+root scan: an object handle held only in a machine register/Cranelift spill
+slot could be unrooted whenever the invoke trampoline re-entered runtime
+machinery that allocated or collected. Fixed by spilling every dex register
+lane into the memory-backed i64 frame before runtime-service entry and
+registering that backing range in REG_RANGES; over-pinning integers is
+safe because the scan is already conservative. REG_RANGES lengths are now
+bytes uniformly (previously element counts multiplied at scan time), with a
+direct regression pin for both Vec<V> and i64 lanes. Separately removed the
+per-thread DEPTHS hash map from the vm_lock hot path: post-cont.7861
+ownership discipline makes VM_DEPTH the exact owner recursion count at
+without_vm_lock entry, while an explicit VM_OWNER recheck preserves the old
+safe no-op behavior for any future non-owner caller. This removes two
+process-global mutex round trips per invoke. Focused AOT tests green;
+invoke-frame microbench measured ~188ns/invoke after the change versus the
+~212ns pre-change median recorded under the same harness (machine-noise
+tolerant, not a precision benchmark).
+
+cont.8298 — tier-2b exact-service compilation: arrays, instance/static
+fields, const-string/class, check-cast/instance-of, new-instance/new-array,
+athrow, and monitor enter/exit now compile through runtime services that
+reuse the interpreter's exact semantic helpers rather than approximating
+memory operations in JIT IR. Static feeder triage: 24/25 of the top hot
+previously rejected methods become compilable (the remaining shapes are
+float/try/fill-array/switch families); nearly all first-reject causes in
+the tier-2a cost log are covered. Exactness pin crosses interpreted and
+compiled execution of one valid-dex method touching iget/iput, sget/sput,
+new-instance, new-array, aput/aget, const-string, check-cast, instanceof,
+and monitor enter/exit. Measurement on the deliberately pessimistic
+iget-dominated loop (exact result checked): interpreted ~78-82M insn/s
+(~61-64ns/iter) versus tier-2b ~604-636M insn/s (~8ns/iter) across three
+runs — even treating the absolute factor as microarchitecturally noisy,
+exact service calls are decisively cheaper than interpreter dispatch for
+this shape. Full dexrt suite 2624 passed / 0 failed. The invalid-test-fixture
+caveat is prototype-only: simplified testdex declarations can disagree with
+their handwritten invoke bytecodes, and prototype-driven marshaling exposes
+that mismatch; valid dex cannot. A future robustness lane may catch_unwind
+at trampoline boundaries, but no valid-guest semantic defect is implied.
+
+cont.8300 (compat.md currency): test count ~2600→~2650, defects 176→188 as of
+2026-12-21.
+
+cont.8301 (defect #189 Calendar.getDisplayNames): constant null — date pickers
+enumerating month/weekday names through the map saw nothing. Real name→value
+maps (MONTH 0-based, DAY_OF_WEEK 1-based Sunday-first, LONG/SHORT/ALL_STYLES).
+
+cont.8302 (defect #190 ProcessBuilder): unresolved entirely — start() now
+answers the dead-process object consistently with Runtime.exec (127
+command-not-found, empty streams): root-probe callers read exactly "no root"
+on a production device. Bean surface (command round-trip, fluent
+redirectErrorStream, empty environment map) honest.

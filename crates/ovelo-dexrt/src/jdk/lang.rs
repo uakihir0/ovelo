@@ -988,6 +988,46 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Ljava/lang/ProcessBuilder;" {
+        // defect #190: unresolved entirely. No host process spawning
+        // exists in the sandbox — consistent with Runtime.exec, start()
+        // answers the already-exited dead-process object (root probes
+        // read exactly "no root"). Bean surface round-trips honestly.
+        match name {
+            "start" => Some(Some(host(vm, "Ljava/lang/Process;", HostState::Empty))),
+            "command" => {
+                if args.len() > 1 && !matches!(args.get(1), Some(V::Ref(0))) {
+                    // command(List) / command(String...) mutation —
+                    // record for round-trip.
+                    if let Some(V::Ref(this)) = args.first().copied() {
+                        pseudo_set(vm, this, u32::MAX - 7044, args.get(1).copied().unwrap_or(V::Ref(0)));
+                    }
+                    Some(None)
+                } else {
+                    match args.first().copied() {
+                        Some(V::Ref(this)) => {
+                            let stored = pseudo_get(vm, this, u32::MAX - 7044).unwrap_or(V::Ref(0));
+                            Some(Some(stored))
+                        }
+                        _ => Some(Some(V::Ref(0))),
+                    }
+                }
+            }
+            "redirectErrorStream" => {
+                if args.len() > 1 {
+                    Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
+                } else {
+                    Some(Some(V::I32(0)))
+                }
+            }
+            "environment" => Some(Some(host(
+                vm,
+                "Ljava/util/LinkedHashMap;",
+                HostState::Map(vec![]),
+            ))),
+            "directory" => Some(Some(V::Ref(0))),
+            _ => None,
+        }
     } else if class == "Ljava/lang/Process;" {
         // Dead-process surface — see Runtime.exec for the semantics.
         match name {
@@ -7069,7 +7109,24 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             HostState::StrBuf("RUNNABLE".into()),
         ))),
         "getStackTrace" => Some(Some(stack_frames(vm))),
-        "getAllStackTraces" => Some(Some(arr(vm, "Ljava/lang/StackTraceElement;", vec![]))),
+        "getAllStackTraces" => {
+            // defect #187: answered a StackTraceElement ARRAY — the
+            // declared type is Map<Thread, StackTraceElement[]>, so every
+            // consumer iterating entries type-confused. The cooperative
+            // runtime has exactly one live thread; the map keys it to
+            // its stack frames exactly like java.
+            let cur = if vm.cur_thread != 0 {
+                V::Ref(vm.cur_thread)
+            } else {
+                main_thread(vm)
+            };
+            let frames = stack_frames(vm);
+            Some(Some(host(
+                vm,
+                "Ljava/util/LinkedHashMap;",
+                HostState::Map(vec![(cur, frames)]),
+            )))
+        }
         "getContextClassLoader" => {
             // Identity-stable — same ClassLoader object across calls
             // (kotlin-reflect's moduleByClassLoader keys on identity).
@@ -20153,6 +20210,89 @@ mod runtime_identity_probe_tests {
                 assert_eq!(x, y, "Runtime identity-stable");
             }
             _ => panic!("getRuntime unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod allstacktraces_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #187 — getAllStackTraces answered a StackTraceElement array
+    /// instead of Map<Thread, StackTraceElement[]>: type confusion for
+    /// every consumer iterating entries.
+    #[test]
+    fn probe_allstacktraces_map_shape() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Thread;", "getAllStackTraces", "", &[]);
+        match r {
+            Ok(Some(Some(V::Ref(h)))) => {
+                match vm.heap().get(h) {
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::Map(entries),
+                        ..
+                    }) => {
+                        assert_eq!(entries.len(), 1, "one live thread in the cooperative runtime");
+                        // key is a Thread object
+                        let (k, _v) = &entries[0];
+                        assert!(matches!(k, V::Ref(kh) if *kh != 0), "key is a thread ref");
+                    }
+                    other => panic!("not a map: {:?}", other.is_some()),
+                }
+            }
+            other => panic!("getAllStackTraces unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod processbuilder_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #190 — ProcessBuilder unresolved entirely. start() answers
+    /// the dead-process object consistently with Runtime.exec (root
+    /// probes read exactly "no root").
+    #[test]
+    fn probe_processbuilder_dead_process() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PB: &str = "Ljava/lang/ProcessBuilder;";
+        let pb = host(&mut vm, PB, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, PB, "start", "", &[pb]);
+        match r {
+            Ok(Some(Some(proc_v))) => {
+                // the process is not alive and exits 127
+                let alive = crate::jdk::call(&mut vm, "Ljava/lang/Process;", "isAlive", "", &[proc_v]);
+                assert!(matches!(alive, Ok(Some(Some(V::I32(0))))), "dead process not alive");
+                let exit = crate::jdk::call(&mut vm, "Ljava/lang/Process;", "exitValue", "", &[proc_v]);
+                assert!(matches!(exit, Ok(Some(Some(V::I32(127))))), "command-not-found exit");
+            }
+            other => panic!("start unresolved"),
+        }
+        // redirectErrorStream(true) is fluent
+        let re = crate::jdk::call(&mut vm, PB, "redirectErrorStream", "", &[pb, V::I32(1)]);
+        match re {
+            Ok(Some(Some(v))) => assert!(v == pb, "fluent receiver"),
+            other => panic!("redirectErrorStream unresolved"),
         }
     }
 }

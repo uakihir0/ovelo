@@ -1943,7 +1943,22 @@ pub(crate) fn call(
                     Some(Some(jstr(vm, &format!("{n:03}"))))
                 }
                 "getAvailableCurrencies" => {
-                    Some(Some(host(vm, "Ljava/util/Set;", HostState::List(vec![]))))
+                    // defect #186: constant empty set — money pickers
+                    // enumerating ISO currencies saw nothing. The set
+                    // holds Currency objects for the covered ISO codes.
+                    const CODES: &[&str] = &[
+                        "USD", "JPY", "EUR", "GBP", "CNY", "KRW", "HKD", "TWD", "CAD",
+                        "AUD", "NZD", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF",
+                        "BRL", "MXN", "INR", "IDR", "THB", "MYR", "SGD", "PHP", "VND",
+                        "ZAR", "TRY", "RUB", "ILS", "AED", "SAR", "KWD", "BHD", "JOD",
+                        "OMR", "TND", "LYD", "CLP", "XAF", "XOF", "XPF", "BIF", "DJF",
+                        "GNF", "KMF", "MGA", "PYG", "RWF", "UGX", "VUV",
+                    ];
+                    let items: Vec<V> = CODES
+                        .iter()
+                        .map(|c| host(vm, class, HostState::StrBuf(c.to_string())))
+                        .collect();
+                    Some(Some(host(vm, "Ljava/util/Set;", HostState::List(items))))
                 }
                 _ => None,
             }
@@ -7469,6 +7484,51 @@ mod stream_parallel_probe_tests {
         // sequential() flips it back
         call(&mut vm, st2, "sequential");
         assert_eq!(i32v(call(&mut vm, st2, "isParallel")), 0, "sequential restores");
+    }
+}
+
+#[cfg(test)]
+mod currency_avail_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #186 — getAvailableCurrencies answered a constant empty
+    /// set. java: the ISO codes the runtime supports.
+    #[test]
+    fn probe_currency_available_set() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CUR: &str = "Ljava/util/Currency;";
+        let r = crate::jdk::call(&mut vm, CUR, "getAvailableCurrencies", "", &[]);
+        match r {
+            Ok(Some(Some(V::Ref(h)))) => {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(items),
+                    ..
+                }) = vm.heap().get(h)
+                {
+                    assert!(items.len() >= 30, "ISO set is substantial, got {}", items.len());
+                } else {
+                    panic!("not a list-backed set");
+                }
+            }
+            other => panic!("getAvailableCurrencies unresolved"),
+        }
+        // fractional digits sanity for members: JPY 0, USD 2
+        let jj = jstr(&mut vm, "JPY");
+        let jpy = crate::jdk::call(&mut vm, CUR, "getInstance", "", &[jj]);
+        if let Ok(Some(Some(c))) = jpy {
+            let fd = crate::jdk::call(&mut vm, CUR, "getDefaultFractionDigits", "", &[c]);
+            assert!(matches!(fd, Ok(Some(Some(V::I32(0))))), "JPY zero-decimal");
+        }
     }
 }
 

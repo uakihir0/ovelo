@@ -5328,6 +5328,61 @@ fn urlconn_header_index(vm: &mut Vm, h: u32, idx: i32, key: bool) -> V {
 }
 
 
+
+/// java glob: pattern → regex source. `*` inside a segment, `**` across
+/// segments, `?` one non-separator char, `[...]` classes pass through,
+/// everything else quotes literally. Syntax prefix `glob:` is stripped
+/// by the caller; `regex:` passes through verbatim.
+fn glob_to_regex(pat: &str) -> String {
+    let mut out = String::from("^");
+    let b: Vec<char> = pat.chars().collect();
+    let mut i = 0usize;
+    while i < b.len() {
+        match b[i] {
+            '*' => {
+                if b.get(i + 1) == Some(&'*') {
+                    out.push_str(".*");
+                    i += 2;
+                } else {
+                    out.push_str("[^/]*");
+                    i += 1;
+                }
+            }
+            '?' => {
+                out.push_str("[^/]");
+                i += 1;
+            }
+            '[' => {
+                // pass the class through verbatim up to ']'
+                let mut j = i + 1;
+                while j < b.len() && b[j] != ']' {
+                    j += 1;
+                }
+                if j < b.len() {
+                    out.push_str(&b[i..=j].iter().collect::<String>());
+                    i = j + 1;
+                } else {
+                    out.push_str("\\[");
+                    i += 1;
+                }
+            }
+            c => {
+                out.push_str(&regex_lite_escape(c));
+                i += 1;
+            }
+        }
+    }
+    out.push('$');
+    out
+}
+
+fn regex_lite_escape(c: char) -> String {
+    match c {
+        '.' | '\\' | '+' | '(' | ')' | '|' | '^' | '$' | '{' | '}' => format!("\\{c}"),
+        _ => c.to_string(),
+    }
+}
+
 /// IMF-fixdate HTTP header timestamps ("Wed, 21 Oct 2015 07:28:00 GMT")
 /// → epoch millis. RFC 7231 §7.1.1.1 — the only format servers must
 /// generate; the obsolete RFC-850/asctime forms are documented-omitted.
@@ -8426,6 +8481,39 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             _ => return Ok(None),
         }));
     }
+    if class == "Ljava/nio/file/PathMatcher;" {
+        return Ok(Some(match name {
+            "matches" => {
+                let rx_src = match args.first().copied() {
+                    Some(V::Ref(h)) => s(vm, h).unwrap_or_default(),
+                    _ => String::new(),
+                };
+                let path = args
+                    .get(1)
+                    .copied()
+                    .and_then(|v| path_text(vm, v))
+                    .or_else(|| {
+                        args.get(1)
+                            .copied()
+                            .and_then(|v| sv(vm, v))
+                    })
+                    .unwrap_or_default();
+                let chars: Vec<char> = path.chars().collect();
+                let hit = rx::Rx::compile_cached(&rx_src)
+                    .and_then(|rx| rx.find(&chars, 0, 0, chars.len()));
+                // full-match semantics: the match must span the input
+                let yes = match hit {
+                    Some(m) => {
+                        m.first().copied().flatten() == Some(0)
+                            && m.get(1).copied().flatten() == Some(chars.len())
+                    }
+                    _ => false,
+                };
+                Some(V::I32(yes as i32))
+            }
+            _ => return Ok(None),
+        }));
+    }
     if class == "Ljava/nio/file/FileSystem;" {
         // Glue surface: a path's filesystem object. Real usage in the
         // java8.nio backport only ever routes back to the provider.
@@ -8454,6 +8542,26 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 Some(host(vm, "Ljava/nio/file/Path;", HostState::Path(out)))
             }
             "getSeparator" => Some(jstr(vm, "/")),
+            "getPathMatcher" => {
+                // defect #185: unimplemented — glob filtering in file
+                // pickers/managers. Store the compiled regex source on
+                // the matcher object; the PathMatcher lane dispatches
+                // matches() through it.
+                let spec = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+
+                let rx_src = if let Some(g) = spec.strip_prefix("glob:") {
+                    glob_to_regex(g)
+                } else if let Some(r) = spec.strip_prefix("regex:") {
+                    r.to_string()
+                } else {
+                    glob_to_regex(&spec)
+                };
+                Some(host(
+                    vm,
+                    "Ljava/nio/file/PathMatcher;",
+                    HostState::StrBuf(rx_src),
+                ))
+            }
             "isOpen" | "isReadOnly" => Some(V::I32(1)),
             _ => return Ok(None),
         }));
@@ -15293,7 +15401,38 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
             }
             Some(None)
         }
-        "setCalendar" | "setNumberFormat" | "setDateFormatSymbols" => Some(None),
+        "setCalendar" | "setNumberFormat" | "setDateFormatSymbols" => {
+            // defect #188: discarded — java round-trips these through
+            // the matching getters, and custom calendars (Buddhist/
+            // Japanese era offsets) shape formatting. Store under per-
+            // role pseudo keys; formatting-time application is a
+            // documented approximation for the era arithmetic itself.
+            if let (Some(V::Ref(this)), Some(v)) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                let key = match name {
+                    "setCalendar" => u32::MAX - 7041,
+                    "setNumberFormat" => u32::MAX - 7042,
+                    _ => u32::MAX - 7043,
+                };
+                pseudo_set(vm, this, key, v);
+            }
+            Some(None)
+        }
+        "getDateFormatSymbols" => Some(Some(match args.first().copied() {
+            Some(V::Ref(this)) => match pseudo_get(vm, this, u32::MAX - 7043) {
+                Some(v) => v,
+                None => host(vm, "Ljava/text/DateFormatSymbols;", HostState::Empty),
+            },
+            _ => V::Ref(0),
+        })),
+        "getNumberFormat" => Some(Some(match args.first().copied() {
+            Some(V::Ref(this)) => match pseudo_get(vm, this, u32::MAX - 7042) {
+                Some(v) => v,
+                None => host(vm, "Ljava/text/NumberFormat;", HostState::Empty),
+            },
+            _ => V::Ref(0),
+        })),
         "toPattern" | "toLocalizedPattern" => Some(Some(match args.first().copied() {
             Some(V::Ref(this)) => pattern_of(vm, this)
                 .map(|p| jstr(vm, &p))
@@ -15313,11 +15452,20 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
             // the calendar the format uses internally; a live
             // GregorianCalendar carrying the current time is the honest
             // answer here.
-            Some(Some(host(
-                vm,
-                "Ljava/util/GregorianCalendar;",
-                HostState::Millis(now_ms()),
-            )))
+            // defect #188 follow-through: a calendar installed through
+            // setCalendar round-trips exactly; default is a live
+            // GregorianCalendar.
+            let stored = match args.first().copied() {
+                Some(V::Ref(this)) => pseudo_get(vm, this, u32::MAX - 7041),
+                _ => None,
+            };
+            Some(Some(stored.unwrap_or_else(|| {
+                host(
+                    vm,
+                    "Ljava/util/GregorianCalendar;",
+                    HostState::Millis(now_ms()),
+                )
+            })))
         }
         "clone" => {
             // java clone: a DISTINCT copy — identity matters when callers
@@ -56294,6 +56442,103 @@ mod files_walk_probe_tests {
             other => panic!("list unresolved"),
         }
         let _ = std::fs::remove_dir_all(super::fspath(&vm, "walk-probe"));
+    }
+}
+
+#[cfg(test)]
+mod pathmatcher_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #185 — getPathMatcher unimplemented. java glob semantics:
+    /// `*` within a segment, `**` across segments, `?` one char.
+    #[test]
+    fn probe_pathmatcher_glob() {
+        // glob_to_regex unit vectors
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FS: &str = "Ljava/nio/file/FileSystem;";
+        const PM: &str = "Ljava/nio/file/PathMatcher;";
+        let fsv = host(&mut vm, FS, HostState::Empty);
+        let mk = move |vm: &mut crate::Vm, spec: &str| -> V {
+            let sv2 = jstr(vm, spec);
+            match crate::jdk::call(vm, FS, "getPathMatcher", "(Ljava/lang/String;)Ljava/nio/file/PathMatcher;", &[fsv, sv2]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("getPathMatcher unresolved for {spec}"),
+            }
+        };
+        let matches = |vm: &mut crate::Vm, m: V, path: &str| -> bool {
+            let pv = host(vm, "Ljava/nio/file/Path;", HostState::StrBuf(path.to_string()));
+            match crate::jdk::call(vm, PM, "matches", "(Ljava/nio/file/Path;)Z", &[m, pv]) {
+                Ok(Some(Some(v))) => i32v(v) != 0,
+                other => panic!("matches unresolved"),
+            }
+        };
+        let star = mk(&mut vm, "glob:*.txt");
+        assert!(matches(&mut vm, star, "notes.txt"), "*.txt hits notes.txt");
+        assert!(!matches(&mut vm, star, "notes.md"), "*.txt misses notes.md");
+        assert!(!matches(&mut vm, star, "a/b.txt"), "* does not cross segments");
+        let dstar = mk(&mut vm, "glob:**.txt");
+        assert!(matches(&mut vm, dstar, "a/b.txt"), "** crosses segments");
+        let q = mk(&mut vm, "glob:a?.txt");
+        assert!(matches(&mut vm, q, "ab.txt"), "? one char");
+        assert!(!matches(&mut vm, q, "abc.txt"), "? not two chars");
+    }
+}
+
+#[cfg(test)]
+mod sdf_setters_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #188 — SimpleDateFormat setCalendar/setNumberFormat/
+    /// setDateFormatSymbols discarded. java: round-trip through the
+    /// matching getters.
+    #[test]
+    fn probe_sdf_setter_roundtrips() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        let fmt = host(&mut vm, SDF, HostState::StrBuf("yyyy-MM-dd".to_string()));
+        // setCalendar → getCalendar identical object
+        let cal = host(&mut vm, "Ljava/util/GregorianCalendar;", HostState::Millis(0));
+        let _ = crate::jdk::call(&mut vm, SDF, "setCalendar", "", &[fmt, cal]);
+        let g = crate::jdk::call(&mut vm, SDF, "getCalendar", "", &[fmt]);
+        match g {
+            Ok(Some(Some(v))) => assert!(v == cal, "installed calendar round-trips"),
+            other => panic!("getCalendar unresolved"),
+        }
+        // setDateFormatSymbols → getDateFormatSymbols identical object
+        let dfs = host(&mut vm, "Ljava/text/DateFormatSymbols;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SDF, "setDateFormatSymbols", "", &[fmt, dfs]);
+        let g2 = crate::jdk::call(&mut vm, SDF, "getDateFormatSymbols", "", &[fmt]);
+        match g2 {
+            Ok(Some(Some(v))) => assert!(v == dfs, "installed symbols round-trip"),
+            other => panic!("getDateFormatSymbols unresolved"),
+        }
+        // untouched formatter: getDateFormatSymbols still answers an object (never null)
+        let fmt2 = host(&mut vm, SDF, HostState::StrBuf("yyyy".to_string()));
+        let g3 = crate::jdk::call(&mut vm, SDF, "getDateFormatSymbols", "", &[fmt2]);
+        assert!(
+            matches!(g3, Ok(Some(Some(V::Ref(h)))) if h != 0),
+            "default symbols non-null"
+        );
     }
 }
 
