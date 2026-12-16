@@ -50367,3 +50367,14 @@ test binaries, zero failures.
 
 cont.7883 (regex flags + group extraction pinned healthy):
 CASE_INSENSITIVE matching, whole/capture group extraction exact.
+
+cont.7884 (defect #122 fixed — java.util.Random seeded determinism
+destroyed): the constructor wrote the scrambled seed only through a
+HostState::Slot-shaped receiver, but instantiation mints Empty-shaped
+objects — the write never landed and every `new Random(42)` silently
+degraded to time+handle entropy. Procedural generation, replay
+verification, seeded shuffles all non-reproducible (the kotlin.random
+defect #28 family recurring in the java lane). Constructor/setSeed now
+replace the state wholesale (pseudo fallback for pure-dex subclass
+receivers); the JVM spec oracle pins bit-exactness: Random(42)'s first
+nextInt is -1170105035 on every runtime, now including ours.

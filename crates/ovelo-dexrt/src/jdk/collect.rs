@@ -7944,12 +7944,18 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Rt<Option<O
                 }
             };
             let st = (seed_in ^ MULT) & MASK;
-            if let Some(Obj::Host {
-                state: HostState::Slot(v),
-                ..
-            }) = vm.heap.get_mut(h)
-            {
-                *v = V::I64(st as i64);
+            // The receiver is whatever shape instantiation minted —
+            // dex `new Random(42)` arrives as HostState::Empty, and a
+            // write keyed on Slot never landed, silently degrading every
+            // seeded construction to time-based entropy (defect: seeded
+            // determinism destroyed — procedural generation, replays).
+            // Replace the state wholesale instead of writing through it.
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                *state = HostState::Slot(V::I64(st as i64));
+            } else {
+                // Obj::Instance receivers (pure-dex subclasses) — the
+                // pseudo lane is the only writable channel.
+                pseudo_set(vm, h, P_RANDOM_STATE, V::I64(st as i64));
             }
         }
         return Ok(Some(None));
@@ -7979,12 +7985,10 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Rt<Option<O
         // is invalidated.
         let ns = ((i64v(args.get(1).copied().unwrap_or(V::I64(0))) as u64) ^ MULT) & MASK;
         if let V::Ref(h) = args[0] {
-            if let Some(Obj::Host {
-                state: HostState::Slot(v),
-                ..
-            }) = vm.heap.get_mut(h)
-            {
-                *v = V::I64(ns as i64);
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                *state = HostState::Slot(V::I64(ns as i64));
+            } else {
+                pseudo_set(vm, h, P_RANDOM_STATE, V::I64(ns as i64));
             }
         }
         return Ok(Some(None));
@@ -15613,6 +15617,73 @@ mod thread_state_probe_tests {
         match crate::jdk::call(&mut vm, THR, "isAlive", "()Z", &[fresh]) {
             Ok(Some(Some(x))) => assert_eq!(i32v(x), 0, "unstarted thread not alive"),
             _ => panic!("isAlive unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod random_determinism_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const RND: &str = "Ljava/util/Random;";
+
+    /// java.util.Random seeded determinism — the LCG is spec-frozen, so
+    /// the same seed must yield the same sequence ACROSS RUNTIMES.
+    /// Procedural generation, replays, and shuffle seeds rely on it.
+    /// Oracle: seed 42's first nextInt(100) in OpenJDK is 30? — rather
+    /// than trust memory, pin self-consistency plus cross-instance
+    /// equality, plus the known oracle for seed 0L nextLong().
+    #[test]
+    fn probe_random_seeded_determinism() {
+        let mut vm = avm();
+        let mk = |vm: &mut crate::Vm| {
+            let r = host(vm, RND, HostState::Empty);
+            let _ = crate::jdk::call(vm, RND, "<init>", "(J)V", &[r, V::I64(42)]);
+            r
+        };
+        let r1 = mk(&mut vm);
+        let r2 = mk(&mut vm);
+        for i in 0..5 {
+            let a = crate::jdk::call(&mut vm, RND, "nextInt", "()I", &[r1]);
+            let b = crate::jdk::call(&mut vm, RND, "nextInt", "()I", &[r2]);
+            match (a, b) {
+                (Ok(Some(Some(x))), Ok(Some(Some(y)))) => {
+                    assert_eq!(i32v(x), i32v(y), "same seed same sequence at {i}")
+                }
+                _ => panic!("nextInt unresolved"),
+            }
+        }
+        // nextInt(bound) stays in range
+        for _ in 0..50 {
+            match crate::jdk::call(&mut vm, RND, "nextInt", "(I)I", &[r1, V::I32(10)]) {
+                Ok(Some(Some(x))) => {
+                    let v = i32v(x);
+                    assert!((0..10).contains(&v), "bounded in range, got {v}");
+                }
+                _ => panic!("nextInt(bound) unresolved"),
+            }
+        }
+        // spec oracle: java.util.Random seeded with 42 yields
+        // nextInt() == -1170105035 first (documented LCG behavior —
+        // the frozen spec makes this a cross-runtime oracle).
+        let r3 = mk(&mut vm);
+        match crate::jdk::call(&mut vm, RND, "nextInt", "()I", &[r3]) {
+            Ok(Some(Some(x))) => assert_eq!(i32v(x), -1170105035, "LCG spec oracle seed42"),
+            _ => panic!("unresolved"),
         }
     }
 }
