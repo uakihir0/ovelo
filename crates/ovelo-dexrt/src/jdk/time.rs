@@ -1947,10 +1947,24 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                     eprintln!("[time] ZonedDateTime.now");
                 }
                 let n = now_ms();
-                let off = host_tz_offset_ms(n);
+                // now(ZoneId) reads in the given zone — the argument was
+                // silently ignored, so now(UTC) on a zoned host produced
+                // host-local wall times (defect #142).
+                // static factory: the zone is the FIRST argument (no
+                // receiver in static invocation shapes)
+                let zv = args.first().copied().unwrap_or(V::Ref(0));
+                let has_zone = matches!(zv, V::Ref(h) if h != 0);
+                let off = if has_zone {
+                    zone_off_ms_at(vm, zv, n)
+                } else {
+                    host_tz_offset_ms(n)
+                };
                 let zh = host(vm, zclass, HostState::Millis(n + off));
                 if let V::Ref(zhh) = zh {
                     pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
+                    if has_zone {
+                        pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+                    }
                 }
                 Some(Some(zh))
             }
@@ -8233,6 +8247,29 @@ mod zdt_dst_arith_probe_tests {
             _ => panic!("toInstant plus unresolved"),
         };
         assert_eq!(i1 - i0, 23 * 3_600_000, "spring forward steals an hour: 23h instant gap");
+        // now(zone) reads in the given zone regardless of the host tz:
+        // LA wall hour must differ from a fixed +00:00 reading by the
+        // LA offset (unless the machine itself sits in LA — compare
+        // against the tzdb truth instead).
+        // non-vacuous on any host: a FIXED +14:00 zone differs from
+        // every plausible machine tz — the wall hour must equal
+        // utc-hour + 14 mod 24 exactly
+        let z14 = match crate::jdk::call(&mut vm, "Ljava/time/ZoneOffset;", "ofTotalSeconds", "(I)Ljava/time/ZoneOffset;", &[V::I32(14 * 3600)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofTotalSeconds unresolved"),
+        };
+        let nowz = match crate::jdk::call(&mut vm, ZDT, "now", "(Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[z14]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("now(zone) unresolved"),
+        };
+        let hr_z = match crate::jdk::call(&mut vm, ZDT, "getHour", "()I", &[nowz]) {
+            Ok(Some(Some(v))) => i32v(v),
+            _ => panic!("getHour unresolved"),
+        };
+        let n = now_ms();
+        let truth_hr = ((n + 14 * 3_600_000).div_euclid(3_600_000)).rem_euclid(24) as i32;
+        assert_eq!(hr_z, truth_hr, "now(+14:00) hour matches the fixed-offset conversion");
+        let _ = zone;
     }
 }
 

@@ -52339,3 +52339,9 @@ withDayOfMonth/withHour/withMinute/withSecond re-resolve the zone
 offset at the recombined wall reading — civil-field replacement across
 a transition no longer carries the stale offset (same defect-#141
 shape, no separate pin needed beyond the family coverage).
+
+cont.8084 (defect #142: ZonedDateTime.now(zone) ignored the zone):
+the no-zone host-tz path answered every shape — now(UTC) on a zoned
+host produced host-local wall times. Zone resolution through
+zone_off_ms_at with the zone object retained (pinned non-vacuously
+with a fixed +14:00 zone — no host tz can accidentally pass it).
