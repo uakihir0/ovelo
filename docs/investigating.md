@@ -50309,6 +50309,16 @@ cont.7873 (temporal compareTo matrix pinned): Instant/LocalDate/
 LocalTime ordering signs correct — Duration was the family's only
 gap. Census rotation due next segment.
 
+cont.7824 — grid-collapse investigation: existing grid pitch fixup
+(jdk/view.rs ~3008) requires at least one positive x-pitch between
+siblings to detect the column pitch — when ALL children sit at x=0
+(memory cards) no pitch exists and the fixup no-ops. Root cause is
+upstream: dex GridLayoutManager's layout pass either never runs or
+positions children at defaults — deep androidx machinery, lane
+territory confirmed (not a small fix). boardgameclock menu renders
+(NEW GAME/CONTINUE GAME) but with theme washed-out title and a white
+block artifact over CONTINUE — chain unexplored.
+
 cont.7874 (URL codec round trip pinned healthy): space-plus
 equivalence, multibyte percent encoding, literal-plus escaping,
 reserved-char round trips all exact. ref census floor re-confirmed.
