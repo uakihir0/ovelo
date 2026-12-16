@@ -51458,6 +51458,15 @@ sits idle (boot completes to window-open, cpu 0, no sync trigger — same
 quiet shape as healthy runs, but swipes didn't provoke sync in the
 probe; orthogonal input/sync-chain question, not gzip-related).
 
+cont.7993 — unitconverterultimate VERIFIED END-TO-END (app 72): GOT IT
+dismisses help → Area converter live: input 1.0 km2 → 1000000 m2
+correct, unit radio lists rendered. Then `type 5` appends → field
+shows 1.05 → conversion updates to 1050000 EXACT. Text input → field
+update → live recalculation → result display all correct — a real
+utility app functioning with accurate math. Honest notes: "Fror"→From
+label render glitch seen in first boot was transient; small white box
+bottom-right unidentified.
+
 cont.8020 (property roundtrip pinned healthy): set/read/clear through
 the per-vm store — the defect #118 fix holding.
 
