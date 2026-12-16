@@ -536,6 +536,12 @@ pub struct Vm {
     /// frozen after class load, so (class, kinds-array) answers are
     /// permanent.
     pub(crate) coll_kind_memo: std::cell::RefCell<hashbrown::HashMap<(std::rc::Rc<str>, usize), bool>>,
+    /// User-space system properties set via System.setProperty —
+    /// read back ahead of the hardcoded defaults in getProperty.
+    /// Without this, setProperty was a silent no-op and the property
+    /// registry pattern (used widely as a lightweight config channel)
+    /// lost every write.
+    pub(crate) sys_user_props: std::cell::RefCell<std::collections::HashMap<String, String>>,
     /// Superclass-chain method resolution memo: `find_method_on_chain_sig`
     /// walks up to 64 links with per-link hash lookups, and host frame
     /// machinery (`has_custom_draw`/`has_dex_virtual`) re-asks the same
@@ -2029,6 +2035,7 @@ impl Vm {
             aot: None,
             bc_init_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
             coll_kind_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
+            sys_user_props: std::cell::RefCell::new(std::collections::HashMap::new()),
             chain_sig_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
             custom_draw_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
             guest_package: None,
