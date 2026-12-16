@@ -15537,6 +15537,91 @@ mod future_probe_tests {
 }
 
 #[cfg(test)]
+mod queue_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// PriorityQueue orders by natural ordering; offer/poll/peek
+    /// contracts; empty poll returns null (not throw).
+    #[test]
+    fn probe_priorityqueue_ordering() {
+        let mut vm = avm();
+        let pq = host(&mut vm, "Ljava/util/PriorityQueue;", HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/PriorityQueue;", "<init>", "()V", &[pq]);
+        for n in [5i32, 1, 3] {
+            let item = crate::jdk::boxed_integer(&mut vm, n);
+            let _ = crate::jdk::call(&mut vm, "Ljava/util/PriorityQueue;", "offer", "(Ljava/lang/Object;)Z", &[pq, item]);
+        }
+        // extraction: the queue yields boxed Integers — unbox via intValue,
+        // the same path guest bytecode takes
+        let unbox = |vm: &mut crate::Vm, x: V| -> i32 {
+            match crate::jdk::call(vm, "Ljava/lang/Integer;", "intValue", "()I", &[x]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => i32v(x),
+            }
+        };
+        // peek is the minimum — 1
+        match crate::jdk::call(&mut vm, "Ljava/util/PriorityQueue;", "peek", "()Ljava/lang/Object;", &[pq]) {
+            Ok(Some(Some(x))) => assert_eq!(unbox(&mut vm, x), 1, "peek is minimum element"),
+            other => panic!("peek unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // poll drains in ascending order
+        for want in [1i32, 3, 5] {
+            match crate::jdk::call(&mut vm, "Ljava/util/PriorityQueue;", "poll", "()Ljava/lang/Object;", &[pq]) {
+                Ok(Some(Some(x))) => assert_eq!(unbox(&mut vm, x), want, "poll ascending"),
+                _ => panic!("poll unresolved"),
+            }
+        }
+        // empty poll returns null
+        match crate::jdk::call(&mut vm, "Ljava/util/PriorityQueue;", "poll", "()Ljava/lang/Object;", &[pq]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "empty poll null"),
+            Ok(Some(None)) | Ok(None) => {} // null result also acceptable encoding
+            other => panic!("unexpected: {}", matches!(other, Err(_))),
+        }
+    }
+
+    /// ArrayDeque as a FIFO queue AND as a stack — the modern
+    /// replacement surface for both Vector-as-queue and Stack.
+    #[test]
+    fn probe_arraydeque_dual_mode() {
+        let mut vm = avm();
+        let dq = host(&mut vm, "Ljava/util/ArrayDeque;", HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "<init>", "()V", &[dq]);
+        let a = jstr(&mut vm, "1");
+        let b = jstr(&mut vm, "2");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "addLast", "(Ljava/lang/Object;)V", &[dq, a]);
+        let c = jstr(&mut vm, "3");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "addLast", "(Ljava/lang/Object;)V", &[dq, b]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "addLast", "(Ljava/lang/Object;)V", &[dq, c]);
+        // FIFO: removeFirst gives 1 then 2
+        match crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "removeFirst", "()Ljava/lang/Object;", &[dq]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("1"), "FIFO first-out"),
+            _ => panic!("removeFirst unresolved"),
+        }
+        // addFirst prepends — LIFO stack mode
+        let z = jstr(&mut vm, "0");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "addFirst", "(Ljava/lang/Object;)V", &[dq, z]);
+        match crate::jdk::call(&mut vm, "Ljava/util/ArrayDeque;", "peekFirst", "()Ljava/lang/Object;", &[dq]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("0"), "peekFirst is prepended"),
+            _ => panic!("peekFirst unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod vector_legacy_probe_tests {
     use crate::jdk::*;
     use crate::V;

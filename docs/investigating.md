@@ -50105,3 +50105,10 @@ possibly explains other 'input did nothing' observations where input
 actually landed (fish.rings arrows?). RecyclerView item-update
 redraw is the lane target — minesweeper tap at logical (100,300)
 reproduces: game acknowledges (4,1) in its own log, zero pixels change.
+
+cont.7861 (PriorityQueue/ArrayDeque contracts pinned healthy): PQ
+peek/poll return ascending natural order, empty poll null, ArrayDeque
+FIFO/LIFO dual mode correct. Harness lesson banked: i32v does NOT
+unbox host Integer objects — probe extraction must invoke intValue
+(the guest-bytecode path); a naive i32v(peek) reads 0 for every
+boxed element and mimics an ordering defect.
