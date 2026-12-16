@@ -148,6 +148,22 @@ alternative to dense layout for part of the win.
   66 hot-lane sites moved to process-lifetime HotFlags struct — invoke
   416→324 (sub-350 target met), dense 85→90.5M, iget 35.1→36.3M
   (gates r50 in flight). Cumulative invoke: 496→324ns (-35%).
-- next quick wins: unified insn+pcmap table cache (one frame-entry lookup
-  instead of two), RegRangeGuard cost audit. Post-HotFlags re-sample to
-  redistribute the anatomy before dense-layout investment.
+- 2026-12-16 cont.8226: table_cache unification + hotflags sweep of the
+  jdk modules (690 sites, 128 new flags) — dense 90.5→92.9M, iget
+  36.3→38.0M, invoke 324→319ns. Cumulative invoke: 496→319 (-36%).
+  perf-baseline.sh baselines updated (gates r51 in flight).
+- 2026-12-16 cont.8227: REAL-APP EFFECT confirmed — feeder reader
+  time-to-content minutes → 2-4 SECONDS end-to-end. The env-walk+hotflags
+  lanes (measure memoization, JSON lexer, choreographer) were the actual
+  app-level churn cost, not microbench artifacts.
+- anatomy update (static, pre-r51): invoke 319ns residuals are the probe
+  gauntlet in exec_frame entry (10+ OnceLock gates, ~20-40ns — master-gate
+  fix prepped), STEPFL OnceLock re-read per instruction (hoist prepped),
+  one raw OVELO_INVDBG env scan per invoke, plus resolution+plan cache
+  hits (~50-70ns — full invoke-plan consolidation). 72 raw env presence
+  checks survive in jdk modules (FRAGDBG x14, KSER family x15) — extended
+  sweep prepped.
+- next: frame-probe master gate, stepfl hoist, rawenv sweep, then the
+  dense-layout step-1 shadow write per the implementation anchors. The
+  invoke anatomy is thin enough now that tier-2 compilation is the
+  structural jump after dense layout.
