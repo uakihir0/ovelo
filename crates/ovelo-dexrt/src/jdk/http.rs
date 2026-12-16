@@ -457,13 +457,7 @@ fn set_typed_field(vm: &mut Vm, h: u32, type_desc: &str, ordinal: usize, v: V) -
         return false;
     };
     let f = vm.canon_field(f);
-    match vm.heap.get_mut(h) {
-        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-            fields.insert(f, v);
-            true
-        }
-        _ => false,
-    }
+    vm.write_instance_field(h, f, v)
 }
 
 /// OkHttp 4 (`request.url()`) or OkHttp 5 (`request.url` field) —

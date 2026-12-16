@@ -5376,9 +5376,7 @@ fn field_write_through_mirror(vm: &mut Vm, mirror: V, recv: V, val: V) {
         recv,
     ) {
         if oh != 0 {
-            if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get_mut(oh) {
-                fields.insert(f, val);
-            }
+            vm.write_instance_field(oh, f, val);
         }
     }
 }

@@ -15160,10 +15160,8 @@ fn set_named_field_all(vm: &mut Vm, h: u32, name: &str, ty: &str, v: V) {
         .iter()
         .map(|(_, g)| *g)
         .collect();
-    if let Some(fields) = fields_mut(vm, h) {
-        for g in keys.iter() {
-            fields.insert(*g, v);
-        }
+    for g in keys.iter() {
+        vm.write_instance_field(h, *g, v);
     }
 }
 
@@ -24323,9 +24321,7 @@ fn text_input_type(vm: &Vm, h: u32) -> i32 {
 
 fn write_named_field(vm: &mut Vm, h: u32, owner: &str, name: &str, v: V) {
     if let Some(fidx) = vm.field_index_of(owner, name).map(|g| vm.canon_field(g)) {
-        if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get_mut(h) {
-            fields.insert(fidx, v);
-        }
+        vm.write_instance_field(h, fidx, v);
     }
 }
 
@@ -31788,13 +31784,7 @@ fn lp_write_field_t(vm: &mut Vm, lp: u32, name: &str, ty: &str, v: V) -> bool {
     let Some(key) = key else {
         return false;
     };
-    match vm.heap.get_mut(lp) {
-        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-            fields.insert(key, v);
-            true
-        }
-        _ => false,
-    }
+    vm.write_instance_field(lp, key, v)
 }
 
 fn lp_f32(vm: &Vm, lp: u32, name: &str) -> Option<f32> {

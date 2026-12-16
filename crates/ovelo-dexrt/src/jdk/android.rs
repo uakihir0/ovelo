@@ -1626,14 +1626,8 @@ const SENSOR_REGISTRATION: &str = "Landroid/hardware/SensorManager$ListenerRegis
 const SENSOR_RUNNER: &str = "Landroid/hardware/SensorManager$SensorEventRunnable;";
 
 fn write_named_guest_field(vm: &mut Vm, h: u32, name: &str, ty: &str, v: V) {
-    let keys = vm.field_keys_named(name, ty);
-    match vm.heap.get_mut(h) {
-        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-            for (_, key) in keys.iter() {
-                fields.insert(*key, v);
-            }
-        }
-        _ => {}
+    for (_, key) in vm.field_keys_named(name, ty).iter() {
+        vm.write_instance_field(h, *key, v);
     }
 }
 
@@ -13134,9 +13128,7 @@ fn set_codec_bits(vm: &mut Vm, h: u32, key: u64, bits: i64) {
 
 fn named_field_write(vm: &mut Vm, h: u32, owner: &str, name: &str, v: V) {
     if let Some(g) = vm.field_index_of(owner, name).map(|g| vm.canon_field(g)) {
-        if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) = vm.heap.get_mut(h) {
-            fields.insert(g, v);
-        }
+        vm.write_instance_field(h, g, v);
     }
 }
 
@@ -25125,12 +25117,7 @@ fn guest_ifield(vm: &mut Vm, h: u32, name: &str) -> Option<i32> {
 fn set_guest_ifield(vm: &mut Vm, h: u32, name: &str, v: V) {
     let cls = class_of(vm, V::Ref(h));
     if let Some(f) = guest_field_key(vm, &cls, name) {
-        match vm.heap.get_mut(h) {
-            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                fields.insert(f, v);
-            }
-            _ => {}
-        }
+        vm.write_instance_field(h, f, v);
     }
 }
 
