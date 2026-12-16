@@ -52178,3 +52178,8 @@ cont.8077 (docs): compat.md gained the dexrt unit-correctness program
 section — the probe-driven methodology, defect count, census floors,
 and the documented-deviation list were missing from the curated
 orientation doc entirely.
+
+cont.8078 (io error-edge health pins): FileInputStream on a directory
+correctly throws FileNotFoundException (fs::read errors on dirs surface
+through the existing FNFE lane); EOF is sticky across repeated reads.
+Both pinned without implementation change.
