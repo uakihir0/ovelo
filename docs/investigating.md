@@ -49853,3 +49853,13 @@ trial division — oracle matrix includes the Carmichael number 561
 which fools Fermat-only implementations. nextProbablePrime scans odd
 candidates. Oracles verified: inverse of 3 mod 7 = 5, 7919/7901 prime
 chain. Suite green.
+
+cont.7845 (cross-cutting invariant probes — both healthy): the
+hash-consistency invariant (equal objects must hash equal) verified
+across strings/uuids/boxed integers; the Integer.valueOf cache
+identity contract (-128..127 must be the same object) verified at
+both boundaries. These two invariants silently break HashMap keys
+and == comparisons across an entire app surface when violated —
+pinning them permanently is worth more than the sum of many small
+method lanes. Class reflection/Enum/System/BigInteger surface scans
+complete — coverage saturated at contract level.
