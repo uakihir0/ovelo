@@ -52504,3 +52504,12 @@ discarded, so getZone answered the UTC fallback and DST re-resolution
 in later arithmetic was blind. Now resolves iteratively through the
 tzdb-aware lane and propagates the zone object (pinned: getZone
 identity + instant truth through the zone).
+
+cont.8095 (defect #147: toInstant resolved zones at TODAY): the
+LocalDateTime.toInstant conversion resolved the zone offset through
+zone_off_ms — which reads at now_ms — so any conversion of a wall
+time on the other side of a DST transition from the current date was
+mis-offset by an hour. Now iterative resolution at the conversion
+instant like the rest of the family. Pinned non-vacuously on both
+seasons (January wall through PST, July wall through PDT, exact UTC
+instant truths).
