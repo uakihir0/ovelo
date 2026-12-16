@@ -49705,6 +49705,22 @@ add to the fix checklist. Census: ref lane re-confirmed at floor
 (8.00 allocs, 784ns — all five lanes now re-confirmed this rotation).
 Suite green.
 
+cont.7810 — veldsoft 20-game batch chain-probe complete: ALL 20 render
+content (menu→board navigation verified for the family: brainstonz
+4x4 glyph board, fish.rings ring puzzle with rotation arrows, politrics
+parcheesi cross-board with pieces, klondike cards with faces/backs,
+complica4/dice.overflow/kechi/hungarian.rings/svarka/tri.peaks/
+tuty.fruty.slot/vitoshadm all rich qcolors 15-87). HOWEVER brainstonz
+gameplay probe: board reached, two tile taps at correct logical coords
+(84,169 / 130,169) produced ZERO pixel change (diff bbox None) —
+custom-canvas input defect confirmed across the veldsoft family.
+Priority quantification: fixing canvas touch dispatch unlocks 20+
+already-rendering games at once — highest-leverage single fix known.
+Also sweep6: nitroshare material-intro onboarding renders beautifully
+(stock-widget intro lib = DAVdroid-class chain candidate), point.im
+login form renders, secuso pwgen list shows big black cards with lone
+"S" letters (black-box/tint family specimen in list context).
+
 cont.7838 (SSL surface completion): SSLSocket.getPeerHost/getPeerPort
 answer the connect-time peer recorded in P_SOCKET_PEER (unconnected
 sockets answer null/-1 per contract); SSLSocketFactory.getDefaultCipherSuites
@@ -49722,3 +49738,28 @@ was operating on a MISSING file — the negative-throw pins passed
 vacuously for years without real backing content. Harness fixed to
 write through fspath resolution; the whole mod's tests are stronger
 for it. Suite green.
+
+cont.7839 — async DNS landed: getAllByName resolution moved off the VM
+thread (spawned worker + poll_work_paced suspension pacing, the
+connect_socket_state pattern). The synchronous to_socket_addrs blocked
+the whole cooperative runtime for the lookup duration — worst on
+captive/intercepted DNS. Main-attributed callers block in 15ms slices,
+strictly no worse than before. Suite 2249 green.
+
+cont.7840 — interpreter throughput measured: 82.81M insn/s release
+dense integer loop (idle machine, post-hoisting). Dev profile is
+already opt-level=2 so this is the production-order number; the
+36-cycle-per-dex-op cost breaks down as pcmap indirection + decoded-
+table indexing + per-op V-enum checked conversions + quantum/counter
+memory traffic. Micro-optimizing the loop is a 10-30% lever; the only
+5-10x lever is invoke-compilation tier-2 (cont.7832), which wants the
+object-layout redesign first — deferred as a multi-session project.
+
+cont.7841 — feeder add-feed verification evidence trap CAUGHT: a
+feeds=1/feed_items=16 DB read looked like chain completion but the row
+was Feeder News — the first-boot DEFAULT subscription, not xkcd. Any
+feeder DB-content verification must key on the target URL, not row
+counts. Also: the run died with SIGABRT post-script (hashbrown
+reserve_rehash<(u8, Vec<u32>)> frames, evidence in
+/tmp/addfeed-crash-evidence.log) — memory-corruption-class crash,
+frequency unknown, needs a repro census before it is actionable.
