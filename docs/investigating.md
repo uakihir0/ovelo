@@ -50424,3 +50424,6 @@ lands in the backing list at the windowed index.
 
 cont.7891 (Objects utility contracts pinned healthy): null-safe
 equals, null-zero hash, requireNonNull throw/passthrough.
+
+cont.7892 (iterator.remove contract pinned healthy): filter-in-place
+idiom removes from backing with order preserved.

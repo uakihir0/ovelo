@@ -15669,6 +15669,70 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod iterator_remove_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AL: &str = "Ljava/util/ArrayList;";
+
+    /// Iterator.remove removes the last-returned element from the
+    /// backing collection — the filter-in-place idiom
+    /// (while(it.hasNext()) if(bad) it.remove()).
+    #[test]
+    fn probe_iterator_remove_contract() {
+        let mut vm = avm();
+        let items: Vec<V> = ["keep1", "drop", "keep2"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let it = match crate::jdk::call(&mut vm, AL, "iterator", "()Ljava/util/Iterator;", &[l]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("iterator unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let ic = crate::jdk::class_of(&vm, it);
+        // walk: remove "drop"
+        loop {
+            let hn = match crate::jdk::call(&mut vm, &ic, "hasNext", "()Z", &[it]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => break,
+            };
+            if hn == 0 {
+                break;
+            }
+            let elem = match crate::jdk::call(&mut vm, &ic, "next", "()Ljava/lang/Object;", &[it]) {
+                Ok(Some(Some(x))) => x,
+                _ => break,
+            };
+            if sv(&vm, elem).as_deref() == Some("drop") {
+                let r = crate::jdk::call(&mut vm, &ic, "remove", "()V", &[it]);
+                assert!(r.is_ok(), "iterator remove ok");
+            }
+        }
+        // backing list is [keep1, keep2]
+        match crate::jdk::call(&mut vm, AL, "size", "()I", &[l]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "element removed from backing"),
+            _ => panic!("size unresolved"),
+        }
+        match crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(1)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("keep2"), "order preserved"),
+            _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod sublist_writeback_probe_tests {
     use crate::jdk::*;
     use crate::V;
