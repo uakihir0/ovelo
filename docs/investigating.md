@@ -54291,3 +54291,8 @@ newBufferedReader — FileOutputStream/OutputStreamWriter/BufferedWriter chain),
 isSameFile (canonical-path equality — documented approximation of the
 device+inode identity), probeContentType (curated extension mime table —
 java's own default provider is platform-specific, so this is conforming).
+
+cont.8345 (defect #225 socket option round-trips): setTcpNoDelay/setKeepAlive/
+setSoLinger/setOOBInline were bare discards with missing-or-constant getters —
+per-socket pseudo round-trips now (java defaults verified: tcpnodelay=false,
+keepalive=false, linger=-1 disabled; linger encodes enabled as secs+1).

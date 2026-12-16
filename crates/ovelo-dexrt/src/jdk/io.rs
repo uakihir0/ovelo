@@ -33970,10 +33970,81 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
             }
             Some(None)
         }
-        "setTcpNoDelay"
-        | "setKeepAlive"
-        | "setSoLinger"
-        | "setTrafficClass"
+        // defect #225: tcpnodelay/keepalive/solinger were bare discards
+        // with constant-or-missing getters — round-trip per-socket state
+        // exactly like the reuseAddress pair (#208). linger stores the
+        // (enabled, seconds) pair encoded as (enabled ? secs+1 : 0) since
+        // java's getSoLinger answers -1 when disabled.
+        "setTcpNoDelay" | "setKeepAlive" | "setSoLinger" | "setOOBInline" => {
+            if let Some(V::Ref(h)) = args.first().copied() {
+                let key = match name {
+                    "setTcpNoDelay" => u32::MAX - 1522,
+                    "setKeepAlive" => u32::MAX - 1523,
+                    "setOOBInline" => u32::MAX - 1525,
+                    _ => u32::MAX - 1524,
+                };
+                if name == "setSoLinger" {
+                    let on = args.get(1).map(|v| i32v(*v) != 0).unwrap_or(false);
+                    let secs = args.get(2).copied().map(i32v).unwrap_or(0);
+                    pseudo_set(vm, h, key, V::I32(if on { secs + 1 } else { 0 }));
+                } else {
+                    pseudo_set(vm, h, key, args.get(1).copied().unwrap_or(V::I32(0)));
+                }
+            }
+            Some(None)
+        }
+        "getTcpNoDelay" => {
+            // java default is FALSE (nagle on).
+            let v = args
+                .first()
+                .copied()
+                .and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, h, u32::MAX - 1522),
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::I32(v)))
+        }
+        "getKeepAlive" => {
+            // java default FALSE.
+            let v = args
+                .first()
+                .copied()
+                .and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, h, u32::MAX - 1523),
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::I32(v)))
+        }
+        "getSoLinger" => {
+            // encoded (enabled? secs+1 : 0) — java answers -1 disabled.
+            let raw = args
+                .first()
+                .copied()
+                .and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, h, u32::MAX - 1524),
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::I32(if raw == 0 { -1 } else { raw - 1 })))
+        }
+        "getOOBInline" => {
+            let v = args
+                .first()
+                .copied()
+                .and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, h, u32::MAX - 1525),
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::I32(v)))
+        }
+        "setTrafficClass"
         | "startHandshake"
         | "addHandshakeCompletedListener"
         | "removeHandshakeCompletedListener" => Some(None),
@@ -58719,6 +58790,61 @@ mod files_writer_probe_tests {
             _ => panic!("probeContentType unresolved"),
         }
         let _ = std::fs::remove_file(&hp);
+    }
+}
+
+#[cfg(test)]
+mod socket_opts_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #225 — socket option round-trips: tcpNoDelay/keepAlive/
+    /// soLinger/oobInline were discards with missing or constant getters.
+    #[test]
+    fn probe_socket_option_roundtrips() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SOCK: &str = "Ljava/net/Socket;";
+        let sk = host(&mut vm, SOCK, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SOCK, "<init>", "", &[sk]);
+        // defaults: false / false / -1
+        for (getter, want) in [("getTcpNoDelay", 0), ("getKeepAlive", 0), ("getSoLinger", -1)] {
+            match crate::jdk::call(&mut vm, SOCK, getter, "", &[sk]) {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "{getter} default"),
+                _ => panic!("{getter} unresolved"),
+            }
+        }
+        // round-trips
+        let _ = crate::jdk::call(&mut vm, SOCK, "setTcpNoDelay", "", &[sk, V::I32(1)]);
+        match crate::jdk::call(&mut vm, SOCK, "getTcpNoDelay", "", &[sk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "tcpNoDelay round-trips"),
+            _ => panic!("unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, SOCK, "setKeepAlive", "", &[sk, V::I32(1)]);
+        match crate::jdk::call(&mut vm, SOCK, "getKeepAlive", "", &[sk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "keepAlive round-trips"),
+            _ => panic!("unresolved"),
+        }
+        // linger: enabled 30s
+        let _ = crate::jdk::call(&mut vm, SOCK, "setSoLinger", "", &[sk, V::I32(1), V::I32(30)]);
+        match crate::jdk::call(&mut vm, SOCK, "getSoLinger", "", &[sk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 30, "linger round-trips"),
+            _ => panic!("unresolved"),
+        }
+        // linger disabled answers -1 again
+        let _ = crate::jdk::call(&mut vm, SOCK, "setSoLinger", "", &[sk, V::I32(0), V::I32(30)]);
+        match crate::jdk::call(&mut vm, SOCK, "getSoLinger", "", &[sk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "disabled linger -1"),
+            _ => panic!("unresolved"),
+        }
     }
 }
 
