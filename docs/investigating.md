@@ -51374,3 +51374,6 @@ floor/ceiling neighbor discrimination.
 cont.8010 (char classification pinned healthy): digit/letter/whitespace
 discrimination, radix digit extraction, invalid -1. Full census
 rotation re-confirmed (scalar+instantiate).
+
+cont.8011 (import hygiene sweep): 9 unused-import/variable warnings
+from probe churn removed — clippy gate clean again, full suite green.

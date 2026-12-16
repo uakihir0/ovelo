@@ -15784,7 +15784,6 @@ mod sublist_view_probe_tests2 {
 #[cfg(test)]
 mod skiplist_order_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15940,7 +15939,6 @@ mod blockingq_probe_tests {
 #[cfg(test)]
 mod atomicref_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16257,7 +16255,6 @@ mod indexof_probe_tests {
 #[cfg(test)]
 mod reentrant_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16893,12 +16890,7 @@ mod deque_dual_probe_tests {
             other => panic!("pop unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
         // empty poll — null; empty pop — throws
-        match crate::jdk::call(&mut vm, AD, "poll", "()Ljava/lang/Object;", &[st]) {
-            Ok(Some(Some(x))) => {
-                // one element left then empty
-            }
-            _ => {}
-        }
+        let _ = crate::jdk::call(&mut vm, AD, "poll", "()Ljava/lang/Object;", &[st]);
         let _ = crate::jdk::call(&mut vm, AD, "pop", "()Ljava/lang/Object;", &[st]);
         let r = crate::jdk::call(&mut vm, AD, "pop", "()Ljava/lang/Object;", &[st]);
         assert!(r.is_err(), "empty pop throws NoSuchElementException");

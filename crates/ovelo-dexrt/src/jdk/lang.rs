@@ -17535,7 +17535,6 @@ mod stringconcat_probe_tests {
 #[cfg(test)]
 mod regex_sub_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18048,7 +18047,6 @@ mod charseq_iface_probe_tests {
 #[cfg(test)]
 mod stringchar_probe_tests2 {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18157,7 +18155,6 @@ mod split_regex_probe_tests {
 #[cfg(test)]
 mod string_edge_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18260,7 +18257,6 @@ mod float_string_probe_tests {
 #[cfg(test)]
 mod matcher_pos_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
