@@ -15012,8 +15012,6 @@ mod joiner_probe_tests {
         }
     }
 
-    /// Prefix/suffix wrap the body.
-    #[test]
     /// merge appends the other's content with OUR delimiter; empty
     /// other is a no-op.
     #[test]
