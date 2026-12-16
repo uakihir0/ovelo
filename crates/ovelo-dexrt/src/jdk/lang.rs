@@ -18741,6 +18741,48 @@ mod groupcount_probe_tests {
 }
 
 #[cfg(test)]
+mod repeat_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String.repeat (java 11): exact replication count, repeat(0)
+    /// is empty, negative throws — padding construction.
+    #[test]
+    fn probe_string_repeat() {
+        let mut vm = avm();
+        let s1 = jstr(&mut vm, "ab");
+        match crate::jdk::call(&mut vm, STR, "repeat", "(I)Ljava/lang/String;", &[s1, V::I32(3)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("ababab"), "exact replication"),
+            other => panic!("repeat unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let s2 = jstr(&mut vm, "x");
+        match crate::jdk::call(&mut vm, STR, "repeat", "(I)Ljava/lang/String;", &[s2, V::I32(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(""), "zero empty"),
+            other => panic!("repeat(0) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // negative — IAE
+        let s3 = jstr(&mut vm, "x");
+        let r = crate::jdk::call(&mut vm, STR, "repeat", "(I)Ljava/lang/String;", &[s3, V::I32(-1)]);
+        assert!(r.is_err(), "negative count throws");
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

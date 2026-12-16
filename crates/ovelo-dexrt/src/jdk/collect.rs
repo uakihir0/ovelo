@@ -15401,6 +15401,99 @@ mod deep_toarray_probe_tests {
 }
 
 #[cfg(test)]
+mod clq_nonblock_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CLQ: &str = "Ljava/util/concurrent/ConcurrentLinkedQueue;";
+
+    /// ConcurrentLinkedQueue nonblocking ops: offer always true
+    /// (unbounded), poll empties then null — never-blocking queue
+    /// semantics.
+    #[test]
+    fn probe_clq_nonblocking() {
+        let mut vm = avm();
+        let q = host(&mut vm, CLQ, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, CLQ, "<init>", "()V", &[q]);
+        // empty poll — null
+        match crate::jdk::call(&mut vm, CLQ, "poll", "()Ljava/lang/Object;", &[q]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "empty poll null"),
+            other => panic!("poll unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let e = jstr(&mut vm, "elem");
+        match crate::jdk::call(&mut vm, CLQ, "offer", "(Ljava/lang/Object;)Z", &[q, e]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "unbounded offer true"),
+            other => panic!("offer unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CLQ, "poll", "()Ljava/lang/Object;", &[q]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("elem"), "fifo order"),
+            other => panic!("poll unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod sublist_write_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AL: &str = "Ljava/util/ArrayList;";
+
+    /// subList write-through: set on the sublist view mutates the
+    /// backing list at the offset — view semantics, not a copy.
+    #[test]
+    fn probe_sublist_write_through() {
+        let mut vm = avm();
+        let items: Vec<V> = ["a", "b", "c"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let sub = match crate::jdk::call(&mut vm, AL, "subList", "(II)Ljava/util/List;", &[l, V::I32(1), V::I32(2)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("subList unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let sc = crate::jdk::class_of(&vm, sub);
+        // read through view
+        match crate::jdk::call(&mut vm, &sc, "get", "(I)Ljava/lang/Object;", &[sub, V::I32(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("b"), "view offset read"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // write through view — backing mutates
+        let nv = jstr(&mut vm, "B");
+        let _ = crate::jdk::call(&mut vm, &sc, "set", "(ILjava/lang/Object;)Ljava/lang/Object;", &[sub, V::I32(0), nv]);
+        match crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(1)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("B"), "backing mutated"),
+            other => panic!("backing get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod joiner_wrap_probe_tests {
     use crate::jdk::*;
     use crate::V;

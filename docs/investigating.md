@@ -51683,6 +51683,9 @@ eof termination.
 cont.8050 (datainput endianness pinned healthy): big-endian
 reassembly of primitives.
 
+cont.8051 (pushback reinsertion pinned healthy): unread byte re-read
+before stream continuation.
+
 ## cont.7870
 
 Base-class-lane bypass family extension (static audit + preventive
@@ -51728,3 +51731,23 @@ artifacts stick as white boxes. Input fidelity itself is solid.
 minesweeper rebind pin STILL OPEN on latest binary (cont.8038):
 cells render fully now (6x10 blue grid, mine count, MARK MINES) but
 taps never reveal cells — RecyclerView rebind remains THE pin.
+
+cont.8052 (existence discrimination pinned healthy): real file
+detected, absent path false.
+
+cont.8053 (sublist write-through pinned healthy): view mutation lands
+in the backing list.
+
+cont.8054 (clq nonblocking pinned healthy): unbounded offer, empty
+poll null, fifo order.
+
+cont.8055 (string repeat pinned healthy): exact replication, zero
+empty, negative throws.
+
+cont.8056 (defect #135 fixed — InflaterInputStream passed compressed
+bytes through): the class had no dispatch arm at all, so reads fell
+to the passthrough fallback and callers received the compressed bytes
+verbatim — any app decoding raw-deflate wire data (zip inner entries
+read via InflaterInputStream, custom protocol compression) silently
+misinterpreted the stream. Implemented eager raw-deflate decompression
+matching the gzip lane's buffered shape.

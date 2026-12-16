@@ -226,6 +226,8 @@ pub(crate) fn call(
         zip_stream_call(vm, name, args)?
     } else if class == "Ljava/util/zip/GZIPInputStream;" {
         gzip_stream_call(vm, name, args)?
+    } else if class == "Ljava/util/zip/InflaterInputStream;" {
+        inflater_stream_call(vm, name, args)?
     } else if class == "Ljava/util/zip/GZIPOutputStream;"
         || class == "Ljava/util/zip/DeflaterOutputStream;"
     {
@@ -26825,6 +26827,49 @@ pub(crate) fn gzip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Op
     }))
 }
 
+/// InflaterInputStream — raw-deflate eager decompression, the same
+/// buffered shape as the gzip variant: nested dex stream layers make
+/// true streaming pull-through impossible mid-decompress. Absent this
+/// lane the class had no arm at all and reads passed the COMPRESSED
+/// bytes through verbatim (defect #135).
+fn inflater_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(Some(match name {
+        "<init>" => {
+            if let Some(V::Ref(this)) = args.first() {
+                let inner = args.get(1).copied().unwrap_or(V::Ref(0));
+                if let V::Ref(inner_h) = inner {
+                    if inner_h != 0 {
+                        let compressed = stream_read_all(vm, inner_h)?;
+                        let mut decoder =
+                            flate2::read::DeflateDecoder::new(compressed.as_slice());
+                        let mut plain = Vec::new();
+                        use std::io::Read as _;
+                        if decoder.read_to_end(&mut plain).is_err() {
+                            return Err(vm.throw_builtin(
+                                "Ljava/util/zip/ZipException;",
+                                "invalid deflate stream",
+                            ));
+                        }
+                        replace_host_state(
+                            vm,
+                            V::Ref(*this),
+                            "Ljava/util/zip/InflaterInputStream;",
+                            HostState::Bytes(std::rc::Rc::new(plain), 0),
+                        );
+                    }
+                }
+            }
+            None
+        }
+        "read" => match args.first() {
+            Some(V::Ref(this)) => Some(bytes_read(vm, *this, args).unwrap_or(V::I32(-1))),
+            _ => Some(V::I32(-1)),
+        },
+        "close" => None,
+        _ => return Ok(None),
+    }))
+}
+
 fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(Some(match name {
         "<init>" => {
@@ -45466,6 +45511,171 @@ mod print_stream_probe_tests {
         let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/io/PrintStream;", &[ps, f, arr]);
         let t = sink_text(&vm, sink);
         assert!(t.contains("x=7"), "printf composition lands in sink: {t:?}");
+    }
+}
+
+#[cfg(test)]
+mod inflater_rt_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// InflaterInputStream decompression: raw deflate bytes decode to
+    /// the original content — compressed wire format reading.
+    #[test]
+    fn probe_inflater_decode() {
+        let mut vm = avm();
+        // python zlib raw deflate of b"hello": compression oracle bytes
+        let compressed: Vec<u8> = vec![0xcb, 0x48, 0xcd, 0xc9, 0xc9, 0x07, 0x00];
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(compressed), 0),
+        );
+        let iis = host(&mut vm, "Ljava/util/zip/InflaterInputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/util/zip/InflaterInputStream;", "<init>", "(Ljava/io/InputStream;)V", &[iis, bais]);
+        assert!(r0.is_ok(), "ctor ok");
+        let mut out: Vec<u8> = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/util/zip/InflaterInputStream;", "read", "()I", &[iis]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c < 0 {
+                        break;
+                    }
+                    out.push(c as u8);
+                }
+                other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+            if out.len() > 100 {
+                panic!("runaway");
+            }
+        }
+        assert_eq!(out, b"hello", "deflate decode exact");
+    }
+}
+
+#[cfg(test)]
+mod file_exists_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn fixture(name: &str) -> String {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static C: AtomicU64 = AtomicU64::new(0);
+        let uniq = format!(
+            "ovelo-{}-{}-{}",
+            std::process::id(),
+            C.fetch_add(1, Ordering::Relaxed),
+            name
+        );
+        std::env::temp_dir().join(uniq).to_string_lossy().into_owned()
+    }
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const FILE: &str = "Ljava/io/File;";
+
+    /// File existence discrimination: exists/isFile true for real
+    /// files, false for absent paths — conditional resource loading.
+    #[test]
+    fn probe_existence_discrimination() {
+        let mut vm = avm();
+        let path = fixture("exists-probe.txt");
+        let real = super::fspath(&vm, &path);
+        std::fs::write(&real, b"x").unwrap();
+        let pj = jstr(&mut vm, &path);
+        let f = host(&mut vm, FILE, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FILE, "<init>", "(Ljava/lang/String;)V", &[f, pj]);
+        match crate::jdk::call(&mut vm, FILE, "exists", "()Z", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "real file exists"),
+            other => panic!("exists unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, FILE, "isFile", "()Z", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "is a file"),
+            other => panic!("isFile unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // absent path — false
+        let pj2 = jstr(&mut vm, &format!("{}-absent", path));
+        let f2 = host(&mut vm, FILE, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FILE, "<init>", "(Ljava/lang/String;)V", &[f2, pj2]);
+        match crate::jdk::call(&mut vm, FILE, "exists", "()Z", &[f2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "absent not exists"),
+            other => panic!("exists unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod pushbackinput_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// PushbackInputStream unread reinsertion: a byte pushed back is
+    /// re-read before the underlying stream continues — lexer
+    /// lookahead primitive.
+    #[test]
+    fn probe_pushback_reinsertion() {
+        let mut vm = avm();
+        let bytes: Vec<u8> = vec![65, 66];
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let pb = host(&mut vm, "Ljava/io/PushbackInputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/PushbackInputStream;", "<init>", "(Ljava/io/InputStream;)V", &[pb, bais]);
+        assert!(r0.is_ok(), "ctor ok");
+        // read A, unread it, read A again then B
+        match crate::jdk::call(&mut vm, "Ljava/io/PushbackInputStream;", "read", "()I", &[pb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 65, "first byte"),
+            other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/PushbackInputStream;", "unread", "(I)V", &[pb, V::I32(65)]);
+        match crate::jdk::call(&mut vm, "Ljava/io/PushbackInputStream;", "read", "()I", &[pb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 65, "unread byte re-read"),
+            other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/io/PushbackInputStream;", "read", "()I", &[pb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 66, "stream continues"),
+            other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
     }
 }
 
