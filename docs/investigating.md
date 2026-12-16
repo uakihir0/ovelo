@@ -53153,3 +53153,7 @@ computes and renders. A synchronous-compute counterexample to the
 coroutine wedge: instant random picks don't need continuation
 delivery. Layout caveat: button text "Drück mich" wraps oddly with a
 stray arrow glyph (text-measure family).
+
+cont.8243 (CRC32C implemented): java 9 Castagnoli checksum — canonical
+check vector 0xE3069283 for "123456789" oracle-pinned. Kafka/leveldb/
+parquet integrity paths unblocked.

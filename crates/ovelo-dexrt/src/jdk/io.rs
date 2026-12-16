@@ -205,6 +205,8 @@ pub(crate) fn call(
         .map(Some)
     } else if class == "Ljava/util/zip/CRC32;" {
         crc32_call(vm, name, args)
+    } else if class == "Ljava/util/zip/CRC32C;" {
+        crc32c_call(vm, name, args)
     } else if class == "Ljava/util/zip/Adler32;" {
         adler32_call(vm, name, args)
     } else if class == "Ljava/util/zip/Deflater;" {
@@ -29069,6 +29071,79 @@ fn crc32_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     }
 }
 
+/// CRC32C (Castagnoli) — java 9 checksum used by modern storage
+/// formats (Kafka record batches, leveldb, parquet). Same state shape
+/// as CRC32, reflected polynomial 0x82F63B78.
+fn crc32c_update(mut crc: u32, bytes: &[u8]) -> u32 {
+    for &b in bytes {
+        crc ^= b as u32;
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0x82f6_3b78 & 0u32.wrapping_sub(crc & 1));
+        }
+    }
+    crc
+}
+
+fn crc32c_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    let V::Ref(this) = args.first().copied().unwrap_or(V::Ref(0)) else {
+        return None;
+    };
+    match name {
+        "<init>" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Slot(V::I32(-1));
+            }
+            Some(None)
+        }
+        "update" => {
+            let mut crc = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Slot(V::I32(c)),
+                    ..
+                }) => *c as u32,
+                _ => u32::MAX,
+            };
+            match args.get(1).copied() {
+                Some(V::Ref(h)) => {
+                    let bytes = inflater_bytes(vm, V::Ref(h));
+                    let off = args.get(2).map(|v| i64v(*v).max(0) as usize).unwrap_or(0);
+                    let len = args
+                        .get(3)
+                        .map(|v| i64v(*v).max(0) as usize)
+                        .unwrap_or(bytes.len().saturating_sub(off));
+                    crc = crc32c_update(
+                        crc,
+                        &bytes[off.min(bytes.len())..(off + len).min(bytes.len())],
+                    );
+                }
+                Some(v) => crc = crc32c_update(crc, &[i64v(v) as u8]),
+                None => {}
+            }
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Slot(V::I32(crc as i32));
+            }
+            Some(None)
+        }
+        "getValue" => {
+            let crc = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Slot(V::I32(c)),
+                    ..
+                }) => *c as u32,
+                _ => u32::MAX,
+            } ^ u32::MAX;
+            Some(Some(V::I64(crc as i64)))
+        }
+        "reset" => {
+            if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
+                *state = HostState::Slot(V::I32(-1));
+            }
+            Some(None)
+        }
+        _ => None,
+    }
+}
+
 /// Adler-32 state update — java.util.zip.Adler32 semantics: initial
 /// value 1, per-byte a=(a+x)%65521 b=(b+a)%65521, packed (b<<16)|a.
 fn adler32_update(adler: u32, bytes: &[u8]) -> u32 {
@@ -43698,6 +43773,25 @@ mod checksum_probe_tests {
     /// the ISO-HDLC oracle every implementation is validated against.
     /// Streaming digests feed integrity checks across zip/gzip lanes.
     #[test]
+    #[test]
+    fn probe_crc32c_oracle_vector() {
+        let mut vm = avm();
+        const CRCC: &str = "Ljava/util/zip/CRC32C;";
+        let c = host(&mut vm, CRCC, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CRCC, "<init>", "()V", &[c]);
+        let payload = arr(&mut vm, "B", b"123456789".iter().map(|b| V::I32(*b as i32)).collect());
+        let r = crate::jdk::call(&mut vm, CRCC, "update", "([B)V", &[c, payload]);
+        assert!(r.is_ok(), "update ok");
+        match crate::jdk::call(&mut vm, CRCC, "getValue", "()J", &[c]) {
+            Ok(Some(Some(v))) => assert_eq!(
+                i64v(v) as u64,
+                0xE3069283u64,
+                "CRC32C canonical check value (Castagnoli)"
+            ),
+            other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
     fn probe_crc32_oracle_vector() {
         let mut vm = avm();
         const CRC: &str = "Ljava/util/zip/CRC32;";
