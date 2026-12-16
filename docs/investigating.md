@@ -53896,3 +53896,8 @@ layout migration.
 cont.8306 (defect #191 reverseBytes/reverse): unimplemented — byte-order
 conversion in binary protocol code. Full-width swap/reverse for Integer/
 Long/Short pinned with oracle vectors and the involution identity.
+
+cont.8307 (defect #192 Boolean logicals + Character code-point classes):
+logicalAnd/Or/Xor unimplemented (stream-reducer method refs); isBmpCodePoint/
+isValidCodePoint/isSupplementaryCodePoint/isSurrogatePair unimplemented
+(text validators).

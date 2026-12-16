@@ -4149,6 +4149,19 @@ fn boxed_call(
                 }
             }
         }
+        "logicalAnd" | "logicalOr" | "logicalXor" => {
+            // defect #192: Boolean logic helpers unimplemented — stream
+            // reducers reference them as method refs. java: plain
+            // two-operand boolean algebra.
+            let a = i32v(args.first().copied().unwrap_or(V::I32(0))) != 0;
+            let b = i32v(args.get(1).copied().unwrap_or(V::I32(0))) != 0;
+            let r = match name {
+                "logicalAnd" => a && b,
+                "logicalOr" => a || b,
+                _ => a != b,
+            };
+            Some(Some(V::I32(r as i32)))
+        }
         "parseBoolean" => Some(Some(V::I32(
             // case-insensitive per the Java contract — "TRUE"/"True"
             // parse true, everything else false
@@ -4547,6 +4560,25 @@ fn boxed_call(
             let lo = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
             let yes = (0xD800..0xDC00).contains(&hi) && (0xDC00..0xE000).contains(&lo);
             Some(Some(V::I32(yes as i32)))
+        }
+        "isBmpCodePoint" | "isValidCodePoint" | "isSupplementaryCodePoint" | "isSurrogatePair" if class == "Ljava/lang/Character;" => {
+            // defect #192: text validators probe these. java ranges:
+            // bmp [0,0xFFFF], valid [0,0x10FFFF], supplementary
+            // [0x10000,0x10FFFF]; surrogate-pair is (high, low) two-arg.
+            if name == "isSurrogatePair" {
+                let hi = i32v(args.first().copied().unwrap_or(V::I32(0))) as u32;
+                let lo = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+                let yes = (0xD800..0xDC00).contains(&hi) && (0xDC00..0xE000).contains(&lo);
+                Some(Some(V::I32(yes as i32)))
+            } else {
+                let cp = i32v(args.first().copied().unwrap_or(V::I32(0))) as u32;
+                let yes = match name {
+                    "isBmpCodePoint" => cp <= 0xFFFF,
+                    "isValidCodePoint" => cp <= 0x10FFFF,
+                    _ => (0x10000..=0x10FFFF).contains(&cp),
+                };
+                Some(Some(V::I32(yes as i32)))
+            }
         }
         "isHighSurrogate" | "isLowSurrogate" | "isSurrogate" if class == "Ljava/lang/Character;" => {
             let c = i32v(args.first().copied().unwrap_or(V::I32(0))) as u32;
@@ -20284,6 +20316,54 @@ mod reversebytes_probe_tests {
                 _ => panic!("second swap unresolved"),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod boolean_char_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #192 — Boolean.logicalAnd/Or/Xor and Character code-point
+    /// classification unimplemented.
+    #[test]
+    fn probe_boolean_logic_and_codepoint() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BOOL: &str = "Ljava/lang/Boolean;";
+        let truth = |vm: &mut crate::Vm, name: &str, a: i32, b: i32| -> i32 {
+            match crate::jdk::call(vm, BOOL, name, "(ZZ)Z", &[V::I32(a), V::I32(b)]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => panic!("{name} unresolved"),
+            }
+        };
+        assert_eq!(truth(&mut vm, "logicalAnd", 1, 1), 1);
+        assert_eq!(truth(&mut vm, "logicalAnd", 1, 0), 0);
+        assert_eq!(truth(&mut vm, "logicalOr", 0, 0), 0);
+        assert_eq!(truth(&mut vm, "logicalOr", 0, 1), 1);
+        assert_eq!(truth(&mut vm, "logicalXor", 1, 1), 0);
+        assert_eq!(truth(&mut vm, "logicalXor", 1, 0), 1);
+        const CH: &str = "Ljava/lang/Character;";
+        let cls = |vm: &mut crate::Vm, name: &str, cp: i32| -> i32 {
+            match crate::jdk::call(vm, CH, name, "(I)Z", &[V::I32(cp)]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => panic!("{name} unresolved"),
+            }
+        };
+        assert_eq!(cls(&mut vm, "isBmpCodePoint", 0xFFFF), 1);
+        assert_eq!(cls(&mut vm, "isBmpCodePoint", 0x10000), 0);
+        assert_eq!(cls(&mut vm, "isValidCodePoint", 0x10FFFF), 1);
+        assert_eq!(cls(&mut vm, "isValidCodePoint", 0x110000), 0);
+        assert_eq!(cls(&mut vm, "isSupplementaryCodePoint", 0x10000), 1);
+        assert_eq!(cls(&mut vm, "isSupplementaryCodePoint", 0xFFFF), 0);
     }
 }
 
