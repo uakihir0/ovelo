@@ -51751,3 +51751,18 @@ verbatim — any app decoding raw-deflate wire data (zip inner entries
 read via InflaterInputStream, custom protocol compression) silently
 misinterpreted the stream. Implemented eager raw-deflate decompression
 matching the gzip lane's buffered shape.
+
+cont.8039 — CLOCKWORK TOTP VERIFIED CRYPTO-EXACT (app 77, strongest
+verification yet): tap "Insert test key" → Account 1 appears with
+SHA-1/6-digit/30s badges, TOTP "000 899" displayed, "next 584 327 ·
+4s" preview + countdown. INDEPENDENT VERIFICATION: RFC 6238 test
+secret (ASCII 12345678901234567890) HMAC-SHA1 computed externally at
+capture epoch — current window yields exactly 000899, next window
+exactly 584327, BOTH MATCHING the on-screen values bit-for-bit; the
+4s countdown matches the window boundary exactly. javax.crypto
+HMAC-SHA1 + key handling + HOTP truncation + 30s time-stepping all
+bit-exact correct — the dex runtime executes real cryptography
+correctly. Chain: tap → account creation → TOTP generation → live
+real-time countdown. Honest notes: clickview hit=false on the button
+(compose or custom-drawn — coordinate tap required); vault section
+renders expanded text correctly. io.github family, modern kotlin app.
