@@ -50276,3 +50276,7 @@ beliefs held across several sessions:
    — the manual-input path is viable for verification steps the input
    script can't express, including taps on targets whose frame_texts
    positions are broken (this is what finally completed the chain).
+
+cont.7869 (housekeeping): unused-import clippy warnings swept from the
+recovered probe modules and recent lanes; scalar census lane
+re-confirmed at floor. Suite 2300+20 green.

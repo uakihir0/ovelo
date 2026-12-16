@@ -42260,7 +42260,6 @@ mod file_roundtrip_probe_tests {
 #[cfg(test)]
 mod url_parse_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -42378,7 +42377,6 @@ mod socket_bean_probe_tests {
 #[cfg(test)]
 mod bais_available_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -42889,7 +42887,6 @@ mod scanner_radix_probe_tests {
 #[cfg(test)]
 mod isr_multibyte_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -42977,7 +42974,6 @@ mod isr_multibyte_probe_tests {
 #[cfg(test)]
 mod jar_manifest_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {

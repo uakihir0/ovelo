@@ -15845,7 +15845,6 @@ mod vector_legacy_probe_tests {
 #[cfg(test)]
 mod rwlock_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16071,7 +16070,6 @@ mod collections_algo_probe_tests {
 #[cfg(test)]
 mod iterator_contract_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16442,7 +16440,6 @@ mod chm_compute_probe_tests {
 
 #[cfg(test)]
 mod boxing_cache_probe_tests {
-    use crate::jdk::*;
     use crate::V;
 
     fn avm() -> crate::Vm {
@@ -16595,7 +16592,6 @@ mod hashconsistency_probe_tests {
 #[cfg(test)]
 mod uuid_contract_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
