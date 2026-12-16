@@ -137,3 +137,17 @@ Hazard: hierarchy resolution can change when a NEW dex loads mid-run
 restriction to dex-final contexts. Parked behind the profiling answer:
 if the canon hit is confirmed as a major cost this is the cheap
 alternative to dense layout for part of the win.
+
+## Progress log (updated continuously)
+
+- 2026-12-16 cont.8079-8081: env-walk family memoized + fasthash — invoke
+  496→464, iget +3.8%, dense +2.8% (commit 05bf92a6f, gates r48 24/24)
+- 2026-12-16 cont.8101: nine invoke fast-path memos consolidated into one
+  fp_cache — invoke 449→416 (commit eb7bcbccd, gates r49 24/24)
+- 2026-12-16 cont.8102: sample profiling found dbg_flag at 7% leaf time;
+  66 hot-lane sites moved to process-lifetime HotFlags struct — invoke
+  416→324 (sub-350 target met), dense 85→90.5M, iget 35.1→36.3M
+  (gates r50 in flight). Cumulative invoke: 496→324ns (-35%).
+- next quick wins: unified insn+pcmap table cache (one frame-entry lookup
+  instead of two), RegRangeGuard cost audit. Post-HotFlags re-sample to
+  redistribute the anatomy before dense-layout investment.
