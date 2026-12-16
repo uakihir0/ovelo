@@ -100,3 +100,20 @@ for DECLARED ref fields go in the slot, not overflow.
    fast too
 3. Layout migration behind OVELO_DENSE_LAYOUT flag, bisectable
 4. Regression: full gate suite + 2500-pin lib suite + per-app smoke
+
+## Open question 1 — RESOLVED with one flagged edge
+
+35 fields.get read sites audited. The None-vs-written-default
+distinction matters in exactly one place: the read fallback chain
+(`None → builtin_ifield → ref_field_stub → field_default`). Dense
+zero-init slots are compatible IF the read path keys the fallbacks on
+the VALUE (slot == Ref(0) triggers ref_field_stub exactly as None does
+today). One flagged edge: today an EXPLICIT null write (iput of Ref(0))
+creates Some(Ref(0)) which short-circuits the stub fallback, while a
+never-written field creates the stub on first read — a non-java
+distinction the stub lane accidentally exposes. Dense slots erase it
+(explicit-null-write behaves like never-written). Java semantics do not
+distinguish these states either, so the erasure is arguably more
+correct; validate with the RecyclerView lp.mDecorInsets stub pin during
+implementation — it is the canonical consumer of the never-written stub
+path.
