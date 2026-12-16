@@ -3017,6 +3017,31 @@ impl Vm {
             None
         };
         let shadow = obj_class.and_then(|c| self.slot_pos_of(c, canon_f));
+        // Pre-compute the materialization sync BEFORE the mutable heap
+        // borrow: on first materialization the slots must capture the
+        // current map state (construction-time seeds never pass through
+        // this function), or they would read back as layout defaults
+        // once slots become authoritative. Post-materialization writes
+        // all funnel here, so the sync is needed exactly once.
+        let mut seed_sync: Vec<(u32, V)> = Vec::new();
+        if let (Some(c), Some((_, layout_len))) = (obj_class, shadow) {
+            let needs_materialize = matches!(
+                self.heap.get(h),
+                Some(Obj::Instance { slots, .. }) if (slots.len() as u32) < layout_len
+            );
+            if needs_materialize {
+                if let Some(Obj::Instance { fields, .. }) = self.heap.get(h) {
+                    let entries: Vec<(u64, V)> = fields.iter().map(|(k, v)| (*k, *v)).collect();
+                    for (k, val) in entries {
+                        if k != canon_f {
+                            if let Some((p2, _)) = self.slot_pos_of(c, k) {
+                                seed_sync.push((p2, val));
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if let Some(Obj::Instance { fields, slots, .. }) = self.heap.get_mut(h) {
             fields.insert(canon_f, v);
             if let Some((pos, layout_len)) = shadow {
@@ -3024,6 +3049,11 @@ impl Vm {
                 if slots.len() < need {
                     let mut vec = std::mem::take(slots).into_vec();
                     vec.resize(need, V::I32(0));
+                    for (p2, val) in seed_sync.iter() {
+                        if (*p2 as usize) < vec.len() {
+                            vec[*p2 as usize] = *val;
+                        }
+                    }
                     *slots = vec.into_boxed_slice();
                 }
                 if let Some(cell) = slots.get_mut(pos as usize) {
@@ -3043,7 +3073,7 @@ impl Vm {
     /// not in the layout (pseudo keys, foreign host writes). Bulk-warms
     /// the whole class layout into the cache on first miss. Step-1
     /// shadow-write currency; step-2 reads use the same keying.
-    pub(crate) fn slot_pos_of(&mut self, class_idx: GIdx, f: GIdx) -> Option<(u32, u32)> {
+    pub(crate) fn slot_pos_of(&self, class_idx: GIdx, f: GIdx) -> Option<(u32, u32)> {
         let class_idx = self.canon(class_idx);
         if let Some(hit) = self.field_slot_cache.borrow().get(&(class_idx, f)) {
             return *hit;
@@ -3062,7 +3092,7 @@ impl Vm {
         pos
     }
 
-    pub(crate) fn field_layout_of(&mut self, class_idx: GIdx) -> std::rc::Rc<Vec<GIdx>> {
+    pub(crate) fn field_layout_of(&self, class_idx: GIdx) -> std::rc::Rc<Vec<GIdx>> {
         let class_idx = self.canon(class_idx);
         if let Some(hit) = self.field_layout_cache.borrow().get(&class_idx) {
             return hit.clone();
@@ -18941,7 +18971,30 @@ impl Vm {
                     return Err(self.throw_builtin("Ljava/lang/NullPointerException;", &d));
                 }
                 let f = self.canon_field(gi(ins.idx.unwrap_or(0)));
-                let stored = match self.heap.get(h) {
+                // Dense-layout read (cont.8229 step 2, OVELO_DENSE_LAYOUT):
+                // once an instance's slots are materialized they are
+                // authoritative — construction seeds are bulk-synced at
+                // materialization and every later write funnels through
+                // write_instance_field. Unmaterialized objects, unsliced
+                // fields (pseudo/foreign) and Host objects fall through
+                // to the legacy map.
+                static DENSE_LAYOUT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let dense_on = *DENSE_LAYOUT.get_or_init(|| std::env::var_os("OVELO_DENSE_LAYOUT").is_some());
+                let dense_hit = if dense_on {
+                    match self.heap.get(h) {
+                        Some(Obj::Instance { class_idx, slots, .. }) if !slots.is_empty() => {
+                            self.slot_pos_of(*class_idx, f)
+                                .and_then(|(pos, _)| slots.get(pos as usize).copied())
+                                .map(Some)
+                        }
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                let stored = match dense_hit {
+                    Some(hit) => hit,
+                    None => match self.heap.get(h) {
                     Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
                         fields.get(&f).copied()
                     }
@@ -18981,6 +19034,7 @@ impl Vm {
                                 }
                             ),
                         )));
+                    }
                     }
                 };
                 static TMDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -23912,6 +23966,28 @@ mod tests {
         }
         // pseudo keys never enter the layout
         assert!(vm.slot_pos_of(vm.canon(ix.t("Lpin/Ds;").into()), u64::MAX - 7001).is_none());
+ 
+        // Seed capture: an object whose map carries a construction-time
+        // seed (never written through the centralized path) must capture
+        // that seed into slots on first materialization.
+        let cfb2 = vm.canon_field(ix.f("Lpin/Ds;", "b").into());
+        let mut seed_map = hashbrown::HashMap::new();
+        seed_map.insert(cfa, V::I32(42));
+        let h2 = vm.heap.alloc(crate::value::Obj::Instance {
+            class_idx: canon_ty,
+            fields: seed_map,
+            slots: Box::default(),
+        });
+        assert!(vm.write_instance_field(h2, cfb2, V::I32(9)));
+        match vm.heap.get(h2) {
+            Some(crate::value::Obj::Instance { fields, slots, .. }) => {
+                assert_eq!(slots.len(), 2, "seeded object materializes");
+                assert_eq!(slots[pa as usize], V::I32(42), "seed captured in slots");
+                assert_eq!(slots[pb as usize], V::I32(9), "write mirrored");
+                assert_eq!(fields.get(&cfa).copied(), Some(V::I32(42)), "seed in map");
+            }
+            other => panic!("expected instance, got {other:?}"),
+        }
     }
 
     #[test]
