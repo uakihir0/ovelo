@@ -50723,3 +50723,6 @@ trip, remove clearing, instance independence.
 
 cont.7921 (multibyte decode pinned healthy): 3-byte UTF-8 char decodes
 as one scalar through InputStreamReader.
+
+cont.7922 (DecimalFormat rendering pinned healthy): grouping
+separators, decimal padding, negative sign placement.
