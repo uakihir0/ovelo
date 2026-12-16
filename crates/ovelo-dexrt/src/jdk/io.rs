@@ -1130,6 +1130,41 @@ pub(crate) fn call(
                 };
                 Some(Some(V::I64(n as i64)))
             }
+            "truncate" => {
+                // java contract: negative size is IAE; size beyond the
+                // current length is a no-op (never extends); the file
+                // cursor clamps down to the new length.
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let raw = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+                if raw < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        &format!("negative truncate size {raw}"),
+                    ));
+                }
+                if let Some(Obj::Host {
+                    state: HostState::File(f),
+                    ..
+                }) = vm.heap.get_mut(this)
+                {
+                    use std::io::{Seek, SeekFrom};
+                    let cur_len = f.metadata().map(|m| m.len()).unwrap_or(0);
+                    let target = (raw as u64).min(cur_len);
+                    if target < cur_len {
+                        let _ = f.set_len(target);
+                    }
+                    // cursor beyond the new end clamps down (java)
+                    if let Ok(pos) = f.stream_position() {
+                        if pos > target {
+                            let _ = f.seek(SeekFrom::Start(target));
+                        }
+                    }
+                }
+                return Ok(Some(Some(args[0])));
+            }
             "position" => {
                 let this = match args.first() {
                     Some(V::Ref(h)) => *h,
@@ -41236,14 +41271,22 @@ mod filechannel_neg_tests {
     }
 
     fn open_channel(vm: &mut Vm) -> V {
-        let path = std::env::temp_dir().join(format!(
-            "ovelo-fc-test-{}-{}.bin",
+        // the fixture must land where the sandbox mapping reads — raw
+        // temp paths miss it entirely (cont.7836 lesson).
+        static CTR2: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let guest_path = format!(
+            "/data/local/tmp/ovelo-fc-test-{}-{}-{}.bin",
             std::process::id(),
-            crate::jdk::now_ms()
-        ));
-        std::fs::write(&path, b"0123456789abcdef").unwrap();
+            crate::jdk::now_ms(),
+            CTR2.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        );
+        let host_path = fspath(vm, &guest_path);
+        if let Some(parent) = host_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        std::fs::write(&host_path, b"0123456789abcdef").unwrap();
         let raf = host(vm, "Ljava/io/RandomAccessFile;", HostState::Empty);
-        let pstr = jstr(vm, path.to_str().unwrap());
+        let pstr = jstr(vm, &guest_path);
         let mode = jstr(vm, "rw");
         let _ = crate::jdk::call(
             vm,
@@ -41268,6 +41311,30 @@ mod filechannel_neg_tests {
         match crate::jdk::call(vm, "Ljava/nio/ByteBuffer;", "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap)]) {
             Ok(Some(Some(b))) => b,
             _ => panic!("allocate unresolved"),
+        }
+    }
+
+    /// truncate shrinks the file, no-ops beyond length, clamps the
+    /// cursor, throws on negative.
+    #[test]
+    fn filechannel_truncate_contract() {
+        let mut vm = test_vm();
+        let ch = open_channel(&mut vm);
+        // negative throws
+        let r = crate::jdk::call(&mut vm, "Ljava/nio/channels/FileChannel;", "truncate", "(J)Ljava/nio/channels/FileChannel;", &[ch, V::I64(-1)]);
+        assert!(r.is_err(), "negative truncate must throw");
+        // shrink to 4
+        let r2 = crate::jdk::call(&mut vm, "Ljava/nio/channels/FileChannel;", "truncate", "(J)Ljava/nio/channels/FileChannel;", &[ch, V::I64(4)]);
+        assert!(r2.is_ok(), "truncate resolves");
+        match crate::jdk::call(&mut vm, "Ljava/nio/channels/FileChannel;", "size", "()J", &[ch]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 4, "shrunk to 4"),
+            _ => panic!("size unresolved"),
+        }
+        // grow attempt is a no-op
+        let _ = crate::jdk::call(&mut vm, "Ljava/nio/channels/FileChannel;", "truncate", "(J)Ljava/nio/channels/FileChannel;", &[ch, V::I64(100)]);
+        match crate::jdk::call(&mut vm, "Ljava/nio/channels/FileChannel;", "size", "()J", &[ch]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 4, "never extends"),
+            _ => panic!("size unresolved"),
         }
     }
 
@@ -41387,14 +41454,20 @@ mod fc_posread_tests {
     use super::*;
 
     fn raf_channel(vm: &mut Vm) -> V {
-        let path = std::env::temp_dir().join(format!(
-            "ovelo-fcpos-test-{}-{}.bin",
+        static CTR2: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let guest_path = format!(
+            "/data/local/tmp/ovelo-fcpos-test-{}-{}-{}.bin",
             std::process::id(),
-            crate::jdk::now_ms()
-        ));
-        std::fs::write(&path, b"0123456789abcdef").unwrap();
+            crate::jdk::now_ms(),
+            CTR2.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        );
+        let host_path = fspath(vm, &guest_path);
+        if let Some(parent) = host_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        std::fs::write(&host_path, b"0123456789abcdef").unwrap();
         let raf = host(vm, "Ljava/io/RandomAccessFile;", HostState::Empty);
-        let pstr = jstr(vm, path.to_str().unwrap());
+        let pstr = jstr(vm, &guest_path);
         let mode = jstr(vm, "rw");
         let _ = crate::jdk::call(
             vm,

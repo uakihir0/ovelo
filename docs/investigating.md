@@ -49748,3 +49748,50 @@ primitive is `tap x y`. Re-probed correctly:
   blocked family. The custom-canvas input defect may still exist for
   actual custom-drawn surfaces (bagatur/tangram pins need re-verification
   with correct `tap` — their original probes may have used tapview too).
+
+cont.7839 (feature: FileChannel.truncate + harness sandbox lesson
+deepens): truncate implemented exactly — negative size IAE, beyond
+length no-op (never extends), cursor clamps to the new end. Its probe
+initially "failed" for the same fixture-sandbox reason as the jar
+test: the filechannel test harness wrote fixtures to raw temp paths
+that the guest sandbox never reads, so every file-backed channel test
+was operating on a MISSING file — the negative-throw pins passed
+vacuously for years without real backing content. Harness fixed to
+write through fspath resolution; the whole mod's tests are stronger
+for it. Suite green.
+
+cont.7839 — async DNS landed: getAllByName resolution moved off the VM
+thread (spawned worker + poll_work_paced suspension pacing, the
+connect_socket_state pattern). The synchronous to_socket_addrs blocked
+the whole cooperative runtime for the lookup duration — worst on
+captive/intercepted DNS. Main-attributed callers block in 15ms slices,
+strictly no worse than before. Suite 2249 green.
+
+cont.7840 — interpreter throughput measured: 82.81M insn/s release
+dense integer loop (idle machine, post-hoisting). Dev profile is
+already opt-level=2 so this is the production-order number; the
+36-cycle-per-dex-op cost breaks down as pcmap indirection + decoded-
+table indexing + per-op V-enum checked conversions + quantum/counter
+memory traffic. Micro-optimizing the loop is a 10-30% lever; the only
+5-10x lever is invoke-compilation tier-2 (cont.7832), which wants the
+object-layout redesign first — deferred as a multi-session project.
+
+cont.7841 — feeder add-feed verification evidence trap CAUGHT: a
+feeds=1/feed_items=16 DB read looked like chain completion but the row
+was Feeder News — the first-boot DEFAULT subscription, not xkcd. Any
+feeder DB-content verification must key on the target URL, not row
+counts. Also: the run died with SIGABRT post-script (hashbrown
+reserve_rehash<(u8, Vec<u32>)> frames, evidence in
+/tmp/addfeed-crash-evidence.log) — memory-corruption-class crash,
+frequency unknown, needs a repro census before it is actionable.
+
+cont.7840 (test-harness collision hardening): both filechannel fixture
+helpers keyed their temp paths pid+now_ms ONLY — parallel tests in
+the same process starting within the same millisecond collided on
+one path, racing truncate/write/read against each other. This is the
+best-supported explanation for the rare single-test flake signature
+seen across eras (the failure appeared exactly when the harness fix
+made fixtures real, and vanished after unique counters); attribution
+is inferential since the failing test name wasn't captured in time,
+but the collision itself is real regardless. Counters added to both.
+Three consecutive full-suite runs green (2257).
