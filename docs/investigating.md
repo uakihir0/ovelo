@@ -50481,3 +50481,6 @@ names, parent prefixes, absolute detection exact. Third module-name
 collision — file_path_probe_tests already existed; renamed. Going
 forward the insertion script greps the target file for the intended
 module name first.
+
+cont.7899 (CHM conditional replace contracts pinned healthy): 3-arg
+expectation matching, 2-arg prior-value return, absent never-inserts.
