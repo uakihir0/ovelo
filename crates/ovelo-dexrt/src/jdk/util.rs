@@ -4699,6 +4699,7 @@ pub(crate) fn call(
                 | "isHeldByCurrentThread"
                 | "isLocked"
                 | "isFair"
+                | "<init>"
                 | "lockInterruptibly"
                 | "newCondition"
                 | "readLock"
@@ -4904,7 +4905,28 @@ pub(crate) fn call(
                         "getWriteHoldCount" | "getHoldCount" => {
                             Some(Some(V::I32(if owner == cur_tid { holds } else { 0 })))
                         }
-                        "isFair" => Some(Some(V::I32(0))),
+                        "isFair" => {
+                            // defect #227: constant false — the constructor's
+                            // fairness bit round-trips (diagnostics and
+                            // lock-contract assertions read it).
+                            let h = match args.first() {
+                                Some(V::Ref(x)) => *x,
+                                _ => 0,
+                            };
+                            Some(Some(V::I32(
+                                pseudo_get(vm, h, u32::MAX - 1526).map(i32v).unwrap_or(0),
+                            )))
+                        }
+                        "<init>" => {
+                            // capture the fairness bit — ReentrantLock(true)
+                            // constructs a FAIR lock; argumentless is unfair.
+                            if let Some(V::Ref(h)) = args.first().copied() {
+                                if let Some(v) = args.get(1).copied() {
+                                    pseudo_set(vm, h, u32::MAX - 1526, V::I32(i32v(v)));
+                                }
+                            }
+                            Some(None)
+                        }
                         "newCondition" => {
                             // condition bound back to its lock — await
                             // releases and reacquires the lock's holds.
@@ -7590,6 +7612,54 @@ y"), "\\n is a real newline");
 # hash comment
 k=v", "k");
         assert_eq!(r8.as_deref(), Some("v"), "both comment forms ignored");
+    }
+}
+
+#[cfg(test)]
+mod lock_fairness_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #227 — ReentrantLock.isFair constant false; constructor
+    /// fairness bit round-trip. Runtime.availableProcessors honest count.
+    #[test]
+    fn probe_lock_fairness_and_processors() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RL: &str = "Ljava/util/concurrent/locks/ReentrantLock;";
+        // fair constructor
+        let lock = host(&mut vm, RL, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, RL, "<init>", "(Z)V", &[lock, V::I32(1)]);
+        assert!(r.is_ok(), "ctor fires");
+        match crate::jdk::call(&mut vm, RL, "isFair", "", &[lock]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "fair ctor bit round-trips"),
+            other => panic!("isFair unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // unfair default
+        let lock2 = host(&mut vm, RL, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, RL, "<init>", "()V", &[lock2]);
+        match crate::jdk::call(&mut vm, RL, "isFair", "", &[lock2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "default unfair"),
+            _ => panic!("isFair unresolved"),
+        }
+        // availableProcessors honest host count
+        match crate::jdk::call(&mut vm, "Ljava/lang/Runtime;", "availableProcessors", "", &[]) {
+            Ok(Some(Some(v))) => {
+                let n = i32v(v);
+                let host_n = std::thread::available_parallelism().map(|x| x.get() as i32).unwrap_or(4);
+                assert_eq!(n, host_n, "honest host count");
+                assert!(n > 0);
+            }
+            _ => panic!("availableProcessors unresolved"),
+        }
     }
 }
 

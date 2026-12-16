@@ -54397,3 +54397,12 @@ The generation-change arm now evaluates the same cumulative cap before
 restarting the quiet window. This is a harness determinism fix, not a runtime
 semantic change; the longpress/selhandle gates are the regression evidence
 and should no longer spend minutes parked after the correct final render.
+
+cont.8348 (defect #227 constant-stand-in batch): ReentrantLock.isFair was
+constant false — constructor fairness bit now round-trips; the fix required
+adding <init> to the lock lane's OUTER funnel gate list (the two-level-match
+trap from AGENTS.md — the inner arm alone never fires). Runtime.
+availableProcessors was constant 4 — now the honest host count (pool sizing
+keys off it). Lane notes: TimeZone.observeDaylightTime is a dead arm for a
+method that does not exist in java (observesDaylightTime is the real one and
+reads state properly — no defect).

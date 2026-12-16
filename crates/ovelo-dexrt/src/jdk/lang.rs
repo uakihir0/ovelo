@@ -5704,7 +5704,15 @@ fn runtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(Some(v))
         }
-        "availableProcessors" => Some(Some(V::I32(4))),
+        "availableProcessors" => {
+            // defect #227: constant 4 — pool-sizing logic
+            // (Executors.newWorkStealingPool, ForkJoinPool parallelism)
+            // keys off the honest host count.
+            let n = std::thread::available_parallelism()
+                .map(|x| x.get() as i32)
+                .unwrap_or(4);
+            Some(Some(V::I32(n)))
+        }
         "freeMemory" => Some(Some(V::I64(64 << 20))),
         "totalMemory" => Some(Some(V::I64(256 << 20))),
         "maxMemory" => Some(Some(V::I64(512 << 20))),
