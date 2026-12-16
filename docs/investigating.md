@@ -51109,3 +51109,6 @@ signums operate on already-normalized ints.
 
 cont.7974 (reverse/rotate exactness pinned healthy): inversion,
 circular shifting.
+
+cont.7975 (frequency/disjoint pinned healthy): occurrence counting,
+overlap detection both directions.
