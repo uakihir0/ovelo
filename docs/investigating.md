@@ -52473,3 +52473,10 @@ All three overload shapes now resolve: (ldt, zone) direct wall carry,
 (LocalDate, LocalTime, zone) combined, and the 8-scalar field overload.
 Offset resolves iteratively through the zone (exact for fixed zones,
 first-guess for named). Failing-first pinned through the instant.
+
+cont.8092 (zdt calendar arithmetic batch): plusWeeks/plusMonths/
+plusYears and minus variants, plusNanos, toOffsetDateTime,
+getDayOfYear implemented. Month arithmetic clamps the day into the
+target month exactly like java (oracle-pinned: Jan 31 + 1 month =
+Feb 29 in leap 2024, +12 months exact, Feb 29 is day 60). All
+wall-frame arithmetic re-resolves DST offsets.
