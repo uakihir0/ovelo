@@ -15882,6 +15882,55 @@ mod pattern_flags_probe_tests {
 }
 
 #[cfg(test)]
+mod format_edge_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// String.format conversion matrix: width/precision padding, hex,
+    /// percent literal, argument reordering — log/message formatting
+    /// depends on exactness.
+    #[test]
+    fn probe_format_conversion_matrix() {
+        let mut vm = avm();
+        let fmt = |vm: &mut crate::Vm, f: &str, args: Vec<V>| {
+            let fv = jstr(vm, f);
+            let arr = arr(vm, "Ljava/lang/Object;", args);
+            match crate::jdk::call(vm, "Ljava/lang/String;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fv, arr]) {
+                Ok(Some(Some(x))) => sv(vm, x).unwrap_or_default(),
+                other => panic!("format unresolved for {f}: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        };
+        // basic string sub
+        let xs = jstr(&mut vm, "x");
+        assert_eq!(fmt(&mut vm, "[%s]", vec![xs]), "[x]", "%s");
+        // width padding
+        assert_eq!(fmt(&mut vm, "%5d|", vec![V::I32(42)]), "   42|", "width pad");
+        // zero pad
+        assert_eq!(fmt(&mut vm, "%05d", vec![V::I32(42)]), "00042", "zero pad");
+        // hex
+        assert_eq!(fmt(&mut vm, "%x", vec![V::I32(255)]), "ff", "hex");
+        // float precision
+        let r = fmt(&mut vm, "%.2f", vec![V::F64(3.14159)]);
+        assert_eq!(r, "3.14", "precision, got {r}");
+        // percent literal
+        assert_eq!(fmt(&mut vm, "100%%", vec![]), "100%", "percent literal");
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

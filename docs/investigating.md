@@ -50378,3 +50378,6 @@ defect #28 family recurring in the java lane). Constructor/setSeed now
 replace the state wholesale (pseudo fallback for pure-dex subclass
 receivers); the JVM spec oracle pins bit-exactness: Random(42)'s first
 nextInt is -1170105035 on every runtime, now including ours.
+
+cont.7885 (String.format conversion matrix pinned healthy):
+width/zero padding, hex, precision, percent literal exact.
