@@ -1484,6 +1484,20 @@ pub(crate) fn call(
                 }
             }
         }
+        "divideAndRemainder" => {
+            // java: BigDecimal[2] of (integral quotient, remainder) —
+            // exact one-pass split; remainder mirrors the identity
+            // this = quotient*divisor + remainder.
+            let d = arg_dec(vm, args.get(1).copied());
+            if d.unscaled == num_bigint::BigInt::default() {
+                return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "Division by zero"));
+            }
+            let integ = td.div_rounded(&d, 0, ROUND_DOWN).unwrap_or_else(Dec::zero);
+            let rem = td.sub(&integ.mul(&d));
+            let q = new_bd(vm, integ);
+            let r = new_bd(vm, rem);
+            Some(Some(crate::jdk::arr(vm, "Ljava/math/BigDecimal;", vec![q, r])))
+        }
         "remainder" => {
             let d = arg_dec(vm, args.get(1).copied());
             if d.unscaled == num_bigint::BigInt::default() {
@@ -2038,6 +2052,33 @@ mod tests {
         assert_eq!(cmp(&mut vm, three, neg7), 1);
         assert_eq!(int1(&mut vm, "signum", neg7), -1);
         assert_eq!(int1(&mut vm, "signum", three), 1);
+    }
+
+    #[test]
+    fn bigdecimal_divide_and_remainder_pair() {
+        let mut vm = mkvm();
+        // 7.5 / 2 → quotient 3 (integral, ROUND_DOWN at scale 0),
+        // remainder 1.5 — exact decimal split
+        let a = bdstr(&mut vm, "7.5");
+        let b = bdstr(&mut vm, "2");
+        let qr = uc(call(&mut vm, "Ljava/math/BigDecimal;", "divideAndRemainder", "", &[a, b]));
+        if let V::Ref(ah) = qr {
+            let pair = match vm.heap.get(ah) {
+                Some(Obj::Array { data, .. }) => data.clone(),
+                _ => vec![],
+            };
+            assert_eq!(pair.len(), 2, "pair shape");
+            assert_eq!(bdstr_of(&mut vm, pair[0]), "3", "integral quotient");
+            // remainder 1.5 renders with its scale — accept either spelling
+            let rem = bdstr_of(&mut vm, pair[1]);
+            assert!(rem == "1.5" || rem == "1.50", "remainder is 1.5: {rem}");
+        } else {
+            panic!("divideAndRemainder not an array");
+        }
+        // division by zero throws
+        let z = bdstr(&mut vm, "0");
+        let dz = call(&mut vm, "Ljava/math/BigDecimal;", "divideAndRemainder", "", &[a, z]);
+        assert!(dz.is_err(), "divide by zero throws");
     }
 
     #[test]
