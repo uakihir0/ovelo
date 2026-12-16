@@ -51358,3 +51358,6 @@ infinity/nan text.
 
 cont.8005 (bounded queue capacity pinned healthy): capacity refusal,
 drain-then-accept, remainingCapacity tracking.
+
+cont.8006 (match positions pinned healthy): half-open span extraction,
+whole-match group zero.
