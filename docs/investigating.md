@@ -51494,3 +51494,6 @@ hex, 0 octal, plain decimal.
 cont.8023 (Month minLength/maxLength/length implemented): missing-method
 family — february leap-aware lengths, length(boolean) year-aware.
 Full suite green.
+
+cont.8024 (duration arithmetic pinned healthy): plus/minus exact
+combination, millis conversion.
