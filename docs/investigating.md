@@ -50948,3 +50948,14 @@ add/size work through the host lane. The banked worry is closed.
 
 cont.7946 (COW snapshot isolation pinned healthy): pre-mutation
 iterators walk the original contents — listener-list correctness.
+
+cont.7841 — minesweeper re-probe after lane merges: RENDERING LEAP —
+board now renders as a proper 6-wide grid of blue tiles (was flat/collapsed
+before), Easy game screen with mine count "7", MARK MINES button. Menu
+nav (SKIP onboarding → NEW GAME → Easy board) works. BUT cell taps still
+produce no reveal (pixel-diff 84, noise-level) — consistent with the
+standing RecyclerView rebind pin: input reaches the game (proven in
+cont.7819-era probe, game's own log showed correct cell coords) but the
+adapter item update never rebinds/redraws host-side. Grid rendering
+improvement confirms lane layout work is landing; rebind remains THE
+blocking pin for this whole app family.
