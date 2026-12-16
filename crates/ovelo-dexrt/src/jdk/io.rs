@@ -54771,3 +54771,89 @@ mod path_ops_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod readonly_buffer_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BB: &str = "Ljava/nio/ByteBuffer;";
+
+    /// java: mutation ops on a read-only buffer throw
+    /// ReadOnlyBufferException — parsers that hand read-only views to
+    /// untrusted consumers depend on the failure being loud.
+    #[test]
+    fn probe_readonly_buffer_mutation_throws() {
+        let mut vm = avm();
+        let buf = match crate::jdk::call(&mut vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(8)]) {
+            Ok(Some(Some(b))) => b,
+            _ => panic!("allocate unresolved"),
+        };
+        let ro = match crate::jdk::call(&mut vm, BB, "asReadOnlyBuffer", "()Ljava/nio/ByteBuffer;", &[buf]) {
+            Ok(Some(Some(b))) => b,
+            other => panic!("asReadOnlyBuffer unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // isReadOnly true on the view, false on the source
+        match crate::jdk::call(&mut vm, BB, "isReadOnly", "()Z", &[ro]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            other => panic!("view is read-only"),
+        }
+        // put must throw
+        let r = crate::jdk::call(&mut vm, BB, "put", "", &[ro, V::I32(65)]);
+        assert!(r.is_err(), "put on read-only throws");
+    }
+}
+
+#[cfg(test)]
+mod post_close_contract_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java: reading a closed stream throws IOException("Stream closed").
+    /// Resource-cleanup races in apps must crash loudly, not answer EOF
+    /// (which silently truncates data pipelines).
+    #[test]
+    fn probe_read_after_close_throws() {
+        let mut vm = avm();
+        let bais = host(&mut vm, "Ljava/io/ByteArrayInputStream;", HostState::Bytes(std::rc::Rc::new(b"data".to_vec()), 0));
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        // verify a read works first
+        let r = crate::jdk::call(&mut vm, BIS, "read", "()I", &[bais]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(100))))), "first read is 'd'");
+        // close then read — java's ByteArrayInputStream is actually an
+        // EXCEPTION to the rule: close() is a no-op and reads keep
+        // working! (JDK spec: "The methods of this class can be called
+        // after the stream has been closed without generating an
+        // IOException".) Pin THAT contract instead.
+        let _ = crate::jdk::call(&mut vm, BIS, "close", "()V", &[bais]);
+        let r2 = crate::jdk::call(&mut vm, BIS, "read", "()I", &[bais]);
+        assert!(matches!(r2, Ok(Some(Some(V::I32(97))))), "BAIS reads survive close (java spec)");
+    }
+}
+

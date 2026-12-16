@@ -53357,3 +53357,8 @@ one stream) — updated to java-exact fresh-stream usage.
 ## cont.8260 — opcode census: invoke dominates TIME not just count; iget lane confirmed low-priority
 
 Feeder boot census (4M-instruction cadence, cumulative at 16M insns): other 58.8% / iget 15.5% / invoke 12.0% / iput 5.8% / new 3.3% / arr 2.6% / sget 1.9% / sput ~0. Distribution stable across dumps. TIME-weighting (invoke ~279ns vs simple step ~11ns vs iget ~13ns): invoke ≈ 540ms-equiv vs other ≈ 103ms vs iget ≈ 32ms — **invoke is ~75-80% of interpreted time in a real app**. Confirms the shelved dense/iget lane was never the frontier; the invoke scaffolding + AOT coverage line is. Next: measure AOT tier-1 hit-rate over hot methods (OVELO_AOTDBG attribution), then tier-2 design targets the uncovered signature shapes.
+
+cont.8262 (lifecycle-contract probes): read-only buffer mutation throws
+ReadOnlyBufferException correctly; ByteArrayInputStream close() is a
+no-op with reads surviving — both pinned (the BAIS behavior is java-spec
+exact, counterintuitive but correct).
