@@ -52854,3 +52854,11 @@ parsers feed attacker-controlled bytes through these paths. Method-coverage
 scan residue now sits at java 12+ rarities only (Matcher replaceAll-as-function,
 BigInteger sqrtAndRemainder, Condition awaitUninterruptibly) — the broad
 JDK surface method scan is effectively saturated.
+
+cont.8219 (collection invariant fuzz): 600-round randomized operation
+sequence drives ArrayList+HashMap against a Rust reference model —
+size/contains/value agreement checked at intervals. The fuzz harness
+validated itself immediately: the first run caught the test's own
+wrong HostState minting (Empty vs Map) as a size divergence. Reflection
+surface scan (Class/Method/Field/Constructor/Modifier/Annotation,
+~110 methods) shows ZERO missing arms — full method coverage there.

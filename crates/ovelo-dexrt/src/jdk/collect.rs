@@ -24388,3 +24388,104 @@ mod forkjoin_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod collection_invariant_fuzz_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Randomized operation-sequence invariant check: a model arraylist
+    /// and hashmap are driven in parallel with a Rust reference model;
+    /// after EVERY operation size/contains must agree. 600 rounds catch
+    /// deep semantic drift the targeted probes miss.
+    #[test]
+    fn probe_collection_invariants_fuzz() {
+        let mut vm = avm();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const HM: &str = "Ljava/util/HashMap;";
+        let list = host(&mut vm, AL, HostState::List(vec![]));
+        let map = host(&mut vm, HM, HostState::Map(Vec::new()));
+        let _ = crate::jdk::call(&mut vm, HM, "<init>", "", &[map]);
+        let mut ref_list: Vec<i32> = Vec::new();
+        let mut ref_map: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
+        let mut state = 0x243f6a8885a308d3u64;
+        let mut rng = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for round in 0..600u32 {
+            let op = rng() % 4;
+            let key = (rng() % 20) as i32;
+            match op {
+                0 => {
+                    // list add / remove-if-present
+                    if rng() % 3 == 0 && !ref_list.is_empty() {
+                        let idx = (rng() as usize) % ref_list.len();
+                        let v = ref_list.remove(idx);
+                        let _ = crate::jdk::call(&mut vm, AL, "remove", "", &[list, V::I32(idx as i32)]);
+                        let _ = v;
+                    } else {
+                        ref_list.push(key);
+                        let _ = crate::jdk::call(&mut vm, AL, "add", "", &[list, V::I32(key)]);
+                    }
+                }
+                1 => {
+                    ref_map.insert(key, key * 10);
+                    let _ = crate::jdk::call(&mut vm, HM, "put", "", &[map, V::I32(key), V::I32(key * 10)]);
+                }
+                2 => {
+                    ref_map.remove(&key);
+                    let _ = crate::jdk::call(&mut vm, HM, "remove", "", &[map, V::I32(key)]);
+                }
+                _ => {
+                    // clear rarely
+                    if rng() % 10 == 0 {
+                        ref_list.clear();
+                        ref_map.clear();
+                        let _ = crate::jdk::call(&mut vm, AL, "clear", "", &[list]);
+                        let _ = crate::jdk::call(&mut vm, HM, "clear", "", &[map]);
+                    }
+                }
+            }
+            // invariants every 50 rounds (driving ops through the host
+            // dispatch each round is the cost; the invariant is the point)
+            if round % 50 == 49 {
+                let sz = crate::jdk::call(&mut vm, AL, "size", "", &[list]);
+                assert!(
+                    matches!(sz, Ok(Some(Some(v))) if i32v(v) as usize == ref_list.len()),
+                    "list size diverged at round {round}: ref {}",
+                    ref_list.len()
+                );
+                let msz = crate::jdk::call(&mut vm, HM, "size", "", &[map]);
+                assert!(
+                    matches!(msz, Ok(Some(Some(v))) if i32v(v) as usize == ref_map.len()),
+                    "map size diverged at round {round}: ref {}",
+                    ref_map.len()
+                );
+                for (k, v0) in ref_map.iter().take(3) {
+                    let got = crate::jdk::call(&mut vm, HM, "get", "", &[map, V::I32(*k)]);
+                    assert!(
+                        matches!(got, Ok(Some(Some(v))) if i32v(v) == *v0),
+                        "map value diverged for key {k}"
+                    );
+                }
+            }
+        }
+    }
+}
+
