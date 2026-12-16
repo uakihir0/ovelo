@@ -53267,6 +53267,13 @@ cont.8252 (HashMap null-key probe): single null key, containsKey(null)
 distinguishes present-null from absent, overwrite displacement correct.
 Healthy. Census scalar 4.00/638ns floor held.
 
+cont.8241 — regression check on latest main (dense-layout era):
+bullseye boots and renders identically to its verification baseline
+(scoreboard 501/501, keypad, dartboard art all intact) — no visual or
+boot regression from the object-layout/perf work. Recorded as first
+explicit post-perfwork regression-pass evidence. dadosd negative
+(broken SOBRE fragment, no interactive surface found).
+
 cont.8253 (invokeAll/invokeAny implemented): parallel fan-out barriers —
 submission-order futures list, shutdown rejection propagated, empty-list
 edge. Scan residue on the java.util.concurrent surface is now closed.
