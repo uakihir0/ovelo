@@ -54241,3 +54241,10 @@ zone_off_ms_at reader answered correctly — conversion correctness depended on
 WHICH lane a caller used. Failing-first pin caught it in the new ofOffset
 probe. Audit note: the two reader lanes should ideally unify; meanwhile both
 now agree.
+
+cont.8276 — com.aptasystems.dicewarepasswordgenerator VERIFIED as app
+112: boot passphrase "ate corvus fully annum bomb lamp" regenerates to
+"uproar spud table pease vital shu" on clickview NEW PASSWORD hit=true.
+Click → diceware wordlist random selection → display chain alive (same
+class as vectura passwordgenerator 110). Wordlist radio group (REINHOLD
+selected) and entropy-source radios render correctly.
