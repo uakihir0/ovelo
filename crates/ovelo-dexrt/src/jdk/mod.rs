@@ -3878,7 +3878,7 @@ fn key_hash(vm: &mut Vm, k: V, cache_ok: bool) -> Option<i32> {
     }
 }
 
-fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
+pub(crate) fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
     let pairs_len = map_pairs_len(vm, h);
     let kh = key_hash(vm, k, false);
     let dbg_ts = crate::dbg_flag("OVELO_MAPDBG")

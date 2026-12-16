@@ -50199,3 +50199,12 @@ the reveal cascade itself dies in dex execution — but the structural
 gap (no rebind path) exists regardless and matches the symptom
 exactly. Memory-game flip worked because its ImageView is mutated
 directly in the click handler (no rebind needed) — consistent.
+
+cont.7866 (defect #120 fixed — LinkedHashMap accessOrder ignored):
+the (IFZ)V constructor's accessOrder flag was dropped, so gets never
+reordered entries — android.util.LruCache (which delegates its entire
+eviction policy to access-order iteration) evicted oldest-INSERTED
+instead of least-recently-used, degrading every image/cache layer to
+FIFO. The flag now lives in a pseudo slot and hit-gets move the entry
+to the backing tail; pinned through keySet iteration order (b,c,a
+after touching a).
