@@ -51923,3 +51923,12 @@ cont.8066 (java.time.OffsetTime implemented): zero-implementation class —
 of/now/field extraction/getOffset/plus-minus arithmetic/toLocalTime/
 isBefore/isAfter with UTC-normalized instant comparison (10:00+09:00 ==
 02:00+01:00 pinned — offset-naive ordering would fail this).
+
+cont.8067 (java.util.SimpleTimeZone implemented): zero-implementation
+class — ctor rule pack (start/end month/day/dayOfWeek/time + savings)
+with java frame semantics: start wall reads in standard time, end wall
+in daylight time. US pre-2007 rules oracle-verified at the exact
+spring-forward boundary (2000-04-02T06:59Z standard, T07:01Z daylight);
+weekday-on-or-after and count-back-from-end rule forms both. 2-arg
+fixed form year-round. Weekday conversion lesson: epoch-derived wd is
+already 0=Sunday-based, java is 1=Sunday — java_wd = wd + 1 exactly.

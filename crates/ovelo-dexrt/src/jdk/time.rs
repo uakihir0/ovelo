@@ -259,9 +259,84 @@ fn host_tz_id(at_ms: i64) -> String {
 /// Offset of a TimeZone object in milliseconds at the given instant.
 /// The host-zone object resolves live; GMT±HH:MM ids are fixed; UTC
 /// and unknown ids are zero.
+/// SimpleTimeZone rule evaluation: resolve the DST transition instant
+/// for `year` from a (month, day, dayOfWeek, timeMillis) rule quad.
+/// java rule semantics: dayOfWeek 0 means exact day-of-month; positive
+/// day with a dayOfWeek selects the first such weekday on or after the
+/// day-of-month; negative day counts back from the month end.
+fn stz_rule_ms(year: i64, month: i64, day: i64, dow: i64, time: i64) -> i64 {
+    let days_in = dim(year, month);
+    // candidate day-of-month
+    let dom = if dow == 0 {
+        day.clamp(1, days_in)
+    } else if day > 0 {
+        // first `dow` weekday on or after `day`
+        let base = civil_ms(year, month, day.min(days_in));
+        // weekday of that date: 1970-01-01 was thursday(4)
+        let wd = (civil_ms(year, month, day.min(days_in)).div_euclid(86_400_000) + 4).rem_euclid(7);
+        // java day-of-week: 1=Sunday..7=Saturday; internal wd: 0=Sunday?
+        // normalize: convert epoch-derived (thursday=4 with monday=0)
+        // into sunday=1-based java numbering first.
+        // wd is 0=Sunday-based already; java weekdays are 1=Sunday..7=Saturday
+        let java_wd = wd + 1;
+        let shift = (dow - java_wd).rem_euclid(7);
+        let _ = base;
+        (day.min(days_in) + shift).min(days_in)
+    } else {
+        // negative: count back from month end — |day|th day from end,
+        // then backward to the requested weekday
+        let end_dom = days_in + day + 1;
+        let wd = (civil_ms(year, month, end_dom).div_euclid(86_400_000) + 4).rem_euclid(7);
+        let java_wd = wd + 1;
+        let shift = (java_wd - dow).rem_euclid(7);
+        end_dom - shift
+    };
+    civil_ms(year, month, dom) + time
+}
+
+/// SimpleTimeZone instance resolution — Some(offset) when the object
+/// carries a ctor-installed rule pack, None for id-based zones.
+fn stz_offset_ms(vm: &Vm, zone_h: u32, at_ms: i64) -> Option<i64> {
+    let raw = pseudo_get(vm, zone_h, P_DATA).map(i64v)?;
+    const P_STZ_DST: u32 = u32::MAX - 7022;
+    let dst = pseudo_get(vm, zone_h, P_STZ_DST).map(i64v).unwrap_or(0);
+    let rules = match pseudo_get(vm, zone_h, P_META) {
+        Some(V::Ref(h)) => match vm.heap.get(h) {
+            Some(Obj::Array { data, .. }) => data.iter().map(|v| i64v(*v)).collect::<Vec<i64>>(),
+            _ => vec![],
+        },
+        _ => vec![],
+    };
+    if rules.len() < 8 || dst == 0 {
+        return Some(raw);
+    }
+    let (sm, sd, sdow, stime) = (rules[0], rules[1], rules[2], rules[3]);
+    let (em, ed, edow, etime) = (rules[4], rules[5], rules[6], rules[7]);
+    // evaluate against the UTC-shifted wall year of the instant
+    let wall = at_ms + raw;
+    let (y, _m, _d) = civil_from_days(wall.div_euclid(86_400_000));
+    // java frame semantics: the start rule wall time reads in STANDARD
+    // time (pre-transition), the end rule wall time reads in DAYLIGHT
+    // time (pre-transition there too) — compare each in its own frame.
+    let start_wall = stz_rule_ms(y, sm + 1, sd, sdow, stime);
+    let end_wall = stz_rule_ms(y, em + 1, ed, edow, etime);
+    let wall_std = wall;
+    let wall_dst = wall + dst;
+    let in_dst = if start_wall < end_wall {
+        wall_std >= start_wall && wall_dst < end_wall
+    } else {
+        // southern hemisphere: DST spans the year boundary
+        wall_std >= start_wall || wall_dst < end_wall
+    };
+    Some(raw + if in_dst { dst } else { 0 })
+}
+
 pub(crate) fn zone_offset_ms(vm: &Vm, zone_h: u32, at_ms: i64) -> i64 {
     if pseudo_get(vm, zone_h, P_TZ_HOST).is_some() {
         return host_tz_offset_ms(at_ms);
+    }
+    if let Some(off) = stz_offset_ms(vm, zone_h, at_ms) {
+        return off;
     }
     if let Some(Obj::Host {
         state: HostState::StrBuf(id),
@@ -1410,7 +1485,43 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             .unwrap_or_else(|| "UTC".into());
             Some(Some(jstr(vm, &t)))
         }
-        "getOffset" | "getRawOffset" => {
+        // SimpleTimeZone ctor shape: (rawOffset:int, id:String, …) —
+        // the plain TimeZone ctor is no-arg, so the argument shape
+        // discriminates without the class desc.
+        "<init>" if args.len() >= 3 && matches!(args.get(1), Some(V::I32(_) | V::I64(_))) => {
+            // SimpleTimeZone(rawOff, id[, startMonth, startDay,
+            // startDOW, startTime, endMonth, endDay, endDOW, endTime
+            // [, dstSavings]]) — store the rule pack per-instance; the
+            // zone arms consult it before the id-based lanes.
+            const P_STZ_DST: u32 = u32::MAX - 7022;
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let raw = args.get(1).copied().map(i64v).unwrap_or(0);
+            pseudo_set(vm, this, P_DATA, V::I64(raw));
+            if args.len() >= 11 {
+                let ints: Vec<V> = args[3..11]
+                    .iter()
+                    .map(|v| V::I64(i64v(*v)))
+                    .collect();
+                let rule_arr = arr(vm, "J", ints);
+                pseudo_set(vm, this, P_META, rule_arr);
+                let dst = if args.len() >= 12 {
+                    i64v(args.get(11).copied().unwrap_or(V::I32(3_600_000)))
+                } else {
+                    3_600_000
+                };
+                pseudo_set(vm, this, P_STZ_DST, V::I64(dst));
+            }
+            // the zone id string rides in a pseudo slot — getID reads
+            // the StrBuf state for id-minted zones and falls back here
+            if let Some(idv) = args.get(2).copied() {
+                pseudo_set(vm, this, P_TARGET, idv);
+            }
+            None
+        }
+                "getOffset" | "getRawOffset" => {
             // Real zone offsets: the constant-zero answer made every
             // zone-aware computation (Calendar fields, SimpleDateFormat)
             // render UTC regardless of the user's actual zone.
@@ -7487,6 +7598,87 @@ mod year_probe_tests {
                     other => panic!("getId unresolved"),
                 }
             }
+            other => panic!("getOffset unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod simpletz_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn svm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// SimpleTimeZone DST rule evaluation: US pre-2007 rules —
+    /// DST from first Sunday of April to last Sunday of October,
+    /// raw offset -5h (EST). Oracle dates: 2000-04-02T07:00Z is the
+    /// spring-forward instant, 2000-10-29T06:00Z fall-back.
+    #[test]
+    fn probe_simpletz_us_rules() {
+        let mut vm = svm();
+        const STZ: &str = "Ljava/util/SimpleTimeZone;";
+        let z = host(&mut vm, STZ, HostState::Empty);
+        let id = jstr(&mut vm, "US-Eastern-legacy");
+        // rawOff -5*3600000, id, startMonth 3(April0-based), startDay 1,
+        // startDOW 1(Sunday), startTime 2h in ms, endMonth 9(October),
+        // endDay -1(last), endDOW 1(Sunday), endTime 2h ms, dstSavings 1h
+        let raw = V::I32(-5 * 3_600_000);
+        let args = vec![
+            z, raw, id,
+            V::I32(3), V::I32(1), V::I32(1), V::I32(2 * 3_600_000),
+            V::I32(9), V::I32(-1), V::I32(1), V::I32(2 * 3_600_000),
+            V::I32(3_600_000),
+        ];
+        let r0 = crate::jdk::call(&mut vm, STZ, "<init>", "(ILjava/lang/String;IIIIIIIII)V", &args);
+        assert!(r0.is_ok(), "ctor ok: {}", r0.is_ok());
+        // mid-winter 2000-01-15T12:00Z → standard -5h
+        let winter = 947_937_600_000i64; // 2000-01-15T12:00Z
+        match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(winter)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -5 * 3_600_000, "winter is standard time"),
+            other => panic!("getOffset unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // mid-summer 2000-07-15T12:00Z → DST -4h
+        let summer = 963_489_600_000i64; // 2000-07-13T12:00Z
+        match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(summer)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -4 * 3_600_000, "summer is daylight time"),
+            other => panic!("getOffset unresolved"),
+        }
+        // boundary: before spring-forward 2000-04-02T06:59Z standard;
+        // after 2000-04-02T07:01Z daylight
+        let before = 954_658_740_000i64; // 2000-04-02T06:59:00Z
+        let after = 954_658_860_000i64; // 2000-04-02T07:01:00Z
+        match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(before)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -5 * 3_600_000, "pre-transition standard"),
+            other => panic!("getOffset unresolved"),
+        }
+        match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(after)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -4 * 3_600_000, "post-transition daylight"),
+            other => panic!("getOffset unresolved"),
+        }
+    }
+
+    /// SimpleTimeZone 2-arg form: fixed offset, never DST.
+    #[test]
+    fn probe_simpletz_fixed() {
+        let mut vm = svm();
+        const STZ: &str = "Ljava/util/SimpleTimeZone;";
+        let z = host(&mut vm, STZ, HostState::Empty);
+        let id = jstr(&mut vm, "fixed+9");
+        let _ = crate::jdk::call(&mut vm, STZ, "<init>", "(ILjava/lang/String;)V", &[z, V::I32(9 * 3_600_000), id]);
+        match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(963_511_200_000)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 9 * 3_600_000, "fixed offset year-round"),
             other => panic!("getOffset unresolved"),
         }
     }
