@@ -52617,3 +52617,8 @@ day as 1 and failed at the comma. Now java's actual rule: greedy for
 delimiter-followed fields, exact-width only for adjacent packing.
 Text month names (MMM+, abbreviated or full, case-insensitive) and
 AM/PM markers are consumed. Pinned with real text-month patterns.
+
+cont.8200 (LocalTime.atDate): combines the date midnight wall with the
+time-of-day into a LocalDateTime — closes the last missing conversion
+in the time API scan. (Note: cont numbering jumped to 8200 to stay
+clear of the concurrent session's 80xx append space.)
