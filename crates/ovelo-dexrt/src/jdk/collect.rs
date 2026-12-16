@@ -15713,6 +15713,60 @@ mod chm_null_probe_tests {
 }
 
 #[cfg(test)]
+mod enumeration_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Legacy Enumeration traversal: Vector.elements() walks in order,
+    /// hasMoreElements gates exactly — legacy apis (servlet, jdbc
+    /// metadata) still traffic in enumerations.
+    #[test]
+    fn probe_vector_enumeration() {
+        let mut vm = avm();
+        const VEC: &str = "Ljava/util/Vector;";
+        let items: Vec<V> = ["e1", "e2", "e3"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let v = host(&mut vm, VEC, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, VEC, "<init>", "()V", &[v]);
+        let en = match crate::jdk::call(&mut vm, VEC, "elements", "()Ljava/util/Enumeration;", &[v]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("elements unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let ec = crate::jdk::class_of(&vm, en);
+        let mut out: Vec<String> = vec![];
+        loop {
+            let hm = match crate::jdk::call(&mut vm, &ec, "hasMoreElements", "()Z", &[en]) {
+                Ok(Some(Some(v2))) => i32v(v2),
+                _ => break,
+            };
+            if hm == 0 {
+                break;
+            }
+            match crate::jdk::call(&mut vm, &ec, "nextElement", "()Ljava/lang/Object;", &[en]) {
+                Ok(Some(Some(x))) => out.push(sv(&vm, x).unwrap_or_default()),
+                _ => break,
+            }
+            if out.len() > 10 {
+                panic!("runaway");
+            }
+        }
+        assert_eq!(out, vec!["e1", "e2", "e3"], "ordered traversal");
+    }
+}
+
+#[cfg(test)]
 mod peek_edge_probe_tests {
     use crate::jdk::*;
     use crate::V;

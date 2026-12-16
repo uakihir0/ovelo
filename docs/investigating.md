@@ -51061,3 +51061,6 @@ parses, entries resolve by name.
 cont.7967 (zip deflate decompression pinned healthy): real zlib-raw
 deflate payloads decompress byte-exact through the ZipFile entry
 stream. ref census floor re-confirmed.
+
+cont.7968 (Vector enumeration pinned healthy): ordered traversal,
+hasMoreElements gating.
