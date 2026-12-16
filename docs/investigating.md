@@ -52289,3 +52289,16 @@ process-launch state). Combined with snapfast this family plausibly
 accounts for the majority of non-dispatch interpreter overhead in real
 apps. Fix diffs prepared in ~/ovelo-work/perf-patch/ — apply post-gates
 with before/after measurement on the iget/parse-heavy benchmarks.
+
+cont.8052 — systems.sieber.fsclock APP 83 (PASSIVE real-time): digital
+display matches host LOCAL time exactly at capture moments: mid wall
+02:02:18 shows 02:02 + tens-of-seconds digit 1, end wall 02:02:58
+shows 02:02 + tens digit 5 — hours/minutes correct AND seconds advance
+consistent with wall clock. Also corrects the tz-sourcing ambiguity
+pin: this app DOES reflect host tz correctly (PST). CAVEATS: seconds
+digits overflow past the right screen edge (layout clipping — fidelity
+defect); analog hand rendered as thin vertical line (position
+unverified, possibly broken rendering).
+dk.meznik.jan.encrypttext NEGATIVE: ENCRYPT hit=true but both type
+inputs concatenated into one field (focus/field-targeting issue) and
+no ciphertext ever appeared — roundtrip unproven. Not counted.
