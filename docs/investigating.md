@@ -49711,3 +49711,14 @@ sockets answer null/-1 per contract); SSLSocketFactory.getDefaultCipherSuites
 aliases the enabled-suite list; TimeZone.observesDaylightTime shares
 the fixed-offset false arm. The javax.net method surface is now
 complete against the scan oracle. Suite 2256 green.
+
+cont.7839 (feature: FileChannel.truncate + harness sandbox lesson
+deepens): truncate implemented exactly — negative size IAE, beyond
+length no-op (never extends), cursor clamps to the new end. Its probe
+initially "failed" for the same fixture-sandbox reason as the jar
+test: the filechannel test harness wrote fixtures to raw temp paths
+that the guest sandbox never reads, so every file-backed channel test
+was operating on a MISSING file — the negative-throw pins passed
+vacuously for years without real backing content. Harness fixed to
+write through fspath resolution; the whole mod's tests are stronger
+for it. Suite green.
