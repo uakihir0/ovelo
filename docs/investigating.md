@@ -50408,3 +50408,13 @@ order-sensitivity, set order-insensitivity, equals/hashCode agreement.
 
 cont.7888 (malformed UTF-8 replacement pinned healthy): invalid bytes
 decode to U+FFFD and decoding resumes — dirty-input robustness exact.
+
+cont.7889 (defect #123 fixed — map views were snapshots, not live):
+keySet/values/entrySet minted point-in-time copies, so mutations after
+view creation never reflected — view-based membership/size/iteration
+diverged from the map (java contract: views are backed by the map).
+Views now carry backing linkage in pseudo slots and list_call
+refreshes the snapshot on every access, mirroring the subList
+read-through mechanism; entrySet views re-mint live entries with
+write-through linkage intact. Failing-first probe caught it; full
+suite green after.
