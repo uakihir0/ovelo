@@ -53045,3 +53045,16 @@ verification through boot regression record) were written against a
 stale tail scan and collide with same-numbered lane entries; the
 content is distinct (verification-lane evidence), numbering resumes
 at the true tail here.
+
+cont.8229 — F-DROID DRILL-DOWN RESOLVED-VERIFIED: the cont.8063 pin
+is cleared — the blocker was the "New F-Droid changed app hiding"
+dialog (scrim intercepts all taps; cancelable=false so scrim taps
+don't dismiss). `key back` DOES dismiss it, then a coordinate tap on
+a New-apps row navigates to the FULL APP DETAILS page: "Bag: Bitcoin
+Portfolio Monitor by UXAVIA — Last updated: 2 days ago (39.72 MB)"
+with correct icon, description, tag chips, blue Install button,
+screenshot carousel (3 device screenshots render), anti-features
+expandable, back arrow. Compose navigation chain verified end-to-end:
+store → drill-down → details. Reproduced twice (fd7/fd8 boots).
+Install-button activation under test (clickview hit=false on compose
+button — coordinate tap required, geoshare-class precedent).
