@@ -53621,6 +53621,10 @@ cont.8285 (defect #175 Throwable.setStackTrace): was discarded — crash
 reporters rehydrating exceptions lost frames. Stores into P_THROW_STACK which
 getStackTrace already reads first. Pin locks exact-frame restoration.
 
+cont.8286 (defect #176 Runtime identity): getRuntime minted fresh per call —
+identity comparisons and synchronized(Runtime.getRuntime()) blocks broke.
+Now a fw_singletons-cached singleton like System.out/in.
+
 cont.8255 — refinement of cont.8254: reversal is NOT universal —
 deadhash path input and todolist task-name input landed FORWARD-
 correct. Correct pin shape: direct key-append paths work, but
