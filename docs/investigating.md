@@ -51858,3 +51858,8 @@ atMonth/atDay/isBefore/isAfter. Leap-rule matrix pinned (2024 leap,
 cont.8063 (java.time.MonthDay implemented): recurring-date carrier —
 of/getMonthValue/getDayOfMonth/atYear/isValidYear/isBefore/isAfter.
 ISO clamp rule pinned: feb 29 atYear lands on feb 28 in non-leap years.
+
+cont.8064 (atomic array width/identity health pinned): AtomicLongArray
+retains full 64-bit width with element isolation and pre-increment
+return; AtomicReferenceArray round-trips object identity with CAS
+semantics. Both healthy — the generic atomic catch-all handles them.
