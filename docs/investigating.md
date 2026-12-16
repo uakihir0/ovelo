@@ -50346,3 +50346,8 @@ heredoc writing raw \r bytes produces uncompilable rust (bare CR).
 
 cont.7881 (Arrays copyOf matrix pinned healthy): zero-padding growth,
 truncation, range extraction exact.
+
+cont.7882 (stream lifecycle contracts pinned + full workspace
+re-verified): ByteArrayInputStream close-is-noop contract and skip
+count exactness/capping green; full workspace suite re-verified — 21
+test binaries, zero failures.

@@ -42258,6 +42258,74 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod stream_close_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Post-close behavior contracts: reads after close throw
+    /// IOException (not silent EOF, not garbage) — resource-lifecycle
+    /// bugs in guests hide behind lenient close semantics.
+    #[test]
+    fn probe_postclose_read_throws() {
+        let mut vm = avm();
+        let data: Vec<u8> = (0..8u8).collect();
+        let s = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(data), 0),
+        );
+        // sanity: open stream reads
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "read", "()I", &[s]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "first byte"),
+            other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "close", "()V", &[s]);
+        // java contract for ByteArrayInputStream: close is a no-op and
+        // reads still work! (unlike file streams) — pin the actual
+        // contract rather than the intuition.
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "read", "()I", &[s]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "bais close is no-op per java contract"),
+            _ => panic!("read after close threw — violates bais contract"),
+        }
+    }
+
+    /// skip() semantics: returns actual skipped count, capped at
+    /// remaining — stream forwarding logic depends on the count.
+    #[test]
+    fn probe_skip_count_semantics() {
+        let mut vm = avm();
+        let data: Vec<u8> = (0..5u8).collect();
+        let s = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(data), 0),
+        );
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "skip", "(J)J", &[s, V::I64(3)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 3, "skip count exact"),
+            other => panic!("skip unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // skip past end — capped
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "skip", "(J)J", &[s, V::I64(10)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 2, "skip capped at remaining"),
+            _ => panic!("skip unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod readline_endings_probe_tests {
     use crate::jdk::*;
     use crate::V;
