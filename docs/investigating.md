@@ -53146,6 +53146,14 @@ cont.8242 (BitSet algebra fuzz): 300 randomized set/clear/flip rounds
 against a u128 oracle — cardinality and membership exact at checkpoints.
 Healthy.
 
+cont.8235 — de.bernd.bikalo VERIFIED as app 97: clickview "mich" on
+the MaterialButton hit=true and the result panel filled with "Lese im
+Buch 2. Chronik das Kapitel 13" — random book+chapter selection
+computes and renders. A synchronous-compute counterexample to the
+coroutine wedge: instant random picks don't need continuation
+delivery. Layout caveat: button text "Drück mich" wraps oddly with a
+stray arrow glyph (text-measure family).
+
 cont.8243 (CRC32C implemented): java 9 Castagnoli checksum — canonical
 check vector 0xE3069283 for "123456789" oracle-pinned. Kafka/leveldb/
 parquet integrity paths unblocked.
@@ -53155,3 +53163,8 @@ next/previous/nextOrSame/previousOrSame DayOfWeek adjusters implemented
 on top of the existing tag-token machinery — oracle-date pinned
 (2024-01-15 Monday: next(Monday)=22nd, nextOrSame stays, previous
 (Friday)=12th). Scheduling/reporting date math unblocked.
+
+cont.8236 — mintime (thomaskuenneth) negative: coordinate taps on the
++ counter buttons produce no increment (0 min everywhere after 3
+taps). Material3/compose-styled buttons — likely compose-widget wedge
+family or tap-position miss; honestly not counted.
