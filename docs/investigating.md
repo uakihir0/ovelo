@@ -53008,3 +53008,7 @@ tripped pseudo_key_offsets_are_globally_unique — the test now references
 the production constant directly; a duplicated `#[test]` attribute in
 io.rs; a missing `#[cfg(test)]` on zdt_withfamily_probe_tests in time.rs.
 2552 lib tests green, workspace clippy clean.
+
+cont.8235 (Files.newBufferedReader/lines): streaming text lanes —
+file-line streams and charset-decoding buffered readers minted through
+the real FileInputStream/InputStreamReader chain, verified end-to-end.
