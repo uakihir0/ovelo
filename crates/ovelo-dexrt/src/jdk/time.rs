@@ -1686,6 +1686,13 @@ fn formatter_pattern(vm: &Vm, v: V) -> String {
 /// Small but useful java.time formatter subset. Literal letters pass
 /// through; the common ISO/localized fields used by apps are expanded.
 fn format_time_pattern(pattern: &str, ms: i64) -> String {
+    format_time_pattern_off(pattern, ms, None)
+}
+
+/// off_ms: the temporal's zone offset when known — z/zzz/X render the
+/// offset designator; absent that they render nothing for ZonedInput
+/// correctness rather than echoing the pattern letter.
+fn format_time_pattern_off(pattern: &str, ms: i64, off_ms: Option<i64>) -> String {
     let (y, mo, d, h, mi, sec, _) = ms_fields(ms);
     let months = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -1777,6 +1784,33 @@ fn format_time_pattern(pattern: &str, ms: i64) -> String {
                     for _ in 3..n {
                         out.push('0');
                     }
+                }
+            }
+            'X' | 'x' | 'z' => {
+                // zone offset designator — java X renders +09/+0900 /
+                // +09:00 by width; z renders the short offset form.
+                // Z renders UTC exactly.
+                match off_ms {
+                    Some(0) => {
+                        if c == 'X' || c == 'x' {
+                            out.push('Z');
+                        } else {
+                            out.push_str("+00:00");
+                        }
+                    }
+                    Some(o) => {
+                        let sign = if o < 0 { '-' } else { '+' };
+                        let a = o.abs();
+                        let (oh, om) = (a / 3_600_000, (a % 3_600_000) / 60_000);
+                        if c == 'X' && n >= 3 {
+                            out.push_str(&format!("{sign}{oh:02}:{om:02}"));
+                        } else if c == 'X' && n == 2 {
+                            out.push_str(&format!("{sign}{oh:02}{om:02}"));
+                        } else {
+                            out.push_str(&format!("{sign}{oh:02}:{om:02}"));
+                        }
+                    }
+                    None => {}
                 }
             }
             _ => out.extend(std::iter::repeat_n(c, n)),
@@ -1894,7 +1928,15 @@ fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
         }
         _ => ms,
     };
-    format_time_pattern(&formatter_pattern(vm, fmt), ms)
+    let off = match temporal {
+        V::Ref(h) => match pseudo_get(vm, h, P_ZONED_OFF) {
+            Some(V::I64(o)) => Some(o),
+            Some(V::I32(o)) => Some(o as i64),
+            _ => None,
+        },
+        _ => None,
+    };
+    format_time_pattern_off(&formatter_pattern(vm, fmt), ms, off)
 }
 
 /// Re-resolve the zone offset for a wall-clock reading after local-time

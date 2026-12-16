@@ -52591,3 +52591,9 @@ Instant rendered raw UTC regardless. Now mints a copy carrying the
 zone; format_temporal converts instant-shaped inputs into the zone
 wall (pinned: noon UTC renders 04:00 in wintertime LA — non-vacuous
 since the unshifted render is 12:00).
+
+cont.8100 (DateTimeFormatter zone letters): X/x/z pattern letters now
+render the temporal's zone offset (+09:00 forms by width, Z for UTC)
+instead of echoing the pattern letter verbatim into output. The
+temporal's offset threads through format_temporal into the new
+format_time_pattern_off; absent an offset the letters render nothing.
