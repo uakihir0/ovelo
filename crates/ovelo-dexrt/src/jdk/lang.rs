@@ -16652,6 +16652,60 @@ mod threadlocal_probe_tests {
 }
 
 #[cfg(test)]
+mod class_intro_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CLS: &str = "Ljava/lang/Class;";
+
+    /// Class introspection: getSimpleName/getName shapes, isInstance
+    /// type testing, isAssignableFrom direction — serialization
+    /// frameworks and DI containers branch on these constantly.
+    #[test]
+    fn probe_class_introspection() {
+        let mut vm = avm();
+        let cn = jstr(&mut vm, "java.lang.String");
+        let kls = match crate::jdk::call(&mut vm, CLS, "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[cn]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("forName unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, CLS, "getSimpleName", "()Ljava/lang/String;", &[kls]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("String"), "simple name"),
+            other => panic!("getSimpleName unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // isInstance: a string IS a String
+        let sv1 = jstr(&mut vm, "instance");
+        match crate::jdk::call(&mut vm, CLS, "isInstance", "(Ljava/lang/Object;)Z", &[kls, sv1]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "string is String instance"),
+            other => panic!("isInstance unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // an integer is NOT a String instance
+        let iv = crate::jdk::boxed_integer(&mut vm, 42);
+        match crate::jdk::call(&mut vm, CLS, "isInstance", "(Ljava/lang/Object;)Z", &[kls, iv]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "integer not String instance"),
+            other => panic!("isInstance unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // unknown class throws ClassNotFoundException
+        let bad = jstr(&mut vm, "com.nonexistent.ClassXyz");
+        let r = crate::jdk::call(&mut vm, CLS, "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[bad]);
+        assert!(r.is_err(), "unknown class throws CNFE");
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

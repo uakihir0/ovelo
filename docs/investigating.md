@@ -50726,3 +50726,6 @@ as one scalar through InputStreamReader.
 
 cont.7922 (DecimalFormat rendering pinned healthy): grouping
 separators, decimal padding, negative sign placement.
+
+cont.7923 (Class introspection pinned healthy): simple names,
+isInstance type discrimination both directions, CNFE on unknown.
