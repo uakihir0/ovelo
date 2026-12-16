@@ -9062,6 +9062,63 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 let _ = std::fs::create_dir_all(p);
                 Some(args.first().copied().unwrap_or(V::Ref(0)))
             }
+            "walkFileTree" => {
+                // defect #182: unimplemented — file managers and cache
+                // cleaners walk trees through this. Depth-first,
+                // preVisitDirectory → children → postVisitDirectory,
+                // visitFile per leaf; the visitor is a guest object
+                // invoked virtually. Cycle detection and FOLLOW_LINKS
+                // semantics are documented approximations.
+                let start_guest = path_at(0).unwrap_or_default();
+                let visitor = args.last().copied().unwrap_or(V::Ref(0));
+                let start_host = fspath(vm, &start_guest);
+                fn mint_path(vm: &mut Vm, text: &str) -> V {
+                    host(vm, "Ljava/nio/file/Path;", HostState::StrBuf(text.to_string()))
+                }
+                fn walk(
+                    vm: &mut Vm,
+                    host_p: &std::path::Path,
+                    guest_rel: &str,
+                    visitor: V,
+                    depth: usize,
+                ) -> Rt<()> {
+                    if depth > 64 {
+                        return Ok(());
+                    }
+                    let is_dir = host_p.is_dir();
+                    let pv = mint_path(vm, guest_rel);
+                    if is_dir {
+                        if let V::Ref(vh) = visitor { let _ = vm.call_virtual_rt(vh, "preVisitDirectory", &[pv, V::Ref(0)])?; }
+                        if let Ok(rd) = std::fs::read_dir(host_p) {
+                            let mut names: Vec<String> = rd
+                                .filter_map(|e| e.ok())
+                                .map(|e| e.file_name().to_string_lossy().to_string())
+                                .collect();
+                            names.sort();
+                            for n in names {
+                                let child_host = host_p.join(&n);
+                                let child_guest = if guest_rel.is_empty() {
+                                    n.clone()
+                                } else {
+                                    format!("{guest_rel}/{n}")
+                                };
+                                if child_host.is_dir() {
+                                    walk(vm, &child_host, &child_guest, visitor, depth + 1)?;
+                                } else {
+                                    let cv = mint_path(vm, &child_guest);
+                                    if let V::Ref(vh) = visitor { let _ = vm.call_virtual_rt(vh, "visitFile", &[cv, V::Ref(0)])?; }
+                                }
+                            }
+                        }
+                        if let V::Ref(vh) = visitor { let _ = vm.call_virtual_rt(vh, "postVisitDirectory", &[pv, V::Ref(0)])?; }
+                    } else {
+                        if let V::Ref(vh) = visitor { let _ = vm.call_virtual_rt(vh, "visitFile", &[pv, V::Ref(0)])?; }
+                    }
+                    Ok(())
+                }
+                walk(vm, &start_host, &start_guest, visitor, 0)?;
+                Some(args.last().copied().unwrap_or(V::Ref(0)))
+            }
             "newDirectoryStream" => {
                 let guest = path_at(0).unwrap_or_default();
                 Some(open_directory_stream(vm, &guest))
@@ -55941,6 +55998,72 @@ mod files_access_probe_tests {
             assert_eq!(call(&mut vm, "isWritable", pv2), 0, "444 not writable");
         }
         let _ = std::fs::remove_file(super::fspath(&vm, tp));
+    }
+}
+
+#[cfg(test)]
+mod walkfiletree_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #182 — Files.walkFileTree unimplemented. Pin: a guest
+    /// visitor whose preVisitDirectory THROWS must propagate the
+    /// exception out of walkFileTree (proves virtual dispatch into
+    /// guest visitor code actually fires).
+    #[test]
+    fn probe_walkfiletree_visitor_fires() {
+        use ovelo_dex::testdex::{build, C, M};
+        let vis = C {
+            ext: false,
+            class: "Ltest/BoomVisitor;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/nio/file/FileVisitor;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "preVisitDirectory",
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 1,
+                // new-instance v0,RuntimeException; athrow v0 — the init
+                // call is skipped so no external method ref is needed in
+                // the dex (ovelo does not verify init-before-throw).
+                insns: vec![0x0022, 0x0000, 0x0027],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        ovelo_dex::testdex::extra_type("Ljava/lang/RuntimeException;");
+        let (mut bytes, ix) = build(&[vis]);
+        let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+        for i in (0..bytes.len() - 4).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0022 {
+                bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+            }
+        }
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // sandbox tree: one nested dir
+        let dir = super::fspath(&vm, "wft-probe/sub");
+        let _ = std::fs::create_dir_all(&dir);
+        let ps = jstr(&mut vm, "wft-probe");
+        let start = match crate::jdk::call(&mut vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, V::Ref(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("Paths.get unresolved"),
+        };
+        let vh = vm.instantiate("Ltest/BoomVisitor;").unwrap_or(0);
+        assert!(vh != 0, "visitor instantiated");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/file/Files;",
+            "walkFileTree",
+            "(Ljava/nio/file/Path;Ljava/nio/file/FileVisitor;)Ljava/nio/file/Path;",
+            &[start, V::Ref(0), V::Ref(vh)],
+        );
+        assert!(r.is_err(), "visitor exception must propagate — proves virtual dispatch fired");
+        let _ = std::fs::remove_dir_all(super::fspath(&vm, "wft-probe"));
     }
 }
 
