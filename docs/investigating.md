@@ -52281,3 +52281,8 @@ process-launch state). Combined with snapfast this family plausibly
 accounts for the majority of non-dispatch interpreter overhead in real
 apps. Fix diffs prepared in ~/ovelo-work/perf-patch/ — apply post-gates
 with before/after measurement on the iget/parse-heavy benchmarks.
+
+cont.8081 (ZonedDateTime withZoneSameInstant/withZoneSameLocal):
+re-zoning converts through the UTC instant (wall shifts by the offset
+delta; the re-zoned value compares instant-equal to the source —
+pinned). Same-local keeps the wall and re-resolves the offset.

@@ -2101,6 +2101,43 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                 HostState::Millis(ms - off),
             )))
         }
+        "withZoneSameInstant" => {
+            // Same UTC instant re-zoned: the wall reading shifts by the
+            // offset difference. Travel/calendar apps convert event
+            // times into the viewer's zone through exactly this call.
+            let instant = zdt_instant_ms(vm, args[0]);
+            let zv = args.get(1).copied().unwrap_or(V::Ref(0));
+            let newoff = zone_off_ms_at(vm, zv, instant);
+            let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(instant + newoff));
+            if let V::Ref(zhh) = zh {
+                pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(newoff));
+                pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+            }
+            Some(Some(zh))
+        }
+        "withZoneSameLocal" => {
+            // Same wall reading re-zoned — the instant shifts instead.
+            let zv = args.get(1).copied().unwrap_or(V::Ref(0));
+            // resolve the new zone's offset at the wall reading
+            // interpreted under itself (fixed zones are exact; named
+            // zones use the first-guess rule documented for arithmetic)
+            let cur_off = match args.first().copied() {
+                Some(V::Ref(h)) => match pseudo_get(vm, h, P_ZONED_OFF) {
+                    Some(V::I64(o)) => o,
+                    Some(V::I32(o)) => o as i64,
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            let _ = cur_off;
+            let newoff = zone_off_ms_at(vm, zv, ms);
+            let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(ms));
+            if let V::Ref(zhh) = zh {
+                pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(newoff));
+                pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+            }
+            Some(Some(zh))
+        }
         "getZone" => {
             // The zone the temporal was zoned with — the constant-UTC
             // stand-in made zone-aware round trips (formatting with
@@ -8065,6 +8102,29 @@ mod zdt_compare_probe_tests {
                 }
             }
             other => panic!("getZone unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // withZoneSameInstant: 10:00+09:00 viewed at +01:00 is 02:00 —
+        // same instant, wall shifted by the offset difference
+        let z1 = match crate::jdk::call(&mut vm, "Ljava/time/ZoneOffset;", "ofTotalSeconds", "(I)Ljava/time/ZoneOffset;", &[V::I32(3600)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofTotalSeconds unresolved"),
+        };
+        match crate::jdk::call(&mut vm, ZDT, "withZoneSameInstant", "(Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[a, z1]) {
+            Ok(Some(Some(x))) => {
+                let hr = match crate::jdk::call(&mut vm, ZDT, "getHour", "()I", &[x]) {
+                    Ok(Some(Some(v))) => i32v(v),
+                    _ => panic!("getHour unresolved"),
+                };
+                assert_eq!(hr, 2, "10:00+09:00 re-zoned to +01:00 reads 02:00, got {hr}");
+                // same instant as the original
+                match crate::jdk::call(&mut vm, ZDT, "compareTo", "(Ljava/time/ZonedDateTime;)I", &[x, a]) {
+                    Ok(Some(Some(v))) => {
+                        assert_eq!(i32v(v), 0, "re-zoned keeps the instant");
+                    }
+                    _ => panic!("compareTo unresolved"),
+                }
+            }
+            other => panic!("withZoneSameInstant unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }
