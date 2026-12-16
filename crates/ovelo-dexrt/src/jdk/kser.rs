@@ -15,6 +15,13 @@ const LEXER: &str = "Lkotlinx/serialization/json/internal/ReaderJsonLexer;";
 const SLEXER: &str = "Lkotlinx/serialization/json/internal/StringJsonLexer;";
 const ALEXER: &str = "Lkotlinx/serialization/json/internal/AbstractJsonLexer;";
 
+
+/// Process-launch memo for OVELO_KSER_TRACE — the lexer host lanes read
+/// a raw environ walk per token-level operation (cont.8080).
+fn kser_trace_on() -> bool {
+    static KT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *KT.get_or_init(|| std::env::var_os("OVELO_KSER_TRACE").is_some())
+}
 fn this(args: &[V]) -> u32 {
     match args.first() {
         Some(V::Ref(h)) => *h,
@@ -415,7 +422,7 @@ fn set_lexer_pos(vm: &mut Vm, h: u32, pos: i32) {
 /// F-Droid routinely cross chunks, so falling back for them re-scans the
 /// whole string one interpreted character at a time.
 fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
-    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+    if kser_trace_on() {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if n < 40 || n.is_multiple_of(500) {
@@ -482,7 +489,7 @@ fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
         return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0));
     };
     let out = seq_substring(vm, source, key_start, key_end);
-    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+    if kser_trace_on() {
         static N3: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = N3.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if n < 70 {
@@ -673,7 +680,7 @@ fn skip_whitespaces_stream_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
         Ok(p) => p,
         Err(()) => return skip_whitespaces_dex(vm, args),
     };
-    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+    if kser_trace_on() {
         static NSKIP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = NSKIP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if n < 5 || n.is_multiple_of(1000) {
@@ -947,9 +954,11 @@ fn register_lexer(vm: &mut Vm) {
         "canConsumeValue",
         "()Z",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
-                || std::env::var_os("OVELO_KSER_NOCCV").is_some()
-            {
+            static NCCV: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            if *NCCV.get_or_init(|| {
+                std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
+                    || std::env::var_os("OVELO_KSER_NOCCV").is_some()
+            }) {
                 return Ok(can_consume_value_dex(vm, a));
             }
             Ok(can_consume_value_fast(vm, a))
@@ -960,9 +969,11 @@ fn register_lexer(vm: &mut Vm) {
         "consumeNextToken",
         "(C)V",
         Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-            if std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
-                || std::env::var_os("OVELO_KSER_NOCNTC").is_some()
-            {
+            static NCNTC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            if *NCNTC.get_or_init(|| {
+                std::env::var_os("OVELO_KSER_NOSKIPWS").is_some()
+                    || std::env::var_os("OVELO_KSER_NOCNTC").is_some()
+            }) {
                 return Ok(consume_next_token_char_dex(vm, a));
             }
             Ok(consume_next_token_char_fast(vm, a))
@@ -1234,7 +1245,7 @@ fn string_lexer_dex_or_throw(
 }
 
 fn consume_key_string_string_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
-    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+    if kser_trace_on() {
         static N2: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = N2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if n < 40 || n.is_multiple_of(500) {
@@ -1268,7 +1279,7 @@ fn consume_key_string_string_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
             .map(|s| jdynstr(vm, &s))
             .unwrap_or(V::Ref(0))
     };
-    if std::env::var_os("OVELO_KSER_TRACE").is_some() {
+    if kser_trace_on() {
         if let V::Ref(r) = out {
             if let Some(crate::Obj::Str(t)) = vm.heap.get(r) {
                 eprintln!(

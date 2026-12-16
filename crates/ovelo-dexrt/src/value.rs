@@ -42,7 +42,7 @@ pub enum Obj {
         /// Global `type_idx` of the class.
         class_idx: u64,
         /// Global `field_idx` → value.
-        fields: HashMap<u64, V>,
+        fields: hashbrown::HashMap<u64, V>,
     },
     /// Array (primitive or reference — elements keep their own type).
     Array {
@@ -65,7 +65,7 @@ pub enum Obj {
         /// Diagnostic detail (message).
         detail: String,
         /// Pseudo/field values keyed like `Instance` fields.
-        fields: HashMap<u64, V>,
+        fields: hashbrown::HashMap<u64, V>,
     },
     /// Host-provided class (framework/JDK): the class isn't defined in
     /// the DEX, so all behavior comes from builtins. `fields` keeps
@@ -80,7 +80,7 @@ pub enum Obj {
         /// Class descriptor (e.g. `Ljava/util/ArrayList;`).
         desc: String,
         /// Global `field_idx` → value, same keying as `Instance`.
-        fields: HashMap<u64, V>,
+        fields: hashbrown::HashMap<u64, V>,
         /// Builtin state chosen by the class descriptor.
         state: HostState,
     },

@@ -345,6 +345,19 @@ pub fn gen_bump(vm: &mut Vm, site: usize) {
     }
 }
 /// AOSP verb index for each XML rule attr name.
+
+/// Process-launch memo for OVELO_NO_MEAS_MEMO — the measure memoization
+/// lane read a raw environ walk per measure (cont.8079/8080).
+
+/// Process-launch memo for OVELO_CONTENT_FLOOR (cont.8080 family).
+fn content_floor_on() -> bool {
+    static CF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CF.get_or_init(|| std::env::var_os("OVELO_CONTENT_FLOOR").is_some())
+}
+fn no_meas_memo() -> bool {
+    static NMM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *NMM.get_or_init(|| std::env::var_os("OVELO_NO_MEAS_MEMO").is_some())
+}
 fn rel_rule_verb(name: &str) -> Option<u32> {
     Some(match name {
         "layout_toLeftOf" => 0,
@@ -8235,10 +8248,11 @@ pub(crate) fn call(
             // EXPERIMENT: OVELO_FRAME_DELAY stretches the frame period.
             // Layout re-measure cost on this cooperative VM scales with
             // frame rate; throttling it starves background work less.
-            let floor: i64 = std::env::var("OVELO_FRAME_DELAY")
+            static FDELAY: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+            let floor: i64 = *FDELAY.get_or_init(|| std::env::var("OVELO_FRAME_DELAY")
                 .ok()
                 .and_then(|v| v.parse().ok())
-                .unwrap_or(16);
+                .unwrap_or(16));
             let delay = if name == "postFrameCallback" {
                 floor
             } else {
@@ -9586,7 +9600,8 @@ pub(crate) fn call(
                 // notifyDataSetChanged" throws — the count/identity fidelity
                 // leaf is inside dex-side reads, not the double drive.
                 // OVELO_PAGERDRIVE=0 forces the drive off for bisection.
-                let host_drive = std::env::var("OVELO_PAGERDRIVE").ok().as_deref() != Some("0");
+                static PDRIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let host_drive = *PDRIVE.get_or_init(|| std::env::var("OVELO_PAGERDRIVE").ok().as_deref() != Some("0"));
                 if ad != 0 && host_drive {
                     pseudo_set(vm, this, P_TARGET, V::Ref(ad));
                     let n = match vm.call_virtual(ad, "getCount", &[]) {
@@ -12385,7 +12400,7 @@ pub(crate) fn call(
                     // content estimate is bind-timing noise (rows oscillate
                     // 8/56/156/204) — adopt the estimate instead so the
                     // collapsed intermediate never reaches layout.
-                    if std::env::var_os("OVELO_CONTENT_FLOOR").is_some()
+                    if content_floor_on()
                         && !children(vm, this).is_empty()
                     {
                         let cur = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
@@ -12446,7 +12461,7 @@ pub(crate) fn call(
             // it. Genuine zero measurements (GONE/empty views) DO call
             // setMeasuredDimension, so they still cache.
             let setdim_ok = pseudo_get(vm, this, P_MEAS_SETDIM).map(i32v) == Some(1);
-            if !measuring && dex_ran && setdim_ok && std::env::var_os("OVELO_NO_MEAS_MEMO").is_none() {
+            if !measuring && dex_ran && setdim_ok && !no_meas_memo() {
                 let mw = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
                 let mh = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                 vm.measure_memo
