@@ -16244,6 +16244,63 @@ mod double_special_probe_tests {
 }
 
 #[cfg(test)]
+mod identity_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// String intern identity: interned equal strings are
+    /// reference-identical — the JVM contract that makes `==` fast
+    /// paths correct for interns.
+    #[test]
+    fn probe_string_intern_identity() {
+        let mut vm = avm();
+        let a = jstr(&mut vm, "internable");
+        let b = jstr(&mut vm, "internable");
+        let ia = match crate::jdk::call(&mut vm, "Ljava/lang/String;", "intern", "()Ljava/lang/String;", &[a]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("intern unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let ib = match crate::jdk::call(&mut vm, "Ljava/lang/String;", "intern", "()Ljava/lang/String;", &[b]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("intern unresolved"),
+        };
+        match (ia, ib) {
+            (V::Ref(x), V::Ref(y)) => assert_eq!(x, y, "interned equal strings identical"),
+            _ => panic!("intern not refs"),
+        }
+    }
+
+    /// Boolean cached constants: valueOf(true) is Boolean.TRUE
+    /// identity — `==` comparisons against the constants must hold.
+    #[test]
+    fn probe_boolean_identity() {
+        let mut vm = avm();
+        const BOOL: &str = "Ljava/lang/Boolean;";
+        let t1 = crate::jdk::call(&mut vm, BOOL, "valueOf", "(Z)Ljava/lang/Boolean;", &[V::I32(1)]);
+        let t2 = crate::jdk::call(&mut vm, BOOL, "valueOf", "(Z)Ljava/lang/Boolean;", &[V::I32(1)]);
+        match (t1, t2) {
+            (Ok(Some(Some(V::Ref(x)))), Ok(Some(Some(V::Ref(y))))) => {
+                assert_eq!(x, y, "valueOf(true) identity stable")
+            }
+            _ => panic!("valueOf unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

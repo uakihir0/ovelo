@@ -50536,3 +50536,6 @@ collapsing, countTokens accuracy, exhaustion throw.
 
 cont.7904 (BigDecimal scale semantics pinned healthy): scale-sensitive
 equals vs scale-insensitive compareTo, decimal-exact addition.
+
+cont.7905 (identity contracts pinned healthy): string intern
+reference-identity, Boolean constant identity.
