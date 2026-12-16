@@ -52825,3 +52825,9 @@ subtractFrom all unimplemented. addTo/subtractFrom shift the receiver
 with month-end clamping (Jan31+P1M=Feb29 pinned) and preserve the
 receiver class. query() and the overlap-offset pair remain open
 (rare temporal-framework surface).
+
+cont.8216 (Math.multiplyFull/multiplyHigh): java 9/18 exact 128-bit
+product decomposition implemented via i128 — bignum/crypto limb
+arithmetic. Oracle pins: low(2^32,2^32)=0 high=1, high(-1,1)=-1 sign
+extension. Remaining scan residue is java 12+ rarities (String.indent/
+translateEscapes, Math.clamp) — noted, not yet needed by apps.
