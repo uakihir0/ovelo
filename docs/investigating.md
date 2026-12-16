@@ -53591,3 +53591,16 @@ through shared helpers, not re-dispatched calls). Pin locks table-replacement
 - RVDBG is now represented in `invoke_probes_enabled`, and both the recycler-view invoke probe and the post-return `getValue` METHDBG probe are fully skipped when the invoke-probe master gate is off. This removes the unconditional `method_sig` resolution that RVDBG previously paid on every invoke before discovering its env filter was unset.
 - Controlled alternating A/B against the post-INVOKE_PROBES binary (5 runs each): compiled invoke median 251→253ns (noise-neutral); interpreted-frame invoke median 215→211ns (small positive, within run-to-run spread). The patch is therefore primarily cost-model hygiene rather than a claimed additional large win. 2600 lib tests green (23 ignored); strict clippy errors 0.
 - GC multiplier sweep on feeder boot (90s fixed run): GCMULT=2 degenerated into 6537 collections / 55.5s scan time; default GCMULT=3 collected 5 times / 83.5ms; GCMULT=5 collected twice / 27.4ms; GCMULT=8 once / 10.5ms. Heap occupancy at the same point grew 135.9k→151.0k→197.8k slots for multipliers 3/5/8. Since even the default costs under 0.1% of the boot window while multiplier 8 costs +45% heap occupancy, GCMULT=3 remains the balanced default; no runtime change.
+
+cont.8254 — INPUT REVERSAL PIN (high value): esw add-event form
+reached via red-oval tap (navigation works); typing "TestEvent" lands
+in the Date field as "tnevEtseT" — REVERSED. Each keystroke prepends
+at position 0 instead of appending: the insertion cursor never
+advances (or selection anchor resets to 0 per event). This is a
+runtime-wide text-input defect class that may corrupt ALL typed input
+verification to date — previous input probes typed paths/single words
+where reversal either went unnoticed or the field cleared between.
+Immediate check for lanes: EditText insertion index/selection
+tracking after each key event. SECONDARY: tap at Title-field position
+routed focus/text to the Date field instead — focus retargeting
+still broken (consistent with cont.8078).
