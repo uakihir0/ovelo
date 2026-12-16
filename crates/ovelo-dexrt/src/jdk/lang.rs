@@ -18492,6 +18492,54 @@ mod intdecode_probe_tests {
 }
 
 #[cfg(test)]
+mod unsignedcmp_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const INT: &str = "Ljava/lang/Integer;";
+
+    /// Integer.compareUnsigned sign-bit inversion: negative ints sort
+    /// ABOVE all positives — protobuf varint and hash-ordering logic.
+    #[test]
+    fn probe_unsigned_comparison() {
+        let mut vm = avm();
+        // compareUnsigned(-1, 1) > 0 — -1 is 0xFFFFFFFF unsigned
+        match crate::jdk::call(&mut vm, INT, "compareUnsigned", "(II)I", &[V::I32(-1), V::I32(1)]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) > 0, "-1 unsigned above 1"),
+            other => panic!("compareUnsigned unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // compareUnsigned(1, -1) < 0
+        match crate::jdk::call(&mut vm, INT, "compareUnsigned", "(II)I", &[V::I32(1), V::I32(-1)]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) < 0, "1 unsigned below -1"),
+            other => panic!("compareUnsigned unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // equal — zero
+        match crate::jdk::call(&mut vm, INT, "compareUnsigned", "(II)I", &[V::I32(5), V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "equal zero"),
+            other => panic!("compareUnsigned unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // divideUnsigned(0xFFFFFFFE, 2) = 0x7FFFFFFF
+        match crate::jdk::call(&mut vm, INT, "divideUnsigned", "(II)I", &[V::I32(-2), V::I32(2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), i32::MAX, "unsigned division wraps"),
+            other => panic!("divideUnsigned unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

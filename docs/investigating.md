@@ -51497,3 +51497,6 @@ Full suite green.
 
 cont.8024 (duration arithmetic pinned healthy): plus/minus exact
 combination, millis conversion.
+
+cont.8025 (unsigned comparison pinned healthy): sign-bit inversion,
+wrap division.
