@@ -49816,3 +49816,10 @@ exactly and v1 answers the real bit reconstruction (timestamp =
 time_low|time_mid<<32|time_hi<<48, clockSequence low 14, node low 48).
 Failing-first pins both directions. uuid_call converted to the Rt
 form for honest throwing. Suite 2260 green, clippy clean.
+
+cont.7843 (defect: Scanner radix was inert): useRadix was grouped in
+the no-op bean arm and radix() answered null — hex/octal config file
+parsing either mismatched hex tokens or misread digit strings as
+decimal. Real radix state now: integer parse/hasNext both go through
+from_str_radix (signs preserved), radix() echoes. Pin: hex ff/10/zz
+discrimination matrix. Suite green.
