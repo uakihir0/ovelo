@@ -8526,6 +8526,39 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 };
                 Some(V::I32(yes as i32))
             }
+            "isReadable" | "isWritable" | "isExecutable" => {
+                // defect #181: these were unresolved (provider fell
+                // through) — permission pre-checks before file access
+                // read false defaults. java: existence plus the access
+                // mode. We run as the owning user, so mode bits resolve
+                // through the metadata exactly like java's access(2).
+                let p = fspath(vm, &arg_path(vm));
+                let yes = match std::fs::metadata(&p) {
+                    Err(_) => false,
+                    Ok(m) => {
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            let mode = m.permissions().mode();
+                            let bit = match name {
+                                "isReadable" => 0o444,
+                                "isWritable" => 0o222,
+                                _ => 0o111,
+                            };
+                            mode & bit != 0
+                        }
+                        #[cfg(not(unix))]
+                        {
+                            let _ = &m;
+                            match name {
+                                "isWritable" => !m.permissions().readonly(),
+                                _ => true,
+                            }
+                        }
+                    }
+                };
+                Some(V::I32(yes as i32))
+            }
             "newDirectoryStream" => {
                 let guest = arg_path(vm);
                 Some(open_directory_stream(vm, &guest))
@@ -8991,6 +9024,36 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     "notExists" => !p.exists(),
                     "isDirectory" => p.is_dir(),
                     _ => p.is_file(),
+                };
+                Some(V::I32(yes as i32))
+            }
+            "isReadable" | "isWritable" | "isExecutable" => {
+                // defect #181 — Files facade arm (the provider lane
+                // carries the same logic; both dispatches must cover it
+                // per the shadowing discipline).
+                let pstr = path_at(0).map(|p| fspath(vm, &p)).unwrap_or_default();
+                let yes = match std::fs::metadata(&pstr) {
+                    Err(_) => false,
+                    Ok(m) => {
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            let mode = m.permissions().mode();
+                            let bit = match name {
+                                "isReadable" => 0o444,
+                                "isWritable" => 0o222,
+                                _ => 0o111,
+                            };
+                            mode & bit != 0
+                        }
+                        #[cfg(not(unix))]
+                        {
+                            match name {
+                                "isWritable" => !m.permissions().readonly(),
+                                _ => true,
+                            }
+                        }
+                    }
                 };
                 Some(V::I32(yes as i32))
             }
@@ -40407,7 +40470,7 @@ mod print_writer_file_tests {
         // (same silent-drop family as Properties.store, cont.5452).
         let mut vm = pw_test_vm();
         let tmp = std::env::temp_dir().join(format!("ovelo-pw-{}.txt", std::process::id()));
-        let _ = std::fs::remove_file(&tmp);
+        let _ = std::fs::remove_file("files-acc-probe.bin");
         let file = std::fs::File::create(&tmp).unwrap();
         let fos = vm.alloc_host("Ljava/io/FileOutputStream;", HostState::File(file));
         let pw = vm.alloc_host("Ljava/io/PrintWriter;", HostState::Empty);
@@ -40418,7 +40481,7 @@ mod print_writer_file_tests {
         assert!(print_call(&mut vm, "printf", "", &[V::Ref(pw), V::Ref(fmt)]).is_ok());
         drop(vm);
         let body = std::fs::read_to_string(&tmp).unwrap_or_default();
-        let _ = std::fs::remove_file(&tmp);
+        let _ = std::fs::remove_file("files-acc-probe.bin");
         assert!(body.contains("persisted-line"), "println dropped: {body:?}");
         assert!(body.contains("n=7"), "printf dropped: {body:?}");
     }
@@ -55816,6 +55879,66 @@ mod urlconn_headers_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "missing answers default"),
             other => panic!("getHeaderFieldInt default unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod files_access_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #181 — Files.isReadable/isWritable/isExecutable unresolved.
+    /// java: existence plus the access mode bits.
+    #[test]
+    fn probe_files_access_modes() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // create through a guest FileOutputStream so the sandbox path is real
+        let fp = jstr(&mut vm, "files-acc-probe.bin");
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, fp]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        let tp = "files-acc-probe.bin";
+        let mkpath = |vm: &mut crate::Vm, p: &str| -> V {
+            let ps = jstr(vm, p);
+            match crate::jdk::call(vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, V::Ref(0)]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("Paths.get unresolved"),
+            }
+        };
+        const FILES: &str = "Ljava/nio/file/Files;";
+        let call = |vm: &mut crate::Vm, name: &str, path: V| -> i32 {
+            match crate::jdk::call(vm, FILES, name, "", &[path]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => -99,
+            }
+        };
+        let pv = mkpath(&mut vm, tp);
+        assert_eq!(call(&mut vm, "isReadable", pv), 1, "own file readable");
+        assert_eq!(call(&mut vm, "isWritable", pv), 1, "own file writable");
+        // nonexistent → all false
+        let nx = mkpath(&mut vm, "/nonexistent-ovelo-probe-zzz");
+        assert_eq!(call(&mut vm, "isReadable", nx), 0, "nonexistent not readable");
+        assert_eq!(call(&mut vm, "isWritable", nx), 0, "nonexistent not writable");
+        // chmod 444 → not writable but readable
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let hostp = super::fspath(&vm, "files-acc-probe.bin");
+            std::fs::set_permissions(hostp, std::fs::Permissions::from_mode(0o444)).unwrap();
+            let pv2 = mkpath(&mut vm, tp);
+            assert_eq!(call(&mut vm, "isReadable", pv2), 1, "444 still readable");
+            assert_eq!(call(&mut vm, "isWritable", pv2), 0, "444 not writable");
+        }
+        let _ = std::fs::remove_file("files-acc-probe.bin");
     }
 }
 

@@ -53682,3 +53682,9 @@ the header name and the caller default — cache-freshness logic read everything
 as expired-never. IMF-fixdate parser (RFC 7231) implemented with oracle
 vectors; missing/unparseable answers 0 per spec, header-int answers the
 caller's default when absent.
+
+cont.8291 (defect #181 Files.isReadable/isWritable/isExecutable): unresolved
+in both dispatch lanes — implemented in the canonical Files facade AND the
+provider lane (shadowing discipline: the first attempt only covered the
+provider and the pin caught the facade miss). Mode-bit resolution through
+unix metadata; nonexistent paths answer false; probe covers chmod 444.
