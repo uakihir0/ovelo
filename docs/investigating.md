@@ -50651,3 +50651,6 @@ suffice. Sensor chain for polling-style apps is broken somewhere
 between runner dispatch and display update — lane target: trace
 SensorEvent delivery frequency + the angle-display invalidation path
 in org.woheller69.level (repro: holdkey script above).
+
+cont.7913 (PrintWriter composition pinned healthy): print/println
+chaining, line termination, flush delivery.
