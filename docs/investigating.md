@@ -51713,3 +51713,6 @@ unaffected because raw forwarding is lossless for them.
 
 cont.8052 (existence discrimination pinned healthy): real file
 detected, absent path false.
+
+cont.8053 (sublist write-through pinned healthy): view mutation lands
+in the backing list.
