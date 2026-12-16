@@ -51197,3 +51197,7 @@ lever remains executing fewer guest instructions — the AOT path
 whose census constraints are recorded in cont.7832. Prioritize
 measurement of WHICH opcode families dominate step time before
 choosing the compilation substrate.
+
+cont.7982 (math direction exactness pinned healthy): floor/ceil
+infinity directions, java round half-up on both signs, abs overflow
+contract.

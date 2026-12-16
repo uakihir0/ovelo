@@ -17829,6 +17829,59 @@ mod sbindex_probe_tests {
 }
 
 #[cfg(test)]
+mod mathutil_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const MATH: &str = "Ljava/lang/Math;";
+
+    /// Math utility exactness: floor/ceil/round direction on negative
+    /// values (the treachery axis), abs of negative, max/min ordering.
+    #[test]
+    fn probe_math_direction_exactness() {
+        let mut vm = avm();
+        // floor(-2.5) = -3.0 (toward negative infinity, not truncation)
+        match crate::jdk::call(&mut vm, MATH, "floor", "(D)D", &[V::F64(-2.5)]) {
+            Ok(Some(Some(v))) => assert_eq!(f64v(v), -3.0, "floor toward -inf"),
+            other => panic!("floor unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // ceil(-2.5) = -2.0
+        match crate::jdk::call(&mut vm, MATH, "ceil", "(D)D", &[V::F64(-2.5)]) {
+            Ok(Some(Some(v))) => assert_eq!(f64v(v), -2.0, "ceil toward +inf"),
+            other => panic!("ceil unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // round(-2.5) = -2 (java rounds half UP — toward positive)
+        match crate::jdk::call(&mut vm, MATH, "round", "(D)J", &[V::F64(-2.5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), -2, "java round half-up"),
+            other => panic!("round unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // round(2.5) = 3
+        match crate::jdk::call(&mut vm, MATH, "round", "(D)J", &[V::F64(2.5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 3, "positive half rounds up"),
+            _ => panic!("round unresolved"),
+        }
+        // abs(Integer.MIN_VALUE) stays negative — the overflow contract
+        match crate::jdk::call(&mut vm, MATH, "abs", "(I)I", &[V::I32(i32::MIN)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), i32::MIN, "abs overflow stays negative"),
+            other => panic!("abs unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
