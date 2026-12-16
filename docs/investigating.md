@@ -54243,6 +54243,13 @@ WHICH lane a caller used. Failing-first pin caught it in the new ofOffset
 probe. Audit note: the two reader lanes should ideally unify; meanwhile both
 now agree.
 
+cont.8276 — com.aptasystems.dicewarepasswordgenerator VERIFIED as app
+112: boot passphrase "ate corvus fully annum bomb lamp" regenerates to
+"uproar spud table pease vital shu" on clickview NEW PASSWORD hit=true.
+Click → diceware wordlist random selection → display chain alive (same
+class as vectura passwordgenerator 110). Wordlist radio group (REINHOLD
+selected) and entropy-source radios render correctly.
+
 cont.8339 (defect #219 DecimalFormat discard family): setMaximumIntegerDigits
 was silently dropped (the shared setter arm only wrote the minInt slot); the
 integer-digit getters, multiplier and parseBigDecimal round-trips were missing
