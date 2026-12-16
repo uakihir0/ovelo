@@ -54086,3 +54086,20 @@ and clear(field) wiped the whole calendar to epoch. Field-set state is now a
 P_CAL_SETMASK bitmask — set() marks, clear() clears all+epoch, clear(f) only
 unsets bit f, setTime/setTimeInMillis reset the mask (java recomputes fields
 from the assigned instant).
+
+cont.8272 — deadhash canary retest after Security-provider-registry
+(#202) + bit-op lanes: STILL wedged. Path input lands forward-correct
+every boot, but neither clickview CALCULATE (never fires — input
+intermittency) nor coordinate taps on the button produce any hash rows.
+The compute-commit wedge is unchanged. Negative datapoint: the digest
+failure is NOT explained by a missing JCE provider registry alone.
+
+cont.8273 — spacetraderclassic canvas split evidence: the title screen
+(starfield, planet bitmaps, ship sprite, custom-font text) renders with
+full fidelity on a custom canvas — so custom-canvas apps CAN composite
+correctly, unlike the blank cpudefense game surface. But coordinate taps
+on the custom-drawn START text produce no response: hit delivery into
+custom canvas views is dead in this app. Refines the surface pin into
+two separable defects: (a) some surfaces never composite (cpudefense,
+dame board) vs (b) input never reaches custom canvas hit logic even when
+rendering is perfect (spacetrader).
