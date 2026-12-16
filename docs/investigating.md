@@ -50456,3 +50456,8 @@ gradient sand, overlaid timer digits, button row — high fidelity) but
 timer-interaction chain inconclusive: manual-entry tap and timer tap
 produced zero change; no positive signal chain, honestly not counted.
 Triage census negative result journaled in cont.7827.
+
+cont.7895 (ByteBuffer cursor machine pinned healthy): put position
+advancement, flip semantics, remaining tracking, drain order exact.
+Second module-name collision (bytebuffer_probe_tests existed) —
+renamed; the grep-before-insert lesson re-confirmed as necessary.
