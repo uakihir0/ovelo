@@ -50381,3 +50381,8 @@ nextInt is -1170105035 on every runtime, now including ours.
 
 cont.7885 (String.format conversion matrix pinned healthy):
 width/zero padding, hex, precision, percent literal exact.
+
+cont.7886 (StringBuilder surrogate/setLength pinned healthy):
+appendCodePoint astral pairs, codePointAt scalar reconstruction,
+setLength truncation/zero-unit padding exact. shallow+instantiate
+census floors re-confirmed — full rotation green this era.

@@ -15931,6 +15931,85 @@ mod format_edge_probe_tests {
 }
 
 #[cfg(test)]
+mod stringbuilder_surrogate_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SB: &str = "Ljava/lang/StringBuilder;";
+
+    /// appendCodePoint of an astral character produces the surrogate
+    /// PAIR — length() counts both UTF-16 units, charAt indexes units.
+    /// Emoji-capable text pipelines corrupt on single-unit answers.
+    #[test]
+    fn probe_appendcodepoint_surrogate_pair() {
+        let mut vm = avm();
+        let sb = host(&mut vm, SB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        // U+1F600 GRINNING FACE — astral
+        let r = crate::jdk::call(&mut vm, SB, "appendCodePoint", "(I)Ljava/lang/StringBuilder;", &[sb, V::I32(0x1F600)]);
+        assert!(r.is_ok(), "appendCodePoint ok");
+        match crate::jdk::call(&mut vm, SB, "length", "()I", &[sb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "astral char is two UTF-16 units"),
+            other => panic!("length unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // toString round trips the emoji
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => {
+                let s = sv(&vm, x).unwrap_or_default();
+                assert_eq!(s.chars().count(), 1, "one scalar");
+                assert_eq!(s.encode_utf16().count(), 2, "two units");
+            }
+            _ => panic!("toString unresolved"),
+        }
+        // codePointAt(0) returns the full scalar
+        match crate::jdk::call(&mut vm, SB, "codePointAt", "(I)I", &[sb, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0x1F600, "full scalar reconstructed"),
+            _ => panic!("codePointAt unresolved"),
+        }
+    }
+
+    /// setLength truncating then extending pads with zero units —
+    /// java's exact contract.
+    #[test]
+    fn probe_setlength_pad_contract() {
+        let mut vm = avm();
+        let sb = host(&mut vm, SB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        let a = jstr(&mut vm, "abcdef");
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;", &[sb, a]);
+        // truncate to 3
+        let _ = crate::jdk::call(&mut vm, SB, "setLength", "(I)V", &[sb, V::I32(3)]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("abc"), "truncated"),
+            _ => panic!("toString unresolved"),
+        }
+        // extend to 5 — two zero units padding
+        let _ = crate::jdk::call(&mut vm, SB, "setLength", "(I)V", &[sb, V::I32(5)]);
+        match crate::jdk::call(&mut vm, SB, "length", "()I", &[sb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 5, "extended length"),
+            _ => panic!("length unresolved"),
+        }
+        match crate::jdk::call(&mut vm, SB, "charAt", "(I)C", &[sb, V::I32(4)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "padding is zero unit"),
+            other => panic!("charAt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
