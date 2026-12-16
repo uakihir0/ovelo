@@ -53632,3 +53632,9 @@ selection/cursor position reads as 0 — apps/fields that insert
 programmatically at the cursor position (esw's masked date input)
 prepend every char. So: Selection/selectionStart semantics broken,
 not key delivery.
+
+cont.8287 (defect #177 DateTimeFormatter.withLocale): same-object return
+dropped the override — same family as withZone's defect #150, one lane over.
+Now mints a new formatter carrying pattern + zone + the locale override;
+getLocale reads it back (was unresolved before). Chronology/DecimalStyle
+aspects stay documented-rare.
