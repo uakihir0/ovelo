@@ -8127,7 +8127,12 @@ fn enum_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opti
             }
             Some(Some(a))
         }
-        "describeConstable" => Some(Some(V::Ref(0))),
+        "describeConstable" => {
+            // java 12: enum constants ARE loadable constants — the
+            // Optional carries the constant itself, not empty. (A null
+            // object reference here NPE'd every isPresent() call.)
+            Some(Some(host(vm, "Ljava/util/Optional;", HostState::Slot(args[0]))))
+        }
         _ => None,
     })
 }

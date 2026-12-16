@@ -53432,3 +53432,9 @@ constant-null reflective array introspection fixed — element class for
 array types, array-of-this minted for arrayType. Bare-constant audit
 across java.* lanes is now dry: every remaining constant answer carries
 a justification comment.
+
+cont.8270 (describeConstable answers real Optional): null object reference
+NPE'd every caller; enum constants are loadable constants so the Optional
+carries the enum itself. Bare-null audit remainder verified justified
+(Security provider absence is the designed answer, initialValue null is
+the java default).
