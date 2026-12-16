@@ -15669,6 +15669,197 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod list_remove_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AL: &str = "Ljava/util/ArrayList;";
+
+    /// remove(int) removes BY INDEX returning the element; remove(Object)
+    /// removes BY VALUE returning boolean — the java overload pair every
+    /// list editor depends on.
+    #[test]
+    fn probe_remove_overload_split() {
+        let mut vm = avm();
+        let items: Vec<V> = ["x", "y", "z"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        // remove index 1 — returns "y"
+        match crate::jdk::call(&mut vm, AL, "remove", "(I)Ljava/lang/Object;", &[l, V::I32(1)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("y"), "index remove returns element"),
+            other => panic!("remove(I) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, AL, "size", "()I", &[l]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "shrunk"),
+            _ => panic!("size unresolved"),
+        }
+        // remove by value — true, list is [x]
+        let zv = jstr(&mut vm, "z");
+        match crate::jdk::call(&mut vm, AL, "remove", "(Ljava/lang/Object;)Z", &[l, zv]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "value remove true"),
+            other => panic!("remove(Object) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // absent value — false
+        let absent = jstr(&mut vm, "nothere");
+        match crate::jdk::call(&mut vm, AL, "remove", "(Ljava/lang/Object;)Z", &[l, absent]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "absent false"),
+            _ => panic!("unresolved"),
+        }
+        // index out of range throws
+        let r = crate::jdk::call(&mut vm, AL, "remove", "(I)Ljava/lang/Object;", &[l, V::I32(99)]);
+        assert!(r.is_err(), "oob remove throws");
+    }
+}
+
+#[cfg(test)]
+mod optional_deep_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const OPT: &str = "Ljava/util/Optional;";
+
+    /// Optional core contracts: ofNullable null/empty split, orElse
+    /// fallback, get throws on empty, map presence transformation —
+    /// the null-avoidance idiom chaining through every modern api.
+    #[test]
+    fn probe_optional_core_contracts() {
+        let mut vm = avm();
+        // ofNullable(null) is empty
+        let e = match crate::jdk::call(&mut vm, OPT, "ofNullable", "(Ljava/lang/Object;)Ljava/util/Optional;", &[V::Ref(0)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("ofNullable unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, OPT, "isPresent", "()Z", &[e]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "null empty"),
+            _ => panic!("isPresent unresolved"),
+        }
+        // orElse fallback fires
+        let fallback = jstr(&mut vm, "fallback");
+        match crate::jdk::call(&mut vm, OPT, "orElse", "(Ljava/lang/Object;)Ljava/lang/Object;", &[e, fallback]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("fallback"), "empty orElse fallback"),
+            other => panic!("orElse unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // get on empty throws NoSuchElementException
+        let r = crate::jdk::call(&mut vm, OPT, "get", "()Ljava/lang/Object;", &[e]);
+        assert!(r.is_err(), "get on empty throws");
+        // present optional — isPresent true, get returns value, orElse ignored
+        let v1 = jstr(&mut vm, "present");
+        let p = match crate::jdk::call(&mut vm, OPT, "ofNullable", "(Ljava/lang/Object;)Ljava/util/Optional;", &[v1]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        match crate::jdk::call(&mut vm, OPT, "isPresent", "()Z", &[p]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "present"),
+            _ => panic!("isPresent unresolved"),
+        }
+        match crate::jdk::call(&mut vm, OPT, "get", "()Ljava/lang/Object;", &[p]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("present"), "get value"),
+            _ => panic!("get unresolved"),
+        }
+        let fb2 = jstr(&mut vm, "unused");
+        match crate::jdk::call(&mut vm, OPT, "orElse", "(Ljava/lang/Object;)Ljava/lang/Object;", &[p, fb2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("present"), "orElse keeps value"),
+            _ => panic!("orElse unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod stream_pipeline_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Stream count/distinct/skip/limit terminal+intermediate semantics
+    /// that don't need guest lambdas — the structural contracts.
+    #[test]
+    fn probe_stream_structural_ops() {
+        let mut vm = avm();
+        let items: Vec<V> = ["a", "b", "b", "c"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let list = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "<init>", "()V", &[list]);
+        let stream = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "stream", "()Ljava/util/stream/Stream;", &[list]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("stream unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let sc = crate::jdk::class_of(&vm, stream);
+        // count is 4
+        match crate::jdk::call(&mut vm, &sc, "count", "()J", &[stream]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 4, "count"),
+            other => panic!("count unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // distinct then count is 3 — need a fresh stream (consumed)
+        let stream2 = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "stream", "()Ljava/util/stream/Stream;", &[list]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("stream unresolved"),
+        };
+        let sc2 = crate::jdk::class_of(&vm, stream2);
+        let d = match crate::jdk::call(&mut vm, &sc2, "distinct", "()Ljava/util/stream/Stream;", &[stream2]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("distinct unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let dc = crate::jdk::class_of(&vm, d);
+        match crate::jdk::call(&mut vm, &dc, "count", "()J", &[d]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 3, "distinct count"),
+            other => panic!("count unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // limit then count
+        let stream3 = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "stream", "()Ljava/util/stream/Stream;", &[list]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("stream unresolved"),
+        };
+        let sc3 = crate::jdk::class_of(&vm, stream3);
+        let lim = match crate::jdk::call(&mut vm, &sc3, "limit", "(J)Ljava/util/stream/Stream;", &[stream3, V::I64(2)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("limit unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let lc = crate::jdk::class_of(&vm, lim);
+        match crate::jdk::call(&mut vm, &lc, "count", "()J", &[lim]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 2, "limit caps"),
+            _ => panic!("count unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod collections_immut_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -15742,7 +15933,7 @@ mod collections_immut_probe_tests {
 #[cfg(test)]
 mod tokenizer_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15794,7 +15985,7 @@ mod tokenizer_probe_tests {
 #[cfg(test)]
 mod string_case_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15953,12 +16144,8 @@ mod iterator_remove_probe_tests {
         };
         let ic = crate::jdk::class_of(&vm, it);
         // walk: remove "drop"
-        loop {
-            let hn = match crate::jdk::call(&mut vm, &ic, "hasNext", "()Z", &[it]) {
-                Ok(Some(Some(v))) => i32v(v),
-                _ => break,
-            };
-            if hn == 0 {
+        while let Ok(Some(Some(hnv))) = crate::jdk::call(&mut vm, &ic, "hasNext", "()Z", &[it]) {
+            if i32v(hnv) == 0 {
                 break;
             }
             let elem = match crate::jdk::call(&mut vm, &ic, "next", "()Ljava/lang/Object;", &[it]) {
@@ -16334,7 +16521,7 @@ mod bitset_ops_probe_tests {
             }
             b
         };
-        let x = mk(&mut vm, &[1, 3, 5]);
+        let _x = mk(&mut vm, &[1, 3, 5]);
         let y = mk(&mut vm, &[3, 5, 7]);
         // xor: {1,7}
         let xx = mk(&mut vm, &[1, 3, 5]);

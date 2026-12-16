@@ -50663,3 +50663,57 @@ STUBDBG census negative result: 6 diverse apps (omweather, filemanager,
 diary, hourglass, spacetrader, regexcrossword) hit ZERO unimplemented-
 framework stubs in first 16s of boot — the boot-path framework surface
 is mature; defects now live in semantics/rendering, not missing methods.
+
+cont.7914 (stream structural ops pinned healthy): count, distinct
+dedup, limit capping.
+
+cont.7915 (Optional core contracts pinned healthy): null/empty split,
+orElse semantics, get-throws-on-empty, presence passthrough.
+
+cont.7916 (remove overload split pinned healthy): remove(int) by-index
+element return, remove(Object) by-value boolean, absent false, oob throw.
+
+## cont.7860 — vm_lock abort root-caused: coroutine thread migration leaks the recursive mutex count (9055 EPERM/min)
+
+The status-134 / SIGABRT-at-jni.rs:325 crash family (v5 census, feeder
+edit-feed 2026-12-15) is root-caused by direct experiment:
+
+1. macOS recursive pthread mutexes fail pthread_mutex_lock with rc=35
+   (EAGAIN) at recursion depth exactly 65535 — verified with a 10-line C
+   probe (`/tmp/mtest.c` pattern). The crash backtrace showed only ~32
+   live invoke nestings, so the count could not be live depth: it leaks.
+2. New instrumentation (lock-failure rc logging, guard-drop unlock
+   failure logging, depth milestones) caught the leak red-handed within
+   45 seconds of a normal feeder boot: 9055 `guard-drop unlock FAILED
+   rc=1 (EPERM)` events in the first minute, EVERY one at depth_tls=0.
+3. The mechanism: a coroutine holding vm_lock levels suspends and
+   resumes on a DIFFERENT host pthread. The resuming thread's drop of
+   the VmLock guard calls pthread_mutex_unlock on a mutex owned by the
+   ORIGINAL thread — EPERM, the unlock is a no-op, the mutex recursion
+   count never decrements. Each migration while holding the lock leaks
+   the held levels permanently; ~9000/minute under compose boot churn
+   reaches the 65535 ceiling in 10-20 minutes of heavy activity —
+   matching every observed crash timeline (minutes-long sessions die,
+   short gates survive).
+4. The global depth accounting meanwhile runs hugely negative
+   (4294966735 == -561) — accounting decouples from mutex reality
+   because decrements happen on migrated threads that never
+   incremented.
+
+Fix direction: the pthread recursive mutex's ownership semantics are
+fundamentally incompatible with migratable coroutines holding the lock.
+Options: (a) userspace recursion-counted lock keyed on logical rather
+than pthread ownership, (b) pinning coroutines to host threads while
+holding the VM lock, (c) releasing the lock across all suspension
+points. Analysis before surgery — the locking semantics protect real
+cross-thread races with JNI env callbacks.
+
+cont.7917 (StringBuilder positional edits pinned healthy): insert
+shift, delete range, replace splice, reverse — exact string results.
+
+cont.7918 (digest chunking invariance pinned healthy): incremental
+SHA-256 updates compose to the exact "abc" oracle digest regardless
+of chunk boundaries.
+
+cont.7919 (regex group capture pinned healthy): group(0) whole match,
+positional capture extraction, find advancement.

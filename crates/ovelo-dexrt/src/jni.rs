@@ -281,7 +281,18 @@ impl Drop for VmLock {
             VM_OWNER.store(0, std::sync::atomic::Ordering::Relaxed);
         }
         unsafe {
-            pthread_mutex_unlock(vm_mtx());
+            let rc = pthread_mutex_unlock(vm_mtx());
+            if rc != 0 {
+                // 16=EPERM: this thread does not own the mutex — the
+                // canonical signature of a coroutine migrating host
+                // threads while holding lock levels: the drop unlocks
+                // nothing, the recursion count leaks permanently, and
+                // the mutex eventually hits the 65535 EAGAIN ceiling.
+                eprintln!(
+                    "[vmlock] guard-drop unlock FAILED rc={rc} depth_tls={} — 16=EPERM(thread migration leak) 22=EINVAL",
+                    depth_get(),
+                );
+            }
         }
     }
 }
@@ -320,13 +331,35 @@ pub(crate) fn vm_lock() -> VmLock {
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     unsafe {
-        if pthread_mutex_lock(vm_mtx()) != 0 {
+        let rc = pthread_mutex_lock(vm_mtx());
+        if rc != 0 {
             // Continuing without the lock is UB; aborting is safer.
+            // The rc discriminates the failure families: 35=EAGAIN is
+            // the recursive mutex's 65535 recursion-count ceiling (the
+            // count grows when lock acquisitions leak past their paired
+            // unlocks, or guest invoke recursion genuinely nests that
+            // deep); 22=EINVAL is mutex-storage corruption.
+            eprintln!(
+                "[vmlock] lock FAILED rc={rc} depth_tls={} depth_global={} — 35=EAGAIN(recursion ceiling 65535) 22=EINVAL(corrupt) 11=EDEADLK",
+                depth_get(),
+                VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed),
+            );
             std::process::abort();
         }
     }
     let d = VM_DEPTH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     depth_inc();
+    // Depth-growth telemetry: the mutex recursion count mirrors this
+    // thread's invoke nesting. Crossing power-of-two bands past 1024
+    // logs once per band — unbounded growth in normal operation is the
+    // leak signature; a stable shallow maximum exonerates the locking
+    // and points at genuine guest recursion.
+    {
+        let td = depth_get();
+        if td >= 1024 && td.is_power_of_two() {
+            eprintln!("[vmlock] depth milestone tls={td} global={}", d + 1);
+        }
+    }
     if d == 0 {
         // The thread id never changes, but the naive form paid a
         // pthread_threadid_np syscall on EVERY outermost lock
