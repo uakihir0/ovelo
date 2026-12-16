@@ -17305,6 +17305,57 @@ mod stringconv_probe_tests {
 }
 
 #[cfg(test)]
+mod intunsigned_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const INT: &str = "Ljava/lang/Integer;";
+
+    /// Unsigned integer operations: compareUnsigned treats values as
+    /// unsigned magnitudes (negative ints are LARGE), divideUnsigned/
+    /// remainderUnsigned exactness — hash tables and network protocols
+    /// use unsigned arithmetic on signed storage.
+    #[test]
+    fn probe_unsigned_int_ops() {
+        let mut vm = avm();
+        // compareUnsigned(-1, 1): -1 is 0xffffffff unsigned — GREATER
+        match crate::jdk::call(&mut vm, INT, "compareUnsigned", "(II)I", &[V::I32(-1), V::I32(1)]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) > 0, "unsigned -1 greater than 1"),
+            other => panic!("compareUnsigned unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // divideUnsigned(0xffffffff, 2) — large unsigned division
+        match crate::jdk::call(&mut vm, INT, "divideUnsigned", "(II)I", &[V::I32(-1), V::I32(2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v) as u32, 0xffffffffu32 / 2, "unsigned division"),
+            other => panic!("divideUnsigned unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // toUnsignedLong sign-free widening
+        match crate::jdk::call(&mut vm, INT, "toUnsignedLong", "(I)J", &[V::I32(-1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0xffffffff, "unsigned widening no sign extension"),
+            other => panic!("toUnsignedLong unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // parseUnsignedInt accepts values past Integer.MAX_VALUE
+        let big = jstr(&mut vm, "4294967295");
+        match crate::jdk::call(&mut vm, INT, "parseUnsignedInt", "(Ljava/lang/String;)I", &[big]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "max unsigned parses to -1 bits"),
+            other => panic!("parseUnsignedInt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

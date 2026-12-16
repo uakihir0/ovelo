@@ -51012,3 +51012,6 @@ propagates end to end.
 
 cont.7958 (string/bytes conversion pinned healthy): UTF-8 multibyte
 expansion, decode inversion through the charset ctor.
+
+cont.7959 (unsigned int ops pinned healthy): unsigned comparison
+magnitude ordering, division, sign-free widening, overflow parse.
