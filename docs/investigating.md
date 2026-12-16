@@ -52204,3 +52204,11 @@ slot index → bounds check. Overflow path keeps today's semantics
 bit-exact. Census still gates the investment: OVELO_OPCENSUS on a real
 boot decides whether iget+iput share justifies the migration vs the
 cheap unconditional fast-hasher patch (prepared, applies post-gates).
+
+cont.8079 (defect #139: ZonedDateTime comparisons ordered by wall
+clock): isBefore/isAfter/compareTo/equals read the LOCAL wall millis —
+10:00+09:00 compared isAfter 02:00+01:00 though they are the same
+instant. Cross-zone event ordering (calendar/scheduling apps sorting
+items zoned per-user) was systematically wrong. Comparisons now read
+the UTC instant (wall minus the zone-offset pseudo); equals keeps the
+stricter wall+offset equality. Failing-first pinned.

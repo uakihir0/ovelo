@@ -1869,6 +1869,23 @@ fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
     format_time_pattern(&formatter_pattern(vm, fmt), millis_of(vm, temporal))
 }
 
+/// The UTC instant of a zoned temporal: host ZonedDateTime stores
+/// LOCAL wall millis plus the zone-offset pseudo — comparisons must
+/// subtract the offset or two same-instant zonings in different zones
+/// order by their wall clocks (defect #139: 10:00+09:00 compared
+/// isAfter 02:00+01:00 though they ARE the same instant).
+fn zdt_instant_ms(vm: &Vm, v: V) -> i64 {
+    let ms = millis_of(vm, v);
+    match v {
+        V::Ref(h) => match pseudo_get(vm, h, P_ZONED_OFF) {
+            Some(V::I64(o)) => ms - o,
+            Some(V::I32(o)) => ms - o as i64,
+            _ => ms - host_tz_offset_ms(ms),
+        },
+        _ => ms,
+    }
+}
+
 fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     zoneddatetime_call_as(vm, "Ljava/time/ZonedDateTime;", name, args)
 }
@@ -2014,10 +2031,19 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
             Some(Some(V::I64(ms - off)))
         }
         "getNano" => Some(Some(V::I32(((ms.rem_euclid(1000)) * 1_000_000) as i32))),
-        "isBefore" => Some(Some(V::I32((ms < millis_of(vm, args[1])) as i32))),
-        "isAfter" => Some(Some(V::I32((ms > millis_of(vm, args[1])) as i32))),
-        "equals" => Some(Some(V::I32((ms == millis_of(vm, args[1])) as i32))),
-        "compareTo" => Some(Some(V::I32(ms.cmp(&millis_of(vm, args[1])) as i32))),
+        "isBefore" => Some(Some(V::I32(
+            (zdt_instant_ms(vm, args[0]) < zdt_instant_ms(vm, args[1])) as i32,
+        ))),
+        "isAfter" => Some(Some(V::I32(
+            (zdt_instant_ms(vm, args[0]) > zdt_instant_ms(vm, args[1])) as i32,
+        ))),
+        "equals" => Some(Some(V::I32(
+            (ms == millis_of(vm, args[1])
+                && zdt_instant_ms(vm, args[0]) == zdt_instant_ms(vm, args[1])) as i32,
+        ))),
+        "compareTo" => Some(Some(V::I32(
+            zdt_instant_ms(vm, args[0]).cmp(&zdt_instant_ms(vm, args[1])) as i32,
+        ))),
         "hashCode" => Some(Some(V::I32((ms ^ (ms >> 32)) as i32))),
         "plusHours" | "minusHours" | "plusMinutes" | "minusMinutes" | "plusSeconds"
         | "minusSeconds" => {
@@ -7914,6 +7940,83 @@ mod dtf_pattern_probe_tests {
                 assert_eq!((y, m, d), (2024, 1, 15), "pattern-driven parse, got {y}-{m}-{d}");
             }
             other => panic!("parse unresolved/failed: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod zdt_compare_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn zvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Two zoned date-times at the SAME INSTANT in different zones must
+    /// compare equal as instants (isBefore/isAfter false, compareTo 0):
+    /// 10:00 at +09:00 IS 02:00 at +01:00. Wall-clock comparison is a
+    /// contract violation — scheduling apps order events across zones.
+    #[test]
+    fn probe_zdt_cross_zone_instant_comparison() {
+        let mut vm = zvm();
+        const ZDT: &str = "Ljava/time/ZonedDateTime;";
+        // parse ISO text with offsets — the parse lane carries the
+        // offset into the pseudo
+        let src_a = jstr(&mut vm, "2024-06-15T10:00:00+09:00");
+        let a = match crate::jdk::call(&mut vm, ZDT, "parse", "(Ljava/lang/CharSequence;)Ljava/time/ZonedDateTime;", &[src_a]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse a unresolved"),
+        };
+        let src_b = jstr(&mut vm, "2024-06-15T02:00:00+01:00");
+        let b = match crate::jdk::call(&mut vm, ZDT, "parse", "(Ljava/lang/CharSequence;)Ljava/time/ZonedDateTime;", &[src_b]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse b unresolved"),
+        };
+        // same instant: toInstant must agree first (sanity)
+        let ia = match crate::jdk::call(&mut vm, ZDT, "toInstant", "()Ljava/time/Instant;", &[a]) {
+            Ok(Some(Some(x))) => super::millis_of(&vm, x),
+            _ => panic!("toInstant a unresolved"),
+        };
+        let ib = match crate::jdk::call(&mut vm, ZDT, "toInstant", "()Ljava/time/Instant;", &[b]) {
+            Ok(Some(Some(x))) => super::millis_of(&vm, x),
+            _ => panic!("toInstant b unresolved"),
+        };
+        assert_eq!(ia, ib, "same instant sanity");
+        for (name, want) in [("isBefore", 0), ("isAfter", 0)] {
+            match crate::jdk::call(&mut vm, ZDT, name, "(Ljava/time/ZonedDateTime;)Z", &[a, b]) {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(i32v(v), want, "{name} same-instant");
+                }
+                _ => panic!("{name} unresolved"),
+            }
+        }
+        match crate::jdk::call(&mut vm, ZDT, "compareTo", "(Ljava/time/ZonedDateTime;)I", &[a, b]) {
+            Ok(Some(Some(v))) => {
+                assert_eq!(i32v(v), 0, "compareTo same-instant");
+            }
+            _ => panic!("compareTo unresolved"),
+        }
+        // and a real ordering: one hour later in the same zone is after
+        let src_c = jstr(&mut vm, "2024-06-15T11:00:00+09:00");
+        let c = match crate::jdk::call(&mut vm, ZDT, "parse", "(Ljava/lang/CharSequence;)Ljava/time/ZonedDateTime;", &[src_c]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse c unresolved"),
+        };
+        match crate::jdk::call(&mut vm, ZDT, "isAfter", "(Ljava/time/ZonedDateTime;)Z", &[c, a]) {
+            Ok(Some(Some(v))) => {
+                assert_eq!(i32v(v), 1, "one hour later isAfter");
+            }
+            _ => panic!("isAfter c unresolved"),
         }
     }
 }
