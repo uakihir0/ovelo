@@ -15669,6 +15669,65 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod uuid_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const UUID: &str = "Ljava/util/UUID;";
+
+    /// UUID contracts: randomUUID uniqueness across calls, toString
+    /// canonical format (8-4-4-4-12 hex), fromString round trip —
+    /// vault formats and sync protocols key everything on UUIDs.
+    #[test]
+    fn probe_uuid_contracts() {
+        let mut vm = avm();
+        let u1 = match crate::jdk::call(&mut vm, UUID, "randomUUID", "()Ljava/util/UUID;", &[]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("randomUUID unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let u2 = match crate::jdk::call(&mut vm, UUID, "randomUUID", "()Ljava/util/UUID;", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("randomUUID unresolved"),
+        };
+        let s1 = match crate::jdk::call(&mut vm, UUID, "toString", "()Ljava/lang/String;", &[u1]) {
+            Ok(Some(Some(x))) => sv(&vm, x).unwrap_or_default(),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let s2 = match crate::jdk::call(&mut vm, UUID, "toString", "()Ljava/lang/String;", &[u2]) {
+            Ok(Some(Some(x))) => sv(&vm, x).unwrap_or_default(),
+            _ => panic!("toString unresolved"),
+        };
+        assert_ne!(s1, s2, "distinct random uuids");
+        assert_eq!(s1.len(), 36, "canonical length");
+        assert_eq!(s1.chars().filter(|c| *c == '-').count(), 4, "four dashes");
+        assert!(s1.chars().all(|c| c.is_ascii_hexdigit() || c == '-'), "hex only");
+        // round trip — fromString parses back to an equal UUID
+        let sv1 = jstr(&mut vm, &s1);
+        let parsed = match crate::jdk::call(&mut vm, UUID, "fromString", "(Ljava/lang/String;)Ljava/util/UUID;", &[sv1]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("fromString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, UUID, "equals", "(Ljava/lang/Object;)Z", &[u1, parsed]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "round trip equal"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod arrays_misc_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -50782,3 +50782,6 @@ absent minus-one, empty-needle zero edge, contains.
 
 cont.7926 (Arrays utility matrix pinned healthy): fill saturation,
 copyOfRange slicing, equals elementwise+length.
+
+cont.7927 (UUID contracts pinned healthy): random uniqueness, canonical
+8-4-4-4-12 format, fromString round-trip equality.
