@@ -49720,3 +49720,10 @@ Also sweep6: nitroshare material-intro onboarding renders beautifully
 (stock-widget intro lib = DAVdroid-class chain candidate), point.im
 login form renders, secuso pwgen list shows big black cards with lone
 "S" letters (black-box/tint family specimen in list context).
+
+cont.7838 (SSL surface completion): SSLSocket.getPeerHost/getPeerPort
+answer the connect-time peer recorded in P_SOCKET_PEER (unconnected
+sockets answer null/-1 per contract); SSLSocketFactory.getDefaultCipherSuites
+aliases the enabled-suite list; TimeZone.observesDaylightTime shares
+the fixed-offset false arm. The javax.net method surface is now
+complete against the scan oracle. Suite 2256 green.
