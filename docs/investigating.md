@@ -54048,3 +54048,9 @@ flows (register provider, look it up by name) failed. Registry retained on a
 vm singleton; getProvider resolves names via the provider's real getName()
 virtual call; removeProvider/getProviders consistent. Note: static-call args
 land in args[0] — instance-method get(1) convention is a footgun.
+
+cont.8321 (defect #203 negative-size clamps): Collections.nCopies(-n) now
+throws IllegalArgumentException, Vector.setSize(-n) throws
+ArrayIndexOutOfBoundsException, AtomicIntegerArray(-n) throws
+NegativeArraySizeException, Vector.removeRange bounds-checks. All were
+silent .max(0) clamps that swallowed caller bugs.
