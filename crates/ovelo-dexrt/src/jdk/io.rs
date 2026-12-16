@@ -14728,7 +14728,29 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
         }
         "getDecimalSeparator" => Some(Some(V::I32('.' as i32))),
         "getGroupingSeparator" => Some(Some(V::I32(',' as i32))),
-        "get2DigitYearStart" | "set2DigitYearStart" => Some(Some(V::Ref(0))),
+        "get2DigitYearStart" => {
+            // java: never null — the parse-window start date, defaulting
+            // to 80 years before now; set2DigitYearStart overrides it.
+            const P_YEAR2START: u32 = u32::MAX - 7026;
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            if let Some(stored) = pseudo_get(vm, this, P_YEAR2START) {
+                Some(Some(stored))
+            } else {
+                let default_ms = now_ms() - 80i64 * 365_2422 / 10000 * 86_400_000;
+                Some(Some(host(vm, "Ljava/util/Date;", HostState::Millis(default_ms))))
+            }
+        }
+        "set2DigitYearStart" => {
+            const P_YEAR2START: u32 = u32::MAX - 7026;
+            if let Some(V::Ref(h)) = args.first() {
+                let v = args.get(1).copied().unwrap_or(V::Ref(0));
+                pseudo_set(vm, *h, P_YEAR2START, v);
+            }
+            Some(None)
+        }
         "parseObject" => {
             // Number-family receivers share the parse engine: positional
             // overloads report null+errorIndex, bare overloads throw.

@@ -4432,6 +4432,51 @@ mod choiceformat_probe_tests {
 }
 
 #[cfg(test)]
+mod sdf_2digit_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn svm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// SimpleDateFormat.get2DigitYearStart returns a Date object per
+    /// java — never null — and set2DigitYearStart round-trips. Two-digit
+    /// year parsing windows depend on it.
+    #[test]
+    fn probe_sdf_2digit_year_start() {
+        let mut vm = svm();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        let fmt = host(&mut vm, SDF, HostState::Empty);
+        let pat = jstr(&mut vm, "yy-MM-dd");
+        let _ = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[fmt, pat]);
+        match crate::jdk::call(&mut vm, SDF, "get2DigitYearStart", "()Ljava/util/Date;", &[fmt]) {
+            Ok(Some(Some(V::Ref(h)))) => assert!(h != 0, "never null per java contract"),
+            Ok(Some(Some(other))) => panic!("non-date answer: {:?}", matches!(other, V::I32(0))),
+            other => panic!("unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // set round-trips: seed a fixed date, read it back
+        let fixed = host(&mut vm, "Ljava/util/Date;", HostState::Millis(631_152_000_000)); // 1990-01-01
+        let _ = crate::jdk::call(&mut vm, SDF, "set2DigitYearStart", "(Ljava/util/Date;)V", &[fmt, fixed]);
+        match crate::jdk::call(&mut vm, SDF, "get2DigitYearStart", "()Ljava/util/Date;", &[fmt]) {
+            Ok(Some(Some(v))) => {
+                assert_eq!(super::time::millis_of(&vm, v), 631_152_000_000, "round-trips the set date");
+            }
+            other => panic!("unresolved after set"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod line_starts_tests {
     /// line_starts pin (cont.7353): static-layout line offsets must
     /// accumulate exact CHARACTER counts per line — a miscount shifts
