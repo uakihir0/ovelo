@@ -4206,6 +4206,26 @@ fn boxed_call(
                 }
             }
         }
+        "reverseBytes" => {
+            // defect #191: unimplemented — byte-order conversion in
+            // binary protocol code (java 5+). Integer/Long/Short widths.
+            Some(Some(if class == "Ljava/lang/Long;" {
+                V::I64(i64v(args[0]).swap_bytes())
+            } else if class == "Ljava/lang/Short;" {
+                V::I32((i32v(args[0]) as i16).swap_bytes() as i32)
+            } else {
+                V::I32(i32v(args[0]).swap_bytes())
+            }))
+        }
+        "reverse" => {
+            // Bit-reversal — rarer but same family. Java semantics:
+            // full-width reversal.
+            Some(Some(if class == "Ljava/lang/Long;" {
+                V::I64(i64v(args[0]).reverse_bits())
+            } else {
+                V::I32(i32v(args[0]).reverse_bits())
+            }))
+        }
         "numberOfLeadingZeros" => Some(Some(V::I32(if class == "Ljava/lang/Long;" {
             i64v(args[0]).leading_zeros() as i32
         } else {
@@ -20213,6 +20233,56 @@ mod processbuilder_probe_tests {
         match re {
             Ok(Some(Some(v))) => assert!(v == pb, "fluent receiver"),
             _other => panic!("redirectErrorStream unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod reversebytes_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #191 — Integer/Long/Short.reverseBytes + bit reverse were
+    /// unimplemented (byte-order conversion in binary protocol code).
+    #[test]
+    fn probe_reversebytes_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Integer.reverseBytes(0x01020304) == 0x04030201
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "reverseBytes", "(I)I", &[V::I32(0x01020304)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0x04030201, "int byte swap"),
+            _ => panic!("Integer.reverseBytes unresolved"),
+        }
+        // Long.reverseBytes(1) == 1<<56
+        let r2 = crate::jdk::call(&mut vm, "Ljava/lang/Long;", "reverseBytes", "(J)J", &[V::I64(1)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 1i64 << 56, "long byte swap"),
+            _ => panic!("Long.reverseBytes unresolved"),
+        }
+        // Integer.reverse(1) == Integer.MIN_VALUE bit reversal
+        let r3 = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "reverse", "(I)I", &[V::I32(1)]);
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), i32::MIN, "bit reversal of 1 is top bit"),
+            _ => panic!("Integer.reverse unresolved"),
+        }
+        // identity: reverseBytes(reverseBytes(x)) == x
+        let x = 0xDEADBEEFu32 as i32;
+        let a = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "reverseBytes", "(I)I", &[V::I32(x)]);
+        if let Ok(Some(Some(v1))) = a {
+            let b = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "reverseBytes", "(I)I", &[v1]);
+            match b {
+                Ok(Some(Some(v2))) => assert_eq!(i32v(v2), x, "involution"),
+                _ => panic!("second swap unresolved"),
+            }
         }
     }
 }

@@ -53892,3 +53892,7 @@ spanning ±100y formatted yyyy-MM-dd HH:mm:ss in UTC match the civil-math
 inverse exactly — leap years, month lengths, seconds folding all green.
 Instantiate census observation this era: 3.00/4.00 allocs under the dense
 layout migration.
+
+cont.8306 (defect #191 reverseBytes/reverse): unimplemented — byte-order
+conversion in binary protocol code. Full-width swap/reverse for Integer/
+Long/Short pinned with oracle vectors and the involution identity.
