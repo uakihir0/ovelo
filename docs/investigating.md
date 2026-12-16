@@ -50701,3 +50701,7 @@ cross-thread races with JNI env callbacks.
 
 cont.7917 (StringBuilder positional edits pinned healthy): insert
 shift, delete range, replace splice, reverse — exact string results.
+
+cont.7918 (digest chunking invariance pinned healthy): incremental
+SHA-256 updates compose to the exact "abc" oracle digest regardless
+of chunk boundaries.

@@ -16484,6 +16484,59 @@ mod strbuilder_edit_probe_tests {
 }
 
 #[cfg(test)]
+mod digest_stream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const MD: &str = "Ljava/security/MessageDigest;";
+
+    /// MessageDigest streaming: incremental updates compose exactly as
+    /// one-shot input — file hashing reads in chunks and the digest
+    /// must not depend on chunk boundaries. SHA-256 of "abc" is the
+    /// famous ba7816bf... oracle.
+    #[test]
+    fn probe_digest_chunking_invariance() {
+        let mut vm = avm();
+        let algo = jstr(&mut vm, "SHA-256");
+        let md = match crate::jdk::call(&mut vm, MD, "getInstance", "(Ljava/lang/String;)Ljava/security/MessageDigest;", &[algo]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("getInstance unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // feed "a" then "bc" — one-shot "abc" equivalence
+        let a1 = arr(&mut vm, "B", vec![V::I32(0x61)]);
+        let _ = crate::jdk::call(&mut vm, MD, "update", "([B)V", &[md, a1]);
+        let bc = arr(&mut vm, "B", vec![V::I32(0x62), V::I32(0x63)]);
+        let _ = crate::jdk::call(&mut vm, MD, "update", "([B)V", &[md, bc]);
+        let dg = match crate::jdk::call(&mut vm, MD, "digest", "()[B", &[md]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("digest unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let raw: Vec<u8> = match dg {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| i32v(*x) as u8).collect(),
+                _ => vec![],
+            },
+            _ => vec![],
+        };
+        let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256 of abc oracle");
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
