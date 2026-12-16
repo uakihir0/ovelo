@@ -50064,3 +50064,8 @@ readLock/writeLock mint usable lock objects with correct tryLock/
 unlock semantics. Flake hunt running in background — six consecutive
 green runs in the foreground hunt, the failing instance (~1-in-7)
 remains uncaptured; 20-run background batch in flight.
+
+cont.7859 (writeUTF/readUTF wire-format pinned healthy): modified
+UTF-8 with the 2-byte length prefix round-trips exactly through
+multibyte content, length prefix matches payload byte count — the
+legacy-protocol wire format chapter closed.
