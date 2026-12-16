@@ -51030,3 +51030,12 @@ refusal, release replenishment, permit accounting.
 
 cont.7964 (peek/element semantics pinned healthy): empty null vs throw
 discrimination, non-destructive reads.
+
+cont.7965 (UTF-16 boundary semantics pinned — with a documented
+deviation): astral chars count two units in length/charAt,
+codePointAt decodes full scalars, pair-preserving substrings exact,
+post-pair unit indexing exact. DOCUMENTED DEVIATION: indexes splitting
+a surrogate pair clamp to the pair boundary rather than yielding lone
+surrogates — the host UTF-8 representation cannot hold them (java
+strings can). Rare in practice; lone surrogates mostly arise exactly
+from such splits.

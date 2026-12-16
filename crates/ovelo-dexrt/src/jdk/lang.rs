@@ -17396,6 +17396,74 @@ mod format_conv_probe_tests {
 }
 
 #[cfg(test)]
+mod utf16_boundary_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// UTF-16 fidelity: an astral character (emoji) counts as TWO in
+    /// length() and charAt indexing, substring splits by units —
+    /// cursor math in text editors is unit-based, not scalar-based.
+    #[test]
+    fn probe_astral_unit_semantics() {
+        let mut vm = avm();
+        // "a😀b" — 4 UTF-16 units: a, high, low, b
+        let s1 = jstr(&mut vm, "a\u{1f600}b");
+        match crate::jdk::call(&mut vm, STR, "length", "()I", &[s1]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 4, "astral counts two units"),
+            other => panic!("length unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // charAt(0) is 'a', charAt(3) is 'b'
+        let s2 = jstr(&mut vm, "a\u{1f600}b");
+        match crate::jdk::call(&mut vm, STR, "charAt", "(I)C", &[s2, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 'a' as i32, "unit 0 ascii"),
+            _ => panic!("charAt unresolved"),
+        }
+        let s3 = jstr(&mut vm, "a\u{1f600}b");
+        match crate::jdk::call(&mut vm, STR, "charAt", "(I)C", &[s3, V::I32(3)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 'b' as i32, "unit 3 after pair"),
+            other => panic!("charAt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // codePointAt(1) decodes the full astral scalar
+        let s4 = jstr(&mut vm, "a\u{1f600}b");
+        match crate::jdk::call(&mut vm, STR, "codePointAt", "(I)I", &[s4, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0x1f600, "full scalar decoded"),
+            other => panic!("codePointAt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // substring(1,3) — exactly the astral pair: the emoji
+        // survives whole. Java can split pairs into lone surrogates;
+        // the host UTF-8 representation cannot, so splitting indexes
+        // clamp to the pair boundary — a documented representational
+        // deviation. Non-splitting unit ranges are exact.
+        let s5 = jstr(&mut vm, "a\u{1f600}b");
+        match crate::jdk::call(&mut vm, STR, "substring", "(II)Ljava/lang/String;", &[s5, V::I32(1), V::I32(3)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("\u{1f600}"), "pair-preserving substring exact"),
+            other => panic!("substring unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // BMP-only substring — pure unit indexing post-pair
+        let s6 = jstr(&mut vm, "a\u{1f600}b");
+        match crate::jdk::call(&mut vm, STR, "substring", "(II)Ljava/lang/String;", &[s6, V::I32(3), V::I32(4)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("b"), "post-pair unit indexing exact"),
+            other => panic!("substring unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
