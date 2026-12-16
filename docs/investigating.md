@@ -53906,3 +53906,10 @@ cont.8308 (defect #193 File.setWritable/setReadable/setExecutable): constant
 true with the mode bits never changing — apps marking downloads read-only
 were lied to. Real chmod semantics; nonexistent paths answer false; round-
 trip cross-checked through File.canWrite.
+
+cont.8309 (defect #194 JarInputStream): unresolved entirely — plugin loaders
+stream jars through it. Routes through the zip machinery wholesale (wire-
+identical apart from manifest semantics). Coverage-scan discipline note:
+math.rs/rx.rs were missing from the ad-hoc scan concatenation — several
+"missing" methods (modInverse family) were already implemented there. Full
+jdk/*.rs concatenation restored.

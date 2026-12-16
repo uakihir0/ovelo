@@ -230,7 +230,12 @@ pub(crate) fn call(
         }
     } else if class == "Ldalvik/system/ZipPathValidator;" {
         zip_path_validator_call(vm, name, args)?
-    } else if class == "Ljava/util/zip/ZipInputStream;" {
+    } else if class == "Ljava/util/zip/ZipInputStream;"
+        || class == "Ljava/util/jar/JarInputStream;"
+    {
+        // defect #194: JarInputStream unresolved — plugin loaders stream
+        // jars through it. Wire-identical to zip apart from the manifest
+        // entry semantics, so the zip machinery carries it wholesale.
         zip_stream_call(vm, name, args)?
     } else if class == "Ljava/util/zip/GZIPInputStream;" {
         gzip_stream_call(vm, name, args)?
@@ -56529,6 +56534,63 @@ mod file_chmod_probe_tests {
         let sw2 = crate::jdk::call(&mut vm, F, "setWritable", "", &[nx, V::I32(0)]);
         assert!(matches!(sw2, Ok(Some(Some(V::I32(0))))), "nonexistent answers false");
         let _ = std::fs::remove_file(super::fspath(&vm, &tp));
+    }
+}
+
+#[cfg(test)]
+mod jarinputstream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+        fn jar_zip_bytes() -> Vec<u8> {
+            fn hb(hex: &str) -> Vec<u8> {
+                (0..hex.len())
+                    .step_by(2)
+                    .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+                    .collect()
+            }
+            hb(concat!(
+                "504b0304140000000000003d895d86a6103605000000050000000900000068656c6c6f2e74787468656c6c6f",
+                "504b0304140000000000003d895d4311773a05000000050000000d0000006469722f776f726c642e747874776f726c64",
+                "504b01021403140000000000003d895d86a61036050000000500000009000000000000000000000080010000000068656c6c6f2e747874",
+                "504b01021403140000000000003d895d4311773a05000000050000000d000000000000000000000080012c0000006469722f776f726c642e747874",
+                "504b05060000000002000200720000005c0000000000"
+            ))
+        }
+
+    /// defect #194 — JarInputStream unresolved; wire-identical zip
+    /// machinery now carries it. Streaming entries must iterate.
+    #[test]
+    fn probe_jarinputstream_entries() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let input = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(jar_zip_bytes()), 0),
+        );
+        const JIS: &str = "Ljava/util/jar/JarInputStream;";
+        let zis = host(&mut vm, JIS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, JIS, "<init>", "(Ljava/io/InputStream;)V", &[zis, input]);
+        // iterate entries — the probe zip carries at least one
+        let mut names = 0;
+        for _ in 0..16 {
+            let next = crate::jdk::call(&mut vm, JIS, "getNextEntry", "()Ljava/util/zip/ZipEntry;", &[zis]);
+            match next {
+                Ok(Some(Some(V::Ref(0)))) => break,
+                Ok(Some(Some(V::Ref(h)))) if h != 0 => names += 1,
+                other => break,
+            }
+        }
+        assert!(names >= 1, "at least one entry iterated, got {names}");
     }
 }
 
