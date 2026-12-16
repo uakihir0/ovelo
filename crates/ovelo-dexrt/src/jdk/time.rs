@@ -2667,6 +2667,30 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(V::I64(millis_of(vm, args[0]) * 1_000_000)))
         }
         ("Ljava/time/Month;", "getValue") => Some(Some(V::I32(month_of(vm, args[0])))),
+        // Month length constants: minLength is the non-leap count,
+        // maxLength the leap count — missing arms fell unresolved, and
+        // calendar sizing logic read nothing (missing-method defect).
+        ("Ljava/time/Month;", "minLength") | ("Ljava/time/Month;", "maxLength") => {
+            let m = month_of(vm, args[0]);
+            let leap_aware = m == 2;
+            let base = dim(2023, m as i64) as i32;
+            let v = if leap_aware {
+                if name == "minLength" {
+                    28
+                } else {
+                    29
+                }
+            } else {
+                base
+            };
+            Some(Some(V::I32(v)))
+        }
+        ("Ljava/time/Month;", "length") => {
+            // length(boolean leapYear) — the year-aware count.
+            let m = month_of(vm, args[0]);
+            let leap = args.get(1).map(|v| i32v(*v) != 0).unwrap_or(false);
+            Some(Some(V::I32(dim(if leap { 2024 } else { 2023 }, m as i64) as i32)))
+        }
         ("Ljava/time/Month;", "of") => Some(Some(month_obj(
             vm,
             i64v(args.first().copied().unwrap_or(V::I32(1))),
@@ -6707,6 +6731,124 @@ mod ldt_format_probe_tests {
                 Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "{m2} extraction"),
                 other => panic!("{m2} unresolved: {}", matches!(other, Ok(Some(Some(_))))),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod month_enum_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java.time Month value semantics: getValue is 1-based ISO,
+    /// maxLength respects leap years — month arithmetic constants.
+    #[test]
+    fn probe_month_value_semantics() {
+        let mut vm = avm();
+        const MO: &str = "Ljava/time/Month;";
+        // Month.of(2) — february
+        let feb = match crate::jdk::call(&mut vm, MO, "of", "(I)Ljava/time/Month;", &[V::I32(2)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("Month.of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, MO, "getValue", "()I", &[feb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "1-based value"),
+            other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // minLength of february is 28
+        match crate::jdk::call(&mut vm, MO, "minLength", "()I", &[feb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 28, "feb min length"),
+            other => panic!("minLength unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // maxLength 29
+        match crate::jdk::call(&mut vm, MO, "maxLength", "()I", &[feb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 29, "feb max length"),
+            other => panic!("maxLength unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // december length 31
+        let dec = match crate::jdk::call(&mut vm, MO, "of", "(I)Ljava/time/Month;", &[V::I32(12)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        match crate::jdk::call(&mut vm, MO, "maxLength", "()I", &[dec]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 31, "dec length"),
+            other => panic!("maxLength unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod duration_arith_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DUR: &str = "Ljava/time/Duration;";
+
+    /// Duration arithmetic: plus/minus combine exactly, toMillis
+    /// conversions — timeout computation in network clients.
+    #[test]
+    fn probe_duration_arithmetic() {
+        let mut vm = avm();
+        // ofSeconds(90)
+        let d1 = match crate::jdk::call(&mut vm, DUR, "ofSeconds", "(J)Ljava/time/Duration;", &[V::I64(90)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("ofSeconds unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, DUR, "toMillis", "()J", &[d1]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 90_000, "seconds to millis"),
+            other => panic!("toMillis unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // plus 30s = 120s
+        let d2 = match crate::jdk::call(&mut vm, DUR, "ofSeconds", "(J)Ljava/time/Duration;", &[V::I64(30)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        let sum = match crate::jdk::call(&mut vm, DUR, "plus", "(Ljava/time/Duration;)Ljava/time/Duration;", &[d1, d2]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("plus unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, DUR, "toSeconds", "()J", &[sum]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 120, "plus exact"),
+            other => panic!("toSeconds unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // minus 30 from 90 = 60
+        let d3 = match crate::jdk::call(&mut vm, DUR, "ofSeconds", "(J)Ljava/time/Duration;", &[V::I64(30)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        let diff = match crate::jdk::call(&mut vm, DUR, "minus", "(Ljava/time/Duration;)Ljava/time/Duration;", &[d1, d3]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("minus unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, DUR, "toSeconds", "()J", &[diff]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 60, "minus exact"),
+            other => panic!("toSeconds unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }

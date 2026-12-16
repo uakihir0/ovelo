@@ -51498,3 +51498,13 @@ fetch path in billthefarmer apps never delivers data — candidates:
 response-stream read blocking, cert/TLS, or callback delivery. Contrast:
 NewPipe okhttp path DOES fetch live data. Minimal repro makes this a
 clean lane target.
+
+cont.8022 (integer decode prefix matrix pinned healthy): 0x/#
+hex, 0 octal, plain decimal.
+
+cont.8023 (Month minLength/maxLength/length implemented): missing-method
+family — february leap-aware lengths, length(boolean) year-aware.
+Full suite green.
+
+cont.8024 (duration arithmetic pinned healthy): plus/minus exact
+combination, millis conversion.
