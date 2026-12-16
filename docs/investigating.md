@@ -51244,3 +51244,6 @@ subSequence over mutable content.
 
 cont.7990 (putIfAbsent conditional pinned healthy): absent-insert null
 return, present no-overwrite existing-value return.
+
+cont.7991 (arrays fill/copyOfRange pinned healthy): whole fill, ranged
+window-only fill, padded range copy.

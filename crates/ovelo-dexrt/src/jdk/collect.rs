@@ -15782,6 +15782,67 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod arrays_fill_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ARR: &str = "Ljava/util/Arrays;";
+
+    /// Arrays.fill/copyOfRange exactness: range fills touch only the
+    /// window, copyOfRange re-slices with padding — buffer manipulation
+    /// primitives.
+    #[test]
+    fn probe_arrays_fill_copyofrange() {
+        let mut vm = avm();
+        // fill whole array
+        let a1 = arr(&mut vm, "I", vec![V::I32(0); 4]);
+        let _ = crate::jdk::call(&mut vm, ARR, "fill", "([II)V", &[a1, V::I32(7)]);
+        if let V::Ref(h) = a1 {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                assert!(data.iter().all(|v| i32v(*v) == 7), "whole fill");
+            }
+        }
+        // ranged fill — only window
+        let a2 = arr(&mut vm, "I", vec![V::I32(0); 4]);
+        let _ = crate::jdk::call(&mut vm, ARR, "fill", "([IIII)V", &[a2, V::I32(1), V::I32(3), V::I32(9)]);
+        if let V::Ref(h) = a2 {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                let got: Vec<i32> = data.iter().map(|v| i32v(*v)).collect();
+                assert_eq!(got, vec![0, 9, 9, 0], "ranged fill window only");
+            }
+        }
+        // copyOfRange with padding — toIndex beyond length zero-pads
+        let src = arr(&mut vm, "I", vec![V::I32(1), V::I32(2)]);
+        match crate::jdk::call(&mut vm, ARR, "copyOfRange", "([III)[I", &[src, V::I32(0), V::I32(4)]) {
+            Ok(Some(Some(x))) => {
+                if let V::Ref(h) = x {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let got: Vec<i32> = data.iter().map(|v| i32v(*v)).collect();
+                        assert_eq!(got, vec![1, 2, 0, 0], "padded copy");
+                    } else {
+                        panic!("not array");
+                    }
+                }
+            }
+            other => panic!("copyOfRange unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod putifabsent_probe_tests {
     use crate::jdk::*;
     use crate::V;
