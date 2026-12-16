@@ -54090,3 +54090,5 @@ from the assigned instant).
 cont.8325 (health pin: charset round-trip fuzz): 120 randomized
 encode→decode round-trips per charset (UTF-8/ISO-8859-1/US-ASCII) all
 byte-exact — the charset machinery is sound end-to-end.
+
+cont.8326 (compat.md currency): defects 196→206.
