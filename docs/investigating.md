@@ -53864,6 +53864,15 @@ command-not-found, empty streams): root-probe callers read exactly "no root"
 on a production device. Bean surface (command round-trip, fluent
 redirectErrorStream, empty environment map) honest.
 
+cont.8265 — selection-mirror fix LANDED (lane-landing): caret now
+mirrors onto committed text objects + Obj::Str gained side-table pseudo
+storage (strings previously dropped all pseudo writes silently, so the
+static Selection API could never work on them). Unit-tested. esw
+end-to-end retest INCONCLUSIVE — input script stalled after the first
+tap in two consecutive boots (cold-boot variance; keys never
+dispatched), deadhash control unaffected (forward-correct input still
+lands). Retest when boots cooperate.
+
 cont.8303 (skiplistmap coverage + clippy sweep): ConcurrentSkipListMap verified
 working through interface dispatch (put/size/firstKey pin). Redundant
 `use crate::V;` imports swept across probe modules (jdk glob re-exports),
