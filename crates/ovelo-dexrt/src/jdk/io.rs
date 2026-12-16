@@ -45253,6 +45253,60 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod utf8_split_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// InputStreamReader across a split multibyte boundary: a 3-byte
+    /// UTF-8 character split across two reads must decode as ONE
+    /// character, never as replacement garbage — network/streaming
+    /// pipelines chunk input arbitrarily.
+    #[test]
+    fn probe_split_multibyte_decode() {
+        let mut vm = avm();
+        // U+6F22 (漢) = e6 bc a2 in UTF-8, preceded by ascii 'A'
+        let bytes: Vec<u8> = vec![0x41, 0xe6, 0xbc, 0xa2];
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let isr = host(&mut vm, "Ljava/io/InputStreamReader;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "<init>", "(Ljava/io/InputStream;)V", &[isr, bais]);
+        assert!(r0.is_ok(), "ctor ok");
+        // read char by char — forcing the decoder to handle boundaries
+        let mut out = String::new();
+        for _ in 0..2 {
+            match crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "read", "()I", &[isr]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c >= 0 {
+                        if let Some(ch) = char::from_u32(c as u32) {
+                            out.push(ch);
+                        }
+                    }
+                }
+                other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+        assert_eq!(out, "A\u{6f22}", "split multibyte decodes as one char, got {out:?}");
+    }
+}
+
+#[cfg(test)]
 mod printwriter_probe_tests {
     use crate::jdk::*;
     use crate::V;

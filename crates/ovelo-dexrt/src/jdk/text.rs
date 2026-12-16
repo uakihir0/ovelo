@@ -4083,6 +4083,50 @@ mod sdf_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod numberformat_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// DecimalFormat pattern rendering: grouping separators, decimal
+    /// point, zero-padding, negative sign — prices and stats render
+    /// through pattern-driven formatters everywhere.
+    #[test]
+    fn probe_decimalformat_rendering() {
+        let mut vm = avm();
+        const DF: &str = "Ljava/text/DecimalFormat;";
+        let pat = jstr(&mut vm, "#,##0.00");
+        let f = host(&mut vm, DF, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, DF, "<init>", "(Ljava/lang/String;)V", &[f, pat]);
+        assert!(r0.is_ok(), "ctor ok");
+        match crate::jdk::call(&mut vm, DF, "format", "(D)Ljava/lang/String;", &[f, V::F64(1234567.5)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("1,234,567.50"), "grouped rendering"),
+            other => panic!("format unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // negative
+        match crate::jdk::call(&mut vm, DF, "format", "(D)Ljava/lang/String;", &[f, V::F64(-42.1)]) {
+            Ok(Some(Some(x))) => {
+                let got = sv(&vm, x).unwrap_or_default();
+                assert!(got.starts_with('-') && got.contains("42.10"), "negative padded, got {got}");
+            }
+            _ => panic!("format unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod line_starts_tests {
     /// line_starts pin (cont.7353): static-layout line offsets must
     /// accumulate exact CHARACTER counts per line — a miscount shifts

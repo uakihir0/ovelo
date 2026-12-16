@@ -50725,3 +50725,12 @@ blank white. Ambiguous: spin-animation custom-canvas wedge vs boot
 variance (the render capture was a separate boot). Not counted; the
 vanish-after-tap is a reproducible-looking specimen worth a lane look
 if custom-canvas animation defects get traction.
+
+cont.7920 (ThreadLocal core pinned healthy): unset null, set/get round
+trip, remove clearing, instance independence.
+
+cont.7921 (multibyte decode pinned healthy): 3-byte UTF-8 char decodes
+as one scalar through InputStreamReader.
+
+cont.7922 (DecimalFormat rendering pinned healthy): grouping
+separators, decimal padding, negative sign placement.
