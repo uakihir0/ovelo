@@ -54241,3 +54241,11 @@ zone_off_ms_at reader answered correctly — conversion correctness depended on
 WHICH lane a caller used. Failing-first pin caught it in the new ofOffset
 probe. Audit note: the two reader lanes should ideally unify; meanwhile both
 now agree.
+
+cont.8339 (defect #219 DecimalFormat discard family): setMaximumIntegerDigits
+was silently dropped (the shared setter arm only wrote the minInt slot); the
+integer-digit getters, multiplier and parseBigDecimal round-trips were missing
+entirely. All now round-trip through per-object pseudo state; java default
+maxIntegerDigits=309 documented. Multiplier is round-trip-only — format/parse
+do not scale (percent patterns cover the practical use); documented
+approximation.

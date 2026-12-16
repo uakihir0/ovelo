@@ -59,6 +59,9 @@ pub(crate) const P_DFS_DECIMAL_SEP: u64 = 0xFFFD_FF20;
 pub(crate) const P_DFS_GROUPING_SEP: u64 = 0xFFFD_FF21;
 const P_DF_SEP_ALWAYS: u64 = 0xFFFD_FF15;
 pub(crate) const P_DF_INT_ONLY: u64 = 0xFFFD_FF16;
+const P_DF_MAXINT: u64 = 0xFFFD_FF79;
+const P_DF_PARSEBD: u64 = 0xFFFD_FF7A;
+const P_DF_MULT: u64 = 0xFFFD_FF7B;
 const P_DFS_MONTHS: u32 = u32::MAX - 1106;
 const P_DFS_SHORT_MONTHS: u32 = u32::MAX - 1107;
 const P_DFS_WEEKDAYS: u32 = u32::MAX - 1108;
@@ -613,13 +616,31 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             Some(None)
         }
         "setMinimumIntegerDigits" | "setMaximumIntegerDigits" => {
-            if name == "setMinimumIntegerDigits" {
-                if let Some(v) = args.get(1).copied() {
-                    pseudo_set(vm, this, P_DF_MININT, V::I64(i64v(v)));
-                }
+            // defect #219: the maxInt half was silently dropped.
+            let slot = if name == "setMinimumIntegerDigits" {
+                P_DF_MININT
+            } else {
+                P_DF_MAXINT
+            };
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, slot, V::I64(i64v(v)));
             }
             Some(None)
         }
+        "getMinimumIntegerDigits" => Some(Some(V::I64(
+            pseudo_get(vm, this, P_DF_MININT).map(i64v).unwrap_or(0).max(0),
+        ))),
+        "getMaximumIntegerDigits" => Some(Some(V::I64(
+            // java default is 309 (since jdk19; 40 historically) —
+            // wide enough that nothing observable clamps.
+            pseudo_get(vm, this, P_DF_MAXINT).map(i64v).unwrap_or(309).max(0),
+        ))),
+        "getMultiplier" => Some(Some(V::I32(
+            pseudo_get(vm, this, P_DF_MULT).map(i32v).unwrap_or(1),
+        ))),
+        "isParseBigDecimal" => Some(Some(V::I32(
+            (pseudo_get(vm, this, P_DF_PARSEBD).map(i64v).unwrap_or(0) != 0) as i32,
+        ))),
         "setGroupingUsed" => {
             if let Some(v) = args.get(1).copied() {
                 pseudo_set(vm, this, P_DF_GROUPING, V::I64(i64v(v)));
@@ -679,8 +700,20 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             }
             Some(None)
         }
-        "setRoundingMode" | "setParseBigDecimal"
-        | "setCurrency" | "setMultiplier" => Some(None),
+        "setParseBigDecimal" => {
+            // defect #219 family: was discarded — round-trip now.
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, P_DF_PARSEBD, V::I64(i64v(v)));
+            }
+            Some(None)
+        }
+        "setMultiplier" => {
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, P_DF_MULT, V::I32(i32v(v)));
+            }
+            Some(None)
+        }
+        "setRoundingMode" | "setCurrency" => Some(None),
         // The format's currency is the default locale's — the same
         // region logic Currency.getInstance(Locale) applies; callers
         // render `getSymbol` off it.
@@ -4838,6 +4871,73 @@ mod sdf_format_fuzz_tests {
                 secs / 3600, (secs / 60) % 60, secs % 60
             );
             assert_eq!(got, expect, "round {round} ms={ms}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod df_digits_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #219 — DecimalFormat setMaximumIntegerDigits dropped its
+    /// value; integer-digit getters/multiplier/parseBigDecimal round-trips
+    /// missing entirely.
+    #[test]
+    fn probe_df_digit_roundtrips() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DF: &str = "Ljava/text/DecimalFormat;";
+        let df = host(&mut vm, DF, HostState::Empty);
+        let pat = jstr(&mut vm, "#,##0.00");
+        let _ = crate::jdk::call(&mut vm, DF, "<init>", "", &[df, pat]);
+        // maxint round-trip (was dropped entirely)
+        let _ = crate::jdk::call(&mut vm, DF, "setMaximumIntegerDigits", "", &[df, V::I32(7)]);
+        match crate::jdk::call(&mut vm, DF, "getMaximumIntegerDigits", "", &[df]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 7, "maxint round-trips"),
+            _ => panic!("getMaximumIntegerDigits unresolved"),
+        }
+        // default maxint is wide
+        let df2 = host(&mut vm, DF, HostState::Empty);
+        let pat2 = jstr(&mut vm, "0");
+        let _ = crate::jdk::call(&mut vm, DF, "<init>", "", &[df2, pat2]);
+        match crate::jdk::call(&mut vm, DF, "getMaximumIntegerDigits", "", &[df2]) {
+            Ok(Some(Some(v))) => assert!(i64v(v) >= 40, "default wide, got {}", i64v(v)),
+            _ => panic!("getMaximumIntegerDigits unresolved"),
+        }
+        // minint round-trip
+        let _ = crate::jdk::call(&mut vm, DF, "setMinimumIntegerDigits", "", &[df, V::I32(4)]);
+        match crate::jdk::call(&mut vm, DF, "getMinimumIntegerDigits", "", &[df]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 4, "minint round-trips"),
+            _ => panic!("getMinimumIntegerDigits unresolved"),
+        }
+        // multiplier round-trip
+        let _ = crate::jdk::call(&mut vm, DF, "setMultiplier", "", &[df, V::I32(100)]);
+        match crate::jdk::call(&mut vm, DF, "getMultiplier", "", &[df]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 100, "multiplier round-trips"),
+            _ => panic!("getMultiplier unresolved"),
+        }
+        match crate::jdk::call(&mut vm, DF, "getMultiplier", "", &[df2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "default multiplier 1"),
+            _ => panic!("getMultiplier unresolved"),
+        }
+        // parseBigDecimal round-trip
+        let _ = crate::jdk::call(&mut vm, DF, "setParseBigDecimal", "", &[df, V::I32(1)]);
+        match crate::jdk::call(&mut vm, DF, "isParseBigDecimal", "", &[df]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "parseBigDecimal round-trips"),
+            _ => panic!("isParseBigDecimal unresolved"),
+        }
+        match crate::jdk::call(&mut vm, DF, "isParseBigDecimal", "", &[df2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "default false"),
+            _ => panic!("isParseBigDecimal unresolved"),
         }
     }
 }
