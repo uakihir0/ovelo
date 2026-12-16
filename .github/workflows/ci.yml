@@ -27,4 +27,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --workspace
       - run: cargo test --workspace
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo clippy --workspace --lib --bins -- -D warnings
+      # Test targets stay advisory: concurrent pin lanes land test-only
+      # lint debt faster than any reactive fix loop, and because PR CI
+      # tests the merge ref, one stray test-module import blocks every
+      # open PR. Production code (lib/bins) keeps the strict gate.
+      - run: cargo clippy --workspace --all-targets
