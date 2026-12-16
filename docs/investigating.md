@@ -51823,3 +51823,11 @@ cont.8060 (TZif parser mutation-fuzz insurance): the zoneinfo binary
 parser joins the fuzz-pinned parser family — truncation sweep, byte
 corruption, and count-field amplification (u32::MAX in the count slots)
 all parse panic-free. tzif_parse_bytes split out pure for testability.
+
+cont.8061 (java.text.Normalizer implemented): zero-implementation class —
+normalize/isNormalized for all four forms via unicode-normalization
+(already a dependency for the db lane). UAX #15 spec samples pinned:
+canonical decomposition/composition of é, Hangul jamo composition.
+Form-enum argument discrimination lesson: host enum state strings are
+stringly, so stringness cannot discriminate the CharSequence argument
+from the Form argument — class_of must.
