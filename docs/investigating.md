@@ -51042,3 +51042,7 @@ from such splits.
 
 cont.7966 (zip entry readback pinned healthy): hand-built stored zip
 parses, entries resolve by name.
+
+cont.7967 (zip deflate decompression pinned healthy): real zlib-raw
+deflate payloads decompress byte-exact through the ZipFile entry
+stream. ref census floor re-confirmed.
