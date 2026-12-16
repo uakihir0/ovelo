@@ -52831,3 +52831,8 @@ product decomposition implemented via i128 — bignum/crypto limb
 arithmetic. Oracle pins: low(2^32,2^32)=0 high=1, high(-1,1)=-1 sign
 extension. Remaining scan residue is java 12+ rarities (String.indent/
 translateEscapes, Math.clamp) — noted, not yet needed by apps.
+
+cont.8217 (null streams + skipNBytes): java 11 nullInputStream/
+nullOutputStream factories and java 12 skipNBytes implemented —
+strict negative-length rejection (unlike lenient legacy skip), exact
+consumption verified by readback, EOF-discard semantics pinned.
