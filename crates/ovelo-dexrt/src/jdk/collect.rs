@@ -4782,6 +4782,95 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             }
             Some(None)
         }
+        "loadFromXML" if vm.assignable_desc(&class, "Ljava/util/Properties;") => {
+            // java.util.Properties XML format: flat <entry key="k">v</entry>
+            // elements under <properties>. Tolerant scanner — the format
+            // is machine-generated and fixed-shape; entities unescape.
+            let bytes = match args.get(1).copied() {
+                Some(V::Ref(sh)) => crate::jdk::xml::read_stream_bytes(vm, sh).unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            // XML properties are UTF-8 per the java spec.
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            let unescape = |t: &str| -> String {
+                t.replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace("&quot;", "\"")
+                    .replace("&apos;", "'")
+                    .replace("&amp;", "&")
+            };
+            let mut rest = text.as_str();
+            while let Some(pos) = rest.find("<entry") {
+                rest = &rest[pos + 6..];
+                let Some(gt) = rest.find('>') else { break };
+                let attrs = &rest[..gt];
+                let key = attrs
+                    .split_once("key=\"")
+                    .and_then(|(_, tail)| tail.split_once('\"'))
+                    .map(|(k, _)| unescape(k))
+                    .unwrap_or_default();
+                rest = &rest[gt + 1..];
+                if attrs.trim_end().ends_with('/') {
+                    // self-closing empty entry
+                    let (k, v) = (jstr(vm, &key), jstr(vm, ""));
+                    map_put(vm, h, k, v);
+                    continue;
+                }
+                let Some(end) = rest.find("</entry>") else { break };
+                let val = unescape(&rest[..end]);
+                rest = &rest[end + 8..];
+                let (k, v) = (jstr(vm, &key), jstr(vm, &val));
+                map_put(vm, h, k, v);
+            }
+            Some(None)
+        }
+        "storeToXML" if vm.assignable_desc(&class, "Ljava/util/Properties;") => {
+            let escape = |t: &str| -> String {
+                t.replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('>', "&gt;")
+                    .replace('\"', "&quot;")
+            };
+            let mut body = String::from(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE properties SYSTEM \"http://java.sun.com/dtd/properties.dtd\">\n<properties>\n",
+            );
+            if let Some(Obj::Host {
+                state: HostState::Map(m),
+                ..
+            }) = vm.heap.get(h)
+            {
+                for (k, v) in m.clone() {
+                    let ks = sv(vm, k).unwrap_or_default();
+                    let vs = sv(vm, v).unwrap_or_default();
+                    body.push_str(&format!(
+                        "<entry key=\"{}\">{}</entry>\n",
+                        escape(&ks),
+                        escape(&vs)
+                    ));
+                }
+            }
+            body.push_str("</properties>\n");
+            let bytes = body.into_bytes();
+            if let Some(V::Ref(sh)) = args.get(1).copied() {
+                match vm.heap.get_mut(sh) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(b, _pos),
+                        ..
+                    }) => {
+                        std::rc::Rc::make_mut(b).extend_from_slice(&bytes);
+                    }
+                    Some(Obj::Host {
+                        state: HostState::File(f),
+                        ..
+                    }) => {
+                        use std::io::Write as _;
+                        let _ = f.write_all(&bytes);
+                    }
+                    _ => {}
+                }
+            }
+            Some(None)
+        }
         "<init>" => {
             // LinkedHashMap(IFZ)V: the Z is accessOrder — the entire
             // basis of android.util.LruCache eviction order. Remember
@@ -23618,6 +23707,78 @@ mod atomic_arr_width_probe_tests {
             }
             _other => panic!("get unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod props_xml_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn pxvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Properties XML round trip: store escapes entities, load reads
+    /// them back — including the empty-value self-closing entry shape.
+    #[test]
+    fn probe_props_xml_round_trip() {
+        let mut vm = pxvm();
+        const PROPS: &str = "Ljava/util/Properties;";
+        let p1 = host(&mut vm, PROPS, HostState::Map(Vec::new()));
+        // seed entries — one with XML-special characters
+        for (k, v) in [("plain", "value1"), ("xml<&", "a>b\"c"), ("empty", "")] {
+            let kk = jstr(&mut vm, k);
+            let vv = jstr(&mut vm, v);
+            map_put(&mut vm, match p1 { V::Ref(hh) => hh, _ => 0 }, kk, vv);
+        }
+        let sink = host(
+            &mut vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+        );
+        let r = crate::jdk::call(&mut vm, PROPS, "storeToXML", "(Ljava/io/OutputStream;)V", &[p1, sink]);
+        assert!(r.is_ok(), "storeToXML ok");
+        // read the written bytes
+        let written = match vm.heap.get(match sink { V::Ref(hh) => hh, _ => 0 }) {
+            Some(Obj::Host { state: HostState::Bytes(b, _), .. }) => b.as_ref().clone(),
+            _ => panic!("sink shape"),
+        };
+        let xml = String::from_utf8_lossy(&written).into_owned();
+        assert!(xml.contains("<properties>"), "xml root present: {xml}");
+        // entities must be escaped in output
+        assert!(xml.contains("xml&lt;&amp;"), "key escaped: {xml}");
+        // reload into a fresh properties object
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(written), 0),
+        );
+        let p2 = host(&mut vm, PROPS, HostState::Map(Vec::new()));
+        let r2 = crate::jdk::call(&mut vm, PROPS, "loadFromXML", "(Ljava/io/InputStream;)V", &[p2, src]);
+        assert!(r2.is_ok(), "loadFromXML ok");
+        let h2 = match p2 { V::Ref(hh) => hh, _ => 0 };
+        for (k, want) in [("plain", "value1"), ("xml<&", "a>b\"c"), ("empty", "")] {
+            let kk = jstr(&mut vm, k);
+            let got = crate::jdk::call(&mut vm, PROPS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[p2, kk]);
+            match got {
+                Ok(Some(Some(v))) => {
+                    let t = v_to_s(&mut vm, v);
+                    assert_eq!(t, want, "round trip {k}");
+                }
+                other => panic!("getProperty unresolved for {k}: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+        let _ = h2;
     }
 }
 

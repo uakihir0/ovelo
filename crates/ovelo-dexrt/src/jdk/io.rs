@@ -49498,6 +49498,75 @@ mod streamtokenizer_probe_tests {
 }
 
 #[cfg(test)]
+mod io_error_edge_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn evm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// FileInputStream on a DIRECTORY must throw FileNotFoundException
+    /// (java: "Is a directory") — never an empty stream that makes the
+    /// caller read phantom EOF.
+    #[test]
+    fn probe_fis_on_directory_throws() {
+        let mut vm = evm();
+        let gp = format!("/data/local/ovelo-dirprobe-{}-{}", std::process::id(), now_ms());
+        let hostpath = super::fspath(&vm, &gp);
+        if let Some(parent) = hostpath.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::create_dir_all(&hostpath).unwrap();
+        let ps = jstr(&mut vm, &gp);
+        let sh = vm.alloc_host("Ljava/io/FileInputStream;", HostState::Empty);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(sh), ps]);
+        let _ = std::fs::remove_dir_all(&hostpath);
+        match r {
+            Err(_) => {} // expected: FNFE
+            Ok(_) => panic!("directory input stream must throw, not open"),
+        }
+    }
+
+    /// Reading past EOF repeatedly keeps answering -1 — the eof state
+    /// is sticky, not a one-shot.
+    #[test]
+    fn probe_eof_is_sticky() {
+        let mut vm = evm();
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(vec![0x41]), 0),
+        );
+        let mut saw_eof = false;
+        for i in 0..4 {
+            match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "read", "()I", &[src]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if i == 0 {
+                        assert_eq!(c, 0x41, "first byte");
+                    } else {
+                        assert_eq!(c, -1, "eof sticky at read {i}");
+                        saw_eof = true;
+                    }
+                }
+                other => panic!("read unresolved"),
+            }
+        }
+        assert!(saw_eof);
+    }
+}
+
+#[cfg(test)]
 mod aes_kat_tests {
     fn hex(s: &str) -> Vec<u8> {
         (0..s.len())

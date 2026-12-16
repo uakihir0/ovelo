@@ -52134,6 +52134,10 @@ workspace build on main. Resolved keeping both tests. Hardened
 procedure: after every pull, scan ALL files for `^(<{7}|\|{7}|={7}|>{7})`
 markers and resolve before committing — never trust --no-edit blindly.
 
+cont.8076 (java.util.Properties XML lane): loadFromXML/storeToXML were
+zero-implementation. UTF-8 per spec, entity escaping both directions
+(round-trip pinned with xml-special keys/values and empty values).
+
 cont.8049 — usagedirectplus app 81 (PASSIVE-CLASS): usage-stats app
 renders Total 1:19:44 in batch capture (Dec 16 01:20 wall), fresh boot
 85s later shows 1:28:40 — delta 8:56 matches wall-time elapsed exactly.
@@ -52184,3 +52188,68 @@ one.scarecrow.games.OPMT NEGATIVE: PLAY WITH COMPUTER hit=true →
 "Who will go first" dialog → Human hit=true → screen goes COMPLETELY
 BLANK (game surface renders nothing — GL or custom surface wedge).
 Navigation chain works but game unplayable. Not counted.
+
+cont.8077 (docs): compat.md gained the dexrt unit-correctness program
+section — the probe-driven methodology, defect count, census floors,
+and the documented-deviation list were missing from the curated
+orientation doc entirely.
+
+cont.8078 (io error-edge health pins): FileInputStream on a directory
+correctly throws FileNotFoundException (fs::read errors on dirs surface
+through the existing FNFE lane); EOF is sticky across repeated reads.
+Both pinned without implementation change.
+
+cont.8077 (AOT tier-1 coverage anatomy — layout redesign is the shared
+unlock): reading aot.rs support tables. Compiled today: moves, returns,
+consts, branches, integer arithmetic only — PLUS the structural gates
+(no try/catch regions at all, method must end in a return). NOT
+compiled: iget/iput, sget/sput, arrays, every invoke kind, new-instance
+— i.e. all real application logic still interprets; tier-1 only accelerates
+pure-arithmetic leaf methods. Key design insight: iget in compiled code
+is blocked on the same thing as interpreter iget cost — the per-object
+HashMap field access. With a dense class-assigned slot layout, compiled
+iget becomes an inline memory load (no runtime callback) AND interpreter
+iget loses its second SipHash — the layout redesign pays in both lanes
+simultaneously, before any invoke-callback tier-2 work. Hybrid migration
+shape: Vec<V> dense slots for class-declared fields (superclass offsets
+stable) + overflow HashMap for undeclared dynamic writes (host pseudo
+fields, ref_field_stub read-created entries, R8 cross-dex canonical
+surprises). Dense hit needs only: decode handle → Vec index obj →
+slot index → bounds check. Overflow path keeps today's semantics
+bit-exact. Census still gates the investment: OVELO_OPCENSUS on a real
+boot decides whether iget+iput share justifies the migration vs the
+cheap unconditional fast-hasher patch (prepared, applies post-gates).
+
+cont.8079 (defect #139: ZonedDateTime comparisons ordered by wall
+clock): isBefore/isAfter/compareTo/equals read the LOCAL wall millis —
+10:00+09:00 compared isAfter 02:00+01:00 though they are the same
+instant. Cross-zone event ordering (calendar/scheduling apps sorting
+items zoned per-user) was systematically wrong. Comparisons now read
+the UTC instant (wall minus the zone-offset pseudo); equals keeps the
+stricter wall+offset equality. Failing-first pinned.
+
+cont.8078 (singleton-semantics audit followup, cont.7452 family): the
+major context getters are already identity-correct — getResources,
+getTheme, getPackageManager, getMainLooper all cache per-context or
+process-wide with comments explicitly citing identity comparisons. One
+residual deviation flagged for the fix queue: getMainExecutor /
+getMainHandler (android.rs:20225) mints a FRESH Handler object per
+call — AOSP returns stable instances, and executor-keyed caching in
+androidx work/coroutines machinery can silently never-hit exactly like
+the ClassLoader leaf did. Not yet observed as a live defect; fix is a
+one-line fw_singleton conversion when the lane next opens.
+
+cont.8079 (snapfast env-walk — the single largest known interpreter
+overhead, fix queued post-gates): the invoke dispatch at lib.rs:13612
+evaluates `std::env::var_os("OVELO_SNAPFAST")` on EVERY non-static
+invoke whenever the vm snapfast flag is off (the production default).
+Environ walks cost hundreds of nanoseconds under the caller's lock —
+the same cost class as the per-instruction getenv the ffidbg hoist
+eliminated — while a simple dex step is tens of nanoseconds. At a
+representative invoke share of 1/5-1/7 of executed instructions this
+one line plausibly accounts for 30-50% of total interpreter wall time
+in real apps. The debug-flag audit otherwise comes back clean: step
+flags are STEPFL-bitmask hoisted, DSDDBG/PREFDBG/PERMDEBUG are
+OnceLock-cached or per-file-open cold, jdk-layer reads are cold paths.
+Fix (queued behind the running gate suite, verified unfixed upstream at
+8222c44cf): memoize once per process — the flag is process-launch state.
