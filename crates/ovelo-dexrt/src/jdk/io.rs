@@ -134,6 +134,8 @@ pub(crate) fn call(
         digest_call(vm, name, args)?
     } else if class == "Ljava/security/DigestInputStream;" {
         digest_stream_call(vm, name, args)?
+    } else if class == "Ljava/util/zip/CheckedInputStream;" {
+        checked_stream_call(vm, name, args)?
     } else if class == "Ljava/security/DigestOutputStream;" {
         digest_output_stream_call(vm, name, args)?
     } else if class == "Ljavax/crypto/Mac;" {
@@ -25647,6 +25649,94 @@ const P_STREAM_DIGEST: u32 = u32::MAX - 1018;
 /// every consumed byte into its MessageDigest. Without it the digest
 /// finalizes over zero input and every KDBX header-hash comparison
 /// fails (keepassdx InvalidCredentials on valid vaults).
+/// CheckedInputStream — read-through with checksum maintenance: bytes
+/// flow from the wrapped stream verbatim, and the checksum object
+/// (stored in P_STREAM_DIGEST, same slot family as the digest streams)
+/// updates with what was actually consumed. zip-style verified reading.
+fn checked_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    let this = match args.first() {
+        Some(V::Ref(h)) => *h,
+        _ => 0,
+    };
+    Ok(Some(match name {
+        "<init>" => {
+            let wrapped = args.get(1).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_DATA, wrapped);
+            field_set(vm, this, "Ljava/io/FilterInputStream;", "in", wrapped);
+            let ck = args.get(2).copied().unwrap_or(V::Ref(0));
+            pseudo_set(vm, this, P_STREAM_DIGEST, ck);
+            None
+        }
+        "read" => {
+            let inner = pseudo_get(vm, this, P_DATA)
+                .or_else(|| field_get(vm, this, "Ljava/io/FilterInputStream;", "in"))
+                .and_then(|v| match v {
+                    V::Ref(h) if h != 0 && h != this => Some(h),
+                    _ => None,
+                });
+            let Some(inner) = inner else {
+                return Ok(None);
+            };
+            let inner_desc = class_of(vm, V::Ref(inner));
+            let before: Option<Vec<u8>> = None;
+            let _ = before;
+            let r = crate::jdk::call(vm, &inner_desc, "read", "", &{
+                let mut a: Vec<V> = vec![V::Ref(inner)];
+                a.extend_from_slice(&args[1..]);
+                a
+            })?;
+            // Update the checksum with consumed bytes: single-byte form
+            // updates with the byte; array form needs the consumed
+            // window — re-read what was written into the guest array.
+            if let Some(Some(v)) = &r {
+                let consumed: Vec<u8> = if args.len() == 1 {
+                    let c = i32v(*v);
+                    if c >= 0 {
+                        vec![c as u8]
+                    } else {
+                        Vec::new()
+                    }
+                } else {
+                    let n = i32v(*v).max(0) as usize;
+                    match args.get(1).copied() {
+                        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                            Some(Obj::Array { data, .. }) => {
+                                let off = args.get(2).map(|x| i32v(*x).max(0) as usize).unwrap_or(0);
+                                data[off..(off + n).min(data.len())]
+                                    .iter()
+                                    .map(|b| i32v(*b) as u8)
+                                    .collect()
+                            }
+                            _ => Vec::new(),
+                        },
+                        _ => Vec::new(),
+                    }
+                };
+                if !consumed.is_empty() {
+                    if let Some(ck) = pseudo_get(vm, this, P_STREAM_DIGEST) {
+                        if let V::Ref(ckh) = ck {
+                            if ckh != 0 {
+                                let ckc = class_of(vm, ck);
+                                let barr = arr(vm, "B", consumed.iter().map(|b| V::I32(*b as i32)).collect());
+                                let _ = crate::jdk::call(vm, &ckc, "update", "", &[ck, barr]);
+                            }
+                        }
+                    }
+                }
+            }
+            match r {
+                Some(Some(v)) => Some(v),
+                _ => return Ok(None),
+            }
+        }
+        "close" => None,
+        "getChecksum" => {
+            pseudo_get(vm, this, P_STREAM_DIGEST)
+        }
+        _ => return Ok(None),
+    }))
+}
+
 fn digest_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = match args.first() {
         Some(V::Ref(h)) => *h,
@@ -45511,6 +45601,53 @@ mod print_stream_probe_tests {
         let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/io/PrintStream;", &[ps, f, arr]);
         let t = sink_text(&vm, sink);
         assert!(t.contains("x=7"), "printf composition lands in sink: {t:?}");
+    }
+}
+
+#[cfg(test)]
+mod checked_stream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// CheckedInputStream verified reading: bytes pass through verbatim
+    /// AND the checksum object accumulates — zip-integrity streams.
+    #[test]
+    fn probe_checked_read_through() {
+        let mut vm = avm();
+        let bytes: Vec<u8> = b"abc".to_vec();
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let crc = host(&mut vm, "Ljava/util/zip/CRC32;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/CRC32;", "<init>", "()V", &[crc]);
+        let cis = host(&mut vm, "Ljava/util/zip/CheckedInputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/util/zip/CheckedInputStream;", "<init>", "(Ljava/io/InputStream;Ljava/util/zip/Checksum;)V", &[cis, bais, crc]);
+        assert!(r0.is_ok(), "ctor ok");
+        match crate::jdk::call(&mut vm, "Ljava/util/zip/CheckedInputStream;", "read", "()I", &[cis]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 97, "byte passthrough"),
+            other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // checksum updated with the consumed byte — crc32 of 'a' is
+        // 0xe8b7be43 per the standard oracle
+        match crate::jdk::call(&mut vm, "Ljava/util/zip/CRC32;", "getValue", "()J", &[crc]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0xe8b7be43, "crc accumulated"),
+            other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
     }
 }
 

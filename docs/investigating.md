@@ -51730,3 +51730,7 @@ verbatim — any app decoding raw-deflate wire data (zip inner entries
 read via InflaterInputStream, custom protocol compression) silently
 misinterpreted the stream. Implemented eager raw-deflate decompression
 matching the gzip lane's buffered shape.
+
+cont.8057 (CheckedInputStream implemented): read-through with checksum
+accumulation — the class had no dispatch arm. crc32 oracle verified
+(0xe8b7be43 for 'a'). Same missing-arm family as defect #135.
