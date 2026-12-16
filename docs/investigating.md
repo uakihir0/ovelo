@@ -52705,3 +52705,8 @@ rendering chain verified; Klingon case-sensitive orthography correct
 (mixed-case tlhIngan/HuS/chuS typography intact); entry cross-
 references consistent (chuS listed as antonym of tam — correct per
 TKD). Search-box input untested; Random-driven verification.
+
+cont.8205 (epoch-second floor semantics): pre-1970 negative instants
+truncated toward zero in three epoch conversion lanes (java floors —
+-500ms is second -1). Birthdays/historical dates before the epoch hit
+this. toEpochSecond-family lanes now div_euclid.

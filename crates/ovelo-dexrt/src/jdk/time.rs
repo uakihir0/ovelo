@@ -2452,7 +2452,7 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                 _ => 0,
             };
             let v = match fname.as_str() {
-                "INSTANT_SECONDS" => zdt_instant_ms(vm, args[0]) / 1000,
+                "INSTANT_SECONDS" => zdt_instant_ms(vm, args[0]).div_euclid(1000),
                 "OFFSET_SECONDS" => off_ms / 1000,
                 "NANO_OF_SECOND" => (ms.rem_euclid(1000)) * 1_000_000,
                 "MILLI_OF_SECOND" => ms.rem_euclid(1000),
@@ -3419,7 +3419,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(jstr(vm, &out)))
         }
         ("Ljava/time/Instant;", "getEpochSecond") => {
-            Some(Some(V::I64(millis_of(vm, args[0]) / 1000)))
+            Some(Some(V::I64(millis_of(vm, args[0]).div_euclid(1000))))
         }
         ("Ljava/time/Instant;", "getNano") => {
             // Constant 0 dropped sub-second precision: ordering and
@@ -3747,7 +3747,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             Some(Some(host(vm, class, HostState::Millis(v))))
         }
         ("Ljava/time/Duration;", "getSeconds" | "toSeconds") => {
-            Some(Some(V::I64(millis_of(vm, args[0]) / 1000)))
+            Some(Some(V::I64(millis_of(vm, args[0]).div_euclid(1000))))
         }
         ("Ljava/time/Duration;", "toNanos") => {
             Some(Some(V::I64(millis_of(vm, args[0]) * 1_000_000)))
@@ -5283,7 +5283,9 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 .unwrap_or(0);
             let e = ms - off_ms;
             Some(Some(if name == "toEpochSecond" {
-                V::I64(e / 1000)
+                // div_euclid floors — java epoch-second semantics for
+                // pre-1970 millis (-500ms is second -1, not 0)
+                V::I64(e.div_euclid(1000))
             } else {
                 V::I64(e)
             }))

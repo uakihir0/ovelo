@@ -165,6 +165,11 @@ relative to the running script clock, with command-specific padding — see
   a resolver that keys only on the three classic markers commits orphan
   `|||||||` lines and duplicated base content into main (cleaned in
   cont-era sweep; verify with `grep -cE '^(<|\||=|>)' after resolving).
+- Merge automation must GATE on the suite result, not just print it:
+  `grep 'test result'` exits 0 even when the line says FAILED, so an
+  `&&` chain merrily pushes a red build (cont.8204 — a broken
+  pseudo-key duplication landed red and had to be repaired on main).
+  Extract the fail count and abort nonzero before committing.
 - Scan the journal tail for the highest cont.N immediately before
   choosing a new entry number — the number space is contended and
   collisions force renumber PRs.
