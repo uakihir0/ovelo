@@ -53663,3 +53663,8 @@ returned the FORMAT object itself — same type-confusion family as #168
 clone produces a distinct pattern-carrying copy. Same-scan residue:
 synchronizedX/checkedX Collections wrappers returning identity documented as
 cooperative-runtime approximation (no cross-thread mutation hazard exists).
+
+cont.8258 — net.osmtracker VERIFIED as app 101 (navigation class):
+clickview SKIP dismisses the onboarding → main Track list renders
+(correct empty state, action chrome, add-track FAB). GPS-dependent
+function untestable; navigation chain verified.
