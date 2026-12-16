@@ -1686,6 +1686,13 @@ fn formatter_pattern(vm: &Vm, v: V) -> String {
 /// Small but useful java.time formatter subset. Literal letters pass
 /// through; the common ISO/localized fields used by apps are expanded.
 fn format_time_pattern(pattern: &str, ms: i64) -> String {
+    format_time_pattern_off(pattern, ms, None)
+}
+
+/// off_ms: the temporal's zone offset when known — z/zzz/X render the
+/// offset designator; absent that they render nothing for ZonedInput
+/// correctness rather than echoing the pattern letter.
+fn format_time_pattern_off(pattern: &str, ms: i64, off_ms: Option<i64>) -> String {
     let (y, mo, d, h, mi, sec, _) = ms_fields(ms);
     let months = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -1779,6 +1786,33 @@ fn format_time_pattern(pattern: &str, ms: i64) -> String {
                     }
                 }
             }
+            'X' | 'x' | 'z' => {
+                // zone offset designator — java X renders +09/+0900 /
+                // +09:00 by width; z renders the short offset form.
+                // Z renders UTC exactly.
+                match off_ms {
+                    Some(0) => {
+                        if c == 'X' || c == 'x' {
+                            out.push('Z');
+                        } else {
+                            out.push_str("+00:00");
+                        }
+                    }
+                    Some(o) => {
+                        let sign = if o < 0 { '-' } else { '+' };
+                        let a = o.abs();
+                        let (oh, om) = (a / 3_600_000, (a % 3_600_000) / 60_000);
+                        if c == 'X' && n >= 3 {
+                            out.push_str(&format!("{sign}{oh:02}:{om:02}"));
+                        } else if c == 'X' && n == 2 {
+                            out.push_str(&format!("{sign}{oh:02}{om:02}"));
+                        } else {
+                            out.push_str(&format!("{sign}{oh:02}:{om:02}"));
+                        }
+                    }
+                    None => {}
+                }
+            }
             _ => out.extend(std::iter::repeat_n(c, n)),
         }
     }
@@ -1870,7 +1904,39 @@ fn parse_with_pattern(pattern: &str, text: &str) -> Option<i64> {
 }
 
 fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
-    format_time_pattern(&formatter_pattern(vm, fmt), millis_of(vm, temporal))
+    let ms = millis_of(vm, temporal);
+    // A formatter carrying withZone renders INSTANT-shaped temporals in
+    // that zone (the instant is absolute; the zone picks the wall).
+    // Zoned/wall-carrying inputs already render their own wall.
+    let ms = match (fmt, temporal) {
+        (V::Ref(fh), V::Ref(_th)) => {
+            match crate::jdk::pseudo_get(vm, fh, crate::jdk::P_DATA2) {
+                Some(zv) if matches!(zv, V::Ref(h) if h != 0) => {
+                    // only shift when the temporal does not carry its own
+                    // zone offset — an Instant input converts; a
+                    // ZonedDateTime renders its own wall
+                    let has_own = matches!(temporal, V::Ref(h) if pseudo_get(vm, h, P_ZONED_OFF).is_some());
+                    let is_instantish = matches!(temporal, V::Ref(h) if crate::jdk::class_of(vm, temporal).contains("Instant"));
+                    if is_instantish && !has_own {
+                        ms + zone_off_ms_at(vm, zv, ms)
+                    } else {
+                        ms
+                    }
+                }
+                _ => ms,
+            }
+        }
+        _ => ms,
+    };
+    let off = match temporal {
+        V::Ref(h) => match pseudo_get(vm, h, P_ZONED_OFF) {
+            Some(V::I64(o)) => Some(o),
+            Some(V::I32(o)) => Some(o as i64),
+            _ => None,
+        },
+        _ => None,
+    };
+    format_time_pattern_off(&formatter_pattern(vm, fmt), ms, off)
 }
 
 /// Re-resolve the zone offset for a wall-clock reading after local-time
@@ -2085,12 +2151,37 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                         &format!("Text '{t}' could not be parsed"),
                     ));
                 }
-                let (ms, off) = parse_date_off(t);
+                // ISO zoned text may carry a bracketed region id —
+                // [Asia/Tokyo]. The region (not the bare offset) is the
+                // zone of the result: it resolves DST transitions where
+                // a fixed offset never would. Peel it before the
+                // wall/offset parse so the bracket does not corrupt
+                // the offset minutes either (defect #149).
+                let (core, region) = match t.find('[') {
+                    Some(i) if t.ends_with(']') => (&t[..i], Some(&t[i + 1..t.len() - 1])),
+                    _ => (t, None),
+                };
+                let (ms, off) = parse_date_off(core);
                 let zh = host(vm, zclass, HostState::Millis(ms));
                 if let V::Ref(zhh) = zh {
                     pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
-                    let zo = host(vm, "Ljava/time/ZoneOffset;", HostState::Millis(off));
-                    pseudo_set(vm, zhh, P_ZONED_ZONE, zo);
+                    let zv = if let Some(rid) = region {
+                        // mint the region zone object the way ZoneId.of does
+                        let ridv = jstr(vm, rid);
+                        match crate::jdk::call(
+                            vm,
+                            "Ljava/time/ZoneId;",
+                            "of",
+                            "(Ljava/lang/String;)Ljava/time/ZoneId;",
+                            &[ridv],
+                        ) {
+                            Ok(Some(Some(z))) => z,
+                            _ => host(vm, "Ljava/time/ZoneOffset;", HostState::Millis(off)),
+                        }
+                    } else {
+                        host(vm, "Ljava/time/ZoneOffset;", HostState::Millis(off))
+                    };
+                    pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
                 }
                 Some(Some(zh))
             }
@@ -3797,9 +3888,20 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             class,
             HostState::StrBuf("MMM d, yyyy HH:mm".into()),
         ))),
+        ("Ljava/time/format/DateTimeFormatter;", "withZone") => {
+            // java contract: returns a NEW formatter that renders in the
+            // given zone — answering the same object dropped the override
+            // entirely (defect #150)
+            let pat = formatter_pattern(vm, args[0]);
+            let out = host(vm, class, HostState::StrBuf(pat));
+            if let (V::Ref(oh), Some(zv)) = (out, args.get(1).copied()) {
+                crate::jdk::pseudo_set(vm, oh, crate::jdk::P_DATA2, zv);
+            }
+            Some(Some(out))
+        }
         (
             "Ljava/time/format/DateTimeFormatter;",
-            "withLocale" | "withZone" | "withChronology" | "withDecimalStyle",
+            "withLocale" | "withChronology" | "withDecimalStyle",
         ) => Some(Some(args[0])),
         ("Ljava/time/format/DateTimeFormatter;", "parse") => {
             // The formatter's own pattern drives the grammar when it
@@ -8735,6 +8837,51 @@ mod zdt_dst_arith_probe_tests {
             }
             other => panic!("Duration.between unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
+        // defect #149: parse with a bracketed region id keeps the
+        // REGION zone — arithmetic across the spring-forward transition
+        // then re-resolves the offset (a fixed-offset zone never would)
+        let txt = jstr(&mut vm, "2024-03-09T12:00:00-08:00[America/Los_Angeles]");
+        let zp = match crate::jdk::call(&mut vm, ZDT, "parse", "(Ljava/lang/CharSequence;)Ljava/time/ZonedDateTime;", &[txt]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("zdt parse unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // 2024-03-09T12:00-08:00 +2 days crosses the March 10 spring
+        // forward — 48 wall hours later is only 47 instant hours
+        let zp2 = match crate::jdk::call(&mut vm, ZDT, "plusDays", "(J)Ljava/time/ZonedDateTime;", &[zp, V::I64(2)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("plusDays unresolved"),
+        };
+        let i1 = match crate::jdk::call(&mut vm, ZDT, "toInstant", "()Ljava/time/Instant;", &[zp]) {
+            Ok(Some(Some(i))) => super::millis_of(&vm, i),
+            _ => panic!("ti1 unresolved"),
+        };
+        let i2 = match crate::jdk::call(&mut vm, ZDT, "toInstant", "()Ljava/time/Instant;", &[zp2]) {
+            Ok(Some(Some(i))) => super::millis_of(&vm, i),
+            _ => panic!("ti2 unresolved"),
+        };
+        assert_eq!(
+            i2 - i1,
+            47 * 3_600_000,
+            "2 wall days across spring-forward is 47 instant hours with a region zone"
+        );
+        // defect #150: withZone formatter renders the INSTANT in that
+        // zone — 2024-01-15T12:00Z renders hour 4 in LA winter (PST)
+        const DTF: &str = "Ljava/time/format/DateTimeFormatter;";
+        let patv = jstr(&mut vm, "HH:mm");
+        let fmt0 = match crate::jdk::call(&mut vm, DTF, "ofPattern", "(Ljava/lang/String;)Ljava/time/format/DateTimeFormatter;", &[patv]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofPattern unresolved"),
+        };
+        let fz = match crate::jdk::call(&mut vm, DTF, "withZone", "(Ljava/time/ZoneId;)Ljava/time/format/DateTimeFormatter;", &[fmt0, zla]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("withZone unresolved"),
+        };
+        let inst2 = crate::jdk::host(&mut vm, "Ljava/time/Instant;", crate::jdk::HostState::Millis(super::civil_ms(2024, 1, 15) + 12 * 3_600_000));
+        let out = match crate::jdk::call(&mut vm, DTF, "format", "(Ljava/time/temporal/TemporalAccessor;)Ljava/lang/String;", &[fz, inst2]) {
+            Ok(Some(Some(x))) => crate::jdk::sv(&vm, x).unwrap_or_default(),
+            other => panic!("format unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        assert_eq!(out, "04:00", "noon UTC renders 04:00 in wintertime LA");
     }
 }
 

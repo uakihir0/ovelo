@@ -52589,3 +52589,23 @@ with the coroutine-handler-completion pin family (cont.8060) —
 F-Droid is compose+kotlinx throughout. Bottom-nav Search/My apps
 untested. Journal-readable repro: boot org.fdroid.fdroid (data dir
 must be populated), tap any app icon.
+
+cont.8098 (defect #149: parse dropped bracketed region ids): ISO zoned
+text like 2024-03-09T12:00:00-08:00[America/Los_Angeles] minted a
+FIXED ZoneOffset — the region was discarded (and the bracket corrupts
+the offset-minute parse). The region zone is now minted through
+ZoneId.of, so DST re-resolution applies. End-to-end pin: 2 wall days
+across the 2024 spring-forward is exactly 47 instant hours.
+
+cont.8099 (defect #150: withZone dropped the zone override):
+DateTimeFormatter.withZone answered the same formatter — formatting an
+Instant rendered raw UTC regardless. Now mints a copy carrying the
+zone; format_temporal converts instant-shaped inputs into the zone
+wall (pinned: noon UTC renders 04:00 in wintertime LA — non-vacuous
+since the unshifted render is 12:00).
+
+cont.8100 (DateTimeFormatter zone letters): X/x/z pattern letters now
+render the temporal's zone offset (+09:00 forms by width, Z for UTC)
+instead of echoing the pattern letter verbatim into output. The
+temporal's offset threads through format_temporal into the new
+format_time_pattern_off; absent an offset the letters render nothing.
