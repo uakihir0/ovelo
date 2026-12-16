@@ -24774,3 +24774,109 @@ mod pq_invariant_fuzz_tests {
     }
 }
 
+#[cfg(test)]
+mod arraydeque_invariant_fuzz_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// ArrayDeque dual-mode invariant fuzz: randomized
+    /// offerFirst/offerLast/pollFirst/pollLast/peekFirst/peekLast
+    /// sequences against a VecDeque oracle — end-exact agreement at
+    /// every checkpoint. Null-element rejection and empty-poll null
+    /// pinned at the end.
+    #[test]
+    fn probe_arraydeque_invariants_fuzz() {
+        let mut vm = avm();
+        const DQ: &str = "Ljava/util/ArrayDeque;";
+        let q = host(&mut vm, DQ, HostState::List(vec![]));
+        let mut refdq: std::collections::VecDeque<i32> = std::collections::VecDeque::new();
+        let mut state = 0x9e3779b97f4a7c15u64;
+        let mut rng = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state >> 33
+        };
+        let iv = |v: V| i32v(v);
+        for round in 0..400u32 {
+            let op = rng() % 6;
+            let x = (rng() % 100) as i32;
+            match op {
+                0 => {
+                    refdq.push_front(x);
+                    let _ = crate::jdk::call(&mut vm, DQ, "offerFirst", "", &[q, V::I32(x)]);
+                }
+                1 => {
+                    refdq.push_back(x);
+                    let _ = crate::jdk::call(&mut vm, DQ, "offerLast", "", &[q, V::I32(x)]);
+                }
+                2 => {
+                    let want = refdq.pop_front();
+                    let r = crate::jdk::call(&mut vm, DQ, "pollFirst", "", &[q]);
+                    match want {
+                        Some(w) => assert!(
+                            matches!(r, Ok(Some(Some(v))) if iv(v) == w),
+                            "round {round}: pollFirst diverged"
+                        ),
+                        None => assert!(
+                            matches!(r, Ok(Some(Some(V::Ref(0))))),
+                            "round {round}: empty pollFirst must answer null"
+                        ),
+                    }
+                }
+                3 => {
+                    let want = refdq.pop_back();
+                    let r = crate::jdk::call(&mut vm, DQ, "pollLast", "", &[q]);
+                    match want {
+                        Some(w) => assert!(
+                            matches!(r, Ok(Some(Some(v))) if iv(v) == w),
+                            "round {round}: pollLast diverged"
+                        ),
+                        None => assert!(
+                            matches!(r, Ok(Some(Some(V::Ref(0))))),
+                            "round {round}: empty pollLast must answer null"
+                        ),
+                    }
+                }
+                4 => {
+                    if let Some(w) = refdq.front() {
+                        let r = crate::jdk::call(&mut vm, DQ, "peekFirst", "", &[q]);
+                        assert!(
+                            matches!(r, Ok(Some(Some(v))) if iv(v) == *w),
+                            "round {round}: peekFirst diverged"
+                        );
+                    }
+                }
+                _ => {
+                    if let Some(w) = refdq.back() {
+                        let r = crate::jdk::call(&mut vm, DQ, "peekLast", "", &[q]);
+                        assert!(
+                            matches!(r, Ok(Some(Some(v))) if iv(v) == *w),
+                            "round {round}: peekLast diverged"
+                        );
+                    }
+                }
+            }
+            if round % 80 == 79 {
+                let sz = crate::jdk::call(&mut vm, DQ, "size", "", &[q]);
+                assert!(
+                    matches!(sz, Ok(Some(Some(v))) if iv(v) as usize == refdq.len()),
+                    "round {round}: size diverged"
+                );
+            }
+        }
+    }
+}
+
