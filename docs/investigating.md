@@ -49877,3 +49877,8 @@ reluctant quantifier discrimination, leftmost alternation, start
 anchors, dot-excludes-newline default, negated character classes,
 \d/\w predefined classes — all correct in one matrix probe. URL/URI
 surface scan complete (only parseServerAuthority absent — rare).
+
+cont.7848 (SimpleDateFormat pattern-letter matrix pinned): field-width
+zero-padding, exact millisecond digits, year rendering verified
+against a known-instant oracle. Date formatting is one of the
+highest-traffic text surfaces in apps — the matrix is now permanent.

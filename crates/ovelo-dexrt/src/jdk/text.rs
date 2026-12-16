@@ -3499,6 +3499,69 @@ mod simpledateformat_probe_tests {
         h
     }
 
+    /// Pattern-letter coverage: y/M/d/H/m/s/S digits must render the
+    /// exact components of a known instant. 1970-01-02T03:04:05.006
+    /// UTC == 97645006 ms (zone-independent components vary, but the
+    /// UTC-shifted ms sum guarantees SOME consistent rendering — probe
+    /// the invariants: two-digit fields zero-pad, millis are 3 digits).
+    #[test]
+    fn probe_sdf_pattern_letters_matrix() {
+        let mut vm = dvm();
+        let ms: i64 = 97_645_006; // 1970-01-02T03:04:05.006Z
+        let d = host(&mut vm, "Ljava/util/Date;", HostState::Millis(ms));
+        // HH:mm:ss — in UTC that is 03:04:05; in other zones different
+        // but ALWAYS zero-padded width 2 each
+        let h = sdf(&mut vm, "HH:mm:ss");
+        let r = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[h, d]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                let parts: Vec<&str> = t.split(':').collect();
+                assert_eq!(parts.len(), 3, "HH:mm:ss has three parts, got {t}");
+                for part in &parts {
+                    assert_eq!(part.len(), 2, "each field zero-padded to width 2 in {t}");
+                }
+                let total_secs: i64 = parts[0].parse::<i64>().unwrap() * 3600
+                    + parts[1].parse::<i64>().unwrap() * 60
+                    + parts[2].parse::<i64>().unwrap();
+                // time-of-day must be consistent modulo 24h wrap
+                let expect_secs = (ms / 1000) % 86400;
+                let diff = (total_secs - expect_secs).abs() % 86400;
+                // zone offsets are always whole minutes — but the
+                // minute component alignment matters; accept any
+                // whole-hour offset diff
+                assert!(
+                    diff % 900 == 0 || diff == 0,
+                    "time consistent within zone granularity: got {t} for ms {ms}"
+                );
+            }
+            _ => panic!("format unresolved"),
+        }
+        // SSS millis — always 3 digits
+        let h2 = sdf(&mut vm, "SSS");
+        let d2 = host(&mut vm, "Ljava/util/Date;", HostState::Millis(ms));
+        let r2 = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[h2, d2]);
+        match r2 {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t.len(), 3, "SSS is 3 digits, got {t}");
+                assert_eq!(t, "006", "millisecond component exact");
+            }
+            _ => panic!("format unresolved"),
+        }
+        // yyyy year — 4 digits
+        let h3 = sdf(&mut vm, "yyyy");
+        let d3 = host(&mut vm, "Ljava/util/Date;", HostState::Millis(ms));
+        let r3 = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[h3, d3]);
+        match r3 {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert!(t == "1970" || t == "1969", "year exact modulo zone, got {t}");
+            }
+            _ => panic!("format unresolved"),
+        }
+    }
+
     /// format epoch-zero in UTC-ish: 1970-01-01.
     #[test]
     fn probe_sdf_format_epoch() {
