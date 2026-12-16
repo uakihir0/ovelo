@@ -53149,3 +53149,9 @@ Healthy.
 cont.8243 (CRC32C implemented): java 9 Castagnoli checksum — canonical
 check vector 0xE3069283 for "123456789" oracle-pinned. Kafka/leveldb/
 parquet integrity paths unblocked.
+
+cont.8244 (TemporalAdjusters family): first/last day of month/year and
+next/previous/nextOrSame/previousOrSame DayOfWeek adjusters implemented
+on top of the existing tag-token machinery — oracle-date pinned
+(2024-01-15 Monday: next(Monday)=22nd, nextOrSame stays, previous
+(Friday)=12th). Scheduling/reporting date math unblocked.

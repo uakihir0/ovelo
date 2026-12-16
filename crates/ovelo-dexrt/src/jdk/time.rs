@@ -218,6 +218,8 @@ pub(crate) const P_ZONED_ZONE: u32 = u32::MAX - 7027;
 /// SimpleTimeZone DST-savings pseudo slot (shared across ctor and
 /// mutation arms — duplicate local aliases tripped the collision audit).
 pub(crate) const P_STZ_DST: u32 = u32::MAX - 7022;
+/// TemporalAdjuster day-of-week argument slot (next/previous family).
+pub(crate) const P_ADJ_DOW: u32 = u32::MAX - 7035;
 pub(crate) const P_INSTANT_NANO: u32 = u32::MAX - 7001;
 // Period component slots — java stores years/months/days SEPARATELY
 // (Period.of(1, 14, 0).getMonths() is 14, not normalized), so each
@@ -4157,6 +4159,14 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let h = host(vm, "Ljava/time/temporal/TemporalAdjuster;", HostState::Empty);
             if let V::Ref(hh) = h {
                 pseudo_set(vm, hh, P_DATA, tag);
+                // next/previous/firstInMonth capture the DayOfWeek value
+                // (ordinal int); dayOfWeekInMonth captures ordinal too
+                if let Some(dowv) = args.first().copied() {
+                    // DayOfWeek enum objects carry ordinal-1 in P_FLAGS —
+                    // day_of_week_of decodes the iso value.
+                    let n = day_of_week_of(vm, dowv);
+                    pseudo_set(vm, hh, P_ADJ_DOW, V::I32(n));
+                }
             }
             Some(Some(h))
         }
@@ -4763,28 +4773,69 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     .unwrap_or_default(),
                 _ => String::new(),
             };
-            if tag == "lastDayOfMonth" {
-                let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-                let ml = [
+            let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+            let monthlen = |yy: i64, mm: i64| -> i64 {
+                let lp = (yy % 4 == 0 && yy % 100 != 0) || yy % 400 == 0;
+                [
                     31,
-                    if leap { 29 } else { 28 },
-                    31,
-                    30,
-                    31,
-                    30,
-                    31,
+                    if lp { 29 } else { 28 },
                     31,
                     30,
                     31,
                     30,
                     31,
-                ][((mo - 1).clamp(0, 11)) as usize];
-                let ms2 = civil_ms(y, mo, ml);
-                Some(Some(host(vm, "Ljava/time/LocalDate;", HostState::Millis(ms2))))
-            } else {
-                // Unknown adjuster: identity is wrong but non-crashing;
-                // better to leave unresolved so the census surfaces it.
-                return Ok(None);
+                    31,
+                    30,
+                    31,
+                    30,
+                    31,
+                ][((mm - 1).clamp(0, 11)) as usize]
+            };
+            let _ = leap;
+            let civil_out = match tag.as_str() {
+                "firstDayOfMonth" => Some((y, mo, 1)),
+                "lastDayOfMonth" => Some((y, mo, monthlen(y, mo))),
+                "firstDayOfNextMonth" => {
+                    let (ny, nm) = if mo == 12 { (y + 1, 1) } else { (y, mo + 1) };
+                    Some((ny, nm, 1))
+                }
+                "firstDayOfYear" => Some((y, 1, 1)),
+                "lastDayOfYear" => Some((y, 12, 31)),
+                "firstDayOfNextYear" => Some((y + 1, 1, 1)),
+                "next" | "previous" | "nextOrSame" | "previousOrSame" => {
+                    let want = match adj {
+                        V::Ref(h) => pseudo_get(vm, h, P_ADJ_DOW).map(|v| i32v(v)).unwrap_or(0),
+                        _ => 0,
+                    };
+                    if (1..=7).contains(&want) {
+                        let cur = (((ldate_days(ms) + 3).rem_euclid(7)) + 1) as i32;
+                        let fwd = (want - cur).rem_euclid(7);
+                        let bwd = (cur - want).rem_euclid(7);
+                        let delta = match tag.as_str() {
+                            "next" => if fwd == 0 { 7 } else { fwd },
+                            "nextOrSame" => fwd,
+                            "previous" => -(if bwd == 0 { 7 } else { bwd }),
+                            _ => -bwd,
+                        };
+                        let base = civil_ms(y, mo, d) + delta as i64 * 86_400_000;
+                        let (yy, mm, dd, ..) = ms_fields(base);
+                        Some((yy, mm, dd))
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            match civil_out {
+                Some((yy, mm, dd)) => {
+                    let ms2 = civil_ms(yy, mm, dd);
+                    Some(Some(host(vm, "Ljava/time/LocalDate;", HostState::Millis(ms2))))
+                }
+                None => {
+                    // Unknown adjuster: identity is wrong but non-crashing;
+                    // better to leave unresolved so the census surfaces it.
+                    return Ok(None);
+                }
             }
         }
         "getDayOfYear" => Some(Some(V::I32(
@@ -9562,3 +9613,130 @@ mod civil_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod temporal_adjuster_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn dvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LD: &str = "Ljava/time/LocalDate;";
+    const TA: &str = "Ljava/time/temporal/TemporalAdjusters;";
+
+    fn ld(vm: &mut crate::Vm, y: i32, m: i32, d: i32) -> V {
+        match crate::jdk::call(vm, LD, "of", "", &[V::I32(y), V::I32(m), V::I32(d)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("LocalDate.of unresolved"),
+        }
+    }
+
+    fn iso(vm: &mut crate::Vm, d: V) -> String {
+        // read the civil fields back through the lane's own getters
+        let y = crate::jdk::call(vm, LD, "getYear", "", &[d]);
+        let m = crate::jdk::call(vm, LD, "getMonthValue", "", &[d]);
+        let dd = crate::jdk::call(vm, LD, "getDayOfMonth", "", &[d]);
+        match (y, m, dd) {
+            (Ok(Some(Some(a))), Ok(Some(Some(b))), Ok(Some(Some(c)))) => {
+                format!("{:04}-{:02}-{:02}", i32v(a), i32v(b), i32v(c))
+            }
+            _ => panic!("getters unresolved"),
+        }
+    }
+
+    /// TemporalAdjusters family: first/last of month/year and
+    /// next/previous day-of-week — oracle dates computed by hand.
+    #[test]
+    fn probe_temporal_adjusters() {
+        let mut vm = dvm();
+        // 2024-01-15 is a Monday
+        let base = ld(&mut vm, 2024, 1, 15);
+        let cases: &[(&str, &[V], &str)] = &[
+            ("firstDayOfMonth", &[], "2024-01-01"),
+            ("lastDayOfMonth", &[], "2024-01-31"),
+            ("firstDayOfNextMonth", &[], "2024-02-01"),
+            ("firstDayOfYear", &[], "2024-01-01"),
+            ("lastDayOfYear", &[], "2024-12-31"),
+            ("firstDayOfNextYear", &[], "2025-01-01"),
+        ];
+        for (fact, _, want) in cases {
+            let adj = match crate::jdk::call(&mut vm, TA, fact, "", &[]) {
+                Ok(Some(Some(a))) => a,
+                _ => panic!("{fact} factory unresolved"),
+            };
+            let r = crate::jdk::call(&mut vm, LD, "with", "", &[base, adj]);
+            match r {
+                Ok(Some(Some(x))) => {
+                    let got = iso(&mut vm, x);
+                    assert_eq!(&got, want, "{fact}");
+                }
+                _ => panic!("with({fact}) unresolved"),
+            }
+        }
+    }
+
+    /// next/previous DayOfWeek adjusters — 2024-01-15 is Monday:
+    /// next(MONDAY) skips to the 22nd, nextOrSame stays, previous(FRIDAY)
+    /// is the 12th.
+    #[test]
+    fn probe_next_previous_dow() {
+        let mut vm = dvm();
+        let base = ld(&mut vm, 2024, 1, 15);
+        // mint DayOfWeek enum objects through the lane: LocalDate
+        // .getDayOfWeek answers them — 2024-01-15 is Monday (1),
+        // 2024-01-19 is Friday (5)
+        let mon = ld(&mut vm, 2024, 1, 15);
+        let monday = match crate::jdk::call(&mut vm, LD, "getDayOfWeek", "", &[mon]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getDayOfWeek unresolved"),
+        };
+        let fri = ld(&mut vm, 2024, 1, 19);
+        let friday = match crate::jdk::call(&mut vm, LD, "getDayOfWeek", "", &[fri]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        // next(MONDAY) from Monday → +7 = 22nd
+        let adj = match crate::jdk::call(&mut vm, TA, "next", "", &[monday]) {
+            Ok(Some(Some(a))) => a,
+            _ => panic!("next factory unresolved"),
+        };
+        let r = crate::jdk::call(&mut vm, LD, "with", "", &[base, adj]);
+        match r {
+            Ok(Some(Some(x))) => assert_eq!(iso(&mut vm, x), "2024-01-22", "next(Monday) skips a week"),
+            _ => panic!("with(next) unresolved"),
+        }
+        // nextOrSame(MONDAY) stays on the 15th
+        let adj2 = match crate::jdk::call(&mut vm, TA, "nextOrSame", "", &[monday]) {
+            Ok(Some(Some(a))) => a,
+            _ => panic!(),
+        };
+        let r2 = crate::jdk::call(&mut vm, LD, "with", "", &[base, adj2]);
+        match r2 {
+            Ok(Some(Some(x))) => assert_eq!(iso(&mut vm, x), "2024-01-15", "nextOrSame stays"),
+            _ => panic!(),
+        }
+        // previous(FRIDAY) → 12th
+        let adj3 = match crate::jdk::call(&mut vm, TA, "previous", "", &[friday]) {
+            Ok(Some(Some(a))) => a,
+            _ => panic!(),
+        };
+        let r3 = crate::jdk::call(&mut vm, LD, "with", "", &[base, adj3]);
+        match r3 {
+            Ok(Some(Some(x))) => assert_eq!(iso(&mut vm, x), "2024-01-12", "previous(Friday)"),
+            _ => panic!(),
+        }
+    }
+}
+
