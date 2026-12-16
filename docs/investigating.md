@@ -53316,3 +53316,9 @@ is a totally blank white surface (menu was fully rendered — chip art,
 LED display, copper traces). Menu uses stock+bitmap views; game uses
 a custom GL/canvas surface that never composites. Evidence capture
 committed.
+
+cont.8258 (defect #160 — holdsLock constant true): every lock-discipline
+assertion vacuous, lock-free fast paths dead. Now reads real monitor
+ownership (enter/hold/exit verified end-to-end). Note: static method,
+args[0] is the object — a receiver-indexing slip in the first cut was
+caught by the pin.

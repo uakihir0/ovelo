@@ -6923,7 +6923,18 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             }
             Some(Some(V::I32(was as i32)))
         }
-        "holdsLock" => Some(Some(V::I32(1))),
+        "holdsLock" => {
+            // Real monitor ownership — constant-true made lock-discipline
+            // assertions (guava/okio checkState patterns) vacuous and
+            // lock-free fast paths never fire (defect #160).
+            // static method — args[0] is the target object (no receiver)
+            let obj = match args.first().copied() {
+                Some(V::Ref(h)) => h,
+                _ => 0,
+            };
+            let held = obj != 0 && crate::jdk::mon_owner(vm, obj) == crate::jdk::exec_lock_key(vm) && crate::jdk::mon_owner(vm, obj) != 0;
+            Some(Some(V::I32(held as i32)))
+        }
         "activeCount" => Some(Some(V::I32(1))),
         "getState" => Some(Some(host(
             vm,
@@ -19656,6 +19667,55 @@ mod enum_constant_probe_tests {
         match crate::jdk::call(&mut vm, FLD, "isEnumConstant", "()Z", &[ec]) {
             Ok(Some(Some(V::I32(1)))) => {}
             other => panic!("enum-flagged field is enum constant"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod holdslock_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// holdsLock is FALSE for objects whose monitor nobody holds —
+    /// the constant-true regression direction — and TRUE after entering.
+    #[test]
+    fn probe_holdslock_ownership() {
+        let mut vm = avm();
+        const THR: &str = "Ljava/lang/Thread;";
+        let obj = host(&mut vm, "Ljava/lang/Object;", crate::value::HostState::Empty);
+        let r = crate::jdk::call(&mut vm, THR, "holdsLock", "(Ljava/lang/Object;)Z", &[obj]);
+        match r {
+            Ok(Some(Some(V::I32(0)))) => {}
+            other => panic!("unowned object not held: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // enter the monitor on this thread — then held
+        if let V::Ref(h) = obj {
+            crate::jdk::monitor_enter_blocking(&mut vm, h).map_err(|_| ()).expect("enter");
+            let r2 = crate::jdk::call(&mut vm, THR, "holdsLock", "(Ljava/lang/Object;)Z", &[obj]);
+            match r2 {
+                Ok(Some(Some(V::I32(1)))) => {}
+                other => panic!("owned object held: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+            crate::jdk::monitor_exit(&mut vm, h);
+            // after exit — no longer held
+            let r3 = crate::jdk::call(&mut vm, THR, "holdsLock", "(Ljava/lang/Object;)Z", &[obj]);
+            match r3 {
+                Ok(Some(Some(V::I32(0)))) => {}
+                other => panic!("released object not held"),
+            }
         }
     }
 }
