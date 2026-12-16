@@ -50802,3 +50802,19 @@ copyOfRange slicing, equals elementwise+length.
 
 cont.7927 (UUID contracts pinned healthy): random uniqueness, canonical
 8-4-4-4-12 format, fromString round-trip equality.
+
+cont.7837 — WATERSHED: compose navigation WORKS — latency was the
+whole story. regexcrossword tap on the Easy card navigates to the
+full "Choose a level" screen (tabs, Continue button, 40-chip level
+grid, all rendering cleanly) — visible by 65s post-boot. The
+"compose hitframe defect" pin is RETRACTED as framed: input hits the
+compose leaf, compose processes it, navigation completes — just at
+~40-55s per interaction under interpreter throughput. Every prior
+"compose tap no-op" observation (Wikipedia arrows, tasks.org FAB,
+LibreSudoku Play, thud skip) is consistent with insufficient wait,
+NOT broken dispatch. Massive verification-methodology consequence:
+compose probes need 60-90s per step and captures at 130s+; scripted
+multi-step compose chains are viable if steps are spaced ~60s.
+Lanes: the highest-leverage throughput work (interpreter speed)
+outranks every compose-specific hit-testing theory — there is no
+hit-testing defect.
