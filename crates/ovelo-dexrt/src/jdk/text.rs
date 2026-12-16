@@ -4383,6 +4383,26 @@ mod normalizer_probe_tests {
             }
             other => panic!("normalize unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
+        // NFKD compatibility: U+FB00 (ff ligature) decomposes to "ff";
+        // NFC leaves it intact (compatibility, not canonical)
+        let lig = jstr(&mut vm, "\u{FB00}");
+        let nfkd = host(&mut vm, "Ljava/text/Normalizer$Form;", HostState::StrBuf("NFKD".into()));
+        match crate::jdk::call(&mut vm, NZ, "normalize", "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Ljava/lang/String;", &[lig, nfkd]) {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t, "ff", "NFKD expands the ff ligature, got {:?}", t);
+            }
+            other => panic!("normalize unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let lig2 = jstr(&mut vm, "\u{FB00}");
+        let nfc4 = host(&mut vm, "Ljava/text/Normalizer$Form;", HostState::StrBuf("NFC".into()));
+        match crate::jdk::call(&mut vm, NZ, "normalize", "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Ljava/lang/String;", &[lig2, nfc4]) {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t, "\u{FB00}", "NFC keeps compatibility chars intact");
+            }
+            other => panic!("normalize unresolved"),
+        }
     }
 }
 

@@ -49458,6 +49458,27 @@ mod streamtokenizer_probe_tests {
             other => panic!("nextToken unresolved"),
         }
     }
+
+    /// Block comments skip to their terminator; lineno counts consumed
+    /// newlines 1-based.
+    #[test]
+    fn probe_streamtokenizer_block_comments() {
+        let mut vm = tvm();
+        const ST: &str = "Ljava/io/StreamTokenizer;";
+        let input = jstr(&mut vm, "/* multi\nline\ncomment */ gamma");
+        let sr = host(&mut vm, "Ljava/io/StringReader;", HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/StringReader;", "<init>", "(Ljava/lang/String;)V", &[sr, input]);
+        let st = host(&mut vm, ST, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ST, "<init>", "(Ljava/io/Reader;)V", &[st, sr]);
+        match crate::jdk::call(&mut vm, ST, "nextToken", "()I", &[st]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -3, "word after block comment"),
+            other => panic!("unresolved"),
+        }
+        match crate::jdk::call(&mut vm, ST, "lineno", "()I", &[st]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "two newlines consumed, 1-based line 3"),
+            other => panic!("lineno unresolved"),
+        }
+    }
 }
 
 #[cfg(test)]

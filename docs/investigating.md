@@ -51996,3 +51996,7 @@ Failing-first pinned.
 cont.8071 (SimpleTimeZone southern hemisphere pinned): DST spanning the
 year boundary inverts the season logic — january reads DST, july
 standard for oct→apr southern rules.
+
+cont.8072 (probe extensions): Normalizer NFKD compatibility decomposition
+(ff ligature) vs NFC preservation; StreamTokenizer block-comment skipping
+and 1-based lineno tracking.
