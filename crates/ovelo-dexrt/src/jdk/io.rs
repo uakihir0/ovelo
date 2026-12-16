@@ -42141,6 +42141,79 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod regex_semantics_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn matcher(vm: &mut crate::Vm, pat: &str, input: &str) -> V {
+        let p = jstr(vm, pat);
+        let pat_obj = match crate::jdk::call(vm, "Ljava/util/regex/Pattern;", "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[p]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("compile unresolved"),
+        };
+        let i = jstr(vm, input);
+        match crate::jdk::call(vm, "Ljava/util/regex/Pattern;", "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat_obj, i]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("matcher unresolved"),
+        }
+    }
+
+    fn group(vm: &mut crate::Vm, m: V) -> Option<String> {
+        match crate::jdk::call(vm, "Ljava/util/regex/Matcher;", "find", "()Z", &[m]) {
+            Ok(Some(Some(V::I32(1)))) => {}
+            _ => return None,
+        }
+        match crate::jdk::call(vm, "Ljava/util/regex/Matcher;", "group", "()Ljava/lang/String;", &[m]) {
+            Ok(Some(Some(v))) => sv(vm, v),
+            _ => panic!("group unresolved"),
+        }
+    }
+
+    /// Regex engine semantics matrix: greedy vs reluctant quantifiers,
+    /// alternation ordering, anchors, character classes, escapes.
+    #[test]
+    fn probe_regex_semantics_matrix() {
+        let mut vm = avm();
+        // greedy: a+ on "aaa" eats all
+        let m = matcher(&mut vm, "a+", "aaa");
+        assert_eq!(group(&mut vm, m).as_deref(), Some("aaa"), "greedy eats all");
+        // reluctant: a+? on "aaa" eats one
+        let m2 = matcher(&mut vm, "a+?", "aaa");
+        assert_eq!(group(&mut vm, m2).as_deref(), Some("a"), "reluctant eats minimal");
+        // alternation: first-match ordering (leftmost)
+        let m3 = matcher(&mut vm, "ab|a", "ab");
+        assert_eq!(group(&mut vm, m3).as_deref(), Some("ab"), "leftmost alternation");
+        // anchors: ^b finds only at start
+        let m4 = matcher(&mut vm, "^b", "ab");
+        assert_eq!(group(&mut vm, m4), None, "anchor rejects non-start");
+        // dot does not match newline by default
+        let m5 = matcher(&mut vm, "a.b", "a\nb");
+        assert_eq!(group(&mut vm, m5), None, "dot excludes newline");
+        // character class negation
+        let m6 = matcher(&mut vm, "[^abc]+", "abcXYZ");
+        assert_eq!(group(&mut vm, m6).as_deref(), Some("XYZ"), "negated class");
+        // predefined classes
+        let m7 = matcher(&mut vm, "\\d+", "abc123");
+        assert_eq!(group(&mut vm, m7).as_deref(), Some("123"), "digit class");
+        let m8 = matcher(&mut vm, "\\w+", "!ab_9");
+        assert_eq!(group(&mut vm, m8).as_deref(), Some("ab_9"), "word class");
+    }
+}
+
+#[cfg(test)]
 mod scanner_radix_probe_tests {
     use crate::jdk::*;
     use crate::V;

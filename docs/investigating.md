@@ -49871,3 +49871,9 @@ null-removal semantics; ServiceLoader surface complete except reload
 reflection (only isNestmateOf absent — java 11 nesting, rare),
 Enum, Thread, Object, BigInteger/BigDecimal, Scanner, ServiceLoader —
 all saturated at contract level.
+
+cont.7847 (regex engine semantics matrix pinned healthy): greedy vs
+reluctant quantifier discrimination, leftmost alternation, start
+anchors, dot-excludes-newline default, negated character classes,
+\d/\w predefined classes — all correct in one matrix probe. URL/URI
+surface scan complete (only parseServerAuthority absent — rare).
