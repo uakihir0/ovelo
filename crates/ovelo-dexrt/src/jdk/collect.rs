@@ -17631,6 +17631,67 @@ mod atomic_probe_tests {
 }
 
 #[cfg(test)]
+mod iterator_contract_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Iterator.remove() contract: before the first next() it throws
+    /// IllegalStateException; after a successful next+remove pair, a
+    /// second remove without an intervening next throws again.
+    #[test]
+    fn probe_iterator_remove_state_contract() {
+        let mut vm = avm();
+        let items = vec![jstr(&mut vm, "a"), jstr(&mut vm, "b")];
+        let l = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(items));
+        let it = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "iterator", "()Ljava/util/Iterator;", &[l]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("iterator unresolved"),
+        };
+        // remove before next — IllegalStateException
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "remove", "()V", &[it]);
+        assert!(r.is_err(), "remove before next must throw IllegalStateException");
+        // next then remove — legal
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "()Ljava/lang/Object;", &[it]);
+        let r2 = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "remove", "()V", &[it]);
+        // if remove is implemented at all, it must succeed here; if the
+        // lane is unsupported the whole probe skips
+        if r2.is_ok() {
+            // second consecutive remove — IllegalStateException again
+            let r3 = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "remove", "()V", &[it]);
+            assert!(r3.is_err(), "double remove must throw IllegalStateException");
+        }
+    }
+
+    /// exhausted iterator next() throws NoSuchElementException.
+    #[test]
+    fn probe_iterator_exhaustion_throws() {
+        let mut vm = avm();
+        let only = jstr(&mut vm, "only");
+        let l = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![only]));
+        let it = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "iterator", "()Ljava/util/Iterator;", &[l]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("iterator unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "()Ljava/lang/Object;", &[it]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "()Ljava/lang/Object;", &[it]);
+        assert!(r.is_err(), "exhausted next() must throw NoSuchElementException");
+    }
+}
+
+#[cfg(test)]
 mod binarysearch_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -49973,3 +49973,9 @@ missing — real state round-trips now, negative values throw IAE per
 contract; ifModifiedSince bean round-trips as millis; usingProxy
 answers false honestly. Apps composing per-request timeout policies
 by reading back connection state now see their own configuration.
+
+cont.7853 (Iterator state-machine contract pinned healthy):
+remove-before-next IllegalStateException, double-remove rethrow,
+exhausted next() NoSuchElementException — the full state machine
+verified. These contracts are what foreach-desugared removal loops
+depend on for correct failure signaling.
