@@ -53800,3 +53800,8 @@ with full-span semantics. Pin locks the segment-crossing distinction.
 cont.8297 (defect #186 Currency.getAvailableCurrencies): constant empty set —
 money pickers enumerating ISO currencies saw nothing. Populated with the
 covered ISO codes; JPY zero-decimal sanity pinned.
+
+cont.8298 (defect #187 Thread.getAllStackTraces): answered a StackTraceElement
+ARRAY while the declared type is Map<Thread, StackTraceElement[]> — every
+consumer iterating entries type-confused. Now a real map keyed by the live
+thread (currentThread-exact identity) to its stack frames.

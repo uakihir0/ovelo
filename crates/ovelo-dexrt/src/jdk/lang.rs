@@ -7069,7 +7069,24 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             HostState::StrBuf("RUNNABLE".into()),
         ))),
         "getStackTrace" => Some(Some(stack_frames(vm))),
-        "getAllStackTraces" => Some(Some(arr(vm, "Ljava/lang/StackTraceElement;", vec![]))),
+        "getAllStackTraces" => {
+            // defect #187: answered a StackTraceElement ARRAY — the
+            // declared type is Map<Thread, StackTraceElement[]>, so every
+            // consumer iterating entries type-confused. The cooperative
+            // runtime has exactly one live thread; the map keys it to
+            // its stack frames exactly like java.
+            let cur = if vm.cur_thread != 0 {
+                V::Ref(vm.cur_thread)
+            } else {
+                main_thread(vm)
+            };
+            let frames = stack_frames(vm);
+            Some(Some(host(
+                vm,
+                "Ljava/util/LinkedHashMap;",
+                HostState::Map(vec![(cur, frames)]),
+            )))
+        }
         "getContextClassLoader" => {
             // Identity-stable — same ClassLoader object across calls
             // (kotlin-reflect's moduleByClassLoader keys on identity).
@@ -20153,6 +20170,47 @@ mod runtime_identity_probe_tests {
                 assert_eq!(x, y, "Runtime identity-stable");
             }
             _ => panic!("getRuntime unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod allstacktraces_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #187 — getAllStackTraces answered a StackTraceElement array
+    /// instead of Map<Thread, StackTraceElement[]>: type confusion for
+    /// every consumer iterating entries.
+    #[test]
+    fn probe_allstacktraces_map_shape() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/Thread;", "getAllStackTraces", "", &[]);
+        match r {
+            Ok(Some(Some(V::Ref(h)))) => {
+                match vm.heap().get(h) {
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::Map(entries),
+                        ..
+                    }) => {
+                        assert_eq!(entries.len(), 1, "one live thread in the cooperative runtime");
+                        // key is a Thread object
+                        let (k, _v) = &entries[0];
+                        assert!(matches!(k, V::Ref(kh) if *kh != 0), "key is a thread ref");
+                    }
+                    other => panic!("not a map: {:?}", other.is_some()),
+                }
+            }
+            other => panic!("getAllStackTraces unresolved"),
         }
     }
 }
