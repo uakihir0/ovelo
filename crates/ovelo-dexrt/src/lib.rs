@@ -23245,6 +23245,56 @@ mod tests {
             dt.as_nanos() as f64 / n as f64);
     }
 
+    // cont.8101 regression pin: the consolidated fp_cache must produce the
+    // same fast-path identity the nine independent memos did.
+    #[test]
+    fn fastpath_identity_pin() {
+        let mk = |class: &'static str, name: &'static str, ret: &'static str, params: &'static [&'static str]| C {
+            ext: false,
+            class,
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name,
+                ret,
+                params,
+                is_virtual: true,
+                regs: 4,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x000f],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (bytes, _ix) = build(&[
+            mk("Lkotlin/jvm/internal/Intrinsics;", "checkNotNullParameter", "V", &["Ljava/lang/Object;", "Ljava/lang/String;"]),
+            mk("Lkotlin/text/StringsKt__StringsJVMKt;", "startsWith", "Z", &["Ljava/lang/String;", "Ljava/lang/String;", "Z"]),
+            mk("Lkotlin/time/Clock$System;", "now", "Lkotlin/time/Instant;", &[]),
+            mk("Lkotlinx/coroutines/flow/StateFlowImpl;", "getValue", "Ljava/lang/Object;", &[]),
+            mk("Landroidx/compose/runtime/IntStack;", "pop", "I", &[]),
+            mk("LOrdered;", "ordinary", "V", &[]),
+        ]);
+        let v = vm(bytes);
+        let fp = |class: &str, name: &str, nslots: usize| {
+            let midx = v
+                .find_method_by_name(class, name, nslots, None)
+                .ok()
+                .flatten()
+                .unwrap_or_else(|| panic!("resolve {class}.{name}"));
+            v.fastpath_of(midx)
+        };
+        assert_eq!(fp("Lkotlin/jvm/internal/Intrinsics;", "checkNotNullParameter", 2), 2, "checkNotNullParameter");
+        assert_eq!(fp("Lkotlin/text/StringsKt__StringsJVMKt;", "startsWith", 3), 4, "startsWith");
+        assert_eq!(fp("Lkotlin/time/Clock$System;", "now", 0), 8, "ClockSystem.now");
+        assert_eq!(fp("Lkotlinx/coroutines/flow/StateFlowImpl;", "getValue", 0), 21, "StateFlowImpl.getValue = 20+1");
+        assert_eq!(fp("Landroidx/compose/runtime/IntStack;", "pop", 0), 27, "IntStack.pop = 20+7");
+        assert_eq!(fp("LOrdered;", "ordinary", 0), 0, "ordinary method must be fp 0");
+        assert_eq!(fp("Landroidx/compose/runtime/IntStack;", "pop", 0), 27, "memo stability");
+    }
+
     #[test]
     #[ignore = "timing harness, not a correctness gate"]
     fn interp_dense_loop_throughput() {
