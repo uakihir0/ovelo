@@ -53309,3 +53309,10 @@ cont.8257 (defect #159 — isEnumConstant constant-true): every reflected
 field claimed enum-constant status, corrupting enum introspection in
 serialization libraries. Now reads ACC_ENUM (0x4000) from the field
 mirror's real access flags.
+
+cont.8244 — cpudefense blank-game-surface pin REPRODUCED on latest
+main with clean causal chain: clickview START hit=true → game screen
+is a totally blank white surface (menu was fully rendered — chip art,
+LED display, copper traces). Menu uses stock+bitmap views; game uses
+a custom GL/canvas surface that never composites. Evidence capture
+committed.
