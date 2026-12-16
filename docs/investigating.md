@@ -53386,3 +53386,10 @@ per-match callback implemented — MatchResult snapshots minted per match,
 guest apply invoked through virtual dispatch, match advancing correct for
 empty matches. Verified with a real dex callback (const-string return):
 broken machinery strips matches entirely, correct output distinguishes.
+
+## cont.8265 — invoke lane surgery: args pooling + unified method-code cache landed; native-lane fat identified for post-gates
+
+- Landed (cont.8261 in commit): per-thread args Vec pool (kills malloc/free per invoke) + MCode unified tuple (one hashbrown hit + one Rc clone per frame instead of two hits + three clones). New bench `interp_invoke_frame_lane_throughput` measures the INTERPRETED frame lane (field-touching leaf rejects tier-1) — the lane ~97% of real-app methods take; first reading 252ns/invoke, no pre-change baseline (change is strictly-less-work by construction).
+- Native (compiled) dispatch lane fat identified, patch prepped in perf-patch/native-lane-prep.md: `vec![0i64; nregs]` malloc+memset per call, `code_item` re-parse per call, `describe_method` string formatting computed unconditionally for a trap path that fires ~never. Post-gates application order: lazy trap-site first (pure win), then reg pooling + code caching.
+- AOT tier-1 coverage measured on feeder boot: 1799 compiled vs 54k rejected = **3.2% of methods**; rejection causes are exactly the census-hot families (iget/invoke/new-instance as first non-whitelisted op). Tier-2 is confirmed as the only large lever left; interpreter scaffolding micro-optimization is in diminishing returns (each item 2-8% of invoke cost, invoke is 75-80% of time).
+- Gate suite r53 in flight covering: write-path centralization + dense step1/2/2b + args pool + MCode unification.
