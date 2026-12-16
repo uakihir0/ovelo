@@ -53162,3 +53162,16 @@ cont.8236 — mintime (thomaskuenneth) negative: coordinate taps on the
 + counter buttons produce no increment (0 min everywhere after 3
 taps). Material3/compose-styled buttons — likely compose-widget wedge
 family or tap-position miss; honestly not counted.
+
+cont.8237 — meteocool partial navigation: clickview CONTINUE hit=true
+advances onboarding page1 → Location Access permission page (correct
+permission-request copy renders). Chain halts at the permission gate —
+the ALLOW LOCATION ACCESS button never hit-tests for clickview despite
+multiple casings (allCaps transform suspected: underlying text differs
+from rendered). Onboarding restarts every boot — SharedPreferences
+persistence never saves (consistent with cont.8230 pin). Not counted.
+
+cont.8238 — corpus-triage note: 458 unprobed apps remain but no major
+top-download names left in store corpus (no telegram/signal/browser
+class). Remaining corpus is long-tail F-Droid. Random-batch hit rate
+now governed by wedge distribution.
