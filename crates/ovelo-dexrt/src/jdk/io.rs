@@ -5847,6 +5847,69 @@ fn idn_to_unicode(name: &str) -> String {
         .join(".")
 }
 
+/// Posix permission bits → a java Set of PosixFilePermission enum
+/// constants (OWNER_READ … OTHERS_EXECUTE in bit order 8..0).
+fn posix_perm_set(vm: &mut Vm, mode: u32) -> V {
+    const NAMES: [&str; 9] = [
+        "OWNER_READ",
+        "OWNER_WRITE",
+        "OWNER_EXECUTE",
+        "GROUP_READ",
+        "GROUP_WRITE",
+        "GROUP_EXECUTE",
+        "OTHERS_READ",
+        "OTHERS_WRITE",
+        "OTHERS_EXECUTE",
+    ];
+    let mut items = Vec::new();
+    for (bit, n) in NAMES.iter().enumerate() {
+        if mode & (0o400 >> bit) != 0 {
+            let c = crate::jdk::lang::enum_const(vm, "Ljava/nio/file/attribute/PosixFilePermission;", n);
+            items.push(c);
+        }
+    }
+    host(vm, "Ljava/util/HashSet;", HostState::List(items))
+}
+
+/// Reverse of `posix_perm_set` — set elements carry their enum ordinal
+/// in the name slot; map each known constant back to its bit.
+fn posix_perms_to_mode(vm: &Vm, set_v: V) -> u32 {
+    const NAMES: [&str; 9] = [
+        "OWNER_READ",
+        "OWNER_WRITE",
+        "OWNER_EXECUTE",
+        "GROUP_READ",
+        "GROUP_WRITE",
+        "GROUP_EXECUTE",
+        "OTHERS_READ",
+        "OTHERS_WRITE",
+        "OTHERS_EXECUTE",
+    ];
+    let mut mode = 0u32;
+    if let V::Ref(h) = set_v {
+        let items: Vec<V> = match vm.heap.get(h) {
+            Some(Obj::Host { state: HostState::List(l), .. }) => l.clone(),
+            Some(Obj::Host { state: HostState::Iter(items, _), .. }) => (**items).clone(),
+            _ => Vec::new(),
+        };
+        for item in items {
+            if let V::Ref(eh) = item {
+                let nm = match vm.heap.get(eh) {
+                    Some(Obj::Host { state: HostState::StrBuf(n), .. }) => n.clone(),
+                    Some(Obj::Host { .. }) => pseudo_get(vm, eh, P_DATA)
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default(),
+                    _ => String::new(),
+                };
+                if let Some(bit) = NAMES.iter().position(|n| *n == nm) {
+                    mode |= 0o400 >> bit;
+                }
+            }
+        }
+    }
+    mode
+}
+
 fn glob_to_regex(pat: &str) -> String {
     let mut out = String::from("^");
     let b: Vec<char> = pat.chars().collect();
@@ -9834,6 +9897,41 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     return Err(vm.throw_builtin("Ljava/io/IOException;", "file operation failed"));
                 }
                 Some(args.get(1).copied().unwrap_or(V::Ref(0)))
+            }
+            "getPosixFilePermissions" => {
+                // defect #207: unimplemented — tar/unzip libs
+                // (commons-compress et al) round-trip permission bits
+                // through this surface.
+                let guest = path_at(0).unwrap_or_default();
+                let mode = std::fs::symlink_metadata(fspath(vm, &guest))
+                    .map(|m| {
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::MetadataExt;
+                            m.mode() & 0o777
+                        }
+                        #[cfg(not(unix))]
+                        {
+                            0o644
+                        }
+                    })
+                    .unwrap_or(0);
+                Some(posix_perm_set(vm, mode))
+            }
+            "setPosixFilePermissions" => {
+                let guest = path_at(0).unwrap_or_default();
+                let mode = posix_perms_to_mode(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+                let hp = fspath(vm, &guest);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    if std::fs::set_permissions(&hp, std::fs::Permissions::from_mode(mode)).is_err() {
+                        return Err(throw_fs(vm, "Ljava/io/IOException;", "chmod failed"));
+                    }
+                }
+                let _ = mode;
+                // java returns the path.
+                args.first().copied().map(Some).unwrap_or(Some(V::Ref(0)))
             }
             "exists" | "notExists" | "isDirectory" | "isRegularFile" => {
                 let p = path_at(0).map(|p| fspath(vm, &p)).unwrap_or_default();
@@ -31736,8 +31834,25 @@ fn server_socket_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             };
             Some(Some(V::I32(ms)))
         }
-        "setReuseAddress" | "setReceiveBufferSize" | "setPerformancePreferences" => Some(None),
-        "getReuseAddress" => Some(Some(V::I32(0))),
+        "setReceiveBufferSize" | "setPerformancePreferences" => Some(None),
+        "setReuseAddress" => {
+            if let Some(V::Ref(h)) = args.first().copied() {
+                pseudo_set(vm, h, P_SOCK_REUSEADDR, args.get(1).copied().unwrap_or(V::I32(1)));
+            }
+            Some(None)
+        }
+        "getReuseAddress" => {
+            let v = args
+                .first()
+                .copied()
+                .and_then(|x| match x {
+                    V::Ref(h) => pseudo_get(vm, h, P_SOCK_REUSEADDR),
+                    _ => None,
+                })
+                .map(|v| i32v(v))
+                .unwrap_or(0);
+            Some(Some(V::I32(v)))
+        }
         "getReceiveBufferSize" => Some(Some(V::I32(64 * 1024))),
         "toString" => Some(Some(jstr(vm, "ServerSocket"))),
         _ => None,
@@ -32218,6 +32333,11 @@ fn inet_desc_for(name: &str) -> &'static str {
     }
 }
 
+/// Pseudo keys for the InetSocketAddress unresolved flag (FF73) and the
+/// socket reuse-address option bit (FF74).
+pub(crate) const P_INET_UNRESOLVED: u64 = 0xFFFD_FF73;
+pub(crate) const P_SOCK_REUSEADDR: u64 = 0xFFFD_FF74;
+
 fn inet_socket_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
         "<init>" => {
@@ -32284,7 +32404,35 @@ fn inet_socket_address_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Optio
             };
             Some(Some(inet_host_from_name(vm, &host_name_s)))
         }
-        "isUnresolved" => Some(Some(V::I32(0))),
+        // defect #208: createUnresolved was missing entirely and
+        // isUnresolved answered constant false — dns-bypass paths (proxied
+        // networking) could not construct or recognize deferred addresses.
+        "createUnresolved" => {
+            // static: args[0]=host, args[1]=port
+            let host_name = sv(vm, args.first().copied().unwrap_or(V::Ref(0)))
+                .unwrap_or_default();
+            let port = args.get(1).copied().map(i32v).unwrap_or(0);
+            let a = host(vm, "Ljava/net/InetSocketAddress;", HostState::Empty);
+            if let V::Ref(ah) = a {
+                let hj = jstr(vm, &host_name);
+                pseudo_set(vm, ah, P_INET_HOST, hj);
+                pseudo_set(vm, ah, P_INET_PORT, V::I32(port));
+                pseudo_set(vm, ah, P_INET_UNRESOLVED, V::I32(1));
+            }
+            Some(Some(a))
+        }
+        "isUnresolved" => {
+            let un = args
+                .first()
+                .copied()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, h, P_INET_UNRESOLVED),
+                    _ => None,
+                })
+                .map(|v| i32v(v) != 0)
+                .unwrap_or(false);
+            Some(Some(V::I32(un as i32)))
+        }
         "toString" => {
             let (host, port) = args
                 .first()
@@ -33111,8 +33259,26 @@ fn datagram_socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<
             };
             Some(Some(out))
         }
-        "bind" | "setBroadcast" | "setReuseAddress" | "setTrafficClass" => Some(None),
-        "getBroadcast" | "getReuseAddress" => Some(Some(V::I32(1))),
+        "bind" | "setBroadcast" | "setTrafficClass" => Some(None),
+        "setReuseAddress" => {
+            if let Some(V::Ref(h)) = args.first().copied() {
+                pseudo_set(vm, h, P_SOCK_REUSEADDR, args.get(1).copied().unwrap_or(V::I32(1)));
+            }
+            Some(None)
+        }
+        "getBroadcast" => Some(Some(V::I32(1))),
+        "getReuseAddress" => {
+            let v = args
+                .first()
+                .copied()
+                .and_then(|x| match x {
+                    V::Ref(h) => pseudo_get(vm, h, P_SOCK_REUSEADDR),
+                    _ => None,
+                })
+                .map(|v| i32v(v))
+                .unwrap_or(1);
+            Some(Some(V::I32(v)))
+        }
         // MulticastSocket beans — multicast routing is absent on this
         // host surface, so join/leave are no-ops and the TTL/loopback/
         // buffer knobs round-trip as pure connection state. The honest
@@ -33392,12 +33558,29 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
         }
         "setTcpNoDelay"
         | "setKeepAlive"
-        | "setReuseAddress"
         | "setSoLinger"
         | "setTrafficClass"
         | "startHandshake"
         | "addHandshakeCompletedListener"
         | "removeHandshakeCompletedListener" => Some(None),
+        "setReuseAddress" => {
+            if let Some(V::Ref(h)) = args.first().copied() {
+                pseudo_set(vm, h, P_SOCK_REUSEADDR, args.get(1).copied().unwrap_or(V::I32(1)));
+            }
+            Some(None)
+        }
+        "getReuseAddress" => {
+            let v = args
+                .first()
+                .copied()
+                .and_then(|x| match x {
+                    V::Ref(h) => pseudo_get(vm, h, P_SOCK_REUSEADDR),
+                    _ => None,
+                })
+                .map(|v| i32v(v))
+                .unwrap_or(0);
+            Some(Some(V::I32(v)))
+        }
         "getEnabledProtocols" | "getSupportedProtocols" => {
             let vals = ["TLSv1.3", "TLSv1.2"]
                 .into_iter()
@@ -57774,6 +57957,114 @@ mod charset_roundtrip_fuzz_tests {
                 let back = sv(&vm, so).unwrap_or_default();
                 assert_eq!(back, text, "{cs} round-trip broke {text:?} → {back:?}");
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod posix_perms_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static CTR: AtomicU64 = AtomicU64::new(0);
+
+    /// defect #207 — Files.getPosixFilePermissions/setPosixFilePermissions
+    /// unimplemented.
+    #[test]
+    fn probe_posix_permissions() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FILES: &str = "Ljava/nio/file/Files;";
+        // fixture file through the sandbox-resolved path
+        let id = CTR.fetch_add(1, Ordering::SeqCst);
+        let rel = format!("posix-probe-{}-{id}.bin", std::process::id());
+        let pj = jstr(&mut vm, &rel);
+        let empty_args = arr(&mut vm, "Ljava/lang/String;", vec![]);
+        let path_v = match crate::jdk::call(&mut vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[pj, empty_args]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("Paths.get unresolved"),
+        };
+        let one_byte = arr(&mut vm, "B", vec![V::I32(65)]);
+        let _ = crate::jdk::call(&mut vm, FILES, "write", "", &[path_v, one_byte]);
+        // set 0755 then read back
+        let mode755 = super::posix_perm_set(&mut vm, 0o755);
+        let r = crate::jdk::call(&mut vm, FILES, "setPosixFilePermissions", "", &[path_v, mode755]);
+        assert!(matches!(r, Ok(Some(_))), "setPosixFilePermissions unresolved");
+        let got = crate::jdk::call(&mut vm, FILES, "getPosixFilePermissions", "", &[path_v]);
+        let mode = match got {
+            Ok(Some(Some(v))) => super::posix_perms_to_mode(&vm, v),
+            _ => panic!("getPosixFilePermissions unresolved"),
+        };
+        assert_eq!(mode, 0o755, "round-trip must preserve bits");
+        // and the host file really carries them
+        let hp = super::fspath(&vm, &rel);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            assert_eq!(std::fs::metadata(&hp).unwrap().mode() & 0o777, 0o755);
+        }
+        let _ = std::fs::remove_file(&hp);
+    }
+}
+
+#[cfg(test)]
+mod inet_unresolved_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #208 — InetSocketAddress.createUnresolved missing,
+    /// isUnresolved constant false, setReuseAddress discarded.
+    #[test]
+    fn probe_inet_unresolved_and_reuse() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ISA: &str = "Ljava/net/InetSocketAddress;";
+        let hj = jstr(&mut vm, "unresolved.example");
+        let addr = match crate::jdk::call(&mut vm, ISA, "createUnresolved", "", &[hj, V::I32(8080)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("createUnresolved unresolved"),
+        };
+        match crate::jdk::call(&mut vm, ISA, "isUnresolved", "", &[addr]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "createUnresolved must mark unresolved"),
+            _ => panic!("isUnresolved unresolved"),
+        }
+        // ctor-built addresses are NOT unresolved
+        let plain = host(&mut vm, ISA, HostState::Empty);
+        let hj2 = jstr(&mut vm, "127.0.0.1");
+        let _ = crate::jdk::call(&mut vm, ISA, "<init>", "", &[plain, hj2, V::I32(80)]);
+        match crate::jdk::call(&mut vm, ISA, "isUnresolved", "", &[plain]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "ctor addresses are resolved"),
+            _ => panic!("isUnresolved unresolved"),
+        }
+        // socket reuse-address round-trip
+        let sock = host(&mut vm, "Ljava/net/ServerSocket;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/net/ServerSocket;", "<init>", "", &[sock]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/net/ServerSocket;", "setReuseAddress", "", &[sock, V::I32(1)]);
+        match crate::jdk::call(&mut vm, "Ljava/net/ServerSocket;", "getReuseAddress", "", &[sock]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "setReuseAddress(true) must round-trip"),
+            _ => panic!("getReuseAddress unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, "Ljava/net/ServerSocket;", "setReuseAddress", "", &[sock, V::I32(0)]);
+        match crate::jdk::call(&mut vm, "Ljava/net/ServerSocket;", "getReuseAddress", "", &[sock]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "setReuseAddress(false) must round-trip"),
+            _ => panic!("getReuseAddress unresolved"),
         }
     }
 }

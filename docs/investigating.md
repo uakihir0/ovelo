@@ -54118,3 +54118,16 @@ Caveats: "%s (~%d bits)" entropy label leaks the raw format string
 (write-path wedge symptom — the entropy computation never commits);
 checkbox row layout overlaps badly. Only 1 of 3 spaced clickviews fired
 (input intermittency cont.8270) but one sufficed.
+
+cont.8327 (defect #207 posix permissions): Files.getPosixFilePermissions/
+setPosixFilePermissions unimplemented — tar/unzip libs round-trip permission
+bits through this surface. Real mode-bit mapping both directions, chmod
+applied to the host file, pinned end-to-end.
+
+cont.8328 (defect #208 inet unresolved/reuse): InetSocketAddress.
+createUnresolved was missing entirely and isUnresolved constant false —
+dns-bypass paths (proxied networking) could not construct or recognize
+deferred addresses. Socket/ServerSocket/DatagramSocket setReuseAddress was
+discarded with constant getters. Now: createUnresolved mints a flagged
+address, isUnresolved reads the flag, reuse-address round-trips through
+a pseudo key in all three socket lanes.
