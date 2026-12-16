@@ -53771,6 +53771,10 @@ render. Caveat: the intermediate anagram-solving computation is not
 visually confirmed (no result rows observed); the lookup may key off
 the raw typed word.
 
+cont.8294 (defect #183 Files.find): unimplemented — recursive walk up to
+maxDepth with virtual BiPredicate per entry, matches stream out. Pin proves
+the predicate fires (exception propagation) and null-predicate walk completes.
+
 cont.8263 — org.billthefarmer.gurgle VERIFIED as app 105 (game 75,
 interactive game loop): typed CRANE + enter produced correct Wordle
 evaluation — N yellow (present, wrong position), C/R/A/E grey (absent);
@@ -53782,3 +53786,8 @@ Fidelity caveat: flip animation not observed; static end-state correct.
 cont.8264 — deadhash canary STILL WEDGED on tier-2a-compiled-invoke
 binary (post-c1fbeb3b4): input correct, CALCULATE fires, zero hash rows.
 Throughput advancement does not touch the continuation-delivery wedge.
+
+cont.8295 (defect #184 Files.walk/list): unimplemented — walk streams the whole
+tree (incl. the start path, recursive); list is direct-children-only. Eager
+depth-first snapshot implementations pinned: walk counts 4 in a nested probe
+tree, list counts 2.
