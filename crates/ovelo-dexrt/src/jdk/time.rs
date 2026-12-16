@@ -206,6 +206,8 @@ pub(crate) const P_TZ: u32 = u32::MAX - 1060;
 /// Pseudo key on a TimeZone object: marks the host-zone object whose
 /// offset is resolved live through libc localtime (DST-correct).
 const P_TZ_HOST: u32 = u32::MAX - 1061;
+/// Bitmask of Calendar fields written via set() — drives isSet(field).
+const P_CAL_SETMASK: u32 = u32::MAX - 1413;
 /// Pseudo key on a ZonedDateTime: the zone offset in milliseconds the
 /// object was zoned with, so toInstant can invert the civil encoding
 /// exactly once (the zone object itself is not retained in the
@@ -1113,11 +1115,15 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         }
         "getTimeInMillis" => Some(Some(V::I64(ms))),
         "setTimeInMillis" => {
+            // Assigning the instant discards all field-set state — java
+            // recomputes every field from the new millis.
+            pseudo_set(vm, h, P_CAL_SETMASK, V::I32(0));
             set_millis(vm, h, i64v(args[1]));
             Some(None)
         }
         "getTime" => Some(Some(host(vm, DATE_DESC, HostState::Millis(ms)))),
         "setTime" => {
+            pseudo_set(vm, h, P_CAL_SETMASK, V::I32(0));
             set_millis(vm, h, millis_of(vm, args[1]));
             Some(None)
         }
@@ -1204,6 +1210,13 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 let f = i32v(args[1]);
                 let v = i64v(args[2]);
                 check(vm, f, v)?;
+                // defect #206: track field-set state for isSet(f).
+                if (0..32).contains(&f) {
+                    let mask = pseudo_get(vm, h, P_CAL_SETMASK)
+                        .map(|m| i32v(m))
+                        .unwrap_or(0);
+                    pseudo_set(vm, h, P_CAL_SETMASK, V::I32(mask | (1 << f)));
+                }
                 let off = tz_offset_for(vm, h, ms);
                 let (y, mo, d, hh, mi, s, msec) = ms_fields(ms + off);
                 let (mut y2, mut mo2, mut d2, mut h2, mut mi2, mut s2, mut ms2) =
@@ -1230,12 +1243,21 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 // set(y, m, d) — local wall time in the calendar's zone.
                 check(vm, 2, i64v(args[2]))?;
                 check(vm, 5, i64v(args[3]))?;
+                let mask = pseudo_get(vm, h, P_CAL_SETMASK).map(|m| i32v(m)).unwrap_or(0);
+                pseudo_set(vm, h, P_CAL_SETMASK, V::I32(mask | (1 << 1) | (1 << 2) | (1 << 5)));
                 let wall =
                     civil_ms(i64v(args[1]), i64v(args[2]) + 1, i64v(args[3]));
                 set_millis(vm, h, wall - tz_offset_for(vm, h, wall));
             } else {
                 check(vm, 2, i64v(args.get(2).copied().unwrap_or(V::I64(0))))?;
                 check(vm, 5, i64v(args.get(3).copied().unwrap_or(V::I64(0))))?;
+                let mask = pseudo_get(vm, h, P_CAL_SETMASK).map(|m| i32v(m)).unwrap_or(0);
+                pseudo_set(
+                    vm,
+                    h,
+                    P_CAL_SETMASK,
+                    V::I32(mask | (1 << 1) | (1 << 2) | (1 << 5) | (1 << 11) | (1 << 12) | (1 << 13)),
+                );
                 // set(y,m,d,h,mi[,s]) — read through get() so a short
                 // overload can never index past the arg list.
                 let g = |i: usize| args.get(i).map(|v| i64v(*v)).unwrap_or(0);
@@ -1341,10 +1363,32 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         "after" => Some(Some(V::I32((ms > millis_of(vm, args[1])) as i32))),
         "compareTo" => Some(Some(V::I32(ms.cmp(&millis_of(vm, args[1])) as i32))),
         "clear" => {
-            set_millis(vm, h, 0);
+            // defect #206: clear(field) wiped the whole calendar (millis
+            // → 0). java: clear() clears all fields AND the set mask;
+            // clear(f) unsets only f (isSet(f)→false; the field's value
+            // falls back to computation from the stored instant — which
+            // in our millis-derived model is what get(f) already does).
+            if args.len() >= 2 {
+                let f = i32v(args[1]);
+                if (0..32).contains(&f) {
+                    let mask = pseudo_get(vm, h, P_CAL_SETMASK)
+                        .map(|m| i32v(m))
+                        .unwrap_or(0);
+                    pseudo_set(vm, h, P_CAL_SETMASK, V::I32(mask & !(1 << f)));
+                }
+            } else {
+                set_millis(vm, h, 0);
+                pseudo_set(vm, h, P_CAL_SETMASK, V::I32(0));
+            }
             Some(None)
         }
-        "isSet" => Some(Some(V::I32(1))),
+        "isSet" => {
+            // java contract: whether set() touched this field — was a
+            // constant true (defect #206).
+            let f = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let mask = pseudo_get(vm, h, P_CAL_SETMASK).map(|m| i32v(m)).unwrap_or(0);
+            Some(Some(V::I32(((0..32).contains(&f) && (mask & (1 << f)) != 0) as i32)))
+        }
         "clone" => Some(Some(host(
             vm,
             "Ljava/util/GregorianCalendar;",
@@ -10040,6 +10084,72 @@ mod cal_displaynames_probe_tests {
             }
             _ => panic!("getDisplayNames dow unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod cal_isset_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #206 — Calendar.isSet was a constant true; clear(field)
+    /// wiped the whole calendar.
+    #[test]
+    fn probe_calendar_isset() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CAL: &str = "Ljava/util/Calendar;";
+        let cal = match crate::jdk::call(&mut vm, CAL, "getInstance", "", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getInstance unresolved"),
+        };
+        let isset = |vm: &mut crate::Vm, f: i32| -> i32 {
+            match crate::jdk::call(vm, CAL, "isSet", "(I)Z", &[cal, V::I32(f)]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => panic!("isSet unresolved"),
+            }
+        };
+        // nothing set yet
+        assert_eq!(isset(&mut vm, 1), 0, "YEAR unset");
+        assert_eq!(isset(&mut vm, 5), 0, "DAY_OF_MONTH unset");
+        // set(YEAR, 2020)
+        let _ = crate::jdk::call(&mut vm, CAL, "set", "(II)V", &[cal, V::I32(1), V::I32(2020)]);
+        assert_eq!(isset(&mut vm, 1), 1, "YEAR set");
+        assert_eq!(isset(&mut vm, 5), 0, "DAY_OF_MONTH still unset");
+        // clear(YEAR) only unsets that bit — calendar time survives
+        let t0 = match crate::jdk::call(&mut vm, CAL, "getTimeInMillis", "", &[cal]) {
+            Ok(Some(Some(v))) => i64v(v),
+            _ => panic!("getTimeInMillis unresolved"),
+        };
+        assert_ne!(t0, 0);
+        let _ = crate::jdk::call(&mut vm, CAL, "clear", "(I)V", &[cal, V::I32(1)]);
+        assert_eq!(isset(&mut vm, 1), 0, "YEAR cleared");
+        let t1 = match crate::jdk::call(&mut vm, CAL, "getTimeInMillis", "", &[cal]) {
+            Ok(Some(Some(v))) => i64v(v),
+            _ => panic!("getTimeInMillis unresolved"),
+        };
+        assert_eq!(t1, t0, "clear(field) must not wipe the calendar");
+        // clear() resets everything
+        let _ = crate::jdk::call(&mut vm, CAL, "set", "(II)V", &[cal, V::I32(2), V::I32(6)]);
+        let _ = crate::jdk::call(&mut vm, CAL, "clear", "()V", &[cal]);
+        assert_eq!(isset(&mut vm, 2), 0, "MONTH cleared by clear()");
+        let t2 = match crate::jdk::call(&mut vm, CAL, "getTimeInMillis", "", &[cal]) {
+            Ok(Some(Some(v))) => i64v(v),
+            _ => panic!("getTimeInMillis unresolved"),
+        };
+        assert_eq!(t2, 0, "clear() resets to epoch");
+        // setTimeInMillis discards set state
+        let _ = crate::jdk::call(&mut vm, CAL, "set", "(II)V", &[cal, V::I32(1), V::I32(2001)]);
+        let _ = crate::jdk::call(&mut vm, CAL, "setTimeInMillis", "", &[cal, V::I64(5000)]);
+        assert_eq!(isset(&mut vm, 1), 0, "setTimeInMillis clears set state");
     }
 }
 

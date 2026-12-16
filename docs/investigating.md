@@ -54080,3 +54080,9 @@ share the buffer; write throws IOException on unconnected/read-closed
 pipes; read drains then EOFs on write-close. Approximation documented:
 empty-open-pipe read answers 0 instead of blocking (cooperative runtime —
 a true block could never unblock).
+
+cont.8324 (defect #206 Calendar.isSet/clear(field)): isSet was constant true
+and clear(field) wiped the whole calendar to epoch. Field-set state is now a
+P_CAL_SETMASK bitmask — set() marks, clear() clears all+epoch, clear(f) only
+unsets bit f, setTime/setTimeInMillis reset the mask (java recomputes fields
+from the assigned instant).
