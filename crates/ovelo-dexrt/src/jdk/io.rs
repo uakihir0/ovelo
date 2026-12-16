@@ -6331,6 +6331,56 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     // receiver's own "read" lane keeps subclass/wrapper behavior exact
     // (BufferedInputStream chunking, cipher filtering, inflater
     // inflation) instead of reimplementing per type.
+    // java 11/12 null-object factories and the strict skip.
+    if name == "nullInputStream" {
+        return Ok(Some(Some(host(
+            vm,
+            "Ljava/io/InputStream;",
+            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+        ))));
+    }
+    if name == "nullOutputStream" {
+        return Ok(Some(Some(host(
+            vm,
+            "Ljava/io/OutputStream;",
+            HostState::StrBuf(String::new()),
+        ))));
+    }
+    if name == "skipNBytes" {
+        // java 12: negative length throws IllegalArgumentException —
+        // unlike legacy skip() which leniently answers zero.
+        let n = i64v(args.get(1).copied().unwrap_or(V::I32(0)));
+        if n < 0 {
+            return Err(vm.throw_builtin(
+                "Ljava/lang/IllegalArgumentException;",
+                "skipNBytes negative length",
+            ));
+        }
+        // re-dispatch through the receiver's own skip lane in chunks;
+        // streams whose skip is inert fall to read-and-discard.
+        let mut left = n;
+        while left > 0 {
+            let sk = stream_call(vm, "skip", &[args[0], V::I64(left)])?;
+            let k = match sk {
+                Some(Some(v)) => i64v(v),
+                _ => 0,
+            };
+            if k <= 0 {
+                // read-and-discard one byte per iteration is the
+                // spec'd fallback for inert-skip streams.
+                let rb = stream_call(vm, "read", &[args[0]])?;
+                match rb {
+                    Some(Some(v2)) if i32v(v2) >= 0 => {
+                        left -= 1;
+                        continue;
+                    }
+                    _ => break,
+                }
+            }
+            left -= k;
+        }
+        return Ok(Some(None));
+    }
     if matches!(name, "transferTo" | "readAllBytes" | "readNBytes") {
         let mut out: Vec<u8> = Vec::new();
         let chunk_cap = match name {
@@ -53713,3 +53763,66 @@ mod aes_kat_tests {
     }
 
 }
+
+#[cfg(test)]
+mod nullstream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java 11/12: nullInputStream reads EOF immediately, nullOutputStream
+    /// discards writes without error, skipNBytes throws on negative.
+    #[test]
+    fn probe_null_streams_and_skipnbytes() {
+        let mut vm = avm();
+        let nis = crate::jdk::call(&mut vm, "Ljava/io/InputStream;", "nullInputStream", "()Ljava/io/InputStream;", &[]);
+        let nis = match nis {
+            Ok(Some(Some(x))) => x,
+            other => {
+                assert!(matches!(other, Ok(Some(Some(_)))), "nullInputStream unresolved");
+                return;
+            }
+        };
+        // reads EOF immediately
+        let r = crate::jdk::call(&mut vm, "Ljava/io/InputStream;", "read", "()I", &[nis]);
+        assert!(
+            matches!(r, Ok(Some(Some(v))) if i32v(v) == -1),
+            "null input stream is at EOF"
+        );
+        let nos = crate::jdk::call(&mut vm, "Ljava/io/OutputStream;", "nullOutputStream", "()Ljava/io/OutputStream;", &[]);
+        let nos = match nos {
+            Ok(Some(Some(x))) => x,
+            other => {
+                assert!(matches!(other, Ok(Some(Some(_)))), "nullOutputStream unresolved");
+                return;
+            }
+        };
+        let w = crate::jdk::call(&mut vm, "Ljava/io/OutputStream;", "write", "(I)V", &[nos, V::I32(65)]);
+        assert!(w.is_ok(), "write to null output succeeds silently");
+        // skipNBytes negative throws IAE
+        let bais = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"abcdefgh".to_vec()), 0));
+        let neg = crate::jdk::call(&mut vm, "Ljava/io/InputStream;", "skipNBytes", "(J)V", &[bais, V::I64(-1)]);
+        assert!(neg.is_err(), "skipNBytes(-1) throws IllegalArgumentException");
+        // positive skip consumes exactly
+        let sk = crate::jdk::call(&mut vm, "Ljava/io/InputStream;", "skipNBytes", "(J)V", &[bais, V::I64(3)]);
+        assert!(sk.is_ok(), "skipNBytes(3) succeeds");
+        let rd = crate::jdk::call(&mut vm, "Ljava/io/InputStream;", "read", "()I", &[bais]);
+        assert!(
+            matches!(rd, Ok(Some(Some(v))) if i32v(v) == b'd' as i32),
+            "after skipping 3 the next byte is 'd'"
+        );
+    }
+}
+

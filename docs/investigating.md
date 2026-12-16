@@ -52809,3 +52809,41 @@ render with correct ç/ã/ê typography ("Um girassol nos teus cabelos/
 Batom vermelho, girassol" — matches the real song). Offline SQLite/
 asset-database → adapter list → drill-down chain fully verified;
 search-box text input untested. One of the deepest verified chains.
+
+cont.8213 (ForkJoin family): the last zero-coverage concurrent family
+implemented — ForkJoinTask/RecursiveTask/RecursiveAction/CountedCompleter
+in the sequential executor model. fork computes EAGERLY (safe ordering
+for fork-then-compute-join chains), invoke/join run the guest compute
+virtually exactly once and memoize in the slot, reinitialize resets via
+value-keyed guard. complete/cancel/exec/isDone state machine pinned
+end-to-end through a dex-built guest task subclass. (journal entry
+belated — the clippy-count gate broke the merge chain mid-run but the
+commit itself had already been created; entry restored here.)
+
+cont.8214 (zdt with-family): probe-discovered coverage gaps closed —
+ZonedDateTime.getOffset and ZoneOffset.getTotalSeconds had NO
+implementation at all. withNano (millisecond fraction at the host model
+resolution) and withFixedOffsetZone added; the freeze semantic is pinned
+DST-exact: the zoned twin re-resolves PST→PDT across spring-forward
+while the fixed twin keeps -08:00. ofLocal/ofStrict/overlap-pair remain
+unimplemented (rare factory variants; overlap resolution needs both-side
+transition data the current iterative resolver does not surface).
+
+cont.8215 (Duration/Period scaling family): missing-method scan caught
+another coverage gap tier — Duration.multipliedBy/dividedBy (backoff
+arithmetic) and toNanosPart, Period.multipliedBy/totalMonths/addTo/
+subtractFrom all unimplemented. addTo/subtractFrom shift the receiver
+with month-end clamping (Jan31+P1M=Feb29 pinned) and preserve the
+receiver class. query() and the overlap-offset pair remain open
+(rare temporal-framework surface).
+
+cont.8216 (Math.multiplyFull/multiplyHigh): java 9/18 exact 128-bit
+product decomposition implemented via i128 — bignum/crypto limb
+arithmetic. Oracle pins: low(2^32,2^32)=0 high=1, high(-1,1)=-1 sign
+extension. Remaining scan residue is java 12+ rarities (String.indent/
+translateEscapes, Math.clamp) — noted, not yet needed by apps.
+
+cont.8217 (null streams + skipNBytes): java 11 nullInputStream/
+nullOutputStream factories and java 12 skipNBytes implemented —
+strict negative-length rejection (unlike lenient legacy skip), exact
+consumption verified by readback, EOF-discard semantics pinned.

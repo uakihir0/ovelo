@@ -4837,6 +4837,17 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }
             }
         }
+        "multiplyFull" => {
+            // java 9: the low 64 bits of the exact 128-bit product —
+            // bignum/crypto limbs multiply through this. i128 is exact.
+            let (a, b) = (i64v(args[0]), i64v(args.get(1).copied().unwrap_or(V::I64(0))));
+            V::I64((a as i128).wrapping_mul(b as i128) as i64)
+        }
+        "multiplyHigh" => {
+            // java 18: the high 64 bits of the signed 128-bit product.
+            let (a, b) = (i64v(args[0]), i64v(args.get(1).copied().unwrap_or(V::I64(0))));
+            V::I64(((a as i128).wrapping_mul(b as i128) >> 64) as i64)
+        }
         "random" => V::F64(
             (std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -15180,6 +15191,22 @@ mod math_contract_probe_tests {
         let mut vm = mvm();
         let r = crate::jdk::call(&mut vm, M, "floorMod", "(II)I", &[V::I32(-7), V::I32(2)]);
         assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "floorMod(-7,2)=1");
+    }
+
+    /// multiplyFull/multiplyHigh decompose the exact 128-bit product:
+    /// 2^32 * 2^32 = 2^64 — low 0, high 1; signedness: high(-1, 1) = -1
+    /// (sign extension), full(3, 5) = 15.
+    #[test]
+    fn probe_multiplyfull_high_bit_exact() {
+        let mut vm = mvm();
+        let lo = crate::jdk::call(&mut vm, M, "multiplyFull", "(JJ)J", &[V::I64(3), V::I64(5)]);
+        assert!(matches!(lo, Ok(Some(Some(V::I64(15))))), "multiplyFull(3,5)=15");
+        let hi = crate::jdk::call(&mut vm, M, "multiplyHigh", "(JJ)J", &[V::I64(1 << 32), V::I64(1 << 32)]);
+        assert!(matches!(hi, Ok(Some(Some(V::I64(1))))), "high(2^32, 2^32)=1");
+        let lo2 = crate::jdk::call(&mut vm, M, "multiplyFull", "(JJ)J", &[V::I64(1 << 32), V::I64(1 << 32)]);
+        assert!(matches!(lo2, Ok(Some(Some(V::I64(0))))), "low(2^32, 2^32)=0");
+        let neg = crate::jdk::call(&mut vm, M, "multiplyHigh", "(JJ)J", &[V::I64(-1), V::I64(1)]);
+        assert!(matches!(neg, Ok(Some(Some(V::I64(-1))))), "high(-1,1)=-1 sign-extended");
     }
 
     /// addExact throws ArithmeticException on int overflow.
