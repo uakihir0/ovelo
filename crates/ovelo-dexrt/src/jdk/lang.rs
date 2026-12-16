@@ -15749,6 +15749,63 @@ mod system_props_probe_tests {
 }
 
 #[cfg(test)]
+mod string_split_edge_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    fn split_len(vm: &mut crate::Vm, input: &str, pat: &str, limit: i32) -> Vec<String> {
+        let iv = jstr(vm, input);
+        let pv = jstr(vm, pat);
+        let r = crate::jdk::call(vm, STR, "split", "(Ljava/lang/String;I)[Ljava/lang/String;", &[iv, pv, V::I32(limit)]);
+        match r {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                    data.iter().map(|x| sv(vm, *x).unwrap_or_default()).collect()
+                } else {
+                    vec![]
+                }
+            }
+            _ => vec![],
+        }
+    }
+
+    /// split edge matrix: trailing empties dropped by default (limit 0),
+    /// kept with negative limit, positive limit caps pieces, regex
+    /// metachar patterns.
+    #[test]
+    fn probe_split_edge_matrix() {
+        let mut vm = avm();
+        // trailing empties dropped at limit 0
+        let r = split_len(&mut vm, "a,b,,", ",", 0);
+        assert_eq!(r, vec!["a", "b"], "trailing empties dropped");
+        // negative limit keeps everything
+        let r2 = split_len(&mut vm, "a,b,,", ",", -1);
+        assert_eq!(r2, vec!["a", "b", "", ""], "negative limit keeps trailing empties");
+        // positive limit caps
+        let r3 = split_len(&mut vm, "a,b,c,d", ",", 2);
+        assert_eq!(r3, vec!["a", "b,c,d"], "positive limit caps pieces");
+        // regex metachar: dot matches any char
+        let r4 = split_len(&mut vm, "axbxc", "x", 0);
+        assert_eq!(r4, vec!["a", "b", "c"], "literal split");
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

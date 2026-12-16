@@ -15618,6 +15618,136 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod arrays_edge_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ARR: &str = "Ljava/util/Arrays;";
+
+    /// Arrays.copyOf/copyOfRange semantics: padding with type-zero,
+    /// truncation, range extraction — bitmap/buffer resizing idioms.
+    #[test]
+    fn probe_arrays_copyof_matrix() {
+        let mut vm = avm();
+        let src = arr(&mut vm, "I", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        // copyOf grow — padded with zeros
+        match crate::jdk::call(&mut vm, ARR, "copyOf", "([II)[I", &[src, V::I32(5)]) {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                    let got: Vec<i32> = data.iter().map(|x| i32v(*x)).collect();
+                    assert_eq!(got, vec![1, 2, 3, 0, 0], "grown with zero padding");
+                } else {
+                    panic!("not array");
+                }
+            }
+            other => panic!("copyOf unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // copyOf shrink — truncated
+        match crate::jdk::call(&mut vm, ARR, "copyOf", "([II)[I", &[src, V::I32(2)]) {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                    let got: Vec<i32> = data.iter().map(|x| i32v(*x)).collect();
+                    assert_eq!(got, vec![1, 2], "truncated");
+                } else {
+                    panic!("not array");
+                }
+            }
+            _ => panic!("copyOf unresolved"),
+        }
+        // copyOfRange [1,3) — [2,3]
+        match crate::jdk::call(&mut vm, ARR, "copyOfRange", "([III)[I", &[src, V::I32(1), V::I32(3)]) {
+            Ok(Some(Some(V::Ref(h)))) if h != 0 => {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                    let got: Vec<i32> = data.iter().map(|x| i32v(*x)).collect();
+                    assert_eq!(got, vec![2, 3], "range extraction");
+                } else {
+                    panic!("not array");
+                }
+            }
+            _ => panic!("copyOfRange unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod bitset_ops_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BS: &str = "Ljava/util/BitSet;";
+
+    /// BitSet boolean algebra: xor/and/andNot/or bit-exactness —
+    /// bloom filters and feature-flag lanes depend on the algebra.
+    #[test]
+    fn probe_bitset_algebra() {
+        let mut vm = avm();
+        let mk = |vm: &mut crate::Vm, bits: &[i32]| {
+            let b = host(vm, BS, HostState::Empty);
+            let _ = crate::jdk::call(vm, BS, "<init>", "()V", &[b]);
+            for bit in bits {
+                let _ = crate::jdk::call(vm, BS, "set", "(I)V", &[b, V::I32(*bit)]);
+            }
+            b
+        };
+        let x = mk(&mut vm, &[1, 3, 5]);
+        let y = mk(&mut vm, &[3, 5, 7]);
+        // xor: {1,7}
+        let xx = mk(&mut vm, &[1, 3, 5]);
+        let _ = crate::jdk::call(&mut vm, BS, "xor", "(Ljava/util/BitSet;)V", &[xx, y]);
+        for (bit, want) in [(1, 1), (3, 0), (5, 0), (7, 1)] {
+            match crate::jdk::call(&mut vm, BS, "get", "(I)Z", &[xx, V::I32(bit)]) {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "xor bit {bit}"),
+                other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+        // and: intersection {3,5}
+        let xa = mk(&mut vm, &[1, 3, 5]);
+        let y2 = mk(&mut vm, &[3, 5, 7]);
+        let _ = crate::jdk::call(&mut vm, BS, "and", "(Ljava/util/BitSet;)V", &[xa, y2]);
+        for (bit, want) in [(1, 0), (3, 1), (5, 1), (7, 0)] {
+            match crate::jdk::call(&mut vm, BS, "get", "(I)Z", &[xa, V::I32(bit)]) {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "and bit {bit}"),
+                _ => panic!("get unresolved"),
+            }
+        }
+        // cardinality of union via or
+        let xo = mk(&mut vm, &[1, 3]);
+        let yo = mk(&mut vm, &[5, 7]);
+        let _ = crate::jdk::call(&mut vm, BS, "or", "(Ljava/util/BitSet;)V", &[xo, yo]);
+        match crate::jdk::call(&mut vm, BS, "cardinality", "()I", &[xo]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 4, "union cardinality"),
+            _ => panic!("cardinality unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod lhm_access_order_probe_tests {
     use crate::jdk::*;
     use crate::V;

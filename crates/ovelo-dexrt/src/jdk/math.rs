@@ -2220,6 +2220,68 @@ mod bigdecimal_probe_tests {
 
 
 #[cfg(test)]
+mod biginteger_compare_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BI: &str = "Ljava/math/BigInteger;";
+
+    /// BigInteger compareTo sign across negative/positive/zero — the
+    /// ordering contract underlying sorted big-number collections.
+    #[test]
+    fn probe_biginteger_compareto_signs() {
+        let mut vm = avm();
+        let mk = |vm: &mut crate::Vm, s: &str| {
+            let svv = jstr(vm, s);
+            match crate::jdk::call(vm, BI, "<init>", "(Ljava/lang/String;)V", &[V::Ref(0), svv]) {
+                _ => ()
+            }
+        };
+        let _ = mk;
+        // construct via valueOf instead — the static path
+        let neg = match crate::jdk::call(&mut vm, BI, "valueOf", "(J)Ljava/math/BigInteger;", &[V::I64(-5)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("valueOf unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let pos = match crate::jdk::call(&mut vm, BI, "valueOf", "(J)Ljava/math/BigInteger;", &[V::I64(3)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        let zero = match crate::jdk::call(&mut vm, BI, "valueOf", "(J)Ljava/math/BigInteger;", &[V::I64(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        for (a, b, sign, label) in [
+            (neg, pos, -1i32, "neg < pos"),
+            (pos, neg, 1i32, "pos > neg"),
+            (zero, zero, 0i32, "zero == zero"),
+            (neg, zero, -1i32, "neg < zero"),
+        ] {
+            match crate::jdk::call(&mut vm, BI, "compareTo", "(Ljava/math/BigInteger;)I", &[a, b]) {
+                Ok(Some(Some(v))) => {
+                    let got = i32v(v).signum();
+                    assert_eq!(got, sign, "{label}: sign");
+                }
+                other => panic!("compareTo unresolved for {label}: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod bigint_prime_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -50335,3 +50335,27 @@ on dark gray — contrast/theme defect) and no completed expression
 within window — PARTIAL, not counted. PeakOrama/TimeLapseCam/
 audio_analyzer/audiometry/nfcreader all render content (11-19 qcolors);
 woheller69.browser win=no.
+
+cont.7875 (split edge matrix pinned healthy): trailing-empty dropping,
+negative-limit retention, positive-limit capping, literal splits exact.
+
+cont.7876 (BigInteger compareTo signs pinned healthy): neg/pos/zero
+ordering matrix exact — the compareTo-missing sweep extends clean
+beyond Duration.
+
+cont.7877 (File compareTo/equals pinned healthy): lexicographic path
+ordering and path equality exact.
+
+cont.7878 (SimpleDateFormat round trip pinned healthy):
+format(parse(x))==x for canonical datetime patterns.
+
+cont.7879 (BitSet boolean algebra pinned healthy): xor/and/or
+bit-exactness and union cardinality. deep census floor re-confirmed.
+
+cont.7880 (readLine endings matrix pinned healthy): LF/CRLF/bare-CR
+terminators all recognized, EOF null. Harness lesson: probe strings
+with control chars must use rust escape sequences in source — a python
+heredoc writing raw \r bytes produces uncompilable rust (bare CR).
+
+cont.7881 (Arrays copyOf matrix pinned healthy): zero-padding growth,
+truncation, range extraction exact.

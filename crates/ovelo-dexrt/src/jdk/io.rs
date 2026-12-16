@@ -42258,6 +42258,105 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod readline_endings_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// readLine recognizes LF, CRLF, and bare CR terminators — config
+    /// files arrive from every platform convention.
+    #[test]
+    fn probe_readline_endings_matrix() {
+        let mut vm = avm();
+        let text = "line1\nline2\r\nline3\rline4";
+        let chars = std::rc::Rc::new(text.encode_utf16().collect::<Vec<u16>>());
+        let reader = host(
+            &mut vm,
+            "Ljava/io/BufferedReader;",
+            HostState::Chars(chars, 0, 0),
+        );
+        let want = ["line1", "line2", "line3", "line4"];
+        for (i, w) in want.iter().enumerate() {
+            match crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "readLine", "()Ljava/lang/String;", &[reader]) {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(*w), "line {i}"),
+                other => panic!("readLine unresolved at {i}: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+        // EOF yields null
+        match crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "readLine", "()Ljava/lang/String;", &[reader]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "EOF null"),
+            Ok(Some(None)) | Ok(None) => {}
+            _ => panic!("unexpected"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod file_compare_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const FILE: &str = "Ljava/io/File;";
+
+    /// File compareTo/equals ordering: lexicographic path comparison
+    /// and equal-path equality — file lists in pickers sort on this.
+    #[test]
+    fn probe_file_compare_equals() {
+        let mut vm = avm();
+        let mk = |vm: &mut crate::Vm, p: &str| {
+            let f = host(vm, FILE, HostState::StrBuf(p.into()));
+            let pj = jstr(vm, p);
+            let _ = crate::jdk::call(vm, FILE, "<init>", "(Ljava/lang/String;)V", &[f, pj]);
+            f
+        };
+        let a = mk(&mut vm, "/data/aaa");
+        let b = mk(&mut vm, "/data/bbb");
+        let a2 = mk(&mut vm, "/data/aaa");
+        match crate::jdk::call(&mut vm, FILE, "compareTo", "(Ljava/io/File;)I", &[a, b]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) < 0, "aaa sorts before bbb, got {}", i32v(v)),
+            other => panic!("compareTo unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, FILE, "compareTo", "(Ljava/io/File;)I", &[a, a2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "same path compares equal"),
+            _ => panic!("compareTo unresolved"),
+        }
+        match crate::jdk::call(&mut vm, FILE, "equals", "(Ljava/lang/Object;)Z", &[a, a2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "equal paths are equals()"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, FILE, "equals", "(Ljava/lang/Object;)Z", &[a, b]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "different paths not equals"),
+            _ => panic!("equals unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod urlcodec_probe_tests {
     use crate::jdk::*;
     use crate::V;
