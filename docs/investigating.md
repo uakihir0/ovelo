@@ -54232,3 +54232,12 @@ copy-with-field factories (immutability verified). Method-name-scan
 discipline note: name scans catch misnomer-keyed arms, not just missing
 methods — worth scanning ALL string-literal arm keys against real java
 signatures.
+
+cont.8338 (defects #217/#218): ZoneId.ofOffset/getAvailableZoneIds implemented
+(prefix validation + UT normalization; tzdata catalog scan memoized with the
+uppercase-file heuristic). #218 is the real catch: the pub zone_offset_ms
+reader silently answered 0 for Millis-minted fixed zones while the parallel
+zone_off_ms_at reader answered correctly — conversion correctness depended on
+WHICH lane a caller used. Failing-first pin caught it in the new ofOffset
+probe. Audit note: the two reader lanes should ideally unify; meanwhile both
+now agree.

@@ -348,6 +348,18 @@ pub(crate) fn zone_offset_ms(vm: &Vm, zone_h: u32, at_ms: i64) -> i64 {
     if let Some(off) = stz_offset_ms(vm, zone_h, at_ms) {
         return off;
     }
+    // defect #218: fixed-offset zones minted Millis (the of()/ofOffset()
+    // shape) fell through to 0 here — this reader answered UTC for
+    // GMT+09:00 while the parallel zone_off_ms_at reader answered the
+    // true offset, so conversion correctness depended on WHICH lane a
+    // caller used.
+    if let Some(Obj::Host {
+        state: HostState::Millis(off),
+        ..
+    }) = vm.heap.get(zone_h)
+    {
+        return *off;
+    }
     if let Some(Obj::Host {
         state: HostState::StrBuf(id),
         ..
@@ -4495,6 +4507,85 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             "Ljava/time/zone/ZoneRules;",
             HostState::StrBuf("UTC".into()),
         ))),
+        ("Ljava/time/ZoneId;", "ofOffset") => {
+            // defect #217: missing. java: ofOffset(prefix, offsetId) —
+            // prefix must be "GMT"/"UTC"/"UT" (or empty for the bare
+            // offset); the combined id resolves through the same fixed
+            // offset parsing as of(). UT normalizes onto the UTC path.
+            let prefix = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let offid = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            if !(prefix.is_empty() || prefix == "GMT" || prefix == "UTC" || prefix == "UT") {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    &format!("Invalid prefix: {prefix}"),
+                ));
+            }
+            let combined = if prefix.is_empty() {
+                offid.clone()
+            } else {
+                format!("GMT{offid}")
+            };
+            match parse_gmt_id(&format!("GMT{}", offid)).or_else(|| parse_gmt_id(&combined)) {
+                Some(off) => Some(Some(host(vm, class, HostState::Millis(off)))),
+                None => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/time/DateTimeException;",
+                        &format!("Invalid ID for offset: {offid}"),
+                    ));
+                }
+            }
+        }
+        ("Ljava/time/ZoneId;", "getAvailableZoneIds") => {
+            // defect #217: missing — scan the host tzdata for IANA ids.
+            // The catalog is stable per tzdata release; memoize the id
+            // LIST and re-mint the set shell per call (java hands a live
+            // set, but nothing in practice mutates it).
+            use std::sync::OnceLock;
+            static IDS: OnceLock<Vec<String>> = OnceLock::new();
+            let ids = IDS.get_or_init(|| {
+                let mut out = Vec::new();
+                fn walk(base: &std::path::Path, dir: &std::path::Path, rel: &str, out: &mut Vec<String>) {
+                    if let Ok(rd) = std::fs::read_dir(dir) {
+                        for e in rd.flatten() {
+                            let name = e.file_name().to_string_lossy().to_string();
+                            if name.starts_with('.') || name == "posix" || name == "right" {
+                                continue;
+                            }
+                            let path = e.path();
+                            let r2 = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
+                            if path.is_dir() {
+                                walk(base, &path, &r2, out);
+                            } else if name.chars().next().map(|c| c.is_ascii_uppercase()).unwrap_or(false)
+                                && !name.contains('.')
+                            {
+                                // IANA region entries are capitalized files
+                                // without extensions (zone.tab artifacts
+                                // excluded by the uppercase rule).
+                                out.push(r2);
+                            }
+                        }
+                    }
+                }
+                let root = std::path::Path::new("/usr/share/zoneinfo");
+                walk(root, root, "", &mut out);
+                out.sort();
+                out
+            });
+            let seth = host(vm, "Ljava/util/HashSet;", HostState::List(Vec::new()));
+            if let V::Ref(h) = seth {
+                for id in ids.iter() {
+                    let j = jstr(vm, id);
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(h)
+                    {
+                        items.push(j);
+                    }
+                }
+            }
+            Some(Some(seth))
+        }
         (_, "of" | "ofPattern" | "systemDefault" | "getId" | "toString") => {
             if name == "toString" {
                 let ms = millis_of(vm, args[0]);
@@ -10326,6 +10417,65 @@ mod adjustinto_probe_tests {
             _ => panic!("getDayOfMonth unresolved"),
         };
         assert_eq!(got, 1, "firstDayOfMonth.adjustInto must yield day 1");
+    }
+}
+
+#[cfg(test)]
+mod zoneid_ofoffset_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+    use super::zone_offset_ms;
+
+    /// defect #217 — ZoneId.ofOffset/getAvailableZoneIds missing.
+    #[test]
+    fn probe_zoneid_ofoffset_available() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZID: &str = "Ljava/time/ZoneId;";
+        // ofOffset("UTC", "+09:00") — the zone must resolve +9h.
+        let pj = jstr(&mut vm, "UTC");
+        let oj = jstr(&mut vm, "+09:00");
+        let z = match crate::jdk::call(&mut vm, ZID, "ofOffset", "", &[pj, oj]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofOffset unresolved"),
+        };
+        let off = zone_offset_ms(&vm, match z { V::Ref(h) => h, _ => 0 }, 0);
+        assert_eq!(off, 9 * 3_600_000, "ofOffset UTC+09:00");
+        // invalid prefix throws
+        let bad = jstr(&mut vm, "BOGUS");
+        let oj2 = jstr(&mut vm, "+01:00");
+        let r = crate::jdk::call(&mut vm, ZID, "ofOffset", "", &[bad, oj2]);
+        assert!(r.is_err(), "invalid prefix must throw");
+        // getAvailableZoneIds — non-empty, contains the well-known ids
+        match crate::jdk::call(&mut vm, ZID, "getAvailableZoneIds", "", &[]) {
+            Ok(Some(Some(V::Ref(h)))) => {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(items),
+                    ..
+                }) = vm.heap.get(h)
+                {
+                    assert!(items.len() > 100, "tzdata has hundreds of zones, got {}", items.len());
+                    let names: Vec<String> = items
+                        .iter()
+                        .filter_map(|v| sv(&vm, *v))
+                        .collect();
+                    assert!(names.iter().any(|n| n == "Asia/Tokyo"), "Tokyo present");
+                    assert!(names.iter().any(|n| n == "America/Los_Angeles"), "LA present");
+                    assert!(names.iter().any(|n| n == "Europe/London"), "London present");
+                } else {
+                    panic!("not a list-backed set");
+                }
+            }
+            _ => panic!("getAvailableZoneIds unresolved"),
+        }
     }
 }
 
