@@ -15782,6 +15782,63 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod atomic_array_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AIA: &str = "Ljava/util/concurrent/atomic/AtomicIntegerArray;";
+
+    /// AtomicIntegerArray elementwise operations: per-slot independence,
+    /// incrementAndGet returns the UPDATED value, getAndIncrement the
+    /// PRIOR — striped counters in concurrent collections.
+    #[test]
+    fn probe_atomic_array_slots() {
+        let mut vm = avm();
+        let a = host(&mut vm, AIA, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, AIA, "<init>", "(I)V", &[a, V::I32(4)]);
+        assert!(r0.is_ok(), "ctor ok");
+        // length
+        match crate::jdk::call(&mut vm, AIA, "length", "()I", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 4, "length"),
+            other => panic!("length unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // incrementAndGet slot 1 — updated value
+        match crate::jdk::call(&mut vm, AIA, "incrementAndGet", "(I)I", &[a, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "increment returns updated"),
+            other => panic!("incrementAndGet unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // getAndIncrement — prior value
+        match crate::jdk::call(&mut vm, AIA, "getAndIncrement", "(I)I", &[a, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "getAnd returns prior"),
+            other => panic!("getAndIncrement unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // slot 0 untouched — per-slot independence
+        match crate::jdk::call(&mut vm, AIA, "get", "(I)I", &[a, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "slots independent"),
+            _ => panic!("get unresolved"),
+        }
+        // slot 1 now 2
+        match crate::jdk::call(&mut vm, AIA, "get", "(I)I", &[a, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "slot accumulation"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod freq_disjoint_probe_tests {
     use crate::jdk::*;
     use crate::V;

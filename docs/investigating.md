@@ -51118,3 +51118,6 @@ self-equal, signed-zero ordering, ordinary magnitude.
 
 cont.7977 (regex case-insensitive flag pinned healthy): flag-driven
 matching both directions.
+
+cont.7978 (atomic array slots pinned healthy): per-slot independence,
+increment updated-value vs getAnd prior-value semantics.
