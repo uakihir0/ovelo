@@ -29262,19 +29262,31 @@ fn inet_address_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Opt
             // answered instantly with the unresolved hostname, making every
             // classification false and every count 1. Numeric literals and
             // localhost skip the resolver exactly like the platform. The
-            // lookup blocks the cooperative runtime for its duration —
-            // typically single-digit milliseconds through the system cache;
-            // async resolver integration is the documented future work.
+            // lookup runs on a spawned thread paced over the worker-
+            // coroutine suspension machinery (poll_work_paced — the same
+            // pattern as connect_socket_state): a blocking lookup on a VM
+            // thread stalls the whole cooperative runtime for its
+            // duration — worst on captive or intercepted DNS paths where
+            // resolution takes seconds — while the spawned worker only
+            // ever holds a real thread. Main-attributed callers still
+            // block in 15ms slices, strictly no worse than the
+            // synchronous lookup this replaced.
             let bare = host_name_s.trim_start_matches('[').trim_end_matches(']');
             if inet_literal_bytes(&host_name_s).is_some() {
                 let one = inet_host_from_name(vm, &host_name_s);
                 return Ok(Some(Some(arr(vm, "Ljava/net/InetAddress;", vec![one]))));
             }
             use std::net::ToSocketAddrs;
-            let resolved: Vec<std::net::IpAddr> = (bare, 0u16)
-                .to_socket_addrs()
-                .map(|it| it.map(|sa| sa.ip()).collect())
-                .unwrap_or_default();
+            let bare_owned = bare.to_string();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let resolved: Vec<std::net::IpAddr> = (bare_owned.as_str(), 0u16)
+                    .to_socket_addrs()
+                    .map(|it| it.map(|sa| sa.ip()).collect())
+                    .unwrap_or_default();
+                let _ = tx.send(resolved);
+            });
+            let resolved = poll_work_paced(vm, rx).unwrap_or_default();
             if resolved.is_empty() {
                 // Platform behavior for an unresolvable name is
                 // UnknownHostException; the guest handles that exactly —
