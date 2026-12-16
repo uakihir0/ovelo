@@ -50539,3 +50539,6 @@ equals vs scale-insensitive compareTo, decimal-exact addition.
 
 cont.7905 (identity contracts pinned healthy): string intern
 reference-identity, Boolean constant identity.
+
+cont.7906 (DataStream big-endian wire format pinned healthy):
+MSB-first writeInt bytes, exact read inversion.
