@@ -49727,3 +49727,28 @@ sockets answer null/-1 per contract); SSLSocketFactory.getDefaultCipherSuites
 aliases the enabled-suite list; TimeZone.observesDaylightTime shares
 the fixed-offset false arm. The javax.net method surface is now
 complete against the scan oracle. Suite 2256 green.
+
+cont.7839 — async DNS landed: getAllByName resolution moved off the VM
+thread (spawned worker + poll_work_paced suspension pacing, the
+connect_socket_state pattern). The synchronous to_socket_addrs blocked
+the whole cooperative runtime for the lookup duration — worst on
+captive/intercepted DNS. Main-attributed callers block in 15ms slices,
+strictly no worse than before. Suite 2249 green.
+
+cont.7840 — interpreter throughput measured: 82.81M insn/s release
+dense integer loop (idle machine, post-hoisting). Dev profile is
+already opt-level=2 so this is the production-order number; the
+36-cycle-per-dex-op cost breaks down as pcmap indirection + decoded-
+table indexing + per-op V-enum checked conversions + quantum/counter
+memory traffic. Micro-optimizing the loop is a 10-30% lever; the only
+5-10x lever is invoke-compilation tier-2 (cont.7832), which wants the
+object-layout redesign first — deferred as a multi-session project.
+
+cont.7841 — feeder add-feed verification evidence trap CAUGHT: a
+feeds=1/feed_items=16 DB read looked like chain completion but the row
+was Feeder News — the first-boot DEFAULT subscription, not xkcd. Any
+feeder DB-content verification must key on the target URL, not row
+counts. Also: the run died with SIGABRT post-script (hashbrown
+reserve_rehash<(u8, Vec<u32>)> frames, evidence in
+/tmp/addfeed-crash-evidence.log) — memory-corruption-class crash,
+frequency unknown, needs a repro census before it is actionable.
