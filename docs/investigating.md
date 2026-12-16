@@ -53688,3 +53688,16 @@ in both dispatch lanes — implemented in the canonical Files facade AND the
 provider lane (shadowing discipline: the first attempt only covered the
 provider and the pin caught the facade miss). Mode-bit resolution through
 unix metadata; nonexistent paths answer false; probe covers chmod 444.
+
+cont.8259 — cz.martykan.forecastie VERIFIED as app 102 (passive-network):
+live OpenWeather data for London renders — "Last update 10:56 AM"
+matches boot time; 3-hourly forecast rows coherent (8.2→7.1→5.9C decay,
+rain probabilities, wind arrows). Fidelity defect: current-conditions
+header text renders white-on-white (invisible); forecast rows perfect.
+
+cont.8260 — org.asafonov.weather VERIFIED as app 103 (passive-network):
+Moscow current conditions (-5C overcast) + 5 hourly + 5-day min/max
+forecast with wind speed/direction — structurally coherent multi-field
+network data. Caveat: the 21:57 header time does not obviously match
+any host timezone — possibly a timezone-render defect; data freshness
+otherwise strong.
