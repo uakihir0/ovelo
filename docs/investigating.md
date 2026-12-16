@@ -53229,3 +53229,13 @@ cont.8249 (appendReplacement/appendTail/quoteReplacement): the pre-java-9
 replacement idiom implemented — group expansion ($N) against stored
 spans, last-append cursor tracking, literal quoting. Zero coverage
 before; library text templating routes here constantly.
+
+cont.8250 (Matcher region/reset defects + scan methodology lesson):
+probe caught region() never re-anchoring the scan cursor (java resets
+match state) and silently clamping inverted regions instead of throwing;
+reset was entirely unimplemented. LESSON — twice in a row (JUL lane,
+appendReplacement) coverage scans grep'd only a subset of jdk/*.rs and
+missed existing implementations, nearly shipping duplicate shadowing
+lanes: coverage scans must span ALL of crates/ovelo-dexrt/src/jdk/. The
+duplicate arms were reverted; the pins validate the pre-existing (now
+repaired) implementation.
