@@ -599,6 +599,32 @@ NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs �
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
 
+## cont.7875 — li-loss fix VERIFIED end-to-end; jsoup-in-vm probe technique documented
+
+End-to-end verification of the cont.7874 fix: feeder boot -> tap article
+-> reader renders the COMPLETE body. FTDBG frame gen=35 carries 122 text
+records (pre-fix: 7, header only) — every bullet item with correct
+indentation, wrapping, and link coloring: "Added buttons for saving and
+marking as unread on reader screen (#1284) by @spacecowboy in #1284"
+etc. Visual capture confirms exact fidelity with upstream feeder
+rendering.
+
+METHOD LESSON worth repeating: loading the app's own dex into a unit-test
+VM and invoking library methods directly is a decisive instrument —
+0.3s per iteration vs minutes per app boot, and it enables bisecting
+INSIDE library call chains (private method invocation by name resolution,
+constructor-level debug flags on real execution). The probe series
+(parts 1-11, since removed) falsified six innocent primitives in minutes
+(streams, collectors, instanceof, Class.isInstance, unmodifiableList
+reads, ArrayList element-wise construction) before cornering the real
+leaf in the copy-constructor snapshot path. When a library chain is
+suspect, prefer this harness over boot-and-watch probes.
+
+Residual unexplained: minutes of CPU churn around reader composition
+(recomposition churn or repeated linearize restarts — the parse itself
+is 0.3s). Worth a census pass but not user-visible-blocking since the
+body does render.
+
 ## cont.7874 — reader li-loss leaf ROOTED AND FIXED: list_snapshot could not see through unmodifiable wrappers
 
 The residual leaf from cont.7873 (li items never reaching the reader
