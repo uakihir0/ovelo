@@ -177,3 +177,64 @@ Concrete facts for the step-1 patch, verified against the source:
 - iput handler is at lib.rs ~18869 (`0x59..=0x5f`), iget at ~18744
   (`0x52..=0x58`). Both canonicalize via `canon_field(gi(ins.idx))` first —
   the slot write/read inserts right after that point.
+
+## Step-2 prerequisite audit (cont.8228 era) — write-path centralization
+
+Step 1 established that dex iput mirrors into slots. But dense READS cannot
+trust slots until EVERY write to an Instance's fields map also mirrors —
+a host direct write bypassing slots would go stale in the dense read.
+Counted 41 direct `fields.insert`/`entry` sites: view.rs 11, lib.rs 10,
+android.rs 6, mod.rs 4, jni.rs 3, io.rs 2, gfx.rs 2, text/lang/http 1 each.
+Sites writing Host objects (no slots — overflow-only by design) are
+harmless, but or-patterns covering both families make per-site typing
+ambiguous, so the safe migration is uniform:
+
+- introduce `Vm::write_instance_field(&mut self, h, canon_f, v)` — does the
+  heap borrow, the legacy insert, and the slot mirror (reusing the
+  slot_pos_of cache); Host receivers pass through to the plain insert
+- migrate all 41 sites + the iput opcode body itself to the helper
+- pseudo_set is unaffected: pseudo keys never resolve in slot_pos_of, so
+  they stay overflow-only naturally — no migration needed there
+- THEN step 2 dense reads are sound: slot hit → value; miss (pos beyond
+  materialized len or field unslotted) → legacy map / default. The
+  never-written/write-zero erasure is acceptable per the JVM zero-init
+  argument already documented.
+
+Fallback note: because slots and the legacy map are written with the same
+value at the same moment, a slot value can never be NEWER than the map;
+the only staleness direction is host-bypass writes, which the helper
+eliminates. After migration, dense read `slots[pos]` is authoritative
+whenever `pos < slots.len()`.
+
+## Economics clarification (cont.8228 era) — the callsite cache IS the win
+
+A naive dense read is cost-NEUTRAL, not a win: today's iget pays
+`canon_field` hit + `fields.get` hit (~10-15ns each); swapping `fields.get`
+for `slot_pos_of` + vec-index trades one hashbrown hit for another. The
+actual economics:
+
+- the dense layout's value is that positions are STABLE, so resolution
+  can be cached per CALLSITE: `HashMap<(midx, pc), (canon_f, pos, len)>`
+  — one hit total instead of three (canon_field, slot_pos/fields.get,
+  plus layout verification). iget fast path becomes: callsite hit +
+  heap.get + vec index + width canon ≈ 15-18ns vs current ~28ns.
+- Monomorphic validity: the instruction's field REFERENCE is fixed per
+  callsite, so canon_f can never change; the slot position is stable per
+  the layout invariant; the object class VARIES per receiver but the
+  shared-prefix invariant keeps positions valid across the hierarchy.
+  The only invalidation: none — positions never move once computed.
+  (Exception: multi-dex lazy loading can re-canon fields? verify during
+  implementation — canon_field itself is already cached forever, so the
+  same stability argument the existing runtime relies on applies.)
+- Foreign-host-write edge: a callsite entry keyed by canon_f remains
+  correct for slotted writes regardless of receiver class — the position
+  is in the owner's layout and prefixes are shared. Verification of
+  membership per receiver class disappears in the callsite design
+  because slot_pos_of already answered it per class: store per-callsite
+  only canon_f+owner-pos, and at read time index the receiver's slots —
+  valid iff receiver class ⊇ owner in hierarchy, which dex verification
+  guarantees for guest accesses. Host-bypass writes still need the
+  write-path centralization to keep slots authoritative.
+- expected remaining cost after step 2+3: iget ~15-18ns (from ~28),
+  iput similar; the legacy-map write can drop for slotted fields in
+  step 3, recovering the step-1 double-write cost.
