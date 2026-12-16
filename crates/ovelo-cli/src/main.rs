@@ -42,11 +42,24 @@ fn cli_dbg_flag(name: &'static str) -> bool {
 /// a button label is a tighter target than a paragraph embedding the
 /// same words.
 fn frame_text_center(needle: &str) -> Option<(i32, i32)> {
+    frame_text_center_in(needle, 0, 0)
+}
+
+/// Resolve the needle's center, preferring runs inside the surface when
+/// `pw`/`ph` are nonzero. Overlapping capture paths can draw the same
+/// label twice in one frame — a stale materialized copy at frozen
+/// pre-scroll positions beneath the live one — and the shortest-run
+/// preference alone can latch onto the stale entry forever (feeder's
+/// edit-feed OK stayed at its un-scrolled (314,802) through 131 re-arms
+/// while the visible column had scrolled, cont.7851). An in-surface run
+/// is always the better tap target when one exists.
+fn frame_text_center_in(needle: &str, pw: i32, ph: i32) -> Option<(i32, i32)> {
     let needle_lc = needle.to_ascii_lowercase();
     if needle_lc.is_empty() {
         return None;
     }
     let mut best: Option<(i32, i32, usize)> = None;
+    let mut best_in: Option<(i32, i32, usize)> = None;
     for ft in ovelo_ui::frame_texts() {
         let hay = ft.text.to_ascii_lowercase();
         let Some(pos) = hay.find(&needle_lc) else {
@@ -63,8 +76,12 @@ fn frame_text_center(needle: &str) -> Option<(i32, i32)> {
         if best.is_none_or(|(_, _, bl)| run_len < bl) {
             best = Some((cx, cy, run_len));
         }
+        let inside = pw > 0 && cx >= 0 && cy >= 0 && cx < pw && cy < ph;
+        if inside && best_in.is_none_or(|(_, _, bl)| run_len < bl) {
+            best_in = Some((cx, cy, run_len));
+        }
     }
-    best.map(|(x, y, _)| (x, y))
+    best_in.or(best).map(|(x, y, _)| (x, y))
 }
 
 /// The default install store root: `~/.ovelo/store`.
@@ -3309,9 +3326,10 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         let raw = match vm.view_center_by_text_kind(&needle) {
                             Some((x, y, true)) => Some((x, y)),
                             Some((x, y, false)) => {
-                                frame_text_center(&needle).or(Some((x, y)))
+                                frame_text_center_in(&needle, pw as i32, ph as i32)
+                                    .or(Some((x, y)))
                             }
-                            None => frame_text_center(&needle),
+                            None => frame_text_center_in(&needle, pw as i32, ph as i32),
                         };
                         // Visibility guard: compose rasterizes the full
                         // scrolling column and clips at the canvas, so
