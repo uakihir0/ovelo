@@ -50985,3 +50985,18 @@ rotation circularity, reversal, hex rendering.
 
 cont.7952 (iterator edge contracts pinned healthy): exhaustion throw,
 non-destructive hasNext, empty-collection immediate exhaustion.
+
+cont.7843 — veldsoft 9-game batch probe: ONLY ithaka positive. ithaka
+GAMEPLAY VERIFIED (game 68): piece visual state changed in response to
+board taps (diff=2806 localized to one piece's appearance — grayed →
+solid green). Honest caveats: exact game semantics unclear (selection
+vs move), fidelity defect noted below. broker boots blank white.
+scribe4 reaches in-game state ("Game mode: Majority"/"It's your turn!")
+but no tap response; kechi/house.of.cards/politrics/free.klondike/
+tri.peaks/vitosha.blackjack render boards or partial content but
+zero pixel diff on taps — same input-vs-redraw-vs-rules ambiguity as
+brainstonz, not counted. NEW FIDELITY PIN: veldsoft board-game pieces
+render with the ROLLER-SKATE SPONSOR LOGO (roleri.net) as piece imagery
+across ithaka/kechi — piece bitmaps resolve to the wrong resource
+(sponsor banner art). Family-wide resource-indexing defect: every piece
+type shows the identical skate icon, only tinted differently.
