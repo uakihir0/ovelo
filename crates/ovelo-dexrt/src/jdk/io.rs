@@ -6240,6 +6240,36 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     {
         return gzip_out_stream_call(vm, name, args);
     }
+    // Same base-class-invocation bypass family for the other transforming
+    // output streams: cipher/digest/zip writes arriving through an
+    // OutputStream-typed reference must transform, not forward raw.
+    if matches!(name, "write" | "flush" | "close") {
+        let rt = match vm.heap.get(this) {
+            Some(Obj::Host { desc, .. }) => desc.as_str(),
+            _ => "",
+        };
+        if rt == "Ljavax/crypto/CipherOutputStream;" {
+            return cipher_stream_call(vm, name, args);
+        }
+        if rt == "Ljava/security/DigestOutputStream;" {
+            return digest_output_stream_call(vm, name, args);
+        }
+        if rt == "Ljava/util/zip/ZipOutputStream;" || rt == "Ljava/util/jar/JarOutputStream;" {
+            return zip_out_stream_call(vm, name, args);
+        }
+    }
+    // Read-side twin: cipher input streams transform on read, so reads
+    // arriving through an InputStream-typed reference must decrypt, not
+    // forward raw ciphertext. (gzip input is immune by eager inflation
+    // at construction; digest/zip have no input-side transform here.)
+    if matches!(name, "read" | "available" | "close")
+        && matches!(
+            vm.heap.get(this),
+            Some(Obj::Host { desc, .. }) if desc == "Ljavax/crypto/CipherInputStream;"
+        )
+    {
+        return cipher_stream_call(vm, name, args);
+    }
     if std::env::var("OVELO_BAOSDBG").is_ok() && name == "toString" {
         let d = match vm.heap.get(this) {
             Some(Obj::Host { desc, state, .. }) => format!("{desc} state={}", matches!(state, HostState::Bytes(..))),
@@ -31652,7 +31682,74 @@ mod stream_forward_tests {
     }
 
     // The digest feed must observe the same bytes that reach the inner
-    // sink — the KDBX header hash depends on it.
+    // sink — the KDBX header hash depends on it. And writes arriving
+    // through the BASE-class lane (owner=OutputStream) must take the same
+    // path — the exact-class arm is blind to writer-chain invocations.
+    #[test]
+    fn digest_write_through_base_class_lane_feeds_and_forwards() {
+        let mut vm = bare_vm();
+        let sink = vm.alloc_host(
+            "Ljava/io/ByteArrayOutputStream;",
+            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+        );
+        let algo = jstr(&mut vm, "SHA-256");
+        let dg = match digest_call(&mut vm, "getInstance", &[algo]) {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            _ => panic!("getInstance failed"),
+        };
+        let d = vm.alloc_host("Ljava/security/DigestOutputStream;", HostState::Empty);
+        let r = digest_output_stream_call(
+            &mut vm,
+            "<init>",
+            &[V::Ref(d), V::Ref(sink), V::Ref(dg)],
+        );
+        assert!(matches!(r, Ok(Some(None))), "digest init handled");
+        let payload = b"digest me".to_vec();
+        let arrv = byte_arr(&mut vm, &payload);
+        let wr = stream_call(
+            &mut vm,
+            "write",
+            &[V::Ref(d), arrv, V::I32(0), V::I32(payload.len() as i32)],
+        );
+        assert!(matches!(wr, Ok(Some(None))), "write routed");
+        let forwarded = match vm.heap.get(sink) {
+            Some(Obj::Host {
+                state: HostState::Bytes(buf, _),
+                ..
+            }) => buf.as_ref().clone(),
+            _ => panic!("sink state missing"),
+        };
+        assert_eq!(forwarded, payload, "digest stream forwards exact bytes");
+        // The pin's strength is the digest feed: pre-fix the base-class
+        // lane forwarded raw and the digest observed NOTHING. Compare
+        // the stream-fed digest's final output against a reference
+        // digest fed the same payload directly.
+        let algo2 = jstr(&mut vm, "SHA-256");
+        let dg2 = match digest_call(&mut vm, "getInstance", &[algo2]) {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            _ => panic!("getInstance failed"),
+        };
+        let arr2 = byte_arr(&mut vm, &payload);
+        let _ = digest_call(&mut vm, "update", &[V::Ref(dg2), arr2]);
+        let fin1 = digest_call(&mut vm, "digest", &[V::Ref(dg)]);
+        let fin2 = digest_call(&mut vm, "digest", &[V::Ref(dg2)]);
+        let bytes_of = |r: &Rt<Option<Option<V>>>| -> Vec<u8> {
+            match r {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(*h) {
+                    Some(Obj::Array { data, .. }) => {
+                        data.iter().map(|v| i64v(*v) as u8).collect()
+                    }
+                    _ => Vec::new(),
+                },
+                _ => panic!("digest finalize unexpected"),
+            }
+        };
+        let h1 = bytes_of(&fin1);
+        let h2 = bytes_of(&fin2);
+        assert!(!h1.is_empty(), "stream digest finalized");
+        assert_eq!(h1, h2, "base-class-lane write must feed the digest");
+    }
+
     #[test]
     fn digest_output_stream_feeds_and_forwards() {
         let mut vm = bare_vm();
