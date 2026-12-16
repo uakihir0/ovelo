@@ -7656,6 +7656,7 @@ mod localdate_datesuntil_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod localdate_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -9164,6 +9165,7 @@ mod zdt_withfamily_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod zdt_dst_arith_probe_tests {
     use crate::jdk::*;
     use crate::V;
