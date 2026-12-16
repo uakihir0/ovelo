@@ -45253,6 +45253,66 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod urlcodec_matrix_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// URLEncoder/Decoder matrix: space-as-plus (NOT %20 — the form
+    /// encoding rule), percent-encoded specials, non-ascii as UTF-8
+    /// percent triplets, decode inversion — query parameter building
+    /// everywhere.
+    #[test]
+    fn probe_urlcodec_matrix() {
+        let mut vm = avm();
+        const ENC: &str = "Ljava/net/URLEncoder;";
+        let utf8 = jstr(&mut vm, "UTF-8");
+        let inp = jstr(&mut vm, "a b+c");
+        match crate::jdk::call(&mut vm, ENC, "encode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[inp, utf8]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a+b%2Bc"), "space plus, plus encoded"),
+            other => panic!("encode unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // non-ascii — UTF-8 percent triplets
+        let utf82 = jstr(&mut vm, "UTF-8");
+        let inp2 = jstr(&mut vm, "\u{6f22}");
+        match crate::jdk::call(&mut vm, ENC, "encode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[inp2, utf82]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("%E6%BC%A2"), "utf8 triplets uppercase hex"),
+            other => panic!("encode unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // decoder inverts
+        const DEC: &str = "Ljava/net/URLDecoder;";
+        let utf83 = jstr(&mut vm, "UTF-8");
+        let inp3 = jstr(&mut vm, "a+b%2Bc");
+        match crate::jdk::call(&mut vm, DEC, "decode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[inp3, utf83]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a b+c"), "decode inversion"),
+            other => panic!("decode unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // unreserved characters pass through
+        let utf84 = jstr(&mut vm, "UTF-8");
+        let inp4 = jstr(&mut vm, "abc-._~");
+        match crate::jdk::call(&mut vm, ENC, "encode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[inp4, utf84]) {
+            Ok(Some(Some(x))) => {
+                let got = sv(&vm, x).unwrap_or_default();
+                assert!(got.starts_with("abc-._"), "unreserved passthrough, got {got}");
+            }
+            _ => panic!("encode unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod file_lifecycle_probe_tests {
     use crate::jdk::*;
     use crate::V;

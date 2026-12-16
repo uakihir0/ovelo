@@ -50877,3 +50877,6 @@ exactness with duplicates, reverse input.
 
 cont.7935 (character classification pinned healthy): digit/letter/
 whitespace/case ascii+unicode exactness, radix digit values.
+
+cont.7936 (urlcodec matrix pinned healthy): space-as-plus form rule,
+uppercase UTF-8 triplets, decode inversion, unreserved passthrough.
