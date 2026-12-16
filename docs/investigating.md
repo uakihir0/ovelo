@@ -53322,3 +53322,14 @@ assertion vacuous, lock-free fast paths dead. Now reads real monitor
 ownership (enter/hold/exit verified end-to-end). Note: static method,
 args[0] is the object — a receiver-indexing slip in the first cut was
 caught by the pin.
+
+cont.8245 — app.weatheroverview VERIFIED as app 98 (passive-network
+class): full structured weather render — current 2°C / feels -1°C /
+humidity 60% / wind 11 km/h plus five 3-hourly forecast rows with
+correct condition icons and internally consistent feels-like values
+(always below temp, wind-consistent). The multi-field structure rules
+out a static stub: network fetch → JSON parse → list materialization
+chain is alive. Honest caveat: absolute accuracy vs the real API
+unverifiable without knowing the queried location; counted in the
+passive class like fsclock/usagedirect. Hebrew calendar app black
+screen (dead render).
