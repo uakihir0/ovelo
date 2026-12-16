@@ -7718,6 +7718,35 @@ mod simpletz_probe_tests {
         }
     }
 
+    /// Southern hemisphere DST spans the year boundary — the season
+    /// logic inverts (start month AFTER end month).
+    #[test]
+    fn probe_simpletz_southern() {
+        let mut vm = svm();
+        const STZ: &str = "Ljava/util/SimpleTimeZone;";
+        let z = host(&mut vm, STZ, HostState::Empty);
+        let id = jstr(&mut vm, "AU-southern");
+        // rawOff +10h, DST october(9) first sunday → april(3) first sunday
+        let raw = V::I32(10 * 3_600_000);
+        let args = vec![
+            z, raw, id,
+            V::I32(9), V::I32(1), V::I32(1), V::I32(2 * 3_600_000),
+            V::I32(3), V::I32(1), V::I32(1), V::I32(2 * 3_600_000),
+            V::I32(3_600_000),
+        ];
+        let _ = crate::jdk::call(&mut vm, STZ, "<init>", "(ILjava/lang/String;IIIIIIIII)V", &args);
+        // january 2000 (southern summer) → DST +11h
+        match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(947_937_600_000)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 11 * 3_600_000, "southern summer is DST"),
+            other => panic!("unresolved"),
+        }
+        // july 2000 (southern winter) → standard +10h
+        match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(963_489_600_000)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 10 * 3_600_000, "southern winter is standard"),
+            other => panic!("unresolved"),
+        }
+    }
+
     /// SimpleTimeZone 2-arg form: fixed offset, never DST.
     #[test]
     fn probe_simpletz_fixed() {

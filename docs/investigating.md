@@ -51992,3 +51992,7 @@ cont.8070 (defect #137: get2DigitYearStart null standin): java never
 returns null here — the parse-window start date defaults to 80 years
 before now and set2DigitYearStart round-trips. Null-standin family.
 Failing-first pinned.
+
+cont.8071 (SimpleTimeZone southern hemisphere pinned): DST spanning the
+year boundary inverts the season logic — january reads DST, july
+standard for oct→apr southern rules.
