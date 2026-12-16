@@ -15782,6 +15782,61 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod skiplist_order_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const TM: &str = "Ljava/util/TreeMap;";
+
+    /// TreeMap sorted-key navigation: firstKey/lastKey extremes,
+    /// floorKey/ceilingKey neighbor discrimination — interval logic.
+    #[test]
+    fn probe_treemap_navigation() {
+        let mut vm = avm();
+        let m = host(&mut vm, TM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[m]);
+        for (k, v) in [("b", "2"), ("a", "1"), ("c", "3")] {
+            let kv = jstr(&mut vm, k);
+            let vv = jstr(&mut vm, v);
+            let _ = crate::jdk::call(&mut vm, TM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kv, vv]);
+        }
+        match crate::jdk::call(&mut vm, TM, "firstKey", "()Ljava/lang/Object;", &[m]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a"), "sorted first"),
+            other => panic!("firstKey unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, TM, "lastKey", "()Ljava/lang/Object;", &[m]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("c"), "sorted last"),
+            other => panic!("lastKey unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // floorKey("bb") — greatest key ≤ "bb" — "b"
+        let probe = jstr(&mut vm, "bb");
+        match crate::jdk::call(&mut vm, TM, "floorKey", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, probe]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("b"), "floor neighbor"),
+            other => panic!("floorKey unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // ceilingKey("bb") — smallest key ≥ — "c"
+        let probe2 = jstr(&mut vm, "bb");
+        match crate::jdk::call(&mut vm, TM, "ceilingKey", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, probe2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("c"), "ceiling neighbor"),
+            other => panic!("ceilingKey unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod objects_util_probe_tests {
     use crate::jdk::*;
     use crate::V;

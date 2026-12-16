@@ -51367,3 +51367,6 @@ directions, requireNonNull throw/passthrough.
 
 cont.8008 (printstream composition pinned healthy): println newline
 discipline, int rendering through the byte sink.
+
+cont.8009 (treemap navigation pinned healthy): sorted extremes,
+floor/ceiling neighbor discrimination.
