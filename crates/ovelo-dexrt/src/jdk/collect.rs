@@ -15669,6 +15669,51 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod sublist_writeback_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AL: &str = "Ljava/util/ArrayList;";
+
+    /// subList view set() writes through to the backing list — the
+    /// in-place window edit idiom (sort a range, replace a slice).
+    #[test]
+    fn probe_sublist_set_writes_through() {
+        let mut vm = avm();
+        let items: Vec<V> = ["a", "b", "c", "d"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let sub = match crate::jdk::call(&mut vm, AL, "subList", "(II)Ljava/util/List;", &[l, V::I32(1), V::I32(3)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("subList unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // set within the view — position 0 of the view is index 1 of backing
+        let z = jstr(&mut vm, "Z");
+        let sc = crate::jdk::class_of(&vm, sub);
+        let r = crate::jdk::call(&mut vm, &sc, "set", "(ILjava/lang/Object;)Ljava/lang/Object;", &[sub, V::I32(0), z]);
+        assert!(r.is_ok(), "set through view ok");
+        // backing index 1 is now Z
+        match crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(1)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("Z"), "write-through visible in backing"),
+            other => panic!("backing get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod map_view_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -50418,3 +50418,6 @@ refreshes the snapshot on every access, mirroring the subList
 read-through mechanism; entrySet views re-mint live entries with
 write-through linkage intact. Failing-first probe caught it; full
 suite green after.
+
+cont.7890 (subList write-through pinned healthy): set through the view
+lands in the backing list at the windowed index.
