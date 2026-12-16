@@ -16537,6 +16537,62 @@ mod digest_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod regex_capture_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const PAT: &str = "Ljava/util/regex/Pattern;";
+
+    /// Matcher group extraction: group(0) is the whole match, numbered
+    /// groups index left-to-right by opening paren, find() advances —
+    /// log parsing and scraping pipelines consume captures positionally.
+    #[test]
+    fn probe_group_capture_extraction() {
+        let mut vm = avm();
+        let psrc = jstr(&mut vm, "(\\w+)@(\\w+)");
+        let pat = match crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[psrc]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let inp = jstr(&mut vm, "user@host");
+        let m = match crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, inp]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("matcher unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let mc = crate::jdk::class_of(&vm, m);
+        match crate::jdk::call(&mut vm, &mc, "find", "()Z", &[m]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "finds"),
+            other => panic!("find unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, &mc, "group", "(I)Ljava/lang/String;", &[m, V::I32(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("user@host"), "group 0 whole"),
+            other => panic!("group0 unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, &mc, "group", "(I)Ljava/lang/String;", &[m, V::I32(1)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("user"), "group 1 local part"),
+            _ => panic!("group1 unresolved"),
+        }
+        match crate::jdk::call(&mut vm, &mc, "group", "(I)Ljava/lang/String;", &[m, V::I32(2)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("host"), "group 2 domain"),
+            _ => panic!("group2 unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

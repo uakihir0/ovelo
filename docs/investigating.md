@@ -50705,3 +50705,6 @@ shift, delete range, replace splice, reverse — exact string results.
 cont.7918 (digest chunking invariance pinned healthy): incremental
 SHA-256 updates compose to the exact "abc" oracle digest regardless
 of chunk boundaries.
+
+cont.7919 (regex group capture pinned healthy): group(0) whole match,
+positional capture extraction, find advancement.
