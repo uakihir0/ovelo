@@ -15009,7 +15009,27 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
             },
             _ => V::Ref(0),
         })),
-        "getCalendar" | "clone" => Some(Some(args[0])),
+        "getCalendar" => {
+            // defect #178: returned the FORMAT object itself — a type
+            // confusion corrupting any downstream Calendar call. java:
+            // the calendar the format uses internally; a live
+            // GregorianCalendar carrying the current time is the honest
+            // answer here.
+            Some(Some(host(
+                vm,
+                "Ljava/util/GregorianCalendar;",
+                HostState::Millis(now_ms()),
+            )))
+        }
+        "clone" => {
+            // java clone: a DISTINCT copy — identity matters when callers
+            // mutate one copy's pattern without affecting the other.
+            let pat = match args.first().copied() {
+                Some(V::Ref(this)) => pattern_of(vm, this).unwrap_or_default(),
+                _ => String::new(),
+            };
+            Some(Some(host(vm, "Ljava/text/SimpleDateFormat;", HostState::StrBuf(pat))))
+        }
         "isLenient" => Some(Some(match args.first().copied() {
             Some(V::Ref(this)) => pseudo_get(vm, this, P_LENIENT).unwrap_or(V::I32(1)),
             _ => V::I32(1),
@@ -55573,6 +55593,57 @@ mod formatter_locale_probe_tests {
                     assert_ne!(r, fh, "default-locale case must not be the formatter");
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod sdf_calendar_clone_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #178 — SimpleDateFormat.getCalendar returned the FORMAT
+    /// object (type confusion); clone returned the same object.
+    #[test]
+    fn probe_sdf_getcalendar_clone() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        let fmt = host(&mut vm, SDF, HostState::StrBuf("yyyy-MM-dd".into()));
+        // getCalendar is never the formatter itself
+        let cal = crate::jdk::call(&mut vm, SDF, "getCalendar", "()Ljava/util/Calendar;", &[fmt]);
+        match cal {
+            Ok(Some(Some(x))) => {
+                if let (V::Ref(a), V::Ref(b)) = (x, fmt) {
+                    assert_ne!(a, b, "calendar is not the formatter");
+                }
+            }
+            _ => panic!("getCalendar unresolved"),
+        }
+        // clone produces a DISTINCT object that carries the pattern
+        let cl = crate::jdk::call(&mut vm, SDF, "clone", "()Ljava/lang/Object;", &[fmt]);
+        match cl {
+            Ok(Some(Some(x))) => {
+                if let (V::Ref(a), V::Ref(b)) = (x, fmt) {
+                    assert_ne!(a, b, "clone is distinct");
+                }
+                // the clone formats identically — same pattern
+                let date = host(&mut vm, "Ljava/util/Date;", HostState::Millis(0));
+                let f1 = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[fmt, date]);
+                let f2 = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[x, date]);
+                if let (Ok(Some(Some(a))), Ok(Some(Some(b)))) = (f1, f2) {
+                    assert_eq!(sv(&vm, a), sv(&vm, b), "clone formats identically");
+                }
+            }
+            _ => panic!("clone unresolved"),
         }
     }
 }

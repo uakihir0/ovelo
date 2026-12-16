@@ -53646,3 +53646,10 @@ the alcohol field. Focus evidence now three-way inconsistent across
 apps (concatenate / vanish / correct) — the focus story needs
 per-field dispatch tracing, not a single model. CALCULATE still
 wedged (no mass result) as pinned.
+
+cont.8288 (defect #178 SimpleDateFormat getCalendar/clone): getCalendar
+returned the FORMAT object itself — same type-confusion family as #168
+(Formatter.locale) and #177 (withLocale). Now mints a live GregorianCalendar;
+clone produces a distinct pattern-carrying copy. Same-scan residue:
+synchronizedX/checkedX Collections wrappers returning identity documented as
+cooperative-runtime approximation (no cross-thread mutation hazard exists).
