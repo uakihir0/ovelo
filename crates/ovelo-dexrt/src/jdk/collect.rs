@@ -17631,6 +17631,50 @@ mod atomic_probe_tests {
 }
 
 #[cfg(test)]
+mod string_split_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java split contract: trailing empty strings are REMOVED with
+    /// limit 0 (the default) — "a,b,".split(",") is ["a","b"], a
+    /// notorious gotcha that real parsing code depends on. Negative
+    /// limit keeps them; positive limit caps pieces.
+    #[test]
+    fn probe_split_trailing_empty_semantics() {
+        let mut vm = avm();
+        let input = jstr(&mut vm, "a,b,");
+        let comma = jstr(&mut vm, ",");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "split", "(Ljava/lang/String;)[Ljava/lang/String;", &[input, comma]);
+        match r {
+            Ok(Some(Some(arrv))) => {
+                let n = match arrv {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::Obj::Array { data, .. }) => data.len(),
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                assert_eq!(n, 2, "trailing empty removed by default, got {n} pieces");
+            }
+            _ => panic!("split unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod math_exactness_probe_tests {
     use crate::jdk::*;
     use crate::V;

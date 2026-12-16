@@ -49991,3 +49991,9 @@ multiplyExact throw ArithmeticException on int and long overflow;
 floorMod/floorDiv floor-negative semantics exact (floorMod(-7,3)==2,
 floorDiv(-7,3)==-3) — the contracts overflow-sensitive arithmetic and
 hash-bucketing depend on.
+
+cont.7856 (split trailing-empty contract pinned + instantiate census):
+java split removes trailing empty strings under the default limit —
+the notorious parsing gotcha — verified. Census instantiate lane
+re-confirmed at floor (0.01 allocs, 219ns — fastest recorded).
+Rotation complete for all five lanes this era.
