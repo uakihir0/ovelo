@@ -52092,3 +52092,16 @@ probe bindings, unused imports, needless borrows in the TZif parser,
 redundant closures, while-let-loop pedantry in test loops, approx-PI.
 CI gate (clippy --workspace --all-targets -D warnings) now passes
 locally end-to-end.
+
+cont.8048 — compose input discrimination pin (geoshare): coordinate
+taps on compose BUTTONS DO fire — "Show coordinates" tap produces
+form validation ("Missing URL" red error border) — click handlers
+execute in this compose app. But `type` into the compose text field
+never lands (field content unchanged). REFINED COMPOSE PIN: click
+dispatch works (at least sometimes), TEXT INPUT path broken. Contrast
+regexcrossword second-level nav failure (coroutine-nav) — compose
+defects are per-path not global. clickview hit=false on compose
+buttons throughout (compose text not in view-tree as labels — tooling
+gap, coordinate taps required). infinilist: Dismiss chain works but
+main list correct-empty with no rendered action-bar plus — not
+counted. Pause: beautiful but accessibility-service-dependent.
