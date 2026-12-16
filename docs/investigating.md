@@ -50972,6 +50972,14 @@ monotonicity, nanoTime positivity.
 cont.7950 (trim contracts pinned healthy): space/control whitespace
 removal, interior preservation, all-whitespace emptying.
 
+cont.7842 — dodge GAMEPLAY VERIFIED (game 67): tap dismisses Welcome
+dialog → game field live: Level/Lives HUD accurate, blue player dot on
+red baseline, colored enemy dots MOVE between frames (positions differ
+mid vs end) — real-time game loop animating. Input chain (tap → dialog
+state change) confirmed. Honest caveat: player-dot control by taps not
+proven (dodge uses drag movement); verification signal is dialog dismiss
++ live simulation animation. dozingcat apps are quality stock-UI.
+
 cont.7951 (long bit ops pinned healthy): popcount, bit isolation,
 rotation circularity, reversal, hex rendering.
 
