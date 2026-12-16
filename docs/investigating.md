@@ -53774,3 +53774,11 @@ the raw typed word.
 cont.8294 (defect #183 Files.find): unimplemented — recursive walk up to
 maxDepth with virtual BiPredicate per entry, matches stream out. Pin proves
 the predicate fires (exception propagation) and null-predicate walk completes.
+
+cont.8263 — org.billthefarmer.gurgle VERIFIED as app 105 (game 75,
+interactive game loop): typed CRANE + enter produced correct Wordle
+evaluation — N yellow (present, wrong position), C/R/A/E grey (absent);
+the on-screen keyboard simultaneously updated key states (N yellow,
+others dimmed). Input → word validation → per-letter positional
+correctness → tile coloring → keyboard state: full loop verified.
+Fidelity caveat: flip animation not observed; static end-state correct.
