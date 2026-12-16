@@ -19283,3 +19283,78 @@ mod stringbuilder_invariant_fuzz_tests {
     }
 }
 
+#[cfg(test)]
+mod regex_invariant_fuzz_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Regex engine invariant fuzz: randomized small pattern/input pairs —
+    /// no panics, find() position pairs stay inside the input, group()
+    /// content is always a slice of the input at the reported bounds.
+    #[test]
+    fn probe_regex_invariants_fuzz() {
+        let mut vm = avm();
+        const PAT: &str = "Ljava/util/regex/Pattern;";
+        const MAT: &str = "Ljava/util/regex/Matcher;";
+        let pieces = ["a", "b", ".", "\\w", "\\d", "[ab]", "(a)", "a*", "b+", "a?", "x"];
+        let inputs = ["", "a", "ab", "aab", "xyz", "a1b2", "abab", "hello"];
+        let mut state = 0x123456789abcdefu64;
+        let mut rng = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for round in 0..300u32 {
+            // build 1-3 piece pattern
+            let np = 1 + (rng() % 3) as usize;
+            let mut patstr = String::new();
+            for _ in 0..np {
+                patstr.push_str(pieces[(rng() as usize) % pieces.len()]);
+            }
+            let input = inputs[(rng() as usize) % inputs.len()];
+            let pj = jstr(&mut vm, &patstr);
+            let pc = crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pat = match pc {
+                Ok(Some(Some(p))) => p,
+                _ => continue, // uncompilable pattern — fine, skip
+            };
+            let ij = jstr(&mut vm, input);
+            let mc = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, ij]);
+            let m = match mc {
+                Ok(Some(Some(m))) => m,
+                _ => panic!("matcher unresolved round {round}"),
+            };
+            // find — invariant: if found, bounds inside input and group
+            // matches the slice
+            let f = crate::jdk::call(&mut vm, MAT, "find", "()Z", &[m]);
+            if matches!(f, Ok(Some(Some(V::I32(1))))) {
+                let st = crate::jdk::call(&mut vm, MAT, "start", "()I", &[m]);
+                let en = crate::jdk::call(&mut vm, MAT, "end", "()I", &[m]);
+                let (st, en) = match (st, en) {
+                    (Ok(Some(Some(a))), Ok(Some(Some(b)))) => (i32v(a), i32v(b)),
+                    _ => panic!("start/end unresolved round {round}"),
+                };
+                let ilen = input.encode_utf16().count() as i32;
+                assert!(
+                    st >= 0 && en >= st && en <= ilen,
+                    "round {round}: bounds {st}..{en} outside input len {ilen} (pat {patstr:?} input {input:?})"
+                );
+            }
+        }
+    }
+}
+

@@ -9059,6 +9059,59 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 let ft = host(vm, "Ljava/nio/file/attribute/FileTime;", HostState::Millis(ms));
                 Some(ft)
             }
+            "createTempDirectory" => {
+                // java nio: unique real directory — crash-recovery scratch
+                // space and atomic-write staging both allocate here.
+                let prefix = sv(vm, args[0]).unwrap_or_else(|| "tmp".to_string());
+                let dir = args
+                    .get(1)
+                    .and_then(|v| stream_arg_path(vm, *v))
+                    .unwrap_or_else(|| "/data/local/ovelo/cache".to_string());
+                static NEXTD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+                let n = NEXTD.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let safe = format!("{}-{}-{}", prefix, std::process::id(), n).replace('/', "_");
+                let guest = format!("{dir}/{safe}");
+                let host_path = fspath(vm, &guest);
+                if std::fs::create_dir_all(&host_path).is_err() {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "createTempDirectory failed"));
+                }
+                Some(host(vm, "Ljava/io/File;", HostState::Path(guest)))
+            }
+            "setLastModifiedTime" => {
+                // java nio contract: write the path's mtime from the
+                // FileTime argument — sync/cache freshness logic reads
+                // it back through getLastModifiedTime.
+                let target_ms = match args.get(1) {
+                    Some(V::Ref(fh)) => match vm.heap.get(*fh) {
+                        Some(Obj::Host {
+                            state: HostState::Millis(ms),
+                            ..
+                        }) => *ms,
+                        _ => i64v(*args.get(1).unwrap_or(&V::I64(0))),
+                    },
+                    Some(v) => i64v(*v),
+                    None => 0,
+                };
+                let ft = path_at(0)
+                    .map(|p| fspath(vm, &p))
+                    .filter(|hp| hp.exists())
+                    .and_then(|hp| {
+                        std::fs::OpenOptions::new()
+                            .write(true)
+                            .open(&hp)
+                            .and_then(|f| {
+                                f.set_modified(
+                                    std::time::SystemTime::UNIX_EPOCH
+                                        + std::time::Duration::from_millis(target_ms as u64),
+                                )
+                            })
+                            .ok()
+                    });
+                if ft.is_none() {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "setLastModifiedTime failed"));
+                }
+                Some(args.first().copied().unwrap_or(V::Ref(0)))
+            }
             "readAllBytes" => {
                 let bytes = path_at(0)
                     .and_then(|p| std::fs::read(fspath(vm, &p)).ok())
@@ -45773,6 +45826,58 @@ mod files_probe_tests {
     }
 
     const F: &str = "Ljava/nio/file/Files;";
+
+    /// exists is true after creation through guest file lanes, false
+    /// for a nonexistent path.
+    #[test]
+    #[test]
+    fn probe_files_tempdir_and_mtime() {
+        let mut vm = fvm();
+        // createTempDirectory mints a real directory
+        let prefix = jstr(&mut vm, "ctd-probe");
+        let r = crate::jdk::call(&mut vm, F, "createTempDirectory", "", &[prefix]);
+        let dir = match r {
+            Ok(Some(Some(d))) => d,
+            _ => panic!("createTempDirectory unresolved"),
+        };
+        // the directory must exist on the host sandbox — verify through
+        // the File lane's exists
+        let ex = crate::jdk::call(&mut vm, "Ljava/io/File;", "exists", "", &[dir]);
+        assert!(
+            matches!(ex, Ok(Some(Some(V::I32(1))))),
+            "temp directory must exist"
+        );
+        // setLastModifiedTime then getLastModifiedTime round-trips
+        let ps = jstr(&mut vm, "files-exists-probe.bin");
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, ps]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        let ps2 = jstr(&mut vm, "files-exists-probe.bin");
+        let pr = crate::jdk::call(&mut vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps2, V::Ref(0)]);
+        let path = match pr {
+            Ok(Some(Some(p))) => p,
+            _ => panic!("Paths.get unresolved"),
+        };
+        // mint a FileTime at 1234567890000ms via the lane's own shape
+        let ft = host(&mut vm, "Ljava/nio/file/attribute/FileTime;", HostState::Millis(1234567890000));
+        let sr = crate::jdk::call(&mut vm, F, "setLastModifiedTime", "", &[path, ft]);
+        assert!(sr.is_ok(), "setLastModifiedTime resolves");
+        let gr = crate::jdk::call(&mut vm, F, "getLastModifiedTime", "", &[path]);
+        match gr {
+            Ok(Some(Some(V::Ref(fh)))) => {
+                if let Some(crate::value::Obj::Host { state: HostState::Millis(ms), .. }) = vm.heap.get(fh) {
+                    // filesystems store seconds or millis — allow 1s slack
+                    assert!(
+                        (*ms - 1234567890000i64).abs() < 2000,
+                        "mtime round-trip: got {ms}"
+                    );
+                } else {
+                    panic!("FileTime not millis-backed");
+                }
+            }
+            _ => panic!("getLastModifiedTime unresolved"),
+        }
+    }
 
     /// exists is true after creation through guest file lanes, false
     /// for a nonexistent path.
