@@ -15391,6 +15391,57 @@ mod deep_toarray_probe_tests {
 }
 
 #[cfg(test)]
+mod intarray_isolate_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AIA: &str = "Ljava/util/concurrent/atomic/AtomicIntegerArray;";
+
+    /// AtomicIntegerArray element isolation: writes to index i never
+    /// affect other slots — striped counter arrays in concurrent
+    /// statistics.
+    #[test]
+    fn probe_element_isolation() {
+        let mut vm = avm();
+        let a = host(&mut vm, AIA, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, AIA, "<init>", "(I)V", &[a, V::I32(3)]);
+        assert!(r0.is_ok(), "ctor ok");
+        let _ = crate::jdk::call(&mut vm, AIA, "set", "(II)V", &[a, V::I32(1), V::I32(42)]);
+        // other slots untouched
+        match crate::jdk::call(&mut vm, AIA, "get", "(I)I", &[a, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "untouched zero"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, AIA, "get", "(I)I", &[a, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 42, "written exact"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, AIA, "get", "(I)I", &[a, V::I32(2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "tail untouched"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // incrementAndGet elementwise
+        match crate::jdk::call(&mut vm, AIA, "incrementAndGet", "(I)I", &[a, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 43, "increment elementwise"),
+            other => panic!("incrementAndGet unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod cow_iter_probe_tests2 {
     use crate::jdk::*;
     use crate::V;

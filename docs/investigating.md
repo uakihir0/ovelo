@@ -51599,3 +51599,6 @@ access exactness.
 
 cont.8044 (path decomposition pinned healthy): trailing name, parent
 prefix extraction.
+
+cont.8045 (atomic array element isolation pinned healthy): per-index
+writes don't bleed, elementwise increments. Suite passes 2500.
