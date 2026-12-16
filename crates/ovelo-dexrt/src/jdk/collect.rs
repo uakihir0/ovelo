@@ -8381,7 +8381,7 @@ return Ok(Some(Some(V::Ref(0))));
                         | (((msb as u64 >> 16) & 0xffff) << 32)
                         | ((msb as u64 & 0xfff) << 48)
                 }
-                "clockSequence" => ((lsb as u64 >> 48) & 0x3fff) as u64,
+                "clockSequence" => (lsb as u64 >> 48) & 0x3fff,
                 _ => (lsb as u64) & 0xffff_ffff_ffff,
             };
             Some(Some(V::I64(v as i64)))
@@ -15672,12 +15672,8 @@ mod lhm_access_order_probe_tests {
         };
         let itclass = crate::jdk::class_of(&vm, it);
         let mut order = vec![];
-        loop {
-            let hn = match crate::jdk::call(&mut vm, &itclass, "hasNext", "()Z", &[it]) {
-                Ok(Some(Some(x))) => i32v(x),
-                _ => break,
-            };
-            if hn == 0 {
+        while let Ok(Some(Some(x))) = crate::jdk::call(&mut vm, &itclass, "hasNext", "()Z", &[it]) {
+            if i32v(x) == 0 {
                 break;
             }
             if let Ok(Some(Some(x))) = crate::jdk::call(&mut vm, &itclass, "next", "()Ljava/lang/Object;", &[it]) {
@@ -15743,7 +15739,7 @@ mod queue_probe_tests {
         match crate::jdk::call(&mut vm, "Ljava/util/PriorityQueue;", "poll", "()Ljava/lang/Object;", &[pq]) {
             Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "empty poll null"),
             Ok(Some(None)) | Ok(None) => {} // null result also acceptable encoding
-            other => panic!("unexpected: {}", matches!(other, Err(_))),
+            other => panic!("unexpected: {}", other.is_err()),
         }
     }
 
@@ -15845,7 +15841,6 @@ mod vector_legacy_probe_tests {
 #[cfg(test)]
 mod rwlock_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16071,7 +16066,6 @@ mod collections_algo_probe_tests {
 #[cfg(test)]
 mod iterator_contract_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16442,7 +16436,6 @@ mod chm_compute_probe_tests {
 
 #[cfg(test)]
 mod boxing_cache_probe_tests {
-    use crate::jdk::*;
     use crate::V;
 
     fn avm() -> crate::Vm {
@@ -16595,7 +16588,6 @@ mod hashconsistency_probe_tests {
 #[cfg(test)]
 mod uuid_contract_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {

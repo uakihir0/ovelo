@@ -27217,7 +27217,7 @@ fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                         if let Some(cont) = line.strip_prefix(' ') {
                             // continuation of the previous value
                             if let Some(k) = &cur_key {
-                                if let Some((_, v)) = pairs.iter_mut().rev().next() {
+                                if let Some((_, v)) = pairs.iter_mut().next_back() {
                                     if let Some(vs) = sv(vm, *v) {
                                         let joined = format!("{vs}{cont}");
                                         *v = jstr(vm, &joined);
@@ -42319,7 +42319,6 @@ mod socket_bean_probe_tests {
 #[cfg(test)]
 mod bais_available_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -42830,7 +42829,6 @@ mod scanner_radix_probe_tests {
 #[cfg(test)]
 mod isr_multibyte_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -42918,7 +42916,6 @@ mod isr_multibyte_probe_tests {
 #[cfg(test)]
 mod jar_manifest_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
