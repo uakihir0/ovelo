@@ -50325,3 +50325,7 @@ reserved-char round trips all exact. ref census floor re-confirmed.
 
 cont.7875 (split edge matrix pinned healthy): trailing-empty dropping,
 negative-limit retention, positive-limit capping, literal splits exact.
+
+cont.7876 (BigInteger compareTo signs pinned healthy): neg/pos/zero
+ordering matrix exact — the compareTo-missing sweep extends clean
+beyond Duration.
