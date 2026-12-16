@@ -51719,3 +51719,6 @@ in the backing list.
 
 cont.8054 (clq nonblocking pinned healthy): unbounded offer, empty
 poll null, fifo order.
+
+cont.8055 (string repeat pinned healthy): exact replication, zero
+empty, negative throws.
