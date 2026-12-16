@@ -51609,3 +51609,7 @@ from host_state_for, and every add() write fell through the StrBuf
 check — toString emitted the bare prefix+suffix forever. Text assembly
 paths (csv building, log formatting) lost all content. Fixed by
 initializing the receiver to StrBuf in the constructor.
+
+cont.8047 (systemic root fix — StringJoiner in host_state_for): dex
+instantiation now mints StrBuf directly; the ctor initialization from
+cont.8046 remains as belt-and-braces for other minting paths.
