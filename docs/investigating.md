@@ -53468,3 +53468,10 @@ reset() neither cleared radix/delimiter/locale nor returned the scanner.
 All three fixed with a P_SCAN_LOCALE pseudo key; locale-effect on number
 parsing stays a documented approximation. scanner_state_probe_tests pins the
 round-trips.
+
+cont.8249 — maze_squirrel confound CONFIRMED by control experiment: two
+consecutive no-input boots differ by 21010px — the game regenerates or
+animates content per boot without any input. The tap-probe variance
+was therefore NOT input-caused. Methodology lesson reinforced: any
+game with procedural/animated content requires a no-input control
+before tap-attribution. squirrel-maze remains unverified.
