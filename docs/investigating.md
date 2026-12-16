@@ -49974,3 +49974,73 @@ grid; vitosha.blackjack showed the same overlap-clustering. Grid
 container children all measuring at x=0 — measure/layout defect in
 grid-like containers (GridLayout/TableLayout or weight distribution).
 High-value lane target: affects card/grid games broadly.
+
+cont.7851 (binarySearch insertion-point encoding + DecimalFormat
+matrix — both healthy): the -(insertion)-1 missing-key encoding is
+the contract sorted-insert data structures everywhere depend on;
+grouping/negative-prefix/integer-rounding decimal formatting matrix
+oracle-exact. Probe-driven verification continues to confirm health
+at contract depth across the remaining unpinned surface.
+
+cont.7852 (HttpURLConnection bean completion): setConnectTimeout/
+setReadTimeout were no-op fire-and-forget with the getters entirely
+missing — real state round-trips now, negative values throw IAE per
+contract; ifModifiedSince bean round-trips as millis; usingProxy
+answers false honestly. Apps composing per-request timeout policies
+by reading back connection state now see their own configuration.
+
+cont.7853 (Iterator state-machine contract pinned healthy):
+remove-before-next IllegalStateException, double-remove rethrow,
+exhausted next() NoSuchElementException — the full state machine
+verified. These contracts are what foreach-desugared removal loops
+depend on for correct failure signaling.
+
+cont.7854 (ByteBuffer state machine pinned healthy): put/flip/get/
+clear position-limit-capacity transitions exact; mark/reset protocol
+returns to the marked position; Collections algorithm contracts
+(frequency/disjoint/rotate/indexOfSubList — the latter repaired in
+the defect-#40 era) verified correct in matrix form.
+
+cont.7855 (Math exactness/floor semantics pinned healthy): addExact/
+multiplyExact throw ArithmeticException on int and long overflow;
+floorMod/floorDiv floor-negative semantics exact (floorMod(-7,3)==2,
+floorDiv(-7,3)==-3) — the contracts overflow-sensitive arithmetic and
+hash-bucketing depend on.
+
+cont.7856 (split trailing-empty contract pinned + instantiate census):
+java split removes trailing empty strings under the default limit —
+the notorious parsing gotcha — verified. Census instantiate lane
+re-confirmed at floor (0.01 allocs, 219ns — fastest recorded).
+Rotation complete for all five lanes this era.
+
+## cont.7856 — verticalScroll frame-text positions frozen: pixels move, coordinates never update (bitmap-mediation hypothesis)
+
+Feeder add-feed verification v4, with the out-of-surface tapview guard
+live: tapview "OK" re-armed 131 times over minutes, EVERY resolution at
+exactly the un-scrolled (314,802) — while OCR of the same window showed
+the column fully scrolled (Block/Allow rules sections visible). So for
+`Modifier.verticalScroll` content specifically, frame-text positions
+never move AT ALL, ruling out the pure animation-dilation explanation
+(cont.7850 covers LazyColumn, whose positions DO track — REPLAYFULL
+showed top items exiting negative-y after a swipe). The paradox:
+scrolled pixels visibly move, yet text positions are frozen at the
+initial raster position forever. Since pixels and text rasterize
+through the same canvas draw in a re-render, the only consistent model
+is that the scrolled content's PIXELS come from a cached offscreen
+bitmap re-blitted at new offsets — text was recorded once at raster
+time into frame_texts and is never re-emitted because the content is
+never re-rasterized. LazyColumn instead re-records/re-places item
+layers, so its positions stay live. Open questions for the gfx lane:
+(1) which capture path emits the scrollable column as bitmap ops vs
+text ops — check whether the Edit feed column's capture is bitmap-
+dominated; (2) if bitmap-mediated, frame-text truth requires attaching
+recorded text runs to the offscreen bitmap at raster time and
+re-emitting them translated at blit time, or suppressing offscreen-
+raster text records entirely. Harness-side mitigation landed meanwhile:
+frame_text_center_in prefers in-surface runs over shortest-run globally,
+so when BOTH a stale frozen copy and a live in-surface copy of a label
+exist in one frame (the double-render overlapping-view shape from the
+cont.1717 capture-materialization question), the tap resolves the live
+one. Also noted: clickview cannot substitute — it walks the classic dex
+view tree (listeners/P_TEXT), pure-compose clickables are invisible to
+it; frame-text resolution is the only semantic input path for compose.

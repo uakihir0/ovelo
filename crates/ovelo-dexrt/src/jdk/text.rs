@@ -3499,6 +3499,50 @@ mod simpledateformat_probe_tests {
         h
     }
 
+    /// DecimalFormat output matrix: grouping separators, negative
+    /// prefix, decimal digits — locale-sensitive formatting money/
+    /// measurements display depends on.
+    #[test]
+    fn probe_decimalformat_output_matrix() {
+        let mut vm = dvm();
+        // grouping: #,##0.00 on 1234567.891 → 1,234,567.89
+        let fmt = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let pat = jstr(&mut vm, "#,##0.00");
+        let _ = crate::jdk::call(&mut vm, "Ljava/text/DecimalFormat;", "<init>", "(Ljava/lang/String;)V", &[fmt, pat]);
+        let r = crate::jdk::call(&mut vm, "Ljava/text/DecimalFormat;", "format", "(D)Ljava/lang/String;", &[fmt, V::F64(1234567.891)]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t, "1,234,567.89", "grouping with two decimals, got {t}");
+            }
+            _ => panic!("format unresolved"),
+        }
+        // negative: minus prefix
+        let fmt2 = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let pat2 = jstr(&mut vm, "#,##0.00");
+        let _ = crate::jdk::call(&mut vm, "Ljava/text/DecimalFormat;", "<init>", "(Ljava/lang/String;)V", &[fmt2, pat2]);
+        let r2 = crate::jdk::call(&mut vm, "Ljava/text/DecimalFormat;", "format", "(D)Ljava/lang/String;", &[fmt2, V::F64(-42.5)]);
+        match r2 {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert!(t == "-42.50", "negative renders minus prefix, got {t}");
+            }
+            _ => panic!("format unresolved"),
+        }
+        // integer pattern no decimals: #,##0 on 3.7 rounds
+        let fmt3 = host(&mut vm, "Ljava/text/DecimalFormat;", HostState::Empty);
+        let pat3 = jstr(&mut vm, "#,##0");
+        let _ = crate::jdk::call(&mut vm, "Ljava/text/DecimalFormat;", "<init>", "(Ljava/lang/String;)V", &[fmt3, pat3]);
+        let r3 = crate::jdk::call(&mut vm, "Ljava/text/DecimalFormat;", "format", "(D)Ljava/lang/String;", &[fmt3, V::F64(3.7)]);
+        match r3 {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t, "4", "rounds to integer (half-even or up), got {t}");
+            }
+            _ => panic!("format unresolved"),
+        }
+    }
+
     /// Pattern-letter coverage: y/M/d/H/m/s/S digits must render the
     /// exact components of a known instant. 1970-01-02T03:04:05.006
     /// UTC == 97645006 ms (zone-independent components vary, but the

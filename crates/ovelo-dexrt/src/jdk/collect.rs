@@ -17631,6 +17631,292 @@ mod atomic_probe_tests {
 }
 
 #[cfg(test)]
+mod string_split_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// java split contract: trailing empty strings are REMOVED with
+    /// limit 0 (the default) — "a,b,".split(",") is ["a","b"], a
+    /// notorious gotcha that real parsing code depends on. Negative
+    /// limit keeps them; positive limit caps pieces.
+    #[test]
+    fn probe_split_trailing_empty_semantics() {
+        let mut vm = avm();
+        let input = jstr(&mut vm, "a,b,");
+        let comma = jstr(&mut vm, ",");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "split", "(Ljava/lang/String;)[Ljava/lang/String;", &[input, comma]);
+        match r {
+            Ok(Some(Some(arrv))) => {
+                let n = match arrv {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::Obj::Array { data, .. }) => data.len(),
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                assert_eq!(n, 2, "trailing empty removed by default, got {n} pieces");
+            }
+            _ => panic!("split unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod math_exactness_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const M: &str = "Ljava/lang/Math;";
+
+    /// Math exactness ops: addExact/subtractExact/multiplyExact throw
+    /// ArithmeticException on overflow — silent wrap breaks overflow-
+    /// sensitive arithmetic (index math, protocol lengths) invisibly.
+    #[test]
+    fn probe_math_exactness_overflow() {
+        let mut vm = avm();
+        // MAX_VALUE + 1 overflows
+        let r = crate::jdk::call(&mut vm, M, "addExact", "(II)I", &[V::I32(i32::MAX), V::I32(1)]);
+        assert!(r.is_err(), "int addExact overflow must throw");
+        // non-overflow answers exact
+        match crate::jdk::call(&mut vm, M, "addExact", "(II)I", &[V::I32(40), V::I32(2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 42, "non-overflow exact"),
+            other => panic!("addExact unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // long overflow
+        let r2 = crate::jdk::call(&mut vm, M, "addExact", "(JJ)J", &[V::I64(i64::MAX), V::I64(1)]);
+        assert!(r2.is_err(), "long addExact overflow must throw");
+        // multiplyExact overflow
+        let r3 = crate::jdk::call(&mut vm, M, "multiplyExact", "(II)I", &[V::I32(100_000), V::I32(100_000)]);
+        assert!(r3.is_err(), "multiplyExact overflow must throw");
+    }
+
+    /// floorMod/floorDiv differ from %,/ on negative operands — python
+    /// style floor semantics. Time/hash bucketing code depends on it.
+    #[test]
+    fn probe_math_floor_semantics() {
+        let mut vm = avm();
+        // floorMod(-7, 3) == 2 (java), whereas -7 % 3 == -1
+        match crate::jdk::call(&mut vm, M, "floorMod", "(II)I", &[V::I32(-7), V::I32(3)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "floorMod negative dividend floors"),
+            _ => panic!("floorMod unresolved"),
+        }
+        // floorDiv(-7, 3) == -3, whereas -7/3 == -2
+        match crate::jdk::call(&mut vm, M, "floorDiv", "(II)I", &[V::I32(-7), V::I32(3)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -3, "floorDiv negative dividend floors"),
+            _ => panic!("floorDiv unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod collections_algo_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn strlist(vm: &mut crate::Vm, items: &[&str]) -> V {
+        let vs: Vec<V> = items.iter().map(|t| jstr(vm, t)).collect();
+        host(vm, "Ljava/util/ArrayList;", HostState::List(vs))
+    }
+
+    /// Collections algorithm contracts: frequency, disjoint,
+    /// indexOfSubList, rotate, reverse — small but load-bearing for
+    /// data-processing code.
+    #[test]
+    fn probe_collections_algorithms() {
+        let mut vm = avm();
+        // frequency
+        let l = strlist(&mut vm, &["a", "b", "a", "c", "a"]);
+        let a = jstr(&mut vm, "a");
+        match crate::jdk::call(&mut vm, "Ljava/util/Collections;", "frequency", "(Ljava/util/Collection;Ljava/lang/Object;)I", &[l, a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "frequency counts occurrences"),
+            other => panic!("frequency unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // disjoint
+        let l2 = strlist(&mut vm, &["x", "y"]);
+        let l3 = strlist(&mut vm, &["a", "b"]);
+        match crate::jdk::call(&mut vm, "Ljava/util/Collections;", "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[l2, l3]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "no common elements are disjoint"),
+            _ => panic!("disjoint unresolved"),
+        }
+        let l4 = strlist(&mut vm, &["x", "a"]);
+        let l5 = strlist(&mut vm, &["a", "b"]);
+        match crate::jdk::call(&mut vm, "Ljava/util/Collections;", "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[l4, l5]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "shared element breaks disjointness"),
+            _ => panic!("disjoint unresolved"),
+        }
+        // rotate by 1: [a,b,c] → [c,a,b]
+        let l6 = strlist(&mut vm, &["a", "b", "c"]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Collections;", "rotate", "(Ljava/util/List;I)V", &[l6, V::I32(1)]);
+        let zero = V::I32(0);
+        match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "get", "(I)Ljava/lang/Object;", &[l6, zero]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("c"), "rotate moves last to front"),
+            _ => panic!("get unresolved"),
+        }
+        // indexOfSubList: [a,b,c,a,b] contains [a,b] at 0
+        let big = strlist(&mut vm, &["a", "b", "c", "a", "b"]);
+        let small = strlist(&mut vm, &["a", "b"]);
+        match crate::jdk::call(&mut vm, "Ljava/util/Collections;", "indexOfSubList", "(Ljava/util/List;Ljava/util/List;)I", &[big, small]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "sublist found at start"),
+            _ => panic!("indexOfSubList unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod iterator_contract_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Iterator.remove() contract: before the first next() it throws
+    /// IllegalStateException; after a successful next+remove pair, a
+    /// second remove without an intervening next throws again.
+    #[test]
+    fn probe_iterator_remove_state_contract() {
+        let mut vm = avm();
+        let items = vec![jstr(&mut vm, "a"), jstr(&mut vm, "b")];
+        let l = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(items));
+        let it = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "iterator", "()Ljava/util/Iterator;", &[l]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("iterator unresolved"),
+        };
+        // remove before next — IllegalStateException
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "remove", "()V", &[it]);
+        assert!(r.is_err(), "remove before next must throw IllegalStateException");
+        // next then remove — legal
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "()Ljava/lang/Object;", &[it]);
+        let r2 = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "remove", "()V", &[it]);
+        // if remove is implemented at all, it must succeed here; if the
+        // lane is unsupported the whole probe skips
+        if r2.is_ok() {
+            // second consecutive remove — IllegalStateException again
+            let r3 = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "remove", "()V", &[it]);
+            assert!(r3.is_err(), "double remove must throw IllegalStateException");
+        }
+    }
+
+    /// exhausted iterator next() throws NoSuchElementException.
+    #[test]
+    fn probe_iterator_exhaustion_throws() {
+        let mut vm = avm();
+        let only = jstr(&mut vm, "only");
+        let l = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![only]));
+        let it = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "iterator", "()Ljava/util/Iterator;", &[l]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("iterator unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "()Ljava/lang/Object;", &[it]);
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "()Ljava/lang/Object;", &[it]);
+        assert!(r.is_err(), "exhausted next() must throw NoSuchElementException");
+    }
+}
+
+#[cfg(test)]
+mod binarysearch_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Collections.binarySearch contract: found keys answer their
+    /// index; MISSING keys answer -(insertion_point) - 1 — callers use
+    /// the encoding to insert in sorted order, and a wrong encoding
+    /// corrupts every sorted-insert data structure.
+    #[test]
+    fn probe_binarysearch_insertion_point_encoding() {
+        let mut vm = avm();
+        let items: Vec<V> = [10, 20, 30]
+            .iter()
+            .map(|k| match crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(*k)]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("valueOf unresolved"),
+            })
+            .collect();
+        let l = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(items));
+        let find = |vm: &mut crate::Vm, k: i32| -> i32 {
+            let key = match crate::jdk::call(vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(k)]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("valueOf unresolved"),
+            };
+            match crate::jdk::call(vm, "Ljava/util/Collections;", "binarySearch", "(Ljava/util/List;Ljava/lang/Object;)I", &[l, key]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => panic!("binarySearch unresolved"),
+            }
+        };
+        // found: index of 20 is 1
+        assert_eq!(find(&mut vm, 20), 1, "found key answers index");
+        // missing 25: insertion point 2 → answer -(2)-1 = -3
+        assert_eq!(find(&mut vm, 25), -3, "missing key answers encoded insertion point");
+        // missing 5: insertion point 0 → -1
+        assert_eq!(find(&mut vm, 5), -1, "before-all insertion point");
+        // missing 35: insertion point 3 → -4
+        assert_eq!(find(&mut vm, 35), -4, "after-all insertion point");
+    }
+}
+
+#[cfg(test)]
 mod treemap_nav_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -2812,14 +2812,73 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
+            "setConnectTimeout" => {
+                // java contract: negative timeout is IAE; the value is
+                // real readable state (apps re-read it to compose
+                // per-request policies).
+                let t = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                if t < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "negative connect timeout",
+                    ));
+                }
+                if let Some(V::Ref(h)) = args.first() {
+                    pseudo_set(vm, *h, P_CONN_CONNECT_TIMEOUT, V::I32(t));
+                }
+                Some(None)
+            }
+            "setReadTimeout" => {
+                let t = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                if t < 0 {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "negative read timeout",
+                    ));
+                }
+                if let Some(V::Ref(h)) = args.first() {
+                    pseudo_set(vm, *h, P_CONN_READ_TIMEOUT, V::I32(t));
+                }
+                Some(None)
+            }
+            "getConnectTimeout" => {
+                let v = match args.first().copied() {
+                    Some(V::Ref(h)) => pseudo_get(vm, h, P_CONN_CONNECT_TIMEOUT)
+                        .map(i32v)
+                        .unwrap_or(0),
+                    _ => 0,
+                };
+                Some(Some(V::I32(v)))
+            }
+            "getReadTimeout" => {
+                let v = match args.first().copied() {
+                    Some(V::Ref(h)) => pseudo_get(vm, h, P_CONN_READ_TIMEOUT)
+                        .map(i32v)
+                        .unwrap_or(0),
+                    _ => 0,
+                };
+                Some(Some(V::I32(v)))
+            }
+            "getIfModifiedSince" => {
+                // ifModifiedSince is a millis timestamp bean, default 0
+                let v = match args.first().copied() {
+                    Some(V::Ref(h)) => pseudo_get(vm, h, P_CONN_IFMODSINCE).unwrap_or(V::I64(0)),
+                    _ => V::I64(0),
+                };
+                Some(Some(v))
+            }
+            "usingProxy" => Some(Some(V::I32(0))),
             "connect"
             | "disconnect"
-            | "setConnectTimeout"
-            | "setReadTimeout"
             | "setChunkedStreamingMode"
             | "setFixedLengthStreamingMode"
-            | "setIfModifiedSince"
             | "setInstanceFollowRedirects" => Some(None),
+            "setIfModifiedSince" => {
+                if let Some(V::Ref(h)) = args.first() {
+                    pseudo_set(vm, *h, P_CONN_IFMODSINCE, args.get(1).copied().unwrap_or(V::I64(0)));
+                }
+                Some(None)
+            }
             // follow-redirects defaults true per the URLConnection
             // contract; the runtime's own fetch follows them regardless.
             "getFollowRedirects" | "getInstanceFollowRedirects" => {
@@ -28074,6 +28133,11 @@ const P_SEQ_SECOND: u32 = u32::MAX - 7012;
 /// shared map object referenced from both the Manifest and Attributes
 /// host shells.
 const P_MANIFEST_BACKING: u32 = u32::MAX - 7013;
+/// HttpURLConnection timeout beans — connect/read timeouts in ms.
+const P_CONN_CONNECT_TIMEOUT: u32 = u32::MAX - 7014;
+const P_CONN_READ_TIMEOUT: u32 = u32::MAX - 7015;
+/// ifModifiedSince millis bean on URLConnection.
+const P_CONN_IFMODSINCE: u32 = u32::MAX - 7016;
 const P_CONN_DOINPUT: u32 = u32::MAX - 7006;
 const P_CONN_USECACHES: u32 = u32::MAX - 7007;
 const P_PUSHBACK: u32 = u32::MAX - 6121;
@@ -42137,6 +42201,144 @@ mod file_roundtrip_probe_tests {
         let b2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
         assert!(matches!(b1, Ok(Some(Some(V::I32(65))))) && matches!(b2, Ok(Some(Some(V::I32(66))))),
             "append preserves: {:?}/{:?}", matches!(b1, Ok(Some(Some(V::I32(65))))), matches!(b2, Ok(Some(Some(V::I32(66))))));
+    }
+}
+
+#[cfg(test)]
+mod bytebuffer_statemachine_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BB: &str = "Ljava/nio/ByteBuffer;";
+
+    fn alloc(vm: &mut crate::Vm, cap: i32) -> V {
+        match crate::jdk::call(vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap)]) {
+            Ok(Some(Some(b))) => b,
+            _ => panic!("allocate unresolved"),
+        }
+    }
+
+    fn intcall(vm: &mut crate::Vm, v: V, m: &str) -> i32 {
+        match crate::jdk::call(vm, BB, m, "()I", &[v]) {
+            Ok(Some(Some(x))) => i32v(x),
+            _ => panic!("{m} unresolved"),
+        }
+    }
+
+    /// ByteBuffer position/limit/capacity state machine: put advances
+    /// position, flip rewinds position and caps limit at written,
+    /// remaining = limit - position, clear resets for reuse.
+    #[test]
+    fn probe_bytebuffer_state_machine() {
+        let mut vm = avm();
+        let b = alloc(&mut vm, 10);
+        // initial: position 0, limit = capacity 10
+        assert_eq!(intcall(&mut vm, b, "position"), 0, "initial position");
+        assert_eq!(intcall(&mut vm, b, "limit"), 10, "initial limit is capacity");
+        // put 3 bytes
+        for x in [1i32, 2, 3] {
+            let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[b, V::I32(x)]);
+        }
+        assert_eq!(intcall(&mut vm, b, "position"), 3, "put advances position");
+        assert_eq!(intcall(&mut vm, b, "remaining"), 7, "remaining shrinks");
+        // flip: position 0, limit 3
+        let _ = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[b]);
+        assert_eq!(intcall(&mut vm, b, "position"), 0, "flip rewinds position");
+        assert_eq!(intcall(&mut vm, b, "limit"), 3, "flip caps limit at written");
+        // get one byte back — the FIRST written byte
+        match crate::jdk::call(&mut vm, BB, "get", "()B", &[b]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v) as u8 as i32, 1, "first written byte read back"),
+            _ => panic!("get unresolved"),
+        }
+        assert_eq!(intcall(&mut vm, b, "remaining"), 2, "get advances position");
+        // clear: position 0 limit 10
+        let _ = crate::jdk::call(&mut vm, BB, "clear", "()Ljava/nio/Buffer;", &[b]);
+        assert_eq!(intcall(&mut vm, b, "position"), 0, "clear rewinds");
+        assert_eq!(intcall(&mut vm, b, "limit"), 10, "clear restores full limit");
+    }
+
+    /// mark/reset protocol: mark captures position, reset returns to
+    /// it; reset without mark throws.
+    #[test]
+    fn probe_bytebuffer_mark_reset() {
+        let mut vm = avm();
+        let b = alloc(&mut vm, 8);
+        for x in [10i32, 20, 30, 40] {
+            let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[b, V::I32(x)]);
+        }
+        let _ = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[b]);
+        // consume one, mark, consume two, reset — next get is the marked byte
+        let _ = crate::jdk::call(&mut vm, BB, "get", "()B", &[b]);
+        let _ = crate::jdk::call(&mut vm, BB, "mark", "()Ljava/nio/Buffer;", &[b]);
+        let _ = crate::jdk::call(&mut vm, BB, "get", "()B", &[b]);
+        let _ = crate::jdk::call(&mut vm, BB, "get", "()B", &[b]);
+        let _ = crate::jdk::call(&mut vm, BB, "reset", "()Ljava/nio/Buffer;", &[b]);
+        match crate::jdk::call(&mut vm, BB, "get", "()B", &[b]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v) as u8 as i32, 20, "reset returns to marked position"),
+            _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod httpconn_bean_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const HC: &str = "Ljava/net/HttpURLConnection;";
+
+    /// timeout beans round-trip; negative timeouts throw IAE.
+    #[test]
+    fn probe_httpconn_timeout_beans() {
+        let mut vm = avm();
+        let c = host(&mut vm, HC, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, HC, "setConnectTimeout", "(I)V", &[c, V::I32(5000)]);
+        match crate::jdk::call(&mut vm, HC, "getConnectTimeout", "()I", &[c]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 5000, "connect timeout round-trips"),
+            _ => panic!("getConnectTimeout unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, HC, "setReadTimeout", "(I)V", &[c, V::I32(9000)]);
+        match crate::jdk::call(&mut vm, HC, "getReadTimeout", "()I", &[c]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 9000, "read timeout round-trips"),
+            _ => panic!("getReadTimeout unresolved"),
+        }
+        // negative throws
+        let r = crate::jdk::call(&mut vm, HC, "setConnectTimeout", "(I)V", &[c, V::I32(-1)]);
+        assert!(r.is_err(), "negative connect timeout throws IAE");
+        let r2 = crate::jdk::call(&mut vm, HC, "setReadTimeout", "(I)V", &[c, V::I32(-1)]);
+        assert!(r2.is_err(), "negative read timeout throws IAE");
+        // ifModifiedSince round-trips
+        let _ = crate::jdk::call(&mut vm, HC, "setIfModifiedSince", "(J)V", &[c, V::I64(123456789)]);
+        match crate::jdk::call(&mut vm, HC, "getIfModifiedSince", "()J", &[c]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 123456789, "ifModifiedSince round-trips"),
+            _ => panic!("getIfModifiedSince unresolved"),
+        }
     }
 }
 

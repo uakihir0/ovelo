@@ -81,3 +81,18 @@ exact current syntax before adding scripts.
 Executable regression examples live one directory up in `tools/`, especially
 `run-all-gates.sh`, `canonical-sweep.sh`, `typing-verify.sh`,
 `notes-typing-verify.sh`, and `voicerecorder-verify.sh`.
+
+## Animation time dilation and `OVELO_TIMEWARP`
+
+Under interpretation every rendered frame costs wall-clock seconds, so
+fling/scroll animations — which advance per frame — stretch over tens of
+seconds even though `doFrame` receives real monotonic timestamps. Two
+harness consequences (cont.7850): after a scripted swipe sequence, insert
+a LONG `waitidle` (100-240s) before any `tapview` of a target that the
+scroll is supposed to reveal, and trust the tapview visibility guard —
+an out-of-surface resolution is treated as a miss and re-arms until the
+target actually scrolls into view. `OVELO_TIMEWARP=N` fast-forwards the
+monotonic clock by N (compose animation progress is computed from
+frame-time deltas, so transitions complete in 1/N wall time) while
+leaving `currentTimeMillis` real — use it for verification runs whose
+flows cross scroll or transition animations.
