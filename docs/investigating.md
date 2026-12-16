@@ -50883,3 +50883,6 @@ uppercase UTF-8 triplets, decode inversion, unreserved passthrough.
 
 cont.7937 (Collections utility matrix pinned healthy): frequency
 counting, in-place reverse, natural min/max.
+
+cont.7938 (regionMatches matrix pinned healthy): exact positional,
+ignoreCase variant, case-sensitive discrimination.

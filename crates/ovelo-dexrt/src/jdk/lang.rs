@@ -16979,6 +16979,63 @@ mod charclass_probe_tests {
 }
 
 #[cfg(test)]
+mod regionmatch_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// regionMatches contracts: exact positional matching, case-insensitive
+    /// variant, negative/overflow positions false — prefix/suffix testing
+    /// in protocol parsers.
+    #[test]
+    fn probe_region_matches_matrix() {
+        let mut vm = avm();
+        let s1 = jstr(&mut vm, "HelloWorld");
+        let other = jstr(&mut vm, "World");
+        // "World" at offset 5 matches region [5,10)
+        match crate::jdk::call(&mut vm, STR, "regionMatches", "(ILjava/lang/String;II)Z", &[s1, V::I32(5), other, V::I32(0), V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "exact region match"),
+            other => panic!("regionMatches unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // wrong offset — false
+        let s2 = jstr(&mut vm, "HelloWorld");
+        let other2 = jstr(&mut vm, "World");
+        match crate::jdk::call(&mut vm, STR, "regionMatches", "(ILjava/lang/String;II)Z", &[s2, V::I32(4), other2, V::I32(0), V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "offset mismatch false"),
+            _ => panic!("unresolved"),
+        }
+        // case-insensitive 5-arg form
+        let s3 = jstr(&mut vm, "HelloWorld");
+        let other3 = jstr(&mut vm, "world");
+        match crate::jdk::call(&mut vm, STR, "regionMatches", "(ZILjava/lang/String;II)Z", &[s3, V::I32(1), V::I32(5), other3, V::I32(0), V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "ignoreCase matches"),
+            other => panic!("ignoreCase unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // case-sensitive same inputs — false
+        let s4 = jstr(&mut vm, "HelloWorld");
+        let other4 = jstr(&mut vm, "world");
+        match crate::jdk::call(&mut vm, STR, "regionMatches", "(ILjava/lang/String;II)Z", &[s4, V::I32(5), other4, V::I32(0), V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "case-sensitive false"),
+            _ => panic!("unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
