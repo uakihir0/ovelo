@@ -51517,3 +51517,6 @@ for nested arrays.
 
 cont.8027 (temporal comparison pinned healthy): isBefore/isAfter
 discrimination, same-date neither.
+
+cont.8028 (files.write convenience pinned healthy): exact byte landing
+through the nio one-shot idiom.
