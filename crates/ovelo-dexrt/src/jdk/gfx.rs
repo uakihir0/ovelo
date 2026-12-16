@@ -473,7 +473,7 @@ pub(crate) fn bitmap_commit(vm: &mut Vm, dst_h: u32, out: Vec<u8>) {
         ..
     }) = vm.heap.get_mut(dst_h)
     {
-        if crate::dbg_flag("OVELO_OPSDBG") && *w >= 48 && *h >= 48 {
+        if crate::hotflags().opsdbg && *w >= 48 && *h >= 48 {
             let total = (*w * *h) as usize;
             let whiteop = out.chunks(4).filter(|c| c[3] == 255 && c[0] == 255 && c[1] == 255 && c[2] == 255).count();
             if whiteop * 100 / total.max(1) > 80 {
@@ -650,7 +650,7 @@ fn raster_path_to_bitmap(
     if bw == 0 || bh == 0 {
         return;
     }
-    if crate::dbg_flag("OVELO_MATDBG") && bw >= 64 {
+    if crate::hotflags().matdbg && bw >= 64 {
         let flat: Vec<f32> = cmds.iter().flat_map(|c| match c {
             PathCmd::MoveTo { x, y } | PathCmd::LineTo { x, y } => vec![*x, *y],
             _ => vec![],
@@ -677,7 +677,7 @@ fn raster_path_to_bitmap(
     }
     let even_odd = fill_type % 2 == 1;
     let inverse = fill_type >= 2;
-    if crate::dbg_flag("OVELO_OPSDBG") && inverse {
+    if crate::hotflags().opsdbg && inverse {
         eprintln!("[rasterinv] dst_h{dst_h} {bw}x{bh} fill_type={fill_type} color={:08x}", paint.argb as u32);
     }
     let mut out = base.as_ref().clone();
@@ -912,7 +912,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
             replace,
             src_in,
         } => {
-            if crate::dbg_flag("OVELO_IMGDBG2") && *src_in {
+            if crate::hotflags().imgdbg2 && *src_in {
                 eprintln!("[srcin] -> h{dst_h} argb={:08x}", *argb as u32);
             }
             bitmap_mutate(vm, dst_h, |out, _, _| {
@@ -1183,7 +1183,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
 pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     let V::Ref(h) = canvas else { return };
     let clip = canvas_clip_read(vm, h);
-    if crate::dbg_flag("OVELO_RECBT") {
+    if crate::hotflags().recbt {
         // Capture-funnel smoking gun: a bitmap op recorded with a
         // destination vastly larger than its source is the calculator
         // toolbar shear signature (24x24 nav arrow at 360x56). Every
@@ -1206,8 +1206,8 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
             }
         }
     }
-    if crate::dbg_flag("OVELO_TEXTDBG") {
-        if crate::dbg_flag("OVELO_TEXTDBG") {
+    if crate::hotflags().textdbg {
+        if crate::hotflags().textdbg {
             if let CanvasOp::RoundRect { paint, l, t, r, b, .. } = &op {
                 eprintln!(
                     "[rrdbg] roundrect style={} sw={:.1} color={:08x} rect={:.0},{:.0}-{:.0},{:.0}",
@@ -1222,7 +1222,7 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
             );
         }
     }
-    if crate::dbg_flag("OVELO_OPSDBG") {
+    if crate::hotflags().opsdbg {
         let d = match &op {
             CanvasOp::Text { text, paint, .. } => format!("T color={:08x} {:?}", paint.argb as u32, text.chars().take(14).collect::<String>()),
             CanvasOp::RoundRect { l, t, r, b, paint, .. } => format!("RR ({l:.0},{t:.0},{r:.0},{b:.0}) color={:08x} style={}", paint.argb as u32, paint.style),
@@ -1274,7 +1274,7 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
-                if crate::dbg_flag("OVELO_IMGDBG2") {
+                if crate::hotflags().imgdbg2 {
                     eprintln!(
                         "[blit] -> h{th} src {}x{} paint argb={:08x} tint={:?} blend={}",
                         src_w, src_h, paint.draw_argb() as u32, paint.tint_argb.map(|t| format!("{:08x}", t as u32)), paint.blend_mode
@@ -1316,7 +1316,7 @@ pub(crate) fn rec(vm: &mut Vm, canvas: V, op: CanvasOp) {
     {
         if let Some(V::Ref(th)) = pseudo_get(vm, h, PK_TARGET) {
             if th != 0 {
-                if crate::dbg_flag("OVELO_IMGDBG2") {
+                if crate::hotflags().imgdbg2 {
                     eprintln!("[pathblit] -> h{th} argb={:08x} tint={:?} cmds={}", paint.argb as u32, paint.tint_argb.map(|t| format!("{:08x}", t as u32)), cmds.len());
                 }
                 let m = mat_read(vm, h);
@@ -1405,7 +1405,7 @@ fn rect_edges_of(vm: &Vm, v: V) -> Option<(f32, f32, f32, f32)> {
 }
 
 fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
-    if crate::dbg_flag("OVELO_CANVASDBG") && name != "<init>" {
+    if crate::hotflags().canvasdbg && name != "<init>" {
         use std::collections::HashSet;
         use std::sync::{Mutex, OnceLock};
         static SEEN: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
@@ -1518,7 +1518,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "translate" => {
             let (dx, dy) = (flt(arg(args, 1)), flt(arg(args, 2)));
-            if crate::dbg_flag("OVELO_XLATEDBG") {
+            if crate::hotflags().xlatedbg {
                 static NN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                 let n = NN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if n < 40 || n.is_multiple_of(1000) {
@@ -1607,7 +1607,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(None)
         }
         "clipOutPath" => {
-            if crate::dbg_flag("OVELO_CLIPDBG") {
+            if crate::hotflags().clipdbg {
                 eprintln!("[clipdbg] clipOutPath called");
             }
             // Difference clipping cannot be approximated by a bounding-box
@@ -1663,7 +1663,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         }
                     }
                     if l.is_finite() && r >= l && b >= t {
-                        if crate::dbg_flag("OVELO_CLIPDBG") {
+                        if crate::hotflags().clipdbg {
                             eprintln!("[clipdbg] clipPath bbox=({l},{t},{r},{b}) ft={fill_type}");
                         }
                         if let V::Ref(ch) = this {
@@ -1677,7 +1677,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(Some(V::I32(1)))
         }
         "clipRect" | "clipOutRect" => {
-            if name == "clipOutRect" && crate::dbg_flag("OVELO_CLIPDBG") {
+            if name == "clipOutRect" && crate::hotflags().clipdbg {
                 eprintln!("[clipdbg] clipOutRect called");
             }
             let (l, t, r, b) = if let Some(e) = rect_edges_of(vm, arg(args, 1)) {
@@ -1705,7 +1705,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         enum_name(vm, arg(args, 5)).as_deref(),
                         Some("DIFFERENCE")
                     ));
-            if crate::dbg_flag("OVELO_CLIPDBG") {
+            if crate::hotflags().clipdbg {
                 eprintln!("[clipdbg] {name} rect=({l},{t},{r},{b}) nargs={} diff={difference}", args.len());
             }
             if !difference {
@@ -1786,7 +1786,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // resolves the reference (applying the node's position)
             // when ops leave the runtime.
             if let (V::Ref(_), V::Ref(rh)) = (this, arg(args, 1)) {
-                if crate::dbg_flag("OVELO_RNDBG") {
+                if crate::hotflags().rndbg {
                     static N: std::sync::atomic::AtomicUsize =
                         std::sync::atomic::AtomicUsize::new(0);
                     if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 40 {
@@ -1836,17 +1836,17 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     flt(arg(args, 6)),
                 )
             };
-            if crate::dbg_flag("OVELO_TEXTDBG") {
+            if crate::hotflags().textdbg {
                 let ph = match args.last() { Some(V::Ref(h)) => *h, _ => 0 };
                 eprintln!("[rrdbg] drawRoundRect paint-h{ph} style-at-call={}", p.style);
             }
-            if crate::dbg_flag("OVELO_PAINTDBG") {
+            if crate::hotflags().paintdbg {
                 eprintln!(
                     "[rrop] rect=({:.0},{:.0},{:.0},{:.0}) rx={:.0} color={:08x} style={} sw={:.1}",
                     l, t, r, b, rx, p.argb as u32, p.style, p.stroke_w
                 );
             }
-            if crate::dbg_flag("OVELO_OPSDBG") {
+            if crate::hotflags().opsdbg {
                 eprintln!("[rrpaint] canvas{:?} paint h{} color={:08x} geo=({l:.0},{t:.0},{r:.0},{b:.0})", this, match arg(args, 7) { V::Ref(x) => x, _ => 0 }, p.argb as u32);
             }
             rec(
@@ -2077,7 +2077,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             } else {
                 full
             };
-            if crate::dbg_flag("OVELO_PAINTDBG") {
+            if crate::hotflags().paintdbg {
                 eprintln!(
                     "[textop] {:?} xy=({:.0},{:.0}) color={:08x} style={} tsz={:.1}",
                     text, flt(arg(args, xi)), flt(arg(args, yi)), p.argb as u32, p.style, p.text_size
@@ -2097,7 +2097,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         }
         "drawPath" => {
             if let V::Ref(ph) = arg(args, 1) {
-                if crate::dbg_flag("OVELO_PATHDBG") {
+                if crate::hotflags().pathdbg {
                     let n = path_clone(vm, ph).map(|(c, _)| c.len()).unwrap_or(999);
                     eprintln!("[pathdbg] drawPath ph={ph} cmds={n}");
                 }
@@ -2219,7 +2219,7 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                             _ => [1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
                         };
                         let total = mat_mul(canvas, local);
-                        if crate::dbg_flag("OVELO_IMGDBG") {
+                        if crate::hotflags().imgdbg {
                             eprintln!(
                                 "[imgdbg] drawBitmap matrix src={src_w}x{src_h} target={}x{} local={local:?} canvas={canvas:?} total={total:?}",
                                 android::bitmap_dims(vm, V::Ref(th)).0,
@@ -2305,7 +2305,7 @@ fn bitmap_blit_affine(
     if bw == 0 || bh == 0 || sw == 0 || sh == 0 {
         return;
     }
-    if crate::dbg_flag("OVELO_IMGDBG") {
+    if crate::hotflags().imgdbg {
         let nonzero = src.chunks(4).filter(|c| c[3] != 0 || c[0] != 0 || c[1] != 0 || c[2] != 0).count();
         eprintln!(
             "[imgdbg] blit_affine src={sw}x{sh} nonzero={nonzero}/{} first={:?} dst{}",
@@ -2370,7 +2370,7 @@ fn bitmap_blit_affine(
             // (cont.1279: dex icon compositing lost every draw-time tint).
             let (sr, sg, sb, sa) = match paint.tint_argb {
                 Some(tint) => {
-                    if crate::dbg_flag("OVELO_TINTCENSUS") {
+                    if crate::hotflags().tintcensus {
                         eprintln!("[tintcensus] bake tint={tint:08x}");
                     }
                     let ta = ((tint as u32) >> 24) & 0xff;
@@ -2456,7 +2456,7 @@ fn bitmap_blit(
             }
             let (sr, sg, sb, sa) = match paint.tint_argb {
                 Some(tint) => {
-                    if crate::dbg_flag("OVELO_TINTCENSUS") {
+                    if crate::hotflags().tintcensus {
                         eprintln!("[tintcensus] bake tint={tint:08x}");
                     }
                     let ta = ((tint as u32) >> 24) & 0xff;
@@ -2545,7 +2545,7 @@ fn utf16_unit_slice(text: &str, start: i64, end: i64) -> String {
 fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = arg(args, 0);
     let V::Ref(h) = this else { return Ok(None) };
-    if crate::dbg_flag("OVELO_PAINTDBG") && name != "<init>" {
+    if crate::hotflags().paintdbg && name != "<init>" {
         eprintln!("[paintdbg] h{h} {name}{_sig}");
     }
     Ok(match name {
@@ -2607,7 +2607,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             // word is zero (`Color(int).value << 32`); keeping the long
             // itself made paint_state read the zero low word, so every
             // Compose shape painted transparent black.
-            if crate::dbg_flag("OVELO_PAINTDBG") {
+            if crate::hotflags().paintdbg {
                 match arg(args, 1) {
                     V::I64(x) => eprintln!("[setcolraw] h{h} raw={x:016x} hi={:08x} lo={:08x}", (x as u64) >> 32, x as u64 & 0xffff_ffff),
                     V::I32(x) => eprintln!("[setcolraw] h{h} i32={x:08x}"),
@@ -2650,7 +2650,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 V::F32(f) => V::F32(f),
                 x => V::F32(f64v(x) as f32),
             };
-            if crate::dbg_flag("OVELO_TEXTMEAS") {
+            if crate::hotflags().textmeas {
                 let f = match v { V::F32(f) => f, _ => -1.0 };
                 if f <= 0.0 {
                     eprintln!("[textmeas] setTextSize-ZERO h{h} v={f}");
@@ -2679,7 +2679,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(None)
         }
         "setStyle" => {
-            if crate::dbg_flag("OVELO_TEXTDBG") {
+            if crate::hotflags().textdbg {
                 eprintln!("[styledbg] setStyle h{} enum={:?}", args.first().map(|v| match v { V::Ref(h) => *h, _ => 0 }).unwrap_or(0), enum_name(vm, arg(args, 1)));
             }
             let st = match enum_name(vm, arg(args, 1)).as_deref() {
@@ -2782,7 +2782,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 _ => raw,
             };
             let w = measure_text(&text, size);
-            if crate::dbg_flag("OVELO_TEXTMEAS") {
+            if crate::hotflags().textmeas {
                 let argdesc = match args.get(1).copied() {
                     Some(V::Ref(ah)) if ah != 0 && text.is_empty() => {
                         let cd = crate::jdk::class_of(vm, V::Ref(ah));
@@ -2928,7 +2928,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 units += ovelo_dex::char_unit_len(ch);
             }
             let w = measure_text(&span, size);
-            if crate::dbg_flag("OVELO_TEXTMEAS") {
+            if crate::hotflags().textmeas {
                 eprintln!(
                     "[textmeas] getTextRunAdvance len={} start={start} off={offset} w={w}",
                     span.chars().count()
@@ -3765,7 +3765,7 @@ fn colorfilter_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                     c
                 };
                 pseudo_set(vm, h, PK_CFCOLOR, V::I32(c));
-                if crate::dbg_flag("OVELO_IMGDBG2") {
+                if crate::hotflags().imgdbg2 {
                     eprintln!("[cfnew] h{h} argb={c:08x} raw={:?}", arg(args, 1));
                 }
             }
@@ -4676,7 +4676,7 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(None)
         }
         "moveTo" | "rMoveTo" => {
-            if crate::dbg_flag("OVELO_PATHDBG") {
+            if crate::hotflags().pathdbg {
                 eprintln!("[pathdbg] {name} h={h}");
             }
             with_path(vm, h, |cmds| {
@@ -4752,7 +4752,7 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(None)
         }
         "lineTo" | "rLineTo" => {
-            if crate::dbg_flag("OVELO_PATHDBG") {
+            if crate::hotflags().pathdbg {
                 eprintln!("[pathdbg] {name} h={h}");
             }
             with_path(vm, h, |cmds| {
@@ -5009,7 +5009,7 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 flt(arg(args, 3)),
                 flt(arg(args, 4)),
             );
-            if crate::dbg_flag("OVELO_PATHDBG") {
+            if crate::hotflags().pathdbg {
                 eprintln!("[pathdbg] addRect h={h} ({l},{t},{r},{b})");
             }
             with_path(vm, h, |cmds| {
@@ -5182,18 +5182,18 @@ fn picture_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             pseudo_set(vm, ph, PK_CW, V::I32(w));
             pseudo_set(vm, ph, PK_CH, V::I32(h));
             pseudo_set(vm, ph, PK_RECCANVAS, V::Ref(ch));
-            if crate::dbg_flag("OVELO_PICDBG") {
+            if crate::hotflags().picdbg {
                 eprintln!("[picdbg] begin h{ph} canvas h{ch} {w}x{h} args={args:?}");
             }
             Some(Some(V::Ref(ch)))
         }
         "endRecording" => {
-            if crate::dbg_flag("OVELO_PICDBG") {
+            if crate::hotflags().picdbg {
                 eprintln!("[picdbg] endcall {:?}", arg(args, 0));
             }
             if let V::Ref(ph) = arg(args, 0) {
                 if let Some((w, h, rgba)) = picture_bitmap(vm, ph) {
-                    if crate::dbg_flag("OVELO_PICDBG") {
+                    if crate::hotflags().picdbg {
                         let nz = rgba.as_chunks::<4>().0.iter().filter(|p| p[3] != 0).count();
                         eprintln!("[picdbg] end h{ph} {w}x{h} nonzero={nz}");
                     }
@@ -5310,7 +5310,7 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
             let V::Ref(ch) = host(vm, canvas_desc, HostState::CanvasOps(Vec::new())) else {
                 return Ok(Some(Some(V::Ref(0))));
             };
-            if crate::dbg_flag("OVELO_RENDBG") {
+            if crate::hotflags().rendbg {
                 let old = match pseudo_get(vm, rh, PK_RECCANVAS) {
                     Some(V::Ref(o)) if o != 0 => format!(" replacing h{o}"),
                     _ => String::new(),
@@ -5366,7 +5366,7 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                 pseudo_set(vm, rh, PK_RN_LEFT, V::I32(i32v(l)));
                 pseudo_set(vm, rh, PK_RN_TOP, V::I32(i32v(t)));
                 vm.display_list_gen += 1;
-                if crate::dbg_flag("OVELO_RNPOSDBG") {
+                if crate::hotflags().rnposdbg {
                     static NNZ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                     let n = NNZ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     if n < 40 || n.is_multiple_of(500) {
@@ -5985,7 +5985,7 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize, px: i64, py: i64) {
 /// OVELO_NODEDUMP entry point — call from the pump path even when the
 /// view measured 0×0 (that is exactly the failure this debugs).
 pub(crate) fn dump_node_tree(vm: &mut Vm, view: u32) {
-    if crate::dbg_flag("OVELO_NODEDUMP") {
+    if crate::hotflags().nodedump {
         if let Some(V::Ref(root)) = vm.get_object_field(
             view,
             "Landroidx/compose/ui/platform/AndroidComposeView;",
@@ -6028,7 +6028,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
     // guard; skip this capture and let the next host frame redraw the
     // completed measurement instead.
     if compose_measure_active(vm, view) {
-        if crate::dbg_flag("OVELO_DRAWDBG") {
+        if crate::hotflags().drawdbg {
             static SKIPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let n = SKIPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if n < 5 || n.is_multiple_of(200) {
@@ -6037,7 +6037,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         }
         return Vec::new();
     }
-    if crate::dbg_flag("OVELO_NODEDUMP") {
+    if crate::hotflags().nodedump {
         use std::sync::atomic::{AtomicU32, Ordering};
         static DUMPS: AtomicU32 = AtomicU32::new(0);
         // one dump every ~600 captures (frames) so evolution is visible
@@ -6065,7 +6065,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
     // SurfaceView subclass may define above it.
     let surface_op = super::view::surface_bitmap(vm, view).and_then(|bh| {
         super::android::bitmap_pixels(vm, V::Ref(bh)).map(|(sw, sh, rgba)| {
-            if crate::dbg_flag("OVELO_DRAWDBG") {
+            if crate::hotflags().drawdbg {
                 eprintln!("[surfacedbg] present view h{view} bmp h{bh} {sw}x{sh}");
             }
             CanvasOp::Bitmap {
@@ -6279,7 +6279,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
             intrinsic("getIntrinsicHeight"),
         );
         let scale_type = super::view::image_scale_type_index(vm, view);
-        if crate::dbg_flag("OVELO_FITDBG") && cw > 100 {
+        if crate::hotflags().fitdbg && cw > 100 {
             static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
             if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
                 let vd = super::class_of(vm, V::Ref(view));
@@ -6327,7 +6327,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         );
         let r = vm.call_virtual_sig(d, "draw", &["Landroid/graphics/Canvas;"], &[V::Ref(canvas)]);
         if let Err(e) = &r {
-            if crate::dbg_flag("OVELO_DRAWDBG") {
+            if crate::hotflags().drawdbg {
                 eprintln!("[drawdbg] drawable draw h{d} for h{view} ERR {e}");
             }
         }
@@ -6370,7 +6370,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
                 "(Landroid/graphics/Canvas;)V",
                 &[V::Ref(bgd), V::Ref(canvas)],
             );
-            if crate::dbg_flag("OVELO_DRAWDBG") {
+            if crate::hotflags().drawdbg {
                 eprintln!("[drawdbg] bgdraw h{view} bg={bgcls} err={}", r.is_err());
             }
         }
@@ -6383,7 +6383,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
             &[V::Ref(canvas)],
         );
         if let Err(e) = &r {
-            if crate::dbg_flag("OVELO_DRAWDBG") {
+            if crate::hotflags().drawdbg {
                 eprintln!("[drawdbg] onDraw h{view} ERR {e}");
             }
         }
@@ -6398,7 +6398,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
             &[V::Ref(canvas)],
         );
         if let Err(e) = &r2 {
-            if crate::dbg_flag("OVELO_DRAWDBG") {
+            if crate::hotflags().drawdbg {
                 eprintln!("[drawdbg] dispatchDraw h{view} ERR {e}");
             }
         }
@@ -6413,7 +6413,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         }) => ops.len(),
         _ => 0,
     };
-    if crate::dbg_flag("OVELO_DRAWDBG") {
+    if crate::hotflags().drawdbg {
         let d = crate::jdk::class_of(vm, V::Ref(view));
         let (fl, ft) = (
             pseudo_get(vm, view, crate::jdk::view::P_LEFT),
@@ -6423,7 +6423,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
             "[drawdbg] onDraw h{view} {d} {w}x{h} at {fl:?},{ft:?} -> {n} ops err={:?}",
             r.is_err()
         );
-        if crate::dbg_flag("OVELO_DRAWDBG_DUMP") {
+        if crate::hotflags().drawdbg_dump {
             // Compose redraws the same view every frame — cap dumps or
             // the diagnostic itself starves the interpreter.
             static DUMPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -6620,7 +6620,7 @@ fn expand_nested_alpha(
     // Expansion blow-up probe: a tree expands linearly; DAG-shaped
     // sibling re-references multiply — catching the ratio here is what
     // separates the two. OVELO_XEXPAND gated.
-    if crate::dbg_flag("OVELO_XEXPAND") && out.len() > 2000 {
+    if crate::hotflags().xexpand && out.len() > 2000 {
         eprintln!(
             "[xexpand] in={} out={} depth={}",
             ops.len(),
@@ -6656,7 +6656,7 @@ fn expand_nested_alpha_into(
             },
             _ => &[],
         };
-        if crate::dbg_flag("OVELO_DRAWDBG_DUMP") {
+        if crate::hotflags().drawdbg_dump {
             eprintln!(
                 "[drawdbg] nested node{node} inner={} left={:?} top={:?}",
                 inner.len(),

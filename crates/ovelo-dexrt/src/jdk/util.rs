@@ -7052,3 +7052,84 @@ mod util_tests {
         assert_eq!(chain_code_kind(99), "ref", "unknown codes fall to ref");
     }
 }
+
+#[cfg(test)]
+mod objects_checks_contract_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const OBJ: &str = "Ljava/util/Objects;";
+
+    /// Objects.checkIndex / checkFromToIndex / checkFromIndexSize:
+    /// valid inputs pass the value through, violations throw
+    /// IndexOutOfBoundsException — these guard every modern library's
+    /// array indexing.
+    #[test]
+    fn probe_objects_check_family() {
+        let mut vm = avm();
+        // valid: checkIndex(3, 10) = 3
+        let r = crate::jdk::call(&mut vm, OBJ, "checkIndex", "(II)I", &[V::I32(3), V::I32(10)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "valid passes through"),
+            _ => panic!("checkIndex unresolved"),
+        }
+        // invalid: checkIndex(10, 10) throws
+        let bad = crate::jdk::call(&mut vm, OBJ, "checkIndex", "(II)I", &[V::I32(10), V::I32(10)]);
+        assert!(bad.is_err(), "index == length must throw");
+        let neg = crate::jdk::call(&mut vm, OBJ, "checkIndex", "(II)I", &[V::I32(-1), V::I32(10)]);
+        assert!(neg.is_err(), "negative index throws");
+        // checkFromToIndex(0, 5, 10) = 0; (0, 11, 10) throws
+        let r2 = crate::jdk::call(&mut vm, OBJ, "checkFromToIndex", "(III)I", &[V::I32(0), V::I32(5), V::I32(10)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0),
+            _ => panic!("checkFromToIndex unresolved"),
+        }
+        let bad2 = crate::jdk::call(&mut vm, OBJ, "checkFromToIndex", "(III)I", &[V::I32(0), V::I32(11), V::I32(10)]);
+        assert!(bad2.is_err(), "toIndex > length throws");
+        let bad3 = crate::jdk::call(&mut vm, OBJ, "checkFromToIndex", "(III)I", &[V::I32(5), V::I32(3), V::I32(10)]);
+        assert!(bad3.is_err(), "fromIndex > toIndex throws");
+        // checkFromIndexSize(2, 3, 10) = 2; (8, 5, 10) throws
+        let r3 = crate::jdk::call(&mut vm, OBJ, "checkFromIndexSize", "(III)I", &[V::I32(2), V::I32(3), V::I32(10)]);
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2),
+            _ => panic!("checkFromIndexSize unresolved"),
+        }
+        let bad4 = crate::jdk::call(&mut vm, OBJ, "checkFromIndexSize", "(III)I", &[V::I32(8), V::I32(5), V::I32(10)]);
+        assert!(bad4.is_err(), "from+size overflow throws");
+    }
+
+    /// requireNonNullElse answers the first when non-null, the second
+    /// otherwise; both-null throws NPE.
+    #[test]
+    fn probe_requirenonnull_else() {
+        let mut vm = avm();
+        let a = jstr(&mut vm, "first");
+        let b = jstr(&mut vm, "second");
+        let r = crate::jdk::call(&mut vm, OBJ, "requireNonNullElse", "", &[a, b]);
+        match r {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("first"), "non-null wins"),
+            _ => panic!("requireNonNullElse unresolved"),
+        }
+        let r2 = crate::jdk::call(&mut vm, OBJ, "requireNonNullElse", "", &[V::Ref(0), b]);
+        match r2 {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("second"), "fallback"),
+            _ => panic!(),
+        }
+        let r3 = crate::jdk::call(&mut vm, OBJ, "requireNonNullElse", "", &[V::Ref(0), V::Ref(0)]);
+        assert!(r3.is_err(), "both null throws NPE");
+    }
+}
+

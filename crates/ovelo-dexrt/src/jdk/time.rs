@@ -9079,6 +9079,7 @@ mod duration_period_scale_probe_tests {
     }
 }
 
+#[cfg(test)]
 mod zdt_withfamily_probe_tests {
     use crate::jdk::*;
     use crate::V;
