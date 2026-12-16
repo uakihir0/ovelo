@@ -52930,3 +52930,14 @@ the webview cookie store mutations. All now bump the mutation
 generation explicitly. The audit rule going forward: NO mutation of a
 HostState::Map pairs vector may bypass map_mut or an explicit bump —
 positions are index-certified state.
+
+cont.8222 (StringBuilder invariant fuzz): 300-round randomized
+append/insert/delete/reverse/setLength sequences agree with a reference
+model on BMP content. OPEN FOLLOW-UP: the astral-including variant
+diverges — the host preserves intact astral characters where the naive
+unit-index oracle produces isolated surrogates. This may be correct
+java semantics (reverse IS surrogate-aware) or a delete/insert
+surrogate-splitting divergence; adjudication needs a unit-exact oracle
+through the plane-15 escaping, deferred as too deep for the current
+lane cost. The harness itself caught its own surrogate-naive reverse
+model first — fuzz harnesses self-validate repeatedly this era.
