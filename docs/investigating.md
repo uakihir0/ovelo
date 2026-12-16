@@ -49903,3 +49903,39 @@ Format strings are the single highest-traffic formatting surface
 now guards every flag combination pinned. Full workspace suite
 re-verified green (21 test binaries, 0 failures) after the era's
 merges per protocol.
+
+cont.7849b (defect #113: BitSet nextSetBit/nextClearBit negative clamp):
+fromIndex -1 was silently clamped to 0 — java throws
+IndexOutOfBoundsException, and the clamp made bit-iteration loop
+protocols revisit every consumed bit (infinite-loop shaped for
+consumers expecting termination). The probe-driven negative matrix
+caught it live: set/clear/get/flip already threw correctly, only the
+iteration pair clamped. Fixed via host_throw; whole bitset mod green.
+
+## cont.7850 — tapview "stale scroll coordinates" was animation time dilation, not a frame_texts defect
+
+Feeder add-feed verification missed the OK tap twice with frame_texts
+reporting the UN-scrolled position (314,802) even after 12 scripted
+swipes. OCR proved the column really had scrolled, suggesting
+frame_texts never tracked scroll state. REPLAYFULL dissection of a
+scrolling article list (30 frames) instead showed the ops pipeline is
+correct: pre-scroll frames pin the top item at dev(48,102); after the
+swipe the op count grows (1416->1645), the top item vanishes offscreen
+(negative dev-y appears) and new items enter — replay positions track
+scroll perfectly. The real mechanism: scripted swipes trigger a fling
+ANIMATION, and under interpretation each animation frame takes
+wall-clock seconds, so the scroll position evolves over tens of
+seconds. tapview fired 1-3s after the last swipe — mid-animation, when
+the column had barely moved — and resolved correct-for-that-instant
+coordinates that were still the near-unscrolled ones. Harness lesson:
+after swipe sequences, tapview must wait out the animation. The
+out-of-surface visibility guard (cont era, cli tapview) is exactly the
+right mechanism — a premature resolution is a miss, the tap re-arms
+and fires once the target actually scrolls into view. Verification
+scripts should also insert a long waitidle between the last swipe and
+the tapview. compose-view detection caveat found en route: the pump's
+compose branch keys on `/compose/ui/platform/` in the class name,
+which R8 full-mode obfuscation rewrites (feeder's compose view is
+`Lz01;`) — obfuscated apps fall into the custom_draw path instead;
+both paths share the invalid-seq caching so behavior is equivalent,
+but name-keyed diagnostics (OVELO_HIDECLS et al) are blind for them.

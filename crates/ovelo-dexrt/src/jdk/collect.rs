@@ -8717,7 +8717,18 @@ fn bitset_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<
             Some(V::I32((words.len().max(1) * 64) as i32))
         }
         "nextSetBit" | "nextClearBit" => {
-            let from = i32v(args[1]).max(0) as usize;
+            // java contract: negative fromIndex is
+            // IndexOutOfBoundsException — clamping to zero restarted
+            // iteration scans from bit 0 and loop protocols revisited
+            // every already-consumed bit.
+            if i32v(args[1]) < 0 {
+                vm.host_throw_builtin(
+                    "Ljava/lang/IndexOutOfBoundsException;",
+                    &format!("nextSetBit fromIndex {}", i32v(args[1])),
+                );
+                return Some(Some(V::Ref(0)));
+            }
+            let from = i32v(args[1]) as usize;
             let words = bs_words(vm, h);
             let n = bs_trim_len(&words);
             let mut out = -1i32;
@@ -17615,6 +17626,119 @@ mod atomic_probe_tests {
         match g {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "value unchanged after failed putIfAbsent"),
             _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod bitset_negative_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BS: &str = "Ljava/util/BitSet;";
+
+    /// negative bit indices are IndexOutOfBoundsException on every
+    /// BitSet entry point — the bit0-redirect corruption family
+    /// (defect #31 era) must stay closed.
+    #[test]
+    fn probe_bitset_negative_indices_throw() {
+        let mut vm = avm();
+        let bs = host(&mut vm, BS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BS, "<init>", "()V", &[bs]);
+        for m in ["set", "clear", "get", "flip"] {
+            let r = crate::jdk::call(&mut vm, BS, m, "(I)V", &[bs, V::I32(-1)]);
+            assert!(r.is_err(), "{m}(-1) must throw");
+        }
+        // nextSetBit negative also throws per java
+        let r2 = crate::jdk::call(&mut vm, BS, "nextSetBit", "(I)I", &[bs, V::I32(-1)]);
+        assert!(r2.is_err(), "nextSetBit(-1) must throw");
+    }
+}
+
+#[cfg(test)]
+mod bitset_semantics_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BS: &str = "Ljava/util/BitSet;";
+
+    /// BitSet semantic matrix — nextSetBit/nextClearBit iteration
+    /// protocol, cardinality, intersects, high-bit growth.
+    #[test]
+    fn probe_bitset_semantics_matrix() {
+        let mut vm = avm();
+        let bs = host(&mut vm, BS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BS, "<init>", "()V", &[bs]);
+        // set bits 1, 64, 130 (crosses word boundaries)
+        for bit in [1i32, 64, 130] {
+            let _ = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[bs, V::I32(bit)]);
+        }
+        // cardinality 3
+        match crate::jdk::call(&mut vm, BS, "cardinality", "()I", &[bs]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "cardinality counts across words"),
+            _ => panic!("cardinality unresolved"),
+        }
+        // nextSetBit iteration order
+        let mut got: Vec<i32> = vec![];
+        let mut from = 0i32;
+        loop {
+            match crate::jdk::call(&mut vm, BS, "nextSetBit", "(I)I", &[bs, V::I32(from)]) {
+                Ok(Some(Some(v))) => {
+                    let b = i32v(v);
+                    if b < 0 {
+                        break;
+                    }
+                    got.push(b);
+                    from = b + 1;
+                }
+                _ => panic!("nextSetBit unresolved"),
+            }
+        }
+        assert_eq!(got, vec![1, 64, 130], "iteration yields ascending bit order");
+        // nextClearBit from 0 — bit 0 is clear
+        match crate::jdk::call(&mut vm, BS, "nextClearBit", "(I)I", &[bs, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "bit 0 clear"),
+            _ => panic!("nextClearBit unresolved"),
+        }
+        // intersects: a disjoint set does not intersect
+        let bs2 = host(&mut vm, BS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BS, "<init>", "()V", &[bs2]);
+        let _ = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[bs2, V::I32(5)]);
+        match crate::jdk::call(&mut vm, BS, "intersects", "(Ljava/util/BitSet;)Z", &[bs, bs2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "disjoint sets don't intersect"),
+            _ => panic!("intersects unresolved"),
+        }
+        // overlapping: bit 1 shared
+        let _ = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[bs2, V::I32(1)]);
+        match crate::jdk::call(&mut vm, BS, "intersects", "(Ljava/util/BitSet;)Z", &[bs, bs2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "shared bit intersects"),
+            _ => panic!("intersects unresolved"),
         }
     }
 }
