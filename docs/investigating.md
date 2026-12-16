@@ -52798,3 +52798,14 @@ day-step default, Period overload with month-end clamping (Jan31+P1M
 steps to Feb29 in leap years, not Mar2 overflow). Direction follows the
 STEP sign (descending negative-step ranges count down); mismatched
 ranges answer empty. Eager host model caps materialization at 4096.
+
+cont.8072 — de.gabbo.forro_lyrics VERIFIED 95 (offline-DB drill-down,
+4-level chain): SEARCH BY ARTIST hit=true → alphabetically-sectioned
+artist list with correct Portuguese Unicode collation (Alceu Valença/
+Azulão/Baião de Quatro...) → clickview Alceu hit=true → his song list
+"Girassol"/"Morena Tropicana" (BOTH real Alceu Valença songs —
+external ground truth) → clickview Girassol hit=true → FULL LYRICS
+render with correct ç/ã/ê typography ("Um girassol nos teus cabelos/
+Batom vermelho, girassol" — matches the real song). Offline SQLite/
+asset-database → adapter list → drill-down chain fully verified;
+search-box text input untested. One of the deepest verified chains.
