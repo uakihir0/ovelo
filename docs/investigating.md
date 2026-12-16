@@ -52734,3 +52734,10 @@ ThreadLocal lane (scan false positive, ends_with caveat again).
 cont.8209 (ExecutorCompletionService pin): completion-order semantics
 pinned end-to-end — submit returns the delegated future, take/poll
 dequeue fifo, empty-poll answers null. Implementation verified.
+
+cont.8210 (census observation): instantiate alloc census now reads
+3.00/4.00 allocs per call vs the historical 0.01 floor — coincides with
+the concurrent lane's dense object layout migration in the instantiate
+path (their perf lane, not a correctness defect; the bench carries no
+assert by design). deep 7.02/1758ns and ref-deep-chain 8.00/969ns lanes
+re-confirmed at floor this rotation. Not colliding — observation only.
