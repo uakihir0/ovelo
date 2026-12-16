@@ -50840,3 +50840,6 @@ handling. Decisive experiment ready-made: OVELO_BMPDUMP dumps source
 rasters as PPM — clean source + striped screen incriminates the blit,
 striped source incriminates decode/commit. Run against fossify gallery
 thumbnails after the gate suite.
+
+cont.7929 (base64 padding matrix pinned healthy): 1/2/3-byte padding
+exactness, decode inversion.

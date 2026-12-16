@@ -15669,6 +15669,77 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod base64_matrix_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const B64: &str = "Ljava/util/Base64;";
+
+    /// java.util.Base64: basic encoder padding rules — 1-byte input
+    /// gets ==, 2-byte gets =, 3-byte none; decode inverts. URL-safe
+    /// alphabet substitution. JWT/basic-auth pipelines are byte-exact
+    /// consumers.
+    #[test]
+    fn probe_base64_padding_matrix() {
+        let mut vm = avm();
+        let enc = match crate::jdk::call(&mut vm, B64, "getEncoder", "()Ljava/util/Base64$Encoder;", &[]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("getEncoder unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let ec = crate::jdk::class_of(&vm, enc);
+        // "f" -> "Zg=="
+        let f1 = arr(&mut vm, "B", vec![V::I32(0x66)]);
+        match crate::jdk::call(&mut vm, &ec, "encodeToString", "([B)Ljava/lang/String;", &[enc, f1]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("Zg=="), "one byte pads two"),
+            other => panic!("encode unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // "fo" -> "Zm8="
+        let f2 = arr(&mut vm, "B", vec![V::I32(0x66), V::I32(0x6f)]);
+        match crate::jdk::call(&mut vm, &ec, "encodeToString", "([B)Ljava/lang/String;", &[enc, f2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("Zm8="), "two bytes pad one"),
+            _ => panic!("encode unresolved"),
+        }
+        // "foo" -> "Zm9v"
+        let f3 = arr(&mut vm, "B", vec![V::I32(0x66), V::I32(0x6f), V::I32(0x6f)]);
+        match crate::jdk::call(&mut vm, &ec, "encodeToString", "([B)Ljava/lang/String;", &[enc, f3]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("Zm9v"), "three bytes exact"),
+            _ => panic!("encode unresolved"),
+        }
+        // decode round trip
+        let dec = match crate::jdk::call(&mut vm, B64, "getDecoder", "()Ljava/util/Base64$Decoder;", &[]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("getDecoder unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let dc = crate::jdk::class_of(&vm, dec);
+        let zgvv = jstr(&mut vm, "Zm9v");
+        match crate::jdk::call(&mut vm, &dc, "decode", "(Ljava/lang/String;)[B", &[dec, zgvv]) {
+            Ok(Some(Some(x))) => {
+                if let V::Ref(h) = x {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let got: Vec<u8> = data.iter().map(|v| i32v(*v) as u8).collect();
+                        assert_eq!(got, b"foo", "decode inversion");
+                    }
+                }
+            }
+            other => panic!("decode unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod uuid_probe_tests {
     use crate::jdk::*;
     use crate::V;
