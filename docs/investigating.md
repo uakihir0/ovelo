@@ -50533,3 +50533,6 @@ guard at the Date site.
 
 cont.7903 (StringTokenizer contracts pinned healthy): delimiter-run
 collapsing, countTokens accuracy, exhaustion throw.
+
+cont.7904 (BigDecimal scale semantics pinned healthy): scale-sensitive
+equals vs scale-insensitive compareTo, decimal-exact addition.

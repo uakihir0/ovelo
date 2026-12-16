@@ -2282,6 +2282,64 @@ mod biginteger_compare_probe_tests {
 }
 
 #[cfg(test)]
+mod bigdecimal_cmp_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BD: &str = "Ljava/math/BigDecimal;";
+
+    /// BigDecimal equality subtleties: equals is scale-SENSITIVE
+    /// (1.0 != 1.00) while compareTo is scale-INsensitive — money
+    /// math branches on exactly this distinction.
+    #[test]
+    fn probe_bigdecimal_scale_semantics() {
+        let mut vm = avm();
+        let mk = |vm: &mut crate::Vm, s: &str| {
+            let sv2 = jstr(vm, s);
+            let bd = host(vm, BD, HostState::Empty);
+            let _ = crate::jdk::call(vm, BD, "<init>", "(Ljava/lang/String;)V", &[bd, sv2]);
+            bd
+        };
+        let a = mk(&mut vm, "1.0");
+        let b = mk(&mut vm, "1.00");
+        // compareTo zero — numerically equal
+        match crate::jdk::call(&mut vm, BD, "compareTo", "(Ljava/math/BigDecimal;)I", &[a, b]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "scale-insensitive comparison"),
+            other => panic!("compareTo unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // equals false — scale differs
+        match crate::jdk::call(&mut vm, BD, "equals", "(Ljava/lang/Object;)Z", &[a, b]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "equals is scale-sensitive"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // arithmetic exactness: 0.1 + 0.2 == 0.3 exactly in decimal
+        let x = mk(&mut vm, "0.1");
+        let y = mk(&mut vm, "0.2");
+        let sum = match crate::jdk::call(&mut vm, BD, "add", "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[x, y]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("add unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, BD, "toString", "()Ljava/lang/String;", &[sum]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("0.3"), "decimal exactness"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod bigint_prime_probe_tests {
     use crate::jdk::*;
     use crate::V;
