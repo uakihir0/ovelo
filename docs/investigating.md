@@ -50447,3 +50447,6 @@ idiom removes from backing with order preserved.
 cont.7893 (String boundary exceptions pinned healthy): negative/
 overflow charAt and inverted/negative substring all throw; valid edge
 ranges exact.
+
+cont.7894 (parse edge matrix pinned healthy): MIN_VALUE asymmetric
+magnitude, overflow/garbage/empty rejection, leading-plus, radix-16.
