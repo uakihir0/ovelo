@@ -53603,3 +53603,7 @@ setPositive/NegativePrefix/Suffix discarded, accessors unresolved or constant.
 Record-and-readback via 0xFFFD_FF29-2D; unset affixes answer empty string per
 spec (never null). isParseIntegerOnly now reads the recorded flag. Format-
 output effect of custom affixes stays a documented approximation.
+
+cont.8285 (defect #175 Throwable.setStackTrace): was discarded — crash
+reporters rehydrating exceptions lost frames. Stores into P_THROW_STACK which
+getStackTrace already reads first. Pin locks exact-frame restoration.
