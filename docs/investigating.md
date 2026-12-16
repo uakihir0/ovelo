@@ -49625,3 +49625,14 @@ two-component concatenation with per-stream re-dispatch (subclass
 behavior exact), rollover at EOF, close fans out to both. Pins:
 byte-exact concat through readAllBytes, EOF after both components.
 Suite green.
+
+cont.7834 (java 9 VarHandle memory-ordering surface): the atomic
+family's ordering-suffixed variants — getPlain/getAcquire/getOpaque,
+setPlain/setRelease/setOpaque, weakCompareAndSetPlain/Acquire/Release,
+compareAndExchangeAcquire/Release — were unresolved-null, breaking
+java-9+ concurrent code touching them. Correct implementation here is
+normalization: the cooperative runtime has exactly one memory order,
+so every ordering suffix aliases to its base operation (the semantics
+only diverge under hardware concurrency guests never observe);
+compareAndExchange keeps its distinct witness-value answer. Pin:
+read/write/CAS/witness matrix through the variant names. Suite green.
