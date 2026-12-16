@@ -53913,3 +53913,9 @@ identical apart from manifest semantics). Coverage-scan discipline note:
 math.rs/rx.rs were missing from the ad-hoc scan concatenation — several
 "missing" methods (modInverse family) were already implemented there. Full
 jdk/*.rs concatenation restored.
+
+cont.8310 (deferred: WatchService/SelectionKey machinery): zero implementation
+footprint — file-watching (WatchService/WatchKey) and the NIO selector family
+(Selector/SelectionKey) need the nonblocking-channel design project already
+deferred (NIO nonblocking+selector internals). Both surfaces are rare in
+Android apps (desktop-java holdovers); record-together with that project.
