@@ -704,6 +704,7 @@ pub(crate) fn invoke_probes_enabled() -> bool {
             || std::env::var_os("OVELO_MTRACE").is_some()
             || std::env::var_os("OVELO_MTRACERECV").is_some()
             || std::env::var_os("OVELO_MTRACERET").is_some()
+            || std::env::var_os("OVELO_RVDBG").is_some()
             || std::env::var_os("OVELO_MOVEDBG").is_some()
     })
 }
@@ -13795,10 +13796,10 @@ impl Vm {
                         }
                     }
                 }
-                if let Ok(ms) = self.method_sig(midx) {
-                    if ms.0.contains("recyclerview") {
-                        static RVF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-                        if let Some(filter) = RVF.get_or_init(|| std::env::var("OVELO_RVDBG").ok()).as_deref() {
+                static RVF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+                if let Some(filter) = if inprobes { RVF.get_or_init(|| std::env::var("OVELO_RVDBG").ok()).as_deref() } else { None } {
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if ms.0.contains("recyclerview") {
                             if !filter.is_empty()
                                 && (filter == "all" || ms.1.contains(filter))
                             {
@@ -15805,7 +15806,7 @@ impl Vm {
         // prints the decoded TextFieldValue the read RESOLVED to — the
         // read-side counterpart of the cont.755 write decode, settling
         // whether the collapse recomposition's read falls through.
-        if dbg_value("OVELO_METHDBG").is_some_and(|f| f.split(',').any(|t| t == "getValue")) {
+        if inprobes && dbg_value("OVELO_METHDBG").is_some_and(|f| f.split(',').any(|t| t == "getValue")) {
             if let Ok(ms) = self.method_sig(loc.midx) {
                 if ms.1 == "getValue" {
                     if let Ok(Some(V::Ref(h))) = invoke_out.as_ref().copied() {
