@@ -3742,6 +3742,12 @@ fn map_owner_handle_create(vm: &mut Vm, h: u32) -> Option<u32> {
 /// implementations whose backing store resolves (`map_pairs` in
 /// collect.rs covers the field-scanning views).
 pub(crate) fn map_pairs_of(vm: &Vm, h: u32) -> Vec<(V, V)> {
+    // Host `Collections$UnmodifiableMap` wrappers carry their backing in
+    // the same P_UNMOD_BACKING pseudo key the list wrappers use — reads
+    // must see through them exactly like the JDK delegates, or
+    // `new HashMap<>(unmodifiableMap)` copies seed empty (same family as
+    // the cont.7874 list leaf; Map.of output is wrapper-shaped too).
+    let h = unmod_resolved(vm, h);
     match vm.heap.get(h) {
         Some(Obj::Host {
             state: HostState::Map(m),

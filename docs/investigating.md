@@ -599,6 +599,19 @@ NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs �
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
 
+## cont.7876 — wrapper-opacity family extended: unmodifiableMap (and the Map.of/List.of factories)
+
+Static audit follow-up to cont.7874: the same wrapper-opacity leaf
+existed for maps — map_pairs_of returned empty for host
+Collections$UnmodifiableMap wrappers, so every `new HashMap<>(wrapper)`
+copy seeded empty. map_pairs_of now resolves the same P_UNMOD_BACKING
+chain. IMPORTANT BREADTH NOTE: the Java 9 immutable factories
+List.of/Set.of/Map.of/copyOf all produce these wrapper shapes in this
+runtime — before the cont.7874/7876 fixes, ANY copy-construction or
+snapshot-read of a modern immutable factory result silently emptied.
+These were runtime-wide collection-semantics defects, not jsoup-specific.
+Pin: hashmap_copy_ctor_through_unmodifiable_wrapper_preserves_entries.
+
 ## cont.7875 — li-loss fix VERIFIED end-to-end; jsoup-in-vm probe technique documented
 
 End-to-end verification of the cont.7874 fix: feeder boot -> tap article
@@ -52049,6 +52062,30 @@ contract, ttype/nval/sval written into the dex instance fields guests
 read directly. Documented deviation: config-table customization arms
 (whitespaceChars et al) accepted but the scanner implements the default
 tables; non-ascii units narrow to u8 in the backing store.
+
+cont.8046 — foodtracker async-fill specimen: SKIP chain works →
+"Preparation" screen: Generating Key / Generating Passphrase /
+Encrypting Database checklist — SQLCipher key derivation in progress.
+Testing whether the derivation completes within ~3min window
+(PBKDF2 iterations in interpreter are the throughput bottleneck —
+same family as sudoku level generation cont.7822). smartcookie is a
+webview-browser intro family (skip). Batch notes: many small-game
+package names absent from store corpus — corpus is 2157 apps but
+long-tail discovery remains the bottleneck.
+
+cont.8047 — APPSHELF VERIFIED system-integration (app 80): clickview
+"Not now" hit=true dismisses link-suggestion dialog → full installed-
+app inventory renders: EXACTLY 2156 apps enumerated (matches the
+ovelo store corpus!) with correct labels (0x54ask, 0x56erify, 10-bit
+Clock Widget), package names (com.terokarvinen.x54ask,
+dev.x56.verify, com.github.ashutoshgngwr.ten…), version strings
+(1.1.2, 0.1.3, 2.2-1), and install dates (8 Dec 2026). Filter chips
+"All · 2156 / Unknown · 2156" accurate. PackageManager enumeration
++ manifest label/version extraction + list rendering all correct —
+the runtime's own corpus is introspectable from inside a guest app.
+foodtracker key-derivation never completes in 3.5min (SQLCipher
+PBKDF2 throughput wedge — contrast clockwork's bit-exact HMAC:
+crypto correct but slow; key-stretching is the wall), not counted.
 
 cont.8070 (defect #137: get2DigitYearStart null standin): java never
 returns null here — the parse-window start date defaults to 80 years

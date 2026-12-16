@@ -14244,6 +14244,37 @@ mod tests {
 
 
     #[test]
+<<<<<<< HEAD
+||||||| 0ada95e92
+    #[test]
+=======
+    #[test]
+    fn hashmap_copy_ctor_through_unmodifiable_wrapper_preserves_entries() {
+        // cont.7874 family extension: the same wrapper-opacity leaf
+        // existed for maps — map_pairs_of could not see through host
+        // Collections$UnmodifiableMap wrappers, so map copies seeded
+        // empty. Map.of output is wrapper-shaped too.
+        let mut vm = mkvm();
+        let srcv = host(&mut vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
+        let V::Ref(sh) = srcv else { panic!() };
+        for i in 0..3 {
+            let k = jstr(&mut vm, &format!("k{i}"));
+            let v = jstr(&mut vm, &format!("v{i}"));
+            map_put(&mut vm, sh, k, v);
+        }
+        let wrap = host(
+            &mut vm,
+            "Ljava/util/Collections$UnmodifiableMap;",
+            HostState::Empty,
+        );
+        let V::Ref(wh) = wrap else { panic!() };
+        pseudo_set(&mut vm, wh, P_UNMOD_BACKING, V::Ref(sh));
+        let pairs = crate::jdk::map_pairs_of(&vm, wh);
+        assert_eq!(pairs.len(), 3, "unmodifiable map wrapper must expose its backing pairs");
+    }
+
+    #[test]
+>>>>>>> 25282bd86d256c06496438104313acd3b58b4233
     fn arraylist_copy_ctor_through_unmodifiable_wrapper_preserves_elements() {
         // cont.7873 leaf: jsoup 1.24's children() is
         // `new Elements(childElementsList())` where the source list is a
