@@ -53446,3 +53446,10 @@ cont.8272 (blocking-queue lane audit): the bounded-capacity contract lane in
 collect.rs is mature — offer refuses false on full, add throws ISE, put parks
 interruptibly (interrupt flag consumed java-exactly), drainTo moves elements
 with max bound. No defect found; depth-saturated.
+
+cont.8273 (defect #163 matcher bounds flags): useAnchoringBounds/useTransparentBounds
+discarded the flag; hasAnchoringBounds/hasTransparentBounds answered constant 0.
+java spec: anchoring defaults false, transparent defaults TRUE; both round-trip
+through the setters. Fixed with P_RX_ANCHOR_BOUNDS/P_RX_TRANS_BOUNDS pseudo keys;
+the matching-semantics effect of the flags (region-scoped anchors / transparent
+lookaround) is documented as a deep-rare NFA approximation.
