@@ -51286,3 +51286,7 @@ removal, negative-limit retention, escaped regex delimiters.
 
 cont.7999 (localdatetime field extraction pinned healthy): full civil
 field decomposition. shallow census floor re-confirmed.
+
+cont.8000 (datastream endianness pinned healthy): big-endian primitive
+encoding byte-exact. Milestone entry — the probe-driven era has pinned
+roughly 110 contract areas in this session's lane.

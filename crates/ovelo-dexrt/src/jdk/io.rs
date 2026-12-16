@@ -45253,6 +45253,53 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod datastream_prim_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// DataOutputStream primitive encoding: writeInt writes 4 bytes
+    /// big-endian, writeLong 8 — wire format exactness for binary
+    /// protocols.
+    #[test]
+    fn probe_datastream_endianness() {
+        let mut vm = avm();
+        let baos = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "()V", &[baos]);
+        let dos = host(&mut vm, "Ljava/io/DataOutputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/DataOutputStream;", "<init>", "(Ljava/io/OutputStream;)V", &[dos, baos]);
+        assert!(r0.is_ok(), "ctor ok");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/DataOutputStream;", "writeInt", "(I)V", &[dos, V::I32(0x01020304)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/DataOutputStream;", "writeLong", "(J)V", &[dos, V::I64(0x0102030405060708)]);
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "toByteArray", "()[B", &[baos]) {
+            Ok(Some(Some(x))) => {
+                if let V::Ref(h) = x {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let got: Vec<i32> = data.iter().map(|v| i32v(*v)).collect();
+                        assert_eq!(got, vec![1, 2, 3, 4, 1, 2, 3, 4, 5, 6, 7, 8], "big-endian exact");
+                    } else {
+                        panic!("not array");
+                    }
+                }
+            }
+            other => panic!("toByteArray unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod crc_stream_probe_tests {
     use crate::jdk::*;
     use crate::V;
