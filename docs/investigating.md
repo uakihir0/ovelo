@@ -53853,3 +53853,7 @@ at trampoline boundaries, but no valid-guest semantic defect is implied.
 
 cont.8300 (compat.md currency): test count ~2600→~2650, defects 176→188 as of
 2026-12-21.
+
+cont.8301 (defect #189 Calendar.getDisplayNames): constant null — date pickers
+enumerating month/weekday names through the map saw nothing. Real name→value
+maps (MONTH 0-based, DAY_OF_WEEK 1-based Sunday-first, LONG/SHORT/ALL_STYLES).

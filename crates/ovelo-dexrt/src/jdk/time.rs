@@ -1445,7 +1445,61 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 None => Some(Some(V::Ref(0))),
             }
         }
-        "getDisplayNames" => Some(Some(V::Ref(0))),
+        "getDisplayNames" => {
+            // defect #189: constant null — date pickers enumerating
+            // month/weekday names through the map saw nothing. java:
+            // Map<display-name, field-value> for the requested field.
+            // MONTH values are 0-based; DAY_OF_WEEK 1-based Sunday-first.
+            let f = i32v(args.get(1).copied().unwrap_or(V::I32(-1)));
+            let style = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+            const MON_L2: [&str; 12] = [
+                "January", "February", "March", "April", "May", "June", "July",
+                "August", "September", "October", "November", "December",
+            ];
+            const MON_S2: [&str; 12] = [
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
+                "Oct", "Nov", "Dec",
+            ];
+            const DOW_L2: [&str; 7] = [
+                "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+                "Saturday",
+            ];
+            const DOW_S2: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+            let mut entries: Vec<(V, V)> = Vec::new();
+            let mut push = |vm: &mut crate::Vm, nm: &str, val: i32| {
+                entries.push((jstr(vm, nm), V::I32(val)));
+            };
+            let long_style = style != 1;
+            match f {
+                2 => {
+                    for i in 0..12 {
+                        if long_style {
+                            push(vm, MON_L2[i], i as i32);
+                        }
+                        // ALL_STYLES (0) and SHORT (1) both carry shorts
+                        if style == 1 || style == 0 {
+                            push(vm, MON_S2[i], i as i32);
+                        }
+                    }
+                }
+                7 => {
+                    for i in 0..7 {
+                        if long_style {
+                            push(vm, DOW_L2[i], i as i32 + 1);
+                        }
+                        if style == 1 || style == 0 {
+                            push(vm, DOW_S2[i], i as i32 + 1);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            Some(Some(host(
+                vm,
+                "Ljava/util/LinkedHashMap;",
+                HostState::Map(entries),
+            )))
+        }
         "toInstant" => Some(Some(host(vm, "Ljava/time/Instant;", HostState::Millis(ms)))),
         _ => None,
     })
@@ -9954,6 +10008,69 @@ mod dtf_locale_probe_tests {
                 }
             }
             _other => panic!("withLocale unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod cal_displaynames_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #189 — Calendar.getDisplayNames constant null. java: the
+    /// name→value map for the field; MONTH values 0-based, DAY_OF_WEEK
+    /// 1-based Sunday-first.
+    #[test]
+    fn probe_cal_displaynames() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cal = host(&mut vm, "Ljava/util/GregorianCalendar;", HostState::Millis(0));
+        const CAL: &str = "Ljava/util/Calendar;";
+        // MONTH(2), LONG(2)
+        let r = crate::jdk::call(&mut vm, CAL, "getDisplayNames", "", &[cal, V::I32(2), V::I32(2), V::Ref(0)]);
+        match r {
+            Ok(Some(Some(V::Ref(h)))) => {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Map(entries),
+                    ..
+                }) = vm.heap().get(h)
+                {
+                    assert_eq!(entries.len(), 12, "12 long month names");
+                    let first = sv(&vm, entries[0].0).unwrap_or_default();
+                    assert_eq!(first, "January", "first is January");
+                    assert_eq!(i32v(entries[0].1), 0, "January is month 0");
+                } else {
+                    panic!("not a map");
+                }
+            }
+            _ => panic!("getDisplayNames unresolved"),
+        }
+        // DAY_OF_WEEK(7), SHORT(1) — 7 short names 1-based
+        let r2 = crate::jdk::call(&mut vm, CAL, "getDisplayNames", "", &[cal, V::I32(7), V::I32(1), V::Ref(0)]);
+        match r2 {
+            Ok(Some(Some(V::Ref(h)))) => {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Map(entries),
+                    ..
+                }) = vm.heap().get(h)
+                {
+                    assert_eq!(entries.len(), 7, "7 short dow names");
+                    let first = sv(&vm, entries[0].0).unwrap_or_default();
+                    assert_eq!(first, "Sun", "first is Sun");
+                    assert_eq!(i32v(entries[0].1), 1, "SUNDAY is 1");
+                } else {
+                    panic!("not a map");
+                }
+            }
+            _ => panic!("getDisplayNames dow unresolved"),
         }
     }
 }
