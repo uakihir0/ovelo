@@ -50859,3 +50859,6 @@ thumbnails after the gate suite.
 
 cont.7929 (base64 padding matrix pinned healthy): 1/2/3-byte padding
 exactness, decode inversion.
+
+cont.7930 (atomic compound ops pinned healthy): CAS outcome split,
+getAndIncrement prior-return, addAndGet new-return.

@@ -15669,6 +15669,70 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod atomic_deep_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AI: &str = "Ljava/util/concurrent/atomic/AtomicInteger;";
+
+    /// AtomicInteger compound operations: compareAndSet outcome split,
+    /// getAndIncrement ordering, addAndGet composition — lock-free
+    /// counters and state machines in concurrent code.
+    #[test]
+    fn probe_atomic_compound_ops() {
+        let mut vm = avm();
+        let a = host(&mut vm, AI, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, AI, "<init>", "(I)V", &[a, V::I32(10)]);
+        assert!(r0.is_ok(), "ctor ok");
+        // CAS correct expectation — true, value swaps
+        match crate::jdk::call(&mut vm, AI, "compareAndSet", "(II)Z", &[a, V::I32(10), V::I32(20)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "matching cas true"),
+            other => panic!("cas unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, AI, "get", "()I", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 20, "swapped"),
+            _ => panic!("get unresolved"),
+        }
+        // CAS wrong expectation — false, value unchanged
+        match crate::jdk::call(&mut vm, AI, "compareAndSet", "(II)Z", &[a, V::I32(10), V::I32(30)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "wrong cas false"),
+            _ => panic!("cas unresolved"),
+        }
+        match crate::jdk::call(&mut vm, AI, "get", "()I", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 20, "unchanged"),
+            _ => panic!("get unresolved"),
+        }
+        // getAndIncrement returns prior
+        match crate::jdk::call(&mut vm, AI, "getAndIncrement", "()I", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 20, "prior returned"),
+            other => panic!("gai unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, AI, "get", "()I", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 21, "incremented"),
+            _ => panic!("get unresolved"),
+        }
+        // addAndGet returns new
+        match crate::jdk::call(&mut vm, AI, "addAndGet", "(I)I", &[a, V::I32(9)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 30, "new returned"),
+            other => panic!("aag unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod base64_matrix_probe_tests {
     use crate::jdk::*;
     use crate::V;
