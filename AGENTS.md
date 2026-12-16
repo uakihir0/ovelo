@@ -2,12 +2,14 @@
 
 ## Build/test hygiene (hard-won)
 
-- The `cargo` in PATH can be a broken mise shim that silently leaves
+- The `cargo` in PATH was once a broken mise shim that silently left
   `target/debug/ovelo` stale — builds "succeed" but the binary never
-  updates, invalidating every probe. Use `/Users/N3275/.cargo/bin/cargo`
-  explicitly and ALWAYS verify the binary timestamp after building
-  (`ls -l target/debug/ovelo`). An entire investigation thread was lost
-  to this once.
+  updates, invalidating every probe. The shim era path
+  (`/Users/N3275/.cargo/bin/cargo`) no longer exists; PATH cargo is now
+  the rustup toolchain (verified working 2026-12-16). Regardless, ALWAYS
+  verify the binary timestamp after building (`ls -l target/debug/ovelo`)
+  before trusting any probe — an entire investigation thread was lost to
+  the stale-binary trap once.
 - Tests: `cargo test -p ovelo-dexrt` currently passes 329 unit tests plus 1 integration test (verified 2026-12-08; fast).
 - New probe/test modules inside crate sources must be `#[cfg(test)]` and must pass strict workspace Clippy before push; otherwise they compile into the production lib and reintroduce dead-code/lint failures on main.
 - Before any runtime probe: `pkill -x ovelo` — leftover processes steal
