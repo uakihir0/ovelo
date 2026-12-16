@@ -1906,7 +1906,17 @@ fn run_on_worker_inner(
     }
     let mut co = vm.worker_coroutines.remove(&r).expect("worker coroutine");
     vm.quantum_anchor = vm.total_steps;
-    let resumed = co.resume((vm as *mut Vm, r));
+    // Release the dispatcher's own vm_lock levels across the resume:
+    // levels still held when the coroutine later suspends would be
+    // unlocked by `without_vm_lock` along with the coroutine's own and
+    // then RELOCKED on whichever thread next resumes it — the pthread
+    // recursive mutex's ownership migrates away from this dispatcher's
+    // host stack while its guards stay alive, and every guard drop from
+    // then on EPERMs, leaking the recursion count to the 65535 EAGAIN
+    // ceiling (cont.7860). With the dispatcher at zero levels here, the
+    // suspend-time release covers exactly the coroutine's own levels,
+    // which travel with it — migration stops leaking.
+    let resumed = crate::jni::without_vm_lock(|| co.resume((vm as *mut Vm, r)));
     // The coroutine executed — invalidate its cached scan roots.
     *vm.worker_resume_gen.entry(r).or_insert(0) += 1;
     let v = match resumed {
@@ -2245,7 +2255,10 @@ fn run_on_main_inner(
             vm.worker_coroutines.insert(r, co);
         }
         let mut co = vm.worker_coroutines.remove(&r).expect("main coroutine");
-        let resumed = co.resume((vm as *mut Vm, r));
+        // See the worker-resume site: the dispatcher's levels must not
+        // be held across the resume, or they migrate with the coroutine
+        // and leak the pthread recursion count.
+        let resumed = crate::jni::without_vm_lock(|| co.resume((vm as *mut Vm, r)));
         *vm.worker_resume_gen.entry(r).or_insert(0) += 1;
         match resumed {
             corosensei::CoroutineResult::Yield(()) => {
