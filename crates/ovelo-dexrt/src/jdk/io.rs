@@ -9596,7 +9596,39 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .open(host_path);
             Some(host(vm, "Ljava/io/File;", HostState::Path(guest)))
         }
-        "setReadable" | "setWritable" | "setExecutable" | "setReadOnly" | "setLastModified"
+        "setLastModified" => {
+            // java contract: write the mtime, answer true on success —
+            // the constant-true stub left sync/cache freshness logic
+            // comparing wall-clock accidents (defect #144).
+            let target = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+            let ok = if target >= 0 && std_path.exists() {
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(&std_path)
+                    .and_then(|f| {
+                        f.set_modified(std::time::SystemTime::UNIX_EPOCH
+                            + std::time::Duration::from_millis(target as u64))
+                    })
+                    .is_ok()
+            } else {
+                false
+            };
+            Some(V::I32(ok as i32))
+        }
+        "setReadOnly" => {
+            // Write-protect the host file honestly — apps lock down
+            // databases/configs against accidental overwrite this way.
+            let ok = std_path
+                .metadata()
+                .map(|m| {
+                    let mut perms = m.permissions();
+                    perms.set_readonly(true);
+                    std::fs::set_permissions(&std_path, perms).is_ok()
+                })
+                .unwrap_or(false);
+            Some(V::I32(ok as i32))
+        }
+        "setReadable" | "setWritable" | "setExecutable"
         | "deleteOnExit" | "toPath" | "toURI" | "toURL" | "listRoots" | "compareTo" => {
             if name == "listRoots" {
                 Some(host(vm, "Ljava/io/File;", HostState::Path("/".into())))
@@ -49651,6 +49683,36 @@ mod file_perm_probe_tests {
                 }
                 other => panic!("{name} unresolved"),
             }
+        }
+        let _ = std::fs::remove_file(&hostpath);
+    }
+
+    /// File.setLastModified must actually write the timestamp — java
+    /// contract: lastModified() reads back the value. Sync/cache logic
+    /// compares mtimes; a silent true-stub corrupts freshness decisions.
+    #[test]
+    fn probe_file_set_last_modified_roundtrip() {
+        let mut vm = fvm();
+        let guest = format!("/data/local/ovelo-mtime-probe-{}", std::process::id());
+        let hostpath = super::fspath(&vm, &guest);
+        if let Some(parent) = hostpath.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(&hostpath, b"x").unwrap();
+        let f = host(&mut vm, "Ljava/io/File;", HostState::Path(guest.clone()));
+        let target_ms = 1_600_000_000_000i64; // 2020-09-13 fixed point
+        let r = crate::jdk::call(&mut vm, "Ljava/io/File;", "setLastModified", "(J)Z", &[f, V::I64(target_ms)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "setLastModified answers true on success"),
+            other => panic!("setLastModified unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/io/File;", "lastModified", "()J", &[f]) {
+            Ok(Some(Some(v))) => {
+                let got = match v { V::I64(x) => x, V::I32(x) => x as i64, _ => -1 };
+                // filesystem granularity slack: within 2s
+                assert!((got - target_ms).abs() < 2000, "mtime reads back: got {got} want {target_ms}");
+            }
+            other => panic!("lastModified unresolved"),
         }
         let _ = std::fs::remove_file(&hostpath);
     }

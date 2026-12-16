@@ -52392,3 +52392,10 @@ that do not exist. Apps gating file operations on readability
 into missing files. Now: nonexistent → false for all three; existing →
 honest probes (readonly inversion, exec bit, openability).
 Failing-first pinned with a positive control.
+
+cont.8087 (defect #144: File.setLastModified silent true-stub): the
+mtime write never happened — sync/cache freshness logic comparing
+mtimes was deciding on wall-clock accidents. Now writes through
+set_modified and answers true only on success; setReadOnly
+write-protects honestly too. Failing-first pinned with a 2020 fixed
+point readback.
