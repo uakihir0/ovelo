@@ -45253,6 +45253,118 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod file_path_decomp_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const FILE: &str = "Ljava/io/File;";
+
+    /// File path decomposition: getName is the last segment, getParent
+    /// the prefix without trailing slash — file pickers, extension
+    /// filters, and directory walkers all slice paths this way.
+    #[test]
+    fn probe_file_path_decomposition() {
+        let mut vm = avm();
+        let p = jstr(&mut vm, "/data/data/com.app/files/report.pdf");
+        let f = host(&mut vm, FILE, HostState::StrBuf("/data/data/com.app/files/report.pdf".into()));
+        let _ = crate::jdk::call(&mut vm, FILE, "<init>", "(Ljava/lang/String;)V", &[f, p]);
+        match crate::jdk::call(&mut vm, FILE, "getName", "()Ljava/lang/String;", &[f]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("report.pdf"), "last segment"),
+            other => panic!("getName unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, FILE, "getParent", "()Ljava/lang/String;", &[f]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("/data/data/com.app/files"), "parent prefix"),
+            other => panic!("getParent unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // root-level file parent is "/" or null per java — "/x" parent is "/"
+        let p2 = jstr(&mut vm, "/toplevel.txt");
+        let f2 = host(&mut vm, FILE, HostState::StrBuf("/toplevel.txt".into()));
+        let _ = crate::jdk::call(&mut vm, FILE, "<init>", "(Ljava/lang/String;)V", &[f2, p2]);
+        match crate::jdk::call(&mut vm, FILE, "getParent", "()Ljava/lang/String;", &[f2]) {
+            Ok(Some(Some(x))) => {
+                let got = sv(&vm, x);
+                assert!(got.as_deref() == Some("/") || matches!(x, V::Ref(0)), "toplevel parent is / or null, got {got:?}");
+            }
+            _ => panic!("getParent unresolved"),
+        }
+        // relative path isAbsolute false
+        let p3 = jstr(&mut vm, "relative/path.txt");
+        let f3 = host(&mut vm, FILE, HostState::StrBuf("relative/path.txt".into()));
+        let _ = crate::jdk::call(&mut vm, FILE, "<init>", "(Ljava/lang/String;)V", &[f3, p3]);
+        match crate::jdk::call(&mut vm, FILE, "isAbsolute", "()Z", &[f3]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "relative not absolute"),
+            other => panic!("isAbsolute unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod charset_alias_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CS: &str = "Ljava/nio/charset/Charset;";
+
+    /// Charset.forName resolves canonical names AND common aliases —
+    /// wire formats declare every spelling variant (utf8/UTF-8/utf-8,
+    /// iso-8859-1/latin1, shift_jis/sjis).
+    #[test]
+    fn probe_charset_alias_resolution() {
+        let mut vm = avm();
+        for name in ["UTF-8", "utf8", "utf-8", "UTF8"] {
+            let n = jstr(&mut vm, name);
+            match crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[n]) {
+                Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(h) if h != 0), "{name} resolves non-null"),
+                other => panic!("forName({name}) unresolved or threw: {}", matches!(other, Err(_))),
+            }
+        }
+        // name() canonicalizes
+        let n = jstr(&mut vm, "utf8");
+        let cs = match crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[n]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        match crate::jdk::call(&mut vm, CS, "name", "()Ljava/lang/String;", &[cs]) {
+            Ok(Some(Some(x))) => {
+                let got = sv(&vm, x).unwrap_or_default();
+                assert_eq!(got.to_uppercase(), "UTF-8", "canonical name");
+            }
+            other => panic!("name() unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // unknown charset throws UnsupportedCharsetException
+        let bad = jstr(&mut vm, "x-not-a-real-charset");
+        let r = crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[bad]);
+        assert!(r.is_err(), "unknown charset throws");
+    }
+}
+
+#[cfg(test)]
 mod bytebuffer_cursor_probe_tests {
     use crate::jdk::*;
     use crate::V;

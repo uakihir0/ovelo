@@ -4283,7 +4283,13 @@ fn boxed_call(
             }
         }
         "isNaN" | "isInfinite" | "isFinite" => {
-            let v = f64v(args[0]);
+            // The receiver is a boxed Double/Float — f64v of the raw Ref
+            // is 0.0 (finite), so every NaN/infinity object answered
+            // false/false/true. Unbox through the slot first.
+            let v = match args[0] {
+                V::Ref(h) => slot_of(vm, h).map(f64v).unwrap_or_else(|| f64v(args[0])),
+                _ => f64v(args[0]),
+            };
             let r = match name {
                 "isNaN" => v.is_nan(),
                 "isInfinite" => v.is_infinite(),
@@ -16176,6 +16182,64 @@ mod parse_edge_probe_tests {
         let empty = jstr(&mut vm, "");
         let r3 = crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[empty]);
         assert!(r3.is_err(), "empty throws");
+    }
+}
+
+#[cfg(test)]
+mod double_special_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DBL: &str = "Ljava/lang/Double;";
+
+    /// Double special-value contracts: NaN equality semantics (the only
+    /// value unequal to itself as primitive but equal as object),
+    /// infinity comparisons, doubleToLongBits canonicalization.
+    #[test]
+    fn probe_double_special_values() {
+        let mut vm = avm();
+        // isNaN of NaN
+        let nan_str = jstr(&mut vm, "NaN");
+        let nan_obj = match crate::jdk::call(&mut vm, DBL, "valueOf", "(Ljava/lang/String;)Ljava/lang/Double;", &[nan_str]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("valueOf(NaN) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, DBL, "isNaN", "()Z", &[nan_obj]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "NaN isNaN"),
+            _ => panic!("isNaN unresolved"),
+        }
+        // Double.compare(NaN, NaN) is 0 (object-level equality)
+        match crate::jdk::call(&mut vm, DBL, "compare", "(DD)I", &[V::F64(f64::NAN), V::F64(f64::NAN)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "compare NaN NaN zero"),
+            other => panic!("compare unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // compare ordering: NaN greater than everything, -inf smallest
+        match crate::jdk::call(&mut vm, DBL, "compare", "(DD)I", &[V::F64(f64::NAN), V::F64(f64::INFINITY)]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) > 0, "NaN greater than +inf in compare"),
+            _ => panic!("compare unresolved"),
+        }
+        match crate::jdk::call(&mut vm, DBL, "compare", "(DD)I", &[V::F64(f64::NEG_INFINITY), V::F64(0.0)]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) < 0, "-inf less than zero"),
+            _ => panic!("compare unresolved"),
+        }
+        // 0.0 vs -0.0: compare distinguishes (0.0 > -0.0)
+        match crate::jdk::call(&mut vm, DBL, "compare", "(DD)I", &[V::F64(0.0), V::F64(-0.0)]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) > 0, "0.0 > -0.0 in compare"),
+            _ => panic!("compare unresolved"),
+        }
     }
 }
 

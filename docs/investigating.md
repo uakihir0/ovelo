@@ -50477,3 +50477,37 @@ melodeon instruments render. Library-family corpus quantification (200
 APK sample): webkit classes 78%, room 24%, okhttp 17%, compose 10%,
 exoplayer 5%, flutter 0.5% — informs lane priority for white-webview
 and Room-path families.
+
+cont.7896 (defect #124 fixed — isNaN/isInfinite/isFinite never unboxed
+the receiver): f64v of a boxed Double/Float Ref is 0.0, so every boxed
+NaN answered false to isNaN and every infinity false to isInfinite —
+validation branches on special values silently inverted. Extraction
+now goes through the slot. This is the receiver-unboxing defect class
+surfacing in production lanes (the probe-side i32v lesson's dual); a
+systematic receiver-extraction scan is queued.
+
+cont.7897 (charset alias resolution pinned healthy): case/hyphen
+variants resolve, canonical name uppercase-stable, unknown charsets
+throw. Receiver-extraction scan: the prim() unboxing helper covers
+the xxxValue family correctly; static numeric bit ops receive raw
+primitives — the isNaN defect was isolated, not systemic.
+
+cont.7898 (file path decomposition pinned healthy): last-segment
+names, parent prefixes, absolute detection exact. Third module-name
+collision — file_path_probe_tests already existed; renamed. Going
+forward the insertion script greps the target file for the intended
+module name first.
+
+cont.7899 (CHM conditional replace contracts pinned healthy): 3-arg
+expectation matching, 2-arg prior-value return, absent never-inserts.
+
+cont.7900 (defect #125 fixed — set_millis write-through failure, the
+Random #122 family in the time lane): set_millis keyed its write on
+Millis-shaped receivers, but dex `new GregorianCalendar(y,m,d,...)`
+arrives Empty-shaped — the constructor's composed civil time never
+landed and every constructed calendar/date read as epoch+zone
+(1969-12-31 in negative-offset zones). Every `new Date(ms)`, calendar
+construction, and setTime/setTimeInMillis on freshly-instantiated
+objects was affected. State now replaced wholesale. Month-overflow
+clamping (Jan31+1M → Feb29 in leap 2024) and negative-amount
+year-crossing pinned green alongside.

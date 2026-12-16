@@ -42,17 +42,37 @@ pub fn frame_texts() -> Vec<FrameText> {
     FRAME_TEXTS.lock().map(|v| v.clone()).unwrap_or_default()
 }
 
+/// Draw generation of the current frame-text index — bumped by every
+/// clear so OVELO_FTDBG logs can tell which frame a record belongs to.
+static FRAME_TEXT_GEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// Reset the frame-text index — called by the frame renderer when a
 /// surface re-draw begins.
 pub fn clear_frame_texts() {
+    let gen = FRAME_TEXT_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     if let Ok(mut v) = FRAME_TEXTS.lock() {
+        if std::env::var_os("OVELO_FTDBG").is_some() {
+            eprintln!("[ftdbg] clear gen={gen} entries={}", v.len());
+        }
         v.clear();
     }
 }
 
-fn record_frame_text(text: &str, x: i32, baseline: i32, width: f32, size: f32) {
+#[allow(clippy::too_many_arguments)]
+fn record_frame_text_in(text: &str, x: i32, baseline: i32, width: f32, size: f32, sw: usize, sh: usize) {
     if text.trim().is_empty() {
         return;
+    }
+    if std::env::var_os("OVELO_FTDBG").is_some() {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        // Cap the log — composable redraws otherwise spam unbounded
+        // output. 100k records covers the boot chain plus the target
+        // screen's settle frames (~8MB of log).
+        if n < 100_000 {
+            let gen = FRAME_TEXT_GEN.load(std::sync::atomic::Ordering::Relaxed);
+            eprintln!("[ftdbg] rec gen={gen} surf={sw}x{sh} x={x} base={baseline} w={width:.0} text={text:?}");
+        }
     }
     if let Ok(mut v) = FRAME_TEXTS.lock() {
         v.push(FrameText {
@@ -509,7 +529,7 @@ impl<'a> Canvas<'a> {
                 self.blit_glyph(&g.bmp, gx, gy, p.color);
                 pen += g.x_adv;
             }
-            record_frame_text(text, x.saturating_add(self.dx), base, pen - pen_start, p.text_size);
+            record_frame_text_in(text, x.saturating_add(self.dx), base, pen - pen_start, p.text_size, self.surf.width(), self.surf.height());
             return;
         }
         for c in text.chars() {
@@ -530,7 +550,7 @@ impl<'a> Canvas<'a> {
                 }
             }
         }
-        record_frame_text(text, x.saturating_add(self.dx), base, pen - pen_start, p.text_size);
+        record_frame_text_in(text, x.saturating_add(self.dx), base, pen - pen_start, p.text_size, self.surf.width(), self.surf.height());
     }
 
     /// Coverage-blend one glyph bitmap with its top-left at `(gx, gy)`.

@@ -15669,6 +15669,82 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod concurrent_replace_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CHM: &str = "Ljava/util/concurrent/ConcurrentHashMap;";
+
+    /// ConcurrentHashMap conditional replace contracts: the 3-arg form
+    /// swaps ONLY when the current value equals the expectation, and
+    /// the boolean answer distinguishes — optimistic-concurrency loops
+    /// branch on exactly this.
+    #[test]
+    fn probe_conditional_replace_contract() {
+        let mut vm = avm();
+        let m = host(&mut vm, CHM, HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, CHM, "<init>", "()V", &[m]);
+        let k = jstr(&mut vm, "k");
+        let v1 = jstr(&mut vm, "v1");
+        let _ = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, v1]);
+        // correct expectation — swaps, true
+        let k2 = jstr(&mut vm, "k");
+        let expect = jstr(&mut vm, "v1");
+        let newv = jstr(&mut vm, "v2");
+        match crate::jdk::call(&mut vm, CHM, "replace", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", &[m, k2, expect, newv]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "matching expectation swaps"),
+            other => panic!("replace unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // wrong expectation — no swap, false
+        let k3 = jstr(&mut vm, "k");
+        let wrong = jstr(&mut vm, "v1");
+        let newv2 = jstr(&mut vm, "v3");
+        match crate::jdk::call(&mut vm, CHM, "replace", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", &[m, k3, wrong, newv2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "wrong expectation refuses"),
+            _ => panic!("replace unresolved"),
+        }
+        // value is still v2
+        let k4 = jstr(&mut vm, "k");
+        match crate::jdk::call(&mut vm, CHM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k4]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v2"), "value consistent with swap outcomes"),
+            _ => panic!("get unresolved"),
+        }
+        // 2-arg replace on present key returns the prior value
+        let k5 = jstr(&mut vm, "k");
+        let newv3 = jstr(&mut vm, "v4");
+        match crate::jdk::call(&mut vm, CHM, "replace", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k5, newv3]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v2"), "2-arg returns prior"),
+            other => panic!("2-arg replace unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // 2-arg replace on ABSENT key returns null and does NOT insert
+        let kabs = jstr(&mut vm, "absent");
+        let vn = jstr(&mut vm, "vn");
+        match crate::jdk::call(&mut vm, CHM, "replace", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kabs, vn]) {
+            Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "absent replace null"),
+            _ => panic!("absent replace unresolved"),
+        }
+        let kabs2 = jstr(&mut vm, "absent");
+        match crate::jdk::call(&mut vm, CHM, "containsKey", "(Ljava/lang/Object;)Z", &[m, kabs2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "replace never inserts"),
+            _ => panic!("containsKey unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod iterator_remove_probe_tests {
     use crate::jdk::*;
     use crate::V;
