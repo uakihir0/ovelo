@@ -53229,3 +53229,13 @@ cont.8249 (appendReplacement/appendTail/quoteReplacement): the pre-java-9
 replacement idiom implemented — group expansion ($N) against stored
 spans, last-append cursor tracking, literal quoting. Zero coverage
 before; library text templating routes here constantly.
+
+cont.8239 — spencerpages: clickview OK hit=true dismisses welcome
+dialog; menu (Delete/Import/Export/Reorder Collections/App Info)
+renders cleanly. Notable: second boot SKIPPED the welcome dialog —
+the "shown" flag PERSISTED across process restarts, evidence that
+SharedPreferences persistence works at least sometimes (refines the
+cont.8230/8237 pin: persistence is not globally dead — app-specific
+or timing-dependent). Drill-down probes inconclusive (cold-boot
+variance: window absent in 2 of 3 boots; quoted multiword clickview
+strings don't match — single tokens do). Not counted.
