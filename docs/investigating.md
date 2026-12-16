@@ -52694,3 +52694,8 @@ match doesn't gate the chain. Fixed by hoisting P_STZ_DST to module
 scope (single definition). HARDENING LESSON: merge chains must abort
 when the suite output is not '0 failed' — grep matching FAILED text
 does not stop && chains.
+
+cont.8205 (epoch-second floor semantics): pre-1970 negative instants
+truncated toward zero in three epoch conversion lanes (java floors —
+-500ms is second -1). Birthdays/historical dates before the epoch hit
+this. toEpochSecond-family lanes now div_euclid.
