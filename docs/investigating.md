@@ -53224,3 +53224,8 @@ gates per frame) short-circuits on one master FRAME_PROBES bool; 91 raw
 env presence checks swept to hotflags (FRAGDBG/KSER/INVDBG families);
 invoke 319→296ns measured pre-dense. Upstream lint repairs included
 (stolen crc32 probe attribute etc.).
+
+cont.8249 (appendReplacement/appendTail/quoteReplacement): the pre-java-9
+replacement idiom implemented — group expansion ($N) against stored
+spans, last-append cursor tracking, literal quoting. Zero coverage
+before; library text templating routes here constantly.

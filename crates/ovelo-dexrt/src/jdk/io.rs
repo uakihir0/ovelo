@@ -10225,6 +10225,7 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
 // Matcher state pseudo-fields (`P_*` sentinels live in mod.rs): the
 // last match's group spans, the match region, and find()'s resume point.
 const P_RX_SPANS: u64 = 0xFFFD_FF45;
+const P_RX_LASTAPPEND: u32 = u32::MAX - 7037;
 const P_RX_LO: u64 = 0xFFFD_FF46;
 const P_RX_HI: u64 = 0xFFFD_FF47;
 const P_RX_FROM: u64 = 0xFFFD_FF48;
@@ -10734,6 +10735,128 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "groupCount" => {
             let n = rx().map(|rx| rx.ngroups()).unwrap_or(0) as i32;
             Some(Some(V::I32(n)))
+        }
+        "quoteReplacement" => {
+            // Static: literal-quote $ and \ — the only correct way to
+            // splice user text into a replacement string.
+            let inp = sv(vm, args.get(1).copied().unwrap_or(args[0])).unwrap_or_default();
+            let mut out = String::new();
+            for c in inp.chars() {
+                if c == '$' || c == '\\' {
+                    out.push('\\');
+                }
+                out.push(c);
+            }
+            Some(Some(jstr(vm, &out)))
+        }
+        "appendReplacement" => {
+            // The pre-java-9 replacement idiom — still the standard
+            // custom-replacement mechanism in library code: append
+            // input since the last append position, then the replacement
+            // with $N group expansion.
+            let spans = rx_spans(vm, h);
+            let (ms, me) = match spans.as_ref() {
+                Some(sp) if sp.len() >= 2 && sp[0] >= 0 => (sp[0] as usize, sp[1] as usize),
+                _ => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalStateException;",
+                        "appendReplacement without a successful match",
+                    ));
+                }
+            };
+            let last = pseudo_get(vm, h, P_RX_LASTAPPEND)
+                .map(|v| i32v(v).max(0) as usize)
+                .unwrap_or(0);
+            let replacement = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            // expand $N / ${name} against the stored spans; \ is the
+            // escape char
+            let mut expanded = String::new();
+            let mut it = replacement.chars().peekable();
+            while let Some(c) = it.next() {
+                match c {
+                    '\\' => {
+                        if let Some(n) = it.next() {
+                            expanded.push(n);
+                        } else {
+                            expanded.push('\\');
+                        }
+                    }
+                    '$' => {
+                        // digits or ${...}
+                        let mut digits = String::new();
+                        while let Some(d) = it.peek() {
+                            if d.is_ascii_digit() {
+                                digits.push(*d);
+                                it.next();
+                            } else {
+                                break;
+                            }
+                        }
+                        if digits.is_empty() {
+                            expanded.push('$');
+                        } else {
+                            let gi: usize = digits.parse().unwrap_or(0);
+                            let (gs, ge) = match spans.as_ref() {
+                                Some(sp) if sp.len() >= (gi + 1) * 2 => {
+                                    (sp[gi * 2], sp[gi * 2 + 1])
+                                }
+                                _ => (-1, -1),
+                            };
+                            if gs >= 0 {
+                                let chars: Vec<char> = text.chars().collect();
+                                let (a, b) = (gs as usize, ge as usize);
+                                if a <= b && b <= chars.len() {
+                                    expanded.extend(chars[a..b].iter());
+                                }
+                            }
+                        }
+                    }
+                    other => expanded.push(other),
+                }
+            }
+            let chars: Vec<char> = text.chars().collect();
+            let prefix: String = if last <= ms && ms <= chars.len() {
+                chars[last..ms].iter().collect()
+            } else {
+                String::new()
+            };
+            let combined = format!("{prefix}{expanded}");
+            // append into the StringBuffer arg through the lane
+            if let Some(sb) = args.get(1).copied() {
+                let cj = jstr(vm, &combined);
+                let _ = crate::jdk::call(
+                    vm,
+                    "Ljava/lang/StringBuilder;",
+                    "append",
+                    "(Ljava/lang/String;)Ljava/lang/StringBuilder;",
+                    &[sb, cj],
+                );
+            }
+            pseudo_set(vm, h, P_RX_LASTAPPEND, V::I32(me as i32));
+            Some(Some(args[0]))
+        }
+        "appendTail" => {
+            let last = pseudo_get(vm, h, P_RX_LASTAPPEND)
+                .map(|v| i32v(v).max(0) as usize)
+                .unwrap_or(0);
+            let chars: Vec<char> = text.chars().collect();
+            let tail: String = if last <= chars.len() {
+                chars[last..].iter().collect()
+            } else {
+                String::new()
+            };
+            if let Some(sb) = args.get(1).copied() {
+                let cj = jstr(vm, &tail);
+                let _ = crate::jdk::call(
+                    vm,
+                    "Ljava/lang/StringBuilder;",
+                    "append",
+                    "(Ljava/lang/String;)Ljava/lang/StringBuilder;",
+                    &[sb, cj],
+                );
+                return Ok(Some(Some(sb)));
+            }
+            Some(Some(args[0]))
         }
         "start" | "end" => {
             // Spans are scalar indexes internally; Java callers see
@@ -54510,6 +54633,88 @@ mod bytebuffer_invariant_fuzz_tests {
                 }
                 _ => panic!("remaining unresolved round {round}"),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod append_replace_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const PAT: &str = "Ljava/util/regex/Pattern;";
+    const MAT: &str = "Ljava/util/regex/Matcher;";
+    const SB: &str = "Ljava/lang/StringBuffer;";
+
+    /// The classic appendReplacement/appendTail idiom: replace every
+    /// match with a group-expanded expansion — "<$0>" wrapping.
+    #[test]
+    fn probe_append_replacement_idiom() {
+        let mut vm = avm();
+        let pj = jstr(&mut vm, "abc");
+        let pat = match crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]) {
+            Ok(Some(Some(p))) => p,
+            _ => panic!("compile unresolved"),
+        };
+        let ij = jstr(&mut vm, "abc abc");
+        let m = match crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, ij]) {
+            Ok(Some(Some(m))) => m,
+            _ => panic!("matcher unresolved"),
+        };
+        let sb = host(&mut vm, SB, HostState::StrBuf(String::new()));
+        let rep = jstr(&mut vm, "<$0>");
+        // loop: while find — appendReplacement
+        for iter in 0..8 {
+            let f = crate::jdk::call(&mut vm, MAT, "find", "()Z", &[m]);
+            match f {
+                Ok(Some(Some(V::I32(1)))) => {
+                    let r = crate::jdk::call(&mut vm, MAT, "appendReplacement", "", &[m, sb, rep]);
+                    assert!(r.is_ok(), "appendReplacement resolves iter {iter}");
+                }
+                Ok(Some(Some(V::I32(0)))) => break,
+                _ => panic!("find unresolved"),
+            }
+            if iter == 7 {
+                panic!("find loop did not terminate");
+            }
+        }
+        let r = crate::jdk::call(&mut vm, MAT, "appendTail", "", &[m, sb]);
+        assert!(r.is_ok(), "appendTail resolves");
+        if let V::Ref(sh) = sb {
+            if let Some(crate::value::Obj::Host { state: HostState::StrBuf(body), .. }) = vm.heap.get(sh) {
+                assert_eq!(body, "<abc> <abc>", "idiom output");
+            } else {
+                panic!("buffer state lost");
+            }
+        }
+    }
+
+    /// quoteReplacement literalizes $ and backslash.
+    #[test]
+    fn probe_quote_replacement() {
+        let mut vm = avm();
+        let inp = jstr(&mut vm, "a$b\\c");
+        let r = crate::jdk::call(&mut vm, MAT, "quoteReplacement", "(Ljava/lang/String;)Ljava/lang/String;", &[inp]);
+        match r {
+            Ok(Some(Some(x))) => {
+                let got = sv(&vm, x).unwrap_or_default();
+                assert_eq!(got, "a\\$b\\\\c", "dollar and backslash escaped: {got}");
+            }
+            _ => panic!("quoteReplacement unresolved"),
         }
     }
 }
