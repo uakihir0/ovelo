@@ -51780,3 +51780,26 @@ before it could reach sqlite_call — isOpen stayed constant-true after
 close, so app lifecycle guards never fired and reuse-after-close died
 downstream instead of at the guard. Scoped the intercept away from db
 objects; isOpen now tracks P_DBOPENED. Failing-first pinned.
+
+## cont.7871
+
+The REAL blob mechanism, one layer deeper than cont.7868/7870: writer
+chains resolve their ultimate sink by walking P_DATA through every
+wrapper — push_strbuf then wrote raw text eagerly into the innermost
+file handle. Gzip streams were transparent passthroughs in that walk;
+the compression buffer never saw a byte and close never mattered (the
+eager design never needs close for plain files). This is why the
+cont.7868/7870 invoke-lane routing — correct but covering only
+stream_call arrivals — left the live blobs raw: 16/16 still invalid
+in the first e2e after that fix, a falsification that forced the deeper
+look. Fix: wrapped_writer terminates at transforming sinks, write lanes
+forward through the desc-keyed machinery, writer close cascades into
+the transforming sink so compression finishes. e2e verified: 16/16
+valid gzip with exact content. Lessons: (1) a unit pin proves the shape
+it replicates, not the shape the app uses — the first pin replicated
+the invoke lane while the app used the writer funnel, and only the e2e
+falsification exposed the gap; (2) eager-write designs that bypass
+close are invisible until a transforming sink enters the chain; (3)
+sync-trigger worry was unfounded — boot sync fires fine, it is just
+slow (minutes of interpreted SAX), and 'cpu 0.0' momentary samples are
+not wedges.
