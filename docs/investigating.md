@@ -53332,3 +53332,10 @@ cont.8260 (constant-answer audit dry-run + compat.md refresh): bare
 constant-stand-in scan across java.* lanes netted #159/#160; remaining
 constants verified legitimately constant for the runtime model
 (CloseGuard stock-device false, nonfair locks, unbroken barriers).
+
+## cont.8258 — dense layout step 2/2b: authoritative dense read + per-callsite cache (landed, flag-gated OFF — measured NEGATIVE in microbench)
+
+- Step 2 (cont.8229 in-tree): slots authoritative once materialized; construction seeds bulk-synced at materialization in `write_instance_field`; `slot_pos_of`/`field_layout_of` now `&self` (interior mutability only). Full 2582-test suite green under `OVELO_DENSE_LAYOUT=1`; pin extended with seed-capture case.
+- Step 2b: `iget_pos_cache` keyed `(midx<<32)|pc` → `(canon_f, pos)` — hierarchy-stable positions make it receiver-class independent; Host-first-receiver never poisons an entry.
+- Bench fix: `interp_iget_loop_throughput` never wrote the field, so it measured the miss/fallback chain (unrepresentative); now writes once so both lanes hit their hot path. Rewrite moved baseline 36→76.75M insn/s — the old number was never the iget lane.
+- HONEST RESULT: dense ON 62.7M vs OFF 76.75M insn/s — the dense read is consistently ~15% NEGATIVE despite eliminating one hashbrown hit per iget. canon+fields 2-hit path is cheaper than the model predicted; the residual cost is under investigation (cache-key packing already applied, partial recovery from 55→62.7M). Flag stays OFF by default — zero risk. The real dense payoff is now expected only from step 3 (legacy map elimination: memory + GC scan cost), not the read path itself.
