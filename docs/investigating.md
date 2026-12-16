@@ -53878,3 +53878,15 @@ working through interface dispatch (put/size/firstKey pin). Redundant
 `use crate::V;` imports swept across probe modules (jdk glob re-exports),
 probe-only clippy warnings cleaned — remaining lib warnings are the
 concurrent session's iget_pos_cache territory.
+
+cont.8266 — texetescribe listFiles pin REFINED: ground truth was
+misplaced (external_root is shared-storage/emulated/0, not
+shared-storage — dhtest.txt was equally misplaced; both corrected,
+deadhash MD5 ground truth intact 8fbd5d4c). After correct placement
+the app STILL shows empty. Evidence chain: filedbg shows
+exists(/storage/emulated/0/Android/data/barilyuk.texetescribe/files) =
+TRUE exactly once, then the app logs "Accessible = false" and NO
+list/listFiles call ever fires. The inaccessibility verdict comes from
+something other than exists — candidates: canWrite/mkdirs semantics,
+a permission/URI check, or DocumentFile. Next probe: dex-read the
+app's accessible-check logic.
