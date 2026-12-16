@@ -15929,7 +15929,7 @@ mod format_edge_probe_tests {
         // hex
         assert_eq!(fmt(&mut vm, "%x", vec![V::I32(255)]), "ff", "hex");
         // float precision
-        let r = fmt(&mut vm, "%.2f", vec![V::F64(3.14159)]);
+        let r = fmt(&mut vm, "%.2f", vec![V::F64(std::f64::consts::PI)]);
         assert_eq!(r, "3.14", "precision, got {r}");
         // percent literal
         assert_eq!(fmt(&mut vm, "100%%", vec![]), "100%", "percent literal");
