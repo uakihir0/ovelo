@@ -50287,3 +50287,12 @@ check value 0xCBF43926 exact, reset restores zero.
 cont.7871 (GZIP round trip pinned healthy): deflate/inflate byte-exact
 through in-memory streams, gzip magic verified — compressed transport
 chapter confirmed.
+
+cont.7823 — yahtzeedicer GAMEPLAY VERIFIED (game 63): clickview ROLL
+THE DICE hit=true → Round counter 0→1 AND all 5 dice render random
+pip patterns — roll → randomize → pip render → round increment
+end-to-end. Solitaire NEW GAME fires but stays on menu after 72s×2
+clicks (back arrow appears — navigation partially engaged, game screen
+never materializes — inconclusive). tri.peaks board reached but card
+layout broken (single ace visible, tri-peaks pyramid arrangement
+missing, garbled overlapping bottom text — custom layout failure).
