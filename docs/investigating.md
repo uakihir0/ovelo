@@ -51613,3 +51613,11 @@ initializing the receiver to StrBuf in the constructor.
 cont.8047 (systemic root fix — StringJoiner in host_state_for): dex
 instantiation now mints StrBuf directly; the ctor initialization from
 cont.8046 remains as belt-and-braces for other minting paths.
+
+cont.8048 (defect #134 fixed — StringWriter.getBuffer unresolved):
+the writer funnel routes StringWriter methodrefs to print_call, but
+getBuffer was never implemented there — printStackTrace-style content
+extraction fell unresolved. Implemented in print_call plus a size arm.
+Known deviation banked: the returned buffer snapshots content rather
+than sharing storage — mutations through it don't propagate back into
+the writer (the read-usage pattern works).

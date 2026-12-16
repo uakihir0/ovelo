@@ -5461,6 +5461,36 @@ fn print_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 Some(None)
             }
         }
+        // StringWriter.getBuffer — shared-buffer exposure. The writer
+        // funnel routes StringWriter methodrefs here, but the arm was
+        // never implemented in print_call, so the call fell unresolved
+        // even though the strbuf machinery downstream implements it
+        // for receivers that reach it (defect #134).
+        "getBuffer" => {
+            let this = h_of(args[0]);
+            let body = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::StrBuf(b),
+                    ..
+                }) => b.clone(),
+                _ => String::new(),
+            };
+            let sb = vm.alloc_host("Ljava/lang/StringBuffer;", HostState::StrBuf(body));
+            pseudo_set(vm, sb, P_DATA, V::Ref(this));
+            Some(Some(V::Ref(sb)))
+        }
+        "size" => {
+            // CharArrayWriter.size — utf-16 unit count of the buffer.
+            let this = h_of(args[0]);
+            let n = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::StrBuf(b),
+                    ..
+                }) => ovelo_dex::utf16_units(b).len() as i32,
+                _ => 0,
+            };
+            Some(Some(V::I32(n)))
+        }
         "<init>" => {
             if let Some(&V::Ref(w)) = args.get(1) {
                 pseudo_set(vm, h_of(args[0]), P_DATA, V::Ref(w));
@@ -45339,6 +45369,51 @@ mod print_stream_probe_tests {
         let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/io/PrintStream;", &[ps, f, arr]);
         let t = sink_text(&vm, sink);
         assert!(t.contains("x=7"), "printf composition lands in sink: {t:?}");
+    }
+}
+
+#[cfg(test)]
+mod stringwriter_buf_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// StringWriter getBuffer exposure: the shared StringBuffer
+    /// reflects written content — zero-copy content access.
+    #[test]
+    fn probe_stringwriter_buffer_access() {
+        let mut vm = avm();
+        const SW: &str = "Ljava/io/StringWriter;";
+        let w = host(&mut vm, SW, HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, SW, "<init>", "()V", &[w]);
+        let t = jstr(&mut vm, "content");
+        let _ = crate::jdk::call(&mut vm, SW, "write", "(Ljava/lang/String;)V", &[w, t]);
+        // first — does the write even land in the writer's own toString?
+        match crate::jdk::call(&mut vm, SW, "toString", "()Ljava/lang/String;", &[w]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("content"), "write lands in toString"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let buf = match crate::jdk::call(&mut vm, SW, "getBuffer", "()Ljava/lang/StringBuffer;", &[w]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("getBuffer unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let bc = crate::jdk::class_of(&vm, buf);
+        match crate::jdk::call(&mut vm, &bc, "toString", "()Ljava/lang/String;", &[buf]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("content"), "buffer content visible"),
+            other => panic!("buffer toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
     }
 }
 
