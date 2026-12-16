@@ -15669,6 +15669,65 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod iterator_edge_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Iterator edge contracts: next() past exhaustion throws
+    /// NoSuchElementException; hasNext is non-destructive; empty
+    /// collections yield immediately-exhausted iterators.
+    #[test]
+    fn probe_iterator_edge_contracts() {
+        let mut vm = avm();
+        const AL: &str = "Ljava/util/ArrayList;";
+        let only = jstr(&mut vm, "only");
+        let l = host(&mut vm, AL, HostState::List(vec![only]));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let it = match crate::jdk::call(&mut vm, AL, "iterator", "()Ljava/util/Iterator;", &[l]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("iterator unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let ic = crate::jdk::class_of(&vm, it);
+        // hasNext twice — non destructive
+        for _ in 0..2 {
+            match crate::jdk::call(&mut vm, &ic, "hasNext", "()Z", &[it]) {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "hasNext stable"),
+                _ => panic!("hasNext unresolved"),
+            }
+        }
+        let _ = crate::jdk::call(&mut vm, &ic, "next", "()Ljava/lang/Object;", &[it]);
+        // exhausted — next throws
+        let r = crate::jdk::call(&mut vm, &ic, "next", "()Ljava/lang/Object;", &[it]);
+        assert!(r.is_err(), "exhausted next throws");
+        // empty collection — immediately exhausted
+        let l2 = host(&mut vm, AL, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l2]);
+        let it2 = match crate::jdk::call(&mut vm, AL, "iterator", "()Ljava/util/Iterator;", &[l2]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("iterator unresolved"),
+        };
+        let ic2 = crate::jdk::class_of(&vm, it2);
+        match crate::jdk::call(&mut vm, &ic2, "hasNext", "()Z", &[it2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "empty exhausted"),
+            other => panic!("hasNext unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod cow_snapshot_probe_tests {
     use crate::jdk::*;
     use crate::V;

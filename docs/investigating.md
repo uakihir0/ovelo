@@ -50974,3 +50974,6 @@ removal, interior preservation, all-whitespace emptying.
 
 cont.7951 (long bit ops pinned healthy): popcount, bit isolation,
 rotation circularity, reversal, hex rendering.
+
+cont.7952 (iterator edge contracts pinned healthy): exhaustion throw,
+non-destructive hasNext, empty-collection immediate exhaustion.
