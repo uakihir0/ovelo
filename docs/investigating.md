@@ -50871,3 +50871,6 @@ double composition, null literal.
 
 cont.7933 (file lifecycle pinned healthy): createNewFile boolean split,
 exists accuracy, delete cleanup — full create/exists/reject/delete cycle.
+
+cont.7934 (natural sort ordering pinned healthy): lexicographic
+exactness with duplicates, reverse input.
