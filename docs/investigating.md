@@ -54021,6 +54021,22 @@ burned 200M+ dex steps inside kotlinx event-loop frames; post-fix boot reaches
 DeckPicker ("1 card due") in seconds at idle CPU, and reviewer-verify passes
 end-to-end.
 
+cont.8270 — INPUT INTERMITTENCY pin refined (opencalculator evidence):
+keypad input WORKS synchronously (digit taps update the display directly)
+but sequential inputs land only intermittently. Run 1 (clickview chain,
+15s gaps): only the first event fired at all. Run 2 (coord taps, 15s
+gaps): first tap landed ("7"), rest dropped. Run 3 (coord taps, 20s
+gaps): first TWO landed ("7" + operator), later two dropped. Compare
+bullseye/gurgle where 4-6 rapid sequential inputs all landed. Refined
+hypothesis for lanes: input events are dropped (not just delayed) and
+the drop rate correlates with app-side rendering/animation activity —
+opencalculator shows permanently-frozen white ripple artifacts on most
+buttons (a rendering defect itself), suggesting continuous invalidation
+that may starve or race input dispatch. This stall pattern also explains
+the esw end-to-end verification failures (keys never dispatch after
+first tap). High-leverage: fixing input reliability would unblock many
+interactive verifications currently stuck at first-input-only.
+
 cont.8319b (pseudo-key collision repair): the uniqueness audit caught real
 collisions — my new P_CK_* keys (FF50-57) vs concurrent session's P_PKG_*,
 plus older P_RX_ANCHOR_BOUNDS/P_RX_TRANS_BOUNDS/P_FMT_LOCALE (FF4A-4C) vs
