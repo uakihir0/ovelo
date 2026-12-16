@@ -54020,3 +54020,8 @@ transient-owner regression in a unit test. Evidence: pre-fix boots repeatedly
 burned 200M+ dex steps inside kotlinx event-loop frames; post-fix boot reaches
 DeckPicker ("1 card due") in seconds at idle CPU, and reviewer-verify passes
 end-to-end.
+
+cont.8319b (pseudo-key collision repair): the uniqueness audit caught real
+collisions — my new P_CK_* keys (FF50-57) vs concurrent session's P_PKG_*,
+plus older P_RX_ANCHOR_BOUNDS/P_RX_TRANS_BOUNDS/P_FMT_LOCALE (FF4A-4C) vs
+P_TLS/P_SUBLIST_*. Moved mine to FF66-6D and FF6E/6F/71; suite green.
