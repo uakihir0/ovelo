@@ -17776,6 +17776,165 @@ mod stringformat_width_probe_tests {
 }
 
 #[cfg(test)]
+mod sbindex_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SB: &str = "Ljava/lang/StringBuilder;";
+
+    /// StringBuilder positional operations: insert at exact offsets,
+    /// deleteCharAt removes exactly one, reverse inverts — the
+    /// mutation toolbox under string assembly.
+    #[test]
+    fn probe_builder_positional_ops() {
+        let mut vm = avm();
+        // construct like dex does: empty object, ctor, then append
+        let sb = host(&mut vm, SB, HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        let seed = jstr(&mut vm, "ac");
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;", &[sb, seed]);
+        // insert "b" at 1 — "abc"
+        let ins = jstr(&mut vm, "b");
+        let _ = crate::jdk::call(&mut vm, SB, "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb, V::I32(1), ins]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("abc"), "insert positional"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // deleteCharAt(0) — "bc"
+        let _ = crate::jdk::call(&mut vm, SB, "deleteCharAt", "(I)Ljava/lang/StringBuilder;", &[sb, V::I32(0)]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("bc"), "delete single"),
+            _ => panic!("toString unresolved"),
+        }
+        // reverse — "cb"
+        let _ = crate::jdk::call(&mut vm, SB, "reverse", "()Ljava/lang/StringBuilder;", &[sb]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("cb"), "reverse inversion"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod mathutil_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const MATH: &str = "Ljava/lang/Math;";
+
+    /// Math utility exactness: floor/ceil/round direction on negative
+    /// values (the treachery axis), abs of negative, max/min ordering.
+    #[test]
+    fn probe_math_direction_exactness() {
+        let mut vm = avm();
+        // floor(-2.5) = -3.0 (toward negative infinity, not truncation)
+        match crate::jdk::call(&mut vm, MATH, "floor", "(D)D", &[V::F64(-2.5)]) {
+            Ok(Some(Some(v))) => assert_eq!(f64v(v), -3.0, "floor toward -inf"),
+            other => panic!("floor unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // ceil(-2.5) = -2.0
+        match crate::jdk::call(&mut vm, MATH, "ceil", "(D)D", &[V::F64(-2.5)]) {
+            Ok(Some(Some(v))) => assert_eq!(f64v(v), -2.0, "ceil toward +inf"),
+            other => panic!("ceil unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // round(-2.5) = -2 (java rounds half UP — toward positive)
+        match crate::jdk::call(&mut vm, MATH, "round", "(D)J", &[V::F64(-2.5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), -2, "java round half-up"),
+            other => panic!("round unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // round(2.5) = 3
+        match crate::jdk::call(&mut vm, MATH, "round", "(D)J", &[V::F64(2.5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 3, "positive half rounds up"),
+            _ => panic!("round unresolved"),
+        }
+        // abs(Integer.MIN_VALUE) stays negative — the overflow contract
+        match crate::jdk::call(&mut vm, MATH, "abs", "(I)I", &[V::I32(i32::MIN)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), i32::MIN, "abs overflow stays negative"),
+            other => panic!("abs unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod parseint_err_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const INT: &str = "Ljava/lang/Integer;";
+
+    /// Integer.parseInt error matrix: overflow, non-numeric, empty all
+    /// throw NumberFormatException — config parsing relies on the throw
+    /// to fall back to defaults.
+    #[test]
+    fn probe_parse_error_matrix() {
+        let mut vm = avm();
+        // valid negative
+        let ok = jstr(&mut vm, "-42");
+        match crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[ok]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -42, "negative parses"),
+            other => panic!("parseInt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // overflow throws
+        let big = jstr(&mut vm, "99999999999");
+        let r = crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[big]);
+        assert!(r.is_err(), "overflow throws");
+        // non-numeric throws
+        let bad = jstr(&mut vm, "12ab");
+        let r2 = crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[bad]);
+        assert!(r2.is_err(), "non-numeric throws");
+        // empty throws
+        let empty = jstr(&mut vm, "");
+        let r3 = crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;)I", &[empty]);
+        assert!(r3.is_err(), "empty throws");
+        // radix parsing: parseInt("ff", 16) = 255
+        let hex = jstr(&mut vm, "ff");
+        match crate::jdk::call(&mut vm, INT, "parseInt", "(Ljava/lang/String;I)I", &[hex, V::I32(16)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 255, "radix parses"),
+            other => panic!("parseInt radix unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

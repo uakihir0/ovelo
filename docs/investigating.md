@@ -51179,3 +51179,37 @@ history line + big "5" result (valid d6); clickview 1D20 → history
 appends "1d20: 10" + big result updates (valid d20). Die-type-correct
 ranges, history accumulation across rolls, result display all verified.
 Second clean win for the clickview-on-text-button method after dicer.
+
+cont.7981 (builder positional ops pinned healthy): exact-offset insert,
+single deleteCharAt, reverse. Probe lesson reaffirmed: construct like
+dex — mint empty, ctor, then append; seeding state then firing <init>
+re-runs initialization.
+
+## cont.7864
+
+Perf lane evidence: sample(1) profile of a live feeder scroll-churn
+soak (post-vmlock-fix). The interpreter recursion frames dominate the
+whole process — Vm::step at ~950/967 samples; invoke/invoke_inner/
+exec_frame entries are the same samples counted at each recursion
+level of one stack. Notably ABSENT from the hot frames: pthread_mutex
+(vm_lock), the DEPTHS hashmap, allocation machinery, coroutine
+switching (14 samples total across all corosensei frames), gfx
+expand_nested_alpha_into at 19. Conclusions: (a) the cont.7862
+vm_lock-cost optimization would be noise — the lock is per-invoke,
+not per-instruction, and does not even register; (b) throughput is
+bound by per-instruction step cost itself — further hoisting-style
+micro-optimization has little left; (c) the only order-of-magnitude
+lever remains executing fewer guest instructions — the AOT path
+whose census constraints are recorded in cont.7832. Prioritize
+measurement of WHICH opcode families dominate step time before
+choosing the compilation substrate.
+
+cont.7982 (math direction exactness pinned healthy): floor/ceil
+infinity directions, java round half-up on both signs, abs overflow
+contract.
+
+cont.7983 (directional index search pinned healthy): first/last
+occurrence discrimination, absent -1.
+
+cont.7984 (parse error matrix pinned healthy): overflow/non-numeric/
+empty throw discrimination, radix parsing.
