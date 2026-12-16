@@ -50779,3 +50779,6 @@ vmlock failure lines plus onStart liveness) integrated into the suite.
 
 cont.7925 (string search matrix pinned healthy): first/last positions,
 absent minus-one, empty-needle zero edge, contains.
+
+cont.7926 (Arrays utility matrix pinned healthy): fill saturation,
+copyOfRange slicing, equals elementwise+length.

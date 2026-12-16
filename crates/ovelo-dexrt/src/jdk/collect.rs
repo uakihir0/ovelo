@@ -15669,6 +15669,73 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod arrays_misc_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ARR: &str = "Ljava/util/Arrays;";
+
+    /// Arrays utility matrix: fill saturates, copyOfRange slices,
+    /// equals elementwise with length discrimination — buffer utilities
+    /// in codec/serialization code depend on the exact semantics.
+    #[test]
+    fn probe_arrays_utility_matrix() {
+        let mut vm = avm();
+        // fill
+        let a = arr(&mut vm, "I", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let r = crate::jdk::call(&mut vm, ARR, "fill", "([II)V", &[a, V::I32(9)]);
+        assert!(r.is_ok(), "fill ok");
+        if let V::Ref(h) = a {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                assert!(data.iter().all(|v| i32v(*v) == 9), "fill saturates");
+            } else {
+                panic!("not array");
+            }
+        }
+        // copyOfRange [1,3) of [10,20,30,40] = [20,30]
+        let src = arr(&mut vm, "I", vec![V::I32(10), V::I32(20), V::I32(30), V::I32(40)]);
+        let cp = match crate::jdk::call(&mut vm, ARR, "copyOfRange", "([III)[I", &[src, V::I32(1), V::I32(3)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("copyOfRange unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        if let V::Ref(h) = cp {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                let got: Vec<i32> = data.iter().map(|v| i32v(*v)).collect();
+                assert_eq!(got, vec![20, 30], "range slice");
+            } else {
+                panic!("not array");
+            }
+        }
+        // equals same content true, different length false
+        let x1 = arr(&mut vm, "I", vec![V::I32(1), V::I32(2)]);
+        let x2 = arr(&mut vm, "I", vec![V::I32(1), V::I32(2)]);
+        match crate::jdk::call(&mut vm, ARR, "equals", "([I[I)Z", &[x1, x2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "equal content"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let y1 = arr(&mut vm, "I", vec![V::I32(1), V::I32(2)]);
+        let y2 = arr(&mut vm, "I", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        match crate::jdk::call(&mut vm, ARR, "equals", "([I[I)Z", &[y1, y2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "length discriminates"),
+            _ => panic!("equals unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod list_remove_probe_tests {
     use crate::jdk::*;
     use crate::V;
