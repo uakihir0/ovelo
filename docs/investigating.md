@@ -53327,3 +53327,8 @@ cont.8259 (tryAcquireNanos routes through guest tryAcquire): constant-true
 acquisition made permit-exhaustion waits report immediate success in
 AQS-subclass resource pools. Virtual dispatch like acquire(); fallback
 unchanged when unimplemented. Full workspace verified green (2756 tests).
+
+cont.8260 (constant-answer audit dry-run + compat.md refresh): bare
+constant-stand-in scan across java.* lanes netted #159/#160; remaining
+constants verified legitimately constant for the runtime model
+(CloseGuard stock-device false, nonfair locks, unbroken barriers).
