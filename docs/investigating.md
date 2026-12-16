@@ -53778,3 +53778,7 @@ the on-screen keyboard simultaneously updated key states (N yellow,
 others dimmed). Input → word validation → per-letter positional
 correctness → tile coloring → keyboard state: full loop verified.
 Fidelity caveat: flip animation not observed; static end-state correct.
+
+cont.8264 — deadhash canary STILL WEDGED on tier-2a-compiled-invoke
+binary (post-c1fbeb3b4): input correct, CALCULATE fires, zero hash rows.
+Throughput advancement does not touch the continuation-delivery wedge.
