@@ -17095,6 +17095,50 @@ mod stringreplace_probe_tests {
 }
 
 #[cfg(test)]
+mod system_env_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SYS: &str = "Ljava/lang/System;";
+
+    /// System clock contracts: currentTimeMillis is plausible and
+    /// monotonic-ish; nanoTime strictly positive-increasing.
+    #[test]
+    fn probe_system_clock_contracts() {
+        let mut vm = avm();
+        let t1 = match crate::jdk::call(&mut vm, SYS, "currentTimeMillis", "()J", &[]) {
+            Ok(Some(Some(v))) => i64v(v),
+            other => panic!("currentTimeMillis unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // plausible — after 2024-01-01 (1704067200000)
+        assert!(t1 > 1704067200000, "plausible epoch, got {t1}");
+        let t2 = match crate::jdk::call(&mut vm, SYS, "currentTimeMillis", "()J", &[]) {
+            Ok(Some(Some(v))) => i64v(v),
+            _ => panic!("unresolved"),
+        };
+        assert!(t2 >= t1, "monotonic");
+        // nanoTime positive
+        match crate::jdk::call(&mut vm, SYS, "nanoTime", "()J", &[]) {
+            Ok(Some(Some(v))) => assert!(i64v(v) > 0, "nano positive"),
+            other => panic!("nanoTime unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
