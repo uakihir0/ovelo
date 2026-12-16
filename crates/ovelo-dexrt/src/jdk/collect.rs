@@ -1649,6 +1649,86 @@ pub(crate) fn call(
             "sleep" | "timedWait" | "timedJoin" => Some(None),
             _ => None,
         }
+    } else if class == "Ljava/util/concurrent/ForkJoinTask;"
+        || class == "Ljava/util/concurrent/RecursiveTask;"
+        || class == "Ljava/util/concurrent/RecursiveAction;"
+        || class == "Ljava/util/concurrent/CountedCompleter;"
+    {
+        // Sequential fork/join — the executor model is single-threaded,
+        // so fork computes EAGERLY (the safe ordering for fork-then-join
+        // chains: left.fork(); right.compute(); left.join() serializes
+        // exactly) and join reads the stored result. compute is the
+        // guest-overridden method, invoked virtually exactly once —
+        // repeat joins answer the memoized result (P_FJ_DONE).
+        const P_FJ_DONE: u32 = u32::MAX - 7028;
+        let this_h = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        // RecursiveTask.compute answers the result object;
+        // RecursiveAction.compute is void — the slot then stays null and
+        // join correctly answers null.
+        let ensure = |vm: &mut Vm| -> Rt<()> {
+            if !matches!(pseudo_get(vm, this_h, P_FJ_DONE), Some(V::I32(1))) {
+                let r = vm.call_virtual_rt(this_h, "compute", &[])?;
+                if let Some(v) = r {
+                    slot_put(vm, this_h, v);
+                }
+                pseudo_set(vm, this_h, P_FJ_DONE, V::I32(1));
+            }
+            Ok(())
+        };
+        match name {
+            "invoke" | "join" => {
+                ensure(vm)?;
+                Some(Some(slot_of(vm, this_h).unwrap_or(V::Ref(0))))
+            }
+            "fork" => {
+                ensure(vm)?;
+                Some(Some(args[0]))
+            }
+            "exec" => {
+                ensure(vm)?;
+                Some(Some(V::I32(1)))
+            }
+            "isDone" | "isCompletedNormally" | "isCompletedAbnormally" => {
+                let done = matches!(pseudo_get(vm, this_h, P_FJ_DONE), Some(V::I32(1))) as i32;
+                Some(Some(V::I32(if name == "isCompletedAbnormally" { 0 } else { done })))
+            }
+            "getRawResult" => Some(Some(slot_of(vm, this_h).unwrap_or(V::Ref(0)))),
+            "complete" | "completeExceptionally" | "cancel" => {
+                // complete(T): store the result and mark done without
+                // running compute — the guest-driven completion path.
+                if name == "complete" {
+                    if let Some(v) = args.get(1) {
+                        slot_put(vm, this_h, *v);
+                    }
+                }
+                pseudo_set(vm, this_h, P_FJ_DONE, V::I32(1));
+                if name == "complete" || name == "cancel" {
+                    Some(Some(if name == "cancel" { V::I32(1) } else { args[0] }))
+                } else {
+                    Some(None)
+                }
+            }
+            "tryComplete" | "onCompletion" | "onExceptionalCompletion" | "addToPendingCount"
+            | "completeExceptionallyAlt" => Some(None),
+            "getPendingCount" | "getForkJoinTaskTag" => Some(Some(V::I32(0))),
+            "quietlyJoin" | "quietlyInvoke" | "helpComplete" | "quietlyComplete" => {
+                let _ = ensure(vm);
+                Some(None)
+            }
+            "reinitialize" => {
+                // reinitialize clears completion so the next
+                // invoke/join recomputes — the guard keys on the
+                // I32(1) value, so zeroing genuinely resets.
+                if this_h != 0 {
+                    pseudo_set(vm, this_h, P_FJ_DONE, V::I32(0));
+                }
+                Some(None)
+            }
+            _ => return Ok(None),
+        }
     } else if (class == "Ljava/util/concurrent/Executors;"
         || class == "Ljava/util/concurrent/ExecutorService;"
         || class.starts_with("Ljava/util/concurrent/"))
@@ -24229,3 +24309,82 @@ mod vector_legacy_hashtable_probe_tests {
         assert!(r.is_err(), "hashtable null value must throw");
     }
 }
+
+#[cfg(test)]
+mod forkjoin_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// Sequential fork/join contract: invoke runs the guest compute
+    /// virtually and memoizes the result — isDone flips, join answers
+    /// the same result, fork answers the receiver, exec answers true,
+    /// reinitialize resets the completion state.
+    #[test]
+    fn probe_forkjoin_sequential_state_machine() {
+        use ovelo_dex::testdex::{build, C, M};
+        use crate::Vm;
+        let task = C {
+            ext: false,
+            class: "Ltest/SumTask;",
+            sup: Some("Ljava/util/concurrent/RecursiveTask;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "compute",
+                lits: &[],
+                ret: "Ljava/lang/Object;",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                // const/4 v0,#0; return-object v0 — constant-null compute;
+                // the state machine pins observe completion, not values.
+                insns: vec![0x0012, 0x0011],
+                tries: vec![],
+            }],
+        };
+        let (bytes, _ix) = build(&[task]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let th = vm.instantiate("Ltest/SumTask;").expect("task instantiates");
+        let t = V::Ref(th);
+        const RT: &str = "Ljava/util/concurrent/RecursiveTask;";
+        // pre-invoke: not done
+        let pre = crate::jdk::call(&mut vm, RT, "isDone", "", &[t]);
+        assert!(
+            matches!(pre, Ok(Some(Some(V::I32(0))))),
+            "fresh task is not done"
+        );
+        // invoke runs compute and completes
+        let inv = crate::jdk::call(&mut vm, RT, "invoke", "", &[t]);
+        assert!(matches!(inv, Ok(Some(Some(_)))), "invoke resolves");
+        let post = crate::jdk::call(&mut vm, RT, "isDone", "", &[t]);
+        assert!(
+            matches!(post, Ok(Some(Some(V::I32(1))))),
+            "invoke completes the task"
+        );
+        // join on a completed task answers without recompute or hang
+        let j = crate::jdk::call(&mut vm, RT, "join", "", &[t]);
+        assert!(matches!(j, Ok(Some(Some(_)))), "join resolves");
+        // fork answers the receiver itself
+        let f = crate::jdk::call(&mut vm, RT, "fork", "", &[t]);
+        assert!(
+            matches!(f, Ok(Some(Some(v))) if v == t),
+            "fork answers the receiver"
+        );
+        // exec answers true
+        let e = crate::jdk::call(&mut vm, RT, "exec", "", &[t]);
+        assert!(matches!(e, Ok(Some(Some(V::I32(1))))), "exec answers true");
+        // reinitialize resets completion
+        let _ = crate::jdk::call(&mut vm, RT, "reinitialize", "", &[t]);
+        let re = crate::jdk::call(&mut vm, RT, "isDone", "", &[t]);
+        assert!(
+            matches!(re, Ok(Some(Some(V::I32(0))))),
+            "reinitialize clears completion"
+        );
+        let _ = host(&mut vm, "Ljava/lang/Object;", HostState::Empty);
+    }
+}
+
