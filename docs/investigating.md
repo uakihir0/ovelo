@@ -49891,3 +49891,11 @@ Format strings are the single highest-traffic formatting surface
 now guards every flag combination pinned. Full workspace suite
 re-verified green (21 test binaries, 0 failures) after the era's
 merges per protocol.
+
+cont.7849b (defect #113: BitSet nextSetBit/nextClearBit negative clamp):
+fromIndex -1 was silently clamped to 0 — java throws
+IndexOutOfBoundsException, and the clamp made bit-iteration loop
+protocols revisit every consumed bit (infinite-loop shaped for
+consumers expecting termination). The probe-driven negative matrix
+caught it live: set/clear/get/flip already threw correctly, only the
+iteration pair clamped. Fixed via host_throw; whole bitset mod green.
