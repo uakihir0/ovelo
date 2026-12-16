@@ -50868,3 +50868,6 @@ whitespace trimming, Infinity literal, malformed rejection.
 
 cont.7932 (append type rendering pinned healthy): int/boolean/long/
 double composition, null literal.
+
+cont.7933 (file lifecycle pinned healthy): createNewFile boolean split,
+exists accuracy, delete cleanup — full create/exists/reject/delete cycle.

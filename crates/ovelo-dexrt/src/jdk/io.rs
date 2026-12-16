@@ -45253,6 +45253,81 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod file_lifecycle_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const FILE: &str = "Ljava/io/File;";
+
+    fn mkfile(vm: &mut crate::Vm, path: &str) -> V {
+        let pp = jstr(vm, path);
+        let f = host(vm, FILE, HostState::Empty);
+        let _ = crate::jdk::call(vm, FILE, "<init>", "(Ljava/lang/String;)V", &[f, pp]);
+        f
+    }
+
+    /// File lifecycle inside the guest sandbox: createNewFile boolean
+    /// split (true when created, false when existing), exists accuracy,
+    /// delete cleanup — cache management logic branches on these.
+    #[test]
+    fn probe_file_lifecycle() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static CTR: AtomicU64 = AtomicU64::new(0);
+        let n = CTR.fetch_add(1, Ordering::SeqCst);
+        let uniq = format!("flc-{}-{n}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
+        let mut vm = avm();
+        let guest_dir = format!("/tmp/{uniq}");
+        let gp = format!("{guest_dir}/probe.txt");
+        // host-side fixture through the sandbox resolution
+        let hostp = super::fspath(&vm, &gp);
+        std::fs::create_dir_all(std::path::Path::new(&hostp).parent().unwrap()).unwrap();
+        let f = mkfile(&mut vm, &gp);
+        // doesn't exist yet
+        match crate::jdk::call(&mut vm, FILE, "exists", "()Z", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "absent initially"),
+            other => panic!("exists unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // create — true first time
+        match crate::jdk::call(&mut vm, FILE, "createNewFile", "()Z", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "created true"),
+            other => panic!("createNewFile unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // exists now
+        match crate::jdk::call(&mut vm, FILE, "exists", "()Z", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "exists after create"),
+            _ => panic!("exists unresolved"),
+        }
+        // second create — false (already exists)
+        match crate::jdk::call(&mut vm, FILE, "createNewFile", "()Z", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "existing false"),
+            other => panic!("createNewFile unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // delete — true
+        match crate::jdk::call(&mut vm, FILE, "delete", "()Z", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "delete true"),
+            other => panic!("delete unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, FILE, "exists", "()Z", &[f]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "gone after delete"),
+            _ => panic!("exists unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod utf8_split_probe_tests {
     use crate::jdk::*;
     use crate::V;
