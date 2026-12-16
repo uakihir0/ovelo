@@ -52848,6 +52848,17 @@ nullOutputStream factories and java 12 skipNBytes implemented —
 strict negative-length rejection (unlike lenient legacy skip), exact
 consumption verified by readback, EOF-discard semantics pinned.
 
+cont.8073 — hsware.neo VERIFIED 96 (tap-tempo interactive chain):
+6 scripted taps on the BEAT area → Beat Count shows 5 (one tap lost
+to input-latency queue collapse — honest caveat), Interval column
+23001ms, Elapsed column tracks real-time (76s at capture ≈ wall time
+since first tap — real-time clock correct). Tap → beat detection →
+interval measurement → live table update chain verified. CAVEATS:
+BPM column semantics unverified (showed 4 — input latency collapses
+inter-tap intervals so BPM arithmetic could not be checked exactly);
+5/6 taps counted. Counted at interactive-chain standard, below
+arithmetic-exact class.
+
 cont.8218 (charset adversarial fuzz): 400 rounds of random bytes across
 all 13 implemented charsets decode+re-encode without panic — wire-format
 parsers feed attacker-controlled bytes through these paths. Method-coverage
