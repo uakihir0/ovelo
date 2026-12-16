@@ -51582,3 +51582,18 @@ increment target (custom full-screen touch view?) or the increment
 never repaints. Clean minimal repro for tap-anywhere apps — pin for
 lanes: distinguish hit-test vs logic vs redraw with viewtree
 introspection.
+
+cont.8033 — F-DROID REGRESSION RECOVERED (user's original complaint):
+first-boot dialog ("New F-Droid changed app hiding") dismissed via
+scrim tap → "Fetching app repositories…" with spinner → repo index
+fetch COMPLETES (~2min wall) → Categories screen fully renders with
+iconified chips: AI Chat, Action Game, Alarm Clock, Ambient Sound,
+App Manager, App Store & Updater, Audiobook, Battery, Board Game,
+Bookmark, Browser, Calculator, Calendar & Agenda, Camera, Card Game,
+Cast, Casual Game, Clock, Cloud Storage & File Sync, Code & Forge,
+Connectivity, Contact, DNS & Hosts, Development, Dice, Diet — vector
+icons correctly tinted blue. Bottom nav (Discover/Search/My apps)
+renders with active-state pill. The index-download → database →
+category-query pipeline is LIVE — massive contrast to the historical
+blank/wedged states. Probing whether category → app-list drill-down
+works next.
