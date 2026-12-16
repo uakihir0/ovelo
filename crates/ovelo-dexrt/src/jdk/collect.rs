@@ -15391,6 +15391,55 @@ mod deep_toarray_probe_tests {
 }
 
 #[cfg(test)]
+mod atomicbool_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AB: &str = "Ljava/util/concurrent/atomic/AtomicBoolean;";
+
+    /// AtomicBoolean flag transitions: get/set roundtrip, getAndSet
+    /// prior-return, cas — one-shot flag coordination.
+    #[test]
+    fn probe_atomicbool_transitions() {
+        let mut vm = avm();
+        let a = host(&mut vm, AB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, AB, "<init>", "(Z)V", &[a, V::I32(0)]);
+        match crate::jdk::call(&mut vm, AB, "get", "()Z", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "initial false"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let _ = crate::jdk::call(&mut vm, AB, "set", "(Z)V", &[a, V::I32(1)]);
+        match crate::jdk::call(&mut vm, AB, "get", "()Z", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "set true"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // cas true->false succeeds
+        match crate::jdk::call(&mut vm, AB, "compareAndSet", "(ZZ)Z", &[a, V::I32(1), V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "cas true->false"),
+            other => panic!("cas unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // getAndSet(true) returns prior false
+        match crate::jdk::call(&mut vm, AB, "getAndSet", "(Z)Z", &[a, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "prior false"),
+            other => panic!("getAndSet unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod deque_offer_probe_tests {
     use crate::jdk::*;
     use crate::V;

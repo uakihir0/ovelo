@@ -51574,3 +51574,6 @@ half-open deletion.
 
 cont.8036 (capture extraction pinned healthy): groupCount, indexed
 group extraction.
+
+cont.8037 (atomicbool transitions pinned healthy): set/get roundtrip,
+cas boolean, prior-return.
