@@ -52898,6 +52898,13 @@ gate (compare/mismatch duplicate arm — kept first mismatch arm
 semantics; missing cfg(test) on two time.rs probe modules; stray
 duplicated #[test]; match-on-wildcard; redundant matches!).
 
+cont.8074 — de.chadenas.cpudefense PIN (blank-game-surface family):
+menu renders with full theming (circuit traces, DIP switch bitmap,
+metallic buttons — fidelity good), clickview START NEW GAME hit=true,
+but the game screen is entirely white-blank. Same family as OPMT —
+the game surface (custom canvas or GL) never draws. Menu-navigation
+input chain works; gameplay unverifiable. NOT counted.
+
 cont.8220 (defect #152: map hash-index corruption — wrong-entry removes
 and duplicate keys): the collection invariant fuzz caught a LIVE defect
 in the incremental map index. Shape: remove(k) shifts every later pair
