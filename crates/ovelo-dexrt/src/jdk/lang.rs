@@ -16357,6 +16357,74 @@ mod array_reflect_probe_tests {
 }
 
 #[cfg(test)]
+mod math_func_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const MATH: &str = "Ljava/lang/Math;";
+
+    /// Math function exactness: abs of MIN_VALUE stays negative (the
+    /// famous overflow edge), max/min NaN propagation, floor/ceil/round
+    /// semantics, signum.
+    #[test]
+    fn probe_math_edge_functions() {
+        let mut vm = avm();
+        // abs(Integer.MIN_VALUE) is Integer.MIN_VALUE — overflow wraps
+        match crate::jdk::call(&mut vm, MATH, "abs", "(I)I", &[V::I32(i32::MIN)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), i32::MIN, "MIN_VALUE abs wraps"),
+            other => panic!("abs unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // max with NaN propagates NaN
+        match crate::jdk::call(&mut vm, MATH, "max", "(DD)D", &[V::F64(f64::NAN), V::F64(1.0)]) {
+            Ok(Some(Some(v))) => {
+                if let V::F64(f) = v {
+                    assert!(f.is_nan(), "max NaN propagates");
+                } else {
+                    panic!("max not f64");
+                }
+            }
+            _ => panic!("max unresolved"),
+        }
+        // floor/ceil/round
+        match crate::jdk::call(&mut vm, MATH, "floor", "(D)D", &[V::F64(2.7)]) {
+            Ok(Some(Some(V::F64(f)))) => assert_eq!(f, 2.0, "floor"),
+            other => panic!("floor unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, MATH, "ceil", "(D)D", &[V::F64(2.1)]) {
+            Ok(Some(Some(V::F64(f)))) => assert_eq!(f, 3.0, "ceil"),
+            _ => panic!("ceil unresolved"),
+        }
+        // java round is half-UP (floor(x+0.5)) — 2.5 rounds to 3, -2.5 to -2
+        match crate::jdk::call(&mut vm, MATH, "round", "(D)J", &[V::F64(2.5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 3, "round half up positive"),
+            _ => panic!("round unresolved"),
+        }
+        match crate::jdk::call(&mut vm, MATH, "round", "(D)J", &[V::F64(-2.5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), -2, "round half up negative"),
+            _ => panic!("round unresolved"),
+        }
+        // signum
+        match crate::jdk::call(&mut vm, MATH, "signum", "(D)D", &[V::F64(-42.0)]) {
+            Ok(Some(Some(V::F64(f)))) => assert_eq!(f, -1.0, "signum negative"),
+            other => panic!("signum unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

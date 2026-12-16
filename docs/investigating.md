@@ -50552,3 +50552,7 @@ arrays, length, set/get round trip, null-default slots.
 cont.7909 (immutable collection contracts pinned healthy):
 emptyList zero-size + UOE on mutation, unmodifiable view read-through
 + add/set rejection.
+
+cont.7910 (Math edge functions pinned healthy): MIN_VALUE abs wrap,
+NaN propagation, floor/ceil/round-half-up, signum. scalar census floor
+re-confirmed.
