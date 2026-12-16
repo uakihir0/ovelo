@@ -15391,6 +15391,59 @@ mod deep_toarray_probe_tests {
 }
 
 #[cfg(test)]
+mod atomiclong_cas_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ALG: &str = "Ljava/util/concurrent/atomic/AtomicLong;";
+
+    /// AtomicLong cas outcome matrix: matching expect succeeds and
+    /// swaps, mismatching refuses and preserves — cas loop foundations.
+    #[test]
+    fn probe_atomiclong_cas_matrix() {
+        let mut vm = avm();
+        let a = host(&mut vm, ALG, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ALG, "<init>", "(J)V", &[a, V::I64(10)]);
+        // matching cas — true, value becomes 20
+        match crate::jdk::call(&mut vm, ALG, "compareAndSet", "(JJ)Z", &[a, V::I64(10), V::I64(20)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "match cas true"),
+            other => panic!("cas unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, ALG, "get", "()J", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 20, "swapped"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // mismatching cas — false, preserved
+        match crate::jdk::call(&mut vm, ALG, "compareAndSet", "(JJ)Z", &[a, V::I64(99), V::I64(50)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "mismatch cas false"),
+            other => panic!("cas unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, ALG, "get", "()J", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 20, "preserved"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // getAndAdd — prior returned
+        match crate::jdk::call(&mut vm, ALG, "getAndAdd", "(J)J", &[a, V::I64(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 20, "prior returned"),
+            other => panic!("getAndAdd unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod enumset_probe_tests {
     use crate::jdk::*;
     use crate::V;

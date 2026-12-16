@@ -51533,3 +51533,12 @@ Counter-evidence: me.tsukanov.counter taps confirmed dispatched
 (inputdbg a0/a1 fired+returned, 4 taps) yet counter stayed 0 —
 ambiguous input-vs-logic-vs-redraw, NOT counted, logged as pin
 candidate.
+
+cont.8028 (files.write convenience pinned healthy): exact byte landing
+through the nio one-shot idiom.
+
+cont.8029 (atomiclong cas matrix pinned healthy): match/mismatch
+outcomes, getAndAdd prior-return.
+
+cont.8030 (charset encoding matrix pinned healthy): utf16 wide
+encoding, utf8 exact ascii.

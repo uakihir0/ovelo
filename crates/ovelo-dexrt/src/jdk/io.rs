@@ -45343,6 +45343,59 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod files_write_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn fixture(name: &str) -> String {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static C: AtomicU64 = AtomicU64::new(0);
+        let uniq = format!(
+            "ovelo-{}-{}-{}",
+            std::process::id(),
+            C.fetch_add(1, Ordering::Relaxed),
+            name
+        );
+        std::env::temp_dir().join(uniq).to_string_lossy().into_owned()
+    }
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Files.write/readAllBytes convenience pair: bytes written land
+    /// exactly, readback round trips — the one-shot file io idiom.
+    #[test]
+    fn probe_files_write_readback() {
+        let mut vm = avm();
+        let path = fixture("files-probe.txt");
+        let real = super::fspath(&vm, &path);
+        std::fs::write(&real, b"seed").unwrap();
+        // write bytes through Files.write
+        let pj = jstr(&mut vm, &path);
+        let path_obj = match crate::jdk::call(&mut vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[pj]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("Paths.get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let payload = arr(&mut vm, "B", vec![V::I32(104), V::I32(105)]);
+        let w = crate::jdk::call(&mut vm, "Ljava/nio/file/Files;", "write", "(Ljava/nio/file/Path;[B)Ljava/nio/file/Path;", &[path_obj, payload]);
+        assert!(matches!(w, Ok(Some(_))), "write resolves: {}", matches!(w, Ok(Some(_))));
+        // read back via host
+        let content = std::fs::read(&real).unwrap();
+        assert_eq!(content, b"hi", "bytes landed exactly");
+    }
+}
+
+#[cfg(test)]
 mod bais_mark_probe_tests {
     use crate::jdk::*;
     use crate::V;

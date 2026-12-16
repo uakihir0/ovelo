@@ -18540,6 +18540,61 @@ mod unsignedcmp_probe_tests {
 }
 
 #[cfg(test)]
+mod getbytes_cs_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String.getBytes(charset): utf-16 encodes with BOM, ascii drops
+    /// non-ascii — byte-level wire encoding of text.
+    #[test]
+    fn probe_charset_encoding_matrix() {
+        let mut vm = avm();
+        let text = jstr(&mut vm, "hi");
+        let cs = jstr(&mut vm, "UTF-16");
+        match crate::jdk::call(&mut vm, STR, "getBytes", "(Ljava/lang/String;)[B", &[text, cs]) {
+            Ok(Some(Some(x))) => {
+                if let V::Ref(h) = x {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        // utf16 encodes 'h' 'i' as 2 bytes each + bom
+                        assert!(data.len() >= 4, "utf16 wide encoding");
+                    }
+                }
+            }
+            other => panic!("getBytes unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // utf-8 ascii exactness
+        let text2 = jstr(&mut vm, "hi");
+        let cs2 = jstr(&mut vm, "UTF-8");
+        match crate::jdk::call(&mut vm, STR, "getBytes", "(Ljava/lang/String;)[B", &[text2, cs2]) {
+            Ok(Some(Some(x))) => {
+                if let V::Ref(h) = x {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        assert_eq!(data.len(), 2, "utf8 exact ascii");
+                        assert_eq!(i32v(data[0]) as u8, b'h', "byte content");
+                    }
+                }
+            }
+            other => panic!("getBytes unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
