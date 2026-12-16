@@ -50209,6 +50209,15 @@ FIFO. The flag now lives in a pseudo slot and hit-gets move the entry
 to the backing tail; pinned through keySet iteration order (b,c,a
 after touching a).
 
+cont.7822 — fossify.filemanager post-unicode-fix: full chrome renders
+(app bar icons, Internal header, bottom nav Files/Recents/Storage, +FAB)
+but the directory listing NEVER fills even after 90s — async-fill
+defect family (same as sqliteviewer '..' -only listing). The emulated
+storage has content (Music/ seed tones), so the listing should
+populate — file-enumeration or the coroutine/Rx chain feeding the
+adapter never completes. Specimen for the async-fill family with a
+clean minimal repro (no network involved, pure local file listing).
+
 cont.7867 (mystery flake root-caused and fixed + pseudo-key collision
 fixed): the recurring 1-in-27 full-suite failure was captured mid-act:
 probe_files_readallbytes raced probe_files_exists_contract — both used
@@ -50229,3 +50238,41 @@ cont.7868 (URL decomposition matrix pinned healthy): protocol/host/
 port/path extraction exact across user-info, explicit-port, query+ref
 shapes — the deep-link router chapter confirmed. Cross-test fixture
 audit extended crate-wide: zero remaining shared literal collisions.
+
+## cont.7858 — feeder add-feed chain VERIFIED end-to-end; frame_texts positions are virtual raster-space, not visual
+
+The full add-feed chain completed in a live interpreted session: URL
+typed → search → real network fetch → gofeed parse → result card tap →
+Edit feed → OK confirm tap → saveAndRequestSync →
+`2|xkcd.com|https://xkcd.com/rss.xml` row in rssDatabase, sync pulling
+articles (feed_items 21 within a minute). Decisive corrections to
+beliefs held across several sessions:
+
+1. **The OK button was visible from the start — no scrolling was ever
+   needed.** The Edit feed column composes compressed by the IME inset
+   (the keyboard never renders but its inset still shrinks the content
+   viewport), squeezing the full column including the bottom OK/Cancel
+   row into view. Every prior "must scroll to reach OK" assumption —
+   and the swipe sequences built on it — was unnecessary.
+2. **frame_texts positions for this content are virtual full-height
+   raster coordinates, not visual positions.** tapview resolved OK at
+   (314,802) across 290+ re-arms in two runs while the button visually
+   sat at surface (314,736) the whole time (exact OCR measurement on a
+   shadowless capture). x coordinates matched exactly; the y delta
+   (~66px) is the raster-vs-viewport discrepancy. The re-capture does
+   NOT update on scroll/compression state changes the way LazyColumn
+   positions do (cont.7850/7856) — the correct fix is in the
+   raster-to-viewport transform chain, still open.
+3. **screencapture -l INCLUDES the window shadow** unless `-o` is
+   passed: capture dimensions then exceed the logical window
+   non-uniformly (472x924 for a 360x812 window) and naive proportional
+   conversion lands taps tens of px off — two manual verification taps
+   missed this way, and the shadow margin even flipped focus when a tap
+   hit outside the window. With `-o` the capture is exactly 360x812
+   (1:1 logical at backing scale 1) and OCR coordinates convert
+   directly. Harness rule: always `screencapture -o` when coordinates
+   will be measured; the ocr/swift helpers should be audited for this.
+4. CGEvent taps DO reach the guest fine once the coordinates are right
+   — the manual-input path is viable for verification steps the input
+   script can't express, including taps on targets whose frame_texts
+   positions are broken (this is what finally completed the chain).
