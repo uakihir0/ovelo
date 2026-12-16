@@ -15793,7 +15793,6 @@ mod unmodifiable_tests {
 #[cfg(test)]
 mod cyclicbarrier_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn bvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16000,7 +15999,6 @@ mod joiner_probe_tests {
 #[cfg(test)]
 mod sparse_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn svm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16140,7 +16138,6 @@ mod deep_toarray_probe_tests {
 #[cfg(test)]
 mod clq_nonblock_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16185,7 +16182,6 @@ mod clq_nonblock_probe_tests {
 #[cfg(test)]
 mod sublist_write_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16275,7 +16271,6 @@ mod joiner_wrap_probe_tests {
 #[cfg(test)]
 mod intarray_isolate_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16326,7 +16321,6 @@ mod intarray_isolate_probe_tests {
 #[cfg(test)]
 mod cow_iter_probe_tests2 {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16420,7 +16414,6 @@ mod singleton_coll_probe_tests {
 #[cfg(test)]
 mod atomicbool_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16512,7 +16505,6 @@ mod deque_offer_probe_tests {
 #[cfg(test)]
 mod atomiclong_cas_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16565,7 +16557,6 @@ mod atomiclong_cas_probe_tests {
 #[cfg(test)]
 mod enumset_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn evm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16728,7 +16719,6 @@ mod enumset_probe_tests {
 #[cfg(test)]
 mod future_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn fvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16848,7 +16838,6 @@ mod future_probe_tests {
 #[cfg(test)]
 mod thread_state_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16904,7 +16893,6 @@ mod thread_state_probe_tests {
 #[cfg(test)]
 mod chm_null_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16948,7 +16936,6 @@ mod chm_null_probe_tests {
 #[cfg(test)]
 mod sublist_view_probe_tests2 {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16993,7 +16980,6 @@ mod sublist_view_probe_tests2 {
 #[cfg(test)]
 mod defensive_copy_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17037,7 +17023,6 @@ mod defensive_copy_probe_tests {
 #[cfg(test)]
 mod identitymap_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17206,7 +17191,6 @@ mod skiplist_order_probe_tests {
 #[cfg(test)]
 mod objects_util_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17255,7 +17239,6 @@ mod objects_util_probe_tests {
 #[cfg(test)]
 mod blockingq_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17358,7 +17341,6 @@ mod atomicref_probe_tests {
 #[cfg(test)]
 mod atomiclong_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17413,7 +17395,6 @@ mod atomiclong_probe_tests {
 #[cfg(test)]
 mod arrays_fill_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17474,7 +17455,6 @@ mod arrays_fill_probe_tests {
 #[cfg(test)]
 mod putifabsent_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17525,7 +17505,6 @@ mod putifabsent_probe_tests {
 #[cfg(test)]
 mod pq_order_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17579,7 +17558,6 @@ mod pq_order_probe_tests {
 #[cfg(test)]
 mod indexof_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17679,7 +17657,6 @@ mod reentrant_probe_tests {
 #[cfg(test)]
 mod atomic_array_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17736,7 +17713,6 @@ mod atomic_array_probe_tests {
 #[cfg(test)]
 mod freq_disjoint_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17787,7 +17763,6 @@ mod freq_disjoint_probe_tests {
 #[cfg(test)]
 mod sort_null_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17834,7 +17809,6 @@ mod sort_null_probe_tests {
 #[cfg(test)]
 mod enumeration_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17889,7 +17863,6 @@ mod enumeration_probe_tests {
 #[cfg(test)]
 mod peek_edge_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17940,7 +17913,6 @@ mod peek_edge_probe_tests {
 #[cfg(test)]
 mod semaphore_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18116,7 +18088,6 @@ mod iterator_edge_probe_tests {
 #[cfg(test)]
 mod cow_snapshot_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18174,7 +18145,6 @@ mod cow_snapshot_probe_tests {
 #[cfg(test)]
 mod subclass_instantiate_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// A dex subclass of ArrayList instantiated through the vm: does
     /// the object carry usable collection state? Apps subclass platform
@@ -18215,7 +18185,6 @@ mod subclass_instantiate_probe_tests {
 #[cfg(test)]
 mod deque_dual_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18277,7 +18246,6 @@ mod deque_dual_probe_tests {
 #[cfg(test)]
 mod bitset_convert_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18337,7 +18305,6 @@ mod bitset_convert_probe_tests {
 #[cfg(test)]
 mod hashmap_null_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18396,7 +18363,6 @@ mod hashmap_null_probe_tests {
 #[cfg(test)]
 mod collections_misc_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18455,7 +18421,6 @@ mod collections_misc_probe_tests {
 #[cfg(test)]
 mod sort_stability_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18504,7 +18469,6 @@ mod sort_stability_probe_tests {
 #[cfg(test)]
 mod atomic_deep_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18568,7 +18532,6 @@ mod atomic_deep_probe_tests {
 #[cfg(test)]
 mod base64_matrix_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18697,7 +18660,6 @@ mod uuid_probe_tests {
 #[cfg(test)]
 mod arrays_misc_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18764,7 +18726,6 @@ mod arrays_misc_probe_tests {
 #[cfg(test)]
 mod list_remove_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18820,7 +18781,6 @@ mod list_remove_probe_tests {
 #[cfg(test)]
 mod optional_deep_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18886,7 +18846,6 @@ mod optional_deep_probe_tests {
 #[cfg(test)]
 mod stream_pipeline_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18955,7 +18914,6 @@ mod stream_pipeline_probe_tests {
 #[cfg(test)]
 mod collections_immut_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19129,7 +19087,6 @@ mod string_case_probe_tests {
 #[cfg(test)]
 mod concurrent_replace_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19205,7 +19162,6 @@ mod concurrent_replace_probe_tests {
 #[cfg(test)]
 mod iterator_remove_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19265,7 +19221,6 @@ mod iterator_remove_probe_tests {
 #[cfg(test)]
 mod sublist_writeback_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19310,7 +19265,6 @@ mod sublist_writeback_probe_tests {
 #[cfg(test)]
 mod map_view_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19391,7 +19345,6 @@ mod map_view_probe_tests {
 #[cfg(test)]
 mod collection_equality_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19452,7 +19405,6 @@ mod collection_equality_probe_tests {
 #[cfg(test)]
 mod random_determinism_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19519,7 +19471,6 @@ mod random_determinism_probe_tests {
 #[cfg(test)]
 mod arrays_edge_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19584,7 +19535,6 @@ mod arrays_edge_probe_tests {
 #[cfg(test)]
 mod bitset_ops_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19649,7 +19599,6 @@ mod bitset_ops_probe_tests {
 #[cfg(test)]
 mod lhm_access_order_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19718,7 +19667,6 @@ mod lhm_access_order_probe_tests {
 #[cfg(test)]
 mod queue_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19803,7 +19751,6 @@ mod queue_probe_tests {
 #[cfg(test)]
 mod vector_legacy_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19924,7 +19871,6 @@ mod rwlock_probe_tests {
 #[cfg(test)]
 mod string_split_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19968,7 +19914,6 @@ mod string_split_probe_tests {
 #[cfg(test)]
 mod math_exactness_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -20028,7 +19973,6 @@ mod math_exactness_probe_tests {
 #[cfg(test)]
 mod collections_algo_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -20155,7 +20099,6 @@ mod iterator_contract_probe_tests {
 #[cfg(test)]
 mod binarysearch_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -20209,7 +20152,6 @@ mod binarysearch_probe_tests {
 #[cfg(test)]
 mod treemap_nav_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -20291,7 +20233,6 @@ mod treemap_nav_probe_tests {
 #[cfg(test)]
 mod bitset_negative_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -20329,7 +20270,6 @@ mod bitset_negative_probe_tests {
 #[cfg(test)]
 mod bitset_semantics_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -20404,7 +20344,6 @@ mod bitset_semantics_probe_tests {
 #[cfg(test)]
 mod chm_compute_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -20535,7 +20474,6 @@ mod boxing_cache_probe_tests {
 #[cfg(test)]
 mod hashconsistency_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -20671,7 +20609,6 @@ mod uuid_contract_probe_tests {
 #[cfg(test)]
 mod atomic_ordering_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -20725,7 +20662,6 @@ mod atomic_ordering_probe_tests {
 #[cfg(test)]
 mod chm_conditional_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     const CHM: &str = "Ljava/util/concurrent/ConcurrentHashMap;";
 
@@ -20891,7 +20827,6 @@ mod cow_probe_tests {
 #[cfg(test)]
 mod exchanger_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     const EX: &str = "Ljava/util/concurrent/Exchanger;";
 
@@ -20935,7 +20870,6 @@ mod exchanger_probe_tests {
 #[cfg(test)]
 mod phaser_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     const PH: &str = "Ljava/util/concurrent/Phaser;";
 
@@ -21041,7 +20975,6 @@ mod phaser_probe_tests {
 #[cfg(test)]
 mod immutable_factory_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -21163,7 +21096,6 @@ mod immutable_factory_probe_tests {
 #[cfg(test)]
 mod arrays_hashcode_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     const ARR: &str = "Ljava/util/Arrays;";
 
@@ -21235,7 +21167,6 @@ mod arrays_hashcode_probe_tests {
 #[cfg(test)]
 mod executor_future_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     const FUT: &str = "Ljava/util/concurrent/Future;";
 
@@ -21496,7 +21427,6 @@ mod atomic_stamped_probe_tests {
 #[cfg(test)]
 mod map_contract_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn mmap(desc: &str) -> (crate::Vm, V) {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -21561,7 +21491,6 @@ mod map_contract_probe_tests {
 #[cfg(test)]
 mod equality_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn mk(vm: &mut crate::Vm, items: Vec<V>) -> V {
         host(vm, "Ljava/util/ArrayList;", HostState::List(items))
@@ -21649,7 +21578,6 @@ mod equality_probe_tests {
 #[cfg(test)]
 mod list_iter_mutation_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// ListIterator.set replaces the element next() returned; add inserts
     /// at the cursor. Both were constant no-op stubs.
@@ -21738,7 +21666,6 @@ mod list_iter_mutation_tests {
 #[cfg(test)]
 mod cme_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn list_vm() -> (crate::Vm, V) {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -21807,7 +21734,6 @@ mod cme_probe_tests {
 #[cfg(test)]
 mod list_copy_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn list_vm() -> (crate::Vm, V) {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -21915,7 +21841,6 @@ mod list_copy_probe_tests {
 #[cfg(test)]
 mod atomic_array_bounds_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #85 pin: a negative index on an atomic array op throws —
     /// it must never redirect at element 0.
@@ -22237,7 +22162,6 @@ mod map_merge_tests {
 #[cfg(test)]
 mod deque_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn dvm2() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -22340,7 +22264,6 @@ mod deque_probe_tests {
 #[cfg(test)]
 mod iterator_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn ivm2() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -22436,7 +22359,6 @@ mod iterator_probe_tests {
 #[cfg(test)]
 mod optional_probe_tests2 {
     use crate::jdk::*;
-    use crate::V;
 
     fn ovm2() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -22533,7 +22455,6 @@ mod optional_probe_tests2 {
 #[cfg(test)]
 mod collections_util_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn cvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -22671,7 +22592,6 @@ mod collections_util_probe_tests {
 #[cfg(test)]
 mod map_null_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn nvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -22742,7 +22662,6 @@ mod map_null_probe_tests {
 #[cfg(test)]
 mod map_order_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn mvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -22852,7 +22771,6 @@ mod map_order_probe_tests {
 #[cfg(test)]
 mod atomic_probe_tests2 {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -22905,7 +22823,6 @@ mod atomic_probe_tests2 {
 #[cfg(test)]
 mod latch_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn lvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -22992,7 +22909,6 @@ mod latch_probe_tests {
 #[cfg(test)]
 mod sublist_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn svm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -23370,7 +23286,6 @@ mod arrays_copy_probe_tests {
 #[cfg(test)]
 mod timeunit_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn tvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -23439,7 +23354,6 @@ mod timeunit_probe_tests {
 #[cfg(test)]
 mod optional_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn opt_vm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -23507,7 +23421,6 @@ mod optional_probe_tests {
 #[cfg(test)]
 mod queue_deque_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn q_vm(desc: &str, items: Vec<V>) -> (crate::Vm, V) {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -23649,7 +23562,6 @@ mod arrays_aslist_probe_tests {
 #[cfg(test)]
 mod exotic_collection_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn xvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -23760,7 +23672,6 @@ mod exotic_collection_probe_tests {
 #[cfg(test)]
 mod blocking_queue_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn bvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -23867,7 +23778,6 @@ mod blocking_queue_probe_tests {
 #[cfg(test)]
 mod equality_contract_probe_tests2 {
     use crate::jdk::*;
-    use crate::V;
 
     fn qvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -23971,7 +23881,6 @@ mod equality_contract_probe_tests2 {
 #[cfg(test)]
 mod concurrent_sync_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn cvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -24143,7 +24052,6 @@ mod executor_probe_tests {
 #[cfg(test)]
 mod atomic_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -24248,7 +24156,6 @@ mod atomic_probe_tests {
 #[cfg(test)]
 mod atomic_arr_width_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -24325,7 +24232,6 @@ mod atomic_arr_width_probe_tests {
 #[cfg(test)]
 mod props_xml_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn pxvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -24443,7 +24349,6 @@ mod props_xml_probe_tests {
 #[cfg(test)]
 mod stampedlock_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// StampedLock single-threaded contract: acquisitions succeed with
     /// distinct stamps, optimistic validation fails exactly across a
@@ -24494,7 +24399,6 @@ mod stampedlock_probe_tests {
 #[cfg(test)]
 mod vector_legacy_hashtable_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn vvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -25569,6 +25473,37 @@ mod entry_writeback_probe_tests {
             Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("after"), "write-through to backing map"),
             _ => panic!("get unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod skiplistmap_probe_tests {
+    use crate::jdk::*;
+
+    /// ConcurrentSkipListMap — the concurrent sorted map. Verify whether
+    /// the navigable/sorted machinery reaches it through the interface
+    /// hierarchy (assignable dispatch) or it is unresolved.
+    #[test]
+    fn probe_skiplistmap_dispatch() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CSLM: &str = "Ljava/util/concurrent/ConcurrentSkipListMap;";
+        let m = host(&mut vm, CSLM, HostState::Map(vec![]));
+        let k = jstr(&mut vm, "beta");
+        let v = jstr(&mut vm, "2");
+        let _put = crate::jdk::call(&mut vm, CSLM, "put", "", &[m, k, v]);
+        let size = crate::jdk::call(&mut vm, CSLM, "size", "", &[m]);
+        let first = crate::jdk::call(&mut vm, CSLM, "firstKey", "", &[m]);
+        assert!(matches!(first, Ok(Some(Some(V::Ref(h)))) if h != 0), "firstKey answers the key");
+        assert!(matches!(size, Ok(Some(Some(sz))) if i32v(sz) == 1), "size 1 after put");
     }
 }
 

@@ -5874,7 +5874,6 @@ mod currency_tests {
 #[cfg(test)]
 mod bitset_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn bvm2() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -5963,7 +5962,6 @@ mod bitset_probe_tests {
 #[cfg(test)]
 mod uuid_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn uvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -6063,7 +6061,6 @@ mod uuid_probe_tests {
 #[cfg(test)]
 mod base64_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn b64vm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -6175,7 +6172,6 @@ mod base64_probe_tests {
 #[cfg(test)]
 mod objects_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn ovm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -6247,7 +6243,6 @@ mod objects_probe_tests {
 #[cfg(test)]
 mod string_tokenizer_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn stvm(text: &str, delim: &str) -> (crate::Vm, V) {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -6436,7 +6431,6 @@ mod calendar_probe_tests {
 #[cfg(test)]
 mod properties_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn pvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -6682,7 +6676,6 @@ fn prefs_paths(vm: &mut crate::Vm) -> u32 {
 #[cfg(test)]
 mod prefs_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     const PREFS: &str = "Ljava/util/prefs/Preferences;";
 
@@ -6819,7 +6812,6 @@ mod prefs_probe_tests {
 #[cfg(test)]
 mod stream_contract_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn svm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -7181,7 +7173,6 @@ mod util_tests {
 #[cfg(test)]
 mod objects_checks_contract_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -7261,7 +7252,6 @@ mod objects_checks_contract_tests {
 #[cfg(test)]
 mod jul_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -7448,7 +7438,6 @@ mod cf_copy_probe_tests {
 #[cfg(test)]
 mod stream_parallel_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #167 — isParallel answered constant false; parallel() and
     /// sequential() did not track the pipeline mode. java: isParallel
@@ -7490,7 +7479,6 @@ mod stream_parallel_probe_tests {
 #[cfg(test)]
 mod currency_avail_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #186 — getAvailableCurrencies answered a constant empty
     /// set. java: the ISO codes the runtime supports.
@@ -7520,7 +7508,7 @@ mod currency_avail_probe_tests {
                     panic!("not a list-backed set");
                 }
             }
-            other => panic!("getAvailableCurrencies unresolved"),
+            _other => panic!("getAvailableCurrencies unresolved"),
         }
         // fractional digits sanity for members: JPY 0, USD 2
         let jj = jstr(&mut vm, "JPY");

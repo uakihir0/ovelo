@@ -53872,3 +53872,9 @@ end-to-end retest INCONCLUSIVE — input script stalled after the first
 tap in two consecutive boots (cold-boot variance; keys never
 dispatched), deadhash control unaffected (forward-correct input still
 lands). Retest when boots cooperate.
+
+cont.8303 (skiplistmap coverage + clippy sweep): ConcurrentSkipListMap verified
+working through interface dispatch (put/size/firstKey pin). Redundant
+`use crate::V;` imports swept across probe modules (jdk glob re-exports),
+probe-only clippy warnings cleaned — remaining lib warnings are the
+concurrent session's iget_pos_cache territory.
