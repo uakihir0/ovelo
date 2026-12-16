@@ -53796,3 +53796,7 @@ cont.8296 (defect #185 FileSystem.getPathMatcher): unimplemented — glob
 filtering in file pickers/managers. glob→regex compiler (`*` within segment,
 `**` across, `?` single non-separator, `[...]` classes) + PathMatcher.matches
 with full-span semantics. Pin locks the segment-crossing distinction.
+
+cont.8297 (defect #186 Currency.getAvailableCurrencies): constant empty set —
+money pickers enumerating ISO currencies saw nothing. Populated with the
+covered ISO codes; JPY zero-decimal sanity pinned.
