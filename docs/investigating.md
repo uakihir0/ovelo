@@ -53559,3 +53559,14 @@ returning the receiver is java-exact.
 - Gated probe families: wtrace/obsdbg/cryptodbg/invdbg/mcount/mtrace/eqdbg/cordbg/appdbg/dsdbg/canceldbg/scope_nocancel/hotcall/viewdbg/fragdbg/imgdbg2/ctorres/methdbg/kpdbg/movedbg/mtraceret and the nested mtrace options. Debug behavior verified positive with `OVELO_INVDBG=1` (`[inv]` lines still fire).
 - Controlled A/B methodology: same-machine test binaries compiled pre/post patch, alternated 7 runs each to cancel thermal and cache drift. Compiled invoke lane median **263→246ns**; interpreted-frame invoke lane median **227→212ns** (about -6.5%). Earlier single-run contradictions were process-to-process noise.
 - 2597 lib tests green; strict clippy errors 0. perf-baseline thresholds tightened for the two invoke lanes (306/257ns respectively); dense/iget unchanged.
+
+cont.8281 (defects #169/#170/#171 discarding-setter family): the bulk scan of
+setter arms that answer Some(None) surfaced three java-side defects.
+#169 Throwable.addSuppressed discarded and getSuppressed answered constant
+empty — try-with-resources causal chains lost; now round-trips with java-exact
+IAE on self-suppression and NPE on null. #170 TimeZone.setDefault discarded —
+user-selected timezones silently rendered in the host zone; now sticks VM-wide
+via the user.timezone system property (same channel the real JDK consults).
+#171 System.setOut/setErr/setIn discarded AND System.out minted fresh per sget
+— identity-broken and redirection-deaf; now identity-stable singletons through
+fw_singletons, replaceable by the setters.
