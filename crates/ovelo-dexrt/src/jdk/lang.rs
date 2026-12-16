@@ -16654,7 +16654,6 @@ mod threadlocal_probe_tests {
 #[cfg(test)]
 mod class_intro_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16751,7 +16750,6 @@ mod sysprops_probe_tests2 {
 #[cfg(test)]
 mod stringsearch_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
