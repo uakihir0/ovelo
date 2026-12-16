@@ -53426,3 +53426,9 @@ rarities).
 cont.8268 (Math.clamp implemented): java 21 bounds-checking utility —
 in-range identity, boundary clamping, inverted-bounds IAE, NaN passthrough.
 Scan residue list on the core java surface is now empty.
+
+cont.8269 (componentType/arrayType real answers + clippy hygiene):
+constant-null reflective array introspection fixed — element class for
+array types, array-of-this minted for arrayType. Bare-constant audit
+across java.* lanes is now dry: every remaining constant answer carries
+a justification comment.

@@ -6706,7 +6706,32 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             }
         }
         "desiredAssertionStatus" => Some(Some(V::I32(0))),
-        "arrayType" | "componentType" => Some(Some(V::Ref(0))),
+        "componentType" => {
+            // kotlin-reflect style componentType(): element class for
+            // array classes, null otherwise — the constant-null answer
+            // broke reflective array introspection through this path.
+            let d = match args[0] {
+                V::Ref(h) => class_desc_of(vm, h).unwrap_or_default(),
+                _ => String::new(),
+            };
+            Some(Some(if let Some(inner) = d.strip_prefix('[') {
+                class_obj(vm, inner.to_string())
+            } else {
+                V::Ref(0)
+            }))
+        }
+        // arrayType() mints the array-of-this class object.
+        "arrayType" => {
+            let d = match args[0] {
+                V::Ref(h) => class_desc_of(vm, h).unwrap_or_default(),
+                _ => String::new(),
+            };
+            Some(Some(if d.is_empty() {
+                V::Ref(0)
+            } else {
+                class_obj(vm, format!("[{d}"))
+            }))
+        }
         _ => None,
     })
 }
@@ -8281,7 +8306,7 @@ fn reflect_call(
                 _ => 0,
             };
             let flags = pseudo_get(vm, h, crate::jdk::P_FLAGS)
-                .map(|v| i32v(v))
+                .map(i32v)
                 .unwrap_or(0);
             Some(Some(V::I32((flags & 0x4000 != 0) as i32)))
         }
