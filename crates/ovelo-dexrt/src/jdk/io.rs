@@ -42205,6 +42205,73 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod datastream_utf_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DOS: &str = "Ljava/io/DataOutputStream;";
+    const DIS: &str = "Ljava/io/DataInputStream;";
+
+    /// writeUTF/readUTF round-trip including multibyte — java's
+    /// modified-UTF-8 with the 2-byte length prefix is THE wire format
+    /// of countless legacy protocols.
+    #[test]
+    fn probe_datastream_utf_roundtrip() {
+        let mut vm = avm();
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "()V", &[sink]);
+        let dos = host(&mut vm, DOS, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, sink]);
+        assert!(r0.is_ok(), "ctor ok");
+        let text = jstr(&mut vm, "héllo日本");
+        let r1 = crate::jdk::call(&mut vm, DOS, "writeUTF", "(Ljava/lang/String;)V", &[dos, text]);
+        assert!(r1.is_ok(), "writeUTF ok");
+        // read back through a matching input stream
+        let bytes_v = match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "toByteArray", "()[B", &[sink]) {
+            Ok(Some(Some(b))) => b,
+            _ => panic!("toByteArray unresolved"),
+        };
+        let raw: Vec<u8> = match bytes_v {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| i32v(*x) as u8).collect(),
+                _ => vec![],
+            },
+            _ => vec![],
+        };
+        // first two bytes are the length prefix — must match the MUTF-8
+        // encoded length, not the char count
+        assert!(raw.len() > 2, "has prefix + payload");
+        let len = ((raw[0] as usize) << 8) | raw[1] as usize;
+        assert_eq!(len, raw.len() - 2, "length prefix matches payload bytes exactly");
+        // round trip through readUTF
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(raw), 0),
+        );
+        let dis = host(&mut vm, DIS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, src]);
+        match crate::jdk::call(&mut vm, DIS, "readUTF", "()Ljava/lang/String;", &[dis]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("héllo日本"), "utf round-trip exact"),
+            _ => panic!("readUTF unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod stream_mark_probe_tests {
     use crate::jdk::*;
     use crate::V;
