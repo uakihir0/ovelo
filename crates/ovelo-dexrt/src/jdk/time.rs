@@ -1873,6 +1873,22 @@ fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
     format_time_pattern(&formatter_pattern(vm, fmt), millis_of(vm, temporal))
 }
 
+/// Re-resolve the zone offset for a wall-clock reading after local-time
+/// arithmetic: adding days/hours to a zoned temporal keeps the WALL but
+/// the offset can change across a DST transition — carrying the stale
+/// offset forward misplaces every instant read by the shift (defect
+/// #141: spring-forward arithmetic produced a 24h instant gap where
+/// java moves 23h). First-guess rule: resolve at wall-minus-old-offset
+/// exactly like the JDK's ofLocal-and-adjust.
+fn zdt_reresolve_off(vm: &Vm, src: V, new_wall: i64, old_off: i64) -> i64 {
+    if let V::Ref(sh) = src {
+        if let Some(zv) = pseudo_get(vm, sh, P_ZONED_ZONE) {
+            return zone_off_ms_at(vm, zv, new_wall - old_off);
+        }
+    }
+    old_off
+}
+
 /// The UTC instant of a zoned temporal: host ZonedDateTime stores
 /// LOCAL wall millis plus the zone-offset pseudo — comparisons must
 /// subtract the offset or two same-instant zonings in different zones
@@ -2067,20 +2083,25 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                 1000
             };
             let s = if name.starts_with("plus") { 1 } else { -1 };
+            let new_wall = ms + s * i64v(args.get(1).copied().unwrap_or(V::I64(0))) * unit;
             let zh = host(
                 vm,
                 "Ljava/time/ZonedDateTime;",
-                HostState::Millis(
-                    ms + s * i64v(args.get(1).copied().unwrap_or(V::I64(0))) * unit,
-                ),
+                HostState::Millis(new_wall),
             );
             if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first()) {
                 if let Some(off) = pseudo_get(vm, *src, P_ZONED_OFF) {
-                    pseudo_set(vm, zhh, P_ZONED_OFF, off);
+                    let off_ms = match off {
+                        V::I64(o) => o,
+                        V::I32(o) => o as i64,
+                        _ => 0,
+                    };
+                    let new_off = zdt_reresolve_off(vm, V::Ref(*src), new_wall, off_ms);
+                    pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(new_off));
                     if let Some(zv) = pseudo_get(vm, *src, P_ZONED_ZONE) {
                         pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
                     }
-}
+                }
             }
             Some(Some(zh))
         }
@@ -2205,23 +2226,30 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
         }
         "plusDays" | "minusDays" => {
             let sign = if name.starts_with("plus") { 1 } else { -1 };
+            let new_wall = ms + sign * i64v(args.get(1).copied().unwrap_or(V::I64(0))) * 86_400_000;
             let zh = host(
                 vm,
                 "Ljava/time/ZonedDateTime;",
-                HostState::Millis(
-                    ms + sign * i64v(args.get(1).copied().unwrap_or(V::I64(0))) * 86_400_000,
-                ),
+                HostState::Millis(new_wall),
             );
             // the zone offset rides along — dropping it makes the
             // result read zoneless (`%ts`/`%tz` of a derived zoned
-            // temporal must not throw).
+            // temporal must not throw). Across a DST transition the
+            // carried offset is RE-RESOLVED: stale offsets misplace
+            // every instant read (defect #141).
             if let (V::Ref(zhh), Some(V::Ref(src))) = (zh, args.first()) {
                 if let Some(off) = pseudo_get(vm, *src, P_ZONED_OFF) {
-                    pseudo_set(vm, zhh, P_ZONED_OFF, off);
+                    let off_ms = match off {
+                        V::I64(o) => o,
+                        V::I32(o) => o as i64,
+                        _ => 0,
+                    };
+                    let new_off = zdt_reresolve_off(vm, V::Ref(*src), new_wall, off_ms);
+                    pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(new_off));
                     if let Some(zv) = pseudo_get(vm, *src, P_ZONED_ZONE) {
                         pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
                     }
-}
+                }
             }
             Some(Some(zh))
         }
@@ -8126,6 +8154,79 @@ mod zdt_compare_probe_tests {
             }
             other => panic!("withZoneSameInstant unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
+    }
+}
+
+#[cfg(test)]
+mod zdt_dst_arith_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn dvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Local-time arithmetic across a DST transition re-resolves the
+    /// offset: 2024-03-09T12:00-08:00 (PST) plusDays(1) reads
+    /// 2024-03-10T12:00 in PDT (-07:00) — the US spring-forward happens
+    /// in between. Carrying the old -8h offset forward corrupts every
+    /// instant read (toInstant off by one hour).
+    #[test]
+    fn probe_zdt_plus_days_across_spring_forward() {
+        let mut vm = dvm();
+        const ZDT: &str = "Ljava/time/ZonedDateTime;";
+        // skip when the host tzdb is absent
+        if crate::jdk::time::tzif_offset_ms("America/Los_Angeles", 1710000000).is_none() {
+            return;
+        }
+        let zid = jstr(&mut vm, "America/Los_Angeles");
+        let zone = match crate::jdk::call(&mut vm, "Ljava/time/ZoneId;", "of", "(Ljava/lang/String;)Ljava/time/ZoneId;", &[zid]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ZoneId.of unresolved"),
+        };
+        // 2024-03-09T12:00:00-08:00 == instant 2024-03-09T20:00:00Z
+        let instant = match crate::jdk::call(&mut vm, "Ljava/time/Instant;", "ofEpochMilli", "(J)Ljava/time/Instant;", &[V::I64(1710014400000)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofEpochMilli unresolved"),
+        };
+        let zdt = match crate::jdk::call(&mut vm, ZDT, "ofInstant", "(Ljava/time/Instant;Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[instant, zone]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofInstant unresolved"),
+        };
+        let hr = match crate::jdk::call(&mut vm, ZDT, "getHour", "()I", &[zdt]) {
+            Ok(Some(Some(v))) => i32v(v),
+            _ => panic!("getHour unresolved"),
+        };
+        assert_eq!(hr, 12, "construction sanity: noon in LA");
+        let plus = match crate::jdk::call(&mut vm, ZDT, "plusDays", "(J)Ljava/time/ZonedDateTime;", &[zdt, V::I64(1)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("plusDays unresolved"),
+        };
+        let hr2 = match crate::jdk::call(&mut vm, ZDT, "getHour", "()I", &[plus]) {
+            Ok(Some(Some(v))) => i32v(v),
+            _ => panic!("getHour2 unresolved"),
+        };
+        assert_eq!(hr2, 12, "local-time addition keeps the wall noon");
+        // the instant must move by 23 hours, not 24 — spring forward
+        // steals one hour. toInstant difference pinned exactly.
+        let i0 = match crate::jdk::call(&mut vm, ZDT, "toInstant", "()Ljava/time/Instant;", &[zdt]) {
+            Ok(Some(Some(x))) => super::millis_of(&vm, x),
+            _ => panic!("toInstant zdt unresolved"),
+        };
+        let i1 = match crate::jdk::call(&mut vm, ZDT, "toInstant", "()Ljava/time/Instant;", &[plus]) {
+            Ok(Some(Some(x))) => super::millis_of(&vm, x),
+            _ => panic!("toInstant plus unresolved"),
+        };
+        assert_eq!(i1 - i0, 23 * 3_600_000, "spring forward steals an hour: 23h instant gap");
     }
 }
 

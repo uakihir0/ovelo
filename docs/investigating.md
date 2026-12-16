@@ -52294,3 +52294,10 @@ cont.8081 (ZonedDateTime withZoneSameInstant/withZoneSameLocal):
 re-zoning converts through the UTC instant (wall shifts by the offset
 delta; the re-zoned value compares instant-equal to the source —
 pinned). Same-local keeps the wall and re-resolves the offset.
+
+cont.8082 (defect #141: zoned arithmetic carried stale DST offsets):
+plusDays/plusHours re-resolve the zone offset at the new wall reading
+through the retained zone object — spring-forward arithmetic now moves
+the instant 23h, not 24h (pinned exactly). Companion repair: one
+probe test lost its #[test] attribute in the conflict-marker cleanup
+(dead code warning caught it) — attribute restored, test green.

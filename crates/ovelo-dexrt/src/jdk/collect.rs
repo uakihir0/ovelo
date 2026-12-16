@@ -14407,6 +14407,7 @@ mod tests {
         assert!(matches!(n2, Some(V::I32(4))), "nested wrapper copy must carry elements, got {:?}", n2);
     }
 
+    #[test]
     fn arraylist_copy_ctor_from_collection_preserves_elements() {
         // material TemperatureCache shape: new ArrayList<>(unmodifiableListBacking)
         // must carry every element or the temperature map builds with only

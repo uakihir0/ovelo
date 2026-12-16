@@ -49559,7 +49559,7 @@ mod io_error_edge_probe_tests {
                         saw_eof = true;
                     }
                 }
-                other => panic!("read unresolved"),
+                _ => panic!("read unresolved"),
             }
         }
         assert!(saw_eof);
