@@ -53638,3 +53638,11 @@ dropped the override — same family as withZone's defect #150, one lane over.
 Now mints a new formatter carrying pattern + zone + the locale override;
 getLocale reads it back (was unresolved before). Chronology/DecimalStyle
 aspects stay documented-rare.
+
+cont.8256 — vpc probe: volume field input "500" lands forward-correct;
+second-field tap then type produces NOTHING — neither concatenation
+onto the volume field (rules out simple focus-stuck) nor landing in
+the alcohol field. Focus evidence now three-way inconsistent across
+apps (concatenate / vanish / correct) — the focus story needs
+per-field dispatch tracing, not a single model. CALCULATE still
+wedged (no mass result) as pinned.
