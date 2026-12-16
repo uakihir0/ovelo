@@ -7443,7 +7443,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljava/util/prefs/Preferences;" | "Ljavax/net/ssl/SSLParameters;" | "Ljavax/net/ssl/KeyManagerFactory;"
         | "Ljavax/net/ssl/TrustManagerFactory;" => &[OBJ],
         "Ljava/net/CookieStore;" | "Ljava/time/temporal/TemporalAdjuster;" | "Lorg/apache/http/StatusLine;"
-        | "Lorg/xml/sax/XMLReader;" | "Ljava/net/HttpCookie;" => &[OBJ],
+        | "Lorg/xml/sax/XMLReader;" | "Ljava/net/HttpCookie;" | "Ljava/lang/Runtime$Version;" => &[OBJ],
         "Ljava/nio/file/DirectoryStream;" => &[
             "Ljava/io/Closeable;",
             "Ljava/lang/AutoCloseable;",

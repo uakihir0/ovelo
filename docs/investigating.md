@@ -53990,6 +53990,11 @@ leading-dot strip, Path, Secure, HttpOnly flags), getCookieStore is
 identity-stable per manager, store add→getCookies round-trips, hasExpired
 is time-real. HttpCookie Object parentage registered (audit pin caught).
 
+cont.8319 (defect #201 Runtime.version()): unimplemented — libraries gate
+java-9+ feature paths on it. Mints Runtime$Version (API 17) with
+feature/major/interim/update/patch/toString accessors; Object parentage
+registered.
+
 cont.8269 — org.secuso.privacyfriendlydicer VERIFIED as app 108 (with
 caveats): fresh boot shows onboarding (batch evidence); after input script
 the app reached the main screen with dice rolled — faces 1+3+6+3+6 and
@@ -54031,3 +54036,8 @@ that may starve or race input dispatch. This stall pattern also explains
 the esw end-to-end verification failures (keys never dispatch after
 first tap). High-leverage: fixing input reliability would unblock many
 interactive verifications currently stuck at first-input-only.
+
+cont.8319b (pseudo-key collision repair): the uniqueness audit caught real
+collisions — my new P_CK_* keys (FF50-57) vs concurrent session's P_PKG_*,
+plus older P_RX_ANCHOR_BOUNDS/P_RX_TRANS_BOUNDS/P_FMT_LOCALE (FF4A-4C) vs
+P_TLS/P_SUBLIST_*. Moved mine to FF66-6D and FF6E/6F/71; suite green.

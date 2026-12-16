@@ -2528,14 +2528,14 @@ pub(crate) fn call(
     {
         // defect #200: the cookie surface was all-constant — parsed
         // cookies lost name/value/attrs, the store never retained.
-        const P_CK_NAME: u64 = 0xFFFD_FF50;
-        const P_CK_VALUE: u64 = 0xFFFD_FF51;
-        const P_CK_DOMAIN: u64 = 0xFFFD_FF52;
-        const P_CK_PATH: u64 = 0xFFFD_FF53;
-        const P_CK_MAXAGE: u64 = 0xFFFD_FF54;
-        const P_CK_EXPIREMS: u64 = 0xFFFD_FF55;
-        const P_CK_FLAGS: u64 = 0xFFFD_FF56; // bit0 secure, bit1 httponly
-        const P_STORE_LIST: u64 = 0xFFFD_FF57;
+        const P_CK_NAME: u64 = 0xFFFD_FF66;
+        const P_CK_VALUE: u64 = 0xFFFD_FF67;
+        const P_CK_DOMAIN: u64 = 0xFFFD_FF68;
+        const P_CK_PATH: u64 = 0xFFFD_FF69;
+        const P_CK_MAXAGE: u64 = 0xFFFD_FF6A;
+        const P_CK_EXPIREMS: u64 = 0xFFFD_FF6B;
+        const P_CK_FLAGS: u64 = 0xFFFD_FF6C; // bit0 secure, bit1 httponly
+        const P_STORE_LIST: u64 = 0xFFFD_FF6D;
         let this_h = args.first().map(|v| match v {
             V::Ref(h) => *h,
             _ => 0,
@@ -11111,8 +11111,8 @@ const P_RX_LO: u64 = 0xFFFD_FF46;
 const P_RX_HI: u64 = 0xFFFD_FF47;
 const P_RX_FROM: u64 = 0xFFFD_FF48;
 const P_RX_APPEND_POS: u64 = 0xFFFD_FF49;
-const P_RX_ANCHOR_BOUNDS: u64 = 0xFFFD_FF4A;
-const P_RX_TRANS_BOUNDS: u64 = 0xFFFD_FF4B;
+const P_RX_ANCHOR_BOUNDS: u64 = 0xFFFD_FF6E;
+const P_RX_TRANS_BOUNDS: u64 = 0xFFFD_FF6F;
 const P_RX_PATTERN: u64 = 0xFFFD_FE60;
 const P_RX_ORIG: u64 = 0xFFFD_FE61;
 const P_RX_FLAGS: u64 = 0xFFFD_FE62;
@@ -21989,7 +21989,7 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         .map(Some);
     }
     if class == "Ljava/util/Formatter;" {
-        const P_FMT_LOCALE: u64 = 0xFFFD_FF4C;
+        const P_FMT_LOCALE: u64 = 0xFFFD_FF71;
         // The Formatter writes into the Appendable it was constructed
         // with — AOSP calendar's static `mF = new Formatter(mSB)` pattern
         // depends on it: the shared StringBuilder is reset with
