@@ -51024,3 +51024,6 @@ isDone/get, manual completion first-wins semantics.
 
 cont.7962 (format conversion matrix pinned healthy): hex/octal/char/
 percent-literal/width-padding rendering.
+
+cont.7963 (semaphore counting pinned healthy): acquisition drain/
+refusal, release replenishment, permit accounting.

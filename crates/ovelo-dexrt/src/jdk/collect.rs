@@ -15713,6 +15713,60 @@ mod chm_null_probe_tests {
 }
 
 #[cfg(test)]
+mod semaphore_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SEM: &str = "Ljava/util/concurrent/Semaphore;";
+
+    /// Semaphore counting: tryAcquire decrements when available and
+    /// refuses when drained, release replenishes, availablePermits
+    /// reports exactly — resource pooling arithmetic.
+    #[test]
+    fn probe_semaphore_counting() {
+        let mut vm = avm();
+        let s = host(&mut vm, SEM, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, SEM, "<init>", "(I)V", &[s, V::I32(2)]);
+        assert!(r0.is_ok(), "ctor ok");
+        match crate::jdk::call(&mut vm, SEM, "availablePermits", "()I", &[s]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "initial permits"),
+            other => panic!("availablePermits unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // two acquisitions succeed
+        for _ in 0..2 {
+            match crate::jdk::call(&mut vm, SEM, "tryAcquire", "()Z", &[s]) {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "acquire while available"),
+                _ => panic!("tryAcquire unresolved"),
+            }
+        }
+        // third refuses
+        match crate::jdk::call(&mut vm, SEM, "tryAcquire", "()Z", &[s]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "drained refuses"),
+            other => panic!("tryAcquire unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // release replenishes
+        let _ = crate::jdk::call(&mut vm, SEM, "release", "()V", &[s]);
+        match crate::jdk::call(&mut vm, SEM, "tryAcquire", "()Z", &[s]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "replenished"),
+            other => panic!("tryAcquire unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod completable_probe_tests {
     use crate::jdk::*;
     use crate::V;
