@@ -51092,3 +51092,17 @@ preservation, delimiter interleaving, multiplication, zero-empty.
 
 cont.7972 (group-reference substitution pinned healthy): $N capture
 expansion in replaceAll through the Matcher lane.
+
+cont.7845 — probe batch: tictactoe (emmanuelmess) SEGV-NULL crashes
+the runtime itself (mach-exc type=1, segv-in sig90 — native crash,
+evidence in ovelo-work/tictactoe-segv.log) — runtime-robustness defect
+worth lane attention. easydice renders main UI (counter/RESET/ROLL/
+prompt) but needs die-selection flow untriggerable by blind taps.
+tichu.counter: beautiful material3 main screen (cards/bottom nav crisp)
+— first probe's tap navigated main → create-group form (input chain
+alive), but text input into the group-name field never landed (type
+after coordinate tap on field produced nothing, clickview Create
+inconclusive) — same focus/type ambiguity as fossify-contacts pin.
+uhabits re-probe post-vm_lock-fix: intro swipe paging works (diff
+100660) but still in intro after 3 swipes — input latency wall limits
+deep navigation verification. eidetic/aaaaa zero-diff negatives.
