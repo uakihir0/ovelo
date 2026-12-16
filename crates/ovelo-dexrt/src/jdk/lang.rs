@@ -18311,6 +18311,59 @@ mod matcher_pos_probe_tests {
 }
 
 #[cfg(test)]
+mod char_digit_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CH: &str = "Ljava/lang/Character;";
+
+    /// Character classification: isDigit/isLetter/isWhitespace
+    /// discrimination, digit(char, radix) numeric extraction — parser
+    /// character tests.
+    #[test]
+    fn probe_char_classification() {
+        let mut vm = avm();
+        let cases: [(&str, i32, i32); 6] = [
+            ("isDigit", '5' as i32, 1),
+            ("isDigit", 'a' as i32, 0),
+            ("isLetter", 'a' as i32, 1),
+            ("isLetter", '5' as i32, 0),
+            ("isWhitespace", ' ' as i32, 1),
+            ("isWhitespace", 'a' as i32, 0),
+        ];
+        for (m2, c, want) in cases {
+            match crate::jdk::call(&mut vm, CH, m2, "(C)Z", &[V::I32(c)]) {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "{m2} discrimination"),
+                other => panic!("{m2} unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+        // digit('f', 16) = 15
+        match crate::jdk::call(&mut vm, CH, "digit", "(CI)I", &[V::I32('f' as i32), V::I32(16)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 15, "hex digit extraction"),
+            other => panic!("digit unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // digit('z', 10) = -1 invalid
+        match crate::jdk::call(&mut vm, CH, "digit", "(CI)I", &[V::I32('z' as i32), V::I32(10)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "invalid digit -1"),
+            other => panic!("digit unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

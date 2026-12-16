@@ -51370,3 +51370,7 @@ discipline, int rendering through the byte sink.
 
 cont.8009 (treemap navigation pinned healthy): sorted extremes,
 floor/ceiling neighbor discrimination.
+
+cont.8010 (char classification pinned healthy): digit/letter/whitespace
+discrimination, radix digit extraction, invalid -1. Full census
+rotation re-confirmed (scalar+instantiate).
