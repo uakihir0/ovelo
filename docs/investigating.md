@@ -51162,3 +51162,8 @@ capture: gallery folder thumbnail renders the forest scene
 pixel-faithfully (gradient + tree triangles exact). LESSON: before
 investigating rendering corruption, decode the SOURCE FILE with an
 independent tool — the corruption may be baked into the fixture.
+
+cont.7981 (builder positional ops pinned healthy): exact-offset insert,
+single deleteCharAt, reverse. Probe lesson reaffirmed: construct like
+dex — mint empty, ctor, then append; seeding state then firing <init>
+re-runs initialization.

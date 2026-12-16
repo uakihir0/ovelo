@@ -17776,6 +17776,59 @@ mod stringformat_width_probe_tests {
 }
 
 #[cfg(test)]
+mod sbindex_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SB: &str = "Ljava/lang/StringBuilder;";
+
+    /// StringBuilder positional operations: insert at exact offsets,
+    /// deleteCharAt removes exactly one, reverse inverts — the
+    /// mutation toolbox under string assembly.
+    #[test]
+    fn probe_builder_positional_ops() {
+        let mut vm = avm();
+        // construct like dex does: empty object, ctor, then append
+        let sb = host(&mut vm, SB, HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        let seed = jstr(&mut vm, "ac");
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;", &[sb, seed]);
+        // insert "b" at 1 — "abc"
+        let ins = jstr(&mut vm, "b");
+        let _ = crate::jdk::call(&mut vm, SB, "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb, V::I32(1), ins]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("abc"), "insert positional"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // deleteCharAt(0) — "bc"
+        let _ = crate::jdk::call(&mut vm, SB, "deleteCharAt", "(I)Ljava/lang/StringBuilder;", &[sb, V::I32(0)]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("bc"), "delete single"),
+            _ => panic!("toString unresolved"),
+        }
+        // reverse — "cb"
+        let _ = crate::jdk::call(&mut vm, SB, "reverse", "()Ljava/lang/StringBuilder;", &[sb]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("cb"), "reverse inversion"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
