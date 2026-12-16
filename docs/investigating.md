@@ -51405,3 +51405,6 @@ Full suite green.
 cont.8014 (defect #131 fixed — CharArrayWriter.reset swallowed): the
 strbuf lane had no reset arm, so reset writers kept their stale
 content and reuse emitted duplicated text. Fixed failing-first.
+
+cont.8015 (stringreader readback pinned healthy): exact chars, eof
+termination.
