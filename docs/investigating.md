@@ -50512,6 +50512,16 @@ objects was affected. State now replaced wholesale. Month-overflow
 clamping (Jan31+1M → Feb29 in leap 2024) and negative-amount
 year-crossing pinned green alongside.
 
+cont.7830 — gurgle (wordle clone) GAMEPLAY VERIFIED (game 65): typed
+CRANE fills row-1 tiles → enter submits → keyboard letters dim to
+used-state AND row-1 letters shift to submitted-dim rendering →
+second word HOIST accepted into row 2. Full chain: key input → word
+validation → used-letter state feedback on BOTH keyboard and grid →
+turn progression. Honest caveat: green/yellow positional correctness
+colors unconfirmed (target word unknown — can't force a hit); the
+verified signal is submitted/unsubmitted state differentiation and
+keyboard dimming.
+
 cont.7901 (case conversion matrix pinned healthy): ASCII/accented
 upper/lower, equalsIgnoreCase exact. Write-through defect scan closed:
 the two remaining keyed-ctor-write candidates both use safe patterns
