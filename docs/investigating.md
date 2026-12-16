@@ -52362,3 +52362,12 @@ the no-zone host-tz path answered every shape — now(UTC) on a zoned
 host produced host-local wall times. Zone resolution through
 zone_off_ms_at with the zone object retained (pinned non-vacuously
 with a fixed +14:00 zone — no host tz can accidentally pass it).
+
+cont.8085 (rotation: census floors + production-panic audit): all five
+alloc census lanes re-verified in isolated processes (scalar 4.00/609ns,
+ref 8.00/1072ns, deep 7.02/2830ns, shallow 5.02/1075ns, instantiate
+0.01/212ns) — parallel-test contamination inflates shared-machine
+counts, isolation is mandatory. Audited all 71 production unwrap/panic
+sites in jdk lanes: every input-dependent site is guarded, the rest are
+mutex-poison-only or logically-unreachable — no live VM-crash defect.
+AGENTS.md gained the conflict-marker automation lesson.

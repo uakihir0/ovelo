@@ -161,6 +161,16 @@ relative to the running script clock, with command-specific padding — see
 - Scan the journal tail for the highest cont.N immediately before
   choosing a new entry number — the number space is contended and
   collisions force renumber PRs.
+- Merge automation that resolves only docs/investigating.md will COMMIT
+  conflict markers verbatim into source files when the conflict is in
+  .rs code (happened in collect.rs, cont.8075 — broke the workspace
+  build on main). After EVERY pull, scan all tracked non-archive files
+  for `^(<{7}|\|{7}|={7}|>{7})` before committing; never trust
+  `git commit --no-edit` blindly. Symptom to watch: a sudden workspace
+  compile error on main mentioning "conflict markers". Also: conflict
+  cleanup can eat `#[test]` attributes on adjacent tests — clippy's
+  never-used-function warning is the tripwire.
+
 
 
 - `docs/compat.md` is a curated snapshot, not an append-only journal.
