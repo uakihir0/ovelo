@@ -51478,3 +51478,6 @@ the SwipeRefresh — the gesture machinery itself is proven healthy
 confirmation of the gzip blob fix (cont.7868), which otherwise stands
 on the exact-shape unit pin. Probe harness: wipe feed_items, insert
 feed row manually, boot with OVELO_INPUT_SCRIPT swipes, count blobs.
+
+cont.8022 (integer decode prefix matrix pinned healthy): 0x/#
+hex, 0 octal, plain decimal.

@@ -18444,6 +18444,54 @@ mod sysprops_probe_tests3 {
 }
 
 #[cfg(test)]
+mod intdecode_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const INT: &str = "Ljava/lang/Integer;";
+
+    /// Integer.decode prefix matrix: 0x hex, 0 octal, # hex, plain
+    /// decimal — the lenient config-value parser.
+    #[test]
+    fn probe_decode_prefix_matrix() {
+        let mut vm = avm();
+        let cases: [(&str, i32); 4] = [
+            ("0x1F", 31),
+            ("#1F", 31),
+            ("017", 15),
+            ("42", 42),
+        ];
+        for (input, want) in cases {
+            let iv = jstr(&mut vm, input);
+            match crate::jdk::call(&mut vm, INT, "decode", "(Ljava/lang/String;)Ljava/lang/Integer;", &[iv]) {
+                Ok(Some(Some(x))) => {
+                    let got = if let V::Ref(h) = x {
+                        slot_of(&vm, h).map(|v| i32v(v)).unwrap_or(i32v(x))
+                    } else {
+                        i32v(x)
+                    };
+                    assert_eq!(got, want, "decode {input}");
+                }
+                other => panic!("decode({input}) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
