@@ -51214,6 +51214,18 @@ occurrence discrimination, absent -1.
 cont.7984 (parse error matrix pinned healthy): overflow/non-numeric/
 empty throw discrimination, radix parsing.
 
+cont.7848 — recknoningskills partial: SKIP onboarding → main (Number
+Range picker/operators/NEW GAME with CONTINUE correctly disabled-grey)
+navigates fine, clickview NEW GAME transitions to game screen BUT game
+content is broken fragments (stray "=" glyph, bare input line, small
+blue box — problem display and keypad missing). secuso game-screen
+rendering defect specimen: menu chrome fine, in-game layout collapses.
+evil.spin needs multi-step entry creation before SPIN does anything
+(untestable blind); torchlight2 zero-diff negative; etar re-probe after
+java.time TZif fixes: action bar correct ("December 2026") but month
+grid still empty — consistent with the RecyclerView rebind pin rather
+than timezone.
+
 cont.7985 (priority queue ordering pinned healthy): min-first
 extraction from unordered input.
 
