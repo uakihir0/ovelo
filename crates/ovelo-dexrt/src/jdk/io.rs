@@ -9616,10 +9616,14 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             // would wipe the whole sandbox, which a failed delete must
             // never do.
             let guarded = std_path == vm.guest_root || std_path == vm.external_root;
+            // java contract: NO implicit recursion — non-empty dirs
+            // fail deletion. remove_dir_all here silently destroyed
+            // whole trees where callers expected the failure signal
+            // (defect #157) — a data-loss class deviation.
             Some(V::I32(
                 (!guarded
                     && (std::fs::remove_file(&std_path)
-                        .or_else(|_| std::fs::remove_dir_all(&std_path))
+                        .or_else(|_| std::fs::remove_dir(&std_path))
                         .is_ok())) as i32,
             ))
         }
@@ -54076,6 +54080,36 @@ mod file_mutation_probe_tests {
         let r3 = crate::jdk::call(&mut vm, FILE, "mkdir", "", &[of]);
         assert!(matches!(r3, Ok(Some(Some(V::I32(0))))), "mkdir missing parent false");
         let _ = std::fs::remove_dir_all(super::fspath(&vm, &base));
+    }
+
+    /// java contract: delete on a non-empty directory FAILS (false) —
+    /// no implicit recursion; delete on a file removes it. createNewFile
+    /// answers false when the file exists, true when created.
+    #[test]
+    fn probe_delete_nonempty_dir() {
+        let mut vm = fvm();
+        let base = uniq("del");
+        let df = mkfile(&mut vm, &base);
+        let _ = crate::jdk::call(&mut vm, FILE, "mkdirs", "", &[df]);
+        let hp = super::fspath(&vm, &format!("{base}/child.txt"));
+        std::fs::write(&hp, b"x").unwrap();
+        // delete non-empty dir → false, dir survives
+        let r = crate::jdk::call(&mut vm, FILE, "delete", "", &[df]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "non-empty dir delete false");
+        assert!(exists(&mut vm, df), "dir survives failed delete");
+        // delete the child then the dir — both true
+        let cf = mkfile(&mut vm, &format!("{base}/child.txt"));
+        let r2 = crate::jdk::call(&mut vm, FILE, "delete", "", &[cf]);
+        assert!(matches!(r2, Ok(Some(Some(V::I32(1))))), "file delete true");
+        let r3 = crate::jdk::call(&mut vm, FILE, "delete", "", &[df]);
+        assert!(matches!(r3, Ok(Some(Some(V::I32(1))))), "empty dir delete true");
+        // createNewFile: true when created, false when exists
+        let nf = mkfile(&mut vm, &uniq("cnf"));
+        let c1 = crate::jdk::call(&mut vm, FILE, "createNewFile", "", &[nf]);
+        assert!(matches!(c1, Ok(Some(Some(V::I32(1))))), "first create true");
+        let c2 = crate::jdk::call(&mut vm, FILE, "createNewFile", "", &[nf]);
+        assert!(matches!(c2, Ok(Some(Some(V::I32(0))))), "second create false");
+        let _ = std::fs::remove_file(super::fspath(&vm, &uniq("cnf")));
     }
 
     /// java contract: list/listFiles answer null for non-directories

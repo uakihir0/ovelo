@@ -53095,3 +53095,8 @@ cont.8238 (defect #156 — list/listFiles null contract): probe caught
 both answering empty arrays for missing/non-directory paths — java
 answers null, and callers use exactly that signal to distinguish empty
 directories from invalid paths.
+
+cont.8239 (defect #157 — delete implicit recursion): non-empty directory
+deletion silently destroyed whole trees through remove_dir_all where
+java fails the delete — a data-loss class deviation. createNewFile
+true-once/false-when-existing verified healthy.
