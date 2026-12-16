@@ -4040,6 +4040,49 @@ mod text_direction_tests {
 }
 
 #[cfg(test)]
+mod sdf_roundtrip_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SDF: &str = "Ljava/text/SimpleDateFormat;";
+
+    /// format(parse(x)) == x for canonical ISO-ish patterns — the
+    /// round-trip invariant every date-serialization layer relies on.
+    #[test]
+    fn probe_sdf_format_parse_roundtrip() {
+        let mut vm = avm();
+        let pat = jstr(&mut vm, "yyyy-MM-dd HH:mm:ss");
+        let fmt = host(&mut vm, SDF, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[fmt, pat]);
+        assert!(r0.is_ok(), "ctor ok");
+        let input = jstr(&mut vm, "2024-03-15 09:30:45");
+        let d = match crate::jdk::call(&mut vm, SDF, "parse", "(Ljava/lang/String;)Ljava/util/Date;", &[fmt, input]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("parse unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // the parsed date must be non-null ref
+        assert!(matches!(d, V::Ref(h) if h != 0), "parsed date non-null");
+        match crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[fmt, d]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("2024-03-15 09:30:45"), "format(parse(x)) == x"),
+            other => panic!("format unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod line_starts_tests {
     /// line_starts pin (cont.7353): static-layout line offsets must
     /// accumulate exact CHARACTER counts per line — a miscount shifts

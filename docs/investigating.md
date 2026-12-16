@@ -50332,3 +50332,6 @@ beyond Duration.
 
 cont.7877 (File compareTo/equals pinned healthy): lexicographic path
 ordering and path equality exact.
+
+cont.7878 (SimpleDateFormat round trip pinned healthy):
+format(parse(x))==x for canonical datetime patterns.
