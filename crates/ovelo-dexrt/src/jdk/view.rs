@@ -329,7 +329,7 @@ pub fn gen_bump(vm: &mut Vm, site: usize) {
     // mutation by construction (requestLayout chains, child attach).
     vm.structural_gen = vm.structural_gen.wrapping_add(1);
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *ON.get_or_init(|| std::env::var_os("OVELO_GENDBG").is_some()) {
+    if *ON.get_or_init(|| crate::hotflags().gendbg) {
         GEN_BUMPS[site].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut counts = [0u32; 16];
         let mut total = 0u32;
@@ -349,11 +349,11 @@ pub fn gen_bump(vm: &mut Vm, site: usize) {
 // Process-launch memo for OVELO_CONTENT_FLOOR (cont.8080 family).
 fn content_floor_on() -> bool {
     static CF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *CF.get_or_init(|| std::env::var_os("OVELO_CONTENT_FLOOR").is_some())
+    *CF.get_or_init(|| crate::hotflags().content_floor)
 }
 fn no_meas_memo() -> bool {
     static NMM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *NMM.get_or_init(|| std::env::var_os("OVELO_NO_MEAS_MEMO").is_some())
+    *NMM.get_or_init(|| crate::hotflags().no_meas_memo)
 }
 // AOSP verb index for each XML rule attr name.
 fn rel_rule_verb(name: &str) -> Option<u32> {
@@ -6458,7 +6458,7 @@ static BUILTIN_CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU3
 
 pub(crate) fn builtin_histogram_tick(class: &str, name: &str) {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var_os("OVELO_BUILTINDBG").is_some()) {
+    if !*ON.get_or_init(|| crate::hotflags().builtindbg) {
         return;
     }
     use std::sync::{Mutex, OnceLock};
@@ -15362,7 +15362,7 @@ pub(crate) fn backfill_manager_nonconfig(vm: &mut Vm, manager: u32) {
     // instance field TYPED FragmentManagerViewModel is the invariant.
     let mdesc = class_of(vm, V::Ref(manager));
     let fgopt = vm.find_field_by_type(&mdesc, &ncd, false);
-    if std::env::var_os("OVELO_FRAGDBG").is_some() {
+    if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] backfill mgr class={} field-found={}", mdesc, fgopt.is_some());
     }
     let Some(fg) = fgopt else {
@@ -15492,7 +15492,7 @@ fn inflate_static_fragment(
             // object graph for an instance of that type instead
             // (cont.1699).
             let fty = vm.declared_field_type("mFragmentManager");
-            if std::env::var_os("OVELO_FRAGDBG").is_some() {
+            if crate::hotflags().fragdbg {
                 eprintln!("[fragdbg] structural fm scan: field-type={fty:?}");
             }
             if let Some(ty) = fty {
@@ -15502,7 +15502,7 @@ fn inflate_static_fragment(
                     if manager == 0 {
                         manager = find_named_object(vm, act, &ty).unwrap_or(0);
                     }
-                    if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                    if crate::hotflags().fragdbg {
                         eprintln!("[fragdbg] structural fm scan: bare={bare} -> h{manager}");
                     }
                     if manager == 0 {
@@ -15525,7 +15525,7 @@ fn inflate_static_fragment(
                                 todo.push((r, depth + 1));
                             }
                         }
-                        if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                        if crate::hotflags().fragdbg {
                             eprintln!("[fragdbg] structural fm scan assignable -> h{manager}");
                         }
                     }
@@ -15565,7 +15565,7 @@ fn inflate_static_fragment(
                             todo.push((r, depth + 1));
                         }
                     }
-                    if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                    if crate::hotflags().fragdbg {
                         eprintln!("[fragdbg] structural host scan ty={ty} -> h{host}");
                     }
                 }
@@ -15604,10 +15604,10 @@ fn inflate_static_fragment(
         if host != 0 {
             let _ = set_instance_field_typed_named(vm, frag, host, "mHost");
         }
-        if std::env::var_os("OVELO_FRAGDBG").is_some() {
+        if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] typed manager write frag={frag} hit={typed}");
         }
-        if std::env::var_os("OVELO_FRAGDBG").is_some() {
+        if crate::hotflags().fragdbg {
             let hd = if host != 0 { class_of(vm, V::Ref(host)) } else { "-".to_string() };
             eprintln!("[fragdbg] wiring host h{host} class={hd} frag h{frag}");
         }
@@ -15624,7 +15624,7 @@ fn inflate_static_fragment(
         // trips before the nonconfig is created). The real chain wires mHost.
         backfill_manager_nonconfig(vm, manager);
         let pushed = register_static_fragment(vm, manager, frag);
-        if std::env::var_os("OVELO_FRAGDBG").is_some() {
+        if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] register static mgr={} frag={} pushed={}", manager, frag, pushed);
         }
         // Structural completion (cont.1705): the activity-level manager's
@@ -15642,7 +15642,7 @@ fn inflate_static_fragment(
             let hd2 = class_of(vm, V::Ref(host));
             let fd2 = class_of(vm, V::Ref(frag));
             let mut cands = vm.virtual_methods_by_shape(&mdesc2, 3);
-            if std::env::var_os("OVELO_FRAGDBG").is_some() {
+            if crate::hotflags().fragdbg {
                 eprintln!("[fragdbg] shape-scan mdesc={mdesc2} n={} hd={hd2} fd={fd2}", cands.len());
             }
             // attachController is declared on the manager BASE class —
@@ -15653,7 +15653,7 @@ fn inflate_static_fragment(
                 let mut hops = 0;
                 while !sup.is_empty() && hops < 6 && cands.is_empty() {
                     cands = vm.virtual_methods_by_shape(&sup, 3);
-                    if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                    if crate::hotflags().fragdbg {
                         eprintln!("[fragdbg] shape-scan super={sup} n={}", cands.len());
                     }
                     sup = vm.super_desc(&sup).unwrap_or_default();
@@ -15675,7 +15675,7 @@ fn inflate_static_fragment(
                 }
                 _ => false,
             };
-            if already_attached && std::env::var_os("OVELO_FRAGDBG").is_some() {
+            if already_attached && crate::hotflags().fragdbg {
                 eprintln!("[fragdbg] attachController shape-invoke skipped — mgr={manager} already attached to host h{host}");
             }
             for (nm, ps) in &cands {
@@ -15690,7 +15690,7 @@ fn inflate_static_fragment(
                     // through the activity) — passing the host matches the
                     // activity-level attach shape; a null parent.
                     let r = vm.call_virtual(manager, nm, &[V::Ref(host), V::Ref(host), V::Ref(0)]);
-                    if std::env::var_os("OVELO_FRAGDBG").is_some() {
+                    if crate::hotflags().fragdbg {
                         eprintln!("[fragdbg] attachController shape-invoke {mdesc2}.{nm} -> {:?}", r.as_ref().map(|x| x.is_some()));
                     }
                     break;
@@ -15700,7 +15700,7 @@ fn inflate_static_fragment(
             // instance exist on the manager post-invoke? Structural scan —
             // the field is R8-renamed so match by assignability to the
             // declared mNonConfig type.
-            if std::env::var_os("OVELO_FRAGDBG").is_some() {
+            if crate::hotflags().fragdbg {
                 let nct = nonconfig_type(vm);
                 let mut hit = 0u32;
                 for r in instance_refs(vm, manager) {
@@ -16005,7 +16005,7 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
     // observably alive (moveToState x151/boot in foxydroid) and double-
     // delivers lifecycle this host drive also performs — foxydroid's
     // onViewCreated body executes twice, double-populating tabs/menu.
-    if std::env::var_os("OVELO_NO_DYNDRIVE").is_some() {
+    if crate::hotflags().no_dyndrive {
         return;
     }
     // The scan walks manager/store object graphs — far too expensive
@@ -16969,7 +16969,7 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
     let attr_id = match ta_attrs(vm, h).get(index) {
         Some(a) => *a as u32,
         None => {
-            if std::env::var("OVELO_THEMEDBG").is_ok() {
+            if crate::hotflags().themedbg {
                 eprintln!("[themedbg] oor index={index} attrs={:?}", ta_attrs(vm, h));
             }
             return TaLookup::Absent;
@@ -17076,7 +17076,7 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
                     None => break,
                 }
             }
-            if std::env::var("OVELO_THEMEDBG").is_ok() {
+            if crate::hotflags().themedbg {
                 let an = res.attr_name(attr_id).unwrap_or("?");
                 eprintln!(
                     "[themedbg] hit attr={attr_id:#x}({an}) ta_theme={ta_theme:#x} dt={:#x} data={:#x}",
@@ -17162,7 +17162,7 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
     if let Some(ev) = theme_item(attr_id) {
         style_hit!(ev);
     }
-    if std::env::var("OVELO_THEMEDBG").is_ok() {
+    if crate::hotflags().themedbg {
         let an = res.attr_name(attr_id).unwrap_or("?");
         eprintln!(
             "[themedbg] miss attr={attr_id:#x}({an}) ta_theme={ta_theme:#x} theme={:#x} layers={:?} parent0={:?}",
@@ -17247,10 +17247,10 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         };
     }
     let res = res?;
-    if found.is_some() && std::env::var("OVELO_THEMEDBG").is_ok() {
+    if found.is_some() && crate::hotflags().themedbg {
         eprintln!("[themedbg] hit attr={attr_id:#x} theme={:#x}", vm.theme_id);
     }
-    if found.is_none() && std::env::var("OVELO_THEMEDBG").is_ok() {
+    if found.is_none() && crate::hotflags().themedbg {
         let aname = res.resource_name(attr_id).unwrap_or_default();
         let tname = res.resource_name(vm.theme_id).unwrap_or_default();
         eprintln!(
@@ -17307,7 +17307,7 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         Some(f) => f.clone(),
         None => fw_default?,
     };
-    if std::env::var("OVELO_THEMEDBG").is_ok() {
+    if crate::hotflags().themedbg {
         eprintln!("[themedbg] chase start type={:#x} data={:#x}", ev.data_type, ev.data);
     }
     for _ in 0..8 {
@@ -17320,7 +17320,7 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         }
     }
     if ev.data_type == 0x02 {
-        if std::env::var("OVELO_THEMEDBG").is_ok() {
+        if crate::hotflags().themedbg {
             eprintln!("[themedbg] chase DEAD type=0x2 data={:#x}", ev.data);
         }
         // Framework attrs (0x0101xxxx) are never packaged into the app
@@ -27408,7 +27408,7 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
         .copied()
         .unwrap_or(vm.theme_id);
     let has_action_bar = crate::theme_has_action_bar(vm, theme) && !crate::theme_is_appcompat(vm, theme);
-    if std::env::var_os("OVELO_THEMEDBG").is_some() {
+    if crate::hotflags().themedbg {
         let tname = vm
             .apk_res
             .as_ref()
@@ -32600,7 +32600,7 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                 // receiver (the Activity or wrapper), not the global
                 // fallback — see Context.setTheme.
                 if let (Some(V::Ref(cx)), Some(v)) = (a.first().copied(), a.get(1).copied()) {
-                    if std::env::var("OVELO_THEMEDBG").is_ok() {
+                    if crate::hotflags().themedbg {
                         eprintln!("[themedbg] setTheme-host cx=h{cx} val={:#x}", i32v(v));
                     }
                     // setTheme(0) carries no theme — package id 0x00 does

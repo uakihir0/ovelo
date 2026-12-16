@@ -7832,18 +7832,15 @@ fn objects_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     ));
                 }
                 if let V::Ref(sh) = sup {
-                    match vm.call_virtual_rt(sh, "get", &[])? {
-                        Some(got) => {
-                            if is_null(got) {
-                                // java: NPE if the supplier answers null
-                                return Err(vm.throw_builtin(
-                                    "Ljava/lang/NullPointerException;",
-                                    "requireNonNullElseGet: supplier answered null",
-                                ));
-                            }
-                            return Ok(Some(Some(got)));
+                    if let Some(got) = vm.call_virtual_rt(sh, "get", &[])? {
+                        if is_null(got) {
+                            // java: NPE if the supplier answers null
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/NullPointerException;",
+                                "requireNonNullElseGet: supplier answered null",
+                            ));
                         }
-                        None => {}
+                        return Ok(Some(Some(got)));
                     }
                 }
                 // non-invocable supplier shape — fall back to the raw

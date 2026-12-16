@@ -53158,6 +53158,12 @@ cont.8243 (CRC32C implemented): java 9 Castagnoli checksum — canonical
 check vector 0xE3069283 for "123456789" oracle-pinned. Kafka/leveldb/
 parquet integrity paths unblocked.
 
+cont.8244 (TemporalAdjusters family): first/last day of month/year and
+next/previous/nextOrSame/previousOrSame DayOfWeek adjusters implemented
+on top of the existing tag-token machinery — oracle-date pinned
+(2024-01-15 Monday: next(Monday)=22nd, nextOrSame stays, previous
+(Friday)=12th). Scheduling/reporting date math unblocked.
+
 cont.8236 — mintime (thomaskuenneth) negative: coordinate taps on the
 + counter buttons produce no increment (0 min everywhere after 3
 taps). Material3/compose-styled buttons — likely compose-widget wedge
@@ -53175,3 +53181,13 @@ cont.8238 — corpus-triage note: 458 unprobed apps remain but no major
 top-download names left in store corpus (no telegram/signal/browser
 class). Remaining corpus is long-tail F-Droid. Random-batch hit rate
 now governed by wedge distribution.
+
+cont.8245 (ByteBuffer invariant fuzz): 200 randomized
+put/get/flip/clear/rewind rounds — remaining == limit - position at
+every step, reads replay written content exactly. Healthy.
+
+cont.8246 (buffer overflow contracts): put past limit throws overflow,
+get past limit underflow — never silent clamps. Healthy.
+
+cont.8247 (docs/compat.md refresh): unit-correctness program numbers
+updated — 2570 tests/157 defects, invariant-fuzz methodology noted.

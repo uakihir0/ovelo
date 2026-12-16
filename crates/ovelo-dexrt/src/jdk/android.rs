@@ -5517,7 +5517,7 @@ pub(crate) fn call(
                 }
                 // Append into the Formatter's buffer exactly as its own
                 // format() implementation does.
-                if std::env::var("OVELO_DRDBG").is_ok() {
+                if crate::hotflags().drdbg {
                     eprintln!(
                         "[drdbg] start={start_ms} end={end_ms} flags={flags:#x} out={text:?}"
                     );
@@ -5538,10 +5538,10 @@ pub(crate) fn call(
                     }) = vm.heap.get_mut(t)
                     {
                         b.push_str(&text);
-                        if std::env::var("OVELO_DRDBG").is_ok() {
+                        if crate::hotflags().drdbg {
                             eprintln!("[drdbg] wrote fmt={fmt_h} target={t} buf={b:?}");
                         }
-                    } else if std::env::var("OVELO_DRDBG").is_ok() {
+                    } else if crate::hotflags().drdbg {
                         eprintln!("[drdbg] WRITE-MISS fmt={fmt_h} target={t}");
                     }
                 }
@@ -16968,7 +16968,7 @@ fn host_pick_document(vm: &mut Vm, mime: Option<String>) -> Option<String> {
     // Probe affordance: deterministic user-cancel semantics without
     // touching the window server (osascript hangs forever in GUI-less
     // sessions, and interactive probes can never answer the panel).
-    if std::env::var_os("OVELO_PICKER_CANCEL").is_some() {
+    if crate::hotflags().picker_cancel {
         return None;
     }
     let path = if let Some(p) = vm.picker_file_override.clone() {
@@ -19791,7 +19791,7 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     }
                     (_, v) => v.unwrap_or(V::Ref(0)),
                 };
-                if std::env::var("OVELO_PREFDBG").is_ok() {
+                if crate::hotflags().prefdbg {
                     eprintln!(
                         "prefdbg editor {name} key={:?} parent-link={}",
                         crate::jdk::sv(vm, args[1]),
@@ -19818,7 +19818,7 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 Some(Some(args[0]))
             }
             "commit" | "apply" => {
-                if std::env::var("OVELO_PREFDBG").is_ok() {
+                if crate::hotflags().prefdbg {
                     eprintln!(
                         "prefdbg editor {name} flush parent={:?}",
                         pseudo_get(vm, h, P_EDIT_PARENT)
@@ -21581,7 +21581,7 @@ fn context_call(
                 let g = perm_arg(vm, args)
                     .map(|p| vm.granted_permissions.contains(&p))
                     .unwrap_or(true);
-                if std::env::var_os("OVELO_PERMDEBUG").is_some() {
+                if crate::hotflags().permdebug {
                     eprintln!("[permdbg] ctx-{} arg={:?} granted={} setsize={} sample={:?}",
                         name,
                         perm_arg(vm, args), g, vm.granted_permissions.len(),
@@ -24108,7 +24108,7 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let g = perm_arg(vm, args)
                     .map(|p| vm.granted_permissions.contains(&p))
                     .unwrap_or(true);
-                if std::env::var_os("OVELO_PERMDEBUG").is_some() {
+                if crate::hotflags().permdebug {
                     eprintln!("[permdbg] checkPermission arg={:?} granted={} setsize={} sample={:?}",
                         perm_arg(vm, args), g, vm.granted_permissions.len(),
                         vm.granted_permissions.iter().take(4).collect::<Vec<_>>());
@@ -24165,7 +24165,7 @@ fn query_corpus(vm: &mut Vm, action: &str, kind: &str) -> Vec<V> {
             const { RefCell::new(None) };
     }
     let mut out = Vec::new();
-    if action.is_empty() || std::env::var("OVELO_NOCORPUS").is_ok() {
+    if action.is_empty() || crate::hotflags().nocorpus {
         return out;
     }
     let kind_byte = match kind {
@@ -32016,7 +32016,7 @@ fn fragment_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V
             // the dex-visible id fields (bmicalc populateData NPE leaf:
             // findFragmentById returned null for a fragment that was
             // verifiably inflated).
-            if std::env::var_os("OVELO_FRAGDBG").is_some() {
+            if crate::hotflags().fragdbg {
                 let nrefs = instance_refs_android(vm, fm).len();
                 eprintln!("[fragdbg] findById fm={} want={} refs={}", fm, want, nrefs);
             }

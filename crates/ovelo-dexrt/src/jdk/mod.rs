@@ -2025,7 +2025,7 @@ pub(crate) fn monitor_enter_blocking(vm: &mut Vm, h: u32) -> crate::Rt<()> {
         // cont.1951: census of unattributed monitor entry — if input or
         // frame dispatch paths run unattributed, every synchronized
         // block in their callees is a silent no-op (no mutual exclusion).
-        if std::env::var_os("OVELO_MONDBG").is_some() {
+        if crate::hotflags().mondbg {
             eprintln!("[mondbg] unattributed monitor enter h{h}");
         }
         return Ok(());
@@ -4238,7 +4238,7 @@ pub(crate) fn map_get(vm: &mut Vm, h: u32, k: V) -> Option<V> {
             }
         }
     }
-    if std::env::var_os("OVELO_CLSKEYDBG").is_some() {
+    if crate::hotflags().clskeydbg {
         if let V::Ref(kh9) = k {
             let iscls = matches!(vm.heap.get(kh9), Some(Obj::Class { .. }))
                 || matches!(vm.heap.get(kh9), Some(Obj::Host { desc, .. }) if desc == "Ljava/lang/Class;");
@@ -4259,7 +4259,7 @@ pub(crate) fn map_get(vm: &mut Vm, h: u32, k: V) -> Option<V> {
             }
         }
     }
-    if std::env::var_os("OVELO_MAPDBG2").is_some() {
+    if crate::hotflags().mapdbg2 {
         if let V::Ref(kh9) = k {
             if kh9 != 0 {
                 let kc = crate::jdk::class_of(vm, V::Ref(kh9));
@@ -4299,7 +4299,7 @@ pub(crate) fn map_put(vm: &mut Vm, h: u32, k: V, v: V) -> Option<V> {
     // OVELO_CLSKEYDBG: class-keyed map operations — the JNA typeInfoMap
     // byte-miss investigation needs store-vs-lookup handle identity
     // (cont.5462). Log handle + mirror descriptor + hit outcome.
-    if std::env::var_os("OVELO_CLSKEYDBG").is_some() {
+    if crate::hotflags().clskeydbg {
         if let V::Ref(kh9) = k {
             let iscls = matches!(vm.heap.get(kh9), Some(Obj::Class { .. }))
                 || matches!(vm.heap.get(kh9), Some(Obj::Host { desc, .. }) if desc == "Ljava/lang/Class;");
@@ -9441,7 +9441,7 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 // honor setLevel — a constant-true answer makes libraries
                 // pay for trace-level formatting they configured off.
                 let cur = match args.first().copied() {
-                    Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 7034).map(|v| i32v(v)).unwrap_or(800),
+                    Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 7034).map(i32v).unwrap_or(800),
                     _ => 800,
                 };
                 let want = match args.get(1).copied() {
