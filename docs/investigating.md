@@ -52334,6 +52334,23 @@ the measure/lexer memos are cheap and worth doing but are not the
 reader-churn explanation on their own — the churn census still needs
 the opcode distribution. Benchmark harness preserved at /tmp/envcost*.rs.
 
+cont.8053 — io.github.buildsbyben.shoppinglistcalc APP 84 (partial
+chain, todolist-class): clickview "+ Item" hit=true TWICE → two item
+rows materialize (checkbox/name/price/qty+- each — adapter row
+creation works in this compose app!). Typing lands text in the item
+NAME field. CAVEATS: taps on the \$ price field do NOT move focus —
+text "10" went into the name field instead; Total stayed \$0.00;
+qty+ tap no effect. COMPOSE FOCUS PIN (cross-app, matches
+encrypttext concatenation): in compose text-input forms, tap does
+not re-target focus — input always goes to the first/default field.
+Distinct from the click-dispatch path which DOES work here (+ Item
+fired) — compose click-OK/text-focus-broken, consistent with the
+geoshare discrimination pin (cont.8048). Full arithmetic chain
+unproven; counted at todolist-partial standard.
+ca.vaults.randomlydie NEGATIVE: beautiful Material3 render but Tap
+to Roll never fires (clickview hit=false, coordinate taps no-op) —
+compose click wedge. Not counted.
+
 cont.8083 (withX family joins the DST re-resolution): withYear/withMonth/
 withDayOfMonth/withHour/withMinute/withSecond re-resolve the zone
 offset at the recombined wall reading — civil-field replacement across
