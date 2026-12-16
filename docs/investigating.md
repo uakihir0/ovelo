@@ -52426,3 +52426,12 @@ invoke-plan consolidation first, dense layout second, tier-2 compilation
 as the multi-session capstone both feed into. Perf baselines on record:
 dense 82.7→85.0M insn/s, iget 33.8→35.1M, invoke 496→464 ns/invoke
 after the env-memo+fasthash batch (05bf92a6f).
+
+cont.8056 — v4lpt.vpt.pwg APP 86: clickview "GENERATE" hit=true →
+pronounceable password "GORMU-ZEROR-DUZAR-KOSOR-NELAR-" appears in
+the display box — click → RNG syllable generation → display chain
+verified; output format matches the app's stated design (hyphenated
+pronounceable syllable groups). NOTE clickview needed substring
+"GENERATE" (the button label wraps two lines — exact full-label
+match fails; harness usability note). v4lpt vendor ships 9 apps on
+the same simple stock framework — prime verification vein.
