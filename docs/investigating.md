@@ -52375,3 +52375,14 @@ timer. compose/custom wedge. Not counted.
 org.billthefarmer.print — help/about screen renders perfectly
 (markdown help text with hyperlinks!) but the app is a print/sharing
 utility with no self-contained interactive flow to verify. Not counted.
+
+cont.8055 — ca.rmen.android.frenchcalendar APP 85 (computation-exact
+passive): displays Gregorian "2026 12 16" (correct today) + French
+revolutionary "24 3 235" (equinox method) + plant of the day
+"Oseille". INDEPENDENT VERIFICATION: year 235 began at the 2026
+autumn equinox (~Sep 23); Dec 16 is day 84 of the revolutionary year;
+84 = 2 full 30-day months + 24 → month 3 (Frimaire) day 24, year 235
+— EXACT MATCH of the displayed 24/3/235. Calendar arithmetic chain
+(date source → revolutionary conversion → day-name lookup) verified
+correct. Interaction untested (not needed for this verification
+class).
