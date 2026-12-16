@@ -53640,3 +53640,13 @@ the alcohol field. Focus evidence now three-way inconsistent across
 apps (concatenate / vanish / correct) — the focus story needs
 per-field dispatch tracing, not a single model. CALCULATE still
 wedged (no mass result) as pinned.
+
+cont.8257 — xyz.cmcdaniel.localcrop VERIFIED as app 100 (passive-
+network class): REAL OpenStreetMap tiles render — multi-region
+geography correct (Saskatoon/Regina/Winnipeg/Thunder Bay/Bismarck in
+correct relative positions, Mexico/Mazatlan/Monterrey/Tampico/Gulf of
+Mexico in the south). Tile fetch → decode → map compositor chain
+alive; zoom controls and search chrome render. Caveat: compose
+welcome dialog blocks interaction testing (clickview hit=false,
+scrim eats swipes) — interactivity unverified. Milestone: first
+map-tile verification.
