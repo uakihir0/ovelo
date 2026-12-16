@@ -18643,6 +18643,51 @@ mod math_pow_probe_tests {
 }
 
 #[cfg(test)]
+mod sb_insert_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SB: &str = "Ljava/lang/StringBuilder;";
+
+    /// StringBuilder insert/delete positions: insert shifts tail right,
+    /// delete removes the half-open span — text mutation exactness.
+    #[test]
+    fn probe_insert_delete_positions() {
+        let mut vm = avm();
+        let sb = host(&mut vm, SB, HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        let seed = jstr(&mut vm, "abcd");
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;", &[sb, seed]);
+        // insert(2, "XY") — abXYcd
+        let ins = jstr(&mut vm, "XY");
+        let _ = crate::jdk::call(&mut vm, SB, "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb, V::I32(2), ins]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("abXYcd"), "insert shifts tail"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // delete(2, 4) — removes XY — abcd again
+        let _ = crate::jdk::call(&mut vm, SB, "delete", "(II)Ljava/lang/StringBuilder;", &[sb, V::I32(2), V::I32(4)]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("abcd"), "delete half-open"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

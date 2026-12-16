@@ -51568,3 +51568,6 @@ nan not throw, hypot, ieee remainder.
 
 cont.8034 (deque end discrimination pinned healthy): offerFirst/
 offerLast opposite-end placement.
+
+cont.8035 (insert/delete positions pinned healthy): tail shift,
+half-open deletion.
