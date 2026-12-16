@@ -4743,6 +4743,59 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 HostState::Millis(civil_ms(ny, mo, d.min(dim(ny, mo)))),
             )))
         }
+        "datesUntil" => {
+            // java.time contract: a stream of dates from this inclusive
+            // to the end exclusive, stepping one day — or by the Period
+            // in the 3-arg overload. Period zero or negative on an
+            // ascending range answers an empty stream, never hangs.
+            let end_ms = millis_of(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+            let (py, pm, pd) = if args.len() >= 3 {
+                match args.get(2) {
+                    Some(V::Ref(ph)) if *ph != 0 => (
+                        pseudo_get(vm, *ph, P_PERIOD_Y).map(i64v).unwrap_or(0),
+                        pseudo_get(vm, *ph, P_PERIOD_M).map(i64v).unwrap_or(0),
+                        pseudo_get(vm, *ph, P_PERIOD_D).map(i64v).unwrap_or(0),
+                    ),
+                    _ => (0, 0, 1),
+                }
+            } else {
+                (0, 0, 1)
+            };
+            let mut items: Vec<V> = Vec::new();
+            // Collection bound: iterating epoch-scale ranges day-by-day
+            // would hang — java streams are lazy, but this host model is
+            // eager, so cap the materialization. Real-world uses
+            // (calendar grids, recurrence expansion) stay far below.
+            let mut cur = ms;
+            // Direction follows the STEP sign, not the range order:
+            // positive steps walk toward a later end, negative steps
+            // descend toward an earlier one; a mismatch yields empty.
+            let step_sign = (py + pm + pd).signum();
+            while items.len() < 4096 {
+                if step_sign >= 0 && cur >= end_ms {
+                    break;
+                }
+                if step_sign < 0 && cur <= end_ms {
+                    break;
+                }
+                items.push(host(vm, "Ljava/time/LocalDate;", HostState::Millis(cur)));
+                // step: days fast-path, civil arithmetic for month/year
+                // components with end-of-month clamping
+                if py == 0 && pm == 0 {
+                    cur += pd * 86_400_000;
+                } else {
+                    let (cy, cmo, cd, ..) = ms_fields(cur);
+                    let total = (cy * 12 + cmo - 1) + py * 12 + pm;
+                    let (ny, nm0) = (total.div_euclid(12), total.rem_euclid(12));
+                    let nd = cd.min(dim(ny, nm0 + 1));
+                    cur = civil_ms(ny, nm0 + 1, nd) + pd * 86_400_000;
+                }
+                if pd == 0 && py == 0 && pm == 0 {
+                    break; // zero step never advances — avoid spinning
+                }
+            }
+            Some(Some(host(vm, "Ljava/util/stream/Stream;", HostState::List(items))))
+        }
         "isBefore" => Some(Some(V::I32((ms < millis_of(vm, args[1])) as i32))),
         "isAfter" => Some(Some(V::I32((ms > millis_of(vm, args[1])) as i32))),
         "isEqual" | "equals" => Some(Some(V::I32((ms == millis_of(vm, args[1])) as i32))),
@@ -7399,6 +7452,99 @@ mod timezone_probe_tests {
 }
 
 #[cfg(test)]
+mod localdate_datesuntil_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LD: &str = "Ljava/time/LocalDate;";
+
+    /// java.time contract: datesUntil yields this-inclusive end-exclusive
+    /// one-day steps; the Period overload steps months with end-of-month
+    /// clamping; inverted ranges answer an empty stream.
+    #[test]
+    fn probe_localdate_datesuntil_stream() {
+        let mut vm = avm();
+        let start = match crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(1), V::I32(30)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("of unresolved"),
+        };
+        let end = match crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(2), V::I32(3)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("of unresolved"),
+        };
+        // day-step: Jan 30,31 + Feb 1,2 → 4 elements
+        let st = crate::jdk::call(&mut vm, LD, "datesUntil", "", &[start, end]);
+        let items = match st {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::value::Obj::Host { state: crate::value::HostState::List(items), .. }) => items.clone(),
+                _ => panic!("stream not list-backed"),
+            },
+            _ => panic!("datesUntil unresolved"),
+        };
+        assert_eq!(items.len(), 4, "Jan 30 → Feb 3 exclusive is 4 days");
+        // month-step with clamping: Jan 31 + P1M → Feb 29 (2024 leap)
+        let jan31 = match crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(1), V::I32(31)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        let may = match crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(5), V::I32(1)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        let p1m = crate::jdk::call(&mut vm, "Ljava/time/Period;", "ofMonths", "", &[V::I32(1)]);
+        let p1m = match p1m {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("Period.ofMonths unresolved"),
+        };
+        let mst = crate::jdk::call(&mut vm, LD, "datesUntil", "", &[jan31, may, p1m]);
+        let mitems = match mst {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::value::Obj::Host { state: crate::value::HostState::List(items), .. }) => items.clone(),
+                _ => panic!(),
+            },
+            _ => panic!("datesUntil(period) unresolved"),
+        };
+        // Jan31, Feb29(clamped), Mar29, Apr29 → 4 dates before May 1
+        assert_eq!(mitems.len(), 4, "month-stepped stream count: {:?}", mitems.len());
+        // the second element must be Feb 29 (clamped), not Mar 2 overflow
+        if let V::Ref(h2) = mitems[1] {
+            let dom = crate::jdk::call(&mut vm, LD, "getDayOfMonth", "", &[mitems[1]]);
+            let mon = crate::jdk::call(&mut vm, LD, "getMonthValue", "", &[mitems[1]]);
+            let _ = h2;
+            match (dom, mon) {
+                (Ok(Some(Some(dv))), Ok(Some(Some(mv)))) => {
+                    assert_eq!((i32v(mv), i32v(dv)), (2, 29), "month-step clamps to Feb 29");
+                }
+                _ => panic!("field reads unresolved"),
+            }
+        }
+        // inverted range: empty stream, no hang
+        let inv = crate::jdk::call(&mut vm, LD, "datesUntil", "", &[end, start]);
+        match inv {
+            Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                Some(crate::value::Obj::Host { state: crate::value::HostState::List(items), .. }) => {
+                    assert!(items.is_empty(), "inverted range is empty");
+                }
+                _ => panic!(),
+            },
+            _ => panic!("inverted datesUntil unresolved"),
+        }
+    }
+}
+
 mod localdate_probe_tests {
     use crate::jdk::*;
     use crate::V;
