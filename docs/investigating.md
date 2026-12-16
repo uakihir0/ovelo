@@ -51226,3 +51226,6 @@ startsWith, endsWith, contains negative, empty/blank discrimination.
 cont.7988 (bytebuffer flip semantics pinned healthy): position advance,
 flip rewind/limit transition, remaining window, readback. Latch lane
 already covered — collision evidence of breadth.
+
+cont.7989 (builder-as-charsequence pinned healthy): charAt/length/
+subSequence over mutable content.
