@@ -50913,3 +50913,14 @@ inputs and images checkbox all rendering correctly.
 
 cont.7940 (LocalDateTime composition pinned healthy): exact fields,
 cross-midnight plusHours day rollover.
+
+cont.7840 — probe batch: dicegainz/cardswithcats both boot to blank white
+(compose/modern wedge family, unverifiable). flashcard renders Folders UI
+with red FAB but needs multi-step folder setup before cards exist.
+brainstonz: menu→board navigation works (4x4 glyph grid on wooden texture
+renders beautifully) but tile taps produce zero pixel diff even with
+board-corrected coordinates — ambiguous: game rules unknown (may need
+specific move types) so honestly not counted; possible canvas-input or
+redraw wedge like minesweeper (input confirmed reaching listeners in
+earlier probe, so redraw-path suspicion). diceapp confirmed as game 66
+(cont.7839).
