@@ -51132,3 +51132,14 @@ self-equal, signed-zero ordering, ordinary magnitude.
 
 cont.7977 (regex case-insensitive flag pinned healthy): flag-driven
 matching both directions.
+
+cont.7846 — secuso dicer GAMEPLAY VERIFIED (game 69): clickview ROLL
+THE DICE re-rolls decisively — mid state Sum:20 with dice 5+1+4+4+6=20
+correct, end state Sum:11 with dice 6+1+2+1+1=11 correct. Input →
+randomize → per-die pip rendering (correct pip layouts for all faces)
+→ sum arithmetic all verified end-to-end. METHOD LESSON: clickview on
+text-bearing buttons gives clean causal chains where coordinate probes
+are muddy (conversion error + hitframe ambiguity); prefer it whenever
+the target has visible text. Honest fidelity notes: "Number of faces:"
+label overlaps the ROLL button (layout collision), its value never
+renders, seekbar initial position inconsistent with displayed count.
