@@ -53931,3 +53931,10 @@ footprint — file-watching (WatchService/WatchKey) and the NIO selector family
 (Selector/SelectionKey) need the nonblocking-channel design project already
 deferred (NIO nonblocking+selector internals). Both surfaces are rare in
 Android apps (desktop-java holdovers); record-together with that project.
+
+cont.8267 — com.damiengo.websiterss VERIFIED as app 106
+(passive-network): L'Équipe RSS feed fully populated — real current
+articles with correct section/time headers (21:07 Saudi Pro League,
+PSG Coupe Intercontinentale, Coupe du monde 2030), thumbnails decoded
+and rendered. RSS fetch + XML parse + list bind + image decode chain
+alive. Passive class: interaction untested.
