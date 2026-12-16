@@ -6170,6 +6170,65 @@ mod timezone_probe_tests {
 }
 
 #[cfg(test)]
+mod localdate_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LD: &str = "Ljava/time/LocalDate;";
+
+    /// LocalDate field extraction and arithmetic: of() carries exact
+    /// civil fields, plusDays crosses month/year boundaries, leap-aware
+    /// month lengths — scheduling and recurrence math.
+    #[test]
+    fn probe_localdate_arithmetic() {
+        let mut vm = avm();
+        let d = match crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(1), V::I32(31)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, LD, "getDayOfMonth", "()I", &[d]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 31, "exact day"),
+            other => panic!("getDayOfMonth unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // plusDays 1 — crosses into February
+        let d2 = match crate::jdk::call(&mut vm, LD, "plusDays", "(J)Ljava/time/LocalDate;", &[d, V::I64(1)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("plusDays unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, LD, "getMonthValue", "()I", &[d2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "crossed to february"),
+            other => panic!("getMonthValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, LD, "getDayOfMonth", "()I", &[d2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "feb 1"),
+            _ => panic!("getDayOfMonth unresolved"),
+        }
+        // leap awareness: 2024 is leap — feb has 29 days; plusDays(29) from feb 1 = mar 1
+        let d3 = match crate::jdk::call(&mut vm, LD, "plusDays", "(J)Ljava/time/LocalDate;", &[d2, V::I64(29)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("plusDays unresolved"),
+        };
+        match crate::jdk::call(&mut vm, LD, "getMonthValue", "()I", &[d3]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "march after 29 leap days"),
+            _ => panic!("getMonthValue unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod civil_tests {
     /// civil calendar conversion pin (cont.7352): days_from_civil and
     /// civil_from_days must roundtrip across the full proleptic range
