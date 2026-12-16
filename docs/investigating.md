@@ -51997,3 +51997,17 @@ same family as sudoku level generation cont.7822). smartcookie is a
 webview-browser intro family (skip). Batch notes: many small-game
 package names absent from store corpus — corpus is 2157 apps but
 long-tail discovery remains the bottleneck.
+
+cont.8047 — APPSHELF VERIFIED system-integration (app 80): clickview
+"Not now" hit=true dismisses link-suggestion dialog → full installed-
+app inventory renders: EXACTLY 2156 apps enumerated (matches the
+ovelo store corpus!) with correct labels (0x54ask, 0x56erify, 10-bit
+Clock Widget), package names (com.terokarvinen.x54ask,
+dev.x56.verify, com.github.ashutoshgngwr.ten…), version strings
+(1.1.2, 0.1.3, 2.2-1), and install dates (8 Dec 2026). Filter chips
+"All · 2156 / Unknown · 2156" accurate. PackageManager enumeration
++ manifest label/version extraction + list rendering all correct —
+the runtime's own corpus is introspectable from inside a guest app.
+foodtracker key-derivation never completes in 3.5min (SQLCipher
+PBKDF2 throughput wedge — contrast clockwork's bit-exact HMAC:
+crypto correct but slow; key-stretching is the wall), not counted.
