@@ -15669,6 +15669,66 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod bitset_convert_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BS: &str = "Ljava/util/BitSet;";
+
+    /// BitSet conversion contracts: toByteArray little-endian bit
+    /// ordering (bit 0 = LSB of byte 0), valueOf inversion — bitmap
+    /// serialization wire format.
+    #[test]
+    fn probe_bitset_byte_conversion() {
+        let mut vm = avm();
+        let bs = host(&mut vm, BS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BS, "<init>", "()V", &[bs]);
+        // set bits 0, 1, 9 — byte 0 = 0b00000011 = 3, byte 1 = 0b00000010 = 2
+        for bit in [0, 1, 9] {
+            let _ = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[bs, V::I32(bit)]);
+        }
+        match crate::jdk::call(&mut vm, BS, "toByteArray", "()[B", &[bs]) {
+            Ok(Some(Some(x))) => {
+                if let V::Ref(h) = x {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let got: Vec<u8> = data.iter().map(|v| i32v(*v) as u8).collect();
+                        assert_eq!(got, vec![3, 2], "little-endian bit packing");
+                    } else {
+                        panic!("not array");
+                    }
+                }
+            }
+            other => panic!("toByteArray unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // valueOf inverts
+        let bytes = arr(&mut vm, "B", vec![V::I32(3), V::I32(2)]);
+        let bs2 = match crate::jdk::call(&mut vm, BS, "valueOf", "([B)Ljava/util/BitSet;", &[bytes]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("valueOf unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        for (bit, want) in [(0, 1), (1, 1), (2, 0), (9, 1)] {
+            match crate::jdk::call(&mut vm, BS, "get", "(I)Z", &[bs2, V::I32(bit)]) {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "bit {bit}"),
+                other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod hashmap_null_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -50919,3 +50919,6 @@ plus composition, negation, abs.
 
 cont.7942 (HashMap null contracts pinned healthy): null key/value
 legality, containsKey discrimination, null lookup round trip.
+
+cont.7943 (BitSet byte conversion pinned healthy): little-endian bit
+packing, valueOf inversion.
