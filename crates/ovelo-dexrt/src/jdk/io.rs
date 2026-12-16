@@ -45373,6 +45373,54 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod chararrayreader_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// CharArrayReader readback: chars emerge in order, eof -1 —
+    /// in-memory reader half of the char-array pair.
+    #[test]
+    fn probe_chararrayreader_readback() {
+        let mut vm = avm();
+        const CAR: &str = "Ljava/io/CharArrayReader;";
+        let chars = arr(&mut vm, "C", vec![V::I32('h' as i32), V::I32('i' as i32)]);
+        let r = host(&mut vm, CAR, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, CAR, "<init>", "([C)V", &[r, chars]);
+        assert!(r0.is_ok(), "ctor ok");
+        let mut out: Vec<i32> = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, CAR, "read", "()I", &[r]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c < 0 {
+                        break;
+                    }
+                    out.push(c);
+                }
+                other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+            if out.len() > 10 {
+                panic!("runaway");
+            }
+        }
+        assert_eq!(out, vec!['h' as i32, 'i' as i32], "exact char readback");
+    }
+}
+
+#[cfg(test)]
 mod stringwriter_buf_probe_tests {
     use crate::jdk::*;
     use crate::V;

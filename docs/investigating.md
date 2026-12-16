@@ -51621,3 +51621,6 @@ extraction fell unresolved. Implemented in print_call plus a size arm.
 Known deviation banked: the returned buffer snapshots content rather
 than sharing storage — mutations through it don't propagate back into
 the writer (the read-usage pattern works).
+
+cont.8049 (chararrayreader readback pinned healthy): exact ordering,
+eof termination.
