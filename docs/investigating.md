@@ -52112,3 +52112,11 @@ pattern — custom-format stored dates (yyyyMMdd compact keys) parsed
 into nonsense (20240115 read as the YEAR). Pattern-driven scanner now:
 digit-run width-guided fields, adjacent-digit packing, literal matching.
 ISO text without a custom pattern unchanged. Failing-first pinned.
+
+cont.8075 (automation flaw: merge loop committed conflict markers into
+collect.rs): the pull-resolve-push loop's python resolver only cleans
+docs/investigating.md — a source-file conflict (collect.rs test
+region) got committed verbatim by `git commit --no-edit`, breaking the
+workspace build on main. Resolved keeping both tests. Hardened
+procedure: after every pull, scan ALL files for `^(<{7}|\|{7}|={7}|>{7})`
+markers and resolve before committing — never trust --no-edit blindly.

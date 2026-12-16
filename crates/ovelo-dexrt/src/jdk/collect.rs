@@ -14244,11 +14244,6 @@ mod tests {
 
 
     #[test]
-<<<<<<< HEAD
-||||||| 0ada95e92
-    #[test]
-=======
-    #[test]
     fn hashmap_copy_ctor_through_unmodifiable_wrapper_preserves_entries() {
         // cont.7874 family extension: the same wrapper-opacity leaf
         // existed for maps — map_pairs_of could not see through host
@@ -14274,7 +14269,6 @@ mod tests {
     }
 
     #[test]
->>>>>>> 25282bd86d256c06496438104313acd3b58b4233
     fn arraylist_copy_ctor_through_unmodifiable_wrapper_preserves_elements() {
         // cont.7873 leaf: jsoup 1.24's children() is
         // `new Elements(childElementsList())` where the source list is a
