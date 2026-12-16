@@ -51490,3 +51490,7 @@ feed row manually, boot with OVELO_INPUT_SCRIPT swipes, count blobs.
 
 cont.8022 (integer decode prefix matrix pinned healthy): 0x/#
 hex, 0 octal, plain decimal.
+
+cont.8023 (Month minLength/maxLength/length implemented): missing-method
+family — february leap-aware lengths, length(boolean) year-aware.
+Full suite green.
