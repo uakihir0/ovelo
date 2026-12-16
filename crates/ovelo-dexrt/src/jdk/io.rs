@@ -45253,6 +45253,52 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod crc_stream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CRC: &str = "Ljava/util/zip/CRC32;";
+
+    /// CRC32 streaming: chunked updates accumulate identically to a
+    /// single update — incremental checksum verification.
+    #[test]
+    fn probe_crc_streaming_equivalence() {
+        let mut vm = avm();
+        let c = host(&mut vm, CRC, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, CRC, "<init>", "()V", &[c]);
+        assert!(r0.is_ok(), "ctor ok");
+        // "123456789" canonical crc32 = 0xCBF43926 — fed in chunks
+        let chunk1 = arr(&mut vm, "B", b"12345".iter().map(|b| V::I32(*b as i32)).collect());
+        let chunk2 = arr(&mut vm, "B", b"6789".iter().map(|b| V::I32(*b as i32)).collect());
+        let _ = crate::jdk::call(&mut vm, CRC, "update", "([B)V", &[c, chunk1]);
+        let _ = crate::jdk::call(&mut vm, CRC, "update", "([B)V", &[c, chunk2]);
+        match crate::jdk::call(&mut vm, CRC, "getValue", "()J", &[c]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0xCBF43926, "canonical crc32 chunked"),
+            other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // reset — back to zero
+        let _ = crate::jdk::call(&mut vm, CRC, "reset", "()V", &[c]);
+        match crate::jdk::call(&mut vm, CRC, "getValue", "()J", &[c]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "reset clears"),
+            other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod baos_growth_probe_tests {
     use crate::jdk::*;
     use crate::V;

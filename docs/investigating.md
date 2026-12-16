@@ -51259,3 +51259,6 @@ month-length-aware day arithmetic.
 
 cont.7995 (atomiclong arithmetic pinned healthy): add accumulation, cas
 success/failure discrimination, no-overwrite on mismatch.
+
+cont.7996 (crc streaming equivalence pinned healthy): canonical vector
+via chunked updates, reset semantics.
