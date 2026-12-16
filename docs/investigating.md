@@ -53191,3 +53191,31 @@ get past limit underflow — never silent clamps. Healthy.
 
 cont.8247 (docs/compat.md refresh): unit-correctness program numbers
 updated — 2570 tests/157 defects, invariant-fuzz methodology noted.
+
+## cont.8228 — dense object layout step 1: shadow write landed (2026-12-16)
+
+The first migration step of the dense-layout arc is in: `Obj::Instance`
+now carries `slots: Box<[V]>` beside the legacy fields map. Allocation
+starts empty (lazy); the first slotted iput materializes the vector sized
+to the class layout. Every dex iput on a declared instance field mirrors
+the value into `slots[pos]` — reads are untouched, zero behavioral delta
+by construction.
+
+- `slot_pos_of(class, canon_field)` — `(pos, layout_len)` cache bulk-warmed
+  per class from the existing `field_layout_of` (shared-superclass-prefix
+  invariant makes positions hierarchy-stable); pseudo keys and foreign
+  host writes resolve `None` and stay overflow-only.
+- Regression pin `dense_shadow_write_pin`: bytecode-driven new-instance +
+  two iputs, asserts slots materialize to layout len, positions distinct,
+  values mirrored, legacy map intact, pseudo keys never slotted.
+- Membership verification is by construction: positions come from the
+  object's own class layout, so a foreign field can never alias a slot.
+- 2568 lib tests green, workspace clippy clean, invoke measured 279ns
+  in the same batch (noise band, no regression from the double write).
+
+Also in this batch: stepfl OnceLock hoisted out of the per-instruction
+step() into the frame loop; the exec_frame probe gauntlet (10+ OnceLock
+gates per frame) short-circuits on one master FRAME_PROBES bool; 91 raw
+env presence checks swept to hotflags (FRAGDBG/KSER/INVDBG families);
+invoke 319→296ns measured pre-dense. Upstream lint repairs included
+(stolen crc32 probe attribute etc.).

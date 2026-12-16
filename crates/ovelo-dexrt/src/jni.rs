@@ -1514,6 +1514,7 @@ extern "C" fn alloc_object(_e: u64, clazz: u64) -> u64 {
     let mut v = vm();
     let ci = v.heap.class_of(clazz as u32).unwrap_or(crate::GX_NONE);
     let h = v.heap.alloc(Obj::Instance {
+                             slots: Box::default(),
         class_idx: ci,
         fields: hashbrown::HashMap::new(),
     });
@@ -1757,6 +1758,7 @@ extern "C" fn callv_dispatch(regs: u64, stack: u64, kind: u64) -> u64 {
                 return 0;
             };
             let h = v.heap.alloc(Obj::Instance {
+                                     slots: Box::default(),
                 class_idx: ci,
                 fields: hashbrown::HashMap::new(),
             }) as u64;
@@ -1863,6 +1865,7 @@ fn new_object_body(clazz: u64, mid: u64, args: &[V]) -> u64 {
         return 0;
     };
     let h = v.heap.alloc(Obj::Instance {
+                             slots: Box::default(),
         class_idx: ci,
         fields: hashbrown::HashMap::new(),
     }) as u64;
@@ -3320,6 +3323,7 @@ fn virtual_dispatch_through_jni_resolves_override() {
         let obj = v.heap.alloc(Obj::Instance {
             class_idx: sub_ci,
             fields: hashbrown::HashMap::new(),
+            slots: Box::default(),
         }) as u64;
         drop(v);
         let got = call_int_method_a(0, obj, mid, 0);
@@ -3418,6 +3422,7 @@ fn instance_field_roundtrip_through_jni() {
         let obj = v.heap.alloc(Obj::Instance {
             class_idx: ci,
             fields: hashbrown::HashMap::new(),
+            slots: Box::default(),
         }) as u64;
         drop(v);
         assert_eq!(get_int_field(0, obj, fid), 0, "fresh field zero");
@@ -3434,6 +3439,7 @@ fn instance_field_roundtrip_through_jni() {
         let obj2 = v.heap.alloc(Obj::Instance {
             class_idx: ci,
             fields: hashbrown::HashMap::new(),
+            slots: Box::default(),
         }) as u64;
         drop(v);
         assert_eq!(get_int_field(0, obj2, fid), 0, "instances isolated");

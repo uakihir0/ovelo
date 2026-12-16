@@ -4804,7 +4804,7 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 "firstDayOfNextYear" => Some((y + 1, 1, 1)),
                 "next" | "previous" | "nextOrSame" | "previousOrSame" => {
                     let want = match adj {
-                        V::Ref(h) => pseudo_get(vm, h, P_ADJ_DOW).map(|v| i32v(v)).unwrap_or(0),
+                        V::Ref(h) => pseudo_get(vm, h, P_ADJ_DOW).map(i32v).unwrap_or(0),
                         _ => 0,
                     };
                     if (1..=7).contains(&want) {
@@ -9617,7 +9617,6 @@ mod civil_tests {
 #[cfg(test)]
 mod temporal_adjuster_probe_tests {
     use crate::jdk::*;
-    use crate::value::HostState;
     use crate::V;
 
     fn dvm() -> crate::Vm {

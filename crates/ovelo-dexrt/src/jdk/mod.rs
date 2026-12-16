@@ -5156,7 +5156,8 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
                     state: HostState::Map(m.clone()),
                     fields: fields.clone(),
                 }),
-                Some(Obj::Instance { class_idx, fields }) => Some(Obj::Instance {
+                Some(Obj::Instance { class_idx, fields, ..}) => Some(Obj::Instance {
+                                                                      slots: Box::default(),
                     class_idx: *class_idx,
                     fields: fields.clone(),
                 }),

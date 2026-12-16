@@ -43,6 +43,14 @@ pub enum Obj {
         class_idx: u64,
         /// Global `field_idx` → value.
         fields: hashbrown::HashMap<u64, V>,
+        /// Dense slot storage shadowing `fields` for declared instance
+        /// fields (cont.8226 dense-layout step 1): position is the field's
+        /// index in the class layout (`Vm::field_layout_of`), valid across
+        /// the hierarchy by the shared-superclass-prefix invariant.
+        /// Materialized lazily empty at allocation — resized once on the
+        /// first slotted iput. WRITE-ONLY until the step-2 dense read;
+        /// nothing may read this yet.
+        slots: Box<[V]>,
     },
     /// Array (primitive or reference — elements keep their own type).
     Array {
