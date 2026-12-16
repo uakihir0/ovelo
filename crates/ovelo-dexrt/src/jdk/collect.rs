@@ -15391,6 +15391,49 @@ mod deep_toarray_probe_tests {
 }
 
 #[cfg(test)]
+mod deque_offer_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AD: &str = "Ljava/util/ArrayDeque;";
+
+    /// ArrayDeque end discrimination: offerFirst vs offerLast place
+    /// opposite ends — deque-as-stack vs deque-as-queue routing.
+    #[test]
+    fn probe_deque_end_discrimination() {
+        let mut vm = avm();
+        let d = host(&mut vm, AD, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, AD, "<init>", "()V", &[d]);
+        let e1 = jstr(&mut vm, "a");
+        let e2 = jstr(&mut vm, "b");
+        let _ = crate::jdk::call(&mut vm, AD, "offerLast", "(Ljava/lang/Object;)Z", &[d, e1]);
+        let _ = crate::jdk::call(&mut vm, AD, "offerFirst", "(Ljava/lang/Object;)Z", &[d, e2]);
+        // peekFirst — 'b' (offered first), peekLast — 'a'
+        match crate::jdk::call(&mut vm, AD, "peekFirst", "()Ljava/lang/Object;", &[d]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("b"), "first end correct"),
+            other => panic!("peekFirst unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, AD, "peekLast", "()Ljava/lang/Object;", &[d]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a"), "last end correct"),
+            other => panic!("peekLast unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod atomiclong_cas_probe_tests {
     use crate::jdk::*;
     use crate::V;

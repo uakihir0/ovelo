@@ -51565,3 +51565,6 @@ matched.
 
 cont.8033 (math transcendental pinned healthy): pow exactness, sqrt
 nan not throw, hypot, ieee remainder.
+
+cont.8034 (deque end discrimination pinned healthy): offerFirst/
+offerLast opposite-end placement.
