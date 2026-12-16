@@ -52578,6 +52578,18 @@ wrong for plain Instant inputs). ChronoUnit time-based units measure
 instants; calendar units keep wall-field extraction. Pinned non-
 vacuously (same instant two zonings = zero).
 
+cont.8063 — F-Droid drill-down pin: store Discover feed renders
+completely and crisply (correct un-tinted icons incl. bitcoin Bag
+logo, Syncthing-Fork vector art, per-row labels New apps/Recently
+updated/Most downloaded — the earlier blue tint was the dialog scrim,
+not a tint defect). BUT drill-down never happens: clickview "Nightjar"
+hit=false (compose — expected), coordinate taps on the icon exact
+position produce zero navigation across repeated attempts. Consistent
+with the coroutine-handler-completion pin family (cont.8060) —
+F-Droid is compose+kotlinx throughout. Bottom-nav Search/My apps
+untested. Journal-readable repro: boot org.fdroid.fdroid (data dir
+must be populated), tap any app icon.
+
 cont.8098 (defect #149: parse dropped bracketed region ids): ISO zoned
 text like 2024-03-09T12:00:00-08:00[America/Los_Angeles] minted a
 FIXED ZoneOffset — the region was discarded (and the bracket corrupts
