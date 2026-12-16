@@ -4310,6 +4310,28 @@ pub(crate) fn map_put(vm: &mut Vm, h: u32, k: V, v: V) -> Option<V> {
             }
         }
     }
+    // Capture pre-mutation index validity BEFORE map_mut's conservative
+    // generation bump: the incremental insert maintenance below may only
+    // certify the index when it was in-sync up to this put. A stale
+    // index (post-remove positions shifted, generation mismatched) that
+    // gets incrementally pushed into and re-certified answers lookups
+    // at pre-shift positions — removes then strike the WRONG entry and
+    // re-puts duplicate keys (live fuzz catch, cont.8220).
+    let pre_put_index_valid = map_owner_handle(vm, h).is_some_and(|owner| {
+        match pseudo_get(vm, owner, P_MAP_INDEX) {
+            Some(V::Ref(ih)) => match vm.heap.get(ih) {
+                Some(Obj::Host {
+                    state: HostState::MapIndex { generation, pairs_len: plen, .. },
+                    ..
+                }) => {
+                    *generation == map_mutgen(vm, owner)
+                        && *plen as usize == map_pairs_len(vm, h)
+                }
+                _ => false,
+            },
+            _ => false,
+        }
+    });
     let m = map_mut(vm, h)?;
     if let Some(i) = pos.filter(|i| *i < m.len()) {
         return Some(std::mem::replace(&mut m[i].1, v));
@@ -4322,8 +4344,9 @@ pub(crate) fn map_put(vm: &mut Vm, h: u32, k: V, v: V) -> Option<V> {
     // hash computed above (fresh at insert time), exactly Java's
     // frozen-at-insert semantics. Re-syncing the generation certifies
     // the index again after map_mut's conservative bump.
-    if let Some(owner) = map_owner_handle(vm, h) {
-        if let Some(V::Ref(ih)) = pseudo_get(vm, owner, P_MAP_INDEX) {
+    if pre_put_index_valid {
+        if let Some(owner) = map_owner_handle(vm, h) {
+            if let Some(V::Ref(ih)) = pseudo_get(vm, owner, P_MAP_INDEX) {
             let gen = map_mutgen(vm, owner);
             let frozen = key_hash(vm, k, true);
             if let Some(Obj::Host {
@@ -4345,6 +4368,7 @@ pub(crate) fn map_put(vm: &mut Vm, h: u32, k: V, v: V) -> Option<V> {
                 *pairs_len = (newpos + 1) as u32;
             }
         }
+    }
     }
     None
 }

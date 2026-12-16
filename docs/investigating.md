@@ -52886,3 +52886,20 @@ Also repaired concurrent-lane clippy breakage blocking the workspace
 gate (compare/mismatch duplicate arm — kept first mismatch arm
 semantics; missing cfg(test) on two time.rs probe modules; stray
 duplicated #[test]; match-on-wildcard; redundant matches!).
+
+cont.8220 (defect #152: map hash-index corruption — wrong-entry removes
+and duplicate keys): the collection invariant fuzz caught a LIVE defect
+in the incremental map index. Shape: remove(k) shifts every later pair
+position and leaves the index stale (generation mismatch — correct so
+far), but the NEXT insert's incremental maintenance pushed the new
+position into the STALE buckets and re-certified the generation —
+freezing pre-shift positions as truth. Subsequent lookups consulted
+certified-but-corrupt positions: removes struck wrong entries (keys 22/1
+surviving their own remove in the fuzz evidence) and re-puts duplicated
+keys (35 twice). Fixed by capturing pre-put index validity BEFORE
+map_mut's conservative generation bump and gating the incremental
+maintenance on it; stale indices now fall through to the rebuild path.
+The TreeMap navigable-invariant fuzz (400 rounds vs BTreeMap oracle:
+size/floorKey/ceilingKey agreement) passes end-to-end. Any app using
+medium+ maps with interleaved put/remove was exposed — this is the
+highest-severity defect of the era's tail.
