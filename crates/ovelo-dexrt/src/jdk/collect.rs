@@ -15354,6 +15354,43 @@ mod sparse_probe_tests {
 }
 
 #[cfg(test)]
+mod deep_toarray_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ARR: &str = "Ljava/util/Arrays;";
+
+    /// Arrays.deepToString nested rendering: [[a],[b]] bracket structure
+    /// — debugging output of matrix structures.
+    #[test]
+    fn probe_deep_tostring_nesting() {
+        let mut vm = avm();
+        let a1 = jstr(&mut vm, "a");
+        let b1 = jstr(&mut vm, "b");
+        let inner1 = arr(&mut vm, "Ljava/lang/String;", vec![a1]);
+        let inner2 = arr(&mut vm, "Ljava/lang/String;", vec![b1]);
+        let outer = arr(&mut vm, "[Ljava/lang/Object;", vec![inner1, inner2]);
+        match crate::jdk::call(&mut vm, ARR, "deepToString", "([Ljava/lang/Object;)Ljava/lang/String;", &[outer]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("[[a], [b]]"), "nested rendering"),
+            other => panic!("deepToString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod enumset_probe_tests {
     use crate::jdk::*;
     use crate::V;

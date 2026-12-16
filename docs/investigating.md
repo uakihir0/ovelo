@@ -51511,3 +51511,6 @@ combination, millis conversion.
 
 cont.8025 (unsigned comparison pinned healthy): sign-bit inversion,
 wrap division.
+
+cont.8026 (deep toString nesting pinned healthy): bracket structure
+for nested arrays.
