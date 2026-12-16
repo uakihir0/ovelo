@@ -12,6 +12,7 @@ const P_ENQUEUED: u32 = u32::MAX - 1069;
 const P_REFQ_BACKING: u32 = u32::MAX - 1070;
 /// Per-thread uncaught exception handler (setUncaughtExceptionHandler).
 const P_UHANDLER: u32 = u32::MAX - 1075;
+const P_RTVER_MAJOR: u32 = u32::MAX - 7045;
 
 /// Lazily mint the backing list object for a ReferenceQueue and answer
 /// its handle. Explicit `enqueue()` calls feed this list; the host GC
@@ -865,6 +866,22 @@ pub(crate) fn call(
             "getStartTime" => Some(Some(V::I64(*BOOT_MS.get_or_init(now_ms)))),
             "getUptime" => Some(Some(V::I64(now_ms() - *BOOT_MS.get_or_init(now_ms)))),
             "getName" => Some(Some(jstr(vm, "ovelo@localhost"))),
+            _ => None,
+        }
+    } else if class == "Ljava/lang/Runtime$Version;" {
+        // Runtime.version() object: feature()/major()/interim()/update()/
+        // patch() digits + version-string rendering.
+        let major = args
+            .first()
+            .and_then(|v| match v {
+                V::Ref(h) => pseudo_get(vm, *h, P_RTVER_MAJOR).map(|x| i32v(x)),
+                _ => None,
+            })
+            .unwrap_or(17);
+        match name {
+            "feature" | "major" => Some(Some(V::I32(major))),
+            "interim" | "update" | "patch" => Some(Some(V::I32(0))),
+            "toString" => Some(Some(jstr(vm, &major.to_string()))),
             _ => None,
         }
     } else if class == "Ljava/lang/Runtime;" {
@@ -5628,6 +5645,15 @@ fn runtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "exit" | "halt" | "gc" | "runFinalization" | "addShutdownHook" | "removeShutdownHook" => {
             let _ = args;
             Some(None)
+        }
+        "version" => {
+            // defect #201: Runtime.version() unimplemented — libraries
+            // gate java-9+ feature paths on it. Report API level 17.
+            let v = host(vm, "Ljava/lang/Runtime$Version;", HostState::Empty);
+            if let V::Ref(h) = v {
+                pseudo_set(vm, h, P_RTVER_MAJOR, V::I32(17));
+            }
+            Some(Some(v))
         }
         _ => None,
     })
@@ -20354,6 +20380,39 @@ mod boolean_char_probe_tests {
         assert_eq!(cls(&mut vm, "isValidCodePoint", 0x110000), 0);
         assert_eq!(cls(&mut vm, "isSupplementaryCodePoint", 0x10000), 1);
         assert_eq!(cls(&mut vm, "isSupplementaryCodePoint", 0xFFFF), 0);
+    }
+}
+
+#[cfg(test)]
+mod runtime_version_probe_tests {
+    use crate::jdk::*;
+
+    /// defect #201 — Runtime.version() unimplemented.
+    #[test]
+    fn probe_runtime_version() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RT: &str = "Ljava/lang/Runtime;";
+        let rv = match crate::jdk::call(&mut vm, RT, "version", "", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("version unresolved"),
+        };
+        match crate::jdk::call(&mut vm, "Ljava/lang/Runtime$Version;", "feature", "", &[rv]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 17),
+            _ => panic!("feature unresolved"),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/lang/Runtime$Version;", "toString", "", &[rv]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("17")),
+            _ => panic!("toString unresolved"),
+        }
     }
 }
 

@@ -53989,3 +53989,8 @@ parse(Set-Cookie) splits attrs (Max-Age/Expires via the IMF parser, Domain
 leading-dot strip, Path, Secure, HttpOnly flags), getCookieStore is
 identity-stable per manager, store add→getCookies round-trips, hasExpired
 is time-real. HttpCookie Object parentage registered (audit pin caught).
+
+cont.8319 (defect #201 Runtime.version()): unimplemented — libraries gate
+java-9+ feature paths on it. Mints Runtime$Version (API 17) with
+feature/major/interim/update/patch/toString accessors; Object parentage
+registered.
