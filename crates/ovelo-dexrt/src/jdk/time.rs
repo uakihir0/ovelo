@@ -6052,6 +6052,60 @@ mod instant_arith_probe_tests {
 }
 
 #[cfg(test)]
+mod dst_transition_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const TZ: &str = "Ljava/util/TimeZone;";
+
+    /// getOffset(at) resolves DST correctly: America/Los_Angeles is
+    /// -7h in July (PDT) and -8h in January (PST) — the TZif transition
+    /// table, not a fixed offset.
+    #[test]
+    fn probe_dst_seasonal_offsets() {
+        let mut vm = avm();
+        let la = jstr(&mut vm, "America/Los_Angeles");
+        let z = match crate::jdk::call(&mut vm, TZ, "getTimeZone", "(Ljava/lang/String;)Ljava/util/TimeZone;", &[la]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("getTimeZone unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // 2024-07-15T12:00:00Z = 1721044800000 ms
+        match crate::jdk::call(&mut vm, TZ, "getOffset", "(J)I", &[z, V::I64(1721044800000)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -7 * 3_600_000, "july is PDT -7h"),
+            other => panic!("getOffset unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // 2024-01-15T12:00:00Z = 1705320000000 ms
+        match crate::jdk::call(&mut vm, TZ, "getOffset", "(J)I", &[z, V::I64(1705320000000)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -8 * 3_600_000, "january is PST -8h"),
+            _ => panic!("getOffset unresolved"),
+        }
+        // Tokyo has no DST — +9 year round
+        let tk = jstr(&mut vm, "Asia/Tokyo");
+        let z2 = match crate::jdk::call(&mut vm, TZ, "getTimeZone", "(Ljava/lang/String;)Ljava/util/TimeZone;", &[tk]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("tokyo unresolved"),
+        };
+        match crate::jdk::call(&mut vm, TZ, "getOffset", "(J)I", &[z2, V::I64(1721044800000)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 9 * 3_600_000, "tokyo +9 no dst"),
+            _ => panic!("tokyo offset unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod timezone_probe_tests {
     use crate::jdk::*;
     use crate::V;
