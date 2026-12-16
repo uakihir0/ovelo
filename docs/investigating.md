@@ -50112,3 +50112,9 @@ FIFO/LIFO dual mode correct. Harness lesson banked: i32v does NOT
 unbox host Integer objects — probe extraction must invoke intValue
 (the guest-bytecode path); a naive i32v(peek) reads 0 for every
 boxed element and mimics an ordering defect.
+
+cont.7819 — crossword letter-input chain verified: typed "letters" →
+the 7 green letter slots fill L-E-T-T-E-R-S plus input echo — keyboard
+→ slot-fill → display end-to-end in a real utility. billthefarmer apps
+(editor, crossword) consistently verify — small stock-UI utilities are
+the runtime's strongest category.
