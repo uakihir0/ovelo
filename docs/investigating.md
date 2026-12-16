@@ -53945,3 +53945,8 @@ articles with correct section/time headers (21:07 Saudi Pro League,
 PSG Coupe Intercontinentale, Coupe du monde 2030), thumbnails decoded
 and rendered. RSS fetch + XML parse + list bind + image decode chain
 alive. Passive class: interaction untested.
+
+cont.8312 (approximation note: transparent bounds): useTransparentBounds(true)
+is recorded but lookaround visibility stays region-bounded (opaque semantics —
+which IS the java default, so only the rare transparent-opt-in diverges).
+Widening visibility is rx-engine surgery; documented approximation.
