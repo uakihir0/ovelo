@@ -53461,3 +53461,12 @@ reset() neither cleared radix/delimiter/locale nor returned the scanner.
 All three fixed with a P_SCAN_LOCALE pseudo key; locale-effect on number
 parsing stays a documented approximation. scanner_state_probe_tests pins the
 round-trips.
+
+cont.8275 (defect #165 scanner skip/findInLine/findWithinHorizon): all three
+answered constant null. skip now matches the pattern anchored at the scan
+position (rx engine), advances past it and returns the scanner — non-match
+throws NoSuchElementException per spec. findInLine/findWithinHorizon search
+the window (line end / horizon; horizon<=0 unlimited per spec), return the
+matched text and advance. scanner_find_probe_tests pins all shapes incl. the
+horizon-0 correction found while pinning. Also cleared 9 clippy warnings from
+this session's probe modules (unused vars/imports, redundant closures).

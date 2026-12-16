@@ -11041,14 +11041,14 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "requireEnd" => Some(Some(V::I32(0))),
         "hasAnchoringBounds" => {
             let v = pseudo_get(vm, h, P_RX_ANCHOR_BOUNDS)
-                .map(|v| i32v(v))
+                .map(i32v)
                 .unwrap_or(0);
             Some(Some(V::I32(v)))
         }
         "hasTransparentBounds" => {
             // java default is TRUE — matchers default to transparent bounds.
             let v = pseudo_get(vm, h, P_RX_TRANS_BOUNDS)
-                .map(|v| i32v(v))
+                .map(i32v)
                 .unwrap_or(1);
             Some(Some(V::I32(v)))
         }
@@ -21389,9 +21389,78 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 pseudo_set(vm, h, P_SCAN_LOCALE, V::Ref(0));
                 Some(args[0])
             }
-            "match" | "ioException" | "skip" | "findInLine" | "findWithinHorizon" => {
-                Some(V::Ref(0))
+            "skip" => {
+                // defect #165: skip(pattern) must match the pattern
+                // ANCHORED at the current position, advance past it and
+                // return the scanner; a non-match throws
+                // NoSuchElementException. The constant-null stand-in
+                // broke every chained skip-parsing sequence.
+                let pat_src = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default();
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                let chars: Vec<char> = text.chars().collect();
+                let hit = rx::Rx::compile_cached(&pat_src)
+                    .and_then(|rx| rx.find(&chars, 0, pos.min(chars.len()), chars.len()));
+                match hit {
+                    Some(m) if m.first().copied().flatten() == Some(pos.min(chars.len())) => {
+                        let end = m.get(1).copied().flatten().unwrap_or(pos);
+                        pseudo_set(vm, h, P_SCAN_POS, V::I32(end as i32));
+                        Some(args[0])
+                    }
+                    _ => {
+                        vm.host_throw_builtin(
+                            "Ljava/util/NoSuchElementException;",
+                            "skip: pattern not matched at position",
+                        );
+                        None
+                    }
+                }
             }
+            "findInLine" | "findWithinHorizon" => {
+                // find within the current line / within horizon chars:
+                // search from pos, but reject matches that start past
+                // the window end. Returns the matched text or null —
+                // and on success the position advances past the match.
+                let pat_src = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default();
+                let text = src_text(vm, h);
+                let pos = pos_of(vm, h);
+                let chars: Vec<char> = text.chars().collect();
+                let cpos = pos.min(chars.len());
+                let win_end = if name == "findInLine" {
+                    chars[cpos..]
+                        .iter()
+                        .position(|c| *c == '\n')
+                        .map(|i| cpos + i)
+                        .unwrap_or(chars.len())
+                } else {
+                    // java: horizon 0 (or negative) means UNLIMITED search.
+                    let hz = args.get(2).map(|v| i32v(*v)).unwrap_or(0);
+                    if hz <= 0 {
+                        chars.len()
+                    } else {
+                        cpos.saturating_add(hz as usize).min(chars.len())
+                    }
+                };
+                let hit = rx::Rx::compile_cached(&pat_src)
+                    .and_then(|rx| rx.find(&chars, 0, cpos, chars.len()));
+                match hit {
+                    Some(m) => {
+                        let st = m.first().copied().flatten().unwrap_or(usize::MAX);
+                        let en = m.get(1).copied().flatten().unwrap_or(usize::MAX);
+                        if st < win_end && en <= chars.len() && st != usize::MAX {
+                            pseudo_set(vm, h, P_SCAN_POS, V::I32(en as i32));
+                            let s: String = chars[st..en.min(chars.len())].iter().collect();
+                            Some(jstr(vm, &s))
+                        } else {
+                            Some(V::Ref(0))
+                        }
+                    }
+                    _ => Some(V::Ref(0)),
+                }
+            }
+            "match" | "ioException" => Some(V::Ref(0)),
             "tokens" => {
                 let text = src_text(vm, h);
                 let pos = pos_of(vm, h);
@@ -54903,7 +54972,6 @@ mod path_ops_probe_tests {
 
 #[cfg(test)]
 mod readonly_buffer_probe_tests {
-    use crate::jdk::*;
     use crate::V;
 
     fn avm() -> crate::Vm {
@@ -54938,7 +55006,7 @@ mod readonly_buffer_probe_tests {
         // isReadOnly true on the view, false on the source
         match crate::jdk::call(&mut vm, BB, "isReadOnly", "()Z", &[ro]) {
             Ok(Some(Some(V::I32(1)))) => {}
-            other => panic!("view is read-only"),
+            _other => panic!("view is read-only"),
         }
         // put must throw
         let r = crate::jdk::call(&mut vm, BB, "put", "", &[ro, V::I32(65)]);
@@ -55083,7 +55151,6 @@ mod replace_function_probe_tests {
 #[cfg(test)]
 mod datainput_signage_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -55120,7 +55187,7 @@ mod datainput_signage_probe_tests {
         let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis2, bais2]);
         match crate::jdk::call(&mut vm, DIS, "readUnsignedByte", "()I", &[dis2]) {
             Ok(Some(Some(x))) => assert_eq!(i32v(x), 255, "0xFF unsigned is 255"),
-            other => panic!("readUnsignedByte unresolved"),
+            _other => panic!("readUnsignedByte unresolved"),
         }
     }
 }
@@ -55147,7 +55214,7 @@ mod matcher_bounds_probe_tests {
         const PAT: &str = "Ljava/util/regex/Pattern;";
         let pat = match crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pv]) {
             Ok(Some(Some(x))) => x,
-            other => panic!("compile unresolved: {:?}", matches!(other, Err(_))),
+            _ => panic!("compile unresolved"),
         };
         let tv = jstr(&mut vm, text);
         let m = match crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, tv]) {
@@ -55167,7 +55234,7 @@ mod matcher_bounds_probe_tests {
         let call = |vm: &mut crate::Vm, name: &str, args: &[V]| -> V {
             match crate::jdk::call(vm, "Ljava/util/regex/Matcher;", name, "", args) {
                 Ok(Some(Some(x))) => x,
-                other => panic!("{} unresolved", name),
+                _other => panic!("{} unresolved", name),
             }
         };
         // defaults: transparent TRUE, anchoring FALSE (oracle-exact)
@@ -55255,6 +55322,81 @@ mod scanner_state_probe_tests {
         assert!(matches!(l2, Some(V::Ref(_))), "locale still non-null after reset");
         if let (Some(V::Ref(a)), V::Ref(b)) = (l2, loc) {
             assert_ne!(a, b, "custom locale cleared by reset");
+        }
+    }
+}
+
+#[cfg(test)]
+mod scanner_find_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn scanner(text: &str) -> (crate::Vm, V) {
+        let mut vm = {
+            let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+                ext: false,
+                class: "LT;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            }]);
+            crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+        };
+        const SC: &str = "Ljava/util/Scanner;";
+        let sc = host(&mut vm, SC, HostState::Empty);
+        let tv = jstr(&mut vm, text);
+        let _ = crate::jdk::call(&mut vm, SC, "<init>", "(Ljava/lang/String;)V", &[sc, tv]);
+        (vm, sc)
+    }
+
+    fn scall(vm: &mut crate::Vm, sc: V, name: &str, args: &[V]) -> Result<Option<V>, ()> {
+        let mut full = vec![sc];
+        full.extend_from_slice(args);
+        match crate::jdk::call(vm, "Ljava/util/Scanner;", name, "", &full) {
+            Ok(Some(x)) => Ok(x),
+            Ok(None) => Ok(None),
+            Err(_) => Err(()),
+        }
+    }
+
+    /// defect #165 — skip() returned constant null instead of skipping
+    /// input anchored at the position; findInLine/findWithinHorizon
+    /// never searched.
+    #[test]
+    fn probe_scanner_skip_and_find() {
+        // skip advances past an anchored match and returns the scanner
+        let (mut vm, sc) = scanner("key=42 rest");
+        let pat = jstr(&mut vm, "key=");
+        let r = scall(&mut vm, sc, "skip", &[pat]);
+        assert!(matches!(r, Ok(Some(V::Ref(_)))), "skip returns scanner");
+        // after skipping "key=", next token is "42"
+        let t = scall(&mut vm, sc, "next", &[]);
+        match t {
+            Ok(Some(x)) => assert_eq!(sv(&vm, x).as_deref(), Some("42"), "position advanced past key="),
+            _other => panic!("next unresolved"),
+        }
+        // skip on non-matching input throws NoSuchElementException
+        let (mut vm2, sc2) = scanner("xyz");
+        let pat2 = jstr(&mut vm2, "abc");
+        let r2 = scall(&mut vm2, sc2, "skip", &[pat2]);
+        assert!(r2.is_err(), "non-anchored skip throws");
+        // findWithinHorizon locates a match ahead and returns its text
+        let (mut vm3, sc3) = scanner("the quick brown fox");
+        let pat3 = jstr(&mut vm3, "brown");
+        let f = scall(&mut vm3, sc3, "findWithinHorizon", &[pat3, V::I32(0)]);
+        match f {
+            Ok(Some(V::Ref(r))) if r != 0 => assert_eq!(sv(&vm3, V::Ref(r)).as_deref(), Some("brown")),
+            other => panic!("findWithinHorizon should find brown: {:?}", matches!(other, Ok(None))),
+        }
+        // horizon too small → null
+        let (mut vm4, sc4) = scanner("abcdef needle");
+        let pat4 = jstr(&mut vm4, "needle");
+        let f4 = scall(&mut vm4, sc4, "findWithinHorizon", &[pat4, V::I32(3)]);
+        match f4 {
+            Ok(Some(V::Ref(0))) | Ok(None) => {}
+            other => panic!("tight horizon must miss: got {:?}", matches!(other, Ok(Some(V::Ref(r))) if r != 0)),
         }
     }
 }

@@ -7397,7 +7397,7 @@ mod cf_copy_probe_tests {
         // the copy reads the snapshot value
         match crate::jdk::call(&mut vm, CF, "getNow", "", &[cp, V::Ref(0)]) {
             Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("done-value"), "copy carries snapshot"),
-            other => panic!("copy getNow unresolved"),
+            _other => panic!("copy getNow unresolved"),
         }
         // and is independently done
         match crate::jdk::call(&mut vm, CF, "isDone", "()Z", &[cp]) {

@@ -9755,7 +9755,6 @@ mod temporal_adjuster_probe_tests {
 
 #[cfg(test)]
 mod temporal_query_probe_tests {
-    use crate::jdk::*;
     use crate::V;
 
     /// Temporal.query routes through the guest query object virtually —

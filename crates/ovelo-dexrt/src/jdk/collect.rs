@@ -25509,7 +25509,6 @@ mod stream_consumed_contract_tests {
 mod entry_writeback_probe_tests {
     use crate::jdk::*;
     use crate::value::HostState;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
