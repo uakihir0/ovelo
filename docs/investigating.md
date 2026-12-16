@@ -53633,6 +53633,12 @@ programmatically at the cursor position (esw's masked date input)
 prepend every char. So: Selection/selectionStart semantics broken,
 not key delivery.
 
+cont.8287 (defect #177 DateTimeFormatter.withLocale): same-object return
+dropped the override — same family as withZone's defect #150, one lane over.
+Now mints a new formatter carrying pattern + zone + the locale override;
+getLocale reads it back (was unresolved before). Chronology/DecimalStyle
+aspects stay documented-rare.
+
 cont.8256 — vpc probe: volume field input "500" lands forward-correct;
 second-field tap then type produces NOTHING — neither concatenation
 onto the volume field (rules out simple focus-stuck) nor landing in
@@ -53650,3 +53656,10 @@ alive; zoom controls and search chrome render. Caveat: compose
 welcome dialog blocks interaction testing (clickview hit=false,
 scrim eats swipes) — interactivity unverified. Milestone: first
 map-tile verification.
+
+cont.8288 (defect #178 SimpleDateFormat getCalendar/clone): getCalendar
+returned the FORMAT object itself — same type-confusion family as #168
+(Formatter.locale) and #177 (withLocale). Now mints a live GregorianCalendar;
+clone produces a distinct pattern-carrying copy. Same-scan residue:
+synchronizedX/checkedX Collections wrappers returning identity documented as
+cooperative-runtime approximation (no cross-thread mutation hazard exists).

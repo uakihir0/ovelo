@@ -4140,7 +4140,44 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         (
             "Ljava/time/format/DateTimeFormatter;",
             "withLocale" | "withChronology" | "withDecimalStyle",
-        ) => Some(Some(args[0])),
+        ) => {
+            // defect #177: same-object return dropped the override —
+            // java returns a NEW formatter carrying the locale/chronology.
+            // Copy the pattern and zone override, record the new aspect.
+            let pat = formatter_pattern(vm, args[0]);
+            let out = host(vm, class, HostState::StrBuf(pat));
+            if let V::Ref(oh) = out {
+                // carry forward any zone override from the source
+                if let Some(V::Ref(sh)) = args.first().copied() {
+                    if let Some(z) = crate::jdk::pseudo_get(vm, sh, crate::jdk::P_DATA2) {
+                        crate::jdk::pseudo_set(vm, oh, crate::jdk::P_DATA2, z);
+                    }
+                }
+                if name == "withLocale" {
+                    if let Some(lv) = args.get(1).copied() {
+                        crate::jdk::pseudo_set(vm, oh, 0xFFFD_FF2Eu64, lv);
+                    }
+                }
+            }
+            Some(Some(out))
+        }
+        ("Ljava/time/format/DateTimeFormatter;", "getLocale") => {
+            let out = match args.first().copied() {
+                Some(V::Ref(sh)) => crate::jdk::pseudo_get(vm, sh, 0xFFFD_FF2Eu64)
+                    .filter(|v| matches!(v, V::Ref(r) if *r != 0)),
+                _ => None,
+            };
+            match out {
+                Some(l) => Some(Some(l)),
+                None => {
+                    // default locale — java never answers null here
+                    match crate::jdk::call(vm, "Ljava/util/Locale;", "getDefault", "()Ljava/util/Locale;", &[]) {
+                        Ok(x) => x,
+                        Err(_) => Some(None),
+                    }
+                }
+            }
+        }
         ("Ljava/time/format/DateTimeFormatter;", "parse") => {
             // The formatter's own pattern drives the grammar when it
             // carries one — the ISO fallback made every custom-format
@@ -9866,6 +9903,58 @@ mod tz_default_probe_tests {
         }
         // clean up so sibling probes see the host default again
         vm.sys_user_props.borrow_mut().remove("user.timezone");
+    }
+}
+
+#[cfg(test)]
+mod dtf_locale_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #177 — withLocale returned the SAME formatter dropping the
+    /// override. java: a new formatter carrying the locale; getLocale
+    /// reads it back.
+    #[test]
+    fn probe_dtf_withlocale() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DTF: &str = "Ljava/time/format/DateTimeFormatter;";
+        let pat = jstr(&mut vm, "yyyy-MM-dd");
+        let fmt = match crate::jdk::call(&mut vm, DTF, "ofPattern", "(Ljava/lang/String;)Ljava/time/format/DateTimeFormatter;", &[pat]) {
+            Ok(Some(Some(x))) => x,
+            other => {
+                // ofPattern may not exist — mint directly
+                host(&mut vm, DTF, HostState::StrBuf("yyyy-MM-dd".into()))
+            }
+        };
+        let loc = host(&mut vm, "Ljava/util/Locale;", HostState::StrBuf("fr-FR".into()));
+        let out = crate::jdk::call(&mut vm, DTF, "withLocale", "(Ljava/util/Locale;)Ljava/time/format/DateTimeFormatter;", &[fmt, loc]);
+        match out {
+            Ok(Some(Some(x))) => {
+                if let (V::Ref(a), V::Ref(b)) = (x, fmt) {
+                    assert_ne!(a, b, "withLocale returns a NEW formatter");
+                }
+                // getLocale on the new formatter reads the override back
+                if let V::Ref(_) = x {
+                    let gl = crate::jdk::call(&mut vm, DTF, "getLocale", "()Ljava/util/Locale;", &[x]);
+                    match gl {
+                        Ok(Some(Some(l))) => {
+                            assert!(matches!((l, loc), (V::Ref(p), V::Ref(q)) if p == q), "locale round-trips");
+                        }
+                        _ => panic!("getLocale unresolved"),
+                    }
+                }
+            }
+            other => panic!("withLocale unresolved"),
+        }
     }
 }
 
