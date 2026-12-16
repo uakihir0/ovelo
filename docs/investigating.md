@@ -51071,3 +51071,6 @@ then exact readback through the sandbox.
 cont.7970 (BigInteger bignum arithmetic pinned healthy): beyond-64-bit
 multiplication exactness, signed addition, gcd. Import-hygiene churn
 from the probe era cleaned again.
+
+cont.7971 (concat/join/repeat matrix pinned healthy): order
+preservation, delimiter interleaving, multiplication, zero-empty.

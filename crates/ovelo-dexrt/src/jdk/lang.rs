@@ -17464,6 +17464,63 @@ mod utf16_boundary_probe_tests {
 }
 
 #[cfg(test)]
+mod stringconcat_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String concat/join/repeat matrix: concat preserves order,
+    /// String.join interleaves the delimiter, repeat (java 11)
+    /// multiplies — assembly primitives.
+    #[test]
+    fn probe_concat_join_repeat() {
+        let mut vm = avm();
+        let a = jstr(&mut vm, "foo");
+        let b = jstr(&mut vm, "bar");
+        match crate::jdk::call(&mut vm, STR, "concat", "(Ljava/lang/String;)Ljava/lang/String;", &[a, b]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("foobar"), "concat order"),
+            other => panic!("concat unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // String.join with delimiter
+        let delim = jstr(&mut vm, "-");
+        let x1 = jstr(&mut vm, "a");
+        let x2 = jstr(&mut vm, "b");
+        let x3 = jstr(&mut vm, "c");
+        let arrv = arr(&mut vm, "Ljava/lang/CharSequence;", vec![x1, x2, x3]);
+        match crate::jdk::call(&mut vm, STR, "join", "(Ljava/lang/CharSequence;[Ljava/lang/CharSequence;)Ljava/lang/String;", &[delim, arrv]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a-b-c"), "join interleaves"),
+            other => panic!("join unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // repeat
+        let r = jstr(&mut vm, "ab");
+        match crate::jdk::call(&mut vm, STR, "repeat", "(I)Ljava/lang/String;", &[r, V::I32(3)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("ababab"), "repeat multiplies"),
+            other => panic!("repeat unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // repeat 0 is empty
+        let r2 = jstr(&mut vm, "ab");
+        match crate::jdk::call(&mut vm, STR, "repeat", "(I)Ljava/lang/String;", &[r2, V::I32(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(""), "repeat zero empty"),
+            other => panic!("repeat unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
