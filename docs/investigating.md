@@ -52441,6 +52441,9 @@ pronounceable syllable groups). NOTE clickview needed substring
 match fails; harness usability note). v4lpt vendor ships 9 apps on
 the same simple stock framework — prime verification vein.
 
+cont.8089 (dtf pattern-parse fuzz): 300 rounds of hostile pattern+text
+combinations against the defect-#138 scanner — no panics.
+
 cont.8057 — v4lpt.vpt.c016.TPC APP 87 (interactive real-time):
 clickview "START TIMER" hit=true → pomodoro clock face appears
 (circular red/green segment dial + white hand). mid vs end captures
@@ -52454,3 +52457,11 @@ cont.8058 — v4lpt.vpt.f005.rsd APP 88 (arithmetic-exact): clickview
 second tap shows 2+2 sum "4" — pip layouts correct (diagonal 3,
 corners 4) and sums arithmetically exact both rolls. Full chain:
 nav → tap → dual independent RNG dice → correct sum rendering.
+
+cont.8090 (defect-#142 self-review catch: now(Clock) overload
+discrimination): the zone-argument fix would have misread a Clock
+receiver-shape arg as a zone object (dropping to UTC). now(Clock)
+honors the clock's withZone-carried zone (P_DATA2), falling back to
+host tz for bare system clocks. Caught in post-merge self-review of
+the overload shapes — exactly why the overload families need
+argument-shape discrimination.
