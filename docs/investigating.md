@@ -52384,3 +52384,11 @@ timer. compose/custom wedge. Not counted.
 org.billthefarmer.print — help/about screen renders perfectly
 (markdown help text with hyperlinks!) but the app is a print/sharing
 utility with no self-contained interactive flow to verify. Not counted.
+
+cont.8086 (defect #143: File.canRead/canWrite/canExecute constant-true):
+the permission triple answered true unconditionally — even for paths
+that do not exist. Apps gating file operations on readability
+(explicitly checked before import/backup picks) took the writable path
+into missing files. Now: nonexistent → false for all three; existing →
+honest probes (readonly inversion, exec bit, openability).
+Failing-first pinned with a positive control.
