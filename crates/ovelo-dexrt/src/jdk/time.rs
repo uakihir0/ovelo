@@ -2249,7 +2249,7 @@ fn zoneddatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
 }
 
 fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
-    if matches!(name, "now" | "ofInstant" | "parse" | "from" | "of") {
+    if matches!(name, "now" | "ofInstant" | "parse" | "from" | "of" | "ofLocal" | "ofStrict") {
         return Ok(match name {
             // Static factory contract: a temporal that already IS a
             // ZonedDateTime answers itself unchanged; other temporals
@@ -2340,7 +2340,14 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                 }
                 Some(Some(zh))
             }
-            "of" => {
+            "of" | "ofLocal" | "ofStrict" => {
+                // ofLocal(ldt, zone, preferredOffset) and ofStrict(ldt,
+                // offset, zone) route through the same construction; the
+                // zone is args[1] for both (NOT the last arg) — the
+                // trailing arg is the offset, which java uses for
+                // overlap/strict resolution. Carrying the zone correctly
+                // matters; the strict-offset validation is a documented
+                // approximation (the runtime resolves through the zone).
                 // of(LocalDateTime, ZoneId) — the canonical construction
                 // in app code. The wall reading carries verbatim; the
                 // offset resolves through the zone at the instant the
@@ -2367,6 +2374,15 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                         civil_ms(y, mo, d) + h * 3_600_000 + mi * 60_000 + sec * 1000 + nano / 1_000_000,
                         args[args.len() - 1],
                     )
+                } else if args.len() == 3 && name == "ofLocal" {
+                    // ofLocal(ldt, zone, preferredOffset): wall from the
+                    // local date-time, zone at args[1].
+                    (millis_of(vm, args[0]), args[1])
+                } else if args.len() == 3 && name == "ofStrict" {
+                    // ofStrict(ldt, offset, zone): same wall, zone LAST.
+                    // java validates the offset against the zone rules —
+                    // documented approximation resolves through the zone.
+                    (millis_of(vm, args[0]), args[2])
                 } else if args.len() == 3 {
                     let dms = millis_of(vm, args[0]);
                     let tms = millis_of(vm, args[1]);
@@ -3990,6 +4006,23 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         }
         ("Ljava/time/Duration;", "negated") => {
             Some(Some(host(vm, class, HostState::Millis(millis_of(vm, args[0]).saturating_neg()))))
+        }
+        ("Ljava/time/Duration;", "withSeconds" | "withNanos") => {
+            // defect #228: copy-with-field factories. The millis model
+            // quantizes nanos to whole milliseconds — withNanos below one
+            // millisecond collapses to a zero remainder (documented
+            // precision limit); the seconds/nanos split otherwise honors
+            // the java shape.
+            let cur = millis_of(vm, args[0]);
+            let secs = cur.div_euclid(1000);
+            let nanos_ms = cur.rem_euclid(1000);
+            let nv = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+            let out = if name == "withSeconds" {
+                nv.saturating_mul(1000).saturating_add(nanos_ms)
+            } else {
+                secs.saturating_mul(1000).saturating_add(nv / 1_000_000)
+            };
+            Some(Some(host(vm, class, HostState::Millis(out))))
         }
         ("Ljava/time/Duration;", "isZero") => {
             Some(Some(V::I32((millis_of(vm, args[0]) == 0) as i32)))
@@ -10475,6 +10508,89 @@ mod zoneid_ofoffset_probe_tests {
                 }
             }
             _ => panic!("getAvailableZoneIds unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod duration_with_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #228 — Duration.withSeconds/withNanos copy-with factories;
+    /// ZonedDateTime.ofLocal/ofStrict missing.
+    #[test]
+    fn probe_duration_with_and_zdt_factories() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DUR: &str = "Ljava/time/Duration;";
+        // 5.5s = 5s + 500ms. withSeconds(9) → 9.5s
+        let d = match crate::jdk::call(&mut vm, DUR, "ofMillis", "", &[V::I64(5500)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofMillis unresolved"),
+        };
+        let w = match crate::jdk::call(&mut vm, DUR, "withSeconds", "", &[d, V::I64(9)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("withSeconds unresolved"),
+        };
+        match crate::jdk::call(&mut vm, DUR, "toMillis", "", &[w]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 9500, "9s + original 500ms fraction"),
+            _ => panic!("toMillis unresolved"),
+        }
+        // source unchanged
+        match crate::jdk::call(&mut vm, DUR, "toMillis", "", &[d]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 5500, "original untouched"),
+            _ => panic!(),
+        }
+        // ofLocal: wall carries, zone attached
+        const ZDT: &str = "Ljava/time/ZonedDateTime;";
+        const LDT: &str = "Ljava/time/LocalDateTime;";
+        let ldt = match crate::jdk::call(
+            &mut vm,
+            LDT,
+            "of",
+            "(IIIIII)Ljava/time/LocalDateTime;",
+            &[V::I32(2024), V::I32(1), V::I32(15), V::I32(10), V::I32(30), V::I32(0)],
+        ) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("LocalDateTime.of unresolved"),
+        };
+        let zid = jstr(&mut vm, "GMT+09:00");
+        let zone = match crate::jdk::call(&mut vm, "Ljava/time/ZoneId;", "of", "", &[zid]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ZoneId.of unresolved"),
+        };
+        let z = match crate::jdk::call(&mut vm, ZDT, "ofLocal", "", &[ldt, zone, V::Ref(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofLocal unresolved"),
+        };
+        // wall hour renders 10
+        match crate::jdk::call(&mut vm, ZDT, "getHour", "", &[z]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 10, "wall hour carries"),
+            _ => panic!("getHour unresolved"),
+        }
+        // instant: 10:30 at +9 = 01:30 UTC
+        match crate::jdk::call(&mut vm, ZDT, "toInstant", "", &[z]) {
+            Ok(Some(Some(inst))) => {
+                match crate::jdk::call(&mut vm, "Ljava/time/Instant;", "toEpochMilli", "", &[inst]) {
+                    Ok(Some(Some(v))) => {
+                        let ms = i64v(v);
+                        // 2024-01-15T01:30:00Z
+                        let expect = super::civil_ms(2024, 1, 15) + 90 * 60_000;
+                        assert_eq!(ms, expect, "instant = wall - 9h");
+                    }
+                    _ => panic!("toEpochMilli unresolved"),
+                }
+            }
+            _ => panic!("toInstant unresolved"),
         }
     }
 }

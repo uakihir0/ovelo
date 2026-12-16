@@ -54406,3 +54406,12 @@ availableProcessors was constant 4 — now the honest host count (pool sizing
 keys off it). Lane notes: TimeZone.observeDaylightTime is a dead arm for a
 method that does not exist in java (observesDaylightTime is the real one and
 reads state properly — no defect).
+
+cont.8349 (defect #228 java.time tail): Duration.withSeconds/withNanos
+copy-with factories (millis-model precision documented); ZonedDateTime.
+ofLocal/ofStrict factories — the 3-arg shapes collide with the
+of(date,time,zone) shape, discriminated by NAME (ofLocal zone=args[1],
+ofStrict zone=args[2]); strict-offset validation documented approximation.
+Gate discipline re-confirmed: the statics matches! gate and the arm key must
+BOTH carry new names — the arm edit alone left the names falling into
+instance handling.
