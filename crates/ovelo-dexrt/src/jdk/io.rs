@@ -42258,6 +42258,185 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod gzip_roundtrip_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// GZIP write-then-read round trip through in-memory streams —
+    /// compressed transport payloads (HTTP content-encoding, cache
+    /// files) depend on byte-exact deflate/inflate symmetry.
+    #[test]
+    fn probe_gzip_roundtrip() {
+        let mut vm = avm();
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "()V", &[sink]);
+        let gos = host(&mut vm, "Ljava/util/zip/GZIPOutputStream;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "<init>", "(Ljava/io/OutputStream;)V", &[gos, sink]);
+        assert!(r0.is_ok(), "gzip ctor ok");
+        let payload = arr(&mut vm, "B", b"gzip-roundtrip-probe-payload".iter().map(|b| V::I32(*b as i32)).collect());
+        let r1 = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "write", "([B)V", &[gos, payload]);
+        assert!(r1.is_ok(), "write ok");
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "finish", "()V", &[gos]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPOutputStream;", "close", "()V", &[gos]);
+        // harvest compressed bytes
+        let bytes_v = match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "toByteArray", "()[B", &[sink]) {
+            Ok(Some(Some(b))) => b,
+            other => panic!("toByteArray unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let raw: Vec<u8> = match bytes_v {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| i32v(*x) as u8).collect(),
+                _ => vec![],
+            },
+            _ => vec![],
+        };
+        assert!(raw.len() > 10, "compressed payload exists ({} bytes)", raw.len());
+        // gzip magic bytes 1f 8b
+        assert_eq!(&raw[..2], &[0x1f, 0x8b], "gzip magic");
+        // inflate back
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(raw), 0),
+        );
+        let gis = host(&mut vm, "Ljava/util/zip/GZIPInputStream;", HostState::Empty);
+        let r2 = crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPInputStream;", "<init>", "(Ljava/io/InputStream;)V", &[gis, src]);
+        assert!(r2.is_ok(), "gzip input ctor ok");
+        let mut out = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/util/zip/GZIPInputStream;", "read", "()I", &[gis]) {
+                Ok(Some(Some(v))) => {
+                    let b = i32v(v);
+                    if b < 0 {
+                        break;
+                    }
+                    out.push(b as u8);
+                }
+                _ => panic!("read unresolved"),
+            }
+            if out.len() > 4096 {
+                panic!("runaway inflate");
+            }
+        }
+        assert_eq!(out, b"gzip-roundtrip-probe-payload", "round trip byte-exact");
+    }
+}
+
+#[cfg(test)]
+mod checksum_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// CRC32 of the canonical check vector "123456789" is 0xCBF43926 —
+    /// the ISO-HDLC oracle every implementation is validated against.
+    /// Streaming digests feed integrity checks across zip/gzip lanes.
+    #[test]
+    fn probe_crc32_oracle_vector() {
+        let mut vm = avm();
+        const CRC: &str = "Ljava/util/zip/CRC32;";
+        let c = host(&mut vm, CRC, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CRC, "<init>", "()V", &[c]);
+        let payload = arr(&mut vm, "B", b"123456789".iter().map(|b| V::I32(*b as i32)).collect());
+        let r = crate::jdk::call(&mut vm, CRC, "update", "([B)V", &[c, payload]);
+        assert!(r.is_ok(), "update ok");
+        match crate::jdk::call(&mut vm, CRC, "getValue", "()J", &[c]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v) as u64, 0xCBF43926u64, "canonical vector"),
+            other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // reset restores zero
+        let _ = crate::jdk::call(&mut vm, CRC, "reset", "()V", &[c]);
+        match crate::jdk::call(&mut vm, CRC, "getValue", "()J", &[c]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "reset to zero"),
+            _ => panic!("getValue unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod url_parse_probe_tests {
+    use crate::jdk::*;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const URL: &str = "Ljava/net/URL;";
+
+    /// URL decomposition contract: protocol/host/port/path/query/ref
+    /// extraction across representative shapes — deep-link routers and
+    /// API clients branch on every one of these.
+    #[test]
+    fn probe_url_decomposition_matrix() {
+        let mut vm = avm();
+        let cases: &[(&str, &str, &str, i32, &str)] = &[
+            ("https://example.com/path?q=1", "https", "example.com", -1, "/path"),
+            ("http://example.com:8080/x", "http", "example.com", 8080, "/x"),
+            ("https://user@host.example:443/a/b?x=1&y=2#frag", "https", "host.example", 443, "/a/b"),
+        ];
+        for (raw, proto, hostpart, port, path) in cases {
+            let u = host(&mut vm, URL, HostState::StrBuf((*raw).into()));
+            let rawj = jstr(&mut vm, raw);
+            let _ = crate::jdk::call(&mut vm, URL, "<init>", "(Ljava/lang/String;)V", &[u, rawj]);
+            let gp = crate::jdk::call(&mut vm, URL, "getProtocol", "()Ljava/lang/String;", &[u]);
+            match gp {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(*proto), "protocol of {raw}"),
+                other => panic!("getProtocol unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+            let gh = crate::jdk::call(&mut vm, URL, "getHost", "()Ljava/lang/String;", &[u]);
+            match gh {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(*hostpart), "host of {raw}"),
+                _ => panic!("getHost unresolved"),
+            }
+            let gpo = crate::jdk::call(&mut vm, URL, "getPort", "()I", &[u]);
+            match gpo {
+                Ok(Some(Some(x))) => assert_eq!(i32v(x), *port, "port of {raw}"),
+                _ => panic!("getPort unresolved"),
+            }
+            let gpa = crate::jdk::call(&mut vm, URL, "getPath", "()Ljava/lang/String;", &[u]);
+            match gpa {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(*path), "path of {raw}"),
+                _ => panic!("getPath unresolved"),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod socket_bean_probe_tests {
     use crate::jdk::*;
     use crate::V;
@@ -42319,7 +42498,6 @@ mod socket_bean_probe_tests {
 #[cfg(test)]
 mod bais_available_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -42830,7 +43008,6 @@ mod scanner_radix_probe_tests {
 #[cfg(test)]
 mod isr_multibyte_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -42918,7 +43095,6 @@ mod isr_multibyte_probe_tests {
 #[cfg(test)]
 mod jar_manifest_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {

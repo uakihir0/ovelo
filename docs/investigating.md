@@ -50233,3 +50233,57 @@ access-order pseudo key MAX-1508 collided with view.rs P_IME_OPTIONS
 MAX-7017. Harness lesson banked: every literal fixture filename in a
 test is a shared-filesystem race candidate — grep for duplicate
 fixture literals before landing file-touching probes.
+
+cont.7868 (URL decomposition matrix pinned healthy): protocol/host/
+port/path extraction exact across user-info, explicit-port, query+ref
+shapes — the deep-link router chapter confirmed. Cross-test fixture
+audit extended crate-wide: zero remaining shared literal collisions.
+
+## cont.7858 — feeder add-feed chain VERIFIED end-to-end; frame_texts positions are virtual raster-space, not visual
+
+The full add-feed chain completed in a live interpreted session: URL
+typed → search → real network fetch → gofeed parse → result card tap →
+Edit feed → OK confirm tap → saveAndRequestSync →
+`2|xkcd.com|https://xkcd.com/rss.xml` row in rssDatabase, sync pulling
+articles (feed_items 21 within a minute). Decisive corrections to
+beliefs held across several sessions:
+
+1. **The OK button was visible from the start — no scrolling was ever
+   needed.** The Edit feed column composes compressed by the IME inset
+   (the keyboard never renders but its inset still shrinks the content
+   viewport), squeezing the full column including the bottom OK/Cancel
+   row into view. Every prior "must scroll to reach OK" assumption —
+   and the swipe sequences built on it — was unnecessary.
+2. **frame_texts positions for this content are virtual full-height
+   raster coordinates, not visual positions.** tapview resolved OK at
+   (314,802) across 290+ re-arms in two runs while the button visually
+   sat at surface (314,736) the whole time (exact OCR measurement on a
+   shadowless capture). x coordinates matched exactly; the y delta
+   (~66px) is the raster-vs-viewport discrepancy. The re-capture does
+   NOT update on scroll/compression state changes the way LazyColumn
+   positions do (cont.7850/7856) — the correct fix is in the
+   raster-to-viewport transform chain, still open.
+3. **screencapture -l INCLUDES the window shadow** unless `-o` is
+   passed: capture dimensions then exceed the logical window
+   non-uniformly (472x924 for a 360x812 window) and naive proportional
+   conversion lands taps tens of px off — two manual verification taps
+   missed this way, and the shadow margin even flipped focus when a tap
+   hit outside the window. With `-o` the capture is exactly 360x812
+   (1:1 logical at backing scale 1) and OCR coordinates convert
+   directly. Harness rule: always `screencapture -o` when coordinates
+   will be measured; the ocr/swift helpers should be audited for this.
+4. CGEvent taps DO reach the guest fine once the coordinates are right
+   — the manual-input path is viable for verification steps the input
+   script can't express, including taps on targets whose frame_texts
+   positions are broken (this is what finally completed the chain).
+
+cont.7869 (housekeeping): unused-import clippy warnings swept from the
+recovered probe modules and recent lanes; scalar census lane
+re-confirmed at floor. Suite 2300+20 green.
+
+cont.7870 (CRC32 oracle vector pinned healthy): canonical "123456789"
+check value 0xCBF43926 exact, reset restores zero.
+
+cont.7871 (GZIP round trip pinned healthy): deflate/inflate byte-exact
+through in-memory streams, gzip magic verified — compressed transport
+chapter confirmed.
