@@ -52290,6 +52290,19 @@ accounts for the majority of non-dispatch interpreter overhead in real
 apps. Fix diffs prepared in ~/ovelo-work/perf-patch/ — apply post-gates
 with before/after measurement on the iget/parse-heavy benchmarks.
 
+cont.8052 — systems.sieber.fsclock APP 83 (PASSIVE real-time): digital
+display matches host LOCAL time exactly at capture moments: mid wall
+02:02:18 shows 02:02 + tens-of-seconds digit 1, end wall 02:02:58
+shows 02:02 + tens digit 5 — hours/minutes correct AND seconds advance
+consistent with wall clock. Also corrects the tz-sourcing ambiguity
+pin: this app DOES reflect host tz correctly (PST). CAVEATS: seconds
+digits overflow past the right screen edge (layout clipping — fidelity
+defect); analog hand rendered as thin vertical line (position
+unverified, possibly broken rendering).
+dk.meznik.jan.encrypttext NEGATIVE: ENCRYPT hit=true but both type
+inputs concatenated into one field (focus/field-targeting issue) and
+no ciphertext ever appeared — roundtrip unproven. Not counted.
+
 cont.8081 (ZonedDateTime withZoneSameInstant/withZoneSameLocal):
 re-zoning converts through the UTC instant (wall shifts by the offset
 delta; the re-zoned value compares instant-equal to the source —
@@ -52301,3 +52314,22 @@ through the retained zone object — spring-forward arithmetic now moves
 the instant 23h, not 24h (pinned exactly). Companion repair: one
 probe test lost its #[test] attribute in the conflict-marker cleanup
 (dead code warning caught it) — attribute restored, test green.
+
+cont.8081 (env-walk cost MEASURED — contention is the multiplier):
+microbenchmark on this machine (rustc -O, black_box'd): std::env::var_os
+costs ~48ns/call solo — NOT the microseconds the ffidbg comment claimed
+(the scan itself is cache-friendly; the cost is Rust std's environ lock
+plus OsString allocation). But with 6 concurrent reader threads — the
+VM worker-pool shape — amortized wallclock cost rises to ~160ns/call:
+the environ lock serializes all workers, a ~20x loss vs ideal parallel
+scaling, and every env-read lane blocks every other worker's env reads.
+Corrected magnitude model: snapfast per non-static invoke at an
+aggregate 2M invokes/sec is ~320ms/sec of serialized time ≈ 32% of one
+core AND a convoy point for all workers; the JSON lexer's 2 reads per
+token cost ~3.2ms serialized per large document (relevant to sync-heavy
+apps, not the minutes-scale parse); the measure lane's contribution is
+small in steady state but the measure churn bursts during composition
+storms hit the same lock. Fix priority confirmed for snapfast first;
+the measure/lexer memos are cheap and worth doing but are not the
+reader-churn explanation on their own — the churn census still needs
+the opcode distribution. Benchmark harness preserved at /tmp/envcost*.rs.

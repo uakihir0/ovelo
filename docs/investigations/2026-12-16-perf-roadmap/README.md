@@ -64,3 +64,16 @@ interaction, deopt/on-stack-replacement story. Multi-week.
 - never apply perf patches during gate suite runs (crates/ freeze)
 - every perf change: full lib suite + one app boot smoke + gate suite
   if the change touches central machinery
+
+### 2.5 frame register-allocation pooling — analysis complete, medium value
+Every dex invoke heap-allocates its register Vec (Frame.regs, lib.rs:17331)
+and frees it at return — a malloc/free pair (~50-150ns) on top of every
+invoke, comparable to the snapfast env-walk. No pooling exists. Frames
+nest strictly LIFO within a coroutine activation (suspension preserves
+the whole stack, so no lifetime hazard), making a simple capacity-class
+free-list sound. Design note: measure first — the allocator may already
+be fast for hot size classes; the iget/invoke benchmarks will show
+whether frame setup dominates after items 1-2 land. If it does, pool
+register vectors keyed by rounded capacity; correct fallback is plain
+allocation on pool miss. Add resolution: resolve_cache (tuple keys) and
+str_const_cache join the item-2 fasthash swap list.
