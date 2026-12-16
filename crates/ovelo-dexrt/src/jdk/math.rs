@@ -2338,6 +2338,74 @@ mod bigdecimal_cmp_probe_tests {
 }
 
 #[cfg(test)]
+mod bigint_arith_probe_tests {
+    use crate::jdk::*;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BI: &str = "Ljava/math/BigInteger;";
+
+    /// BigInteger arithmetic exactness beyond 64 bits: multiplication
+    /// overflow-free, addition carry, negative handling — crypto and
+    /// exact-arithmetic consumers.
+    #[test]
+    fn probe_bigint_bignum_arithmetic() {
+        let mut vm = avm();
+        let mk = |vm: &mut crate::Vm, s: &str| {
+            let sv2 = jstr(vm, s);
+            let b = host(vm, BI, HostState::Empty);
+            let _ = crate::jdk::call(vm, BI, "<init>", "(Ljava/lang/String;)V", &[b, sv2]);
+            b
+        };
+        // 2^64 exactly — one past u64 max
+        let big = mk(&mut vm, "18446744073709551616");
+        let two = mk(&mut vm, "2");
+        // big * 2 = 2^65
+        let prod = match crate::jdk::call(&mut vm, BI, "multiply", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[big, two]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("multiply unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, BI, "toString", "()Ljava/lang/String;", &[prod]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("36893488147419103232"), "2^65 exact"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // negative arithmetic: -5 + 3 = -2
+        let neg5 = mk(&mut vm, "-5");
+        let three = mk(&mut vm, "3");
+        let sum = match crate::jdk::call(&mut vm, BI, "add", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[neg5, three]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("add unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, BI, "toString", "()Ljava/lang/String;", &[sum]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("-2"), "signed addition"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // gcd(12, 18) = 6
+        let a12 = mk(&mut vm, "12");
+        let a18 = mk(&mut vm, "18");
+        let g = match crate::jdk::call(&mut vm, BI, "gcd", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[a12, a18]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("gcd unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, BI, "toString", "()Ljava/lang/String;", &[g]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("6"), "gcd exact"),
+            _ => panic!("toString unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod bigint_prime_probe_tests {
     use crate::jdk::*;
     use crate::V;

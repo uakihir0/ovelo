@@ -51067,3 +51067,7 @@ hasMoreElements gating.
 
 cont.7969 (file stream round trip pinned healthy): guest-lane write
 then exact readback through the sandbox.
+
+cont.7970 (BigInteger bignum arithmetic pinned healthy): beyond-64-bit
+multiplication exactness, signed addition, gcd. Import-hygiene churn
+from the probe era cleaned again.

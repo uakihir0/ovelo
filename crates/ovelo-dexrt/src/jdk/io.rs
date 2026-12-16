@@ -45275,7 +45275,6 @@ mod fis_cycle_probe_tests {
     /// file persistence cycle.
     #[test]
     fn probe_file_stream_round_trip() {
-        use std::io::Write as _;
         use std::sync::atomic::{AtomicU64, Ordering};
         static CTR: AtomicU64 = AtomicU64::new(0);
         let n = CTR.fetch_add(1, Ordering::SeqCst);
@@ -45318,7 +45317,6 @@ mod fis_cycle_probe_tests {
 #[cfg(test)]
 mod zip_deflate_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -45337,6 +45335,7 @@ mod zip_deflate_probe_tests {
     /// compression method in real archives (jars, apks, zips).
     #[test]
     fn probe_zip_deflate_decompression() {
+        use std::io::Write as _;
         // deflate bytes precomputed via zlib raw deflate of
         // "hello deflate world hello deflate world" (crc 0xf4a4bb90)
         let payload: &[u8] = &[
