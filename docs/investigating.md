@@ -50318,3 +50318,7 @@ positions children at defaults — deep androidx machinery, lane
 territory confirmed (not a small fix). boardgameclock menu renders
 (NEW GAME/CONTINUE GAME) but with theme washed-out title and a white
 block artifact over CONTINUE — chain unexplored.
+
+cont.7874 (URL codec round trip pinned healthy): space-plus
+equivalence, multibyte percent encoding, literal-plus escaping,
+reserved-char round trips all exact. ref census floor re-confirmed.
