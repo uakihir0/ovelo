@@ -1333,6 +1333,161 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             }
             None
         }
+        // defect #222: DOM structure-copy/comparison batch.
+        "cloneNode" => {
+            // cloneNode(deep) — copy name/type/text/attrs always; deep
+            // clones the child subtree recursively. The clone is
+            // parentless (java never auto-attaches).
+            fn clone_sub(vm: &mut crate::Vm, h: u32, deep: bool) -> V {
+                let parts = dom_parts(vm, h);
+                let Some((ty, nm, txt, attrs, kids, _p, _i)) = parts else {
+                    return V::Ref(0);
+                };
+                let nh = vm.alloc_host(
+                    "Lorg/w3c/dom/Element;",
+                    HostState::Dom {
+                        node_type: ty,
+                        name: nm,
+                        text: txt,
+                        attrs: attrs.clone(),
+                        children: Vec::new(),
+                        parent: V::Ref(0),
+                        index: 0,
+                    },
+                );
+                if deep {
+                    let mut cloned_kids = Vec::new();
+                    for kv in kids.iter() {
+                        if let V::Ref(kh) = kv {
+                            let ck = clone_sub(vm, *kh, deep);
+                            cloned_kids.push(ck);
+                        }
+                    }
+                    if let Some(Obj::Host {
+                        state: HostState::Dom { children, .. },
+                        ..
+                    }) = vm.heap.get_mut(nh)
+                    {
+                        *children = cloned_kids;
+                    }
+                }
+                V::Ref(nh)
+            }
+            let deep = args.get(1).map(|v| i32v(*v) != 0).unwrap_or(false);
+            let r = clone_sub(vm, h, deep);
+            Some(r)
+        }
+        "isSameNode" => {
+            // identity comparison
+            let other = args.get(1).copied().unwrap_or(V::Ref(0));
+            Some(V::I32((other == V::Ref(h)) as i32))
+        }
+        "isEqualNode" => {
+            // structural equality: same type+name+text+attrs; children
+            // compared recursively in order.
+            fn eq_node(vm: &crate::Vm, a: u32, b: u32) -> bool {
+                let (Some(pa), Some(pb)) = (dom_parts(vm, a), dom_parts(vm, b)) else {
+                    return false;
+                };
+                if pa.0 != pb.0 || pa.1 != pb.1 || pa.2 != pb.2 {
+                    return false;
+                }
+                if pa.3.len() != pb.3.len() {
+                    return false;
+                }
+                for (x, y) in pa.3.iter().zip(pb.3.iter()) {
+                    if x.name != y.name || x.qname != y.qname || x.value != y.value {
+                        return false;
+                    }
+                }
+                if pa.4.len() != pb.4.len() {
+                    return false;
+                }
+                for (x, y) in pa.4.iter().zip(pb.4.iter()) {
+                    if let (V::Ref(xh), V::Ref(yh)) = (x, y) {
+                        if !eq_node(vm, *xh, *yh) {
+                            return false;
+                        }
+                    } else if x != y {
+                        return false;
+                    }
+                }
+                true
+            }
+            let other = args.get(1).copied().unwrap_or(V::Ref(0));
+            let eq = match other {
+                V::Ref(oh) if oh != 0 => eq_node(vm, h, oh),
+                _ => false,
+            };
+            Some(V::I32(eq as i32))
+        }
+        "removeAttributeNS" => {
+            // removeAttributeNS(ns, localName) — symmetric with the
+            // setAttributeNS upsert.
+            let local = args
+                .iter()
+                .skip(1)
+                .filter_map(|v| sv(vm, *v))
+                .last()
+                .unwrap_or_default();
+            if let Some(Obj::Host {
+                state: HostState::Dom { attrs: live, .. },
+                ..
+            }) = vm.heap.get_mut(h)
+            {
+                live.retain(|a| a.name != local && a.qname != local);
+            }
+            None
+        }
+        "importNode" | "adoptNode" => {
+            // importNode(node, deep): clone into this document —
+            // ownership is uniform in our heap, so this IS cloneNode.
+            // adoptNode additionally detaches the source from its parent;
+            // the practical difference never surfaces in the uniform heap,
+            // so both answer the (deep-)clone.
+            let src = args.get(1).copied().unwrap_or(V::Ref(0));
+            let deep = args.get(2).map(|v| i32v(*v) != 0).unwrap_or(false);
+            let V::Ref(sh) = src else {
+                return Some(None);
+            };
+            if sh == 0 {
+                return Some(None);
+            }
+            fn clone2(vm: &mut crate::Vm, h: u32, deep: bool) -> V {
+                let Some((ty, nm, txt, attrs, kids, _p, _i)) = dom_parts(vm, h) else {
+                    return V::Ref(0);
+                };
+                let nh = vm.alloc_host(
+                    "Lorg/w3c/dom/Element;",
+                    HostState::Dom {
+                        node_type: ty,
+                        name: nm,
+                        text: txt,
+                        attrs: attrs.clone(),
+                        children: Vec::new(),
+                        parent: V::Ref(0),
+                        index: 0,
+                    },
+                );
+                if deep {
+                    let mut cloned_kids = Vec::new();
+                    for kv in kids.iter() {
+                        if let V::Ref(kh) = kv {
+                            cloned_kids.push(clone2(vm, *kh, deep));
+                        }
+                    }
+                    if let Some(Obj::Host {
+                        state: HostState::Dom { children, .. },
+                        ..
+                    }) = vm.heap.get_mut(nh)
+                    {
+                        *children = cloned_kids;
+                    }
+                }
+                V::Ref(nh)
+            }
+            Some(clone2(vm, sh, deep))
+        }
         "appendChild" | "insertBefore" | "replaceChild" => {
             let child_v = args.get(1).copied().unwrap_or(V::Ref(0));
             let V::Ref(child_h) = child_v else {
@@ -1681,7 +1836,14 @@ fn xml_escape(text: &str, attr: bool) -> String {
     out
 }
 
+const P_XF_PROPS: u32 = u32::MAX - 1414;
+const P_XF_PARAMS: u32 = u32::MAX - 1415;
+
 fn serialize_dom_node(vm: &Vm, h: u32, out: &mut String, depth: usize) {
+    serialize_dom_node_pretty(vm, h, out, depth, true);
+}
+
+fn serialize_dom_node_pretty(vm: &Vm, h: u32, out: &mut String, depth: usize, pretty: bool) {
     if depth > 256 {
         return;
     }
@@ -1697,7 +1859,7 @@ fn serialize_dom_node(vm: &Vm, h: u32, out: &mut String, depth: usize) {
         9 => {
             for child in children {
                 if let V::Ref(ch) = child {
-                    serialize_dom_node(vm, ch, out, depth + 1);
+                    serialize_dom_node_pretty(vm, ch, out, depth + 1, pretty);
                 }
             }
         }
@@ -1722,19 +1884,23 @@ fn serialize_dom_node(vm: &Vm, h: u32, out: &mut String, depth: usize) {
                 if text_only {
                     for child in children {
                         if let V::Ref(ch) = child {
-                            serialize_dom_node(vm, ch, out, depth + 1);
+                            serialize_dom_node_pretty(vm, ch, out, depth + 1, pretty);
                         }
                     }
                 } else {
                     for child in children {
                         if let V::Ref(ch) = child {
-                            out.push('\n');
-                            indent(out, depth + 1);
-                            serialize_dom_node(vm, ch, out, depth + 1);
+                            if pretty {
+                                out.push('\n');
+                                indent(out, depth + 1);
+                            }
+                            serialize_dom_node_pretty(vm, ch, out, depth + 1, pretty);
                         }
                     }
-                    out.push('\n');
-                    indent(out, depth);
+                    if pretty {
+                        out.push('\n');
+                        indent(out, depth);
+                    }
                 }
                 out.push_str("</");
                 out.push_str(&name);
@@ -1853,7 +2019,96 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 }).unwrap_or(0), P_DATA)
                     .unwrap_or(V::Ref(0)),
             )),
-            ("Ljavax/xml/transform/Transformer;", "setOutputProperty") => Some(None),
+            ("Ljavax/xml/transform/Transformer;", "setOutputProperty" | "getOutputProperty") => {
+                // defect #223: was a bare discard — output properties
+                // control the serialization contract (omit-xml-declaration,
+                // indent) AND round-trip through getOutputProperty.
+                let this = match args.first() {
+                    Some(V::Ref(x)) => *x,
+                    _ => 0,
+                };
+                let store_h = match pseudo_get(vm, this, P_XF_PROPS) {
+                    Some(V::Ref(x)) if x != 0 => x,
+                    _ => {
+                        let m = host(vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
+                        let V::Ref(x) = m else { unreachable!() };
+                        pseudo_set(vm, this, P_XF_PROPS, V::Ref(x));
+                        x
+                    }
+                };
+                let key_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                if name == "setOutputProperty" {
+                    let val_v = args.get(2).copied().unwrap_or(V::Ref(0));
+                    if let Some(Obj::Host {
+                        state: HostState::Map(pairs),
+                        ..
+                    }) = vm.heap.get_mut(store_h)
+                    {
+                        if let Some(slot) = pairs.iter_mut().find(|(k, _)| *k == key_v) {
+                            slot.1 = val_v;
+                        } else {
+                            pairs.push((key_v, val_v));
+                        }
+                    }
+                    Some(None)
+                } else {
+                    let found = match vm.heap.get(store_h) {
+                        Some(Obj::Host {
+                            state: HostState::Map(pairs),
+                            ..
+                        }) => pairs.iter().find(|(k, _)| *k == key_v).map(|(_, v)| *v),
+                        _ => None,
+                    };
+                    match found {
+                        Some(v) => Some(Some(v)),
+                        None => Some(Some(V::Ref(0))),
+                    }
+                }
+            }
+            ("Ljavax/xml/transform/Transformer;", "setParameter" | "getParameter") => {
+                // same store discipline for stylesheet parameters.
+                let this = match args.first() {
+                    Some(V::Ref(x)) => *x,
+                    _ => 0,
+                };
+                let store_h = match pseudo_get(vm, this, P_XF_PARAMS) {
+                    Some(V::Ref(x)) if x != 0 => x,
+                    _ => {
+                        let m = host(vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
+                        let V::Ref(x) = m else { unreachable!() };
+                        pseudo_set(vm, this, P_XF_PARAMS, V::Ref(x));
+                        x
+                    }
+                };
+                let key_v = args.get(1).copied().unwrap_or(V::Ref(0));
+                if name == "setParameter" {
+                    let val_v = args.get(2).copied().unwrap_or(V::Ref(0));
+                    if let Some(Obj::Host {
+                        state: HostState::Map(pairs),
+                        ..
+                    }) = vm.heap.get_mut(store_h)
+                    {
+                        if let Some(slot) = pairs.iter_mut().find(|(k, _)| *k == key_v) {
+                            slot.1 = val_v;
+                        } else {
+                            pairs.push((key_v, val_v));
+                        }
+                    }
+                    Some(None)
+                } else {
+                    let found = match vm.heap.get(store_h) {
+                        Some(Obj::Host {
+                            state: HostState::Map(pairs),
+                            ..
+                        }) => pairs.iter().find(|(k, _)| *k == key_v).map(|(_, v)| *v),
+                        _ => None,
+                    };
+                    match found {
+                        Some(v) => Some(Some(v)),
+                        None => Some(Some(V::Ref(0))),
+                    }
+                }
+            }
             ("Ljavax/xml/transform/Transformer;", "transform") => {
                 let source = args.get(1).copied().and_then(|v| match v {
                     V::Ref(h) if h != 0 => Some(h),
@@ -1866,9 +2121,38 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 let document = source
                     .and_then(|h| pseudo_get(vm, h, P_DATA))
                     .unwrap_or(V::Ref(0));
+                // java contract: the xml declaration is emitted UNLESS
+                // omit-xml-declaration=yes; indentation is OFF unless
+                // indent=yes (defect #223 — previously always-indented
+                // and never emitted the declaration).
+                let this = match args.first() {
+                    Some(V::Ref(x)) => *x,
+                    _ => 0,
+                };
+                let prop = |wanted: &str| -> Option<String> {
+                    let store_h = match pseudo_get(vm, this, P_XF_PROPS) {
+                        Some(V::Ref(x)) if x != 0 => x,
+                        _ => return None,
+                    };
+                    match vm.heap.get(store_h) {
+                        Some(Obj::Host {
+                            state: HostState::Map(pairs),
+                            ..
+                        }) => pairs
+                            .iter()
+                            .find(|(k, _)| sv(vm, *k).as_deref() == Some(wanted))
+                            .and_then(|(_, v)| sv(vm, *v)),
+                        _ => None,
+                    }
+                };
+                let omit_decl = prop("omit-xml-declaration").as_deref() == Some("yes");
+                let pretty = prop("indent").as_deref() == Some("yes");
                 let mut out = String::new();
+                if !omit_decl {
+                    out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+                }
                 if let V::Ref(doc) = document {
-                    serialize_dom_node(vm, doc, &mut out, 0);
+                    serialize_dom_node_pretty(vm, doc, &mut out, 0, pretty);
                 }
                 if let Some(writer) = result.and_then(|h| pseudo_get(vm, h, P_DATA)) {
                     write_string_writer(vm, writer, &out);
@@ -2597,7 +2881,7 @@ mod tests {
         };
         assert_eq!(
             out,
-            "<manifest>\n    <uses-sdk min=\"24\"/>\n    <application>name</application>\n</manifest>"
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest><uses-sdk min=\"24\"/><application>name</application></manifest>"
         );
     }
 
@@ -2828,6 +3112,237 @@ mod dom_write_probe_tests {
         assert!(out.contains("<root version=\"2\">"), "root+attr, got {out:?}");
         assert!(out.contains("<item>hello &amp; &lt;world&gt;</item>"), "child+escaped text, got {out:?}");
         assert!(out.contains("</root>"), "root closed, got {out:?}");
+    }
+}
+
+#[cfg(test)]
+mod dom_clone_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #222 — cloneNode/isSameNode/isEqualNode/removeAttributeNS/
+    /// importNode batch.
+    #[test]
+    fn probe_dom_clone_and_compare() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
+        let builder = host(&mut vm, DB, HostState::Empty);
+        let doc = match crate::jdk::call(&mut vm, DB, "newDocument", "", &[builder]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocument unresolved"),
+        };
+        // root with attr + child text
+        let tag = jstr(&mut vm, "root");
+        let root = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "createElement", "", &[doc, tag]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("createElement unresolved"),
+        };
+        let an = jstr(&mut vm, "version");
+        let av = jstr(&mut vm, "3");
+        let _ = crate::jdk::call(&mut vm, EL, "setAttribute", "", &[root, an, av]);
+        let cn = jstr(&mut vm, "item");
+        let child = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "createElement", "", &[doc, cn]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("createElement unresolved"),
+        };
+        let tn = jstr(&mut vm, "hello");
+        let txt = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "createTextNode", "", &[doc, tn]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("createTextNode unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, EL, "appendChild", "", &[child, txt]);
+        let _ = crate::jdk::call(&mut vm, EL, "appendChild", "", &[root, child]);
+        // shallow clone: attrs present, no children
+        let shallow = match crate::jdk::call(&mut vm, EL, "cloneNode", "", &[root, V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("cloneNode unresolved"),
+        };
+        if let V::Ref(sh) = shallow {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::Dom { attrs, children, name, .. },
+                ..
+            }) = vm.heap.get(sh)
+            {
+                assert_eq!(name, "root", "clone carries name");
+                assert_eq!(attrs.len(), 1, "clone carries attrs");
+                assert!(children.is_empty(), "shallow clone has no children");
+            } else {
+                panic!("clone not dom");
+            }
+        }
+        // deep clone: child subtree present
+        let deep = match crate::jdk::call(&mut vm, EL, "cloneNode", "", &[root, V::I32(1)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("cloneNode unresolved"),
+        };
+        if let V::Ref(dh) = deep {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::Dom { children, .. },
+                ..
+            }) = vm.heap.get(dh)
+            {
+                assert_eq!(children.len(), 1, "deep clone carries child");
+            } else {
+                panic!("clone not dom");
+            }
+        }
+        // isSameNode identity
+        match crate::jdk::call(&mut vm, EL, "isSameNode", "", &[root, root]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "self is same"),
+            _ => panic!("isSameNode unresolved"),
+        }
+        match crate::jdk::call(&mut vm, EL, "isSameNode", "", &[root, deep]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "clone is not same"),
+            _ => panic!("isSameNode unresolved"),
+        }
+        // isEqualNode structural
+        match crate::jdk::call(&mut vm, EL, "isEqualNode", "", &[root, deep]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "deep clone equals"),
+            _ => panic!("isEqualNode unresolved"),
+        }
+        match crate::jdk::call(&mut vm, EL, "isEqualNode", "", &[root, shallow]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "shallow differs in children"),
+            _ => panic!("isEqualNode unresolved"),
+        }
+        // removeAttributeNS removes by local name
+        let ns = jstr(&mut vm, "http://x");
+        let ln = jstr(&mut vm, "version");
+        let _ = crate::jdk::call(&mut vm, EL, "removeAttributeNS", "", &[root, ns, ln]);
+        if let V::Ref(rh) = root {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::Dom { attrs, .. },
+                ..
+            }) = vm.heap.get(rh)
+            {
+                assert!(attrs.is_empty(), "removeAttributeNS removed version");
+            }
+        }
+        // importNode deep clone
+        let imp = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "importNode", "", &[doc, root, V::I32(1)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("importNode unresolved"),
+        };
+        if let V::Ref(ih) = imp {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::Dom { children, parent, .. },
+                ..
+            }) = vm.heap.get(ih)
+            {
+                assert_eq!(children.len(), 1, "import carries subtree");
+                assert_eq!(*parent, V::Ref(0), "import is parentless");
+            }
+        }
+    }
+
+    /// defect #223 — Transformer output properties: round-trip storage,
+    /// xml declaration by default, indent=yes enables pretty-printing.
+    #[test]
+    fn probe_transformer_output_properties() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TR: &str = "Ljavax/xml/transform/Transformer;";
+        let transformer = host(&mut vm, TR, HostState::Empty);
+        // round-trip
+        let kj = jstr(&mut vm, "indent");
+        let vj = jstr(&mut vm, "yes");
+        let _ = crate::jdk::call(&mut vm, TR, "setOutputProperty", "", &[transformer, kj, vj]);
+        match crate::jdk::call(&mut vm, TR, "getOutputProperty", "", &[transformer, kj]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("yes"), "round-trip"),
+            _ => panic!("getOutputProperty unresolved"),
+        }
+        // unknown key reads null
+        let uk = jstr(&mut vm, "bogus");
+        match crate::jdk::call(&mut vm, TR, "getOutputProperty", "", &[transformer, uk]) {
+            Ok(Some(Some(v))) => assert_eq!(v, V::Ref(0), "unknown property is null"),
+            _ => panic!("getOutputProperty unresolved"),
+        }
+        // build a tiny dom and transform WITH indent=yes
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let builder = host(&mut vm, DB, HostState::Empty);
+        let doc = match crate::jdk::call(&mut vm, DB, "newDocument", "", &[builder]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        let tag = jstr(&mut vm, "r");
+        let root = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "createElement", "", &[doc, tag]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        let cn = jstr(&mut vm, "c");
+        let child = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "createElement", "", &[doc, cn]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        const EL: &str = "Lorg/w3c/dom/Element;";
+        let _ = crate::jdk::call(&mut vm, EL, "appendChild", "", &[root, child]);
+        let _ = crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "appendChild", "", &[doc, root]);
+        // wrap in source/result shells
+        let source = host(&mut vm, "Ljavax/xml/transform/dom/DOMSource;", HostState::Empty);
+        if let V::Ref(sh2) = source {
+            pseudo_set(&mut vm, sh2, P_DATA, doc);
+        }
+        let writer = host(&mut vm, "Ljava/io/StringWriter;", HostState::StrBuf(String::new()));
+        let result = host(&mut vm, "Ljavax/xml/transform/stream/StreamResult;", HostState::Empty);
+        if let V::Ref(rh) = result {
+            pseudo_set(&mut vm, rh, P_DATA, writer);
+        }
+        let _ = crate::jdk::call(&mut vm, TR, "transform", "", &[transformer, source, result]);
+        if let V::Ref(wh) = writer {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::StrBuf(out),
+                ..
+            }) = vm.heap.get(wh)
+            {
+                assert!(
+                    out.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"),
+                    "declaration emitted, got {out:?}"
+                );
+                assert!(out.contains('\n'), "indent=yes pretty-prints, got {out:?}");
+            } else {
+                panic!("writer missing");
+            }
+        }
+        // omit-xml-declaration=yes drops the declaration
+        let kj2 = jstr(&mut vm, "omit-xml-declaration");
+        let vj2 = jstr(&mut vm, "yes");
+        let _ = crate::jdk::call(&mut vm, TR, "setOutputProperty", "", &[transformer, kj2, vj2]);
+        let writer2 = host(&mut vm, "Ljava/io/StringWriter;", HostState::StrBuf(String::new()));
+        let result2 = host(&mut vm, "Ljavax/xml/transform/stream/StreamResult;", HostState::Empty);
+        if let V::Ref(rh2) = result2 {
+            pseudo_set(&mut vm, rh2, P_DATA, writer2);
+        }
+        let _ = crate::jdk::call(&mut vm, TR, "transform", "", &[transformer, source, result2]);
+        if let V::Ref(wh2) = writer2 {
+            if let Some(crate::value::Obj::Host {
+                state: crate::value::HostState::StrBuf(out2),
+                ..
+            }) = vm.heap.get(wh2)
+            {
+                assert!(
+                    !out2.contains("<?xml"),
+                    "omit=yes drops declaration, got {out2:?}"
+                );
+                assert!(out2.starts_with("<r>"), "body intact, got {out2:?}");
+            }
+        }
     }
 }
 

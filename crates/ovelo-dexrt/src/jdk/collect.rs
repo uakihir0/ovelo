@@ -2116,6 +2116,9 @@ pub(crate) fn call(
             | "newFixedThreadPool"
             | "newScheduledThreadPool"
             | "newSingleThreadScheduledExecutor"
+            | "newWorkStealingPool"
+            | "newVirtualThreadPerTaskExecutor"
+            | "newThreadPerTaskExecutor"
             | "unconfigurableExecutorService"
             | "defaultThreadFactory" => {
                 let scheduled = name == "newSingleThreadScheduledExecutor"
@@ -3578,6 +3581,51 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 let _ = list_call(vm, "add", sig, args)?;
                 Some(Some(V::I32(1)))
             }
+        }
+        "addAllAbsent" => {
+            // defect #221: missing — bulk variant: append each element of
+            // the collection not already present (equals-driven, like
+            // addIfAbsent); answer the count actually added.
+            let coll = args.get(1).copied().unwrap_or(V::Ref(0));
+            let incoming = match coll {
+                V::Ref(ch) if ch != 0 => super::list_snapshot(vm, ch).unwrap_or_default(),
+                _ => vec![],
+            };
+            let mut added = 0i32;
+            for el in incoming {
+                let snapshot: Vec<V> = match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::List(l),
+                        ..
+                    }) => l.clone(),
+                    _ => vec![],
+                };
+                let mut present = false;
+                for x in snapshot {
+                    let eq = match (x, el) {
+                        (V::Ref(a), V::Ref(b)) if a != 0 && b != 0 => {
+                            if a == b {
+                                true
+                            } else {
+                                matches!(
+                                    vm.call_virtual_rt(a, "equals", &[V::Ref(b)]),
+                                    Ok(Some(V::I32(1)))
+                                )
+                            }
+                        }
+                        _ => x == el,
+                    };
+                    if eq {
+                        present = true;
+                        break;
+                    }
+                }
+                if !present {
+                    let _ = list_call(vm, "add", sig, &[args[0], el])?;
+                    added += 1;
+                }
+            }
+            Some(Some(V::I32(added)))
         }
         // Capacity hints — the backing store is already dynamic.
         "ensureCapacity" | "trimToSize" => Some(None),
@@ -25734,6 +25782,62 @@ mod negative_clamp_probe_tests {
             &[a, V::I32(-2)],
         );
         assert!(r4.is_err(), "negative length must throw NegativeArraySizeException");
+    }
+}
+
+#[cfg(test)]
+mod cow_addall_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #221 — CopyOnWriteArrayList.addAllAbsent missing; Executors
+    /// work-stealing/virtual-thread factory shells missing.
+    #[test]
+    fn probe_cow_addallabsent_and_pools() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const COW: &str = "Ljava/util/concurrent/CopyOnWriteArrayList;";
+        const AL: &str = "Ljava/util/ArrayList;";
+        let cow = host(&mut vm, COW, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, COW, "<init>", "", &[cow]);
+        // seed "a"
+        let aj = jstr(&mut vm, "a");
+        let _ = crate::jdk::call(&mut vm, COW, "add", "", &[cow, aj]);
+        // incoming: a, b, c — only b/c should land; answer 2
+        let inc = host(&mut vm, AL, HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "", &[inc]);
+        for t in ["a", "b", "c"] {
+            let tj = jstr(&mut vm, t);
+            let _ = crate::jdk::call(&mut vm, AL, "add", "", &[inc, tj]);
+        }
+        match crate::jdk::call(&mut vm, COW, "addAllAbsent", "", &[cow, inc]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "only b and c added"),
+            _ => panic!("addAllAbsent unresolved"),
+        }
+        match crate::jdk::call(&mut vm, COW, "size", "", &[cow]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "a b c"),
+            _ => panic!("size unresolved"),
+        }
+        // idempotent: second pass adds nothing
+        match crate::jdk::call(&mut vm, COW, "addAllAbsent", "", &[cow, inc]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "idempotent"),
+            _ => panic!("addAllAbsent unresolved"),
+        }
+        // executor factories resolve to executor shells
+        for f in ["newWorkStealingPool", "newVirtualThreadPerTaskExecutor", "newThreadPerTaskExecutor"] {
+            match crate::jdk::call(&mut vm, "Ljava/util/concurrent/Executors;", f, "", &[]) {
+                Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(h) if h != 0), "{f} mints"),
+                _ => panic!("{f} unresolved"),
+            }
+        }
     }
 }
 

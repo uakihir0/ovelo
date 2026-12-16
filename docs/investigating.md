@@ -54269,3 +54269,48 @@ identically to the cont.8062 baseline — New apps with downloaded icons
 bottom nav with My-apps badge 150. App-hiding dialog still intercepts
 (scrim) as before — unchanged behavior, no regression from this week's
 tier-2b/Security-provider/JDK lanes.
+
+cont.8341 (defect #221 COW bulk-add + executor factories):
+CopyOnWriteArrayList.addAllAbsent implemented (equals-driven dedupe per
+element, count-of-added answer, idempotence pinned). Executors
+newWorkStealingPool/newVirtualThreadPerTaskExecutor/newThreadPerTaskExecutor
+join the factory shells (sequential executor model — documented
+approximation, same contract as the existing pool shells).
+
+cont.8342 (defect #222 DOM batch): cloneNode(deep/shallow — recursive subtree
+copy, parentless per java), isSameNode (identity), isEqualNode (structural
+recursion over type/name/text/attrs/children), removeAttributeNS (symmetric
+with the setAttributeNS upsert), importNode/adoptNode (clone-based in the
+uniform heap). XML write-side coverage continues deepening after #204.
+
+cont.8343 (defect #223 Transformer output properties): setOutputProperty was a
+bare discard — now round-trips through getOutputProperty AND drives the
+serialization contract java-exactly: the xml declaration is emitted unless
+omit-xml-declaration=yes (previously never emitted — defect), and indentation
+is OFF unless indent=yes (previously always on — deviation). setParameter/
+getParameter round-trip too. Two existing exact-output pins updated to the
+java-exact contract. Python-embedded-rust escaping lesson re-confirmed twice
+this segment (\" in rust needs \\" in python source; '\n' char literals need
+double backslashes).
+
+cont.8344 (defect #224 Files batch): newBufferedWriter (write-side mirror of
+newBufferedReader — FileOutputStream/OutputStreamWriter/BufferedWriter chain),
+isSameFile (canonical-path equality — documented approximation of the
+device+inode identity), probeContentType (curated extension mime table —
+java's own default provider is platform-specific, so this is conforming).
+
+cont.8345 (defect #225 socket option round-trips): setTcpNoDelay/setKeepAlive/
+setSoLinger/setOOBInline were bare discards with missing-or-constant getters —
+per-socket pseudo round-trips now (java defaults verified: tcpnodelay=false,
+keepalive=false, linger=-1 disabled; linger encodes enabled as secs+1).
+
+cont.8346 (scan notes): reflection (Class/Method/Field/Constructor/Array/
+Modifier) scan-clean — zero method gaps. Stream/collectors near-saturated;
+deferred: Collectors.toUnmodifiableMap/toConcurrentMap/groupingByConcurrent
+(collector-kind dispatch exists but unmodifiable-view wiring into collect
+output is deeper than the shell layer), ProcessHandle children/descendants/
+onExit family (java 9 process-tree introspection, negligible), ProcessBuilder
+redirect* round-trips, ZipFile.getComment, Inflater/Deflater setDictionary
+(preset-dictionary zlib — rare outside specialized protocols), SAXParser
+entity/error-resolver wiring (external-entity control — security-relevant
+but rare in Android), formatToCharacterIterator (attributed-text machinery).

@@ -10423,6 +10423,75 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 let _ = crate::jdk::call(vm, "Ljava/io/BufferedReader;", "<init>", "(Ljava/io/Reader;)V", &[br, isr]);
                 Some(br)
             }
+            "newBufferedWriter" => {
+                // defect #224: missing — write-side mirror of
+                // newBufferedReader. create/truncate the file through
+                // FileOutputStream, wrap OutputStreamWriter+BufferedWriter.
+                let p = path_at(0).unwrap_or_default();
+                let fos = host(vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+                let pj = jstr(vm, &p);
+                let init = crate::jdk::call(vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, pj]);
+                if init.is_err() {
+                    return Err(vm.throw_builtin("Ljava/io/IOException;", "newBufferedWriter open failed"));
+                }
+                let osw = host(vm, "Ljava/io/OutputStreamWriter;", HostState::Empty);
+                let _ = crate::jdk::call(vm, "Ljava/io/OutputStreamWriter;", "<init>", "(Ljava/io/OutputStream;)V", &[osw, fos]);
+                let bw = host(vm, "Ljava/io/BufferedWriter;", HostState::Empty);
+                let _ = crate::jdk::call(vm, "Ljava/io/BufferedWriter;", "<init>", "(Ljava/io/Writer;)V", &[bw, osw]);
+                Some(bw)
+            }
+            "isSameFile" => {
+                // defect #224: missing. java: identity by device+inode —
+                // the honest approximation here is canonical-path equality
+                // (hardlinks across paths miss, symlinks to the same file
+                // resolve equal — the dominant cases).
+                let pa = path_at(0).unwrap_or_default();
+                let pb = path_at(1).unwrap_or_default();
+                let canon = |p: &str| {
+                    std::fs::canonicalize(p)
+                        .map(|x| x.to_string_lossy().to_string())
+                        .unwrap_or_else(|_| p.to_string())
+                };
+                Some(V::I32((canon(&pa) == canon(&pb)) as i32))
+            }
+            "probeContentType" => {
+                // defect #224: missing. Extension-driven mime table for
+                // the common types — java's default provider is
+                // platform-specific anyway, so a curated table is a
+                // conforming implementation.
+                let p = path_at(0).unwrap_or_default();
+                let ext = p.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+                let mime = match ext.as_str() {
+                    "txt" | "text" | "log" => "text/plain",
+                    "html" | "htm" => "text/html",
+                    "css" => "text/css",
+                    "csv" => "text/csv",
+                    "xml" => "application/xml",
+                    "json" => "application/json",
+                    "png" => "image/png",
+                    "jpg" | "jpeg" => "image/jpeg",
+                    "gif" => "image/gif",
+                    "webp" => "image/webp",
+                    "svg" => "image/svg+xml",
+                    "mp3" => "audio/mpeg",
+                    "mp4" => "video/mp4",
+                    "webm" => "video/webm",
+                    "pdf" => "application/pdf",
+                    "zip" => "application/zip",
+                    "gz" => "application/gzip",
+                    "apk" => "application/vnd.android.package-archive",
+                    "js" => "text/javascript",
+                    "md" => "text/markdown",
+                    "bin" => "application/octet-stream",
+                    _ => "",
+                };
+                if mime.is_empty() {
+                    Some(V::Ref(0))
+                } else {
+                    Some(jstr(vm, mime))
+                }
+            }
+
             "lines" => {
                 // java nio: stream of file lines — minted as the list-
                 // backed stream shell used across the stream surface.
@@ -33901,10 +33970,81 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
             }
             Some(None)
         }
-        "setTcpNoDelay"
-        | "setKeepAlive"
-        | "setSoLinger"
-        | "setTrafficClass"
+        // defect #225: tcpnodelay/keepalive/solinger were bare discards
+        // with constant-or-missing getters — round-trip per-socket state
+        // exactly like the reuseAddress pair (#208). linger stores the
+        // (enabled, seconds) pair encoded as (enabled ? secs+1 : 0) since
+        // java's getSoLinger answers -1 when disabled.
+        "setTcpNoDelay" | "setKeepAlive" | "setSoLinger" | "setOOBInline" => {
+            if let Some(V::Ref(h)) = args.first().copied() {
+                let key = match name {
+                    "setTcpNoDelay" => u32::MAX - 1522,
+                    "setKeepAlive" => u32::MAX - 1523,
+                    "setOOBInline" => u32::MAX - 1525,
+                    _ => u32::MAX - 1524,
+                };
+                if name == "setSoLinger" {
+                    let on = args.get(1).map(|v| i32v(*v) != 0).unwrap_or(false);
+                    let secs = args.get(2).copied().map(i32v).unwrap_or(0);
+                    pseudo_set(vm, h, key, V::I32(if on { secs + 1 } else { 0 }));
+                } else {
+                    pseudo_set(vm, h, key, args.get(1).copied().unwrap_or(V::I32(0)));
+                }
+            }
+            Some(None)
+        }
+        "getTcpNoDelay" => {
+            // java default is FALSE (nagle on).
+            let v = args
+                .first()
+                .copied()
+                .and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, h, u32::MAX - 1522),
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::I32(v)))
+        }
+        "getKeepAlive" => {
+            // java default FALSE.
+            let v = args
+                .first()
+                .copied()
+                .and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, h, u32::MAX - 1523),
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::I32(v)))
+        }
+        "getSoLinger" => {
+            // encoded (enabled? secs+1 : 0) — java answers -1 disabled.
+            let raw = args
+                .first()
+                .copied()
+                .and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, h, u32::MAX - 1524),
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::I32(if raw == 0 { -1 } else { raw - 1 })))
+        }
+        "getOOBInline" => {
+            let v = args
+                .first()
+                .copied()
+                .and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, h, u32::MAX - 1525),
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::I32(v)))
+        }
+        "setTrafficClass"
         | "startHandshake"
         | "addHandshakeCompletedListener"
         | "removeHandshakeCompletedListener" => Some(None),
@@ -58576,6 +58716,134 @@ mod scanner_boolean_probe_tests {
         match crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "checkError", "", &[ps]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "clearError must unlatch"),
             _ => panic!("checkError unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod files_writer_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static CTR: AtomicU64 = AtomicU64::new(0);
+
+    /// defect #224 — Files.newBufferedWriter/isSameFile/probeContentType.
+    #[test]
+    fn probe_files_writer_and_identity() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const F: &str = "Ljava/nio/file/Files;";
+        const P: &str = "Ljava/nio/file/Path;";
+        let id = CTR.fetch_add(1, Ordering::SeqCst);
+        let rel = format!("nbw-probe-{}-{id}.txt", std::process::id());
+        // mint a path — Paths.get
+        let pj = jstr(&mut vm, &rel);
+        let path = match crate::jdk::call(&mut vm, "Ljava/nio/file/Paths;", "get", "", &[pj]) {
+            Ok(Some(Some(x))) => x,
+            _ => {
+                // Paths.get unresolved — try File-based path mint fallback
+                host(&mut vm, P, HostState::Path(rel.clone()))
+            }
+        };
+        // write through newBufferedWriter
+        let bw = match crate::jdk::call(&mut vm, F, "newBufferedWriter", "", &[path]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newBufferedWriter unresolved"),
+        };
+        let tj = jstr(&mut vm, "hello writer");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedWriter;", "write", "", &[bw, tj]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/BufferedWriter;", "close", "", &[bw]);
+        // read back through the host fs — the path resolves through fspath
+        let hp = super::fspath(&vm, &rel);
+        let content = std::fs::read_to_string(&hp).unwrap_or_default();
+        assert!(content.contains("hello writer"), "content written, got {content:?}");
+        // isSameFile: path vs itself true; vs a different name false
+        let same = crate::jdk::call(&mut vm, F, "isSameFile", "", &[path, path]);
+        match same {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "self is same"),
+            _ => panic!("isSameFile unresolved"),
+        }
+        let other_rel = format!("nbw-other-{}-{id}.txt", std::process::id());
+        let opath = host(&mut vm, P, HostState::Path(other_rel));
+        match crate::jdk::call(&mut vm, F, "isSameFile", "", &[path, opath]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "distinct paths differ"),
+            _ => panic!("isSameFile unresolved"),
+        }
+        // probeContentType by extension
+        let pngp = host(&mut vm, P, HostState::Path("x.png".into()));
+        match crate::jdk::call(&mut vm, F, "probeContentType", "", &[pngp]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("image/png")),
+            _ => panic!("probeContentType unresolved"),
+        }
+        let noext = host(&mut vm, P, HostState::Path("noext".into()));
+        match crate::jdk::call(&mut vm, F, "probeContentType", "", &[noext]) {
+            Ok(Some(Some(v))) => assert_eq!(v, V::Ref(0), "unknown ext is null"),
+            _ => panic!("probeContentType unresolved"),
+        }
+        let _ = std::fs::remove_file(&hp);
+    }
+}
+
+#[cfg(test)]
+mod socket_opts_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #225 — socket option round-trips: tcpNoDelay/keepAlive/
+    /// soLinger/oobInline were discards with missing or constant getters.
+    #[test]
+    fn probe_socket_option_roundtrips() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SOCK: &str = "Ljava/net/Socket;";
+        let sk = host(&mut vm, SOCK, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SOCK, "<init>", "", &[sk]);
+        // defaults: false / false / -1
+        for (getter, want) in [("getTcpNoDelay", 0), ("getKeepAlive", 0), ("getSoLinger", -1)] {
+            match crate::jdk::call(&mut vm, SOCK, getter, "", &[sk]) {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "{getter} default"),
+                _ => panic!("{getter} unresolved"),
+            }
+        }
+        // round-trips
+        let _ = crate::jdk::call(&mut vm, SOCK, "setTcpNoDelay", "", &[sk, V::I32(1)]);
+        match crate::jdk::call(&mut vm, SOCK, "getTcpNoDelay", "", &[sk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "tcpNoDelay round-trips"),
+            _ => panic!("unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, SOCK, "setKeepAlive", "", &[sk, V::I32(1)]);
+        match crate::jdk::call(&mut vm, SOCK, "getKeepAlive", "", &[sk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "keepAlive round-trips"),
+            _ => panic!("unresolved"),
+        }
+        // linger: enabled 30s
+        let _ = crate::jdk::call(&mut vm, SOCK, "setSoLinger", "", &[sk, V::I32(1), V::I32(30)]);
+        match crate::jdk::call(&mut vm, SOCK, "getSoLinger", "", &[sk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 30, "linger round-trips"),
+            _ => panic!("unresolved"),
+        }
+        // linger disabled answers -1 again
+        let _ = crate::jdk::call(&mut vm, SOCK, "setSoLinger", "", &[sk, V::I32(0), V::I32(30)]);
+        match crate::jdk::call(&mut vm, SOCK, "getSoLinger", "", &[sk]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "disabled linger -1"),
+            _ => panic!("unresolved"),
         }
     }
 }
