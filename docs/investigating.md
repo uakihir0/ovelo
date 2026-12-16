@@ -52956,3 +52956,17 @@ cont.8225 (census rotation): scalar 4.00/496ns (fastest reading yet),
 ref-deep-chain 8.00/969ns, deep 7.02/1758ns, shallow 5.02/1004ns — all
 lanes at floor. instantiate remains 3.00/4.00 under the concurrent
 lane's dense-layout migration (no assert by design; observation only).
+
+cont.8076 — sleeptimer PIN (input-chain works, commit wedge): tap on
+hours field + type 2 → display updates to "02" (input chain verified);
+clickview START fires hit=true but countdown never starts — same
+coroutine-deferred wedge signature as FAB/compute-commit family.
+NOT counted. rentalcalc: SKIP clickview hit=false (onboarding
+custom-styled button family).
+
+cont.8077 — theitaliansaid NOTE: bilingual proverb database renders
+correctly (Italian+English pairs) but interaction unverifiable —
+bottom icon taps produce zero diff; proverbs rotate per boot (RNG at
+startup) which confounded earlier probe attempts. Probe lesson:
+input-script events fired before window creation are silently lost —
+script timings must be post-boot (~30s+), confirmed by zero-diff.
