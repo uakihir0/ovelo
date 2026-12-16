@@ -51937,6 +51937,22 @@ of/now/field extraction/getOffset/plus-minus arithmetic/toLocalTime/
 isBefore/isAfter with UTC-normalized instant comparison (10:00+09:00 ==
 02:00+01:00 pinned — offset-naive ordering would fail this).
 
+cont.8043 — CONNECTFOUR STUDIO GAMEPLAY VERIFIED (game 72, overall
+78): clickview OK dismisses book-error dialog hit=true → coordinate
+taps drop YELLOW pieces into correct columns (col2, col4) → the AI
+opponent ANSWERS with red pieces (col5) → status "Computer is
+thinking…" with live search stats: Nodes:123,538, Depth:10,
+Time:12465ms, Speed:10k/s, Level:14 Perfect. Input → game logic →
+board update → alpha-beta AI search → response-move cycle all
+working; the interpreter executes a real game-tree search at ~10k
+nodes/sec. HIGH-VALUE SIDE PIN: startup dialog "The book could not
+be loaded: java…Exception: Bad varint" — protobuf-style varint
+decoding failure reading the opening-book resource; varint parse pin
+for lanes (probably malformed varint tolerance or wrong stream
+positioning). Honest fidelity notes: layout overlapping panel rows
+mid-screen, column header numbers cramped — playable and correct
+despite imperfect layout.
+
 cont.8067 (java.util.SimpleTimeZone implemented): zero-implementation
 class — ctor rule pack (start/end month/day/dayOfWeek/time + savings)
 with java frame semantics: start wall reads in standard time, end wall
