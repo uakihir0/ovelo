@@ -15782,6 +15782,53 @@ mod sublist_view_probe_tests2 {
 }
 
 #[cfg(test)]
+mod sort_null_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Collections.reverse/rotate/shuffle-adjacent deterministic ops:
+    /// reverse inverts exactly; rotate shifts circularly — list
+    /// transformation primitives.
+    #[test]
+    fn probe_reverse_rotate_exactness() {
+        let mut vm = avm();
+        const COL: &str = "Ljava/util/Collections;";
+        const AL: &str = "Ljava/util/ArrayList;";
+        let items: Vec<V> = ["a", "b", "c"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let _ = crate::jdk::call(&mut vm, COL, "reverse", "(Ljava/util/List;)V", &[l]);
+        match crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("c"), "reversed head"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(2)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a"), "reversed tail"),
+            _ => panic!("get unresolved"),
+        }
+        // rotate by 1: [c,b,a] -> [a,c,b]
+        let _ = crate::jdk::call(&mut vm, COL, "rotate", "(Ljava/util/List;I)V", &[l, V::I32(1)]);
+        match crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a"), "rotate circular shift"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod enumeration_probe_tests {
     use crate::jdk::*;
     use crate::V;

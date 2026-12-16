@@ -51106,3 +51106,6 @@ explicit zero-compare; pins: binarySearch hit/miss encoding matrix,
 signum zero/nonzero. Systematic scan of remaining signum sites: i32/
 i64/enum sites safe (integer signum preserves zero), comparator-result
 signums operate on already-normalized ints.
+
+cont.7974 (reverse/rotate exactness pinned healthy): inversion,
+circular shifting.
