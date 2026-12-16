@@ -51018,3 +51018,6 @@ magnitude ordering, division, sign-free widening, overflow parse.
 
 cont.7960 (test hygiene sweep): removed 10 unused-import warnings
 accumulated in probe modules — the clippy gate stays clean.
+
+cont.7961 (CompletableFuture state machine pinned healthy): completed
+isDone/get, manual completion first-wins semantics.

@@ -15713,6 +15713,71 @@ mod chm_null_probe_tests {
 }
 
 #[cfg(test)]
+mod completable_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CF: &str = "Ljava/util/concurrent/CompletableFuture;";
+
+    /// CompletableFuture core state machine: completedFuture is done,
+    /// get returns the value; manual complete transitions isDone and
+    /// unblocks join — async composition scaffolding.
+    #[test]
+    fn probe_completable_state_machine() {
+        let mut vm = avm();
+        let v1 = jstr(&mut vm, "done-val");
+        let cf = match crate::jdk::call(&mut vm, CF, "completedFuture", "(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;", &[v1]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("completedFuture unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, CF, "isDone", "()Z", &[cf]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "completed is done"),
+            other => panic!("isDone unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CF, "get", "()Ljava/lang/Object;", &[cf]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("done-val"), "get returns value"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // manual completion
+        let cf2 = host(&mut vm, CF, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, CF, "<init>", "()V", &[cf2]);
+        assert!(r0.is_ok(), "ctor ok");
+        match crate::jdk::call(&mut vm, CF, "isDone", "()Z", &[cf2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "incomplete initially"),
+            _ => panic!("isDone unresolved"),
+        }
+        let v2 = jstr(&mut vm, "manual");
+        match crate::jdk::call(&mut vm, CF, "complete", "(Ljava/lang/Object;)Z", &[cf2, v2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "complete first true"),
+            other => panic!("complete unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // second complete — false
+        let v3 = jstr(&mut vm, "ignored");
+        match crate::jdk::call(&mut vm, CF, "complete", "(Ljava/lang/Object;)Z", &[cf2, v3]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "second complete false"),
+            other => panic!("complete unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CF, "get", "()Ljava/lang/Object;", &[cf2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("manual"), "first completion wins"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod iterator_edge_probe_tests {
     use crate::jdk::*;
 
