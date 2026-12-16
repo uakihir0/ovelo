@@ -2354,6 +2354,105 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             }
         }
         "isBlank" => Some(V::I32(t.trim().is_empty() as i32)),
+        "indent" | "stripIndent" => {
+            // java 12: indent(n) normalizes line endings then adds n
+            // spaces to each line (negative n REMOVES leading spaces);
+            // stripIndent removes the incidental indentation shared by
+            // all non-blank lines. Text-block processing in modern
+            // libraries routes here.
+            let n = if name == "indent" { i32v(args.get(1).copied().unwrap_or(V::I32(0))) } else { 0 };
+            let normalized = t.replace("\r\n", "\n").replace('\r', "\n");
+            let mut lines: Vec<&str> = normalized.split('\n').collect();
+            // java line semantics: a trailing terminator does not mint a
+            // phantom empty final line (JDK lines() parity) — otherwise
+            // indent adds a spurious newline.
+            if lines.last() == Some(&"") {
+                lines.pop();
+            }
+            let out = if name == "indent" {
+                let mut o = String::new();
+                for ln in &lines {
+                    if n >= 0 {
+                        o.push_str(&" ".repeat(n as usize));
+                        o.push_str(ln);
+                    } else {
+                        let dropn = (-n) as usize;
+                        let ws = ln.chars().take_while(|c| *c == ' ').count();
+                        o.push_str(&ln[ws.min(dropn).min(ln.len())..]);
+                    }
+                    o.push('\n');
+                }
+                // java: no trailing newline added beyond normalization —
+                // but every line including the last ends with \n in
+                // indent's contract
+                o
+            } else {
+                // stripIndent: minimal leading whitespace over non-blank
+                // lines removed from every line
+                let minws = lines
+                    .iter()
+                    .filter(|l| !l.trim().is_empty())
+                    .map(|l| l.chars().take_while(|c| c.is_whitespace()).count())
+                    .min()
+                    .unwrap_or(0);
+                let mut o = String::new();
+                for (ix, ln) in lines.iter().enumerate() {
+                    let ws = ln.chars().take_while(|c| c.is_whitespace()).count();
+                    o.push_str(&ln[ws.min(minws)..]);
+                    if ix + 1 < lines.len() {
+                        o.push('\n');
+                    }
+                }
+                o
+            };
+            Some(jdynstr(vm, &out))
+        }
+        "translateEscapes" => {
+            // java 15: \b \t \n \f \r \s \' \" \\ and octal
+            // escapes become their characters — text-block fixture
+            // loaders use this.
+            let mut o = String::new();
+            let mut it = t.chars().peekable();
+            while let Some(c) = it.next() {
+                if c != '\\' {
+                    o.push(c);
+                    continue;
+                }
+                match it.next() {
+                    Some('b') => o.push('\u{8}'),
+                    Some('t') => o.push('\t'),
+                    Some('n') => o.push('\n'),
+                    Some('f') => o.push('\u{c}'),
+                    Some('r') => o.push('\r'),
+                    Some('s') => o.push(' '),
+                    Some('\'') => o.push('\''),
+                    Some('"') => o.push('"'),
+                    Some('\\') => o.push('\\'),
+                    Some(d) if d.is_ascii_digit() && d < '8' => {
+                        // octal — up to two more digits
+                        let mut val = d.to_digit(8).unwrap_or(0);
+                        for _ in 0..2 {
+                            match it.peek() {
+                                Some(d2) if d2.is_ascii_digit() && *d2 < '8' => {
+                                    val = val * 8 + d2.to_digit(8).unwrap_or(0);
+                                    it.next();
+                                }
+                                _ => break,
+                            }
+                        }
+                        if let Some(ch) = char::from_u32(val) {
+                            o.push(ch);
+                        }
+                    }
+                    Some(other) => {
+                        o.push('\\');
+                        o.push(other);
+                    }
+                    None => o.push('\\'),
+                }
+            }
+            Some(jdynstr(vm, &o))
+        }
         "repeat" => {
             let n = i32v(args[1]);
             if n < 0 {
@@ -19354,6 +19453,71 @@ mod regex_invariant_fuzz_tests {
                     "round {round}: bounds {st}..{en} outside input len {ilen} (pat {patstr:?} input {input:?})"
                 );
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod string_indent_escape_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// indent(2) prefixes two spaces per line; indent(-2) strips up to
+    /// two; stripIndent removes shared incidental indentation.
+    #[test]
+    fn probe_string_indent_escapes() {
+        let mut vm = avm();
+        let src = jstr(&mut vm, "ab\ncd");
+        let r = crate::jdk::call(&mut vm, STR, "indent", "(I)Ljava/lang/String;", &[src, V::I32(2)]);
+        match r {
+            Ok(Some(Some(x))) => {
+                let got = sv(&vm, x).unwrap_or_default();
+                assert_eq!(got, "  ab\n  cd\n", "indent(2) pads every line");
+            }
+            _ => panic!("indent unresolved"),
+        }
+        let src2 = jstr(&mut vm, "  ab\n  cd\n");
+        let r2 = crate::jdk::call(&mut vm, STR, "indent", "(I)Ljava/lang/String;", &[src2, V::I32(-2)]);
+        match r2 {
+            Ok(Some(Some(x))) => {
+                let got = sv(&vm, x).unwrap_or_default();
+                assert_eq!(got, "ab\ncd\n", "indent(-2) strips two");
+            }
+            _ => panic!(),
+        }
+        let src3 = jstr(&mut vm, "    hello\n      world");
+        let r3 = crate::jdk::call(&mut vm, STR, "stripIndent", "()Ljava/lang/String;", &[src3]);
+        match r3 {
+            Ok(Some(Some(x))) => {
+                let got = sv(&vm, x).unwrap_or_default();
+                assert_eq!(got, "hello\n  world", "shared indentation removed");
+            }
+            _ => panic!("stripIndent unresolved"),
+        }
+        // translateEscapes: \n becomes newline, \101 octal is 'A'
+        let src4 = jstr(&mut vm, "a\\nb\\101");
+        let r4 = crate::jdk::call(&mut vm, STR, "translateEscapes", "()Ljava/lang/String;", &[src4]);
+        match r4 {
+            Ok(Some(Some(x))) => {
+                let got = sv(&vm, x).unwrap_or_default();
+                assert_eq!(got, "a\nbA", "escapes translated");
+            }
+            _ => panic!("translateEscapes unresolved"),
         }
     }
 }
