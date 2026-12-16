@@ -4860,6 +4860,17 @@ fn localtime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             let v = until_ms_family(vm, "time", args)?;
             Some(Some(V::I64(v)))
         },
+        "atDate" => {
+            // LocalTime.atDate(LocalDate): combine the date's midnight
+            // wall with this time's time-of-day
+            let dms = millis_of(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+            let tod = ms.rem_euclid(86_400_000);
+            Some(Some(host(
+                vm,
+                "Ljava/time/LocalDateTime;",
+                HostState::Millis(dms + tod),
+            )))
+        }
         "truncatedTo" => {
             let tms = truncate_ms(vm, args)?;
             Some(Some(host(vm, "Ljava/time/LocalTime;", HostState::Millis(tms))))

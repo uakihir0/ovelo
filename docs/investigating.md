@@ -52638,3 +52638,8 @@ Whit Monday May 25, Corpus Christi Jun 4 (+60) — every moveable
 feast correct; day-difference column consistent throughout
 (-344=-349+5 etc). The full holiday-calculation engine (incl. the
 Gauss/Meeus Easter algorithm) executes correctly in the runtime.
+
+cont.8200 (LocalTime.atDate): combines the date midnight wall with the
+time-of-day into a LocalDateTime — closes the last missing conversion
+in the time API scan. (Note: cont numbering jumped to 8200 to stay
+clear of the concurrent session's 80xx append space.)
