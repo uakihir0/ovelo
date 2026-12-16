@@ -50338,3 +50338,8 @@ format(parse(x))==x for canonical datetime patterns.
 
 cont.7879 (BitSet boolean algebra pinned healthy): xor/and/or
 bit-exactness and union cardinality. deep census floor re-confirmed.
+
+cont.7880 (readLine endings matrix pinned healthy): LF/CRLF/bare-CR
+terminators all recognized, EOF null. Harness lesson: probe strings
+with control chars must use rust escape sequences in source — a python
+heredoc writing raw \r bytes produces uncompilable rust (bare CR).
