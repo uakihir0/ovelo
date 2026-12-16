@@ -49959,3 +49959,18 @@ complete this era: scalar 4.00/929ns, ref 8.00/784ns, deep 7.02/2402ns,
 shallow 5.02/1134ns, instantiate confirmed earlier. The internal
 .max(0) clamps in the sublist bookkeeping sweep verified legitimate
 (defensive on stored state, never user-input validation).
+
+cont.7815 — privacyfriendlymemory GAMEPLAY VERIFIED (game 62):
+clickview NEW GAME hit=true → board (Pairs0/8 Tries0 score header) →
+tap at capture-derived logical coords hits card ImageView h8073
+(TOUCHDBG a0+a1) → card FLIPS revealing detailed mascot artwork while
+other cards stay backed — tap → game logic → visual flip end-to-end.
+Methodology breakthrough: dumpview + capture-derived coordinates end
+the blind-guessing era — taps must target capture-measured positions
+converted by the 1.31/1.18 scale, NOT dumpview parent-relative frames.
+NEW DEFECT FAMILY PINNED — grid-collapse: memory cards are a vertical
+column at x=0 in BOTH dumpview frames and rendering, should be a 4x4
+grid; vitosha.blackjack showed the same overlap-clustering. Grid
+container children all measuring at x=0 — measure/layout defect in
+grid-like containers (GridLayout/TableLayout or weight distribution).
+High-value lane target: affects card/grid games broadly.
