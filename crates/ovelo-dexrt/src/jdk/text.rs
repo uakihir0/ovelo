@@ -819,7 +819,7 @@ pub(crate) fn call(
                         // index via the enum helper when resolvable;
                         // default NFC otherwise.
                         match super::lang::enum_ordinal(vm, V::Ref(h)) {
-                            o if o >= 0 && o <= 3 => o as u8,
+                            o if (0..=3).contains(&o) => o as u8,
                             _ => 0,
                         }
                     }
@@ -4324,7 +4324,7 @@ mod sdf_zone_probe_tests {
 #[cfg(test)]
 mod normalizer_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn nvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -4401,7 +4401,7 @@ mod normalizer_probe_tests {
                 let t = v_to_s(&mut vm, v);
                 assert_eq!(t, "\u{FB00}", "NFC keeps compatibility chars intact");
             }
-            other => panic!("normalize unresolved"),
+            _other => panic!("normalize unresolved"),
         }
     }
 }
@@ -4491,7 +4491,7 @@ mod sdf_2digit_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(super::time::millis_of(&vm, v), 631_152_000_000, "round-trips the set date");
             }
-            other => panic!("unresolved after set"),
+            _other => panic!("unresolved after set"),
         }
     }
 }

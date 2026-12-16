@@ -52000,3 +52000,9 @@ standard for oct→apr southern rules.
 cont.8072 (probe extensions): Normalizer NFKD compatibility decomposition
 (ff ligature) vs NFC preservation; StreamTokenizer block-comment skipping
 and 1-based lineno tracking.
+
+cont.8073 (workspace clippy fully clean): 84 warnings swept — unused
+probe bindings, unused imports, needless borrows in the TZif parser,
+redundant closures, while-let-loop pedantry in test loops, approx-PI.
+CI gate (clippy --workspace --all-targets -D warnings) now passes
+locally end-to-end.

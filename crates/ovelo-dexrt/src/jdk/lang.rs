@@ -17750,7 +17750,7 @@ mod stringformat_width_probe_tests {
     fn probe_format_precision_flags() {
         let mut vm = avm();
         let cases: [(std::string::String, V, &str); 4] = [
-            ("%.2f".into(), V::F64(3.14159), "3.14"),
+            ("%.2f".into(), V::F64(std::f64::consts::PI), "3.14"),
             ("%+d".into(), V::I32(5), "+5"),
             ("%05d".into(), V::I32(42), "00042"),
             ("%-5s|".into(), V::Ref(0), ""),
@@ -18479,7 +18479,7 @@ mod intdecode_probe_tests {
             match crate::jdk::call(&mut vm, INT, "decode", "(Ljava/lang/String;)Ljava/lang/Integer;", &[iv]) {
                 Ok(Some(Some(x))) => {
                     let got = if let V::Ref(h) = x {
-                        slot_of(&vm, h).map(|v| i32v(v)).unwrap_or(i32v(x))
+                        slot_of(&vm, h).map(i32v).unwrap_or(i32v(x))
                     } else {
                         i32v(x)
                     };

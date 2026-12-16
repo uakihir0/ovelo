@@ -454,12 +454,12 @@ fn tzif_parse_bytes(data: &[u8]) -> Option<TzifParsed> {
         ])
     };
     // v1 header counts — needed to skip the 32-bit body regardless of version.
-    let timecnt1 = be32(&data, 32) as usize;
-    let typecnt1 = be32(&data, 36) as usize;
-    let charcnt1 = be32(&data, 40) as usize;
-    let leapcnt1 = be32(&data, 28) as usize;
-    let isstdcnt1 = be32(&data, 24) as usize;
-    let isutcnt1 = be32(&data, 20) as usize;
+    let timecnt1 = be32(data, 32) as usize;
+    let typecnt1 = be32(data, 36) as usize;
+    let charcnt1 = be32(data, 40) as usize;
+    let leapcnt1 = be32(data, 28) as usize;
+    let isstdcnt1 = be32(data, 24) as usize;
+    let isutcnt1 = be32(data, 20) as usize;
     let v1_body = timecnt1 * 5 + typecnt1 * 6 + charcnt1 + leapcnt1 * 8 + isstdcnt1 + isutcnt1;
     let version = data[4];
     let (trans, idxs, offs, dstflags, first_std) = if version >= 2 {
@@ -468,16 +468,16 @@ fn tzif_parse_bytes(data: &[u8]) -> Option<TzifParsed> {
         if data.len() < h2 + 44 || &data[h2..h2 + 4] != b"TZif" {
             return None;
         }
-        let timecnt = be32(&data, h2 + 32) as usize;
-        let typecnt = be32(&data, h2 + 36) as usize;
-        let charcnt = be32(&data, h2 + 40) as usize;
+        let timecnt = be32(data, h2 + 32) as usize;
+        let typecnt = be32(data, h2 + 36) as usize;
+        let charcnt = be32(data, h2 + 40) as usize;
         let mut at = h2 + 44;
         if data.len() < at + timecnt * 8 + timecnt + typecnt * 6 + charcnt {
             return None;
         }
         let mut transitions = Vec::with_capacity(timecnt);
         for i in 0..timecnt {
-            transitions.push(be64(&data, at + i * 8));
+            transitions.push(be64(data, at + i * 8));
         }
         at += timecnt * 8;
         let type_indices = data[at..at + timecnt].to_vec();
@@ -486,7 +486,7 @@ fn tzif_parse_bytes(data: &[u8]) -> Option<TzifParsed> {
         let mut dstflags = Vec::with_capacity(typecnt);
         for i in 0..typecnt {
             let base = at + i * 6;
-            offsets.push(be32(&data, base) as i32 as i64);
+            offsets.push(be32(data, base) as i32 as i64);
             dstflags.push(data[base + 4]);
         }
         // first standard (non-DST) entry — the pre-transition rule.
@@ -504,7 +504,7 @@ fn tzif_parse_bytes(data: &[u8]) -> Option<TzifParsed> {
         }
         let mut transitions = Vec::with_capacity(timecnt1);
         for i in 0..timecnt1 {
-            transitions.push(be32(&data, at + i * 4) as i32 as i64);
+            transitions.push(be32(data, at + i * 4) as i32 as i64);
         }
         at += timecnt1 * 4;
         let type_indices = data[at..at + timecnt1].to_vec();
@@ -513,7 +513,7 @@ fn tzif_parse_bytes(data: &[u8]) -> Option<TzifParsed> {
         let mut dstflags = Vec::with_capacity(typecnt1);
         for i in 0..typecnt1 {
             let base = at + i * 6;
-            offsets.push(be32(&data, base) as i32 as i64);
+            offsets.push(be32(data, base) as i32 as i64);
             dstflags.push(data[base + 4]);
         }
         let first_std = dstflags
@@ -7477,15 +7477,15 @@ mod year_probe_tests {
         };
         match crate::jdk::call(&mut vm, Y, "getValue", "()I", &[y2024]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 2024),
-            other => panic!("getValue unresolved"),
+            _other => panic!("getValue unresolved"),
         }
         match crate::jdk::call(&mut vm, Y, "isLeap", "()Z", &[y2024]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "2024 is leap"),
-            other => panic!("isLeap unresolved"),
+            _other => panic!("isLeap unresolved"),
         }
         match crate::jdk::call(&mut vm, Y, "length", "()I", &[y2024]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 366),
-            other => panic!("length unresolved"),
+            _other => panic!("length unresolved"),
         }
         // 1900 not leap (century rule), 2000 leap (400 rule)
         let y1900 = match crate::jdk::call(&mut vm, Y, "of", "(I)Ljava/time/Year;", &[V::I32(1900)]) {
@@ -7494,7 +7494,7 @@ mod year_probe_tests {
         };
         match crate::jdk::call(&mut vm, Y, "isLeap", "()Z", &[y1900]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "1900 not leap"),
-            other => panic!("isLeap unresolved"),
+            _other => panic!("isLeap unresolved"),
         }
         let y2000 = match crate::jdk::call(&mut vm, Y, "of", "(I)Ljava/time/Year;", &[V::I32(2000)]) {
             Ok(Some(Some(x))) => x,
@@ -7502,14 +7502,14 @@ mod year_probe_tests {
         };
         match crate::jdk::call(&mut vm, Y, "isLeap", "()Z", &[y2000]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "2000 leap"),
-            other => panic!("isLeap unresolved"),
+            _other => panic!("isLeap unresolved"),
         }
         // plusYears
         match crate::jdk::call(&mut vm, Y, "plusYears", "(J)Ljava/time/Year;", &[y2024, V::I64(3)]) {
             Ok(Some(Some(x))) => {
                 match crate::jdk::call(&mut vm, Y, "getValue", "()I", &[x]) {
                     Ok(Some(Some(v))) => assert_eq!(i32v(v), 2027),
-                    other => panic!("getValue unresolved"),
+                    _other => panic!("getValue unresolved"),
                 }
             }
             other => panic!("plusYears unresolved: {}", matches!(other, Ok(Some(Some(_))))),
@@ -7519,11 +7519,11 @@ mod year_probe_tests {
             Ok(Some(Some(x))) => {
                 match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "getMonthValue", "()I", &[x]) {
                     Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "day 60 of leap year is february"),
-                    other => panic!("getMonthValue unresolved"),
+                    _other => panic!("getMonthValue unresolved"),
                 }
                 match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "getDayOfMonth", "()I", &[x]) {
                     Ok(Some(Some(v))) => assert_eq!(i32v(v), 29, "leap feb 29"),
-                    other => panic!("getDayOfMonth unresolved"),
+                    _other => panic!("getDayOfMonth unresolved"),
                 }
             }
             other => panic!("atDay unresolved: {}", matches!(other, Ok(Some(Some(_))))),
@@ -7542,18 +7542,18 @@ mod year_probe_tests {
         };
         match crate::jdk::call(&mut vm, MD, "getMonthValue", "()I", &[leapday]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 2),
-            other => panic!("getMonthValue unresolved"),
+            _other => panic!("getMonthValue unresolved"),
         }
         match crate::jdk::call(&mut vm, MD, "getDayOfMonth", "()I", &[leapday]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 29),
-            other => panic!("getDayOfMonth unresolved"),
+            _other => panic!("getDayOfMonth unresolved"),
         }
         // atYear(2023) — non-leap — clamps to feb 28
         match crate::jdk::call(&mut vm, MD, "atYear", "(I)Ljava/time/LocalDate;", &[leapday, V::I32(2023)]) {
             Ok(Some(Some(x))) => {
                 match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "getDayOfMonth", "()I", &[x]) {
                     Ok(Some(Some(v))) => assert_eq!(i32v(v), 28, "clamps to feb 28 non-leap"),
-                    other => panic!("getDayOfMonth unresolved"),
+                    _other => panic!("getDayOfMonth unresolved"),
                 }
             }
             other => panic!("atYear unresolved: {}", matches!(other, Ok(Some(Some(_))))),
@@ -7561,11 +7561,11 @@ mod year_probe_tests {
         // isValidYear: feb29 invalid in 2023, valid in 2024
         match crate::jdk::call(&mut vm, MD, "isValidYear", "(I)Z", &[leapday, V::I32(2023)]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "feb 29 invalid 2023"),
-            other => panic!("isValidYear unresolved"),
+            _other => panic!("isValidYear unresolved"),
         }
         match crate::jdk::call(&mut vm, MD, "isValidYear", "(I)Z", &[leapday, V::I32(2024)]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "feb 29 valid 2024"),
-            other => panic!("isValidYear unresolved"),
+            _other => panic!("isValidYear unresolved"),
         }
     }
 
@@ -7605,16 +7605,16 @@ mod year_probe_tests {
         // same UTC instant (01:00Z) — neither before nor after
         match crate::jdk::call(&mut vm, OT, "isBefore", "(Ljava/time/OffsetTime;)Z", &[ot10, ot02]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "same instant not before"),
-            other => panic!("isBefore unresolved"),
+            _other => panic!("isBefore unresolved"),
         }
         match crate::jdk::call(&mut vm, OT, "isAfter", "(Ljava/time/OffsetTime;)Z", &[ot10, ot02]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "same instant not after"),
-            other => panic!("isAfter unresolved"),
+            _other => panic!("isAfter unresolved"),
         }
         // field extraction
         match crate::jdk::call(&mut vm, OT, "getHour", "()I", &[ot10]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 10, "local hour retained"),
-            other => panic!("getHour unresolved"),
+            _other => panic!("getHour unresolved"),
         }
         // offset round trip: +09:00 = 32400 seconds
         match crate::jdk::call(&mut vm, OT, "getOffset", "()Ljava/time/ZoneOffset;", &[ot10]) {
@@ -7624,10 +7624,10 @@ mod year_probe_tests {
                         let t = v_to_s(&mut vm, v);
                         assert_eq!(t, "+09:00", "offset id round trips, got {t}");
                     }
-                    other => panic!("getId unresolved"),
+                    _other => panic!("getId unresolved"),
                 }
             }
-            other => panic!("getOffset unresolved"),
+            _other => panic!("getOffset unresolved"),
         }
     }
 }
@@ -7682,7 +7682,7 @@ mod simpletz_probe_tests {
         let summer = 963_489_600_000i64; // 2000-07-13T12:00Z
         match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(summer)]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), -4 * 3_600_000, "summer is daylight time"),
-            other => panic!("getOffset unresolved"),
+            _other => panic!("getOffset unresolved"),
         }
         // boundary: before spring-forward 2000-04-02T06:59Z standard;
         // after 2000-04-02T07:01Z daylight
@@ -7690,11 +7690,11 @@ mod simpletz_probe_tests {
         let after = 954_658_860_000i64; // 2000-04-02T07:01:00Z
         match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(before)]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), -5 * 3_600_000, "pre-transition standard"),
-            other => panic!("getOffset unresolved"),
+            _other => panic!("getOffset unresolved"),
         }
         match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(after)]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), -4 * 3_600_000, "post-transition daylight"),
-            other => panic!("getOffset unresolved"),
+            _other => panic!("getOffset unresolved"),
         }
         // inDaylightTime tracks the instant; useDaylightTime is the
         // rule-pack property; getDSTSavings is the configured hour
@@ -7706,15 +7706,15 @@ mod simpletz_probe_tests {
         let winter_date = host(&mut vm, "Ljava/util/Date;", HostState::Millis(947_937_600_000));
         match crate::jdk::call(&mut vm, STZ, "inDaylightTime", "(Ljava/util/Date;)Z", &[z, winter_date]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "winter date not in daylight"),
-            other => panic!("inDaylightTime unresolved"),
+            _other => panic!("inDaylightTime unresolved"),
         }
         match crate::jdk::call(&mut vm, STZ, "useDaylightTime", "()Z", &[z]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "rule pack uses daylight"),
-            other => panic!("useDaylightTime unresolved"),
+            _other => panic!("useDaylightTime unresolved"),
         }
         match crate::jdk::call(&mut vm, STZ, "getDSTSavings", "()I", &[z]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 3_600_000, "one hour savings"),
-            other => panic!("getDSTSavings unresolved"),
+            _other => panic!("getDSTSavings unresolved"),
         }
     }
 
@@ -7738,12 +7738,12 @@ mod simpletz_probe_tests {
         // january 2000 (southern summer) → DST +11h
         match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(947_937_600_000)]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 11 * 3_600_000, "southern summer is DST"),
-            other => panic!("unresolved"),
+            _other => panic!("unresolved"),
         }
         // july 2000 (southern winter) → standard +10h
         match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(963_489_600_000)]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 10 * 3_600_000, "southern winter is standard"),
-            other => panic!("unresolved"),
+            _other => panic!("unresolved"),
         }
     }
 
@@ -7757,7 +7757,7 @@ mod simpletz_probe_tests {
         let _ = crate::jdk::call(&mut vm, STZ, "<init>", "(ILjava/lang/String;)V", &[z, V::I32(9 * 3_600_000), id]);
         match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(963_511_200_000)]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 9 * 3_600_000, "fixed offset year-round"),
-            other => panic!("getOffset unresolved"),
+            _other => panic!("getOffset unresolved"),
         }
     }
 }

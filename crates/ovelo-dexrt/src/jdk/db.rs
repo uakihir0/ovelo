@@ -4147,7 +4147,7 @@ mod pct_codec_tests {
 #[cfg(test)]
 mod db_isopen_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn dvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
