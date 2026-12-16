@@ -53994,3 +53994,29 @@ cont.8319 (defect #201 Runtime.version()): unimplemented — libraries gate
 java-9+ feature paths on it. Mints Runtime$Version (API 17) with
 feature/major/interim/update/patch/toString accessors; Object parentage
 registered.
+
+cont.8269 — org.secuso.privacyfriendlydicer VERIFIED as app 108 (with
+caveats): fresh boot shows onboarding (batch evidence); after input script
+the app reached the main screen with dice rolled — faces 1+3+6+3+6 and
+"Sum: 19" arithmetically exact. Causality: without input the app stays on
+onboarding, so input advanced the state machine and triggered the roll.
+CAVEATS: clickview OKAY reported hit=false yet onboarding was passed
+(coordinate taps did the work — exact attribution unclear); "Number of
+dice: 56" label is inconsistent with 5 shown dice (display defect or
+count bug — noted, not resolved); header title white-on-white.
+
+cont.8299 — vmlock ownership repair after coroutine relock: the atomic-depth
+optimization removed the per-thread depth map correctly, but the RAII relock
+inside without_vm_lock still used raw pthread_mutex_lock and never republished
+VM_OWNER. If a JNI env thread owned and released the mutex while a coroutine
+was suspended, the resuming thread re-acquired every recursion level with
+VM_OWNER cleared; its next without_vm_lock therefore concluded owns=false,
+released nothing, and suspended while still owning the mutex. AnkiDroid made
+the failure deterministic: backend env threads starved, the day-cutoff backend
+coroutine never completed, and the main-thread runBlocking emulation absorbed
+millions of parks at 100% CPU before any DeckPicker input could run. Publish
+the relocking thread as owner after a nonzero raw relock and pin the exact
+transient-owner regression in a unit test. Evidence: pre-fix boots repeatedly
+burned 200M+ dex steps inside kotlinx event-loop frames; post-fix boot reaches
+DeckPicker ("1 card due") in seconds at idle CPU, and reviewer-verify passes
+end-to-end.
