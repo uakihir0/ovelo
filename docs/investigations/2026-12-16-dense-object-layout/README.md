@@ -142,3 +142,38 @@ independently-shippable steps:
 
 Each step is its own commit + gate suite. Step 1 alone is expected to
 cost 5-10% write-path time; steps 2-3 recover it with the read win.
+
+## Implementation anchors (cont.8226-era static read, pre-step-1)
+
+Concrete facts for the step-1 patch, verified against the source:
+
+- **Construction sites**: `Obj::Instance` literals at lib.rs ~3855, ~3934,
+  ~4101, ~4267, ~4275 plus jdk-module sites. Adding a variant field breaks
+  only constructions (patterns use `..`), so the compiler enumerates the
+  edit set — no manual audit needed.
+- **field_layout_of(class) -> Rc<Vec<GIdx>>** already exists with the
+  shared-superclass-prefix invariant — slot position of a field is stable
+  across the whole hierarchy. This is the enabler.
+- **Lazy materialization beats alloc-time templates for step 1**: start
+  `slots` empty (`Vec::new().into_boxed_slice()` — zero cost at alloc),
+  resize-once on first slotted iput. Avoids per-alloc layout lookup and
+  zero-template memcpy for the many instances that only ever carry pseudo
+  or overflow state. Zero-template correctness (typed zeros per field
+  descriptor) only matters when step-2 reads land — defer the template
+  cache (`zero_template_cache: class -> Rc<Vec<V>>`, clone-per-alloc) to
+  the step-2 commit.
+- **Membership verification is mandatory**: host code can write fields
+  foreign to the object's class; without a check the slot position could
+  alias an unrelated declared field. Write path: look up the object
+  class's layout (one hashbrown hit, cached Rc), compare
+  `layout.get(pos) == Some(canon_f)` before the slotted write; mismatch or
+  out-of-range → overflow/legacy only. Step 2 should replace this with
+  per-callsite resolution caching ((midx, pc) → (canon field, slot)),
+  which is monomorphic in practice and removes the per-access layout hit.
+- **iget hot-path accounting at 38M insn/s** (post table-cache): canon_field
+  hit ~10-15ns, fields.get ~10-15ns, everything else small. The two
+  hashbrown hits are the whole ballgame — dense read eliminates the
+  fields.get entirely and canon_field can fold into the per-callsite cache.
+- iput handler is at lib.rs ~18869 (`0x59..=0x5f`), iget at ~18744
+  (`0x52..=0x58`). Both canonicalize via `canon_field(gi(ins.idx))` first —
+  the slot write/read inserts right after that point.

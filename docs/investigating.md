@@ -53012,3 +53012,30 @@ io.rs; a missing `#[cfg(test)]` on zdt_withfamily_probe_tests in time.rs.
 cont.8235 (Files.newBufferedReader/lines): streaming text lanes —
 file-line streams and charset-decoding buffered readers minted through
 the real FileInputStream/InputStreamReader chain, verified end-to-end.
+
+cont.8079 — REGRESSION RECORD SYSTEMATIZED (user request): 197
+boot captures from batch sweeps b14-b27 committed under
+docs/app-screenshots/boots-713a0b3d5/ (hash-tagged directory per main
+revision). Each file named by package; future regression checks can
+diff boots-<newhash>/<pkg>.png against this baseline. Captures are
+cold-boot-no-input renders — the same class the user's F-Droid
+regression report was about.
+
+## cont.8227 — feeder reader time-to-content: minutes → 2-4 seconds (2026-12-16)
+
+Re-timed the reader lane end-to-end on current main (post fp_cache +
+hotflags + table-cache): boot feeder, tap article card, capture at 2s
+intervals. At +2s the reader chrome and metadata are rendered with the
+body region still empty (html-to-text parse in flight); at +4s the body
+is fully rendered — bullets, @mentions/#PR links colored, correct
+wrapping. Time-to-content is therefore **2-4 seconds**, down from the
+minutes-scale interpretive churn recorded through cont.7872-8225. The
+env-walk memoization (cont.8076-8082 era) plus the dbg_flag/hotflags
+sweeps are the measured cause — those lanes (measure memoization, JSON
+lexer token loop, choreographer frame loop) are exactly what the reader
+parse churns through.
+
+Evidence captures: /tmp/reader-rendered-evidence.png (fully rendered
+2.24.0 article at tap+4s). Note the parse is still pure interpretation
+— tier-2 compilation remains the structural answer, but the scaffolding
+cost that dominated the lane is gone.
