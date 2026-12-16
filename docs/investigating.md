@@ -53113,3 +53113,13 @@ true-once/false-when-existing verified healthy.
 
 cont.8240 (File parent/identity probes): getParent strips leaf, null at
 single component, missing-file lastModified/length zero — healthy.
+
+cont.8232 — org.wikipedia main-feed state: onboarding chain COMPLETES
+(pages 1-3 plus Skip — full compose navigation through the pager) and
+the main activity loads with bottom-nav labels Home/Saved/Search/
+Activity/More. BUT: (a) layout defect — nav labels concatenate at the
+screen TOP instead of a bottom-positioned bar, icons render as small
+red squares; (b) feed content EMPTY after minutes — network-backed
+async fill wedge family. Chain verdict: navigation YES, content NO —
+not counted. The onboarding persistence question (will it re-show on
+next boot? cf. cont.8230 fdroid dialog) also open.
