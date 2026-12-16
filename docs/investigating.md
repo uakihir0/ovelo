@@ -51755,3 +51755,6 @@ matching the gzip lane's buffered shape.
 cont.8057 (CheckedInputStream implemented): read-through with checksum
 accumulation — the class had no dispatch arm. crc32 oracle verified
 (0xe8b7be43 for 'a'). Same missing-arm family as defect #135.
+
+cont.8058 (CheckedOutputStream implemented): write-through with
+checksum accumulation — symmetric pair with the input side.
