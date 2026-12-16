@@ -50185,3 +50185,17 @@ zero instead of the real ephemeral port — retry/backoff introspection
 lied and endpoint-reporting protocols (FTP PORT, RTSP) broke. Both now
 read the live transport state; pinned against a real loopback pair.
 ByteArrayInputStream.available pinned exact (remaining-count contract).
+
+cont.7821 — RecyclerView redraw pin sharpened: `onBindViewHolder`
+appears NOWHERE in host runtime code. The notify* handler
+(jdk/view.rs ~7296) only marks already-tracked views layout-requested
+and gen-bumps — it never triggers rebind. Where rows are
+host-materialized (bridged groups), the dex RecyclerView layout
+machinery never runs its passes, so notifyItemChanged cannot rebind —
+holders display their initially-bound state forever. Minesweeper cell
+reveal is the repro: game logic acknowledges the tap (its own log),
+notify fires, zero visual change. Alternative hypothesis not excluded:
+the reveal cascade itself dies in dex execution — but the structural
+gap (no rebind path) exists regardless and matches the symptom
+exactly. Memory-game flip worked because its ImageView is mutated
+directly in the click handler (no rebind needed) — consistent.
