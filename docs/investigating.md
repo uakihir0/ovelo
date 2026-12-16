@@ -50115,3 +50115,7 @@ boxed element and mimics an ordering defect.
 
 cont.7862 (Thread identity/state pinned healthy): currentThread
 identity-stable, setName/getName round-trip, unstarted isAlive false.
+
+cont.7863 (regex group-ref replacement + StringBuilder mutation chain
+pinned healthy): $N substitution swaps groups correctly, replaceFirst
+touches only the first match, insert/delete/reverse chains exact.
