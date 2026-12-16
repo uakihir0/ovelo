@@ -49704,3 +49704,10 @@ class arm MUST come with its supers-table entry in the same commit —
 add to the fix checklist. Census: ref lane re-confirmed at floor
 (8.00 allocs, 784ns — all five lanes now re-confirmed this rotation).
 Suite green.
+
+cont.7838 (SSL surface completion): SSLSocket.getPeerHost/getPeerPort
+answer the connect-time peer recorded in P_SOCKET_PEER (unconnected
+sockets answer null/-1 per contract); SSLSocketFactory.getDefaultCipherSuites
+aliases the enabled-suite list; TimeZone.observesDaylightTime shares
+the fixed-offset false arm. The javax.net method surface is now
+complete against the scan oracle. Suite 2256 green.

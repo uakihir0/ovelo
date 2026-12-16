@@ -1249,7 +1249,7 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
         }
         "getDSTSavings" | "observeDaylightTime" => Some(Some(V::I32(0))),
-        "inDaylightTime" | "useDaylightTime" => Some(Some(V::I32(0))),
+        "inDaylightTime" | "useDaylightTime" | "observesDaylightTime" => Some(Some(V::I32(0))),
         "setID" | "setRawOffset" | "setDefault" => Some(None),
         "getAvailableIDs" => {
             let u = jstr(vm, "UTC");

@@ -30583,6 +30583,29 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
         return Ok(Some(None));
     }
     match name {
+        "getPeerHost" => {
+            // SSL session view of the connect-time peer — P_SOCKET_PEER
+            // carries "host:port" recorded at connect.
+            let out = match args.first() {
+                Some(&V::Ref(this)) => pseudo_get(vm, this, P_SOCKET_PEER)
+                    .and_then(|v| sv(vm, v))
+                    .and_then(|hp| hp.rsplit_once(':').map(|(h, _)| h.to_string()))
+                    .map(|h| jstr(vm, &h))
+                    .unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            };
+            return Ok(Some(Some(out)));
+        }
+        "getPeerPort" => {
+            let out = match args.first() {
+                Some(&V::Ref(this)) => pseudo_get(vm, this, P_SOCKET_PEER)
+                    .and_then(|v| sv(vm, v))
+                    .and_then(|hp| hp.rsplit_once(':').and_then(|(_, p)| p.parse::<i32>().ok()))
+                    .unwrap_or(-1),
+                _ => -1,
+            };
+            return Ok(Some(Some(V::I32(out))));
+        }
         "getSSLParameters" => return Ok(Some(Some(host(vm, "Ljavax/net/ssl/SSLParameters;", HostState::Empty)))),
         "getUseClientMode" | "getEnableSessionCreation" => return Ok(Some(Some(V::I32(1)))),
         "getWantClientAuth" | "getNeedClientAuth" => return Ok(Some(Some(V::I32(0)))),
@@ -30767,7 +30790,7 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                 .collect();
             Some(Some(arr(vm, "Ljava/lang/String;", vals)))
         }
-        "getEnabledCipherSuites" | "getSupportedCipherSuites" => {
+        "getEnabledCipherSuites" | "getSupportedCipherSuites" | "getDefaultCipherSuites" => {
             let vals = [
                 "TLS_AES_128_GCM_SHA256",
                 "TLS_AES_256_GCM_SHA384",
