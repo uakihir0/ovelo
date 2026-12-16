@@ -19994,9 +19994,9 @@ mod throwable_suppressed_probe_tests {
                     assert_eq!(data.len(), 1, "one suppressed");
                     assert!(matches!((data[0], t2), (V::Ref(x), V::Ref(y)) if x == y), "exact object");
                 }
-                other => panic!("not an array"),
+                _other => panic!("not an array"),
             },
-            other => panic!("getSuppressed unresolved"),
+            _other => panic!("getSuppressed unresolved"),
         }
         // self-suppression throws IAE
         let r = crate::jdk::call(&mut vm, TH, "addSuppressed", "(Ljava/lang/Throwable;)V", &[t1, t1]);
@@ -20114,7 +20114,7 @@ mod system_setproperties_probe_tests {
         let got = crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[rk]);
         match got {
             Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("replacement.value"), "replacement visible"),
-            other => panic!("getProperty unresolved"),
+            _other => panic!("getProperty unresolved"),
         }
         // the seed is gone (table replaced, not merged)
         let sk = jstr(&mut vm, "seed.key");

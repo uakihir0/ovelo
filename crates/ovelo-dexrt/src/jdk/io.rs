@@ -55520,7 +55520,7 @@ mod uri_relativize_probe_tests {
             let t = mkuri(vm, target);
             match crate::jdk::call(vm, "Ljava/net/URI;", "relativize", "(Ljava/net/URI;)Ljava/net/URI;", &[b, t]) {
                 Ok(Some(Some(V::Ref(h)))) => s(vm, h).unwrap_or_default(),
-                other => panic!("relativize unresolved"),
+                _other => panic!("relativize unresolved"),
             }
         };
         // java spec: relativize strips an exact path PREFIX only — there
