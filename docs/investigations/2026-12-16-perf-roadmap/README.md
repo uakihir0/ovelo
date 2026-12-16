@@ -94,3 +94,20 @@ This is the natural stepping stone to tier-2: the plan entry is where a
 compiled-code pointer would eventually live. Est. payoff 100-200ns/invoke
 (~20-40% of invoke overhead) — implement after the layout decision,
 measure on the invoke bench.
+
+## Open measurement questions (post-gates profiling queue)
+
+1. **iget cost anatomy mismatch**: fasthash predicted ~20% lane gain,
+   measured 3.8% — hashing is NOT the dominant iget cost. Blended bench
+   math isolates ~95ns per iget execution vs ~45-50ns accounted for by
+   the visible lookups (canon cache hit + heap vec index + fields hit +
+   width canon). Missing ~45ns candidates: RefCell borrow overhead
+   compounding, cache-line effects across the heap Vec, the step
+   scaffolding share misattribution. Method: `sample` the bench binary
+   during a long run (harness sketched at /tmp/invbench_loop.sh) or
+   bisect by ablation (comment-out experiments). Feeds directly into
+   dense-layout payoff accuracy — if the missing cost is memory traffic
+   the dense layout wins MORE than projected (slots are cache-local).
+2. invoke residual after env-memo: 464ns with reg pooling already in —
+   the unified plan cache targets the layered lookups; profiling same
+   method validates the anatomy before implementation.

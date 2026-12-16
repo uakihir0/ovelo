@@ -52385,6 +52385,17 @@ org.billthefarmer.print — help/about screen renders perfectly
 (markdown help text with hyperlinks!) but the app is a print/sharing
 utility with no self-contained interactive flow to verify. Not counted.
 
+cont.8055 — ca.rmen.android.frenchcalendar APP 85 (computation-exact
+passive): displays Gregorian "2026 12 16" (correct today) + French
+revolutionary "24 3 235" (equinox method) + plant of the day
+"Oseille". INDEPENDENT VERIFICATION: year 235 began at the 2026
+autumn equinox (~Sep 23); Dec 16 is day 84 of the revolutionary year;
+84 = 2 full 30-day months + 24 → month 3 (Frimaire) day 24, year 235
+— EXACT MATCH of the displayed 24/3/235. Calendar arithmetic chain
+(date source → revolutionary conversion → day-name lookup) verified
+correct. Interaction untested (not needed for this verification
+class).
+
 cont.8086 (defect #143: File.canRead/canWrite/canExecute constant-true):
 the permission triple answered true unconditionally — even for paths
 that do not exist. Apps gating file operations on readability
@@ -52420,3 +52431,12 @@ cont.8088 (props XML mutation fuzz): 400 rounds of byte-level mutation
 + truncation against loadFromXML — no panics (the scanner's slice
 points all derive from ascii delimiter finds, keeping utf8 boundaries
 safe even through lossy-decoded hostile input).
+
+cont.8056 — v4lpt.vpt.pwg APP 86: clickview "GENERATE" hit=true →
+pronounceable password "GORMU-ZEROR-DUZAR-KOSOR-NELAR-" appears in
+the display box — click → RNG syllable generation → display chain
+verified; output format matches the app's stated design (hyphenated
+pronounceable syllable groups). NOTE clickview needed substring
+"GENERATE" (the button label wraps two lines — exact full-label
+match fails; harness usability note). v4lpt vendor ships 9 apps on
+the same simple stock framework — prime verification vein.
