@@ -15669,6 +15669,63 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod cow_snapshot_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const COW: &str = "Ljava/util/concurrent/CopyOnWriteArrayList;";
+
+    /// CopyOnWriteArrayList snapshot iteration: an iterator taken BEFORE
+    /// a mutation still walks the OLD contents — the listener-list
+    /// pattern depends on never seeing half-applied mutations.
+    #[test]
+    fn probe_cow_snapshot_isolation() {
+        let mut vm = avm();
+        let items: Vec<V> = ["a", "b"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, COW, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, COW, "<init>", "()V", &[l]);
+        let it = match crate::jdk::call(&mut vm, COW, "iterator", "()Ljava/util/Iterator;", &[l]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("iterator unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // mutate AFTER iterator creation
+        let c = jstr(&mut vm, "c");
+        let _ = crate::jdk::call(&mut vm, COW, "add", "(Ljava/lang/Object;)Z", &[l, c]);
+        // walk the iterator — must see exactly the original 2
+        let ic = crate::jdk::class_of(&vm, it);
+        let mut count = 0;
+        loop {
+            let hn = match crate::jdk::call(&mut vm, &ic, "hasNext", "()Z", &[it]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => break,
+            };
+            if hn == 0 {
+                break;
+            }
+            let _ = crate::jdk::call(&mut vm, &ic, "next", "()Ljava/lang/Object;", &[it]);
+            count += 1;
+            if count > 10 {
+                panic!("iterator runaway");
+            }
+        }
+        assert_eq!(count, 2, "snapshot isolation — mutation invisible to prior iterator");
+    }
+}
+
+#[cfg(test)]
 mod subclass_instantiate_probe_tests {
     use crate::jdk::*;
     use crate::V;

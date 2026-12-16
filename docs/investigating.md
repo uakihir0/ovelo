@@ -50934,3 +50934,6 @@ on the instantiation key path — worth a targeted probe.
 cont.7945 (dex subclass instantiation pinned healthy): a dex class
 extending ArrayList instantiates with usable collection state —
 add/size work through the host lane. The banked worry is closed.
+
+cont.7946 (COW snapshot isolation pinned healthy): pre-mutation
+iterators walk the original contents — listener-list correctness.
