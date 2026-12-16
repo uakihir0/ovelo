@@ -50049,3 +50049,9 @@ cont.7857 (stream mark/reset contract pinned healthy):
 BufferedInputStream markSupported/mark/reset within readlimit —
 the reset returns to the exact marked position. Stream contracts
 chapter effectively complete.
+
+cont.7858 (ReentrantReadWriteLock composition pinned healthy):
+readLock/writeLock mint usable lock objects with correct tryLock/
+unlock semantics. Flake hunt running in background — six consecutive
+green runs in the foreground hunt, the failing instance (~1-in-7)
+remains uncaptured; 20-run background batch in flight.

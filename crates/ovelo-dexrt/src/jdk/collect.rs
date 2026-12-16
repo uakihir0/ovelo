@@ -17631,6 +17631,61 @@ mod atomic_probe_tests {
 }
 
 #[cfg(test)]
+mod rwlock_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const RWL: &str = "Ljava/util/concurrent/locks/ReentrantReadWriteLock;";
+
+    /// ReentrantReadWriteLock composition: readLock/writeLock yield
+    /// usable lock objects; tryLock on a free lock succeeds; unlock
+    /// releases.
+    #[test]
+    fn probe_rwlock_composition() {
+        let mut vm = avm();
+        let rw = host(&mut vm, RWL, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, RWL, "<init>", "()V", &[rw]);
+        assert!(r0.is_ok(), "ctor ok");
+        let read = match crate::jdk::call(&mut vm, RWL, "readLock", "()Ljava/util/concurrent/locks/ReentrantReadWriteLock$ReadLock;", &[rw]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("readLock unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let write = match crate::jdk::call(&mut vm, RWL, "writeLock", "()Ljava/util/concurrent/locks/ReentrantReadWriteLock$WriteLock;", &[rw]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("writeLock unresolved"),
+        };
+        // tryLock write on free lock — true
+        let wclass = crate::jdk::class_of(&vm, write);
+        match crate::jdk::call(&mut vm, &wclass, "tryLock", "()Z", &[write]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "tryLock on free write lock succeeds"),
+            _ => panic!("tryLock unresolved"),
+        }
+        // unlock releases
+        let r = crate::jdk::call(&mut vm, &wclass, "unlock", "()V", &[write]);
+        assert!(r.is_ok(), "unlock ok");
+        // read lock locks
+        let rclass = crate::jdk::class_of(&vm, read);
+        let r2 = crate::jdk::call(&mut vm, &rclass, "lock", "()V", &[read]);
+        assert!(r2.is_ok(), "read lock ok");
+        let r3 = crate::jdk::call(&mut vm, &rclass, "unlock", "()V", &[read]);
+        assert!(r3.is_ok(), "read unlock ok");
+    }
+}
+
+#[cfg(test)]
 mod string_split_probe_tests {
     use crate::jdk::*;
     use crate::V;
