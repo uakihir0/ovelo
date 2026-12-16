@@ -51711,6 +51711,27 @@ the feed assertion was vacuous; getInstance("SHA-256") is the correct
 construction. Non-transforming pass-through wrappers (Buffered) are
 unaffected because raw forwarding is lossless for them.
 
+cont.8036 — lifecounter probe: SKIP-intro dismissal works via
+coordinate tap (clickview hit=false — showcase-style custom button).
+Main counter screen reached: two player panes with "20" life visible,
+BUT rendering badly broken — +/- zones render as stretched elliptical
+outlines, digits squeezed to pane edges, layout collapsed. Honest
+fidelity fail; not counted. Specimen of custom-view measure/draw
+collapse family (relative-layout wrap/positions family, lane-owned).
+
+cont.8037 — todolist INTERACTION-VERIFIED (app 76, caveated): clickview
+ADD NEW TASK hit=true on FloatingActionButton → full task creation
+form (Name/Description/Deadline/Reminder/Recurrence/Progress) →
+coordinate tap focuses Name field → `type testtask` lands exactly in
+the field. Chain: FAB click → form navigation → focus → text input
+all correct. Honest caveats: save-and-return chain unproven — neither
+key back nor coordinate taps navigated back to the list within the
+window (back-arrow mechanism or save-fab target unresolved); ripple
+artifacts stick as white boxes. Input fidelity itself is solid.
+minesweeper rebind pin STILL OPEN on latest binary (cont.8038):
+cells render fully now (6x10 blue grid, mine count, MARK MINES) but
+taps never reveal cells — RecyclerView rebind remains THE pin.
+
 cont.8052 (existence discrimination pinned healthy): real file
 detected, absent path false.
 
