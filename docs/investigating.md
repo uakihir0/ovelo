@@ -49806,3 +49806,13 @@ every length/index calculation downstream). PriorityQueue priority
 ordering also verified implemented (poll/peek both min-index). The
 probe-driven scan increasingly confirms health rather than finding
 defects — core-java lanes are deep; remaining finds are rare.
+
+cont.7842 (defect #112-era family continues: UUID v1-field stand-ins):
+UUID.timestamp/clockSequence/node answered constant ZERO for every
+uuid — java restricts these fields to version-1 time-based uuids and
+throws UnsupportedOperationException on all others (randomUUID is v4).
+Fabricated zero identity bits fed any validation logic; now v4 throws
+exactly and v1 answers the real bit reconstruction (timestamp =
+time_low|time_mid<<32|time_hi<<48, clockSequence low 14, node low 48).
+Failing-first pins both directions. uuid_call converted to the Rt
+form for honest throwing. Suite 2260 green, clippy clean.

@@ -805,7 +805,7 @@ pub(crate) fn call(
             return random_call(vm, name, args, false);
         }
     } else if class == "Ljava/util/UUID;" {
-        uuid_call(vm, name, args)
+        uuid_call(vm, name, args)?
     } else if class == "Ljava/util/StringTokenizer;" {
         strtokenizer_call(vm, name, args)?
     } else if class == "Ljava/util/BitSet;" {
@@ -8185,8 +8185,8 @@ fn uuid_obj(vm: &mut Vm, msb: i64, lsb: i64) -> V {
     host(vm, "Ljava/util/UUID;", HostState::Uuid { msb, lsb })
 }
 
-fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
-    match name {
+fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
         "<init>" => {
             if let (Some(V::Ref(h)), Some(msb), Some(lsb)) =
                 (args.first(), args.get(1), args.get(2))
@@ -8264,7 +8264,7 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     "Ljava/lang/IllegalArgumentException;",
                     &format!("Invalid UUID string: {text}"),
                 );
-                return Some(Some(V::Ref(0)));
+return Ok(Some(Some(V::Ref(0))));
             };
             if crate::dbg_flag("OVELO_UUIDDBG") {
                 eprintln!("[uuuid] fromString({text:?}) -> {msb:#x}/{lsb:#x}");
@@ -8326,9 +8326,43 @@ fn uuid_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .unwrap_or(0),
             _ => 0,
         }))),
-        "timestamp" | "clockSequence" | "node" => Some(Some(V::I64(0))),
+        "timestamp" | "clockSequence" | "node" => {
+            // java: these fields exist only on version-1 (time-based)
+            // UUIDs — every other version throws
+            // UnsupportedOperationException. randomUUID and the common
+            // string forms are v4/v3, so the constant-zero answer fed
+            // fabricated identity bits to anyone validating them.
+            let version = match args.first() {
+                Some(V::Ref(h)) => uuid_bits(vm, *h)
+                    .map(|(msb, _)| (msb >> 12) & 0xf)
+                    .unwrap_or(0),
+                _ => 0,
+            };
+            if version != 1 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/UnsupportedOperationException;",
+                    "not a time-based (v1) UUID",
+                ));
+            }
+            let (msb, lsb) = match args.first() {
+                Some(V::Ref(h)) => uuid_bits(vm, *h).unwrap_or((0, 0)),
+                _ => (0, 0),
+            };
+            let v = match name {
+                // java bit layout: timestamp = time_low<<32 |
+                // time_mid<<16 | time_hi (the version bits stripped)
+                "timestamp" => {
+                    ((msb as u64 >> 32) & 0xffff_ffff)
+                        | (((msb as u64 >> 16) & 0xffff) << 32)
+                        | ((msb as u64 & 0xfff) << 48)
+                }
+                "clockSequence" => ((lsb as u64 >> 48) & 0x3fff) as u64,
+                _ => (lsb as u64) & 0xffff_ffff_ffff,
+            };
+            Some(Some(V::I64(v as i64)))
+        }
         _ => None,
-    }
+    })
 }
 
 fn strtokenizer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
@@ -17581,6 +17615,61 @@ mod atomic_probe_tests {
         match g {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("v1"), "value unchanged after failed putIfAbsent"),
             _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod uuid_contract_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const UU: &str = "Ljava/util/UUID;";
+
+    /// java contract: timestamp/clockSequence/node throw UOE on any
+    /// non-v1 UUID — a constant zero fabricated identity bits.
+    #[test]
+    fn probe_uuid_v1_fields_throw_on_v4() {
+        let mut vm = avm();
+        let u = match crate::jdk::call(&mut vm, UU, "randomUUID", "()Ljava/util/UUID;", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("randomUUID unresolved"),
+        };
+        for m in ["timestamp", "clockSequence", "node"] {
+            let r = crate::jdk::call(&mut vm, UU, m, "()J", &[u]);
+            assert!(r.is_err(), "{m} on v4 uuid must throw UOE");
+        }
+    }
+
+    /// v1 uuids built fromString DO answer their bit fields.
+    #[test]
+    fn probe_uuid_v1_fields_answer() {
+        let mut vm = avm();
+        // v1 uuid with distinctive bits — version nibble 1
+        let text = jstr(&mut vm, "12345678-9abc-1def-8000-010203040506");
+        let u = match crate::jdk::call(&mut vm, UU, "fromString", "(Ljava/lang/String;)Ljava/util/UUID;", &[text]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("fromString unresolved"),
+        };
+        let r = crate::jdk::call(&mut vm, UU, "timestamp", "()J", &[u]);
+        assert!(r.is_ok(), "v1 timestamp must answer");
+        // node = low 48 bits of lsb
+        match crate::jdk::call(&mut vm, UU, "node", "()J", &[u]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0x0102_0304_0506, "node is the low 48 bits"),
+            _ => panic!("node unresolved"),
         }
     }
 }
