@@ -53453,3 +53453,11 @@ java spec: anchoring defaults false, transparent defaults TRUE; both round-trip
 through the setters. Fixed with P_RX_ANCHOR_BOUNDS/P_RX_TRANS_BOUNDS pseudo keys;
 the matching-semantics effect of the flags (region-scoped anchors / transparent
 lookaround) is documented as a deep-rare NFA approximation.
+
+cont.8274 (defect #164 scanner state contracts): useLocale discarded the locale
+(locale() constant-null), delimiter() answered constant null instead of the
+active Pattern (java: never null — default whitespace pattern when unset),
+reset() neither cleared radix/delimiter/locale nor returned the scanner.
+All three fixed with a P_SCAN_LOCALE pseudo key; locale-effect on number
+parsing stays a documented approximation. scanner_state_probe_tests pins the
+round-trips.
