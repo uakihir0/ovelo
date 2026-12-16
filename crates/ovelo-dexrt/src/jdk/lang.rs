@@ -18046,6 +18046,57 @@ mod charseq_iface_probe_tests {
 }
 
 #[cfg(test)]
+mod stringchar_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// String case conversion: toUpperCase/toLowerCase ascii exactness,
+    /// locale-independent default behavior for ascii inputs.
+    #[test]
+    fn probe_case_conversion_ascii() {
+        let mut vm = avm();
+        let s1 = jstr(&mut vm, "Hello");
+        match crate::jdk::call(&mut vm, STR, "toUpperCase", "()Ljava/lang/String;", &[s1]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("HELLO"), "upper conversion"),
+            other => panic!("toUpperCase unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let s2 = jstr(&mut vm, "Hello");
+        match crate::jdk::call(&mut vm, STR, "toLowerCase", "()Ljava/lang/String;", &[s2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("hello"), "lower conversion"),
+            other => panic!("toLowerCase unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // digits/punctuation unaffected
+        let s3 = jstr(&mut vm, "a1B!");
+        match crate::jdk::call(&mut vm, STR, "toUpperCase", "()Ljava/lang/String;", &[s3]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("A1B!"), "non-alpha preserved"),
+            _ => panic!("toUpperCase unresolved"),
+        }
+        // equalsIgnoreCase
+        let s4 = jstr(&mut vm, "HeLLo");
+        let s5 = jstr(&mut vm, "hello");
+        match crate::jdk::call(&mut vm, STR, "equalsIgnoreCase", "(Ljava/lang/String;)Z", &[s4, s5]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "case-insensitive equality"),
+            other => panic!("equalsIgnoreCase unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

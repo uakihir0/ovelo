@@ -51250,3 +51250,6 @@ window-only fill, padded range copy.
 
 cont.7992 (baos accumulation pinned healthy): ordered byte assembly,
 size tracking, exact snapshot.
+
+cont.7993 (case conversion pinned healthy): upper/lower exactness,
+non-alpha preservation, case-insensitive equality.
