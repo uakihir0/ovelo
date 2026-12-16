@@ -49677,3 +49677,15 @@ merge arm that union-merge had concatenated in (semantically identical
 copies; the shadowing-first arm wins so behavior unchanged, but the
 unreachable-pattern warning would have failed strict clippy).
 Suite 2250 green, clippy clean.
+
+cont.7836 (feature: jar Manifest real parsing): JarFile.getManifest
+answered an empty shell — version self-identification and Class-Path
+metadata every library reads were absent. Now reads META-INF/MANIFEST.MF
+out of the zip bytes (case-insensitive entry match), parses the main
+section with continuation-line joining, and the Attributes shell
+answers getValue CASE-INSENSITIVELY per the jar spec
+(manifest-version == Manifest-Version). Attributes$Name bean lane
+included. End-to-end pin builds a real stored-entry zip fixture in
+memory and verifies the full chain. Test-infrastructure lesson
+re-confirmed: fixture writes must resolve through fspath() — raw
+temp paths miss the guest sandbox mapping entirely.
