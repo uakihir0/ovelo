@@ -50375,3 +50375,25 @@ Cntrl=C0+DEL, ASCII=7-bit). Tests 2312 green. notes now boots to its
 REAL UI: action bar + icons + FAB (screenshot evidence). Census
 opportunity: every "Tap me" sighting is a crash-or-no-launcher signal
 detectable via the `not dispatched` stderr line — cheap triage scan.
+
+cont.7882 (stream lifecycle contracts pinned + full workspace
+re-verified): ByteArrayInputStream close-is-noop contract and skip
+count exactness/capping green; full workspace suite re-verified — 21
+test binaries, zero failures.
+
+cont.7883 (regex flags + group extraction pinned healthy):
+CASE_INSENSITIVE matching, whole/capture group extraction exact.
+
+cont.7884 (defect #122 fixed — java.util.Random seeded determinism
+destroyed): the constructor wrote the scrambled seed only through a
+HostState::Slot-shaped receiver, but instantiation mints Empty-shaped
+objects — the write never landed and every `new Random(42)` silently
+degraded to time+handle entropy. Procedural generation, replay
+verification, seeded shuffles all non-reproducible (the kotlin.random
+defect #28 family recurring in the java lane). Constructor/setSeed now
+replace the state wholesale (pseudo fallback for pure-dex subclass
+receivers); the JVM spec oracle pins bit-exactness: Random(42)'s first
+nextInt is -1170105035 on every runtime, now including ours.
+
+cont.7885 (String.format conversion matrix pinned healthy):
+width/zero padding, hex, precision, percent literal exact.
