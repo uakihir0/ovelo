@@ -50421,3 +50421,6 @@ suite green after.
 
 cont.7890 (subList write-through pinned healthy): set through the view
 lands in the backing list at the windowed index.
+
+cont.7891 (Objects utility contracts pinned healthy): null-safe
+equals, null-zero hash, requireNonNull throw/passthrough.

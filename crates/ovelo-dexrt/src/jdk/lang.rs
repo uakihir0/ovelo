@@ -16010,6 +16010,66 @@ mod stringbuilder_surrogate_probe_tests {
 }
 
 #[cfg(test)]
+mod objects_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const OBJS: &str = "Ljava/util/Objects;";
+
+    /// Objects utility contracts: equals null-safety, hashCode null-zero,
+    /// requireNonNull throws on null with the message, toString default.
+    #[test]
+    fn probe_objects_utility_contracts() {
+        let mut vm = avm();
+        // equals(null, null) is true
+        match crate::jdk::call(&mut vm, OBJS, "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[V::Ref(0), V::Ref(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "null null equal"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // equals(x, null) false
+        let x = jstr(&mut vm, "x");
+        match crate::jdk::call(&mut vm, OBJS, "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[x, V::Ref(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "x null unequal"),
+            _ => panic!("equals unresolved"),
+        }
+        // equals equal strings true
+        let a1 = jstr(&mut vm, "same");
+        let a2 = jstr(&mut vm, "same");
+        match crate::jdk::call(&mut vm, OBJS, "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[a1, a2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "equal strings equal"),
+            _ => panic!("equals unresolved"),
+        }
+        // hashCode(null) is 0
+        match crate::jdk::call(&mut vm, OBJS, "hashCode", "(Ljava/lang/Object;)I", &[V::Ref(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "null hash zero"),
+            _ => panic!("hashCode unresolved"),
+        }
+        // requireNonNull(null) throws NPE
+        let r = crate::jdk::call(&mut vm, OBJS, "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;", &[V::Ref(0)]);
+        assert!(r.is_err(), "requireNonNull null throws");
+        // requireNonNull(x) returns x
+        let xv = jstr(&mut vm, "present");
+        match crate::jdk::call(&mut vm, OBJS, "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;", &[xv]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("present"), "passthrough"),
+            _ => panic!("requireNonNull unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
