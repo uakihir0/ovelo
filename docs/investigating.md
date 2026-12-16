@@ -50865,3 +50865,6 @@ getAndIncrement prior-return, addAndGet new-return.
 
 cont.7931 (double parse forms pinned healthy): scientific notation,
 whitespace trimming, Infinity literal, malformed rejection.
+
+cont.7932 (append type rendering pinned healthy): int/boolean/long/
+double composition, null literal.

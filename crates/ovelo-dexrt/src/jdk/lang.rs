@@ -16866,6 +16866,53 @@ mod float_parse_probe_tests {
 }
 
 #[cfg(test)]
+mod append_types_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SB: &str = "Ljava/lang/StringBuilder;";
+
+    /// StringBuilder append type rendering: int/long digits, boolean
+    /// literals, double decimal form, null literal — string assembly
+    /// everywhere composes mixed types.
+    #[test]
+    fn probe_append_type_rendering() {
+        let mut vm = avm();
+        let sb = host(&mut vm, SB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(I)Ljava/lang/StringBuilder;", &[sb, V::I32(42)]);
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(Z)Ljava/lang/StringBuilder;", &[sb, V::I32(1)]);
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(J)Ljava/lang/StringBuilder;", &[sb, V::I64(1000000000000)]);
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(D)Ljava/lang/StringBuilder;", &[sb, V::F64(3.5)]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("42true10000000000003.5"), "type rendering composition"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // null object appends the literal "null"
+        let sb2 = host(&mut vm, SB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb2]);
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(Ljava/lang/Object;)Ljava/lang/StringBuilder;", &[sb2, V::Ref(0)]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("null"), "null literal"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
