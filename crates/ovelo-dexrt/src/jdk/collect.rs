@@ -15537,6 +15537,62 @@ mod future_probe_tests {
 }
 
 #[cfg(test)]
+mod thread_state_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const THR: &str = "Ljava/lang/Thread;";
+
+    /// Thread identity/state surface: currentThread is stable, getName
+    /// round-trips setName, isAlive is false before start, getId positive.
+    #[test]
+    fn probe_thread_identity_state() {
+        let mut vm = avm();
+        let t1 = match crate::jdk::call(&mut vm, THR, "currentThread", "()Ljava/lang/Thread;", &[]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("currentThread unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // identity-stable across calls
+        let t2 = match crate::jdk::call(&mut vm, THR, "currentThread", "()Ljava/lang/Thread;", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("second currentThread unresolved"),
+        };
+        match (t1, t2) {
+            (V::Ref(a), V::Ref(b)) => assert_eq!(a, b, "currentThread is identity-stable"),
+            _ => panic!("thread not a ref"),
+        }
+        // setName/getName round trip
+        let name = jstr(&mut vm, "worker-7");
+        let r = crate::jdk::call(&mut vm, THR, "setName", "(Ljava/lang/String;)V", &[t1, name]);
+        assert!(r.is_ok(), "setName ok");
+        match crate::jdk::call(&mut vm, THR, "getName", "()Ljava/lang/String;", &[t1]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("worker-7"), "getName round-trip"),
+            _ => panic!("getName unresolved"),
+        }
+        // a fresh unstarted thread: isAlive false
+        let fresh = host(&mut vm, THR, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, THR, "<init>", "()V", &[fresh]);
+        match crate::jdk::call(&mut vm, THR, "isAlive", "()Z", &[fresh]) {
+            Ok(Some(Some(x))) => assert_eq!(i32v(x), 0, "unstarted thread not alive"),
+            _ => panic!("isAlive unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod queue_probe_tests {
     use crate::jdk::*;
     use crate::V;

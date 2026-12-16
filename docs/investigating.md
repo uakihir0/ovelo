@@ -50118,3 +50118,6 @@ the 7 green letter slots fill L-E-T-T-E-R-S plus input echo — keyboard
 → slot-fill → display end-to-end in a real utility. billthefarmer apps
 (editor, crossword) consistently verify — small stock-UI utilities are
 the runtime's strongest category.
+
+cont.7862 (Thread identity/state pinned healthy): currentThread
+identity-stable, setName/getName round-trip, unstarted isAlive false.
