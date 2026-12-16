@@ -49610,3 +49610,18 @@ missing-method scan has now swept String (java 11/15), InputStream
 (9+), CompletableFuture composition, nio Path, StringJoiner,
 j.u.c.locks, collections/regex/optional/stream/time/math/arrays/zip —
 findings drop to single marginal methods per class. Suite 2246 green.
+
+cont.7833 (feature+defect: SequenceInputStream implemented, and its
+probe immediately caught a contract violation in yesterday's
+transferTo/readNBytes/readAllBytes): the new concat-stream reads
+rolled over correctly per-call, but readAllBytes truncated at the
+first component's end — the drain loop treated a SHORT READ as EOF,
+which java explicitly forbids (InputStream may return fewer bytes
+than requested at any time; only -1 ends the stream). Every wrapper
+stream that chunks smaller than the 8KB drain window (inflater output,
+cipher blocks, throttled network reads) was at risk of silent
+truncation. Fixed to loop until true EOF. SequenceInputStream itself:
+two-component concatenation with per-stream re-dispatch (subclass
+behavior exact), rollover at EOF, close fans out to both. Pins:
+byte-exact concat through readAllBytes, EOF after both components.
+Suite green.

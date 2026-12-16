@@ -6089,9 +6089,11 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     }
                 }
             }
-            if n < want {
-                break; // short read = EOF for blocking streams
-            }
+            // java contract: a short read is NOT EOF — InputStream may
+            // legally return fewer bytes than requested at any time
+            // (SequenceInputStream rolling over between component
+            // streams is the canonical case). Only -1/0-progress ends
+            // the drain, handled inside the array-read matching above.
         }
         return Ok(Some(match name {
             "transferTo" => {
@@ -6102,6 +6104,79 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             _ => Some(byte_arr(vm, &out)),
         }));
+    }
+    // SequenceInputStream — concatenating reads across two sources
+    // (multipart bodies, chunked resources). The component streams
+    // live in pseudo slots; reads re-dispatch into each source's own
+    // read lane, rolling over at EOF. P_DATA = first stream, P_COMPONENT
+    // = second stream, P_SEQ_SECOND carries the rollover.
+    if vm.assignable_desc(&crate::jdk::class_of(vm, args[0]), "Ljava/io/SequenceInputStream;")
+        || crate::jdk::class_of(vm, args[0]) == "Ljava/io/SequenceInputStream;"
+    {
+        match name {
+            "<init>" => {
+                pseudo_set(vm, this, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                pseudo_set(vm, this, P_COMPONENT, args.get(2).copied().unwrap_or(V::Ref(0)));
+                return Ok(Some(None));
+            }
+            "read" => {
+                let one = pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0));
+                let two = pseudo_get(vm, this, P_COMPONENT).unwrap_or(V::Ref(0));
+                let on_second = matches!(pseudo_get(vm, this, P_SEQ_SECOND), Some(V::I32(1)));
+                let cur = if on_second { two } else { one };
+                if matches!(cur, V::Ref(0) | V::I32(0)) {
+                    return Ok(Some(Some(if args.len() > 1 { V::I32(0) } else { V::I32(-1) })));
+                }
+                let mut rargs: Vec<V> = vec![cur];
+                rargs.extend_from_slice(&args[1..]);
+                let rr = stream_call(vm, "read", &rargs)?;
+                let eof = match rr {
+                    Some(Some(v)) => {
+                        let n = i32v(v);
+                        n == -1 || (args.len() > 1 && n == 0)
+                    }
+                    _ => true,
+                };
+                if eof && !on_second && !matches!(two, V::Ref(0) | V::I32(0)) {
+                    // first stream exhausted — roll to the second
+                    pseudo_set(vm, this, P_SEQ_SECOND, V::I32(1));
+                    let mut rargs2: Vec<V> = vec![two];
+                    rargs2.extend_from_slice(&args[1..]);
+                    let rr2 = stream_call(vm, "read", &rargs2)?;
+                    return Ok(Some(match rr2 {
+                        Some(Some(v)) => Some(v),
+                        _ => Some(if args.len() > 1 { V::I32(0) } else { V::I32(-1) }),
+                    }));
+                }
+                return Ok(Some(match rr {
+                    Some(Some(v)) => Some(v),
+                    _ => Some(if args.len() > 1 { V::I32(0) } else { V::I32(-1) }),
+                }));
+            }
+            "available" => {
+                let on_second = matches!(pseudo_get(vm, this, P_SEQ_SECOND), Some(V::I32(1)));
+                let cur = pseudo_get(vm, this, if on_second { P_COMPONENT } else { P_DATA })
+                    .unwrap_or(V::Ref(0));
+                if matches!(cur, V::Ref(0) | V::I32(0)) {
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                let rr = stream_call(vm, "available", &[cur])?;
+                return Ok(Some(match rr {
+                    Some(Some(v)) => Some(v),
+                    _ => Some(V::I32(0)),
+                }));
+            }
+            "close" => {
+                for key in [P_DATA, P_COMPONENT] {
+                    let st = pseudo_get(vm, this, key).unwrap_or(V::Ref(0));
+                    if !matches!(st, V::Ref(0) | V::I32(0)) {
+                        let _ = stream_call(vm, "close", &[st])?;
+                    }
+                }
+                return Ok(Some(None));
+            }
+            _ => {}
+        }
     }
     // FileInputStream/RandomAccessFile.getChannel — a FileChannel over a
     // clone of the same host file (the channel contract shares the file
@@ -27761,6 +27836,9 @@ const P_INET_HOST: u32 = u32::MAX - 919;
 const P_INET_PORT: u32 = u32::MAX - 920;
 const P_STREAM_MARK: u32 = u32::MAX - 6102;
 const P_FILELOCK_VALID: u32 = u32::MAX - 7005;
+/// SequenceInputStream rollover — reads currently draw from the second
+/// component stream.
+const P_SEQ_SECOND: u32 = u32::MAX - 7012;
 const P_CONN_DOINPUT: u32 = u32::MAX - 7006;
 const P_CONN_USECACHES: u32 = u32::MAX - 7007;
 const P_PUSHBACK: u32 = u32::MAX - 6121;
@@ -41751,6 +41829,74 @@ mod file_roundtrip_probe_tests {
         let b2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
         assert!(matches!(b1, Ok(Some(Some(V::I32(65))))) && matches!(b2, Ok(Some(Some(V::I32(66))))),
             "append preserves: {:?}/{:?}", matches!(b1, Ok(Some(Some(V::I32(65))))), matches!(b2, Ok(Some(Some(V::I32(66))))));
+    }
+}
+
+#[cfg(test)]
+mod sequence_stream_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SEQ: &str = "Ljava/io/SequenceInputStream;";
+
+    fn byte_input(vm: &mut crate::Vm, data: &[u8]) -> V {
+        host(
+            vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(data.to_vec()), 0),
+        )
+    }
+
+    /// Reads roll over from the first component stream into the second
+    /// exactly at EOF — concatenated content emerges byte-exact.
+    #[test]
+    fn probe_sequence_stream_concatenates() {
+        let mut vm = avm();
+        let a = byte_input(&mut vm, b"hello ");
+        let b = byte_input(&mut vm, b"world");
+        let seq = host(&mut vm, SEQ, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SEQ, "<init>", "(Ljava/io/InputStream;Ljava/io/InputStream;)V", &[seq, a, b]);
+        let r = crate::jdk::call(&mut vm, SEQ, "readAllBytes", "()[B", &[seq]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got: Vec<u8> = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| i64v(*x) as u8).collect(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                assert_eq!(got, b"hello world", "concatenated byte-exact");
+            }
+            _ => panic!("readAllBytes on sequence unresolved"),
+        }
+    }
+
+    /// EOF after both streams reads -1.
+    #[test]
+    fn probe_sequence_stream_eof() {
+        let mut vm = avm();
+        let a = byte_input(&mut vm, b"x");
+        let b = byte_input(&mut vm, b"");
+        let seq = host(&mut vm, SEQ, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SEQ, "<init>", "", &[seq, a, b]);
+        let r1 = crate::jdk::call(&mut vm, SEQ, "read", "()I", &[seq]);
+        assert!(matches!(r1, Ok(Some(Some(V::I32(120))))), "first byte reads");
+        let r2 = crate::jdk::call(&mut vm, SEQ, "read", "()I", &[seq]);
+        assert!(matches!(r2, Ok(Some(Some(V::I32(-1))))), "eof after both");
     }
 }
 
