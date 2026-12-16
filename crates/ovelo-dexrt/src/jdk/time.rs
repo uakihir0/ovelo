@@ -2256,6 +2256,109 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 HostState::Millis(ms + (day - 1) * 86_400_000),
             )))
         }
+        // OffsetTime — local time plus fixed zone offset. Time-of-day
+        // rides in HostState::Millis (millis-of-day, the LocalTime
+        // representation); the offset seconds live in the P_META pseudo.
+        ("Ljava/time/OffsetTime;", "of") => {
+            // overloads: (LocalTime, ZoneOffset) or (h, m, s, nano, off)
+            let (ms, offsec) = if args.len() >= 2 && matches!(args.first(), Some(V::Ref(_))) {
+                let lt = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+                let off = millis_of(vm, args.get(1).copied().unwrap_or(V::I64(0))) / 1000;
+                (lt, off)
+            } else {
+                let h = i64v(args.first().copied().unwrap_or(V::I32(0)));
+                let mi = i64v(args.get(1).copied().unwrap_or(V::I32(0)));
+                let sec = i64v(args.get(2).copied().unwrap_or(V::I32(0)));
+                let nano = i64v(args.get(3).copied().unwrap_or(V::I32(0)));
+                let off = millis_of(vm, args.get(4).copied().unwrap_or(V::I64(0))) / 1000;
+                (h * 3_600_000 + mi * 60_000 + sec * 1000 + nano / 1_000_000, off)
+            };
+            let out = host(vm, class, HostState::Millis(ms.rem_euclid(86_400_000)));
+            if let V::Ref(h) = out {
+                pseudo_set(vm, h, P_META, V::I64(offsec));
+            }
+            Some(Some(out))
+        }
+        ("Ljava/time/OffsetTime;", "now") => {
+            let wall = now_ms() + host_tz_offset_ms(now_ms());
+            let out = host(
+                vm,
+                class,
+                HostState::Millis(wall.rem_euclid(86_400_000)),
+            );
+            if let V::Ref(h) = out {
+                pseudo_set(vm, h, P_META, V::I64(host_tz_offset_ms(now_ms()) / 1000));
+            }
+            Some(Some(out))
+        }
+        ("Ljava/time/OffsetTime;", "getHour") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            Some(Some(V::I32(((ms % 86_400_000) / 3_600_000) as i32)))
+        }
+        ("Ljava/time/OffsetTime;", "getMinute") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            Some(Some(V::I32(((ms % 3_600_000) / 60_000) as i32)))
+        }
+        ("Ljava/time/OffsetTime;", "getSecond") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            Some(Some(V::I32(((ms % 60_000) / 1000) as i32)))
+        }
+        ("Ljava/time/OffsetTime;", "getOffset") => {
+            let sec = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_META).map(i64v).unwrap_or(0),
+                _ => 0,
+            };
+            Some(Some(host(
+                vm,
+                "Ljava/time/ZoneOffset;",
+                HostState::Millis(sec * 1000),
+            )))
+        }
+        ("Ljava/time/OffsetTime;", "plusHours" | "plusMinutes" | "plusSeconds"
+        | "minusHours" | "minusMinutes" | "minusSeconds") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let n = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+            let unit_ms: i64 = if name.contains("Hours") {
+                3_600_000
+            } else if name.contains("Minutes") {
+                60_000
+            } else {
+                1000
+            };
+            let sign: i64 = if name.starts_with("minus") { -1 } else { 1 };
+            let offsec = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_META).map(i64v).unwrap_or(0),
+                _ => 0,
+            };
+            let out = host(
+                vm,
+                class,
+                HostState::Millis((ms + sign * n * unit_ms).rem_euclid(86_400_000)),
+            );
+            if let V::Ref(h) = out {
+                pseudo_set(vm, h, P_META, V::I64(offsec));
+            }
+            Some(Some(out))
+        }
+        ("Ljava/time/OffsetTime;", "toLocalTime") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            Some(Some(host(vm, "Ljava/time/LocalTime;", HostState::Millis(ms))))
+        }
+        ("Ljava/time/OffsetTime;", "isBefore" | "isAfter") => {
+            // compare instant-of-day: local ms minus offset converts to UTC
+            let utc_of = |v: V| -> i64 {
+                let ms = millis_of(vm, v);
+                let off = match v {
+                    V::Ref(h) => pseudo_get(vm, h, P_META).map(i64v).unwrap_or(0),
+                    _ => 0,
+                };
+                ms - off * 1000
+            };
+            let a = utc_of(args.first().copied().unwrap_or(V::I64(0)));
+            let b = utc_of(args.get(1).copied().unwrap_or(V::I64(0)));
+            let r = if name == "isBefore" { a < b } else { a > b };
+            Some(Some(V::I32(r as i32)))
+        }
         // MonthDay — recurring-date carrier (birthdays, anniversaries).
         // Stored as millis at 1970-month-day (leap-year-neutral base so
         // feb 29 is representable — use the leap year 1972 actually:
@@ -7323,6 +7426,68 @@ mod year_probe_tests {
         match crate::jdk::call(&mut vm, MD, "isValidYear", "(I)Z", &[leapday, V::I32(2024)]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "feb 29 valid 2024"),
             other => panic!("isValidYear unresolved"),
+        }
+    }
+
+    /// OffsetTime zone-aware comparison: 10:00+09:00 and 02:00+01:00
+    /// are the same instant — ordering must compare UTC-normalized.
+    #[test]
+    fn probe_offsettime_instant_ordering() {
+        let mut vm = yvm();
+        const OT: &str = "Ljava/time/OffsetTime;";
+        const ZO: &str = "Ljava/time/ZoneOffset;";
+        // offsets
+        let plus9 = match crate::jdk::call(&mut vm, ZO, "ofTotalSeconds", "(I)Ljava/time/ZoneOffset;", &[V::I32(9 * 3600)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("ofTotalSeconds unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let plus1 = match crate::jdk::call(&mut vm, ZO, "ofTotalSeconds", "(I)Ljava/time/ZoneOffset;", &[V::I32(3600)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofTotalSeconds unresolved"),
+        };
+        // localtimes
+        let lt10 = match crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "of", "(II)Ljava/time/LocalTime;", &[V::I32(10), V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("LocalTime.of unresolved"),
+        };
+        let lt02 = match crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "of", "(II)Ljava/time/LocalTime;", &[V::I32(2), V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("LocalTime.of unresolved"),
+        };
+        let ot10 = match crate::jdk::call(&mut vm, OT, "of", "(Ljava/time/LocalTime;Ljava/time/ZoneOffset;)Ljava/time/OffsetTime;", &[lt10, plus9]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("OffsetTime.of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let ot02 = match crate::jdk::call(&mut vm, OT, "of", "(Ljava/time/LocalTime;Ljava/time/ZoneOffset;)Ljava/time/OffsetTime;", &[lt02, plus1]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("OffsetTime.of unresolved"),
+        };
+        // same UTC instant (01:00Z) — neither before nor after
+        match crate::jdk::call(&mut vm, OT, "isBefore", "(Ljava/time/OffsetTime;)Z", &[ot10, ot02]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "same instant not before"),
+            other => panic!("isBefore unresolved"),
+        }
+        match crate::jdk::call(&mut vm, OT, "isAfter", "(Ljava/time/OffsetTime;)Z", &[ot10, ot02]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "same instant not after"),
+            other => panic!("isAfter unresolved"),
+        }
+        // field extraction
+        match crate::jdk::call(&mut vm, OT, "getHour", "()I", &[ot10]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 10, "local hour retained"),
+            other => panic!("getHour unresolved"),
+        }
+        // offset round trip: +09:00 = 32400 seconds
+        match crate::jdk::call(&mut vm, OT, "getOffset", "()Ljava/time/ZoneOffset;", &[ot10]) {
+            Ok(Some(Some(x))) => {
+                match crate::jdk::call(&mut vm, ZO, "getId", "()Ljava/lang/String;", &[x]) {
+                    Ok(Some(Some(v))) => {
+                        let t = v_to_s(&mut vm, v);
+                        assert_eq!(t, "+09:00", "offset id round trips, got {t}");
+                    }
+                    other => panic!("getId unresolved"),
+                }
+            }
+            other => panic!("getOffset unresolved"),
         }
     }
 }

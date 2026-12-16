@@ -599,6 +599,39 @@ NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs �
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
 
+## cont.7873 — reader body DOES render: blank-body was slow-parse, not empty-chain
+
+The blank-body leaf is largely EXPLAINED, and it is not what cont.7872
+assumed. Evidence chain:
+
+- FTDBG probe (ftprobe.log): body text appears in NO generation — but
+  the probe only waited ~40s after the tap.
+- A longer-lived probe (throwprobe, reader open 4+ minutes) captured the
+  reader WITH body content rendering: h3 headings (Features /
+  Translations / Bug Fixes / New Contributors) visible below the
+  read-time line. The html-to-composable chain WORKS end-to-end —
+  blobInputStream read, jsoup parse, HtmlLinearizer, composition — it
+  is just minutes-slow (interpreted jsoup, CPU 10-12% sustained).
+- "CPU 0.0 idle" observations in earlier probes were premature or
+  measured after the parse churn had already been cancelled; with the
+  reader open the process sustains 10-12% CPU.
+
+Residual CORRECTNESS leaf (real, not slowness): the rendered body shows
+ONLY the four h3 headings — every `<ul>/<li>` list item is missing, the
+first two headings lost their emoji prefix, and the heading ORDER is
+scrambled vs the html source (Translations and Bug Fixes swapped).
+Either jsoup's tree build corrupts sibling structure under interpreted
+execution, or HtmlLinearizer drops/mangles list elements. Next probe:
+FTDBG with a 5-minute post-tap wait to capture the final frame texts
+and determine whether li strings reach the raster canvas at all
+(upstream linearize loss vs downstream render loss).
+
+Also surfaced in the throw probe (unrelated noise but worth noting):
+moshi reflective lookup of GoEnclosure/GoITunesItemExtension synthetic
+default-args constructors throws NoSuchMethodException in the feed
+parse path (caught — feeds parse fine), and Bidi.baseIsLeftToRight is
+a hot stub.
+
 ## cont.7323 — coroutine primitives fully exonerated by fixture battery; feeder search chain mapped end-to-end from source; InetAddress.getAllByName performs no DNS resolution at all
 
 Decisive narrowing of the feeder pre-network stall (cont.7322): the fixture coroutine battery passes EVERY primitive — launchJoin, withContextIO (the exact shape feeder search uses), flowOn, channelFlow, produceRendezvous, delayResume, customExecutorPool, executorDirect — the dispatch/channel machinery itself is sound. The leaf is feeder-specific usage. Source-level chain mapping (feeder's SearchFeedScreen/ViewModel): tapping Search fires coroutineScope.launch { maybeRequestLocalNetworkPermission(url, force=true) → startSearch } — the permission gate only engages for LAN-local hosts; for public hosts the gate evaluates `resolvesToLanLocalAddress()` which does `CoroutineScope(Dispatchers.IO).async { InetAddress.getAllByName(host) }` with a timeout fallback. Discovered independent correctness bug: ovelo's getAllByName performs NO DNS resolution — inet_host_from_name wraps the hostname string as a fake numeric-less InetAddress, so isLanLocal-family checks always answer false — LAN-local feed URLs never trigger the required ACCESS_LOCAL_NETWORK permission flow, and any app logic depending on real resolution is silently wrong. For the xkcd repro this means the gate completes fast and startSearch DOES run — the stall is downstream in the search flow's first operations (getSiteMetaData → network stack setup) or in the producer-coroutine handoff when the collector is a compose LaunchedEffect on the Main dispatcher — the one shape the fixture battery does not replicate (it collects from runBlocking on a captured thread). Workers stay fully idle throughout (psample 110/110 main-thread), consistent with a suspension in the produce/collect handoff or an early suspension inside the network stack before any blocking work. Next discriminating experiment identified: replicate compose-main-collect + flowOn + long-pre-emit-suspension in the fixture, or instrument coroutine resume/dispatch at the kotlinx level in the feeder dex.
@@ -51892,3 +51925,14 @@ ViewPager swipe zero-diff — swipe wedge family. chubbyclick metronome
 fully renders but START clickview never even logged a hit attempt.
 None counted. RENDER-EVIDENCE specimens committed for teatimer and
 chubbyclick main screens (high fidelity modulo stray glyphs).
+
+cont.8065 (java.text.ChoiceFormat implemented): zero-implementation
+class — constructor stores parallel limits/formats arrays, format picks
+the highest interval whose limit <= input (below-first picks index 0
+per java). Boundary matrix pinned: exact-limit hits, negative input,
+above-last input.
+
+cont.8066 (java.time.OffsetTime implemented): zero-implementation class —
+of/now/field extraction/getOffset/plus-minus arithmetic/toLocalTime/
+isBefore/isAfter with UTC-normalized instant comparison (10:00+09:00 ==
+02:00+01:00 pinned — offset-naive ordering would fail this).
