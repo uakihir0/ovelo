@@ -51173,3 +51173,9 @@ capture: gallery folder thumbnail renders the forest scene
 pixel-faithfully (gradient + tree triangles exact). LESSON: before
 investigating rendering corruption, decode the SOURCE FILE with an
 independent tool — the corruption may be baked into the fixture.
+
+cont.7847 — gmdice GAMEPLAY VERIFIED (game 70): clickview 1D6 → "1d6: 5"
+history line + big "5" result (valid d6); clickview 1D20 → history
+appends "1d20: 10" + big result updates (valid d20). Die-type-correct
+ranges, history accumulation across rolls, result display all verified.
+Second clean win for the clickview-on-text-button method after dicer.
