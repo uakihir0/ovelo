@@ -1835,7 +1835,11 @@ pub(crate) fn db_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         eprintln!("[db] {name}(h={h}) {sql}");
     }
     const P_CURSOR_CLOSED: u32 = u32::MAX - 1007;
-    if name == "close" {
+    // Scope guard: this cursor-level intercept must not swallow the
+    // SQLiteDatabase close — a database object has its own close lane in
+    // sqlite_call that flips the open-state pseudo, and shadowing it here
+    // left isOpen constant-true after close (defect #136 family).
+    if name == "close" && !vm.obj_db.contains_key(&h) && pseudo_get(vm, h, P_SQL).is_none() {
         // Resource release itself is a host no-op — nothing is actually
         // held — but the closed state is observable through isClosed and
         // gates later cursor reads, so it must round-trip.
@@ -2486,7 +2490,15 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .map_err(|e| sql_err(vm, e))?;
             Some(Some(V::I32(n as i32)))
         }
-        "isOpen" => Some(Some(V::I32(1))),
+        "isOpen" => {
+            // Tracks the close lifecycle — the constant-true answer let
+            // apps reuse a closed handle believing it live (their guard
+            // checks never fired and the next query died downstream).
+            let open = pseudo_get(vm, this, P_DBOPENED)
+                .map(i32v)
+                .unwrap_or(1);
+            Some(Some(V::I32(if open != 0 { 1 } else { 0 })))
+        }
         // Cache-size hint — the connections don't size their cache per
         // database, so there is nothing to apply; the call is still
         // handled (the stub chain walk cost a dispatch per startup).
@@ -4129,6 +4141,53 @@ mod pct_codec_tests {
         assert_eq!(java_hash(""), 0, "empty string zero");
         assert_eq!(java_hash("abc"), 96354, "spec vector");
         assert_eq!(java_hash("a"), 97);
+    }
+}
+
+#[cfg(test)]
+mod db_isopen_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn dvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// SQLiteDatabase.isOpen tracks close — the java contract apps use
+    /// to guard reuse-after-close in their db helper lifecycle.
+    #[test]
+    fn probe_db_isopen_after_close() {
+        let mut vm = dvm();
+        let path = jstr(&mut vm, ":memory:");
+        let r0 = crate::jdk::call(
+            &mut vm,
+            "Landroid/database/sqlite/SQLiteDatabase;",
+            "openOrCreateDatabase",
+            "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;",
+            &[path],
+        );
+        let dbv = match r0 {
+            Ok(Some(Some(v))) => v,
+            other => panic!("openOrCreate unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, "Landroid/database/sqlite/SQLiteDatabase;", "isOpen", "()Z", &[dbv]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "fresh db open"),
+            other => panic!("isOpen unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let _ = crate::jdk::call(&mut vm, "Landroid/database/sqlite/SQLiteDatabase;", "close", "()V", &[dbv]);
+        match crate::jdk::call(&mut vm, "Landroid/database/sqlite/SQLiteDatabase;", "isOpen", "()Z", &[dbv]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "closed db reports not open"),
+            other => panic!("isOpen unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
     }
 }
 

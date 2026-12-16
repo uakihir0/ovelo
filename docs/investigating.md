@@ -51758,3 +51758,10 @@ accumulation — the class had no dispatch arm. crc32 oracle verified
 
 cont.8058 (CheckedOutputStream implemented): write-through with
 checksum accumulation — symmetric pair with the input side.
+
+cont.8059 (defect #136: SQLiteDatabase close shadowed by cursor intercept):
+db_call's top-level cursor close intercept swallowed SQLiteDatabase.close
+before it could reach sqlite_call — isOpen stayed constant-true after
+close, so app lifecycle guards never fired and reuse-after-close died
+downstream instead of at the guard. Scoped the intercept away from db
+objects; isOpen now tracks P_DBOPENED. Failing-first pinned.
