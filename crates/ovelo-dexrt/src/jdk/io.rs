@@ -8754,6 +8754,12 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     .unwrap_or_default();
                 Some(host(vm, class, HostState::Path(n)))
             }
+            "toString" => {
+                // Path display is THE persistence/logging channel for
+                // file locations — unresolved here meant every printed
+                // path was empty (probe-discovered, cont.8255).
+                Some(jstr(vm, &path))
+            }
             "toAbsolutePath" => Some(host(vm, class, HostState::Path(path))),
             "normalize" => {
                 // Lexical dot-segment collapse (java contract — no
@@ -54664,6 +54670,84 @@ mod append_replace_probe_tests {
                 assert_eq!(got, "a\\$b\\\\c", "dollar and backslash escaped: {got}");
             }
             _ => panic!("quoteReplacement unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod path_ops_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn fvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn mkpath(vm: &mut crate::Vm, p: &str) -> V {
+        let ps = jstr(vm, p);
+        match crate::jdk::call(vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, V::Ref(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("Paths.get unresolved"),
+        }
+    }
+
+    fn pathstr(vm: &mut crate::Vm, p: V) -> String {
+        match crate::jdk::call(vm, "Ljava/nio/file/Path;", "toString", "", &[p]) {
+            Ok(Some(Some(x))) => sv(vm, x).unwrap_or_default(),
+            _ => String::new(),
+        }
+    }
+
+    /// resolve: relative child joins; absolute child REPLACES — java's
+    /// exact rule that file-pickers and download managers rely on.
+    #[test]
+    fn probe_path_resolve() {
+        let mut vm = fvm();
+        const P: &str = "Ljava/nio/file/Path;";
+        let base = mkpath(&mut vm, "/data/app");
+        let rel = mkpath(&mut vm, "files/x");
+        let r = crate::jdk::call(&mut vm, P, "resolve", "(Ljava/nio/file/Path;)Ljava/nio/file/Path;", &[base, rel]);
+        match r {
+            Ok(Some(Some(x))) => {
+                let got = pathstr(&mut vm, x);
+                assert!(got.ends_with("data/app/files/x"), "relative joins: {got}");
+            }
+            _ => panic!("resolve unresolved"),
+        }
+        let abs = mkpath(&mut vm, "/other/place");
+        let r2 = crate::jdk::call(&mut vm, P, "resolve", "(Ljava/nio/file/Path;)Ljava/nio/file/Path;", &[base, abs]);
+        match r2 {
+            Ok(Some(Some(x))) => {
+                let got = pathstr(&mut vm, x);
+                assert!(got.ends_with("other/place") && !got.contains("data/app/files"), "absolute replaces: {got}");
+            }
+            _ => panic!(),
+        }
+    }
+
+    /// normalize collapses . and .. lexically — zip-slip defenses and
+    /// canonical comparisons depend on it.
+    #[test]
+    fn probe_path_normalize() {
+        let mut vm = fvm();
+        const P: &str = "Ljava/nio/file/Path;";
+        let p = mkpath(&mut vm, "/a/b/../c/./d");
+        let r = crate::jdk::call(&mut vm, P, "normalize", "()Ljava/nio/file/Path;", &[p]);
+        match r {
+            Ok(Some(Some(x))) => {
+                let got = pathstr(&mut vm, x);
+                assert_eq!(got, "/a/c/d", "lexical normalization");
+            }
+            _ => panic!("normalize unresolved"),
         }
     }
 }

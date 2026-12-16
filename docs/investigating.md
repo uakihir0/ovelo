@@ -53290,3 +53290,8 @@ Cancel/Continue buttons produce zero response — webview INPUT path
 dead (tap never reaches web content). Pin refined: webview renders,
 input is the breakage. High-value target: fixing webview input
 unblocks every web-wrapper app in the corpus.
+
+cont.8255 (defect #158 — Path.toString unimplemented): probe-driven Path
+audit found toString falling through unresolved — every displayed/logged/
+persisted path rendered empty. resolve join/absolute-replace and
+normalize lexical collapse verified correct once paths could render.
