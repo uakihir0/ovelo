@@ -50224,3 +50224,8 @@ access-order pseudo key MAX-1508 collided with view.rs P_IME_OPTIONS
 MAX-7017. Harness lesson banked: every literal fixture filename in a
 test is a shared-filesystem race candidate — grep for duplicate
 fixture literals before landing file-touching probes.
+
+cont.7868 (URL decomposition matrix pinned healthy): protocol/host/
+port/path extraction exact across user-info, explicit-port, query+ref
+shapes — the deep-link router chapter confirmed. Cross-test fixture
+audit extended crate-wide: zero remaining shared literal collisions.

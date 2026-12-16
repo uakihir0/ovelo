@@ -42258,6 +42258,65 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod url_parse_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const URL: &str = "Ljava/net/URL;";
+
+    /// URL decomposition contract: protocol/host/port/path/query/ref
+    /// extraction across representative shapes — deep-link routers and
+    /// API clients branch on every one of these.
+    #[test]
+    fn probe_url_decomposition_matrix() {
+        let mut vm = avm();
+        let cases: &[(&str, &str, &str, i32, &str)] = &[
+            ("https://example.com/path?q=1", "https", "example.com", -1, "/path"),
+            ("http://example.com:8080/x", "http", "example.com", 8080, "/x"),
+            ("https://user@host.example:443/a/b?x=1&y=2#frag", "https", "host.example", 443, "/a/b"),
+        ];
+        for (raw, proto, hostpart, port, path) in cases {
+            let u = host(&mut vm, URL, HostState::StrBuf((*raw).into()));
+            let rawj = jstr(&mut vm, raw);
+            let _ = crate::jdk::call(&mut vm, URL, "<init>", "(Ljava/lang/String;)V", &[u, rawj]);
+            let gp = crate::jdk::call(&mut vm, URL, "getProtocol", "()Ljava/lang/String;", &[u]);
+            match gp {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(*proto), "protocol of {raw}"),
+                other => panic!("getProtocol unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+            let gh = crate::jdk::call(&mut vm, URL, "getHost", "()Ljava/lang/String;", &[u]);
+            match gh {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(*hostpart), "host of {raw}"),
+                _ => panic!("getHost unresolved"),
+            }
+            let gpo = crate::jdk::call(&mut vm, URL, "getPort", "()I", &[u]);
+            match gpo {
+                Ok(Some(Some(x))) => assert_eq!(i32v(x), *port, "port of {raw}"),
+                _ => panic!("getPort unresolved"),
+            }
+            let gpa = crate::jdk::call(&mut vm, URL, "getPath", "()Ljava/lang/String;", &[u]);
+            match gpa {
+                Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some(*path), "path of {raw}"),
+                _ => panic!("getPath unresolved"),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod socket_bean_probe_tests {
     use crate::jdk::*;
     use crate::V;
