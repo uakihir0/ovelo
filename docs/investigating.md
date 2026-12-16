@@ -53620,3 +53620,11 @@ output effect of custom affixes stays a documented approximation.
 cont.8285 (defect #175 Throwable.setStackTrace): was discarded — crash
 reporters rehydrating exceptions lost frames. Stores into P_THROW_STACK which
 getStackTrace already reads first. Pin locks exact-frame restoration.
+
+cont.8255 — refinement of cont.8254: reversal is NOT universal —
+deadhash path input and todolist task-name input landed FORWARD-
+correct. Correct pin shape: direct key-append paths work, but
+selection/cursor position reads as 0 — apps/fields that insert
+programmatically at the cursor position (esw's masked date input)
+prepend every char. So: Selection/selectionStart semantics broken,
+not key delivery.
