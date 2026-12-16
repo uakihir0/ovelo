@@ -51074,3 +51074,6 @@ from the probe era cleaned again.
 
 cont.7971 (concat/join/repeat matrix pinned healthy): order
 preservation, delimiter interleaving, multiplication, zero-empty.
+
+cont.7972 (group-reference substitution pinned healthy): $N capture
+expansion in replaceAll through the Matcher lane.

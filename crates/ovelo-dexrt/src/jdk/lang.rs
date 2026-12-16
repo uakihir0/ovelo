@@ -17521,6 +17521,52 @@ mod stringconcat_probe_tests {
 }
 
 #[cfg(test)]
+mod regex_sub_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const PAT: &str = "Ljava/util/regex/Pattern;";
+
+    /// Matcher.replaceAll with group references: $1 in the replacement
+    /// expands to the captured text — template substitution, log
+    /// redaction, markup transforms.
+    #[test]
+    fn probe_group_reference_substitution() {
+        let mut vm = avm();
+        let psrc = jstr(&mut vm, "(\\w+)@(\\w+)");
+        let pat = match crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[psrc]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let inp = jstr(&mut vm, "user@host");
+        let m = match crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, inp]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("matcher unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let mc = crate::jdk::class_of(&vm, m);
+        // swap the groups: $2@$1 — host@user
+        let rep = jstr(&mut vm, "$2@$1");
+        match crate::jdk::call(&mut vm, &mc, "replaceAll", "(Ljava/lang/String;)Ljava/lang/String;", &[m, rep]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("host@user"), "group swap substitution"),
+            other => panic!("replaceAll unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
