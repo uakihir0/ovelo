@@ -1573,8 +1573,37 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 _ => Some(Some(V::Ref(0))),
             }
         }
-        "getDSTSavings" | "observeDaylightTime" => Some(Some(V::I32(0))),
-        "inDaylightTime" | "useDaylightTime" | "observesDaylightTime" => Some(Some(V::I32(0))),
+        "getDSTSavings" => {
+            // SimpleTimeZone instances carry their savings in the ctor
+            // pack; fixed/id zones save nothing.
+            const P_STZ_DST: u32 = u32::MAX - 7022;
+            let h = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let v = pseudo_get(vm, h, P_STZ_DST).map(i64v).unwrap_or(0);
+            Some(Some(V::I32(v as i32)))
+        }
+        "observeDaylightTime" => Some(Some(V::I32(0))),
+        "inDaylightTime" | "useDaylightTime" | "observesDaylightTime" => {
+            let h = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            const P_STZ_DST: u32 = u32::MAX - 7022;
+            let has_rules = pseudo_get(vm, h, P_STZ_DST).map(i64v).unwrap_or(0) != 0;
+            if !has_rules {
+                Some(Some(V::I32(0)))
+            } else if name == "inDaylightTime" {
+                // in DST when the resolved offset exceeds the raw offset
+                let raw = pseudo_get(vm, h, P_DATA).map(i64v).unwrap_or(0);
+                let at = args.get(1).copied().map(|v| millis_of(vm, v)).unwrap_or_else(now_ms);
+                let off = stz_offset_ms(vm, h, at).unwrap_or(raw);
+                Some(Some(V::I32((off != raw) as i32)))
+            } else {
+                Some(Some(V::I32(1)))
+            }
+        }
         "setID" | "setRawOffset" | "setDefault" => Some(None),
         "getAvailableIDs" => {
             let u = jstr(vm, "UTC");
@@ -7666,6 +7695,26 @@ mod simpletz_probe_tests {
         match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(after)]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), -4 * 3_600_000, "post-transition daylight"),
             other => panic!("getOffset unresolved"),
+        }
+        // inDaylightTime tracks the instant; useDaylightTime is the
+        // rule-pack property; getDSTSavings is the configured hour
+        let summer_date = host(&mut vm, "Ljava/util/Date;", HostState::Millis(963_489_600_000));
+        match crate::jdk::call(&mut vm, STZ, "inDaylightTime", "(Ljava/util/Date;)Z", &[z, summer_date]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "summer date in daylight"),
+            other => panic!("inDaylightTime unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let winter_date = host(&mut vm, "Ljava/util/Date;", HostState::Millis(947_937_600_000));
+        match crate::jdk::call(&mut vm, STZ, "inDaylightTime", "(Ljava/util/Date;)Z", &[z, winter_date]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "winter date not in daylight"),
+            other => panic!("inDaylightTime unresolved"),
+        }
+        match crate::jdk::call(&mut vm, STZ, "useDaylightTime", "()Z", &[z]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "rule pack uses daylight"),
+            other => panic!("useDaylightTime unresolved"),
+        }
+        match crate::jdk::call(&mut vm, STZ, "getDSTSavings", "()I", &[z]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3_600_000, "one hour savings"),
+            other => panic!("getDSTSavings unresolved"),
         }
     }
 

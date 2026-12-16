@@ -51945,3 +51945,8 @@ spring-forward boundary (2000-04-02T06:59Z standard, T07:01Z daylight);
 weekday-on-or-after and count-back-from-end rule forms both. 2-arg
 fixed form year-round. Weekday conversion lesson: epoch-derived wd is
 already 0=Sunday-based, java is 1=Sunday — java_wd = wd + 1 exactly.
+
+cont.8068 (SimpleTimeZone query surface): inDaylightTime evaluates the
+instant against the rule pack (Date argument!), useDaylightTime reports
+the pack property, getDSTSavings the configured savings — all three
+were constant-zero regardless of the ctor rules.
