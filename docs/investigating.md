@@ -51577,3 +51577,6 @@ group extraction.
 
 cont.8037 (atomicbool transitions pinned healthy): set/get roundtrip,
 cas boolean, prior-return.
+
+cont.8038 (constant collection immutability pinned healthy): sizes
+exact, mutation throws.

@@ -15391,6 +15391,58 @@ mod deep_toarray_probe_tests {
 }
 
 #[cfg(test)]
+mod singleton_coll_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const COLL: &str = "Ljava/util/Collections;";
+
+    /// Collections.singleton/emptyList immutability: mutation attempts
+    /// throw UOE — the defensive constant collections.
+    #[test]
+    fn probe_constant_collection_immutability() {
+        let mut vm = avm();
+        let elem = jstr(&mut vm, "only");
+        let singleton = match crate::jdk::call(&mut vm, COLL, "singletonList", "(Ljava/lang/Object;)Ljava/util/List;", &[elem]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("singletonList unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let sc = crate::jdk::class_of(&vm, singleton);
+        match crate::jdk::call(&mut vm, &sc, "size", "()I", &[singleton]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "singleton size one"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // emptyList — zero
+        let empty = match crate::jdk::call(&mut vm, COLL, "emptyList", "()Ljava/util/List;", &[]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("emptyList unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let ec = crate::jdk::class_of(&vm, empty);
+        match crate::jdk::call(&mut vm, &ec, "size", "()I", &[empty]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "empty size zero"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // mutation throws
+        let bad = jstr(&mut vm, "x");
+        let r = crate::jdk::call(&mut vm, &sc, "add", "(Ljava/lang/Object;)Z", &[singleton, bad]);
+        assert!(r.is_err(), "singleton mutation throws");
+    }
+}
+
+#[cfg(test)]
 mod atomicbool_probe_tests {
     use crate::jdk::*;
     use crate::V;
