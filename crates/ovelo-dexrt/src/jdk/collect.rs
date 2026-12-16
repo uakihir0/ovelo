@@ -15669,6 +15669,77 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod collections_immut_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const COLS: &str = "Ljava/util/Collections;";
+
+    /// Collections.emptyList/emptyMap/emptySet are immutable AND
+    /// singleton-shared — mutation attempts throw UOE, and they are
+    /// safe zero-size answers.
+    #[test]
+    fn probe_empty_collections_immutable() {
+        let mut vm = avm();
+        let el = match crate::jdk::call(&mut vm, COLS, "emptyList", "()Ljava/util/List;", &[]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("emptyList unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // size zero
+        let elc = crate::jdk::class_of(&vm, el);
+        match crate::jdk::call(&mut vm, &elc, "size", "()I", &[el]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "empty size"),
+            _ => panic!("size unresolved"),
+        }
+        // mutation throws
+        let x = jstr(&mut vm, "x");
+        let r = crate::jdk::call(&mut vm, &elc, "add", "(Ljava/lang/Object;)Z", &[el, x]);
+        assert!(r.is_err(), "emptyList mutation throws UOE");
+    }
+
+    /// Collections.unmodifiableList wrappers reject mutation but
+    /// reflect backing reads — defensive-copy boundaries.
+    #[test]
+    fn probe_unmodifiable_view_contract() {
+        let mut vm = avm();
+        let items: Vec<V> = ["a", "b"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let backing = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "<init>", "()V", &[backing]);
+        let uw = match crate::jdk::call(&mut vm, COLS, "unmodifiableList", "(Ljava/util/List;)Ljava/util/List;", &[backing]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("unmodifiableList unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let uwc = crate::jdk::class_of(&vm, uw);
+        // reads work
+        match crate::jdk::call(&mut vm, &uwc, "get", "(I)Ljava/lang/Object;", &[uw, V::I32(0)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a"), "read through"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // mutation throws
+        let x = jstr(&mut vm, "x");
+        let r = crate::jdk::call(&mut vm, &uwc, "add", "(Ljava/lang/Object;)Z", &[uw, x]);
+        assert!(r.is_err(), "unmodifiable mutation throws UOE");
+        // set also throws
+        let y = jstr(&mut vm, "y");
+        let r2 = crate::jdk::call(&mut vm, &uwc, "set", "(ILjava/lang/Object;)Ljava/lang/Object;", &[uw, V::I32(0), y]);
+        assert!(r2.is_err(), "unmodifiable set throws UOE");
+    }
+}
+
+#[cfg(test)]
 mod tokenizer_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -50548,3 +50548,7 @@ negative instants, epoch conversions, ordering.
 
 cont.7908 (array reflection cycle pinned healthy): newInstance typed
 arrays, length, set/get round trip, null-default slots.
+
+cont.7909 (immutable collection contracts pinned healthy):
+emptyList zero-size + UOE on mutation, unmodifiable view read-through
++ add/set rejection.
