@@ -42210,7 +42210,16 @@ mod file_roundtrip_probe_tests {
     #[test]
     fn probe_fis_eof_persistent() {
         let mut vm = fvm();
-        let path = jstr(&mut vm, "rt-test.bin");
+        // self-sufficient fixture — this test previously read the
+        // leftover artifact of probe_file_write_read_roundtrip, a
+        // covert inter-test dependency (and cross-test fixture race).
+        let wpath = jstr(&mut vm, "rt-eof-probe.bin");
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, wpath]);
+        let payload = vm.alloc_array("B", vec![V::I32(88), V::I32(89)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([B)V", &[fos, payload]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        let path = jstr(&mut vm, "rt-eof-probe.bin");
         let fis = host(&mut vm, "Ljava/io/FileInputStream;", HostState::Empty);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "<init>", "(Ljava/lang/String;)V", &[fis, path]);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
@@ -44311,12 +44320,12 @@ mod files_probe_tests {
     fn probe_files_exists_contract() {
         let mut vm = fvm();
         // create through a guest FileOutputStream so the sandbox path is real
-        let path = jstr(&mut vm, "files-probe.bin");
+        let path = jstr(&mut vm, "files-exists-probe.bin");
         let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
         // exists needs a Path object — construct through Paths.get
-        let ps = jstr(&mut vm, "files-probe.bin");
+        let ps = jstr(&mut vm, "files-exists-probe.bin");
         let r = crate::jdk::call(&mut vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, V::Ref(0)]);
         let p = match r {
             Ok(Some(Some(p))) => p,
@@ -44333,13 +44342,13 @@ mod files_probe_tests {
     #[test]
     fn probe_files_readallbytes() {
         let mut vm = fvm();
-        let path = jstr(&mut vm, "files-probe.bin");
+        let path = jstr(&mut vm, "files-rab-probe.bin");
         let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, path]);
         let payload = vm.alloc_array("B", vec![V::I32(65), V::I32(66)]);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "write", "([B)V", &[fos, payload]);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
-        let ps = jstr(&mut vm, "files-probe.bin");
+        let ps = jstr(&mut vm, "files-rab-probe.bin");
         let r = crate::jdk::call(&mut vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, V::Ref(0)]);
         let p = match r {
             Ok(Some(Some(p))) => p,
