@@ -45253,6 +45253,57 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod readline_eof_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// BufferedReader.readLine termination: exact line content, no
+    /// trailing newline in the result, null at eof — line-oriented
+    /// protocol parsing.
+    #[test]
+    fn probe_readline_termination() {
+        let mut vm = avm();
+        let bytes: Vec<u8> = b"first\nsecond\n".to_vec();
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let isr = host(&mut vm, "Ljava/io/InputStreamReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "<init>", "(Ljava/io/InputStream;)V", &[isr, bais]);
+        let br = host(&mut vm, "Ljava/io/BufferedReader;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "<init>", "(Ljava/io/Reader;)V", &[br, isr]);
+        assert!(r0.is_ok(), "ctor ok");
+        match crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "readLine", "()Ljava/lang/String;", &[br]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("first"), "line content no newline"),
+            other => panic!("readLine unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "readLine", "()Ljava/lang/String;", &[br]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("second"), "second line"),
+            _ => panic!("readLine unresolved"),
+        }
+        // eof — null
+        match crate::jdk::call(&mut vm, "Ljava/io/BufferedReader;", "readLine", "()Ljava/lang/String;", &[br]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "eof null"),
+            other => panic!("readLine eof unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod datastream_prim_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -51349,3 +51349,6 @@ forest (compression-tone-distinguishable, content-exact), mountain,
 ocean, sunset. PNG and JPEG decode both pixel-faithful through
 decode → capture → replay → blit. Bonus verification: media scan
 picks up post-seed additions at boot.
+
+cont.8003 (readline termination pinned healthy): newline-free content,
+eof null.
