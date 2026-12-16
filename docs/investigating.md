@@ -50869,3 +50869,33 @@ lazy list) has genuinely displaced or broken hit frames — the
 original hitframe pin survives scoped to lazy/virtualized compose
 content. Repro: io.github.cuso4deposit.regexcrossword, tap Easy (works,
 navigates), then tap any level chip or Continue (never navigates).
+
+cont.7929 (base64 padding matrix pinned healthy): 1/2/3-byte padding
+exactness, decode inversion.
+
+cont.7930 (atomic compound ops pinned healthy): CAS outcome split,
+getAndIncrement prior-return, addAndGet new-return.
+
+cont.7931 (double parse forms pinned healthy): scientific notation,
+whitespace trimming, Infinity literal, malformed rejection.
+
+cont.7932 (append type rendering pinned healthy): int/boolean/long/
+double composition, null literal.
+
+cont.7933 (file lifecycle pinned healthy): createNewFile boolean split,
+exists accuracy, delete cleanup — full create/exists/reject/delete cycle.
+
+cont.7934 (natural sort ordering pinned healthy): lexicographic
+exactness with duplicates, reverse input.
+
+cont.7935 (character classification pinned healthy): digit/letter/
+whitespace/case ascii+unicode exactness, radix digit values.
+
+cont.7936 (urlcodec matrix pinned healthy): space-as-plus form rule,
+uppercase UTF-8 triplets, decode inversion, unreserved passthrough.
+
+cont.7937 (Collections utility matrix pinned healthy): frequency
+counting, in-place reverse, natural min/max.
+
+cont.7938 (regionMatches matrix pinned healthy): exact positional,
+ignoreCase variant, case-sensitive discrimination.

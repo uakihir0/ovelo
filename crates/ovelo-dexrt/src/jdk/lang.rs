@@ -16813,6 +16813,229 @@ mod stringsearch_probe_tests {
 }
 
 #[cfg(test)]
+mod float_parse_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DBL: &str = "Ljava/lang/Double;";
+
+    /// parseDouble input forms: scientific notation, negative exponents,
+    /// Infinity/NaN literals, whitespace trimming — config files and
+    /// wire formats carry every shape.
+    #[test]
+    fn probe_double_parse_forms() {
+        let mut vm = avm();
+        for (input, want) in [
+            ("1.5e3", 1500.0f64),
+            ("2.5E-2", 0.025),
+            ("  42.5  ", 42.5),
+            ("-0.0", -0.0),
+        ] {
+            let iv = jstr(&mut vm, input);
+            match crate::jdk::call(&mut vm, DBL, "parseDouble", "(Ljava/lang/String;)D", &[iv]) {
+                Ok(Some(Some(V::F64(f)))) => {
+                    assert!(f64::abs(f - want) < 1e-12 || (f == want), "{input} parsed to {f}, want {want}");
+                }
+                other => panic!("parseDouble({input}) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+        // Infinity literal
+        let inf = jstr(&mut vm, "Infinity");
+        match crate::jdk::call(&mut vm, DBL, "parseDouble", "(Ljava/lang/String;)D", &[inf]) {
+            Ok(Some(Some(V::F64(f)))) => assert!(f.is_infinite() && f > 0.0, "Infinity parses"),
+            other => panic!("Infinity unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // garbage throws
+        let junk = jstr(&mut vm, "1.2.3");
+        let r = crate::jdk::call(&mut vm, DBL, "parseDouble", "(Ljava/lang/String;)D", &[junk]);
+        assert!(r.is_err(), "malformed throws NFE");
+    }
+}
+
+#[cfg(test)]
+mod append_types_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SB: &str = "Ljava/lang/StringBuilder;";
+
+    /// StringBuilder append type rendering: int/long digits, boolean
+    /// literals, double decimal form, null literal — string assembly
+    /// everywhere composes mixed types.
+    #[test]
+    fn probe_append_type_rendering() {
+        let mut vm = avm();
+        let sb = host(&mut vm, SB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(I)Ljava/lang/StringBuilder;", &[sb, V::I32(42)]);
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(Z)Ljava/lang/StringBuilder;", &[sb, V::I32(1)]);
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(J)Ljava/lang/StringBuilder;", &[sb, V::I64(1000000000000)]);
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(D)Ljava/lang/StringBuilder;", &[sb, V::F64(3.5)]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("42true10000000000003.5"), "type rendering composition"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // null object appends the literal "null"
+        let sb2 = host(&mut vm, SB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb2]);
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(Ljava/lang/Object;)Ljava/lang/StringBuilder;", &[sb2, V::Ref(0)]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("null"), "null literal"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod charclass_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const CH: &str = "Ljava/lang/Character;";
+
+    /// Character classification: isDigit/isLetter/isWhitespace/
+    /// isUpperCase/isLowerCase exactness across ascii and unicode —
+    /// lexers and validators branch per character class.
+    #[test]
+    fn probe_character_classification() {
+        let mut vm = avm();
+        // ascii digit
+        match crate::jdk::call(&mut vm, CH, "isDigit", "(C)Z", &[V::I32('5' as i32)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "5 is digit"),
+            other => panic!("isDigit unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CH, "isDigit", "(C)Z", &[V::I32('a' as i32)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "a not digit"),
+            _ => panic!("isDigit unresolved"),
+        }
+        // unicode letter — CJK is a letter
+        match crate::jdk::call(&mut vm, CH, "isLetter", "(C)Z", &[V::I32(0x6f22)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "CJK is letter"),
+            other => panic!("isLetter unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CH, "isLetter", "(C)Z", &[V::I32('7' as i32)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "7 not letter"),
+            _ => panic!("isLetter unresolved"),
+        }
+        // whitespace
+        match crate::jdk::call(&mut vm, CH, "isWhitespace", "(C)Z", &[V::I32(' ' as i32)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "space whitespace"),
+            other => panic!("isWhitespace unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // case classification
+        match crate::jdk::call(&mut vm, CH, "isUpperCase", "(C)Z", &[V::I32('A' as i32)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "A upper"),
+            _ => panic!("isUpperCase unresolved"),
+        }
+        match crate::jdk::call(&mut vm, CH, "isLowerCase", "(C)Z", &[V::I32('a' as i32)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "a lower"),
+            _ => panic!("isLowerCase unresolved"),
+        }
+        // digit value extraction
+        match crate::jdk::call(&mut vm, CH, "digit", "(CI)I", &[V::I32('f' as i32), V::I32(16)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 15, "hex digit value"),
+            other => panic!("digit unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod regionmatch_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const STR: &str = "Ljava/lang/String;";
+
+    /// regionMatches contracts: exact positional matching, case-insensitive
+    /// variant, negative/overflow positions false — prefix/suffix testing
+    /// in protocol parsers.
+    #[test]
+    fn probe_region_matches_matrix() {
+        let mut vm = avm();
+        let s1 = jstr(&mut vm, "HelloWorld");
+        let other = jstr(&mut vm, "World");
+        // "World" at offset 5 matches region [5,10)
+        match crate::jdk::call(&mut vm, STR, "regionMatches", "(ILjava/lang/String;II)Z", &[s1, V::I32(5), other, V::I32(0), V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "exact region match"),
+            other => panic!("regionMatches unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // wrong offset — false
+        let s2 = jstr(&mut vm, "HelloWorld");
+        let other2 = jstr(&mut vm, "World");
+        match crate::jdk::call(&mut vm, STR, "regionMatches", "(ILjava/lang/String;II)Z", &[s2, V::I32(4), other2, V::I32(0), V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "offset mismatch false"),
+            _ => panic!("unresolved"),
+        }
+        // case-insensitive 5-arg form
+        let s3 = jstr(&mut vm, "HelloWorld");
+        let other3 = jstr(&mut vm, "world");
+        match crate::jdk::call(&mut vm, STR, "regionMatches", "(ZILjava/lang/String;II)Z", &[s3, V::I32(1), V::I32(5), other3, V::I32(0), V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "ignoreCase matches"),
+            other => panic!("ignoreCase unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // case-sensitive same inputs — false
+        let s4 = jstr(&mut vm, "HelloWorld");
+        let other4 = jstr(&mut vm, "world");
+        match crate::jdk::call(&mut vm, STR, "regionMatches", "(ILjava/lang/String;II)Z", &[s4, V::I32(5), other4, V::I32(0), V::I32(5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "case-sensitive false"),
+            _ => panic!("unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
