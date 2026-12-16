@@ -6616,6 +6616,56 @@ mod localdate_arith_probe_tests {
 }
 
 #[cfg(test)]
+mod instant_epoch_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const INST: &str = "Ljava/time/Instant;";
+
+    /// Instant epoch conversions: ofEpochMilli round-trips through
+    /// toEpochMilli exactly, ofEpochSecond nano awareness — timestamp
+    /// exchange formats.
+    #[test]
+    fn probe_instant_epoch_roundtrip() {
+        let mut vm = avm();
+        let i1 = match crate::jdk::call(&mut vm, INST, "ofEpochMilli", "(J)Ljava/time/Instant;", &[V::I64(1705348800000)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("ofEpochMilli unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, INST, "toEpochMilli", "()J", &[i1]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 1705348800000, "milli round trip"),
+            other => panic!("toEpochMilli unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, INST, "getEpochSecond", "()J", &[i1]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 1705348800, "epoch second derive"),
+            other => panic!("getEpochSecond unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // comparison: earlier < later
+        let i2 = match crate::jdk::call(&mut vm, INST, "ofEpochMilli", "(J)Ljava/time/Instant;", &[V::I64(1705348800001)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        match crate::jdk::call(&mut vm, INST, "compareTo", "(Ljava/time/Instant;)I", &[i1, i2]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) < 0, "ordering"),
+            other => panic!("compareTo unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod civil_tests {
     /// civil calendar conversion pin (cont.7352): days_from_civil and
     /// civil_from_days must roundtrip across the full proleptic range

@@ -51277,3 +51277,6 @@ its regression gate in place. The reserve_rehash memory-corruption
 family (cont.7841) is consistent with having been downstream cascade
 of the mutex-state corruption — no reappearance in any post-fix run;
 recorded as probably-closed pending further negative evidence.
+
+cont.7997 (instant epoch roundtrip pinned healthy): milli round trip,
+epoch second derivation, ordering.
