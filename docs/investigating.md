@@ -53120,3 +53120,10 @@ red squares; (b) feed content EMPTY after minutes — network-backed
 async fill wedge family. Chain verdict: navigation YES, content NO —
 not counted. The onboarding persistence question (will it re-show on
 next boot? cf. cont.8230 fdroid dialog) also open.
+
+cont.8233 — babydots CONFOUND note: boot capture already shows a shape
+pile with zero input — the app auto-spawns shapes continuously, so
+tap-position verification is confounded. Probed anyway: new shapes
+appear but none at exact tap coordinates; honestly NOT counted.
+de.sudoq: blank boot (dead render). Lesson recorded: verify whether
+an app auto-animates BEFORE counting tap-spawn evidence.
