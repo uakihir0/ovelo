@@ -71,3 +71,73 @@ dispatch shrinks from 464ns to trampoline+service ~50-100ns for the
 monomorphic majority, the invoke-dominated time share roughly halves;
 compounding with field-load compilation the aggregate 2-4x on real apps
 is plausible before any inlining. Tier-2b is where 5-10x lives.
+
+## Implementation milestones (cont.8265 addendum — post-census replan)
+
+Measured context the original sketch predates: invoke scaffolding is now
+252-279ns (not 464); tier-1 coverage is 3.2% of methods on feeder boot;
+dense layout step-2 landed but the interpreter dense READ measured
+negative — slots remain valuable for tier-2 however, because compiled
+code cannot afford hashbrown lookups at all: a slot load at constant
+offset is the ONLY way to compile field access. The dense negative result
+does not weaken the tier-2 case; it changes nothing about the compiled
+field-access design.
+
+### Milestone T2a-0: interpreter-trampoline compilation of invoke-free
+### methods WITH field access (smallest real step)
+
+Scope: compile methods whose bodies use the tier-1 whitelist PLUS
+iget/iput/sget — but still no invokes, no try, no arrays. Runtime
+services needed: exactly one (field-access fallback); the fast path is
+a slot load at constant offset guarded by class match.
+
+ABI sketch: extend the tier-1 ABI with a service pointer arg:
+`fn(regs, trap, svc) -> i64` where svc is `*const` to a pinned struct of
+service function pointers (heap_get_slot, heap_put_slot, throw_npe…).
+The Vm owns the struct for process lifetime — no thread-local anchoring
+needed, coroutine-migration-safe by construction.
+
+Compile-time requirements: the iget's field ref must resolve at compile
+time to a slot position — positions are hierarchy-stable (cont.8226), so
+the guard is `class_idx == compile-time canonical declaring class` and
+the offset constant. Guards fail → service call → interpreter semantics.
+
+Expected win: unknown until measured — these are leaf accessors
+(getters/setters), which the simple_getter fast path already covers
+partially. HONEST ASSESSMENT: small. The real tier-2 win needs invokes.
+
+### Milestone T2a-1: invoke-containing methods with trampoline invokes
+
+The true capstone first step. Compiled invoke = marshal out-args into a
+service buffer, call `svc.invoke_trampoline(midx, kind, args_ptr, n)`,
+which runs the EXISTING interpreter invoke path wholesale (resolution,
+host fast paths, exec_frame). The compiled caller saves/restores its
+register window around the service call — the dex register file IS the
+regs array, so spill is free: registers already live in memory.
+
+Deopt: NOT needed for the trampoline design — resolution failures and
+host paths are interpreter semantics already, exceptions propagate as
+the tramp out-param. The compiled method only bails on shapes the
+compiler rejects AT COMPILE TIME, never at runtime.
+
+Cost model per compiled invoke: ~30-60ns service crossing vs ~250ns
+interpreter opcode+invoke — saves most of the dispatch scaffolding for
+compiled→anything calls. For compiled→compiled callees the trampoline
+itself can later learn the direct code pointer (inline cache in the
+tramp — zero compiler complexity).
+
+What makes this milestone heavy: correct inverse-register mapping
+(widths, move-result writeback), branches across invoke sites,
+cranelift regalloc fidelity for the i64 slot array (memory-backed, so
+mostly straightforward), and the compilation-unit invalidation story
+(none needed — methods are immutable).
+
+### Ordering decision
+
+T2a-1 skips T2a-0: methods that contain BOTH invokes and field accesses
+dominate real code; a compiler that handles invokes subsumes the field
+fast path. Field-access compilation is a follow-on increment inside the
+same trampoline architecture (service call first, slot-load fast path
+when positions are compile-time stable). Estimated implementation:
+service ABI + trampoline + compiler extensions ≈ multi-day; validation
+via the existing bench lanes + gate suite + real-app boots.

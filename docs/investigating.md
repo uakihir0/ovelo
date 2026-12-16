@@ -53369,6 +53369,19 @@ one stream) — updated to java-exact fresh-stream usage.
 
 Feeder boot census (4M-instruction cadence, cumulative at 16M insns): other 58.8% / iget 15.5% / invoke 12.0% / iput 5.8% / new 3.3% / arr 2.6% / sget 1.9% / sput ~0. Distribution stable across dumps. TIME-weighting (invoke ~279ns vs simple step ~11ns vs iget ~13ns): invoke ≈ 540ms-equiv vs other ≈ 103ms vs iget ≈ 32ms — **invoke is ~75-80% of interpreted time in a real app**. Confirms the shelved dense/iget lane was never the frontier; the invoke scaffolding + AOT coverage line is. Next: measure AOT tier-1 hit-rate over hot methods (OVELO_AOTDBG attribution), then tier-2 design targets the uncovered signature shapes.
 
+cont.8246 — texetescribe file-enumeration pin: app correctly displays
+its external files path (/storage/emulated/0/Android/data/<pkg>/files)
+and empty-state "contains no TXT files". Placed pangramtest.txt in the
+exact mapped host dir (shared-storage/Android/data/<pkg>/files —
+verified the mapping in io.rs/android.rs: logical path resolves there
+for owner==pkg) and rebooted: STILL empty-state. Either File.listFiles
+broken on this path (cf. lane's recent list/listFiles contract work)
+or the app's scan uses a filter path that fails. Ground truth file
+left in place for re-verification. ALSO: mastermindy shows "#%1$d"
+raw — positional format-specifier leak, second instance of the
+format-string family (tacticmaster was first). Strengthens the pin:
+java.util.Formatter positional-arg substitution broken/missing.
+
 cont.8262 (lifecycle-contract probes): read-only buffer mutation throws
 ReadOnlyBufferException correctly; ByteArrayInputStream close() is a
 no-op with reads surviving — both pinned (the BAIS behavior is java-spec
@@ -53398,3 +53411,9 @@ cont.8266 (CF completeAsync/copy/minimalCompletionStage): java 9 surface —
 completeAsync is NOT an Async-alias (arg is a Supplier); exempted from
 the suffix-strip mechanism. copy snapshots completion state independently.
 Scan residue on the CompletableFuture surface closed.
+
+cont.8247 — formatter pin refinement: dex-side String.format positional
+args HAVE a passing unit probe (probe_format_arg_index), so the %1$d
+leak in mastermindy/tacticmaster likely sits in the RESOURCES path —
+Resources.getString(id, formatArgs) substitution — not the Formatter
+itself. Lanes: check the res/getString varargs path.
