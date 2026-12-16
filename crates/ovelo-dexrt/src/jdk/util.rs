@@ -2422,6 +2422,13 @@ pub(crate) fn call(
                         HostState::Iter(std::rc::Rc::new(items), 0),
                     )))
                 }
+                "reload" => {
+                    // java semantics: clear the provider cache so the next
+                    // iteration re-scans. This implementation never caches —
+                    // load() re-reads META-INF/services on every call, so
+                    // reload is already truthful as a no-op.
+                    Some(None)
+                }
                 "load" | "loadInstalled" | "stream" => {
                     // ServiceLoader backed by the APK's META-INF/services
                     // metadata: resolve the service type from the Class

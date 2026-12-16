@@ -2151,6 +2151,12 @@ pub(crate) fn suspend_worker_until(vm: &mut Vm, due: u64) -> bool {
     // RUNNING coroutine's levels, which the cooperative discipline
     // already assumes.
     let _ = crate::jni::without_vm_lock(|| yielder.suspend(()));
+    // AOT_VM is thread-local, but the frozen activation is coroutine-local:
+    // while this coroutine slept, the host thread may have run other native
+    // frames (or the coroutine may resume on a different dispatcher thread).
+    // Republish the VM context before control can return into JIT code, or
+    // the next compiled runtime service would read a stale/null AOT_VM.
+    crate::AOT_VM.with(|c| c.set(vm as *mut Vm as usize));
     true
 }
 
@@ -9803,6 +9809,58 @@ mod tests {
             !super::suspend_worker_until(&mut vm, 0),
             "suspend from a foreign stack context must be refused"
         );
+    }
+
+    // AOT_VM is per-thread while a compiled frame is per-coroutine. The
+    // suspension return path must republish it even when the host thread
+    // ran other work (or the coroutine resumed elsewhere) while parked.
+    #[test]
+    #[allow(unsafe_code)]
+    fn suspend_resume_republishes_aot_vm() {
+        static OBSERVED: std::sync::atomic::AtomicUsize =
+            std::sync::atomic::AtomicUsize::new(0);
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let r = 424242;
+        vm.cur_runnable = r;
+        let stack = crate::GcScanStack::new(1024 * 1024);
+        vm.worker_stack_ranges.insert(r, stack.range());
+        let ptr = &mut vm as *mut Vm as usize;
+        let mut co = crate::WorkerCoroutine::with_stack(stack, |yielder, (ptr, r)| {
+            let vm = unsafe { &mut *ptr };
+            vm.worker_yielders
+                .insert(r, yielder as *const crate::WorkerYielder as usize);
+            assert!(super::suspend_worker_until(vm, 0));
+            OBSERVED.store(
+                crate::AOT_VM.with(|c| c.get()),
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            vm.worker_yielders.remove(&r);
+            Ok(None)
+        });
+        crate::AOT_VM.with(|c| c.set(ptr));
+        let first = co.resume((ptr as *mut Vm, r));
+        assert!(matches!(first, corosensei::CoroutineResult::Yield(())));
+        // Simulate the coroutine-local activation resuming after foreign
+        // native work or on another dispatcher thread: without the suspend
+        // hook's republish, JIT services would see this empty TLS slot.
+        crate::AOT_VM.with(|c| c.set(0));
+        let second = co.resume((ptr as *mut Vm, r));
+        assert!(matches!(second, corosensei::CoroutineResult::Return(_)));
+        assert_eq!(
+            OBSERVED.load(std::sync::atomic::Ordering::Relaxed),
+            ptr,
+            "suspension resume must restore the compiled frame's VM context"
+        );
+        crate::AOT_VM.with(|c| c.set(0));
     }
 
     // Boxed-integer interning: the JVM-mandated cache range is

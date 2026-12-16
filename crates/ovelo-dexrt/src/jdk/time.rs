@@ -1155,8 +1155,22 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             Some(Some(V::I32(match f {
                 1 => y as i32,                                                          // YEAR
                 2 => (mo - 1) as i32,                                                   // MONTH
-                3 => 0,        // WEEK_OF_YEAR (approx)
-                4 => 0,        // WEEK_OF_MONTH
+                3 => {
+                    // defect #209: constant 0. US-locale model
+                    // (firstDayOfWeek=Sunday, minimalDays=1) — week 1 is
+                    // the week containing Jan 1; java default week data
+                    // is locale-sensitive, documented approximation.
+                    let doy = (wms.div_euclid(86_400_000) - days_from_civil(y, 1, 1) + 1) as i32;
+                    let jan1_dow = (((days_from_civil(y, 1, 1) + 4).rem_euclid(7)) + 1) as i32; // Sun=1
+                    ((doy - 1 + jan1_dow - 1) / 7 + 1) as i32
+                }
+                4 => {
+                    // WEEK_OF_MONTH — same Sunday-start model anchored on
+                    // the 1st of the month.
+                    let dom1_civil = days_from_civil(y, mo, 1);
+                    let dom1_dow = (((dom1_civil + 4).rem_euclid(7)) + 1) as i32;
+                    ((d as i32 - 1 + dom1_dow - 1) / 7 + 1) as i32
+                }
                 5 => d as i32, // DATE / DAY_OF_MONTH
                 6 => (wms.div_euclid(86_400_000) - days_from_civil(y, 1, 1) + 1) as i32, // DAY_OF_YEAR
                 7 => ((wms.div_euclid(86_400_000) + 4).rem_euclid(7) + 1) as i32, // DAY_OF_WEEK (Sun=1)
@@ -10150,6 +10164,55 @@ mod cal_isset_probe_tests {
         let _ = crate::jdk::call(&mut vm, CAL, "set", "(II)V", &[cal, V::I32(1), V::I32(2001)]);
         let _ = crate::jdk::call(&mut vm, CAL, "setTimeInMillis", "", &[cal, V::I64(5000)]);
         assert_eq!(isset(&mut vm, 1), 0, "setTimeInMillis clears set state");
+    }
+}
+
+#[cfg(test)]
+mod cal_week_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #209 — WEEK_OF_YEAR/WEEK_OF_MONTH were constant 0.
+    /// Oracle: java.util.Calendar with US-style week data (Sunday/1).
+    #[test]
+    fn probe_calendar_weeks() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CAL: &str = "Ljava/util/Calendar;";
+        let get_at = |vm: &mut crate::Vm, y: i32, mo: i32, d: i32, f: i32| -> i32 {
+            let cal = match crate::jdk::call(vm, CAL, "getInstance", "", &[]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("getInstance unresolved"),
+            };
+            let zname = jstr(vm, "UTC");
+            let zone = match crate::jdk::call(vm, "Ljava/util/TimeZone;", "getTimeZone", "", &[zname]) {
+                Ok(Some(Some(z))) => z,
+                _ => panic!("getTimeZone unresolved"),
+            };
+            let _ = crate::jdk::call(vm, CAL, "setTimeZone", "", &[cal, zone]);
+            let _ = crate::jdk::call(vm, CAL, "set", "(III)V", &[cal, V::I32(y), V::I32(mo), V::I32(d)]);
+            match crate::jdk::call(vm, CAL, "get", "(I)I", &[cal, V::I32(f)]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => panic!("get unresolved"),
+            }
+        };
+        // 2024-01-01 Monday → week 1
+        assert_eq!(get_at(&mut vm, 2024, 0, 1, 3), 1);
+        // 2024-01-07 Sunday → week 2 (new week starts Sunday)
+        assert_eq!(get_at(&mut vm, 2024, 0, 7, 3), 2);
+        // 2024-12-29 Sunday → week 53 (leap year oracle)
+        assert_eq!(get_at(&mut vm, 2024, 11, 29, 3), 53);
+        // WEEK_OF_MONTH: 2024-06-15 (Sat) — June 1 2024 is Saturday →
+        // week 3 ((14+6-1)/7+1 = 19/7+1 = 2+1 = 3)
+        assert_eq!(get_at(&mut vm, 2024, 5, 15, 4), 3);
     }
 }
 
