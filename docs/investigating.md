@@ -52776,3 +52776,8 @@ text shows raw "Player Rating: %d" and "Solved %1$d of %2$d puzzles"
 unsubstituted, plus empty puzzle board area. Either puzzle DB never
 loads (async-fill family) or String.format varargs path defect.
 Same user-visible class as unicodepad object-leak (cont-era pin).
+
+cont.8211 (Arrays.mismatch): java 9 contract implemented — first pairwise
+difference index, length-difference point past the shorter array, -1 for
+equal; shares the NaN-bit/signed-byte equality rules with the equals arm.
+Pin covers divergence index, equality, and length mismatch.

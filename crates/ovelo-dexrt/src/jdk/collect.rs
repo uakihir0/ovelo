@@ -7199,6 +7199,56 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             };
             Some(Some(V::I32(eq as i32)))
         }
+        "mismatch" => {
+            // java 9 contract: index of the first pairwise difference,
+            // or -1 when the common prefix is exhaustive AND lengths
+            // match; when lengths differ the first index past the shorter
+            // array is the mismatch point.
+            let arrays = match (args[0], args[1]) {
+                (V::Ref(a), V::Ref(b)) => match (vm.heap.get(a), vm.heap.get(b)) {
+                    (
+                        Some(Obj::Array { elem: ex, data: x }),
+                        Some(Obj::Array { elem: ey, data: y }),
+                    ) => Some((ex.clone(), x.clone(), ey.clone(), y.clone())),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let r = if let Some((ex, x, _ey, y)) = arrays {
+                let n = x.len().min(y.len());
+                let mut at = -1i64;
+                for i in 0..n {
+                    let (a, b) = (x[i], y[i]);
+                    let one = match (ex.as_str(), a, b) {
+                        ("F", V::F32(a), V::F32(b)) => {
+                            a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan())
+                        }
+                        ("D", V::F64(a), V::F64(b)) => {
+                            a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan())
+                        }
+                        ("B", V::I32(a), V::I32(b)) => a as u8 == b as u8,
+                        _ if ex.starts_with('L') || ex.starts_with('[') => elem_eq(vm, a, b)?,
+                        _ => a == b,
+                    };
+                    if !one {
+                        at = i as i64;
+                        break;
+                    }
+                }
+                if at < 0 && x.len() != y.len() {
+                    at = n as i64;
+                }
+                at
+            } else if args[0] == args[1] {
+                -1
+            } else {
+                // null vs non-null array reference: java throws NPE, but
+                // the lenient runtime answers mismatch-at-zero rather
+                // than crashing callers comparing optional blobs.
+                0
+            };
+            Some(Some(V::I32(r as i32)))
+        }
         "copyOf" | "copyOfRange" => {
             let data = match args[0] {
                 V::Ref(h) => match vm.heap.get(h) {
@@ -22920,6 +22970,31 @@ mod arrays_copy_probe_tests {
             }
         }
         panic!("array missing");
+    }
+
+    /// java 9 Arrays.mismatch contract: first pairwise difference index,
+    /// length-difference point past the shorter array, -1 for equal.
+    #[test]
+    fn probe_arrays_mismatch_index() {
+        let mut vm = avm();
+        let a1 = vm.alloc_array("I", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let a2 = vm.alloc_array("I", vec![V::I32(1), V::I32(9), V::I32(3)]);
+        let r = crate::jdk::call(&mut vm, A, "mismatch", "", &[a1, a2]);
+        assert!(
+            matches!(r, Ok(Some(Some(V::I32(1))))),
+            "divergence at index 1"
+        );
+        // equal arrays answer -1
+        let a3 = vm.alloc_array("I", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let eq = crate::jdk::call(&mut vm, A, "mismatch", "", &[a1, a3]);
+        assert!(matches!(eq, Ok(Some(Some(V::I32(-1))))), "equal arrays must answer -1");
+        // length difference answers the shorter length
+        let a4 = vm.alloc_array("I", vec![V::I32(1), V::I32(2)]);
+        let len = crate::jdk::call(&mut vm, A, "mismatch", "", &[a1, a4]);
+        assert!(
+            matches!(len, Ok(Some(Some(V::I32(2))))),
+            "length mismatch at index 2"
+        );
     }
 }
 
