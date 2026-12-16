@@ -50065,6 +50065,20 @@ unlock semantics. Flake hunt running in background — six consecutive
 green runs in the foreground hunt, the failing instance (~1-in-7)
 remains uncaptured; 20-run background batch in flight.
 
+cont.7817 — minesweeper board renders beautifully (6x11 blue-cell grid,
+Easy header, mine count 7, MARK MINES) after SKIP→NEW GAME chain, but
+cell taps don't reveal: TOUCHDBG shows tap hits a plain LinearLayout
+leaf (h18482, a0+a1) with NO performClick and no further dispatch —
+the grid cells are custom-drawn inside rows and input dies at the leaf.
+PIN: AOSP dispatchTouchEvent falls back to the parent ViewGroup's own
+onTouchEvent when no child consumes — if the runtime instead dead-ends
+at unconsuming leaves, every custom-grid game (minesweeper here,
+possibly sudoku boards/fish.rings arrows) is input-blocked even though
+events reach the window. This may be the true mechanism behind several
+'custom-canvas input' observations — a dispatch-fallback gap, not
+coordinate or listener problems. Lane target with repro: secuso
+minesweeper tap at logical (100,300) on the board.
+
 cont.7859 (writeUTF/readUTF wire-format pinned healthy): modified
 UTF-8 with the 2-byte length prefix round-trips exactly through
 multibyte content, length prefix matches payload byte count — the
