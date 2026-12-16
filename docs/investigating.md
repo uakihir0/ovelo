@@ -50805,3 +50805,38 @@ cont.7927 (UUID contracts pinned healthy): random uniqueness, canonical
 
 cont.7928 (LocalDate arithmetic pinned healthy): exact field carriage,
 month crossing, leap-aware lengths.
+
+## cont.7862
+
+Perf lane note (static analysis, gate-run window): vm_lock cost shape.
+`invoke` self-locks (lib.rs "invoke self-locks" comment) — every dex
+method invocation acquires the recursive pthread mutex AND performs
+depth_inc/depth_dec, each of which locks the process-global DEPTHS
+std::sync::Mutex and does a hashbrown hash+lookup keyed by pthread id.
+That is two extra global-mutex round trips plus hashing per invoke on
+the hottest path in the runtime. Post-cont.7861 the ownership
+discipline is exact — only the owning thread can ever lock or unlock
+at any instant, and migration only happens at zero net held levels —
+so a single atomic u32 recursion counter now carries the same
+information as the per-thread map (non-owners cannot hold levels, so
+whoever reads a nonzero count IS the owner; without_vm_lock windows
+keep the invariant because relock blocking is atomic at the first
+iteration). Replacing the map+mutex with one atomic would remove two
+global serialization points per invoke. Needs measurement before
+surgery; the depth diagnostics lose some resolution (which thread
+leaked) but the EPERM logging remains. Filed as a perf candidate, not
+yet verified hot — census/profiling first.
+
+Green-stripe lane reconnaissance (bitmap decode/render): decode is
+host-side image-crate to_rgba8 (correct in isolation); scale_rgba
+nearest-neighbor arithmetic verified correct; blit_scaled sampling
+arithmetic verified correct. Suspects remaining: (a) the inBitmap
+reuse path — Glide pool bitmaps whose dimensions mismatch the decode
+get scaled writes, but Android's real contract is exact-size;
+deviation shape unverified; (b) ImageDecoder vs BitmapFactory path
+selection in modern Glide — which path fossify gallery actually takes
+is unverified; (c) capture/replay op path CanvasOp::Bitmap dimension
+handling. Decisive experiment ready-made: OVELO_BMPDUMP dumps source
+rasters as PPM — clean source + striped screen incriminates the blit,
+striped source incriminates decode/commit. Run against fossify gallery
+thumbnails after the gate suite.
