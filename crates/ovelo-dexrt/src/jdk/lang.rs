@@ -16425,6 +16425,65 @@ mod math_func_probe_tests {
 }
 
 #[cfg(test)]
+mod strbuilder_edit_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SB: &str = "Ljava/lang/StringBuilder;";
+
+    /// StringBuilder positional editing: insert shifts right, delete
+    /// removes the range, replace splices — template engines and text
+    /// mutation pipelines compose these.
+    #[test]
+    fn probe_builder_positional_edits() {
+        let mut vm = avm();
+        let seed = jstr(&mut vm, "abcdef");
+        let sb = host(&mut vm, SB, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "(Ljava/lang/String;)V", &[sb, seed]);
+        // insert "XX" at 2 — abXXcdef
+        let ins = jstr(&mut vm, "XX");
+        let r = crate::jdk::call(&mut vm, SB, "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb, V::I32(2), ins]);
+        assert!(r.is_ok(), "insert ok");
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("abXXcdef"), "insert shifts"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // delete(2,4) — back to abcdef
+        let _ = crate::jdk::call(&mut vm, SB, "delete", "(II)Ljava/lang/StringBuilder;", &[sb, V::I32(2), V::I32(4)]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("abcdef"), "delete removes range"),
+            _ => panic!("toString unresolved"),
+        }
+        // replace(0,3,"z") — zdef
+        let z = jstr(&mut vm, "z");
+        let _ = crate::jdk::call(&mut vm, SB, "replace", "(IILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb, V::I32(0), V::I32(3), z]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("zdef"), "replace splices"),
+            _ => panic!("toString unresolved"),
+        }
+        // reverse
+        let _ = crate::jdk::call(&mut vm, SB, "reverse", "()Ljava/lang/StringBuilder;", &[sb]);
+        match crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("fedz"), "reverse"),
+            _ => panic!("toString unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

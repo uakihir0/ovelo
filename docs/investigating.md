@@ -50698,3 +50698,6 @@ than pthread ownership, (b) pinning coroutines to host threads while
 holding the VM lock, (c) releasing the lock across all suspension
 points. Analysis before surgery — the locking semantics protect real
 cross-thread races with JNI env callbacks.
+
+cont.7917 (StringBuilder positional edits pinned healthy): insert
+shift, delete range, replace splice, reverse — exact string results.
