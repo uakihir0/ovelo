@@ -50208,3 +50208,19 @@ instead of least-recently-used, degrading every image/cache layer to
 FIFO. The flag now lives in a pseudo slot and hit-gets move the entry
 to the backing tail; pinned through keySet iteration order (b,c,a
 after touching a).
+
+cont.7867 (mystery flake root-caused and fixed + pseudo-key collision
+fixed): the recurring 1-in-27 full-suite failure was captured mid-act:
+probe_files_readallbytes raced probe_files_exists_contract — both used
+the literal fixture name "files-probe.bin" in the shared host sandbox,
+and the exists test's truncating FileOutputStream ctor emptied the file
+between the reader's write and read (left:0 right:2). Same family:
+probe_fis_eof_persistent covertly DEPENDED on the leftover artifact of
+probe_file_write_read_roundtrip ("rt-test.bin") — an inter-test
+ordering dependency masquerading as coverage. Fixtures renamed unique
+per test and the eof test made self-sufficient. Separately, the
+access-order pseudo key MAX-1508 collided with view.rs P_IME_OPTIONS
+(the collision-audit pin caught it — working as intended); rekeyed to
+MAX-7017. Harness lesson banked: every literal fixture filename in a
+test is a shared-filesystem race candidate — grep for duplicate
+fixture literals before landing file-touching probes.
