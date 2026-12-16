@@ -3126,7 +3126,9 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         // are already absolute). 37 stub hits/wave.
         ("Ljava/time/Instant;", "atZone" | "atOffset") => {
             let ms = millis_of(vm, args[0]);
-            let off = zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+            let zv = args.get(1).copied().unwrap_or(V::I64(0));
+            // the input IS an instant — resolve the zone AT it directly
+            let off = zone_off_ms_at(vm, zv, ms);
             let zh = host(
                 vm,
                 "Ljava/time/ZonedDateTime;",
@@ -3134,6 +3136,9 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             );
             if let V::Ref(zhh) = zh {
                 pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
+                if matches!(zv, V::Ref(h) if h != 0) {
+                    pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+                }
             }
             Some(Some(zh))
         }
@@ -4141,8 +4146,9 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             "ofInstant" => {
                 // ofInstant(Instant, ZoneId) — apply the zone offset so
                 // dates near midnight land on the right day.
-                let ms = millis_of(vm, *args.first().unwrap_or(&V::I64(0)))
-                    + zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+                let inst = millis_of(vm, *args.first().unwrap_or(&V::I64(0)));
+                let ms = inst
+                    + zone_off_ms_at(vm, args.get(1).copied().unwrap_or(V::I64(0)), inst);
                 Some(Some(host(
                     vm,
                     "Ljava/time/LocalDate;",
@@ -4515,10 +4521,20 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             }
             let zoned = args.len() > 1;
             if zoned {
-                let off = zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+                let zv = args.get(1).copied().unwrap_or(V::I64(0));
+                // wall input: iterative zone resolution + propagation
+                let off = if matches!(zv, V::Ref(h) if h != 0) {
+                    let off0 = zone_off_ms_at(vm, zv, ms);
+                    zone_off_ms_at(vm, zv, ms - off0)
+                } else {
+                    zone_off_ms(vm, zv)
+                };
                 let zh = host(vm, "Ljava/time/ZonedDateTime;", HostState::Millis(ms));
                 if let V::Ref(zhh) = zh {
                     pseudo_set(vm, zhh, P_ZONED_OFF, V::I64(off));
+                    if matches!(zv, V::Ref(h) if h != 0) {
+                        pseudo_set(vm, zhh, P_ZONED_ZONE, zv);
+                    }
                 }
                 Some(Some(zh))
             } else {
@@ -4740,8 +4756,9 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                         millis_of(vm, *args.first().unwrap_or(&V::I64(0))),
                     );
                 }
-                let ms = millis_of(vm, *args.first().unwrap_or(&V::I64(0)))
-                    + zone_off_ms(vm, args.get(1).copied().unwrap_or(V::I64(0)));
+                let inst = millis_of(vm, *args.first().unwrap_or(&V::I64(0)));
+                let ms = inst
+                    + zone_off_ms_at(vm, args.get(1).copied().unwrap_or(V::I64(0)), inst);
                 Some(Some(host(
                     vm,
                     "Ljava/time/LocalDateTime;",
@@ -4894,10 +4911,18 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
         // encoding with the supplied zone exactly once; returning the
         // civil millis unshifted placed every converted instant a full
         // zone offset away from the truth.
-        let off = args
-            .get(1)
-            .map(|v| zone_off_ms(vm, *v))
-            .unwrap_or_else(|| host_tz_offset_ms(ms));
+        // Resolve the zone AT THE CONVERSION INSTANT (iteratively),
+        // not at today — a fixed-now resolution mis-offsets every
+        // conversion of a wall time on the other side of a DST
+        // transition from the current date (defect #147).
+        let off = match args.get(1).copied() {
+            Some(zv) if matches!(zv, V::Ref(h) if h != 0) => {
+                let off0 = zone_off_ms_at(vm, zv, ms);
+                zone_off_ms_at(vm, zv, ms - off0)
+            }
+            Some(zv) => zone_off_ms(vm, zv),
+            None => host_tz_offset_ms(ms),
+        };
         if crate::dbg_flag("OVELO_TIMEDBG") {
             eprintln!("[time] LDT.toInstant ms={ms} off={off} nargs={}", args.len());
         }
@@ -4910,10 +4935,14 @@ fn localdatetime_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
     if name == "toEpochSecond" {
         // toEpochSecond([ZoneOffset]) — with the millis-as-UTC model the
         // offset variant subtracts the supplied offset.
-        let off = args
-            .get(1)
-            .map(|v| zone_off_ms(vm, *v))
-            .unwrap_or(0);
+        let off = match args.get(1).copied() {
+            Some(zv) if matches!(zv, V::Ref(h) if h != 0) => {
+                let off0 = zone_off_ms_at(vm, zv, ms);
+                zone_off_ms_at(vm, zv, ms - off0)
+            }
+            Some(zv) => zone_off_ms(vm, zv),
+            None => 0,
+        };
         return Ok(Some(Some(V::I64((ms - off).div_euclid(1000)))));
     }
     Ok(match name {
@@ -8582,6 +8611,55 @@ mod zdt_dst_arith_probe_tests {
         };
         let truth2 = super::civil_ms(2024, 1, 31) + 1 * 3_600_000;
         assert_eq!(ti2, truth2, "atZone instant resolves through the zone");
+        // defect #147: LocalDateTime.toInstant resolves the zone AT
+        // the converted instant — a JANUARY wall in America/Los_Angeles
+        // is PST (-8h) regardless of what season TODAY is
+        let zlaid = jstr(&mut vm, "America/Los_Angeles");
+        let zla = match crate::jdk::call(&mut vm, "Ljava/time/ZoneId;", "of", "(Ljava/lang/String;)Ljava/time/ZoneId;", &[zlaid]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ZoneId.of unresolved"),
+        };
+        let ldjan = match crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "of", "(IIIIII)Ljava/time/LocalDateTime;", &[V::I32(2024), V::I32(1), V::I32(15), V::I32(12), V::I32(0), V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ldjan unresolved"),
+        };
+        let tj = match crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "toInstant", "(Ljava/time/ZoneId;)Ljava/time/Instant;", &[ldjan, zla]) {
+            Ok(Some(Some(i))) => super::millis_of(&vm, i),
+            other => panic!("toInstant(ZoneId) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // 2024-01-15T12:00 PST == 2024-01-15T20:00Z exactly
+        let truthj = super::civil_ms(2024, 1, 15) + 20 * 3_600_000;
+        assert_eq!(tj, truthj, "January LA wall resolves through PST (-8h), not today's offset");
+        // JULY wall in LA is PDT (-7h) — the complement pin, non-vacuous
+        // in the winter half of the year (a frozen-at-now resolution
+        // answers PST and fails this)
+        let ldjul = match crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "of", "(IIIIII)Ljava/time/LocalDateTime;", &[V::I32(2024), V::I32(7), V::I32(15), V::I32(12), V::I32(0), V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ldjul unresolved"),
+        };
+        let tju = match crate::jdk::call(&mut vm, "Ljava/time/LocalDateTime;", "toInstant", "(Ljava/time/ZoneId;)Ljava/time/Instant;", &[ldjul, zla]) {
+            Ok(Some(Some(i))) => super::millis_of(&vm, i),
+            _ => panic!("toInstant-jul unresolved"),
+        };
+        // 2024-07-15T12:00 PDT == 2024-07-15T19:00Z exactly
+        let truthju = super::civil_ms(2024, 7, 15) + 19 * 3_600_000;
+        assert_eq!(tju, truthju, "July LA wall resolves through PDT (-7h)");
+        // Instant.atZone resolves AT the instant: the SAME instant
+        // renders in LA through the season-correct offset. 2024-01-15
+        // noon UTC renders hour 4 (PST -8); 2024-07-15 noon UTC renders
+        // hour 5 (PDT -7)
+        for (mo, expect_hr) in [(1i64, 4i32), (7, 5)] {
+            let inst_ms = super::civil_ms(2024, mo, 15) + 12 * 3_600_000;
+            let inst = crate::jdk::host(&mut vm, "Ljava/time/Instant;", crate::jdk::HostState::Millis(inst_ms));
+            let az = match crate::jdk::call(&mut vm, "Ljava/time/Instant;", "atZone", "(Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[inst, zla]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("Instant.atZone unresolved"),
+            };
+            match crate::jdk::call(&mut vm, ZDT, "getHour", "()I", &[az]) {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), expect_hr, "month {mo} renders the season-correct LA hour"),
+                _ => panic!("getHour unresolved"),
+            }
+        }
     }
 }
 
