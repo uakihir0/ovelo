@@ -23467,6 +23467,83 @@ mod atomic_probe_tests {
 }
 
 #[cfg(test)]
+mod atomic_arr_width_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// AtomicLongArray keeps full 64-bit width per element — width
+    /// confusion truncates counters/timestamps stored in atomic arrays.
+    #[test]
+    fn probe_atomiclongarray_width() {
+        let mut vm = avm();
+        const ALA: &str = "Ljava/util/concurrent/atomic/AtomicLongArray;";
+        let a = host(&mut vm, ALA, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ALA, "<init>", "(I)V", &[a, V::I32(2)]);
+        let big: i64 = 0x1_0000_0001; // exceeds 32 bits
+        let _ = crate::jdk::call(&mut vm, ALA, "set", "(IJ)V", &[a, V::I32(0), V::I64(big)]);
+        match crate::jdk::call(&mut vm, ALA, "get", "(I)J", &[a, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), big, "full 64-bit width retained"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // element isolation
+        match crate::jdk::call(&mut vm, ALA, "get", "(I)J", &[a, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "other element unaffected"),
+            other => panic!("get unresolved"),
+        }
+        // getAndIncrement returns prior
+        match crate::jdk::call(&mut vm, ALA, "getAndIncrement", "(I)J", &[a, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), big, "returns pre-increment value"),
+            other => panic!("getAndIncrement unresolved"),
+        }
+    }
+
+    /// AtomicReferenceArray stores object identity per element — type
+    /// confusion with integer arrays corrupts reference elements.
+    #[test]
+    fn probe_atomicreferencearray_identity() {
+        let mut vm = avm();
+        const ARA: &str = "Ljava/util/concurrent/atomic/AtomicReferenceArray;";
+        let a = host(&mut vm, ARA, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ARA, "<init>", "(I)V", &[a, V::I32(2)]);
+        let obj = jstr(&mut vm, "element");
+        let _ = crate::jdk::call(&mut vm, ARA, "set", "(ILjava/lang/Object;)V", &[a, V::I32(1), obj]);
+        match crate::jdk::call(&mut vm, ARA, "get", "(I)Ljava/lang/Object;", &[a, V::I32(1)]) {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t, "element", "reference element round-trips");
+            }
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // compareAndSet identity semantics
+        let obj2 = jstr(&mut vm, "replacement");
+        match crate::jdk::call(&mut vm, ARA, "compareAndSet", "(ILjava/lang/Object;Ljava/lang/Object;)Z", &[a, V::I32(1), obj, obj2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "cas succeeds with correct expect"),
+            other => panic!("cas unresolved"),
+        }
+        match crate::jdk::call(&mut vm, ARA, "get", "(I)Ljava/lang/Object;", &[a, V::I32(1)]) {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t, "replacement", "cas installed the update");
+            }
+            other => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod vector_legacy_hashtable_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -719,6 +719,84 @@ pub(crate) fn call(
     // getBaseLevel) is exact for single-direction paragraphs — mixed
     // embedding-level resolution is the full UBA and out of scope; the
     // no-RTL fast path covers the overwhelming majority of app text.
+    // java.text.Normalizer — canonical/compatibility decomposition and
+    // composition per UAX #15. Apps normalizing international text
+    // (search indexes, file names, credential matching) depend on the
+    // exact forms; the unicode-normalization crate implements the full
+    // algorithm including Hangul and composition exclusions.
+    if class == "Ljava/text/Normalizer;" {
+        use unicode_normalization::UnicodeNormalization;
+        let form_of = |v: Option<V>| -> u8 {
+            // Form enum ordinal: NFC=0 NFD=1 NFKC=2 NFKD=3 (java declaration
+            // order). Resolve the receiver/argument enum's ordinal via its
+            // host state or name pseudo when present.
+            match v {
+                Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(s),
+                        ..
+                    }) => match s.as_str() {
+                        "NFD" => 1,
+                        "NFKC" => 2,
+                        "NFKD" => 3,
+                        _ => 0,
+                    },
+                    Some(Obj::Instance { .. }) => {
+                        // dex enum instance — ordinal reads its declaration
+                        // index via the enum helper when resolvable;
+                        // default NFC otherwise.
+                        match super::lang::enum_ordinal(vm, V::Ref(h)) {
+                            o if o >= 0 && o <= 3 => o as u8,
+                            _ => 0,
+                        }
+                    }
+                    _ => 0,
+                },
+                _ => 0,
+            }
+        };
+        let normalize_impl = |input: String, form: u8| -> String {
+            match form {
+                1 => input.nfd().collect(),
+                2 => input.nfkc().collect(),
+                3 => input.nfkd().collect(),
+                _ => input.nfc().collect(),
+            }
+        };
+        return Ok(Some(match name {
+            "normalize" => {
+                // static normalize(CharSequence src, Form form)
+                let input = args
+                    .iter()
+                    .find_map(|a| sv(vm, *a))
+                    .unwrap_or_default();
+                // the form enum is the argument whose class is the Form
+                // enum — host enum state strings are stringly too, so a
+                // "not a string" test cannot discriminate them
+                let formv = args.iter().copied().find(|a| {
+                    matches!(a, V::Ref(h) if *h != 0)
+                        && crate::jdk::class_of(vm, *a).contains("Normalizer$Form")
+                });
+                let form = form_of(formv);
+                let out = normalize_impl(input, form);
+                Some(jdynstr(vm, &out))
+            }
+            "isNormalized" => {
+                let input = args
+                    .iter()
+                    .find_map(|a| sv(vm, *a))
+                    .unwrap_or_default();
+                let formv = args.iter().copied().find(|a| {
+                    matches!(a, V::Ref(h) if *h != 0)
+                        && crate::jdk::class_of(vm, *a).contains("Normalizer$Form")
+                });
+                let form = form_of(formv);
+                let out = normalize_impl(input.clone(), form);
+                Some(V::I32((out == input) as i32))
+            }
+            _ => return Ok(None),
+        }));
+    }
     if class == "Ljava/text/Bidi;" {
         let strong_rtl = |u: u32| -> bool {
             // Hebrew, Arabic/Syriac/Thaana/NKo/Samaritan/Mandaic blocks,
@@ -4166,6 +4244,71 @@ mod sdf_zone_probe_tests {
         match crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[f, d]) {
             Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("12:00"), "LA noon rendering"),
             other => panic!("format unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod normalizer_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn nvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const NZ: &str = "Ljava/text/Normalizer;";
+
+    /// UAX #15 canonical forms: e+combining-acute composes under NFC and
+    /// decomposes under NFD — the sample straight from the spec.
+    #[test]
+    fn probe_normalizer_canonical_forms() {
+        let mut vm = nvm();
+        let nfd_form = host(&mut vm, "Ljava/text/Normalizer$Form;", HostState::StrBuf("NFD".into()));
+        let nfc_form = host(&mut vm, "Ljava/text/Normalizer$Form;", HostState::StrBuf("NFC".into()));
+        // precomposed é U+00E9 decomposes to e + U+0301 under NFD
+        let src = jstr(&mut vm, "\u{E9}");
+        match crate::jdk::call(&mut vm, NZ, "normalize", "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Ljava/lang/String;", &[src, nfd_form]) {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t, "e\u{301}", "NFD decomposes precomposed é, got {:?}", t);
+            }
+            other => panic!("normalize unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // combining sequence composes back under NFC
+        let src2 = jstr(&mut vm, "e\u{301}");
+        match crate::jdk::call(&mut vm, NZ, "normalize", "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Ljava/lang/String;", &[src2, nfc_form]) {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t, "\u{e9}", "NFC composes, got {:?}", t);
+            }
+            other => panic!("normalize unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // isNormalized: the composed form is already NFC
+        let src3 = jstr(&mut vm, "\u{E9}");
+        let nfc2 = host(&mut vm, "Ljava/text/Normalizer$Form;", HostState::StrBuf("NFC".into()));
+        match crate::jdk::call(&mut vm, NZ, "isNormalized", "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Z", &[src3, nfc2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "composed form is NFC-normalized"),
+            other => panic!("isNormalized unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // Hangul: U+AC00 composes from U+1100 U+1161 under NFC
+        let jamo = jstr(&mut vm, "\u{1100}\u{1161}");
+        let nfc3 = host(&mut vm, "Ljava/text/Normalizer$Form;", HostState::StrBuf("NFC".into()));
+        match crate::jdk::call(&mut vm, NZ, "normalize", "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Ljava/lang/String;", &[jamo, nfc3]) {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t, "\u{AC00}", "hangul jamo compose, got {:?}", t);
+            }
+            other => panic!("normalize unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }

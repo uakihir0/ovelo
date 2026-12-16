@@ -51834,3 +51834,48 @@ tap confirmed working meanwhile (bottom-nav input fine). Probe
 negatives this round: chogan onboarding taps zero-diff (compose
 family), TimeR FAB no-op, secuso notes near-blank, arity keypad
 clickview-blind (custom keypad).
+
+cont.8060 (TZif parser mutation-fuzz insurance): the zoneinfo binary
+parser joins the fuzz-pinned parser family — truncation sweep, byte
+corruption, and count-field amplification (u32::MAX in the count slots)
+all parse panic-free. tzif_parse_bytes split out pure for testability.
+
+cont.8061 (java.text.Normalizer implemented): zero-implementation class —
+normalize/isNormalized for all four forms via unicode-normalization
+(already a dependency for the db lane). UAX #15 spec samples pinned:
+canonical decomposition/composition of é, Hangul jamo composition.
+Form-enum argument discrimination lesson: host enum state strings are
+stringly, so stringness cannot discriminate the CharSequence argument
+from the Form argument — class_of must.
+
+## cont.7872
+
+Reader verification post-gzip-fix: article reader opens cleanly (title,
+author, date, read-time all correct), zero gzip/zip errors in the log —
+the blob read path now accepts the files. RESIDUAL LEAF: the reader
+body area renders blank even though the blob read no longer throws —
+either slow interpreted HTML-to-text layout or a downstream leaf in the
+body-text chain (the same screen rendered fully in the cont.7746 era,
+so this is either a regression or content-dependent). Next probe:
+dumpview/frame_texts on the reader screen after a long settle, and
+trace whether blobInputStream content reaches the body composable.
+Eliminated since: open_articles_with invalid value ('default' vs the
+correct empty string) — correcting it changed nothing. CPU stays 0.0
+with a static log, so the body chain is idle-wedged or silently empty,
+not slow. The blob HTML (<h3 id="-features">...) needs html-to-text
+conversion for display — prime suspect is the conversion chain producing
+empty output silently rather than the read itself.
+
+cont.8062 (java.time.Year implemented): zero-implementation class — of/
+getValue/isLeap (incl. century+400 rules)/length/plusYears/minusYears/
+atMonth/atDay/isBefore/isAfter. Leap-rule matrix pinned (2024 leap,
+1900 not, 2000 leap).
+
+cont.8063 (java.time.MonthDay implemented): recurring-date carrier —
+of/getMonthValue/getDayOfMonth/atYear/isValidYear/isBefore/isAfter.
+ISO clamp rule pinned: feb 29 atYear lands on feb 28 in non-leap years.
+
+cont.8064 (atomic array width/identity health pinned): AtomicLongArray
+retains full 64-bit width with element isolation and pre-increment
+return; AtomicReferenceArray round-trips object identity with CAS
+semantics. Both healthy — the generic atomic catch-all handles them.
