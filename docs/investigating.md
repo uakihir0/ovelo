@@ -51259,3 +51259,18 @@ month-length-aware day arithmetic.
 
 cont.7995 (atomiclong arithmetic pinned healthy): add accumulation, cas
 success/failure discrimination, no-overwrite on mismatch.
+
+## cont.7865
+
+vm_lock fix definitive validation: 18.5-minute scroll-churn soak —
+the exact workload shape of the pre-fix 10-20 minute crash window —
+with the drag hammer alternating compose-scroll drags the whole time.
+Result: 749 hammer cycles (1498 drags), process ALIVE at the end,
+zero vmlock failure lines, zero crashes/aborts/panics, zero depth
+milestones (pre-fix corrupted accounting hit tls=1024+ within a
+minute). Combined with gate suite r45 24/24 first-try green and the
+in-suite vmlock-verify gate, the status-134 family is closed with
+its regression gate in place. The reserve_rehash memory-corruption
+family (cont.7841) is consistent with having been downstream cascade
+of the mutex-state corruption — no reappearance in any post-fix run;
+recorded as probably-closed pending further negative evidence.
