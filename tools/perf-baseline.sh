@@ -5,8 +5,8 @@
 # the post-gates measurement validates stability on an idle machine.
 # Baselines (2026-12-17, post native-lane pooling + write centralization,
 # dev profile opt-level=2):
-#   dense 94.0M insn/s, iget 82.0M insn/s, invoke 267 ns/invoke,
-#   interpreted-frame invoke 232 ns/invoke. Benches run SEQUENTIALLY:
+#   dense 94.0M insn/s, iget 82.0M insn/s, invoke 255 ns/invoke,
+#   interpreted-frame invoke 214 ns/invoke. Benches run SEQUENTIALLY:
 #   cargo test otherwise executes ignored throughput benches in parallel
 #   and the lanes distort each other by up to 2x.
 # Tolerance: -15% throughput / +20% ns-invoke before failing — benches are
@@ -26,8 +26,8 @@ fail=""
 awk_check() { awk -v m="$1" -v b="$2" -v t="$3" 'BEGIN{exit !(m+0 < b*t)}'; }
 if [ -n "$dense" ] && awk_check "$dense" 94.0 0.85; then fail="$fail dense(${dense}M<79.9M)"; fi
 if [ -n "$iget" ] && awk_check "$iget" 82.0 0.85; then fail="$fail iget(${iget}M<69.7M)"; fi
-if [ -n "$inv" ] && [ "$inv" -gt 320 ]; then fail="$fail invoke(${inv}ns>320ns)"; fi
-if [ -n "$frame" ] && [ "$frame" -gt 278 ]; then fail="$fail frame(${frame}ns>278ns)"; fi
+if [ -n "$inv" ] && [ "$inv" -gt 306 ]; then fail="$fail invoke(${inv}ns>306ns)"; fi
+if [ -n "$frame" ] && [ "$frame" -gt 257 ]; then fail="$fail frame(${frame}ns>257ns)"; fi
 if [ -z "$dense" ] || [ -z "$iget" ] || [ -z "$inv" ] || [ -z "$frame" ]; then fail="$fail missing-bench-output"; fi
 if [ -n "$fail" ]; then echo "PERF REGRESSION:$fail"; exit 1; fi
 echo "perf baselines hold"

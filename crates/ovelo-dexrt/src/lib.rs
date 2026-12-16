@@ -684,6 +684,29 @@ pub(crate) fn dbg_value(name: &'static str) -> Option<std::rc::Rc<str>> {
         v
     })
 }
+
+/// One process-lifetime master answer for the invoke-entry probe family.
+/// Every diagnostic configuration input is process-launch state; when the
+/// family is entirely off, hot invoke paths short-circuit on this single
+/// atomic load instead of walking a dozen independent probe gates.
+pub(crate) fn invoke_probes_enabled() -> bool {
+    static INVOKE_PROBES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *INVOKE_PROBES.get_or_init(|| {
+        let hf = crate::hotflags();
+        hf.wtrace || hf.obsdbg || hf.cryptodbg || hf.invdbg || hf.mcount
+            || hf.eqdbg || hf.cordbg || hf.appdbg || hf.mtracer
+            || hf.mtracea || hf.mtracet || hf.mtracedump || hf.hotcall
+            || hf.viewdbg || hf.fragdbg || hf.kpdbg || hf.dsddbg
+            || hf.canceldbg || hf.ringdbg || hf.invkhist || hf.logdbg
+            || hf.scope_nocancel || hf.imgdbg2 || hf.ctorres || hf.dsdbg
+            || hf.mtracedumparg
+            || std::env::var_os("OVELO_METHDBG").is_some()
+            || std::env::var_os("OVELO_MTRACE").is_some()
+            || std::env::var_os("OVELO_MTRACERECV").is_some()
+            || std::env::var_os("OVELO_MTRACERET").is_some()
+            || std::env::var_os("OVELO_MOVEDBG").is_some()
+    })
+}
 fn errd(cause: &str, detail: String) -> OveloError {
     OveloError::new(ErrorCategory::DexUnsupported, Phase::DexExec, cause).with_detail(detail)
 }
@@ -11829,7 +11852,7 @@ impl Vm {
     }
 
     fn invoke(&mut self, midx: GIdx, args: Vec<V>, kind: InvokeKind) -> Rt<Option<V>> {
-        if crate::dbg_flag("OVELO_CRYPTODBG") {
+        if crate::invoke_probes_enabled() && crate::hotflags().cryptodbg {
             if let Ok(ms) = self.method_sig(midx) {
                 if ms.0.contains("avax/crypto") {
                     println!("[cryptodbg] invoke-outer {}.{}", ms.0, ms.1);
@@ -11843,7 +11866,7 @@ impl Vm {
         let out = self.invoke_inner(midx, args, kind, false);
         // OVELO_MTRACERET=<comma-substrings>: post-invocation result trace —
         // the read-side visibility probe: what a state read actually returns.
-        if let Some(f) = crate::dbg_value("OVELO_MTRACERET") {
+        if let Some(f) = if crate::invoke_probes_enabled() { crate::dbg_value("OVELO_MTRACERET") } else { None } {
             if let Ok(ms) = self.method_sig(midx) {
                 let td = format!("{};.{}", ms.0, ms.1);
                 if f.split(',').any(|p| !p.is_empty() && td.contains(p)) {
@@ -11896,6 +11919,10 @@ impl Vm {
         // thread racing them crashed MF at boot with "RefCell already
         // borrowed" in type_desc_of.
         let _vmlock = jni::vm_lock();
+        // Master probe gate (cont.8261 follow): when no probe env is set
+        // every gate below is false and every block is a no-op, so one
+        // process-lifetime answer short-circuits the universal prefix.
+        let inprobes = crate::invoke_probes_enabled();
         // Worker-thread method-entry tracer (cont.7324 tooling): the
         // feeder pre-network stall leaves every worker idle with zero
         // forensic evidence — the suspension point is invisible. Tracing
@@ -11904,7 +11931,7 @@ impl Vm {
         // is submitted, ending at the frame that never resumes. Main
         // thread excluded — its animation churn swamps everything.
         static WTRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *WTRACE.get_or_init(|| crate::hotflags().wtrace) {
+        if inprobes && *WTRACE.get_or_init(|| crate::hotflags().wtrace) {
             let is_main = self
                 .runnable_main
                 .get(&self.cur_runnable)
@@ -11927,7 +11954,7 @@ impl Vm {
         // issuer-side guest stack: which RememberObserver lifecycle
         // callback fired and what invoked it.
         static OBSDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *OBSDBG.get_or_init(|| crate::hotflags().obsdbg) {
+        if inprobes && *OBSDBG.get_or_init(|| crate::hotflags().obsdbg) {
             let desc = self.describe_method(midx);
             if desc.contains("<init>") {
                 if let Some(V::Ref(sh)) = args.get(1) {
@@ -12001,13 +12028,13 @@ impl Vm {
         thread_local! {
             static CALLER_STACK: std::cell::RefCell<Vec<GIdx>> = const { std::cell::RefCell::new(Vec::new()) };
         }
-        let _caller_guard = if crate::dbg_value("OVELO_MTRACE").is_some() {
+        let _caller_guard = if inprobes && crate::dbg_value("OVELO_MTRACE").is_some() {
             CALLER_STACK.with(|c| c.borrow_mut().push(midx));
             Some(CallerGuard)
         } else {
             None
         };
-        if crate::hotflags().cryptodbg {
+        if inprobes && crate::hotflags().cryptodbg {
             use std::cell::Cell;
             thread_local! {
                 static DEPTH: Cell<u32> = const { Cell::new(0) };
@@ -12110,7 +12137,7 @@ impl Vm {
             }
         }
         static IDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *IDBG.get_or_init(|| crate::hotflags().invdbg) {
+        if inprobes && *IDBG.get_or_init(|| crate::hotflags().invdbg) {
             static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if n < 40 {
@@ -12122,7 +12149,7 @@ impl Vm {
         // stderr. Mining hot unimplemented/stubbed methods starts here
         // (cont.328).
         static MCOUNT_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *MCOUNT_ON.get_or_init(|| crate::hotflags().mcount) {
+        if inprobes && *MCOUNT_ON.get_or_init(|| crate::hotflags().mcount) {
             static COUNTS: std::sync::OnceLock<std::sync::Mutex<(u64, std::collections::HashMap<u64, u64>)>> =
                 std::sync::OnceLock::new();
             let dump = {
@@ -12148,12 +12175,12 @@ impl Vm {
                 }
             }
         }
-        let mtrace = crate::dbg_value("OVELO_MTRACE");
+        let mtrace = if inprobes { crate::dbg_value("OVELO_MTRACE") } else { None };
             // Equals-hook (cont.493): protobuf's keyset
     // round-trip self-test fails equality with no
     // exception — dump both operands' field-key
     // spaces and value shapes at the comparison.
-    if crate::hotflags().eqdbg && args.len() == 2 && self.method_sig(midx).map(|ms| ms.1.as_str() == "equals").unwrap_or(false) {
+    if inprobes && crate::hotflags().eqdbg && args.len() == 2 && self.method_sig(midx).map(|ms| ms.1.as_str() == "equals").unwrap_or(false) {
         let dump = |vm: &Self, h: u32| -> String {
             match vm.heap.get(h) {
                 Some(Obj::Instance { fields, class_idx, .. }) | Some(Obj::Host { fields, class_idx, .. }) => {
@@ -12201,7 +12228,7 @@ impl Vm {
             }
         }
     }
-        if crate::hotflags().cordbg || crate::hotflags().appdbg || crate::hotflags().eqdbg || mtrace.is_some() {
+        if inprobes && (crate::hotflags().cordbg || crate::hotflags().appdbg || crate::hotflags().eqdbg || mtrace.is_some()) {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let (Ok(td), Ok(n)) =
@@ -12395,7 +12422,7 @@ impl Vm {
         // Cancellation is silent in normal operation; the feeder stall
         // investigation (cont.7114) needed to know whether and when the
         // search coroutine's job is cancelled relative to the tap.
-        if crate::hotflags().canceldbg {
+        if inprobes && crate::hotflags().canceldbg {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let (Ok(td), Ok(n)) =
@@ -12420,7 +12447,7 @@ impl Vm {
                 }
             }
         }
-        if crate::hotflags().scope_nocancel {
+        if inprobes && crate::hotflags().scope_nocancel {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let (Ok(td), Ok(n)) =
@@ -12434,7 +12461,7 @@ impl Vm {
                 }
             }
         }
-        if crate::hotflags().hotcall {
+        if inprobes && crate::hotflags().hotcall {
             thread_local! {
                 static HOT: std::cell::RefCell<HashMap<GIdx, u64>> =
                     std::cell::RefCell::new(HashMap::new());
@@ -12459,7 +12486,7 @@ impl Vm {
                 LAST.with(|l| l.set(std::time::Instant::now()));
             }
         }
-        if crate::hotflags().viewdbg {
+        if inprobes && crate::hotflags().viewdbg {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let Ok(n) = d.string(m.name_idx) {
@@ -12480,7 +12507,7 @@ impl Vm {
                 }
             }
         }
-        if crate::hotflags().fragdbg {
+        if inprobes && crate::hotflags().fragdbg {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(mid) = d.method(gl(midx)) {
                     if let Ok(nm) = d.string(mid.name_idx) {
@@ -12498,7 +12525,7 @@ impl Vm {
                 }
             }
         }
-        if matches!(kind, InvokeKind::Direct) && crate::hotflags().imgdbg2 {
+        if inprobes && matches!(kind, InvokeKind::Direct) && crate::hotflags().imgdbg2 {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(mid) = d.method(gl(midx)) {
                     if let Ok(nm) = d.string(mid.name_idx) {
@@ -12522,7 +12549,7 @@ impl Vm {
         // is present, (c) whether the named fallback finds it. Zero lines
         // for a class means the invoke never executes at all (the
         // construction lane bypasses dex invocation entirely).
-        if matches!(kind, InvokeKind::Direct) && crate::hotflags().ctorres {
+        if inprobes && matches!(kind, InvokeKind::Direct) && crate::hotflags().ctorres {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(mid) = d.method(gl(midx)) {
                     if let Ok(nm) = d.string(mid.name_idx) {
@@ -12548,7 +12575,7 @@ impl Vm {
         // static methods such as SnapshotKt.advanceGlobalSnapshot were
         // completely invisible to it; zero-count evidence was meaningless
         // for exactly the snapshot bookkeeping chain under investigation.
-        if matches!(kind, InvokeKind::Static | InvokeKind::Direct) {
+        if inprobes && matches!(kind, InvokeKind::Static | InvokeKind::Direct) {
             if let Some(filter) = dbg_value("OVELO_METHDBG") {
                 if !filter.is_empty() {
                     if let Ok(ms) = self.method_sig(midx) {
@@ -12664,7 +12691,7 @@ impl Vm {
                         }
                     }
                 }
-                if crate::hotflags().kpdbg {
+                if inprobes && crate::hotflags().kpdbg {
                     static KPN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                     if let Ok(ms) = self.method_sig(midx) {
                         if ms.0.contains("keepass/database") {
@@ -12691,7 +12718,7 @@ impl Vm {
                 // zero-position question is decidable independent of the guard
                 // no-op inside dex move (cont.1716/1717).
                 static MOVEONCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                if *MOVEONCE.get_or_init(|| crate::dbg_flag("OVELO_MOVEDBG"))
+                if inprobes && *MOVEONCE.get_or_init(|| crate::dbg_flag("OVELO_MOVEDBG"))
                     && recv != 0 && args.len() == 2 {
                         if let V::I64(raw) = args[1] {
                             let rd = self.dbg_class_of(recv);
@@ -12713,7 +12740,7 @@ impl Vm {
                         }
                     }
                 static METHF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-                if let Some(filter) = METHF.get_or_init(|| std::env::var("OVELO_METHDBG").ok()).as_deref() {
+                if let Some(filter) = if inprobes { METHF.get_or_init(|| std::env::var("OVELO_METHDBG").ok()).as_deref() } else { None } {
                     if !filter.is_empty() {
                         if let Ok(ms) = self.method_sig(midx) {
                             let recv_method = if recv != 0 {
