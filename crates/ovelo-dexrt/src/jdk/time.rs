@@ -5787,6 +5787,67 @@ mod date_construct_probe_tests {
 }
 
 #[cfg(test)]
+mod instant_arith_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const INS: &str = "Ljava/time/Instant;";
+
+    /// Instant arithmetic: plusSeconds/plusMillis composition,
+    /// epoch-second extraction, negative instants (pre-1970) —
+    /// token expiry math and timestamp arithmetic depend on it.
+    #[test]
+    fn probe_instant_arithmetic() {
+        let mut vm = avm();
+        let base = match crate::jdk::call(&mut vm, INS, "ofEpochSecond", "(J)Ljava/time/Instant;", &[V::I64(1_000_000)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("ofEpochSecond unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // plusSeconds 60
+        let later = match crate::jdk::call(&mut vm, INS, "plusSeconds", "(J)Ljava/time/Instant;", &[base, V::I64(60)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("plusSeconds unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, INS, "getEpochSecond", "()J", &[later]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 1_000_060, "plus composes"),
+            other => panic!("getEpochSecond unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // negative instant — pre-epoch timestamps are real (historic data)
+        let neg = match crate::jdk::call(&mut vm, INS, "ofEpochSecond", "(J)Ljava/time/Instant;", &[V::I64(-1000)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        match crate::jdk::call(&mut vm, INS, "getEpochSecond", "()J", &[neg]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), -1000, "negative instant exact"),
+            _ => panic!("unresolved"),
+        }
+        // toEpochMilli conversion
+        match crate::jdk::call(&mut vm, INS, "toEpochMilli", "()J", &[base]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 1_000_000_000, "epoch milli conversion"),
+            other => panic!("toEpochMilli unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // isBefore/isAfter
+        match crate::jdk::call(&mut vm, INS, "isBefore", "(Ljava/time/Instant;)Z", &[base, later]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "isBefore"),
+            other => panic!("isBefore unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod civil_tests {
     /// civil calendar conversion pin (cont.7352): days_from_civil and
     /// civil_from_days must roundtrip across the full proleptic range

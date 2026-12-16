@@ -45253,6 +45253,67 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod datastream_endian_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DOS: &str = "Ljava/io/DataOutputStream;";
+    const DIS: &str = "Ljava/io/DataInputStream;";
+
+    /// DataStream primitives are BIG-ENDIAN on the wire (java spec) —
+    /// writeInt produces MSB-first bytes regardless of host endianness,
+    /// and reads invert it exactly. Binary protocol parsers depend on
+    /// this byte order.
+    #[test]
+    fn probe_datastream_bigendian_wire() {
+        let mut vm = avm();
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "()V", &[sink]);
+        let dos = host(&mut vm, DOS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, sink]);
+        let r = crate::jdk::call(&mut vm, DOS, "writeInt", "(I)V", &[dos, V::I32(0x01020304)]);
+        assert!(r.is_ok(), "writeInt ok");
+        let bytes_v = match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "toByteArray", "()[B", &[sink]) {
+            Ok(Some(Some(b))) => b,
+            other => panic!("toByteArray unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let raw: Vec<u8> = match bytes_v {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| i32v(*x) as u8).collect(),
+                _ => vec![],
+            },
+            _ => vec![],
+        };
+        assert_eq!(raw, vec![1, 2, 3, 4], "MSB-first wire order");
+        // read back inverts exactly
+        let src = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(raw), 0),
+        );
+        let dis = host(&mut vm, DIS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, src]);
+        match crate::jdk::call(&mut vm, DIS, "readInt", "()I", &[dis]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0x01020304, "read inversion exact"),
+            other => panic!("readInt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod file_path_decomp_probe_tests {
     use crate::jdk::*;
     use crate::V;

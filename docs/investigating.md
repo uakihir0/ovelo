@@ -50545,3 +50545,29 @@ nowhere visible — inconclusive. Pattern reinforcement: clickview
 verification succeeds on stock-widget apps (secuso, billthefarmer,
 veldsoft) and fails on compose apps — consistent with the compose
 hitframe pin being the single biggest verification blocker.
+
+cont.7903 (StringTokenizer contracts pinned healthy): delimiter-run
+collapsing, countTokens accuracy, exhaustion throw.
+
+cont.7904 (BigDecimal scale semantics pinned healthy): scale-sensitive
+equals vs scale-insensitive compareTo, decimal-exact addition.
+
+cont.7905 (identity contracts pinned healthy): string intern
+reference-identity, Boolean constant identity.
+
+cont.7906 (DataStream big-endian wire format pinned healthy):
+MSB-first writeInt bytes, exact read inversion.
+
+cont.7907 (Instant arithmetic pinned healthy): plusSeconds composition,
+negative instants, epoch conversions, ordering.
+
+cont.7908 (array reflection cycle pinned healthy): newInstance typed
+arrays, length, set/get round trip, null-default slots.
+
+cont.7909 (immutable collection contracts pinned healthy):
+emptyList zero-size + UOE on mutation, unmodifiable view read-through
++ add/set rejection.
+
+cont.7910 (Math edge functions pinned healthy): MIN_VALUE abs wrap,
+NaN propagation, floor/ceil/round-half-up, signum. scalar census floor
+re-confirmed.

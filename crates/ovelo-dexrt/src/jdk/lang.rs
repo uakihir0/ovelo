@@ -16244,6 +16244,187 @@ mod double_special_probe_tests {
 }
 
 #[cfg(test)]
+mod identity_probe_tests2 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// String intern identity: interned equal strings are
+    /// reference-identical — the JVM contract that makes `==` fast
+    /// paths correct for interns.
+    #[test]
+    fn probe_string_intern_identity() {
+        let mut vm = avm();
+        let a = jstr(&mut vm, "internable");
+        let b = jstr(&mut vm, "internable");
+        let ia = match crate::jdk::call(&mut vm, "Ljava/lang/String;", "intern", "()Ljava/lang/String;", &[a]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("intern unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let ib = match crate::jdk::call(&mut vm, "Ljava/lang/String;", "intern", "()Ljava/lang/String;", &[b]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("intern unresolved"),
+        };
+        match (ia, ib) {
+            (V::Ref(x), V::Ref(y)) => assert_eq!(x, y, "interned equal strings identical"),
+            _ => panic!("intern not refs"),
+        }
+    }
+
+    /// Boolean cached constants: valueOf(true) is Boolean.TRUE
+    /// identity — `==` comparisons against the constants must hold.
+    #[test]
+    fn probe_boolean_identity() {
+        let mut vm = avm();
+        const BOOL: &str = "Ljava/lang/Boolean;";
+        let t1 = crate::jdk::call(&mut vm, BOOL, "valueOf", "(Z)Ljava/lang/Boolean;", &[V::I32(1)]);
+        let t2 = crate::jdk::call(&mut vm, BOOL, "valueOf", "(Z)Ljava/lang/Boolean;", &[V::I32(1)]);
+        match (t1, t2) {
+            (Ok(Some(Some(V::Ref(x)))), Ok(Some(Some(V::Ref(y))))) => {
+                assert_eq!(x, y, "valueOf(true) identity stable")
+            }
+            _ => panic!("valueOf unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod array_reflect_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const ARR: &str = "Ljava/lang/reflect/Array;";
+
+    /// Array reflection: newInstance produces typed arrays of the
+    /// requested length, getLength reads it, set/get round trip —
+    /// serializer libraries (Gson/Jackson) build arrays reflectively.
+    #[test]
+    fn probe_array_reflection_cycle() {
+        let mut vm = avm();
+        // component type: java.lang.String class object — obtain through forName
+        let cn = jstr(&mut vm, "java.lang.String");
+        let kls = match crate::jdk::call(&mut vm, "Ljava/lang/Class;", "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[cn]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("forName unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let a = match crate::jdk::call(&mut vm, ARR, "newInstance", "(Ljava/lang/Class;I)Ljava/lang/Object;", &[kls, V::I32(4)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("newInstance unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, ARR, "getLength", "(Ljava/lang/Object;)I", &[a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 4, "length correct"),
+            other => panic!("getLength unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // set then get round trip
+        let elem = jstr(&mut vm, "element");
+        let r = crate::jdk::call(&mut vm, ARR, "set", "(Ljava/lang/Object;ILjava/lang/Object;)V", &[a, V::I32(2), elem]);
+        assert!(r.is_ok(), "set ok");
+        match crate::jdk::call(&mut vm, ARR, "get", "(Ljava/lang/Object;I)Ljava/lang/Object;", &[a, V::I32(2)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("element"), "round trip"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // unset slot is null
+        match crate::jdk::call(&mut vm, ARR, "get", "(Ljava/lang/Object;I)Ljava/lang/Object;", &[a, V::I32(0)]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "unset null"),
+            _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod math_func_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const MATH: &str = "Ljava/lang/Math;";
+
+    /// Math function exactness: abs of MIN_VALUE stays negative (the
+    /// famous overflow edge), max/min NaN propagation, floor/ceil/round
+    /// semantics, signum.
+    #[test]
+    fn probe_math_edge_functions() {
+        let mut vm = avm();
+        // abs(Integer.MIN_VALUE) is Integer.MIN_VALUE — overflow wraps
+        match crate::jdk::call(&mut vm, MATH, "abs", "(I)I", &[V::I32(i32::MIN)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), i32::MIN, "MIN_VALUE abs wraps"),
+            other => panic!("abs unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // max with NaN propagates NaN
+        match crate::jdk::call(&mut vm, MATH, "max", "(DD)D", &[V::F64(f64::NAN), V::F64(1.0)]) {
+            Ok(Some(Some(v))) => {
+                if let V::F64(f) = v {
+                    assert!(f.is_nan(), "max NaN propagates");
+                } else {
+                    panic!("max not f64");
+                }
+            }
+            _ => panic!("max unresolved"),
+        }
+        // floor/ceil/round
+        match crate::jdk::call(&mut vm, MATH, "floor", "(D)D", &[V::F64(2.7)]) {
+            Ok(Some(Some(V::F64(f)))) => assert_eq!(f, 2.0, "floor"),
+            other => panic!("floor unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, MATH, "ceil", "(D)D", &[V::F64(2.1)]) {
+            Ok(Some(Some(V::F64(f)))) => assert_eq!(f, 3.0, "ceil"),
+            _ => panic!("ceil unresolved"),
+        }
+        // java round is half-UP (floor(x+0.5)) — 2.5 rounds to 3, -2.5 to -2
+        match crate::jdk::call(&mut vm, MATH, "round", "(D)J", &[V::F64(2.5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 3, "round half up positive"),
+            _ => panic!("round unresolved"),
+        }
+        match crate::jdk::call(&mut vm, MATH, "round", "(D)J", &[V::F64(-2.5)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), -2, "round half up negative"),
+            _ => panic!("round unresolved"),
+        }
+        // signum
+        match crate::jdk::call(&mut vm, MATH, "signum", "(D)D", &[V::F64(-42.0)]) {
+            Ok(Some(Some(V::F64(f)))) => assert_eq!(f, -1.0, "signum negative"),
+            other => panic!("signum unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
