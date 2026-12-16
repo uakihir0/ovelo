@@ -52531,3 +52531,13 @@ mis-offset by an hour. Now iterative resolution at the conversion
 instant like the rest of the family. Pinned non-vacuously on both
 seasons (January wall through PST, July wall through PDT, exact UTC
 instant truths).
+
+cont.8096 (zone resolution sweep — all conversion sites instant-aware):
+five remaining uses of the frozen-at-now zone_off_ms in conversion
+paths were the same defect-#147 shape: Instant.atZone, LocalDate
+.ofInstant, LocalDateTime.ofInstant, atStartOfDay(ZoneId), and
+toEpochSecond. All now resolve at the conversion instant (directly
+when the input IS an instant, iteratively for wall inputs) and
+propagate the zone object into P_ZONED_ZONE. Non-vacuous pin: the
+same UTC noon instant renders hour 4 in LA in January vs hour 5 in
+July — per-instant DST resolution proven.
