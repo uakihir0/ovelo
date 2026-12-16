@@ -51562,3 +51562,23 @@ handled upstream of the fallback constant.
 
 cont.8032 (stringreader marksupport pinned healthy): true in java,
 matched.
+
+cont.8030 — probe negatives batch (honest non-counts): cleantimer
+(rubik speedtimer) — scramble text DID change across taps suggesting
+input reached logic, but timer digits never advanced visibly (00:00.000
+throughout, even hold-release cycles); ambiguous, not counted. Severe
+top-overlap layout collapse. liftmath blank boot (compose wedge).
+simplecounter blank. tananaev.calculator is notification-only. onetwo
+action-bar only. specie same network-fetch pin as currency.
+passwordgenerator: SKIP tutorial chain works (hit=true → main screen)
+but template cards render as black rectangles with stray "s" glyphs —
+the secuso black-card specimen again; GENERATE doesn't exist in this
+UI flow. None counted.
+
+cont.8031 — tsukanov.counter input-dispatch pin: 4 taps confirmed
+dispatched AND returned (inputdbg a0/a1 pairs) yet counter stayed 0
+across 60+s. Input hits the window but either hit-test misses the
+increment target (custom full-screen touch view?) or the increment
+never repaints. Clean minimal repro for tap-anywhere apps — pin for
+lanes: distinguish hit-test vs logic vs redraw with viewtree
+introspection.
