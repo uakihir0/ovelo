@@ -51823,3 +51823,15 @@ cont.8060 (TZif parser mutation-fuzz insurance): the zoneinfo binary
 parser joins the fuzz-pinned parser family — truncation sweep, byte
 corruption, and count-field amplification (u32::MAX in the count slots)
 all parse panic-free. tzif_parse_bytes split out pure for testability.
+
+## cont.7872
+
+Reader verification post-gzip-fix: article reader opens cleanly (title,
+author, date, read-time all correct), zero gzip/zip errors in the log —
+the blob read path now accepts the files. RESIDUAL LEAF: the reader
+body area renders blank even though the blob read no longer throws —
+either slow interpreted HTML-to-text layout or a downstream leaf in the
+body-text chain (the same screen rendered fully in the cont.7746 era,
+so this is either a regression or content-dependent). Next probe:
+dumpview/frame_texts on the reader screen after a long settle, and
+trace whether blobInputStream content reaches the body composable.
