@@ -51394,3 +51394,10 @@ from probe churn removed — clippy gate clean again, full suite green.
 
 cont.8012 (insertion-order iteration pinned healthy): LinkedHashMap
 keySet emerges in insertion sequence.
+
+cont.8013 (defect #130 fixed — CharArrayWriter.size constant-zero):
+the size arm was missing from the strbuf-writer lane, so the fallback
+answered a constant zero regardless of content — callers checking
+written length (buffer reuse logic, protocol framing) always read
+empty. Fixed with the UTF-16 unit count of the accumulated buffer.
+Full suite green.

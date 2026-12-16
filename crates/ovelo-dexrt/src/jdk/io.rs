@@ -7988,6 +7988,20 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 return Ok(Some(Some(jstr(vm, &t))));
             }
             "flush" | "close" => return Ok(Some(None)),
+            // CharArrayWriter.size() — the UTF-16 unit count of the
+            // accumulated buffer. Missing this arm fell through to the
+            // fallback lane's constant-zero answer, so callers checking
+            // written length always read empty (defect #130).
+            "size" => {
+                let n = match vm.heap.get(wthis) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(b),
+                        ..
+                    }) => ovelo_dex::utf16_units(b).len() as i32,
+                    _ => 0,
+                };
+                return Ok(Some(Some(V::I32(n))));
+            }
             _ => {}
         }
     }
@@ -45312,6 +45326,46 @@ mod print_stream_probe_tests {
         let _ = crate::jdk::call(&mut vm, "Ljava/io/PrintStream;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/io/PrintStream;", &[ps, f, arr]);
         let t = sink_text(&vm, sink);
         assert!(t.contains("x=7"), "printf composition lands in sink: {t:?}");
+    }
+}
+
+#[cfg(test)]
+mod chararray_rw_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// CharArrayWriter accumulation and toCharArray snapshot —
+    /// in-memory text assembly.
+    #[test]
+    fn probe_chararray_writer_accumulation() {
+        let mut vm = avm();
+        const CAW: &str = "Ljava/io/CharArrayWriter;";
+        let w = host(&mut vm, CAW, HostState::StrBuf(String::new()));
+        let r0 = crate::jdk::call(&mut vm, CAW, "<init>", "()V", &[w]);
+        assert!(r0.is_ok(), "ctor ok");
+        let t1 = jstr(&mut vm, "abc");
+        let _ = crate::jdk::call(&mut vm, CAW, "write", "(Ljava/lang/String;)V", &[w, t1]);
+        match crate::jdk::call(&mut vm, CAW, "size", "()I", &[w]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "size accumulates"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, CAW, "toString", "()Ljava/lang/String;", &[w]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("abc"), "content exact"),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
     }
 }
 
