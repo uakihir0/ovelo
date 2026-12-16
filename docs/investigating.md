@@ -53695,3 +53695,38 @@ cleanup line (restored). Unique-per-pid fixture names + cleanup through
 fspath. Gate lesson re-confirmed: the merge chain pushed cont.8291 with the
 full-suite failure visible — the grep-gate chain printed but did not gate;
 chain discipline hardened again: verify THEN commit in separate steps.
+
+cont.8292 — tier-2a invoke compilation landed as a measured, hotness-gated
+foundation rather than a speculative compile-everything change. The compiler
+now admits invoke/invoke-range opcodes: JIT code packs the raw i64 register
+lanes and calls `ovelo_invoke_trampoline`, which reconstructs typed arguments
+from the callee prototype and re-enters the ordinary `Vm::invoke` path — so
+virtual/interface/direct/static resolution, host overrides, and guest throws
+remain bit-exact. Regression pins cover int/ref/wide marshaling, range
+register expansion, virtual receiver dispatch, lazy compilation, and guest
+throw propagation; 2608 dexrt tests and strict clippy are green.
+
+Measurements driving the production shape: eager whole-dex compilation of
+feeder compiled 10,695 methods in a 35s boot probe, while lazy first-use
+compiled only 1,042 yet produced the same 172,032 native dispatches — about
+90% of eager compile work was for methods never executed. Real lazy compile
+cost measured median 137us / mean 203us per hot method. A default hotness
+threshold of 128 dispatches (`OVELO_AOT_HOTNESS` tunable) reduced feeder
+compilations to ~105 (21.3ms total compile cost) while preserving ~147-155k
+native dispatches versus 172k for first-use compilation; dispatch coverage is
+roughly 12-14% versus the ~3% tier-1 baseline. Hit attribution is highly
+concentrated: the top two compiled methods alone account for ~38% of native
+hits, so hotness gating keeps the valuable tail without paying for one-shot
+methods. Controlled microbench: the invoke-heavy loop runs interpreted at
+~248-267ns/invoke versus tier-2a compiled at ~215-228ns/invoke (~13-15%
+win). This is infrastructure, not the final invoke-speed answer: callees
+still use ordinary invoke machinery, and invoke-only leaf wrappers may not
+profit individually. The next expansion decision should use mixed-opcode
+census data (field/array/string support) rather than raw candidate counts.
+
+The tier-2 census commit quantified why this lane matters: tier-1
+signature-valid coverage was only 2.7%, invoke-only support raises static
+candidates to 16.9%, and field/array/string support would raise them to
+~51.8%. GC/probe follow-ups remain as recorded in cont.8282: GCMULT=3 stays
+the balanced default, and the INVOKE_PROBES/RVDBG master-gate work is hygiene
+plus a small measured win rather than a large frontier.
