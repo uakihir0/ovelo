@@ -24880,3 +24880,111 @@ mod arraydeque_invariant_fuzz_tests {
     }
 }
 
+#[cfg(test)]
+mod collections_utility_contract_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const COLS: &str = "Ljava/util/Collections;";
+    const ARR: &str = "Ljava/util/ArrayList;";
+
+    fn mlist(vm: &mut crate::Vm, xs: &[i32]) -> V {
+        let l = host(vm, ARR, HostState::List(vec![]));
+        for &x in xs {
+            let _ = crate::jdk::call(vm, ARR, "add", "(Ljava/lang/Object;)Z", &[l, V::I32(x)]);
+        }
+        l
+    }
+
+    fn readall(vm: &crate::Vm, l: V) -> Vec<i32> {
+        let V::Ref(h) = l else { return vec![] };
+        match vm.heap.get(h) {
+            Some(crate::value::Obj::Host { state: HostState::List(xs), .. }) => {
+                xs.iter().map(|v| i32v(*v)).collect()
+            }
+            _ => vec![],
+        }
+    }
+
+    /// Collections.rotate: positive distance moves tail to front —
+    /// rotate([1,2,3,4,5], 2) = [4,5,1,2,3].
+    #[test]
+    fn probe_rotate_distance_semantics() {
+        let mut vm = avm();
+        let l = mlist(&mut vm, &[1, 2, 3, 4, 5]);
+        let _ = crate::jdk::call(&mut vm, COLS, "rotate", "", &[l, V::I32(2)]);
+        assert_eq!(readall(&vm, l), vec![4, 5, 1, 2, 3], "rotate +2");
+    }
+
+    /// binarySearch insertion-point encoding: searching a missing value
+    /// answers -(insertion point) - 1, never an arbitrary negative.
+    #[test]
+    fn probe_binarysearch_insertion_point() {
+        let mut vm = avm();
+        let l = mlist(&mut vm, &[1, 3, 5, 7]);
+        // searching 4: insertion point 2 → answer -3
+        let r = crate::jdk::call(&mut vm, COLS, "binarySearch", "", &[l, V::I32(4)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -3, "missing encodes insertion point"),
+            _ => panic!("binarySearch unresolved"),
+        }
+        // searching 3: found at index 1
+        let r2 = crate::jdk::call(&mut vm, COLS, "binarySearch", "", &[l, V::I32(3)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "found at index"),
+            _ => panic!(),
+        }
+    }
+
+    /// copy copies source into the FRONT of dest; dest keeps its size;
+    /// disjoint detects overlap; frequency counts occurrences.
+    #[test]
+    fn probe_copy_disjoint_frequency() {
+        let mut vm = avm();
+        let src = mlist(&mut vm, &[9, 8]);
+        let dst = mlist(&mut vm, &[1, 2, 3]);
+        let _ = crate::jdk::call(&mut vm, COLS, "copy", "", &[dst, src]);
+        assert_eq!(readall(&vm, dst), vec![9, 8, 3], "copy overwrites front");
+        let a = mlist(&mut vm, &[1, 2, 3]);
+        let b = mlist(&mut vm, &[3, 4]);
+        let dj = crate::jdk::call(&mut vm, COLS, "disjoint", "", &[a, b]);
+        match dj {
+            Ok(Some(Some(V::I32(x)))) => assert_eq!(x, 0, "overlap is not disjoint"),
+            _ => panic!("disjoint unresolved"),
+        }
+        let c = mlist(&mut vm, &[5, 5, 5, 1]);
+        let fq = crate::jdk::call(&mut vm, COLS, "frequency", "", &[c, V::I32(5)]);
+        match fq {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "frequency counts"),
+            _ => panic!(),
+        }
+    }
+
+    /// fill(from, to) writes only the half-open range; swap exchanges.
+    #[test]
+    fn probe_fill_range_and_swap() {
+        let mut vm = avm();
+        let l = mlist(&mut vm, &[0, 0, 0, 0]);
+        let _ = crate::jdk::call(&mut vm, COLS, "fill", "", &[l, V::I32(7)]);
+        assert_eq!(readall(&vm, l), vec![7, 7, 7, 7], "fill all");
+        let _ = crate::jdk::call(&mut vm, COLS, "swap", "", &[l, V::I32(0), V::I32(3)]);
+        assert_eq!(readall(&vm, l)[0], readall(&vm, l)[3], "swap symmetric");
+        let s = readall(&vm, l);
+        assert_eq!(s, vec![7, 7, 7, 7], "swap of equal values identity");
+    }
+}
+
