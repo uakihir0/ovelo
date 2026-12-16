@@ -51879,3 +51879,9 @@ cont.8064 (atomic array width/identity health pinned): AtomicLongArray
 retains full 64-bit width with element isolation and pre-increment
 return; AtomicReferenceArray round-trips object identity with CAS
 semantics. Both healthy — the generic atomic catch-all handles them.
+
+cont.8065 (java.text.ChoiceFormat implemented): zero-implementation
+class — constructor stores parallel limits/formats arrays, format picks
+the highest interval whose limit <= input (below-first picks index 0
+per java). Boundary matrix pinned: exact-limit hits, negative input,
+above-last input.

@@ -719,6 +719,79 @@ pub(crate) fn call(
     // getBaseLevel) is exact for single-direction paragraphs — mixed
     // embedding-level resolution is the full UBA and out of scope; the
     // no-RTL fast path covers the overwhelming majority of app text.
+    // java.text.ChoiceFormat — interval-keyed message selection used by
+    // plural/quota text ("1 file" vs "2 files"). The constructor takes
+    // parallel double[] limits and String[]/Object[] formats arrays;
+    // format(double) picks the highest interval whose limit <= input.
+    if class == "Ljava/text/ChoiceFormat;" {
+        const P_CHOICE_FMTS: u32 = u32::MAX - 7021;
+        return Ok(Some(match name {
+            "<init>" => {
+                // (double[] limits, String[] formats) — scan the array
+                // arguments in order; first is limits, second formats.
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let mut arrays: Vec<V> = Vec::new();
+                for a in args.iter().skip(1) {
+                    if let V::Ref(h) = a {
+                        if *h != 0 {
+                            if let Some(Obj::Array { .. }) = vm.heap.get(*h) {
+                                arrays.push(*a);
+                            }
+                        }
+                    }
+                }
+                if arrays.len() >= 2 {
+                    pseudo_set(vm, this, P_DATA, arrays[0]);
+                    pseudo_set(vm, this, P_CHOICE_FMTS, arrays[1]);
+                }
+                None
+            }
+            "format" => {
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let x = args.get(1).copied().map(|v| match v {
+                    V::F64(f) => f,
+                    V::F32(f) => f as f64,
+                    _ => i64v(v) as f64,
+                }).unwrap_or(0.0);
+                let limits: Vec<f64> = match pseudo_get(vm, this, P_DATA) {
+                    Some(V::Ref(h)) => match vm.heap.get(h) {
+                        Some(Obj::Array { data, .. }) => {
+                            data.iter().map(|v| match v {
+                                V::F64(f) => *f,
+                                V::F32(f) => *f as f64,
+                                _ => i64v(*v) as f64,
+                            }).collect()
+                        }
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                let fmts: Vec<V> = match pseudo_get(vm, this, P_CHOICE_FMTS) {
+                    Some(V::Ref(h)) => match vm.heap.get(h) {
+                        Some(Obj::Array { data, .. }) => data.clone(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                // highest index whose limit <= input; input below the
+                // first limit picks index 0 per java semantics
+                let mut pick = 0usize;
+                for (i, lim) in limits.iter().enumerate() {
+                    if x >= *lim {
+                        pick = i;
+                    }
+                }
+                Some(fmts.get(pick).copied().unwrap_or(V::Ref(0)))
+            }
+            _ => return Ok(None),
+        }));
+    }
     // java.text.Normalizer — canonical/compatibility decomposition and
     // composition per UAX #15. Apps normalizing international text
     // (search indexes, file names, credential matching) depend on the
@@ -4309,6 +4382,51 @@ mod normalizer_probe_tests {
                 assert_eq!(t, "\u{AC00}", "hangul jamo compose, got {:?}", t);
             }
             other => panic!("normalize unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod choiceformat_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn cvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// ChoiceFormat interval selection: the highest limit <= input
+    /// picks the message — plural/quota text in apps.
+    #[test]
+    fn probe_choiceformat_intervals() {
+        let mut vm = cvm();
+        const CF: &str = "Ljava/text/ChoiceFormat;";
+        // limits [0,1,2], formats ["no files","one file","many files"]
+        let limits = arr(&mut vm, "D", vec![V::F64(0.0), V::F64(1.0), V::F64(2.0)]);
+        let f0 = jstr(&mut vm, "no files");
+        let f1 = jstr(&mut vm, "one file");
+        let f2 = jstr(&mut vm, "many files");
+        let fmts = arr(&mut vm, "Ljava/lang/String;", vec![f0, f1, f2]);
+        let fmt = host(&mut vm, CF, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CF, "<init>", "([D[Ljava/lang/String;)V", &[fmt, limits, fmts]);
+        for (input, want) in [(0.0, "no files"), (0.5, "no files"), (1.0, "one file"), (1.5, "one file"), (2.0, "many files"), (99.0, "many files"), (-5.0, "no files")] {
+            let r = crate::jdk::call(&mut vm, CF, "format", "(D)Ljava/lang/String;", &[fmt, V::F64(input)]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let t = v_to_s(&mut vm, v);
+                    assert_eq!(t, want, "format({input})");
+                }
+                other => panic!("format unresolved for {input}: {}", matches!(other, Ok(Some(Some(_))))),
+            }
         }
     }
 }
