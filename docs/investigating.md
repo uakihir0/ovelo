@@ -53850,3 +53850,6 @@ caveat is prototype-only: simplified testdex declarations can disagree with
 their handwritten invoke bytecodes, and prototype-driven marshaling exposes
 that mismatch; valid dex cannot. A future robustness lane may catch_unwind
 at trampoline boundaries, but no valid-guest semantic defect is implied.
+
+cont.8300 (compat.md currency): test count ~2600→~2650, defects 176→188 as of
+2026-12-21.
