@@ -52610,6 +52610,15 @@ instead of echoing the pattern letter verbatim into output. The
 temporal's offset threads through format_temporal into the new
 format_time_pattern_off; absent an offset the letters render nothing.
 
+cont.8064 — com.gravityplay GAME 74 (real-time game loop, landscape):
+boots DIRECTLY into live gameplay in a landscape window (orientation
+support working) — asteroid field + starfield + HUD. Two captures 30s
+apart: asteroids moved/regrouped, heart counter x37429→x37308 (-121),
+asteroid count x104→x124 (+20 spawned) — game simulation advances in
+real time. Sprite rendering (rotation-dithered asteroid bitmaps) clean.
+No input tested (no visible ship — possibly tilt-controlled, sensor
+pin family). Counted on live game-loop evidence like quickcalculation.
+
 cont.8101 (pattern-parse text fields + greedy consumption): the
 defect-#138 scanner consumed exactly width-many digits even for
 delimited fields — "MMM d, yyyy" parsing "January 15, 2024" read the
