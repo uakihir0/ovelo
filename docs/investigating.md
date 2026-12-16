@@ -52294,3 +52294,22 @@ cont.8081 (ZonedDateTime withZoneSameInstant/withZoneSameLocal):
 re-zoning converts through the UTC instant (wall shifts by the offset
 delta; the re-zoned value compares instant-equal to the source —
 pinned). Same-local keeps the wall and re-resolves the offset.
+
+cont.8081 (env-walk cost MEASURED — contention is the multiplier):
+microbenchmark on this machine (rustc -O, black_box'd): std::env::var_os
+costs ~48ns/call solo — NOT the microseconds the ffidbg comment claimed
+(the scan itself is cache-friendly; the cost is Rust std's environ lock
+plus OsString allocation). But with 6 concurrent reader threads — the
+VM worker-pool shape — amortized wallclock cost rises to ~160ns/call:
+the environ lock serializes all workers, a ~20x loss vs ideal parallel
+scaling, and every env-read lane blocks every other worker's env reads.
+Corrected magnitude model: snapfast per non-static invoke at an
+aggregate 2M invokes/sec is ~320ms/sec of serialized time ≈ 32% of one
+core AND a convoy point for all workers; the JSON lexer's 2 reads per
+token cost ~3.2ms serialized per large document (relevant to sync-heavy
+apps, not the minutes-scale parse); the measure lane's contribution is
+small in steady state but the measure churn bursts during composition
+storms hit the same lock. Fix priority confirmed for snapfast first;
+the measure/lexer memos are cheap and worth doing but are not the
+reader-churn explanation on their own — the churn census still needs
+the opcode distribution. Benchmark harness preserved at /tmp/envcost*.rs.
