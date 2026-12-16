@@ -6666,6 +6666,53 @@ mod instant_epoch_probe_tests {
 }
 
 #[cfg(test)]
+mod ldt_format_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LDT: &str = "Ljava/time/LocalDateTime;";
+
+    /// LocalDateTime field extraction: parse ISO then read year/month/
+    /// day/hour/minute — the composite decomposition every timestamp
+    /// display performs.
+    #[test]
+    fn probe_localdatetime_fields() {
+        let mut vm = avm();
+        let t = jstr(&mut vm, "2024-03-15T14:30:45");
+        let dt = match crate::jdk::call(&mut vm, LDT, "parse", "(Ljava/lang/CharSequence;)Ljava/time/LocalDateTime;", &[t]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("parse unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let cases: [(&str, i32); 5] = [
+            ("getYear", 2024),
+            ("getMonthValue", 3),
+            ("getDayOfMonth", 15),
+            ("getHour", 14),
+            ("getMinute", 30),
+        ];
+        for (m2, want) in cases {
+            match crate::jdk::call(&mut vm, LDT, m2, "()I", &[dt]) {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), want, "{m2} extraction"),
+                other => panic!("{m2} unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod civil_tests {
     /// civil calendar conversion pin (cont.7352): days_from_civil and
     /// civil_from_days must roundtrip across the full proleptic range
