@@ -51112,3 +51112,6 @@ circular shifting.
 
 cont.7975 (frequency/disjoint pinned healthy): occurrence counting,
 overlap detection both directions.
+
+cont.7976 (double total ordering pinned healthy): NaN greatest, NaN
+self-equal, signed-zero ordering, ordinary magnitude.

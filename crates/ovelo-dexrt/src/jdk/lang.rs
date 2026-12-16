@@ -17613,6 +17613,57 @@ mod signum_zero_probe_tests {
 }
 
 #[cfg(test)]
+mod nan_order_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DBL: &str = "Ljava/lang/Double;";
+
+    /// Double.compare NaN/signed-zero total ordering: NaN is the
+    /// GREATEST value, -0.0 orders below +0.0 — java's total order
+    /// departs from ieee in both directions, and sorted containers
+    /// with floating keys depend on it.
+    #[test]
+    fn probe_double_total_order() {
+        let mut vm = avm();
+        let nan = f64::NAN;
+        // NaN vs 1.0 — NaN greater
+        match crate::jdk::call(&mut vm, DBL, "compare", "(DD)I", &[V::F64(nan), V::F64(1.0)]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) > 0, "NaN greatest"),
+            other => panic!("compare unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // NaN vs NaN — equal
+        match crate::jdk::call(&mut vm, DBL, "compare", "(DD)I", &[V::F64(nan), V::F64(nan)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "NaN equals NaN"),
+            other => panic!("compare unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // -0.0 vs +0.0 — negative zero is LESS
+        match crate::jdk::call(&mut vm, DBL, "compare", "(DD)I", &[V::F64(-0.0), V::F64(0.0)]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) < 0, "-0.0 below +0.0"),
+            other => panic!("compare unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // ordinary: 1.5 < 2.5
+        match crate::jdk::call(&mut vm, DBL, "compare", "(DD)I", &[V::F64(1.5), V::F64(2.5)]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) < 0, "ordinary ordering"),
+            _ => panic!("compare unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
