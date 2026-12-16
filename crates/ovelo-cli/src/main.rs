@@ -3168,7 +3168,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t + 280, 0, x2, y2, 1, 0));
                         t += 300;
                     }
-                    _ => {}
+                    other => {
+                        eprintln!("[input-script] unknown command '{other}' — ignored");
+                    }
                 }
             }
         }
