@@ -51355,3 +51355,6 @@ eof null.
 
 cont.8004 (double rendering pinned healthy): trailing .0 on integrals,
 infinity/nan text.
+
+cont.8005 (bounded queue capacity pinned healthy): capacity refusal,
+drain-then-accept, remainingCapacity tracking.
