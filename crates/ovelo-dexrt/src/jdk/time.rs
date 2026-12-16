@@ -5781,7 +5781,6 @@ mod duration_probe_tests {
 #[cfg(test)]
 mod java_time_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn tvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -7331,7 +7330,6 @@ mod tests {
 #[cfg(test)]
 mod temporal_compare_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -7396,7 +7394,6 @@ mod temporal_compare_probe_tests {
 #[cfg(test)]
 mod duration_negative_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -7455,7 +7452,6 @@ mod duration_negative_probe_tests {
 #[cfg(test)]
 mod calendar_add_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -7518,7 +7514,6 @@ mod calendar_add_probe_tests {
 #[cfg(test)]
 mod date_construct_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -7569,7 +7564,6 @@ mod date_construct_probe_tests {
 #[cfg(test)]
 mod instant_arith_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -7630,7 +7624,6 @@ mod instant_arith_probe_tests {
 #[cfg(test)]
 mod dst_transition_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -7747,7 +7740,6 @@ mod timezone_probe_tests {
 #[cfg(test)]
 mod localdate_datesuntil_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -7841,7 +7833,6 @@ mod localdate_datesuntil_probe_tests {
 #[cfg(test)]
 mod localdate_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -7900,7 +7891,6 @@ mod localdate_probe_tests {
 #[cfg(test)]
 mod localtime_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -7955,7 +7945,6 @@ mod localtime_probe_tests {
 #[cfg(test)]
 mod localdatetime_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -8010,7 +7999,6 @@ mod localdatetime_probe_tests {
 #[cfg(test)]
 mod duration_deep_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -8078,7 +8066,6 @@ mod duration_deep_probe_tests {
 #[cfg(test)]
 mod zoneddatetime_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -8128,7 +8115,6 @@ mod zoneddatetime_probe_tests {
 #[cfg(test)]
 mod zone_convert_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -8176,7 +8162,6 @@ mod zone_convert_probe_tests {
 #[cfg(test)]
 mod localdate_arith_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -8241,7 +8226,6 @@ mod localdate_arith_probe_tests {
 #[cfg(test)]
 mod instant_epoch_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -8337,7 +8321,6 @@ mod ldt_format_probe_tests {
 #[cfg(test)]
 mod month_enum_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -8392,7 +8375,6 @@ mod month_enum_probe_tests {
 #[cfg(test)]
 mod duration_arith_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -8455,7 +8437,6 @@ mod duration_arith_probe_tests {
 #[cfg(test)]
 mod localdate_compare_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -8508,7 +8489,6 @@ mod localdate_compare_probe_tests {
 #[cfg(test)]
 mod year_month_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -8557,7 +8537,6 @@ mod year_month_probe_tests {
 #[cfg(test)]
 mod dayofweek_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -8646,7 +8625,6 @@ mod tzif_fuzz_probe_tests {
 #[cfg(test)]
 mod year_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn yvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -8831,7 +8809,6 @@ mod year_probe_tests {
 #[cfg(test)]
 mod simpletz_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn svm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -8997,7 +8974,6 @@ mod dtf_pattern_probe_tests {
     }
 
     use crate::jdk::*;
-    use crate::V;
 
     fn dvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -9062,7 +9038,6 @@ mod dtf_pattern_probe_tests {
 #[cfg(test)]
 mod zdt_compare_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn zvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -9177,7 +9152,6 @@ mod zdt_compare_probe_tests {
 #[cfg(test)]
 mod duration_period_scale_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -9264,7 +9238,6 @@ mod duration_period_scale_probe_tests {
 #[cfg(test)]
 mod zdt_withfamily_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn dvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -9351,7 +9324,6 @@ mod zdt_withfamily_probe_tests {
 #[cfg(test)]
 mod zdt_dst_arith_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn dvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -9748,7 +9720,6 @@ mod civil_tests {
 #[cfg(test)]
 mod temporal_adjuster_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn dvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -9920,7 +9891,6 @@ mod temporal_query_probe_tests {
 #[cfg(test)]
 mod tz_default_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #170 — TimeZone.setDefault was discarded; getDefault always
     /// answered the host zone. java: the override sticks VM-wide.
@@ -9963,7 +9933,6 @@ mod tz_default_probe_tests {
 #[cfg(test)]
 mod dtf_locale_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #177 — withLocale returned the SAME formatter dropping the
     /// override. java: a new formatter carrying the locale; getLocale
@@ -10015,7 +9984,6 @@ mod dtf_locale_probe_tests {
 #[cfg(test)]
 mod cal_displaynames_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #189 — Calendar.getDisplayNames constant null. java: the
     /// name→value map for the field; MONTH values 0-based, DAY_OF_WEEK

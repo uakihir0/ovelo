@@ -14200,7 +14200,6 @@ mod throwable_probe_tests {
 #[cfg(test)]
 mod strbuf_contract_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn sb_vm() -> (crate::Vm, V) {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -14268,7 +14267,6 @@ mod strbuf_contract_probe_tests {
 #[cfg(test)]
 mod throwable_chain_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn tvm2() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -14377,7 +14375,6 @@ mod throwable_chain_probe_tests {
 #[cfg(test)]
 mod number_parse_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn npvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -14486,7 +14483,6 @@ mod number_parse_probe_tests {
 #[cfg(test)]
 mod reflection_array_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn rvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -14598,7 +14594,6 @@ mod reflection_array_probe_tests {
 #[cfg(test)]
 mod enum_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn evm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -14664,7 +14659,6 @@ mod enum_probe_tests {
 #[cfg(test)]
 mod string_java11_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn svm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -14792,7 +14786,6 @@ mod string_java11_probe_tests {
 #[cfg(test)]
 mod string_format_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn sfvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -14894,7 +14887,6 @@ mod string_format_probe_tests {
 #[cfg(test)]
 mod arraycopy_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn acvm() -> (crate::Vm, V, V) {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -14970,7 +14962,6 @@ mod arraycopy_probe_tests {
 #[cfg(test)]
 mod reflection_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn rvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15062,7 +15053,6 @@ mod reflection_probe_tests {
 #[cfg(test)]
 mod charset_edge_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn cvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15165,7 +15155,6 @@ mod charset_edge_probe_tests {
 #[cfg(test)]
 mod string_bytes_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn sbvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15269,7 +15258,6 @@ mod string_bytes_probe_tests {
 #[cfg(test)]
 mod string_split_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn spvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15355,7 +15343,6 @@ mod string_split_probe_tests {
 #[cfg(test)]
 mod integer_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn ivm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15472,7 +15459,6 @@ mod integer_probe_tests {
 #[cfg(test)]
 mod class_nesting_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn cvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15658,7 +15644,6 @@ mod math_contract_probe_tests {
 #[cfg(test)]
 mod reference_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn rvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15740,7 +15725,6 @@ mod reference_probe_tests {
 #[cfg(test)]
 mod system_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn svm2() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15832,7 +15816,6 @@ mod system_probe_tests {
 #[cfg(test)]
 mod strbuf_edge_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn bvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15925,7 +15908,6 @@ mod strbuf_edge_probe_tests {
 #[cfg(test)]
 mod string_contract_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn svm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15994,7 +15976,6 @@ mod string_contract_probe_tests {
 #[cfg(test)]
 mod thread_identity_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16031,7 +16012,6 @@ mod thread_identity_probe_tests {
 #[cfg(test)]
 mod regex_replace_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16108,7 +16088,6 @@ mod regex_replace_probe_tests {
 #[cfg(test)]
 mod system_props_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16190,7 +16169,6 @@ mod system_props_probe_tests {
 #[cfg(test)]
 mod string_split_edge_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16247,7 +16225,6 @@ mod string_split_edge_probe_tests {
 #[cfg(test)]
 mod pattern_flags_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16323,7 +16300,6 @@ mod pattern_flags_probe_tests {
 #[cfg(test)]
 mod format_edge_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16372,7 +16348,6 @@ mod format_edge_probe_tests {
 #[cfg(test)]
 mod stringbuilder_surrogate_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16451,7 +16426,6 @@ mod stringbuilder_surrogate_probe_tests {
 #[cfg(test)]
 mod objects_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16511,7 +16485,6 @@ mod objects_probe_tests {
 #[cfg(test)]
 mod string_bounds_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16562,7 +16535,6 @@ mod string_bounds_probe_tests {
 #[cfg(test)]
 mod parse_edge_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16621,7 +16593,6 @@ mod parse_edge_probe_tests {
 #[cfg(test)]
 mod double_special_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16679,7 +16650,6 @@ mod double_special_probe_tests {
 #[cfg(test)]
 mod identity_probe_tests2 {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16736,7 +16706,6 @@ mod identity_probe_tests2 {
 #[cfg(test)]
 mod array_reflect_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16792,7 +16761,6 @@ mod array_reflect_probe_tests {
 #[cfg(test)]
 mod math_func_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16860,7 +16828,6 @@ mod math_func_probe_tests {
 #[cfg(test)]
 mod strbuilder_edit_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16919,7 +16886,6 @@ mod strbuilder_edit_probe_tests {
 #[cfg(test)]
 mod digest_stream_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16972,7 +16938,6 @@ mod digest_stream_probe_tests {
 #[cfg(test)]
 mod regex_capture_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17028,7 +16993,6 @@ mod regex_capture_probe_tests {
 #[cfg(test)]
 mod threadlocal_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17140,7 +17104,6 @@ mod class_intro_probe_tests {
 #[cfg(test)]
 mod sysprops_probe_tests2 {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17246,7 +17209,6 @@ mod stringsearch_probe_tests {
 #[cfg(test)]
 mod float_parse_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17299,7 +17261,6 @@ mod float_parse_probe_tests {
 #[cfg(test)]
 mod append_types_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17346,7 +17307,6 @@ mod append_types_probe_tests {
 #[cfg(test)]
 mod charclass_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17412,7 +17372,6 @@ mod charclass_probe_tests {
 #[cfg(test)]
 mod regionmatch_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17469,7 +17428,6 @@ mod regionmatch_probe_tests {
 #[cfg(test)]
 mod stringreplace_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17623,7 +17581,6 @@ mod trim_strip_probe_tests {
 #[cfg(test)]
 mod longbit_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17682,7 +17639,6 @@ mod longbit_probe_tests {
 #[cfg(test)]
 mod stringconv_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17736,7 +17692,6 @@ mod stringconv_probe_tests {
 #[cfg(test)]
 mod intunsigned_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17787,7 +17742,6 @@ mod intunsigned_probe_tests {
 #[cfg(test)]
 mod format_conv_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17831,7 +17785,6 @@ mod format_conv_probe_tests {
 #[cfg(test)]
 mod utf16_boundary_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -17899,7 +17852,6 @@ mod utf16_boundary_probe_tests {
 #[cfg(test)]
 mod stringconcat_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18001,7 +17953,6 @@ mod regex_sub_probe_tests {
 #[cfg(test)]
 mod signum_zero_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18035,7 +17986,6 @@ mod signum_zero_probe_tests {
 #[cfg(test)]
 mod nan_order_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18086,7 +18036,6 @@ mod nan_order_probe_tests {
 #[cfg(test)]
 mod regex_flags_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18147,7 +18096,6 @@ mod regex_flags_probe_tests {
 #[cfg(test)]
 mod stringformat_width_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18198,7 +18146,6 @@ mod stringformat_width_probe_tests {
 #[cfg(test)]
 mod sbindex_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18251,7 +18198,6 @@ mod sbindex_probe_tests {
 #[cfg(test)]
 mod mathutil_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18304,7 +18250,6 @@ mod mathutil_probe_tests {
 #[cfg(test)]
 mod parseint_err_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18357,7 +18302,6 @@ mod parseint_err_probe_tests {
 #[cfg(test)]
 mod stringjoin_edge_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18423,7 +18367,6 @@ mod stringjoin_edge_probe_tests {
 #[cfg(test)]
 mod charseq_iface_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18518,7 +18461,6 @@ mod stringchar_probe_tests2 {
 #[cfg(test)]
 mod split_regex_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18631,7 +18573,6 @@ mod string_edge_probe_tests {
 #[cfg(test)]
 mod float_string_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18730,7 +18671,6 @@ mod matcher_pos_probe_tests {
 #[cfg(test)]
 mod char_digit_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18783,7 +18723,6 @@ mod char_digit_probe_tests {
 #[cfg(test)]
 mod weakref_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18823,7 +18762,6 @@ mod weakref_probe_tests {
 #[cfg(test)]
 mod sysprops_probe_tests3 {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18867,7 +18805,6 @@ mod sysprops_probe_tests3 {
 #[cfg(test)]
 mod intdecode_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18915,7 +18852,6 @@ mod intdecode_probe_tests {
 #[cfg(test)]
 mod unsignedcmp_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -18963,7 +18899,6 @@ mod unsignedcmp_probe_tests {
 #[cfg(test)]
 mod getbytes_cs_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19018,7 +18953,6 @@ mod getbytes_cs_probe_tests {
 #[cfg(test)]
 mod math_pow_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19066,7 +19000,6 @@ mod math_pow_probe_tests {
 #[cfg(test)]
 mod sb_insert_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19111,7 +19044,6 @@ mod sb_insert_probe_tests {
 #[cfg(test)]
 mod groupcount_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19164,7 +19096,6 @@ mod groupcount_probe_tests {
 #[cfg(test)]
 mod repeat_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19536,7 +19467,6 @@ mod unicode_block_tests {
 #[cfg(test)]
 mod stringbuilder_invariant_fuzz_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19650,7 +19580,6 @@ mod stringbuilder_invariant_fuzz_tests {
 #[cfg(test)]
 mod regex_invariant_fuzz_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19725,7 +19654,6 @@ mod regex_invariant_fuzz_tests {
 #[cfg(test)]
 mod string_indent_escape_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19790,7 +19718,6 @@ mod string_indent_escape_probe_tests {
 #[cfg(test)]
 mod string_intern_identity_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19916,7 +19843,6 @@ mod enum_constant_probe_tests {
 #[cfg(test)]
 mod holdslock_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -19965,7 +19891,6 @@ mod holdslock_probe_tests {
 #[cfg(test)]
 mod math_clamp_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -20015,7 +19940,6 @@ mod math_clamp_probe_tests {
 #[cfg(test)]
 mod throwable_suppressed_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #169 — addSuppressed discarded the exception and
     /// getSuppressed answered a constant empty array. java: suppressed
@@ -20100,7 +20024,6 @@ mod throwable_suppressed_probe_tests {
 #[cfg(test)]
 mod system_stream_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #169/171 — System.out must be identity-stable across sget
     /// reads and setOut must replace the stream VM-wide.
@@ -20136,7 +20059,6 @@ mod system_stream_probe_tests {
 #[cfg(test)]
 mod system_setproperties_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #172 — System.setProperties replaces the user property
     /// table VM-wide; discarding it meant library-driven property
@@ -20217,7 +20139,6 @@ mod runtime_identity_probe_tests {
 #[cfg(test)]
 mod allstacktraces_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #187 — getAllStackTraces answered a StackTraceElement array
     /// instead of Map<Thread, StackTraceElement[]>: type confusion for
@@ -20250,7 +20171,7 @@ mod allstacktraces_probe_tests {
                     other => panic!("not a map: {:?}", other.is_some()),
                 }
             }
-            other => panic!("getAllStackTraces unresolved"),
+            _other => panic!("getAllStackTraces unresolved"),
         }
     }
 }
@@ -20258,7 +20179,6 @@ mod allstacktraces_probe_tests {
 #[cfg(test)]
 mod processbuilder_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #190 — ProcessBuilder unresolved entirely. start() answers
     /// the dead-process object consistently with Runtime.exec (root
@@ -20286,13 +20206,13 @@ mod processbuilder_probe_tests {
                 let exit = crate::jdk::call(&mut vm, "Ljava/lang/Process;", "exitValue", "", &[proc_v]);
                 assert!(matches!(exit, Ok(Some(Some(V::I32(127))))), "command-not-found exit");
             }
-            other => panic!("start unresolved"),
+            _other => panic!("start unresolved"),
         }
         // redirectErrorStream(true) is fluent
         let re = crate::jdk::call(&mut vm, PB, "redirectErrorStream", "", &[pb, V::I32(1)]);
         match re {
             Ok(Some(Some(v))) => assert!(v == pb, "fluent receiver"),
-            other => panic!("redirectErrorStream unresolved"),
+            _other => panic!("redirectErrorStream unresolved"),
         }
     }
 }

@@ -53863,3 +53863,9 @@ answers the dead-process object consistently with Runtime.exec (127
 command-not-found, empty streams): root-probe callers read exactly "no root"
 on a production device. Bean surface (command round-trip, fluent
 redirectErrorStream, empty environment map) honest.
+
+cont.8303 (skiplistmap coverage + clippy sweep): ConcurrentSkipListMap verified
+working through interface dispatch (put/size/firstKey pin). Redundant
+`use crate::V;` imports swept across probe modules (jdk glob re-exports),
+probe-only clippy warnings cleaned — remaining lib warnings are the
+concurrent session's iget_pos_cache territory.

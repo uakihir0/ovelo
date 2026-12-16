@@ -10226,7 +10226,7 @@ mod jul_level_probe_tests {
                 Some(Obj::Host { state: HostState::Slot(v), .. }) => {
                     assert_eq!(i32v(*v), 800, "default INFO 800")
                 }
-                other => panic!("level not a slot: {:?}", matches!(other, None)),
+                _ => panic!("level not a slot"),
             }
         }
         // setLevel(FINE=500) round-trips the exact object
