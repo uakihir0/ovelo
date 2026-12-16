@@ -38074,18 +38074,50 @@ fn download_manager_call(
                 }
                 std::thread::spawn(move || {
                     let outcome = (|| -> Result<(i64, i64), String> {
-                        let resp = ureq::get(&uri).call().map_err(|e| e.to_string())?;
-                        let total = resp
-                            .headers()
-                            .get("content-length")
-                            .and_then(|v| v.to_str().ok()?.parse::<i64>().ok())
-                            .unwrap_or(-1);
+                        let resp = ureq::get(&uri)
+                            .header("Accept-Encoding", "gzip")
+                            .call()
+                            .map_err(|e| e.to_string())?;
+                        let mut valid_encodings = true;
+                        let mut content_encodings = Vec::new();
+                        for hv in resp.headers().get_all("content-encoding").iter() {
+                            if let Ok(value) = hv.to_str() {
+                                content_encodings.push(value.to_string());
+                            } else {
+                                valid_encodings = false;
+                                break;
+                            }
+                        }
+                        let encoding = if valid_encodings {
+                            super::http::entity_encoding(
+                                content_encodings.iter().map(String::as_str),
+                            )
+                        } else {
+                            super::http::EntityEncoding::Unsupported
+                        };
+                        if encoding == super::http::EntityEncoding::Unsupported {
+                            return Err("unsupported content-encoding".into());
+                        }
+                        let gzip_encoded = encoding == super::http::EntityEncoding::Gzip;
+                        let total = if gzip_encoded {
+                            -1
+                        } else {
+                            resp.headers()
+                                .get("content-length")
+                                .and_then(|v| v.to_str().ok()?.parse::<i64>().ok())
+                                .unwrap_or(-1)
+                        };
                         if let Some(parent) = std::path::Path::new(&dest_path).parent() {
                             let _ = std::fs::create_dir_all(parent);
                         }
                         let mut f =
                             std::fs::File::create(&dest_path).map_err(|e| e.to_string())?;
-                        let mut reader = resp.into_body().into_reader();
+                        let wire_reader = resp.into_body().into_reader();
+                        let mut reader: Box<dyn std::io::Read> = if gzip_encoded {
+                            Box::new(flate2::read::MultiGzDecoder::new(wire_reader))
+                        } else {
+                            Box::new(wire_reader)
+                        };
                         let mut sofar = 0i64;
                         let mut buf = [0u8; 65536];
                         loop {
