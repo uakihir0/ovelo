@@ -50627,3 +50627,6 @@ scrollable (or the scrollable content measuring short by ~300px).
 cont.7912 (DST seasonal resolution pinned healthy): LA -7h july/-8h
 january through getOffset(at), Tokyo +9 year-round — the TZif
 transition table verified end to end.
+
+cont.7913 (PrintWriter composition pinned healthy): print/println
+chaining, line termination, flush delivery.

@@ -45253,6 +45253,59 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod printwriter_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// PrintWriter contracts: print/println composition, formatting
+    /// passthrough, the no-throw error model — println chains build
+    /// text output across logging/report generation.
+    #[test]
+    fn probe_printwriter_composition() {
+        let mut vm = avm();
+        const PW: &str = "Ljava/io/PrintWriter;";
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "<init>", "()V", &[sink]);
+        let pw = host(&mut vm, PW, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, PW, "<init>", "(Ljava/io/OutputStream;)V", &[pw, sink]);
+        assert!(r0.is_ok(), "ctor ok");
+        let a = jstr(&mut vm, "alpha");
+        let r1 = crate::jdk::call(&mut vm, PW, "print", "(Ljava/lang/String;)V", &[pw, a]);
+        assert!(r1.is_ok(), "print ok");
+        let b = jstr(&mut vm, "beta");
+        let _ = crate::jdk::call(&mut vm, PW, "println", "(Ljava/lang/String;)V", &[pw, b]);
+        let _ = crate::jdk::call(&mut vm, PW, "flush", "()V", &[pw]);
+        let bytes_v = match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayOutputStream;", "toByteArray", "()[B", &[sink]) {
+            Ok(Some(Some(b2))) => b2,
+            other => panic!("toByteArray unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let raw: Vec<u8> = match bytes_v {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| i32v(*x) as u8).collect(),
+                _ => vec![],
+            },
+            _ => vec![],
+        };
+        let text = String::from_utf8_lossy(&raw).to_string();
+        assert!(text.starts_with("alphabeta"), "print then println compose, got {text:?}");
+        assert!(text.ends_with('\n') || text.ends_with("\r\n"), "println terminates the line, got {text:?}");
+    }
+}
+
+#[cfg(test)]
 mod datastream_endian_probe_tests {
     use crate::jdk::*;
     use crate::V;
