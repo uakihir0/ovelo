@@ -52798,3 +52798,13 @@ day-step default, Period overload with month-end clamping (Jan31+P1M
 steps to Feb29 in leap years, not Mar2 overflow). Direction follows the
 STEP sign (descending negative-step ranges count down); mismatched
 ranges answer empty. Eager host model caps materialization at 4096.
+
+cont.8213 (ForkJoin family): the last zero-coverage concurrent family
+implemented — ForkJoinTask/RecursiveTask/RecursiveAction/CountedCompleter
+in the sequential executor model. fork computes EAGERLY (safe ordering
+for fork-then-compute-join chains), invoke/join run the guest compute
+virtually exactly once and memoize in the slot, reinitialize resets via
+value-keyed guard. complete/cancel/exec/isDone state machine pinned
+end-to-end through a dex-built guest task subclass. (journal entry
+belated — the clippy-count gate broke the merge chain mid-run but the
+commit itself had already been created; entry restored here.)
