@@ -51818,3 +51818,19 @@ close are invisible until a transforming sink enters the chain; (3)
 sync-trigger worry was unfounded — boot sync fires fine, it is just
 slow (minutes of interpreted SAX), and 'cpu 0.0' momentary samples are
 not wedges.
+
+cont.8041 — F-DROID FETCH-THROUGHPUT PIN (user's original regression,
+root-caused): data dir grew 159M→172M during a single 4-minute
+"Fetching app repositories…" boot — the download IS progressing at
+only ~54KB/s. The fdroid_db exists with live WAL. The index jar
+(~15MB compressed + verification + unjar) therefore takes 5+ minutes
+per update check, and the UI blocks entirely on completion — this is
+why the app list "used to appear" (accumulated db state) and now
+usually doesn't within a session. Lanes: HTTPS read throughput in the
+interpreter is the wall — check whether TLS record decryption or
+stream read/write batching dominates; the cipher/digest/zip routing
+fix may already help (needs a long-patience reprobe). Discover tab
+tap confirmed working meanwhile (bottom-nav input fine). Probe
+negatives this round: chogan onboarding taps zero-diff (compose
+family), TimeR FAB no-op, secuso notes near-blank, arity keypad
+clickview-blind (custom keypad).
