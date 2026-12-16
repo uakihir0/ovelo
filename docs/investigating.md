@@ -599,6 +599,42 @@ NEXT EXACT STEPS: (1) find what gates the guest tuple activity switch (main.rs �
 
 cont.669 — FOREGROUND SWITCH MECHANISM EXONERATED: drain_pending_activity (main.rs:1465) updates `this` promptly when pending_activity is set — no stall in the mechanism. REVISED THEORY: the entry launch is not stuck but SLOW — EntryActivity.onCreate → EntryFragment → builds ~30 template field views through the dex interpreter + repeated interpreter measure passes — tens of seconds of interpreter work. Consistent with all evidence: dex-side construction events (addRule/setText) fire across the window, foreground switch completes only at the end. THE CRITICAL PATH IS INTERPRETER/INFLATION PERFORMANCE — everything entry-related is blocked behind it. Immediate pragmatic move: longer probes (kp632 running: 460s timeout, captures t400/t430) to verify what the entry screen ACTUALLY looks like once foregrounded with all fixes in place. Then attack inflation perf (biggest cost probably recursive interpreter measure passes — drive_dex_layout_pass re-measures whole tree per gen change — measure caching/incrementalism is the long-term fix).
 
+## cont.7874 — reader li-loss leaf ROOTED AND FIXED: list_snapshot could not see through unmodifiable wrappers
+
+The residual leaf from cont.7873 (li items never reaching the reader
+composition) is fully root-caused and fixed. Method: jsoup runs UNMODIFIED
+inside the runtime's own dex VM in unit tests (feeder classes.dex/2.dex
+loaded from the installed apk) — a decisive fast harness (0.3s per probe
+vs minutes-long app boots). Probe chain:
+
+1. jsoup tree building is perfect (serialized trees exact, 0.3s) — the
+   parse is NOT slow and NOT corrupt; the minutes of CPU churn in the app
+   are elsewhere.
+2. `children()` returned empty even where childNodes() held Elements.
+3. Bisect INSIDE the chain by invoking jsoup's own private methods
+   directly: childElementsList() = 2 correct, filterNodes() = 2 correct,
+   but children() = 0 — so the loss sits in the final step
+   `new Elements(childElementsList())`.
+4. OVELO_CCTORDBG on the real constructor call:
+   `srcclass=Ljava/util/Collections$UnmodifiableList; srclen=None` —
+   **list_snapshot returned None for host unmodifiable wrappers**. The
+   ArrayList(Collection) copy constructor silently seeds nothing when
+   the source snapshot is unreadable, so every Elements came out empty.
+   jsoup 1.24 filterNodes ends in
+   `Collectors.collectingAndThen(toList(), Collections::unmodifiableList)`
+   — every children() call in every app using modern jsoup was empty.
+
+Fix: unmod_resolved() in jdk/mod.rs — list_ref/list_snapshot now resolve
+host `Collections$Unmodifiable*` wrapper chains through P_UNMOD_BACKING
+(up to 4 hops), exactly like the JDK delegates and like v_to_s already
+did. ul.children() = 2 post-fix. Pins:
+arraylist_copy_ctor_through_unmodifiable_wrapper_preserves_elements
+(direct + nested wrappers). 2504 tests green. Every primitive en route
+was also falsified as a suspect and is worth recording as innocent:
+instanceof/Class.isInstance/cast, stream count/filter/collect machinery,
+Collectors.toList, unmodifiableList read paths, ArrayList element-wise
+construction — all correct.
+
 ## cont.7873 — reader body DOES render: blank-body was slow-parse, not empty-chain
 
 The blank-body leaf is largely EXPLAINED, and it is not what cont.7872

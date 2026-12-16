@@ -3041,7 +3041,33 @@ pub(crate) fn list_mut(vm: &mut Vm, h: u32) -> Option<&mut Vec<V>> {
     }
 }
 
+/// Resolve host `Collections$Unmodifiable*`/`Checked*` wrapper chains to
+/// the backing collection handle. The wrappers carry their backing in the
+/// P_UNMOD_BACKING pseudo key (collect.rs, u32::MAX - 5333); read paths
+/// must see through them exactly like the JDK delegates — without this a
+/// `new ArrayList<>(unmodifiableList)` copy constructor silently seeds
+/// nothing (feeder's jsoup `children()` leaf, cont.7873).
+fn unmod_resolved(vm: &Vm, mut h: u32) -> u32 {
+    for _ in 0..4 {
+        let next = match vm.heap.get(h) {
+            Some(Obj::Host { desc, .. }) if desc.contains("Collections$") => {
+                match pseudo_get(vm, h, u32::MAX - 5333) {
+                    Some(V::Ref(bh)) if bh != 0 && bh != h => Some(bh),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        match next {
+            Some(bh) => h = bh,
+            None => break,
+        }
+    }
+    h
+}
+
 pub(crate) fn list_ref(vm: &Vm, h: u32) -> Option<&Vec<V>> {
+    let h = unmod_resolved(vm, h);
     match vm.heap.get(h) {
         Some(Obj::Host {
             state: HostState::List(l),
@@ -3071,6 +3097,7 @@ pub(crate) fn list_ref(vm: &Vm, h: u32) -> Option<&Vec<V>> {
 /// this instead of `list_ref`, which borrows and so cannot expose an
 /// array-backed guest list.
 pub(crate) fn list_snapshot(vm: &Vm, h: u32) -> Option<Vec<V>> {
+    let h = unmod_resolved(vm, h);
     match vm.heap.get(h) {
         Some(Obj::Host {
             state: HostState::List(l),
