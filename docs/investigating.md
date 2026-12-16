@@ -50044,3 +50044,12 @@ cont.1717 capture-materialization question), the tap resolves the live
 one. Also noted: clickview cannot substitute — it walks the classic dex
 view tree (listeners/P_TEXT), pure-compose clickables are invisible to
 it; frame-text resolution is the only semantic input path for compose.
+
+cont.7816 — sudoku menu chain verified (SKIP hit=true → menu with
+carousel/Easy/NEW GAME) but game cannot start: Levels available: 0
+persists, NEW GAME hit=true only spins the app-bar progress indicator —
+level GENERATION never completes. Sudoku generation is compute-heavy;
+consistent with the interpreter-throughput wall (cont.7840 measured
+82.81M insn/s) or a background-coroutine completion gap — specimen
+for the compute-bound-generation family, distinct from the memory
+game whose gameplay verifies because its board setup is trivial.
