@@ -51707,3 +51707,11 @@ method name that no arm handles — its digest object stayed Empty and
 the feed assertion was vacuous; getInstance("SHA-256") is the correct
 construction. Non-transforming pass-through wrappers (Buffered) are
 unaffected because raw forwarding is lossless for them.
+
+cont.8036 — lifecounter probe: SKIP-intro dismissal works via
+coordinate tap (clickview hit=false — showcase-style custom button).
+Main counter screen reached: two player panes with "20" life visible,
+BUT rendering badly broken — +/- zones render as stretched elliptical
+outlines, digits squeezed to pane edges, layout collapsed. Honest
+fidelity fail; not counted. Specimen of custom-view measure/draw
+collapse family (relative-layout wrap/positions family, lane-owned).
