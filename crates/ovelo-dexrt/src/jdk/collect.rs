@@ -249,6 +249,7 @@ const P_ITER_LASTV: u32 = u32::MAX - 53;
 // the backing map, not just the detached entry object.
 const P_ENTRY_MAP: u32 = u32::MAX - 916;
 const P_TREE_COMPARATOR: u32 = u32::MAX - 1507;
+const P_LHM_ACCESS_ORDER: u32 = u32::MAX - 1508;
 const P_JOINER_PREFIX: u32 = u32::MAX - 995;
 const P_JOINER_SUFFIX: u32 = u32::MAX - 996;
 pub(crate) const P_CMP_KEYFN: u32 = u32::MAX - 1066;
@@ -4739,6 +4740,14 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             Some(None)
         }
         "<init>" => {
+            // LinkedHashMap(IFZ)V: the Z is accessOrder — the entire
+            // basis of android.util.LruCache eviction order. Remember
+            // it so gets (and puts of existing keys) move the touched
+            // entry to the tail.
+            if sig == "(IFZ)V" && i32v(args.get(3).copied().unwrap_or(V::I32(0))) != 0 {
+                pseudo_set(vm, h, P_LHM_ACCESS_ORDER, V::I32(1));
+                return Ok(Some(None));
+            }
             // TreeMap(Comparator): remember the comparator so key
             // ordering, views and comparator() all consult it instead
             // of silently falling back to natural ordering.
@@ -4975,6 +4984,22 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                         | "Landroidx/collection/SparseIntArray;"
                 );
                 let v = map_get(vm, h, args[1]);
+                // access-order LinkedHashMap: a hit moves the entry to
+                // the tail — LruCache eviction order depends on it.
+                if v.is_some() && pseudo_get(vm, h, P_LHM_ACCESS_ORDER).is_some() {
+                    if let Some(pos) = map_key_pos(vm, h, args[1]) {
+                        if let Some(Obj::Host {
+                            state: HostState::Map(m),
+                            ..
+                        }) = vm.heap.get_mut(h)
+                        {
+                            if pos < m.len() {
+                                let pair = m.remove(pos);
+                                m.push(pair);
+                            }
+                        }
+                    }
+                }
                 Some(Some(match v {
                     Some(v) => v,
                     None => args.get(2).copied().unwrap_or(if int_valued {
@@ -15589,6 +15614,79 @@ mod thread_state_probe_tests {
             Ok(Some(Some(x))) => assert_eq!(i32v(x), 0, "unstarted thread not alive"),
             _ => panic!("isAlive unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod lhm_access_order_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const LHM: &str = "Ljava/util/LinkedHashMap;";
+
+    /// accessOrder=true LinkedHashMap: get() moves the touched entry to
+    /// the tail — android.util.LruCache eviction order depends on this
+    /// exact behavior.
+    #[test]
+    fn probe_access_order_reorders_on_get() {
+        let mut vm = avm();
+        let m = host(&mut vm, LHM, HostState::Map(vec![]));
+        let r0 = crate::jdk::call(
+            &mut vm,
+            LHM,
+            "<init>",
+            "(IFZ)V",
+            &[m, V::I32(16), V::F32(0.75), V::I32(1)],
+        );
+        assert!(r0.is_ok(), "access-order ctor ok");
+        for k in ["a", "b", "c"] {
+            let kk = jstr(&mut vm, k);
+            let vv = jstr(&mut vm, k);
+            let _ = crate::jdk::call(&mut vm, LHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, kk, vv]);
+        }
+        // touch "a" — it moves to the tail: iteration order b,c,a
+        let ka = jstr(&mut vm, "a");
+        let _ = crate::jdk::call(&mut vm, LHM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, ka]);
+        // iterate keys through keySet iterator
+        let ks = match crate::jdk::call(&mut vm, LHM, "keySet", "()Ljava/util/Set;", &[m]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("keySet unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let ksclass = crate::jdk::class_of(&vm, ks);
+        let it = match crate::jdk::call(&mut vm, &ksclass, "iterator", "()Ljava/util/Iterator;", &[ks]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("iterator unresolved"),
+        };
+        let itclass = crate::jdk::class_of(&vm, it);
+        let mut order = vec![];
+        loop {
+            let hn = match crate::jdk::call(&mut vm, &itclass, "hasNext", "()Z", &[it]) {
+                Ok(Some(Some(x))) => i32v(x),
+                _ => break,
+            };
+            if hn == 0 {
+                break;
+            }
+            if let Ok(Some(Some(x))) = crate::jdk::call(&mut vm, &itclass, "next", "()Ljava/lang/Object;", &[it]) {
+                order.push(sv(&vm, x).unwrap_or_default());
+            } else {
+                break;
+            }
+        }
+        assert_eq!(order, vec!["b", "c", "a"], "access-order moved touched key to tail");
     }
 }
 

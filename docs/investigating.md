@@ -50178,6 +50178,14 @@ Repro census remains open: no deterministic repro yet; the crashes hit
 only in long interactive feeder sessions. Full evidence in
 /tmp/addfeed-v5.log (preserved, 1.5MB).
 
+cont.7865 (defect #119 fixed — socket bean constant-zero answers):
+getSoTimeout ignored the timeout state setSoTimeout had written into
+the transport (read_timeout_ms) and getLocalPort answered a constant
+zero instead of the real ephemeral port — retry/backoff introspection
+lied and endpoint-reporting protocols (FTP PORT, RTSP) broke. Both now
+read the live transport state; pinned against a real loopback pair.
+ByteArrayInputStream.available pinned exact (remaining-count contract).
+
 cont.7821 — RecyclerView redraw pin sharpened: `onBindViewHolder`
 appears NOWHERE in host runtime code. The notify* handler
 (jdk/view.rs ~7296) only marks already-tracked views layout-requested
@@ -50191,3 +50199,12 @@ the reveal cascade itself dies in dex execution — but the structural
 gap (no rebind path) exists regardless and matches the symptom
 exactly. Memory-game flip worked because its ImageView is mutated
 directly in the click handler (no rebind needed) — consistent.
+
+cont.7866 (defect #120 fixed — LinkedHashMap accessOrder ignored):
+the (IFZ)V constructor's accessOrder flag was dropped, so gets never
+reordered entries — android.util.LruCache (which delegates its entire
+eviction policy to access-order iteration) evicted oldest-INSERTED
+instead of least-recently-used, degrading every image/cache layer to
+FIFO. The flag now lives in a pseudo slot and hit-gets move the entry
+to the backing tail; pinned through keySet iteration order (b,c,a
+after touching a).

@@ -31043,7 +31043,51 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                 .unwrap_or(0);
             Some(Some(V::I32(port)))
         }
-        "getLocalPort" | "getSoTimeout" => Some(Some(V::I32(0))),
+        "getSoTimeout" => {
+            // Round-trips the timeout set through setSoTimeout — the
+            // constant-zero answer made every timeout introspection
+            // (retry/backoff logic reads it) lie.
+            match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => {
+                    let ms = match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Socket(shared),
+                            ..
+                        }) => shared.borrow().read_timeout_ms,
+                        _ => 0,
+                    };
+                    Some(Some(V::I32(ms as i32)))
+                }
+                _ => Some(Some(V::I32(0))),
+            }
+        }
+        "getLocalPort" => {
+            // The real ephemeral/local port of the connected transport —
+            // the constant-zero answer broke any protocol that reports
+            // its local endpoint back to a peer (FTP PORT, RTSP).
+            match args.first().copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => {
+                    let port = match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Socket(shared),
+                            ..
+                        }) => {
+                            let st = shared.borrow();
+                            if let Some(tls) = st.tls.as_ref() {
+                                tls.sock.local_addr().map(|a| a.port() as i32).unwrap_or(0)
+                            } else if let Some(plain) = st.plain.as_ref() {
+                                plain.local_addr().map(|a| a.port() as i32).unwrap_or(0)
+                            } else {
+                                0
+                            }
+                        }
+                        _ => 0,
+                    };
+                    Some(Some(V::I32(port)))
+                }
+                _ => Some(Some(V::I32(0))),
+            }
+        }
         "shutdownInput" | "shutdownOutput" => {
             // Half-close state is observable through isInputShutdown /
             // isOutputShutdown — track it in pseudo slots keyed by side.
@@ -42201,6 +42245,110 @@ mod file_roundtrip_probe_tests {
         let b2 = crate::jdk::call(&mut vm, "Ljava/io/FileInputStream;", "read", "()I", &[fis]);
         assert!(matches!(b1, Ok(Some(Some(V::I32(65))))) && matches!(b2, Ok(Some(Some(V::I32(66))))),
             "append preserves: {:?}/{:?}", matches!(b1, Ok(Some(Some(V::I32(65))))), matches!(b2, Ok(Some(Some(V::I32(66))))));
+    }
+}
+
+#[cfg(test)]
+mod socket_bean_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SOCK: &str = "Ljava/net/Socket;";
+
+    /// getSoTimeout round-trips setSoTimeout on a connected socket —
+    /// constant-zero answers break timeout introspection in retry logic.
+    #[test]
+    fn probe_sotimeout_roundtrip() {
+        // spin up a loopback listener pair so the socket is real
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let _ = listener.accept();
+        });
+        let mut vm = avm();
+        let sock = host(
+            &mut vm,
+            SOCK,
+            HostState::Socket(std::rc::Rc::new(std::cell::RefCell::new(
+                crate::value::SocketState {
+                    plain: Some(std::net::TcpStream::connect(("127.0.0.1", port)).unwrap()),
+                    ..Default::default()
+                },
+            ))),
+        );
+        // default 0
+        match crate::jdk::call(&mut vm, SOCK, "getSoTimeout", "()I", &[sock]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "default zero (infinite)"),
+            other => panic!("getSoTimeout unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let _ = crate::jdk::call(&mut vm, SOCK, "setSoTimeout", "(I)V", &[sock, V::I32(2500)]);
+        match crate::jdk::call(&mut vm, SOCK, "getSoTimeout", "()I", &[sock]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2500, "round-trip exact"),
+            _ => panic!("getSoTimeout unresolved"),
+        }
+        // local port is the real ephemeral port — nonzero
+        match crate::jdk::call(&mut vm, SOCK, "getLocalPort", "()I", &[sock]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) > 0, "local port real, got {}", i32v(v)),
+            _ => panic!("getLocalPort unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod bais_available_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// ByteArrayInputStream.available must report the remaining byte
+    /// count — apps size read buffers off it, and the stream contract
+    /// guarantees exactness for in-memory streams.
+    #[test]
+    fn probe_bais_available_exact() {
+        let mut vm = avm();
+        let data: Vec<u8> = (0..10u8).collect();
+        let s = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(data), 0),
+        );
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "available", "()I", &[s]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 10, "available exact at start"),
+            other => panic!("available unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // read 4, available 6
+        for _ in 0..4 {
+            let _ = crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "read", "()I", &[s]);
+        }
+        match crate::jdk::call(&mut vm, "Ljava/io/ByteArrayInputStream;", "available", "()I", &[s]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 6, "available decreases with reads"),
+            _ => panic!("available unresolved"),
+        }
     }
 }
 
