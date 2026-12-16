@@ -52476,3 +52476,11 @@ Not counted (core calculation unproven) despite perfect input chain.
 f023.MYC/f036.esw — POEMS/ADD EVENT clickview hit=false twice each
 (red-oval button visibility to clickview varies per app — pwg needed
 substring, TPC hit=true on second try). Content marginal; parked.
+
+cont.8091 (defect #145: ZonedDateTime.of unresolved): THE canonical
+zoned construction in app code — of(LocalDateTime, ZoneId) — was not
+in the static factory list at all: invocations fell through unresolved.
+All three overload shapes now resolve: (ldt, zone) direct wall carry,
+(LocalDate, LocalTime, zone) combined, and the 8-scalar field overload.
+Offset resolves iteratively through the zone (exact for fixed zones,
+first-guess for named). Failing-first pinned through the instant.
