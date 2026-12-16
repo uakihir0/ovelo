@@ -51039,3 +51039,6 @@ a surrogate pair clamp to the pair boundary rather than yielding lone
 surrogates — the host UTF-8 representation cannot hold them (java
 strings can). Rare in practice; lone surrogates mostly arise exactly
 from such splits.
+
+cont.7966 (zip entry readback pinned healthy): hand-built stored zip
+parses, entries resolve by name.
