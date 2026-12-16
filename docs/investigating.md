@@ -53111,6 +53111,9 @@ deletion silently destroyed whole trees through remove_dir_all where
 java fails the delete — a data-loss class deviation. createNewFile
 true-once/false-when-existing verified healthy.
 
+cont.8240 (File parent/identity probes): getParent strips leaf, null at
+single component, missing-file lastModified/length zero — healthy.
+
 cont.8232 — org.wikipedia main-feed state: onboarding chain COMPLETES
 (pages 1-3 plus Skip — full compose navigation through the pager) and
 the main activity loads with bottom-nav labels Home/Saved/Search/
@@ -53127,3 +53130,6 @@ tap-position verification is confounded. Probed anyway: new shapes
 appear but none at exact tap coordinates; honestly NOT counted.
 de.sudoq: blank boot (dead render). Lesson recorded: verify whether
 an app auto-animates BEFORE counting tap-spawn evidence.
+
+cont.8241 (append-mode probes): FileOutputStream append concatenates,
+non-append truncates — healthy.

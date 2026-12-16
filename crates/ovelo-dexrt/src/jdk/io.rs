@@ -54082,6 +54082,45 @@ mod file_mutation_probe_tests {
         let _ = std::fs::remove_dir_all(super::fspath(&vm, &base));
     }
 
+    /// getParent strips the final component; trailing-slash and root
+    /// edge cases follow java. lastModified answers 0 for missing files
+    /// (never a wall-clock accident).
+    #[test]
+    fn probe_file_parent_identity() {
+        let mut vm = fvm();
+        let f = mkfile(&mut vm, "a/b/c.txt");
+        let r = crate::jdk::call(&mut vm, FILE, "getParent", "", &[f]);
+        match r {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("a/b"), "parent strips leaf"),
+            _ => panic!("getParent unresolved"),
+        }
+        // single-component path has null parent in java
+        let f2 = mkfile(&mut vm, "leaf.txt");
+        let r2 = crate::jdk::call(&mut vm, FILE, "getParent", "", &[f2]);
+        match r2 {
+            Ok(Some(Some(V::Ref(0)))) | Ok(Some(Some(V::I32(0)))) => {}
+            Ok(Some(Some(x))) => {
+                // some implementations answer "" — java answers null;
+                // flag either way for adjudication but null is correct
+                panic!("leaf parent must be null, got {:?}", sv(&vm, x))
+            }
+            _ => panic!("getParent unresolved"),
+        }
+        // missing file lastModified = 0
+        let f3 = mkfile(&mut vm, &uniq("lm-missing"));
+        let r3 = crate::jdk::call(&mut vm, FILE, "lastModified", "", &[f3]);
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "missing file mtime zero"),
+            _ => panic!("lastModified unresolved"),
+        }
+        // length of missing file = 0
+        let r4 = crate::jdk::call(&mut vm, FILE, "length", "", &[f3]);
+        match r4 {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "missing file length zero"),
+            _ => panic!("length unresolved"),
+        }
+    }
+
     /// java contract: delete on a non-empty directory FAILS (false) —
     /// no implicit recursion; delete on a file removes it. createNewFile
     /// answers false when the file exists, true when created.
@@ -54177,6 +54216,74 @@ mod file_mutation_probe_tests {
         let text = std::fs::read(super::fspath(&vm, &dst)).unwrap_or_default();
         assert_eq!(text, b"rnpayload", "content moved");
         let _ = std::fs::remove_file(super::fspath(&vm, &dst));
+    }
+}
+
+#[cfg(test)]
+mod append_mode_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    fn fvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn uniq(tag: &str) -> String {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static C: AtomicU64 = AtomicU64::new(0);
+        format!(
+            "app-{}-{}-{tag}",
+            std::process::id(),
+            C.fetch_add(1, Ordering::Relaxed)
+        )
+    }
+
+    fn write_str(vm: &mut crate::Vm, fos: V, text: &[u8]) {
+        let bytes = arr(vm, "B", text.iter().map(|&x| V::I32(x as i32)).collect());
+        let _ = crate::jdk::call(vm, "Ljava/io/FileOutputStream;", "write", "([B)V", &[fos, bytes]);
+    }
+
+    /// FileOutputStream append=true adds to existing content; append=false
+    /// (default) truncates. Log/crash-report files depend on the append
+    /// semantics exactly.
+    #[test]
+    fn probe_append_mode() {
+        let mut vm = fvm();
+        let path = uniq("append");
+        // seed with "seed"
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let pj = jstr(&mut vm, &path);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, pj]);
+        write_str(&mut vm, fos, b"seed");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        // append mode: +more
+        let fos2 = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let pj2 = jstr(&mut vm, &path);
+        let r = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;Z)V", &[fos2, pj2, V::I32(1)]);
+        assert!(r.is_ok(), "append ctor resolves");
+        write_str(&mut vm, fos2, b"more");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos2]);
+        let content = std::fs::read(super::fspath(&vm, &path)).unwrap_or_default();
+        assert_eq!(content, b"seedmore", "append concatenates: {}", String::from_utf8_lossy(&content));
+        // truncate mode: overwrite
+        let fos3 = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let pj3 = jstr(&mut vm, &path);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;Z)V", &[fos3, pj3, V::I32(0)]);
+        write_str(&mut vm, fos3, b"new");
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos3]);
+        let content2 = std::fs::read(super::fspath(&vm, &path)).unwrap_or_default();
+        assert_eq!(content2, b"new", "non-append truncates");
+        let _ = std::fs::remove_file(super::fspath(&vm, &path));
     }
 }
 
