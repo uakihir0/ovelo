@@ -51517,3 +51517,19 @@ for nested arrays.
 
 cont.8027 (temporal comparison pinned healthy): isBefore/isAfter
 discrimination, same-date neither.
+
+cont.8028 — quickcalculation GAMEPLAY VERIFIED (game 71, overall 73):
+math-quiz game. clickview "STARTS NOW!" hit=true on MaterialButton →
+in-game state: generated arithmetic problem ("124002÷83÷18+109440÷32
+÷60-30+8..." — clipped at right edge), four multiple-choice answer
+buttons (-28853/-28883/-28873/-28863), and after the 30s timer ran
+out in real time the state machine shows "DONE!" + SUBMIT. Chain:
+click → navigation → random problem generation → choice rendering →
+real-time countdown → end state. Honest fidelity notes: answer
+buttons have stray back-arrow glyphs overlapping their left edge,
+problem text clips at window edge, buttons overlap artifacts —
+function verified, visuals imperfect. io.github family delivers again.
+Counter-evidence: me.tsukanov.counter taps confirmed dispatched
+(inputdbg a0/a1 fired+returned, 4 taps) yet counter stayed 0 —
+ambiguous input-vs-logic-vs-redraw, NOT counted, logged as pin
+candidate.
