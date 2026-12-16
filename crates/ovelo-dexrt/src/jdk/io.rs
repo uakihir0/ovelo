@@ -42141,6 +42141,84 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod format_matrix_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn fmt(vm: &mut crate::Vm, f: &str, arg: V) -> Option<String> {
+        let fs = jstr(vm, f);
+        match crate::jdk::call(vm, "Ljava/lang/String;", "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fs, arg]) {
+            Ok(Some(Some(v))) => sv(vm, v),
+            _ => None,
+        }
+    }
+
+    fn boxed_int(vm: &mut crate::Vm, i: i32) -> V {
+        match crate::jdk::call(vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(i)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("valueOf unresolved"),
+        }
+    }
+
+    /// Formatter conversion matrix — each conversion letter with its
+    /// oracle answer. Width/precision/flags too.
+    #[test]
+    fn probe_format_conversion_matrix() {
+        let mut vm = avm();
+        // %d decimal
+        let i42 = boxed_int(&mut vm, 42);
+        let arr1 = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![i42]);
+        assert_eq!(fmt(&mut vm, "%d", arr1).as_deref(), Some("42"), "%d basic");
+        // %x hex
+        let i255 = boxed_int(&mut vm, 255);
+        let arr2 = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![i255]);
+        assert_eq!(fmt(&mut vm, "%x", arr2).as_deref(), Some("ff"), "%x lowercase hex");
+        // %X uppercase
+        let i255b = boxed_int(&mut vm, 255);
+        let arr2b = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![i255b]);
+        assert_eq!(fmt(&mut vm, "%X", arr2b).as_deref(), Some("FF"), "%X uppercase hex");
+        // %o octal
+        let i64v8 = boxed_int(&mut vm, 64);
+        let arr3 = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![i64v8]);
+        assert_eq!(fmt(&mut vm, "%o", arr3).as_deref(), Some("100"), "%o octal");
+        // %s string
+        let sv = jstr(&mut vm, "word");
+        let arr4 = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![sv]);
+        assert_eq!(fmt(&mut vm, "%s", arr4).as_deref(), Some("word"), "%s identity");
+        // width + zero pad
+        let i7 = boxed_int(&mut vm, 7);
+        let arr5 = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![i7]);
+        assert_eq!(fmt(&mut vm, "%05d", arr5).as_deref(), Some("00007"), "zero-padded width");
+        // width + left align
+        let i7b = boxed_int(&mut vm, 7);
+        let arr6 = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![i7b]);
+        assert_eq!(fmt(&mut vm, "%-5d|", arr6).as_deref(), Some("7    |"), "left-aligned width");
+        // %f float precision
+        let arr7 = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![V::F64(2.5)]);
+        assert_eq!(fmt(&mut vm, "%.1f", arr7).as_deref(), Some("2.5"), "float precision");
+        // %f default precision 6
+        let arr8 = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![V::F64(1.0 / 3.0)]);
+        assert_eq!(fmt(&mut vm, "%f", arr8).as_deref(), Some("0.333333"), "default float precision");
+        // %% literal
+        let arr9 = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![]);
+        assert_eq!(fmt(&mut vm, "100%%", arr9).as_deref(), Some("100%"), "percent literal");
+    }
+}
+
+#[cfg(test)]
 mod regex_semantics_probe_tests {
     use crate::jdk::*;
     use crate::V;

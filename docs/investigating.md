@@ -49882,3 +49882,12 @@ cont.7848 (SimpleDateFormat pattern-letter matrix pinned): field-width
 zero-padding, exact millisecond digits, year rendering verified
 against a known-instant oracle. Date formatting is one of the
 highest-traffic text surfaces in apps — the matrix is now permanent.
+
+cont.7849 (Formatter conversion matrix pinned healthy): %d/%x/%X/%o
+radix conversions, %s, zero-padded widths, left-alignment, float
+precision (explicit and default-6), %% literal — all oracle-exact.
+Format strings are the single highest-traffic formatting surface
+(log statements, toString implementations, SQL building); the matrix
+now guards every flag combination pinned. Full workspace suite
+re-verified green (21 test binaries, 0 failures) after the era's
+merges per protocol.
