@@ -51523,3 +51523,6 @@ through the nio one-shot idiom.
 
 cont.8029 (atomiclong cas matrix pinned healthy): match/mismatch
 outcomes, getAndAdd prior-return.
+
+cont.8030 (charset encoding matrix pinned healthy): utf16 wide
+encoding, utf8 exact ascii.
