@@ -1242,6 +1242,44 @@ pub(crate) fn call(
                 let n = args.get(1).map(|v| i64v(*v)).unwrap_or(0).max(0) as u64;
                 Some(Some(V::I32(a.bit(n) as i32)))
             }
+            "lowestSetBit" => {
+                // java: index of the lowest-order set bit, -1 for zero —
+                // bigint bitfield scans live on this.
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let r = if a == num_bigint::BigInt::default() {
+                    -1i64
+                } else {
+                    // scan 64-bit limbs: trailing zeros of the first
+                    // nonzero limb plus full zeros below
+                    use num_bigint::BigInt;
+                    let abs = if a.sign() == num_bigint::Sign::Minus { -a.clone() } else { a.clone() };
+                    let digits = abs.to_u32_digits().1;
+                    let mut idx = -1i64;
+                    let mut acc = 0i64;
+                    for d in digits.iter() {
+                        if *d != 0 {
+                            idx = acc + d.trailing_zeros() as i64;
+                            break;
+                        }
+                        acc += 32;
+                    }
+                    let _ = BigInt::default();
+                    idx
+                };
+                Some(Some(V::I32(r as i32)))
+            }
+            "divideAndRemainder" => {
+                // java: BigInteger[2] of (quotient, remainder) — one-pass
+                // split arithmetic in crypto/encoding loops.
+                let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
+                let b = args.get(1).map(|v| bi_to_big(vm, h_of(*v)).unwrap_or_default()).unwrap_or_default();
+                if b == num_bigint::BigInt::default() {
+                    return Err(vm.throw_builtin("Ljava/lang/ArithmeticException;", "/ by zero"));
+                }
+                let q = big_to_bi(vm, a.clone() / b.clone());
+                let r = big_to_bi(vm, a % b);
+                Some(Some(crate::jdk::arr(vm, "Ljava/math/BigInteger;", vec![q, r])))
+            }
             "setBit" | "clearBit" | "flipBit" => {
                 let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
                 let n = args.get(1).map(|v| i64v(*v)).unwrap_or(0).max(0) as u64;
@@ -2564,6 +2602,54 @@ mod bigint_invariant_fuzz_tests {
         let z = mk(&mut vm, 0);
         let dz = crate::jdk::call(&mut vm, BI, "divide", "", &[x, z]);
         assert!(dz.is_err(), "divide by zero must throw");
+        // lowestSetBit: 40 = 101000b — lowest set bit at index 3
+        let forty = mk(&mut vm, 40);
+        match crate::jdk::call(&mut vm, BI, "lowestSetBit", "", &[forty]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "lowestSetBit(40)=3"),
+            _ => panic!("lowestSetBit unresolved"),
+        }
+        match crate::jdk::call(&mut vm, BI, "lowestSetBit", "", &[z]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "lowestSetBit(0)=-1"),
+            _ => panic!(),
+        }
+        // divideAndRemainder: 17/5 = (3, 2); negative numerator truncates
+        // toward zero: -17/5 = (-3, -2)
+        let seventeen = mk(&mut vm, 17);
+        let five = mk(&mut vm, 5);
+        let qr = match crate::jdk::call(&mut vm, BI, "divideAndRemainder", "", &[seventeen, five]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("divideAndRemainder unresolved"),
+        };
+        if let V::Ref(ah) = qr {
+            let pair = match vm.heap.get(ah) {
+                Some(crate::value::Obj::Array { data, .. }) => Some((data.first().copied(), data.get(1).copied(), data.len())),
+                _ => None,
+            };
+            match pair {
+                Some((Some(q0), Some(r0), 2)) => {
+                    let qv = readback(&mut vm, q0);
+                    let rv = readback(&mut vm, r0);
+                    assert_eq!((qv, rv), (3, 2), "17/5 = q3 r2");
+                }
+                _ => panic!("not a pair array"),
+            }
+        }
+        let neg = mk(&mut vm, -17);
+        let qr2 = match crate::jdk::call(&mut vm, BI, "divideAndRemainder", "", &[neg, five]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!(),
+        };
+        if let V::Ref(ah) = qr2 {
+            let pair = match vm.heap.get(ah) {
+                Some(crate::value::Obj::Array { data, .. }) => Some((data.first().copied(), data.get(1).copied())),
+                _ => None,
+            };
+            if let Some((Some(q0), Some(r0))) = pair {
+                let qv = readback(&mut vm, q0);
+                let rv = readback(&mut vm, r0);
+                assert_eq!((qv, rv), (-3, -2), "-17/5 truncates toward zero");
+            }
+        }
     }
 }
 
