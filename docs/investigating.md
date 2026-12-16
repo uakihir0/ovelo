@@ -50660,3 +50660,6 @@ dedup, limit capping.
 
 cont.7915 (Optional core contracts pinned healthy): null/empty split,
 orElse semantics, get-throws-on-empty, presence passthrough.
+
+cont.7916 (remove overload split pinned healthy): remove(int) by-index
+element return, remove(Object) by-value boolean, absent false, oob throw.

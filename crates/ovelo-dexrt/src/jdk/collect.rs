@@ -15669,6 +15669,62 @@ mod thread_state_probe_tests {
 }
 
 #[cfg(test)]
+mod list_remove_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const AL: &str = "Ljava/util/ArrayList;";
+
+    /// remove(int) removes BY INDEX returning the element; remove(Object)
+    /// removes BY VALUE returning boolean — the java overload pair every
+    /// list editor depends on.
+    #[test]
+    fn probe_remove_overload_split() {
+        let mut vm = avm();
+        let items: Vec<V> = ["x", "y", "z"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        // remove index 1 — returns "y"
+        match crate::jdk::call(&mut vm, AL, "remove", "(I)Ljava/lang/Object;", &[l, V::I32(1)]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("y"), "index remove returns element"),
+            other => panic!("remove(I) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, AL, "size", "()I", &[l]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "shrunk"),
+            _ => panic!("size unresolved"),
+        }
+        // remove by value — true, list is [x]
+        let zv = jstr(&mut vm, "z");
+        match crate::jdk::call(&mut vm, AL, "remove", "(Ljava/lang/Object;)Z", &[l, zv]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "value remove true"),
+            other => panic!("remove(Object) unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // absent value — false
+        let absent = jstr(&mut vm, "nothere");
+        match crate::jdk::call(&mut vm, AL, "remove", "(Ljava/lang/Object;)Z", &[l, absent]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "absent false"),
+            _ => panic!("unresolved"),
+        }
+        // index out of range throws
+        let r = crate::jdk::call(&mut vm, AL, "remove", "(I)Ljava/lang/Object;", &[l, V::I32(99)]);
+        assert!(r.is_err(), "oob remove throws");
+    }
+}
+
+#[cfg(test)]
 mod optional_deep_probe_tests {
     use crate::jdk::*;
     use crate::V;
