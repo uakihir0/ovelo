@@ -51331,3 +51331,16 @@ the only multi-x lever.
 
 cont.8001 (degenerate input matrix pinned healthy): empty needle/haystack
 indexOf, empty-target replace interleaving, empty length.
+
+## cont.7867
+
+JPEG path verified end-to-end (the seeded media set was all-PNG, so
+the JPEG decode lane had zero coverage despite being the real-world
+photo format): dropped a JPEG-encoded variant of the forest scene
+into shared-storage Pictures, gallery's media scan picked it up
+live (folder count 4→5 across a boot), and the folder grid renders
+all five thumbnails correctly — the JPEG forest beside the PNG
+forest (compression-tone-distinguishable, content-exact), mountain,
+ocean, sunset. PNG and JPEG decode both pixel-faithful through
+decode → capture → replay → blit. Bonus verification: media scan
+picks up post-seed additions at boot.
