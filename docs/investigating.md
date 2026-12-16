@@ -50924,3 +50924,27 @@ specific move types) so honestly not counted; possible canvas-input or
 redraw wedge like minesweeper (input confirmed reaching listeners in
 earlier probe, so redraw-path suspicion). diceapp confirmed as game 66
 (cont.7839).
+
+cont.7941 (Duration arithmetic pinned healthy): unit conversions,
+plus composition, negation, abs.
+
+cont.7942 (HashMap null contracts pinned healthy): null key/value
+legality, containsKey discrimination, null lookup round trip.
+
+cont.7943 (BitSet byte conversion pinned healthy): little-endian bit
+packing, valueOf inversion.
+
+cont.7944 (ArrayDeque dual-mode pinned healthy — with a probe-artifact
+lesson): FIFO offer/poll, LIFO push/pop, empty-throw/null split. The
+initial failure was a fixture artifact: probes must mint collection
+objects with List state — real dex instantiation goes through
+host_state_for which handles this correctly. Open question banked:
+dex SUBCLASSES of collection classes may mint Empty-shaped depending
+on the instantiation key path — worth a targeted probe.
+
+cont.7945 (dex subclass instantiation pinned healthy): a dex class
+extending ArrayList instantiates with usable collection state —
+add/size work through the host lane. The banked worry is closed.
+
+cont.7946 (COW snapshot isolation pinned healthy): pre-mutation
+iterators walk the original contents — listener-list correctness.

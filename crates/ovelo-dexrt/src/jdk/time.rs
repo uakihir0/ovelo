@@ -6354,6 +6354,74 @@ mod localdatetime_probe_tests {
 }
 
 #[cfg(test)]
+mod duration_deep_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const DUR: &str = "Ljava/time/Duration;";
+
+    /// Duration arithmetic: of* factory conversions, plus/minus
+    /// composition, negation, abs — timeout and interval math.
+    #[test]
+    fn probe_duration_arithmetic() {
+        let mut vm = avm();
+        let d = match crate::jdk::call(&mut vm, DUR, "ofMinutes", "(J)Ljava/time/Duration;", &[V::I64(90)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("ofMinutes unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // 90 minutes = 5400 seconds
+        match crate::jdk::call(&mut vm, DUR, "getSeconds", "()J", &[d]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 5400, "unit conversion"),
+            other => panic!("getSeconds unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // plus 30 minutes — 2 hours
+        let half = match crate::jdk::call(&mut vm, DUR, "ofMinutes", "(J)Ljava/time/Duration;", &[V::I64(30)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        let sum = match crate::jdk::call(&mut vm, DUR, "plus", "(Ljava/time/Duration;)Ljava/time/Duration;", &[d, half]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("plus unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, DUR, "toHours", "()J", &[sum]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 2, "composition"),
+            other => panic!("toHours unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // negated
+        let neg = match crate::jdk::call(&mut vm, DUR, "negated", "()Ljava/time/Duration;", &[d]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("negated unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, DUR, "getSeconds", "()J", &[neg]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), -5400, "negation"),
+            _ => panic!("getSeconds unresolved"),
+        }
+        // abs of negated is positive
+        let absd = match crate::jdk::call(&mut vm, DUR, "abs", "()Ljava/time/Duration;", &[neg]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("abs unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, DUR, "getSeconds", "()J", &[absd]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 5400, "abs"),
+            _ => panic!("getSeconds unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod civil_tests {
     /// civil calendar conversion pin (cont.7352): days_from_civil and
     /// civil_from_days must roundtrip across the full proleptic range
