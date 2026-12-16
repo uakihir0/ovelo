@@ -51685,3 +51685,28 @@ reassembly of primitives.
 
 cont.8051 (pushback reinsertion pinned healthy): unread byte re-read
 before stream continuation.
+
+## cont.7870
+
+Base-class-lane bypass family extension (static audit + preventive
+routing): the gzip write bypass (cont.7868) generalizes — any
+transforming output stream reached through an OutputStream-typed
+reference hit the same raw-forwarding lane. stream_call now routes
+write/flush/close by receiver runtime class for CipherOutputStream,
+DigestOutputStream, ZipOutputStream/JarOutputStream as well. Audit
+notes: the gzip INPUT side is immune by design (constructor eagerly
+inflates into the Bytes state, so even misrouted reads see plaintext);
+ObjectOutputStream/DataOutputStream are low-risk because their
+meaningful methods are concrete-type-only. Read-side twin routed too:
+CipherInputStream read/available/close now dispatches by receiver
+runtime class — raw ciphertext otherwise leaks through InputStream-
+typed references. ZipInputStream is immune by the same eager-snapshot
+design as gzip input. Pin strengthened:
+digest_write_through_base_class_lane_feeds_and_forwards compares the
+stream-fed SHA-256 final output against a reference digest fed
+directly — pre-fix the digest observes nothing. Discovered in passing:
+the pre-existing digest pin passed a synthetic "<init-or-sha256>"
+method name that no arm handles — its digest object stayed Empty and
+the feed assertion was vacuous; getInstance("SHA-256") is the correct
+construction. Non-transforming pass-through wrappers (Buffered) are
+unaffected because raw forwarding is lossless for them.
