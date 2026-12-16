@@ -4533,7 +4533,19 @@ pub(crate) fn call(
                     let _ = vm.call_virtual_rt(h, "tryAcquire", &[arg]);
                     Some(None)
                 }
-                "tryAcquireNanos" => Some(Some(V::I32(1))),
+                "tryAcquireNanos" => {
+                    // AQS contract: same acquisition logic as acquire(),
+                    // plus a timeout budget. Constant-true made
+                    // permit-exhaustion waits (semaphore-bounded
+                    // resource pools) report immediate success —
+                    // the pool then over-admitted (defect #161).
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let arg = args.get(1).copied().unwrap_or(V::I32(0));
+                    match vm.call_virtual_rt(h, "tryAcquire", &[arg])? {
+                        Some(v) => Some(Some(V::I32(i32v(v).min(1).max(0)))),
+                        None => Some(Some(V::I32(1))),
+                    }
+                }
                 "release" => {
                     let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
                     let arg = args.get(1).copied().unwrap_or(V::I32(0));

@@ -53322,3 +53322,8 @@ assertion vacuous, lock-free fast paths dead. Now reads real monitor
 ownership (enter/hold/exit verified end-to-end). Note: static method,
 args[0] is the object — a receiver-indexing slip in the first cut was
 caught by the pin.
+
+cont.8259 (tryAcquireNanos routes through guest tryAcquire): constant-true
+acquisition made permit-exhaustion waits report immediate success in
+AQS-subclass resource pools. Virtual dispatch like acquire(); fallback
+unchanged when unimplemented. Full workspace verified green (2756 tests).
