@@ -50462,6 +50462,22 @@ advancement, flip semantics, remaining tracking, drain order exact.
 Second module-name collision (bytebuffer_probe_tests existed) —
 renamed; the grep-before-insert lesson re-confirmed as necessary.
 
+cont.7829 — shipcaptainandcrew GAMEPLAY VERIFIED (game 64): "Tap to
+enter" dismisses title → game screen (5 dice, captain artwork, cargo
+crates, ROLL button). ROLL taps advance the turn counter Player 1 →
+Player 4 — input → game logic chain positive. HONEST CAVEAT: dice pip
+visuals identical across captures — either dice don't visually update
+(redraw path) or rolled values coincidentally similar; turn progression
+is the verified signal. Fidelity defects: dice stack vertically at
+left rather than a row (layout family), "High Score:/Rolls: 3" text
+overlap. sweep11 (14 billthefarmer+alaskalinuxuser apps): ALL render —
+notes now qcolors=14 post-regex-fix (was blank!), rilcontrol 32,
+buses 31, gridle word-grid with wordle-style letter coloring, accordion/
+melodeon instruments render. Library-family corpus quantification (200
+APK sample): webkit classes 78%, room 24%, okhttp 17%, compose 10%,
+exoplayer 5%, flutter 0.5% — informs lane priority for white-webview
+and Room-path families.
+
 cont.7896 (defect #124 fixed — isNaN/isInfinite/isFinite never unboxed
 the receiver): f64v of a boxed Double/Float Ref is 0.0, so every boxed
 NaN answered false to isNaN and every infinity false to isInfinite —
