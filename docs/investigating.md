@@ -52440,3 +52440,6 @@ pronounceable syllable groups). NOTE clickview needed substring
 "GENERATE" (the button label wraps two lines — exact full-label
 match fails; harness usability note). v4lpt vendor ships 9 apps on
 the same simple stock framework — prime verification vein.
+
+cont.8089 (dtf pattern-parse fuzz): 300 rounds of hostile pattern+text
+combinations against the defect-#138 scanner — no panics.

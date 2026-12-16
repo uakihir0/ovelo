@@ -8274,6 +8274,58 @@ mod zdt_dst_arith_probe_tests {
 }
 
 #[cfg(test)]
+mod dtf_fuzz_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Mutation fuzz: pattern-driven parse must never panic — hostile
+    /// input text against fixed patterns, plus hostile patterns.
+    #[test]
+    fn fuzz_dtf_pattern_parse_no_panic() {
+        let mut rng: u64 = 0x9e3779b97f4a7c15;
+        let mut rnd = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        let alphabet: &[u8] = b"0123456789yMdhHmsSxx-/'.:\" ";
+        for _ in 0..300u32 {
+            let mut vm = {
+                let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+                    ext: false,
+                    class: "LT;",
+                    sup: None,
+                    ifaces: &[],
+                    sfields: &[],
+                    ifields: &[],
+                    methods: vec![],
+                }]);
+                crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+            };
+            const DTF: &str = "Ljava/time/format/DateTimeFormatter;";
+            // random pattern of 1-8 letters
+            let plen = 1 + (rnd() as usize) % 8;
+            let pat: String = (0..plen)
+                .map(|_| alphabet[(rnd() as usize) % alphabet.len()] as char)
+                .collect();
+            let tlen = (rnd() as usize) % 16;
+            let text: String = (0..tlen)
+                .map(|_| alphabet[(rnd() as usize) % alphabet.len()] as char)
+                .collect();
+            let pv = jstr(&mut vm, &pat);
+            let fmt = match crate::jdk::call(&mut vm, DTF, "ofPattern", "(Ljava/lang/String;)Ljava/time/format/DateTimeFormatter;", &[pv]) {
+                Ok(Some(Some(x))) => x,
+                _ => continue,
+            };
+            let tv = jstr(&mut vm, &text);
+            let _ = crate::jdk::call(&mut vm, DTF, "parse", "(Ljava/lang/CharSequence;)Ljava/time/temporal/TemporalAccessor;", &[fmt, tv]);
+            // reaching here is the assertion — no panic, no abort
+        }
+    }
+}
+
+#[cfg(test)]
 mod civil_tests {
     /// civil calendar conversion pin (cont.7352): days_from_civil and
     /// civil_from_days must roundtrip across the full proleptic range
