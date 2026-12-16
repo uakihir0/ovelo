@@ -52106,6 +52106,19 @@ redundant closures, while-let-loop pedantry in test loops, approx-PI.
 CI gate (clippy --workspace --all-targets -D warnings) now passes
 locally end-to-end.
 
+cont.8048 — compose input discrimination pin (geoshare): coordinate
+taps on compose BUTTONS DO fire — "Show coordinates" tap produces
+form validation ("Missing URL" red error border) — click handlers
+execute in this compose app. But `type` into the compose text field
+never lands (field content unchanged). REFINED COMPOSE PIN: click
+dispatch works (at least sometimes), TEXT INPUT path broken. Contrast
+regexcrossword second-level nav failure (coroutine-nav) — compose
+defects are per-path not global. clickview hit=false on compose
+buttons throughout (compose text not in view-tree as labels — tooling
+gap, coordinate taps required). infinilist: Dismiss chain works but
+main list correct-empty with no rendered action-bar plus — not
+counted. Pause: beautiful but accessibility-service-dependent.
+
 cont.8074 (defect #138: DateTimeFormatter.parse ignored its pattern):
 the parse lane ran the ISO grammar regardless of the formatter's
 pattern — custom-format stored dates (yyyyMMdd compact keys) parsed
@@ -52124,3 +52137,39 @@ markers and resolve before committing — never trust --no-edit blindly.
 cont.8076 (java.util.Properties XML lane): loadFromXML/storeToXML were
 zero-implementation. UTF-8 per spec, entity escaping both directions
 (round-trip pinned with xml-special keys/values and empty values).
+
+cont.8049 — usagedirectplus app 81 (PASSIVE-CLASS): usage-stats app
+renders Total 1:19:44 in batch capture (Dec 16 01:20 wall), fresh boot
+85s later shows 1:28:40 — delta 8:56 matches wall-time elapsed exactly.
+UsageStatsManager query pipeline produces data, "currently in use"
+label correct, app list row renders with icon. CAVEATS: absolute values
+self-reported (runtime synthesizes stats from wall time since midnight,
+which IS correct behavior for a continuously-foreground app, but cannot
+be independently cross-checked like appshelf's enumeration count);
+no interaction tested. Counted as passive system-integration class
+like fossify.clock.
+com.willchan.simple_random_stock NEGATIVE: index buttons (DOW/S&P/NASDAQ)
+clickview hit=false (custom/compose-rendered buttons), coordinate taps
+produce only layout reflow not navigation. Not counted.
+
+cont.8076 (perf lane: iget cost anatomy + fast-path design, pre-census):
+static reading of the 0x52-0x58 iget handler ahead of the opcode census.
+Per-execution cost structure: (1) instruction fetch is already cheap —
+insns decode once per method into insn_cache Rc<Vec<Insn>>, stepped by
+Vec index; (2) canon_field(gi(idx)) — RefCell borrow + SipHash
+HashMap<u64,u64> hit EVERY execution; (3) heap.get(h) — already cheap
+Vec indexing + generation compare; (4) fields.get(&f) — per-object
+HashMap<u64,V> SipHash hit; (5) width canonicalization — cheap match.
+Design candidates in payoff/risk order: A. multiply-xor fast hasher for
+the hot u64-keyed maps (canon_field_cache, per-object fields,
+insn_cache, simple_getter_cache) — pure perf, no semantics, ~50-70
+cycles saved per iget vs SipHash-1-3's small-key cost; B. quickening
+side-table per method (Vec<Option<u32>> indexed by pc holding the
+resolved canon field) — array index replaces lookup 2 entirely;
+C. dense object layout with class-assigned field slots (the cont.197
+redesign) — eliminates lookup 4, largest project. Sequencing decision:
+run OVELO_OPCENSUS on a feeder boot first — if iget+iput share is
+small, C never clears the bar and A alone suffices; the census
+instrumentation already exists (stepfl & 4, 4M-step eprintln buckets).
+A is unconditional value regardless of distribution — implement first,
+measure with the throughput benchmark, then let census decide B vs C.
