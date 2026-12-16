@@ -52695,6 +52695,17 @@ scope (single definition). HARDENING LESSON: merge chains must abort
 when the suite output is not '0 failed' — grep matching FAILED text
 does not stop && chains.
 
+cont.8067 — org.tlhInganHol.android.klingonassistant VERIFIED 93
+(database lookup chain): clickview Random hit=true twice → two
+different complete dictionary entries render: "tam" (v. be quiet)
+with antonyms/see-also/examples/source-TKD/transitivity analysis,
+then "HuS" (v. hang) with multi-paragraph usage notes and source
+citations. Click → RNG → SQLite(?) lookup → rich structured entry
+rendering chain verified; Klingon case-sensitive orthography correct
+(mixed-case tlhIngan/HuS/chuS typography intact); entry cross-
+references consistent (chuS listed as antonym of tam — correct per
+TKD). Search-box input untested; Random-driven verification.
+
 cont.8205 (epoch-second floor semantics): pre-1970 negative instants
 truncated toward zero in three epoch conversion lanes (java floors —
 -500ms is second -1). Birthdays/historical dates before the epoch hit
