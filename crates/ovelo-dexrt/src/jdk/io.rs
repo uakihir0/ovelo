@@ -10232,7 +10232,41 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     None => 1,
                 };
                 Some(V::I32(ord))
+            } else if matches!(name, "setReadable" | "setWritable" | "setExecutable") {
+                // defect #193: constant true with the mode bits never
+                // changing — apps marking files read-only (cache
+                // protection, download finalization) were lied to.
+                // java: chmod semantics; failure answers false.
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let hp = fspath(vm, &path);
+                    let yes = match std::fs::metadata(&hp) {
+                        Err(_) => false,
+                        Ok(m) => {
+                            let mut mode = m.permissions().mode();
+                            let (bit, on) = match name {
+                                "setWritable" => (0o200, i32v(args.get(1).copied().unwrap_or(V::I32(1))) != 0),
+                                "setReadable" => (0o400, i32v(args.get(1).copied().unwrap_or(V::I32(1))) != 0),
+                                _ => (0o100, i32v(args.get(1).copied().unwrap_or(V::I32(1))) != 0),
+                            };
+                            if on {
+                                mode |= bit;
+                            } else {
+                                mode &= !bit;
+                            }
+                            std::fs::set_permissions(&hp, std::fs::Permissions::from_mode(mode)).is_ok()
+                        }
+                    };
+                    Some(V::I32(yes as i32))
+                }
+                #[cfg(not(unix))]
+                {
+                    Some(V::I32(1))
+                }
             } else {
+                // deleteOnExit — JVM-shutdown bookkeeping; honest no-op
+                // in a runtime whose lifecycle is the app's.
                 Some(V::I32(1))
             }
         }
@@ -56451,6 +56485,50 @@ mod sdf_setters_probe_tests {
             matches!(g3, Ok(Some(Some(V::Ref(h)))) if h != 0),
             "default symbols non-null"
         );
+    }
+}
+
+#[cfg(test)]
+mod file_chmod_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #193 — File.setWritable/setReadable/setExecutable answered
+    /// constant true with mode bits never changing. Cross-checked
+    /// against Files.isWritable (the defect-#181 machinery).
+    #[test]
+    fn probe_file_chmod_real() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let tp = format!("chmod-probe-{}.bin", std::process::id());
+        let fp = jstr(&mut vm, &tp);
+        let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, fp]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
+        const F: &str = "Ljava/io/File;";
+        let f = host(&mut vm, F, HostState::Path(tp.clone()));
+        // setWritable(false) → true, then canWrite false and Files.isWritable false
+        let sw = crate::jdk::call(&mut vm, F, "setWritable", "", &[f, V::I32(0)]);
+        assert!(matches!(sw, Ok(Some(Some(V::I32(1))))), "setWritable reports success");
+        let cw = crate::jdk::call(&mut vm, F, "canWrite", "", &[f]);
+        assert!(matches!(cw, Ok(Some(Some(V::I32(0))))), "canWrite false after chmod");
+        // restore writable for cleanup
+        let _ = crate::jdk::call(&mut vm, F, "setWritable", "", &[f, V::I32(1)]);
+        let cw2 = crate::jdk::call(&mut vm, F, "canWrite", "", &[f]);
+        assert!(matches!(cw2, Ok(Some(Some(V::I32(1))))), "restored writable");
+        // nonexistent path answers false, not true
+        let nx = host(&mut vm, F, HostState::Path("no-such-chmod-probe-zzz".to_string()));
+        let sw2 = crate::jdk::call(&mut vm, F, "setWritable", "", &[nx, V::I32(0)]);
+        assert!(matches!(sw2, Ok(Some(Some(V::I32(0))))), "nonexistent answers false");
+        let _ = std::fs::remove_file(super::fspath(&vm, &tp));
     }
 }
 

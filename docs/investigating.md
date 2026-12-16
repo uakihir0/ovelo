@@ -53901,3 +53901,8 @@ cont.8307 (defect #192 Boolean logicals + Character code-point classes):
 logicalAnd/Or/Xor unimplemented (stream-reducer method refs); isBmpCodePoint/
 isValidCodePoint/isSupplementaryCodePoint/isSurrogatePair unimplemented
 (text validators).
+
+cont.8308 (defect #193 File.setWritable/setReadable/setExecutable): constant
+true with the mode bits never changing — apps marking downloads read-only
+were lied to. Real chmod semantics; nonexistent paths answer false; round-
+trip cross-checked through File.canWrite.
