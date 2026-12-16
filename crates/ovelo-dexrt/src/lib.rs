@@ -217,6 +217,106 @@ pub(crate) fn dbg_flag(name: &'static str) -> bool {
     v
 }
 
+/// Process-launch memo bundle for the interpreter hot lanes — per-check
+/// cost drops from a locked registry read (dbg_flag) to one OnceLock
+/// atomic load plus a bool field read. Env never changes post-launch,
+/// so one struct covers every hot-lane flag for the process lifetime.
+/// Sampled evidence (cont.8102): dbg_flag leaf time was 7% of the
+/// invoke-loop bench thread.
+pub(crate) struct HotFlags {
+    pub protodbg: bool,
+    pub viewdbg: bool,
+    pub throwdbg: bool,
+    pub iodbg: bool,
+    pub ffdbg: bool,
+    pub castdbg: bool,
+    pub sgetdbg: bool,
+    pub aputdbg: bool,
+    pub lcdbg: bool,
+    pub composedbg: bool,
+    pub iresdbg: bool,
+    pub ncall: bool,
+    pub anndbg: bool,
+    pub cryptodbg: bool,
+    pub logdbg: bool,
+    pub stalldbg: bool,
+    pub ffidbg: bool,
+    pub aotdbg: bool,
+    pub appdbg: bool,
+    pub canceldbg: bool,
+    pub cordbg: bool,
+    pub ctorres: bool,
+    pub ddisdbg: bool,
+    pub dsdbg: bool,
+    pub eqdbg: bool,
+    pub fragdbg: bool,
+    pub hotcall: bool,
+    pub imgdbg2: bool,
+    pub invkhist: bool,
+    pub kpdbg: bool,
+    pub maininline: bool,
+    pub mtracea: bool,
+    pub mtracedump: bool,
+    pub mtracedumparg: bool,
+    pub mtracer: bool,
+    pub mtracet: bool,
+    pub ringdbg: bool,
+    pub rslvdbg: bool,
+    pub rslvhit: bool,
+    pub scope_nocancel: bool,
+    pub sofdbg: bool,
+    pub superdbg: bool,
+}
+
+/// One-time-computed hot-lane flag bundle — see [`HotFlags`].
+pub(crate) fn hotflags() -> &'static HotFlags {
+    static HF: std::sync::OnceLock<HotFlags> = std::sync::OnceLock::new();
+    HF.get_or_init(|| HotFlags {
+        protodbg: dbg_flag("OVELO_PROTODBG"),
+        viewdbg: dbg_flag("OVELO_VIEWDBG"),
+        throwdbg: dbg_flag("OVELO_THROWDBG"),
+        iodbg: dbg_flag("OVELO_IODBG"),
+        ffdbg: dbg_flag("OVELO_FFDBG"),
+        castdbg: dbg_flag("OVELO_CASTDBG"),
+        sgetdbg: dbg_flag("OVELO_SGETDBG"),
+        aputdbg: dbg_flag("OVELO_APUTDBG"),
+        lcdbg: dbg_flag("OVELO_LCDBG"),
+        composedbg: dbg_flag("OVELO_COMPOSEDBG"),
+        iresdbg: dbg_flag("OVELO_IRESDBG"),
+        ncall: dbg_flag("OVELO_NCALL"),
+        anndbg: dbg_flag("OVELO_ANNDBG"),
+        cryptodbg: dbg_flag("OVELO_CRYPTODBG"),
+        logdbg: dbg_flag("OVELO_LOGDBG"),
+        stalldbg: dbg_flag("OVELO_STALLDBG"),
+        ffidbg: dbg_flag("OVELO_FFIDBG"),
+        aotdbg: dbg_flag("OVELO_AOTDBG"),
+        appdbg: dbg_flag("OVELO_APPDBG"),
+        canceldbg: dbg_flag("OVELO_CANCELDBG"),
+        cordbg: dbg_flag("OVELO_CORDBG"),
+        ctorres: dbg_flag("OVELO_CTORRES"),
+        ddisdbg: dbg_flag("OVELO_DDISDBG"),
+        dsdbg: dbg_flag("OVELO_DSDBG"),
+        eqdbg: dbg_flag("OVELO_EQDBG"),
+        fragdbg: dbg_flag("OVELO_FRAGDBG"),
+        hotcall: dbg_flag("OVELO_HOTCALL"),
+        imgdbg2: dbg_flag("OVELO_IMGDBG2"),
+        invkhist: dbg_flag("OVELO_INVKHIST"),
+        kpdbg: dbg_flag("OVELO_KPDBG"),
+        maininline: dbg_flag("OVELO_MAININLINE"),
+        mtracea: dbg_flag("OVELO_MTRACEA"),
+        mtracedump: dbg_flag("OVELO_MTRACEDUMP"),
+        mtracedumparg: dbg_flag("OVELO_MTRACEDUMPARG"),
+        mtracer: dbg_flag("OVELO_MTRACER"),
+        mtracet: dbg_flag("OVELO_MTRACET"),
+        ringdbg: dbg_flag("OVELO_RINGDBG"),
+        rslvdbg: dbg_flag("OVELO_RSLVDBG"),
+        rslvhit: dbg_flag("OVELO_RSLVHIT"),
+        scope_nocancel: dbg_flag("OVELO_SCOPE_NOCANCEL"),
+        sofdbg: dbg_flag("OVELO_SOFDBG"),
+        superdbg: dbg_flag("OVELO_SUPERDBG"),
+    })
+}
+
 /// Cached optional debug environment value. Like `dbg_flag`, this treats
 /// diagnostic configuration as process-launch state; unlike the boolean
 /// form it preserves the value for filtered traces without copying the
@@ -11421,7 +11521,7 @@ impl Vm {
         } else {
             None
         };
-        if crate::dbg_flag("OVELO_CRYPTODBG") {
+        if crate::hotflags().cryptodbg {
             use std::cell::Cell;
             thread_local! {
                 static DEPTH: Cell<u32> = const { Cell::new(0) };
@@ -11440,7 +11540,7 @@ impl Vm {
             let _reset = Reset;
             {
                 use std::sync::atomic::{AtomicU64, Ordering};
-                if crate::dbg_flag("OVELO_RINGDBG") {
+                if crate::hotflags().ringdbg {
                     use std::cell::RefCell;
                     thread_local! {
                         static RING: RefCell<(Vec<String>, usize, u64)> = const { RefCell::new((Vec::new(), 0, 0)) };
@@ -11477,7 +11577,7 @@ impl Vm {
                         println!("[cryptodbg] invk{} at {}.{}", n, ms.0, ms.1);
                     }
                 }
-                if crate::dbg_flag("OVELO_INVKHIST") {
+                if crate::hotflags().invkhist {
                     use std::sync::Mutex;
                     static HIST: std::sync::OnceLock<Mutex<std::collections::HashMap<String, u64>>> = std::sync::OnceLock::new();
                     let h = HIST.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
@@ -11567,7 +11667,7 @@ impl Vm {
     // round-trip self-test fails equality with no
     // exception — dump both operands' field-key
     // spaces and value shapes at the comparison.
-    if crate::dbg_flag("OVELO_EQDBG") && args.len() == 2 && self.method_sig(midx).map(|ms| ms.1.as_str() == "equals").unwrap_or(false) {
+    if crate::hotflags().eqdbg && args.len() == 2 && self.method_sig(midx).map(|ms| ms.1.as_str() == "equals").unwrap_or(false) {
         let dump = |vm: &Self, h: u32| -> String {
             match vm.heap.get(h) {
                 Some(Obj::Instance { fields, class_idx, .. }) | Some(Obj::Host { fields, class_idx, .. }) => {
@@ -11615,7 +11715,7 @@ impl Vm {
             }
         }
     }
-        if crate::dbg_flag("OVELO_CORDBG") || crate::dbg_flag("OVELO_APPDBG") || crate::dbg_flag("OVELO_EQDBG") || mtrace.is_some() {
+        if crate::hotflags().cordbg || crate::hotflags().appdbg || crate::hotflags().eqdbg || mtrace.is_some() {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let (Ok(td), Ok(n)) =
@@ -11642,7 +11742,7 @@ impl Vm {
                                         // interface dispatch (RememberObserver et al.)
                                         // is attributable. Class resolution can itself
                                         // invoke dex code; guard against reentrancy.
-                                        let cls = if crate::dbg_flag("OVELO_MTRACER") {
+                                        let cls = if crate::hotflags().mtracer {
                                             format!("<{}>", self.dbg_class_of(*h))
                                         } else {
                                             String::new()
@@ -11655,7 +11755,7 @@ impl Vm {
                                 // argument slots so state-machine integers
                                 // (moveToState target state, expected state)
                                 // become visible in the trace.
-                                let argstr = if crate::dbg_flag("OVELO_MTRACEA") {
+                                let argstr = if crate::hotflags().mtracea {
                                     let mut s = String::new();
                                     for a in args.iter().skip(1).take(4) {
                                         match a {
@@ -11718,11 +11818,11 @@ impl Vm {
                                         "?".to_string()
                                     }
                                 });
-                                eprintln!("[mtrace] {td}.{n}{recv}{argstr} <- {caller}{tstr}", tstr = if crate::dbg_flag("OVELO_MTRACET") { format!(" t{}", self.cur_thread) } else { String::new() });
+                                eprintln!("[mtrace] {td}.{n}{recv}{argstr} <- {caller}{tstr}", tstr = if crate::hotflags().mtracet { format!(" t{}", self.cur_thread) } else { String::new() });
                                 // OVELO_MTRACEDUMP: dump the receiver's
                                 // coroutine/job reference graph after the
                                 // trace line — the write-path lineage probe.
-                                if crate::dbg_flag("OVELO_MTRACEDUMP") {
+                                if crate::hotflags().mtracedump {
                                     // OVELO_MTRACEDUMPFILTER=<substr> restricts
                                     // dumps to matching classes; default dumps all.
                                     let dfil = crate::dbg_value("OVELO_MTRACEDUMPFILTER");
@@ -11734,7 +11834,7 @@ impl Vm {
                                         // reference argument instead of the
                                         // receiver (e.g. the value written
                                         // into a snapshot state).
-                                        let idx = if crate::dbg_flag("OVELO_MTRACEDUMPARG") { 1 } else { 0 };
+                                        let idx = if crate::hotflags().mtracedumparg { 1 } else { 0 };
                                         if let Some(V::Ref(h)) = args.get(idx) {
                                             if *h != 0 {
                                                 let h = *h;
@@ -11745,7 +11845,7 @@ impl Vm {
                                 }
                             }
                         }
-                        if crate::dbg_flag("OVELO_CORDBG")
+                        if crate::hotflags().cordbg
                             && td.starts_with("Lkotlinx/coroutines/")
                             && matches!(
                                 n.as_str(),
@@ -11760,14 +11860,14 @@ impl Vm {
                         {
                             eprintln!("[cordbg] {td}.{n}");
                         }
-                        if crate::dbg_flag("OVELO_CORDBG")
+                        if crate::hotflags().cordbg
                             && (n == "setContent"
                                 || td.starts_with("Landroidx/compose/ui/platform/")
                                 || td.starts_with("Landroidx/compose/runtime/"))
                         {
                             eprintln!("[cordbg] COMPOSE {td}.{n}");
                         }
-                        if crate::dbg_flag("OVELO_APPDBG")
+                        if crate::hotflags().appdbg
                             && (td.starts_with("Lnet/thunderbird/") || td.starts_with("Lcom/fsck/"))
                             && matches!(
                                 n.as_str(),
@@ -11782,7 +11882,7 @@ impl Vm {
                         {
                             eprintln!("[appdbg] {td}.{n}");
                         }
-                        if crate::dbg_flag("OVELO_DSDBG")
+                        if crate::hotflags().dsdbg
                             && (td.contains("datastore")
                                 || td.contains("okio")
                                 || matches!(
@@ -11809,7 +11909,7 @@ impl Vm {
         // Cancellation is silent in normal operation; the feeder stall
         // investigation (cont.7114) needed to know whether and when the
         // search coroutine's job is cancelled relative to the tap.
-        if crate::dbg_flag("OVELO_CANCELDBG") {
+        if crate::hotflags().canceldbg {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let (Ok(td), Ok(n)) =
@@ -11834,7 +11934,7 @@ impl Vm {
                 }
             }
         }
-        if crate::dbg_flag("OVELO_SCOPE_NOCANCEL") {
+        if crate::hotflags().scope_nocancel {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let (Ok(td), Ok(n)) =
@@ -11848,7 +11948,7 @@ impl Vm {
                 }
             }
         }
-        if crate::dbg_flag("OVELO_HOTCALL") {
+        if crate::hotflags().hotcall {
             thread_local! {
                 static HOT: std::cell::RefCell<HashMap<GIdx, u64>> =
                     std::cell::RefCell::new(HashMap::new());
@@ -11873,7 +11973,7 @@ impl Vm {
                 LAST.with(|l| l.set(std::time::Instant::now()));
             }
         }
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(m) = d.method(gl(midx)) {
                     if let Ok(n) = d.string(m.name_idx) {
@@ -11894,7 +11994,7 @@ impl Vm {
                 }
             }
         }
-        if crate::dbg_flag("OVELO_FRAGDBG") {
+        if crate::hotflags().fragdbg {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(mid) = d.method(gl(midx)) {
                     if let Ok(nm) = d.string(mid.name_idx) {
@@ -11912,7 +12012,7 @@ impl Vm {
                 }
             }
         }
-        if matches!(kind, InvokeKind::Direct) && crate::dbg_flag("OVELO_IMGDBG2") {
+        if matches!(kind, InvokeKind::Direct) && crate::hotflags().imgdbg2 {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(mid) = d.method(gl(midx)) {
                     if let Ok(nm) = d.string(mid.name_idx) {
@@ -11936,7 +12036,7 @@ impl Vm {
         // is present, (c) whether the named fallback finds it. Zero lines
         // for a class means the invoke never executes at all (the
         // construction lane bypasses dex invocation entirely).
-        if matches!(kind, InvokeKind::Direct) && crate::dbg_flag("OVELO_CTORRES") {
+        if matches!(kind, InvokeKind::Direct) && crate::hotflags().ctorres {
             if let Some(d) = self.dex_of(midx) {
                 if let Ok(mid) = d.method(gl(midx)) {
                     if let Ok(nm) = d.string(mid.name_idx) {
@@ -12020,7 +12120,7 @@ impl Vm {
                         if let Some(r) = self.scalar_virtual(midx, *v, &args)? {
                             return Ok(Some(r));
                         }
-                        if crate::dbg_flag("OVELO_CRYPTODBG") {
+                        if crate::hotflags().cryptodbg {
                             println!("[cryptodbg] NULL-RECEIVER {}", self.describe_method(midx));
                         }
                         return Err(self.throw_builtin(
@@ -12078,7 +12178,7 @@ impl Vm {
                         }
                     }
                 }
-                if crate::dbg_flag("OVELO_KPDBG") {
+                if crate::hotflags().kpdbg {
                     static KPN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                     if let Ok(ms) = self.method_sig(midx) {
                         if ms.0.contains("keepass/database") {
@@ -13203,7 +13303,7 @@ impl Vm {
                         }
                     }
                 }
-                if crate::dbg_flag("OVELO_CRYPTODBG") {
+                if crate::hotflags().cryptodbg {
                     if let Ok(ms) = self.method_sig(midx) {
                         if ms.1 == "getCipher" {
                             println!("[cryptodbg] vinvoke {} recv={}", ms.1, match self.heap.get(recv) {
@@ -13265,7 +13365,7 @@ impl Vm {
                                     jdk::io::digest_output_stream_call(self, &ms.1, &args)
                                 };
                                 if let Ok(Some(r)) = r {
-                                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                                    if crate::hotflags().cryptodbg {
                                         println!("[cryptodbg] stream-recv {}", ms.1);
                                     }
                                     if let Some(v) = r {
@@ -13279,7 +13379,7 @@ impl Vm {
                 }
                 let rl = match self.resolve_virtual(midx, ci, true) {
                     Ok(l) => {
-                        if crate::dbg_flag("OVELO_EQDBG") {
+                        if crate::hotflags().eqdbg {
                             if let Ok(ms) = self.method_sig(midx) {
                                 if ms.1 == "equals" {
                                     if let Some(Obj::Instance { .. }) = self.heap.get(recv) {
@@ -13303,7 +13403,7 @@ impl Vm {
                                 eprintln!("[rslvmiss] interface invoke unresolved on h{recv}");
                             }
                         }
-                        if crate::dbg_flag("OVELO_RSLVDBG") {
+                        if crate::hotflags().rslvdbg {
                             let objdesc = match self.heap.get(recv) {
                                 Some(Obj::Instance { class_idx, .. }) => format!(
                                     "Instance class={} desc={}",
@@ -13343,7 +13443,7 @@ impl Vm {
                 // the collector always wakes to the final value. When the
                 // dispatch originates on the main thread, run the block
                 // inline; off-main keeps the queued main-queue path.
-                if crate::dbg_flag("OVELO_MAININLINE") {
+                if crate::hotflags().maininline {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if (ms.1 == "dispatch" || ms.1 == "dispatchYield")
                             && ms.0 == "Lkotlinx/coroutines/android/HandlerContext;"
@@ -13353,7 +13453,7 @@ impl Vm {
                                 if r != 0 {
                                     let on_main = self.cur_thread == 0
                                         || self.cur_thread == self.main_thread_h;
-                                    if crate::dbg_flag("OVELO_DDISDBG") {
+                                    if crate::hotflags().ddisdbg {
                                         eprintln!(
                                             "[ddis] handlerctx dispatch h{r} on_main={} cur={} main_h={}",
                                             on_main as i32, self.cur_thread, self.main_thread_h
@@ -13377,7 +13477,7 @@ impl Vm {
                 // (keepassdx onShow NPE). The host synthesis owns the panel
                 // buttons, so the host lookup must win here — inside the
                 // interpreter's virtual dispatch, not only in call_virtual.
-                if crate::dbg_flag("OVELO_FRAGDBG") {
+                if crate::hotflags().fragdbg {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if ms.1 == "getButton" {
                             let kind = match self.heap.get(recv) {
@@ -13404,7 +13504,7 @@ impl Vm {
                                 || jdk::pseudo_get(self, recv, jdk::view::P_POPUP_ROOT).is_some())
                         {
                             let which = args.get(1).map(|v| jdk::i32v(*v)).unwrap_or(0);
-                            if crate::dbg_flag("OVELO_FRAGDBG") {
+                            if crate::hotflags().fragdbg {
                                 eprintln!("[fragdbg] getButton intercepted host-side recv h{recv} which{which}");
                             }
                             let hit = jdk::view::dialog_button_ref(self, recv, which);
@@ -13428,7 +13528,7 @@ impl Vm {
                 // Key on the receiver's host state instead (same pattern as
                 // the DigestInputStream/CipherInputStream stream hooks).
                 if let Some(Obj::Host { state: crate::value::HostState::Cipher { .. }, .. }) = self.heap.get(recv) {
-                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                    if crate::hotflags().cryptodbg {
                         if let Ok(ms) = self.method_sig(midx) {
                             println!("[cryptodbg] cipher-recv invoke {}", ms.1);
                         }
@@ -13444,7 +13544,7 @@ impl Vm {
                         }
                     }
                 }
-                if crate::dbg_flag("OVELO_IRESDBG") {
+                if crate::hotflags().iresdbg {
                     if let Ok(ms) = self.method_sig(midx) {
                         if ms.1 == "getWidth" || ms.1 == "getHeight" {
                             eprintln!(
@@ -13456,7 +13556,7 @@ impl Vm {
                         }
                     }
                 }
-                if crate::dbg_flag("OVELO_ANNDBG") {
+                if crate::hotflags().anndbg {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if ms.1 == "daoClass" {
                             eprintln!("[anndbg] daoClass resolved code_off={:#x} class={}",
@@ -13464,7 +13564,7 @@ impl Vm {
                         }
                     }
                 }
-                if crate::dbg_flag("OVELO_RSLVHIT") {
+                if crate::hotflags().rslvhit {
                     if let Ok(ms) = self.method_sig(rl.midx) {
                         if ms.1 == "dispatch" {
                             let hit = self.type_desc_of(rl.class_idx).unwrap_or_else(|_| "?".into());
@@ -13576,7 +13676,7 @@ impl Vm {
                                         return Ok(Some(jdk::lang::hashcode(self, &args)));
                                     }
                                 }
-                                if crate::dbg_flag("OVELO_SUPERDBG") {
+                                if crate::hotflags().superdbg {
                                     if let Ok(ms) = self.method_sig(midx) {
                                         eprintln!("[superdbg] builtin-fallback {}.{} {}", ms.0, ms.1, ms.2);
                                     }
@@ -13620,7 +13720,7 @@ impl Vm {
             None
         };
         if compose_key.is_some_and(|key| self.compose_measure_active.contains(&key)) {
-            if crate::dbg_flag("OVELO_COMPOSEDBG") {
+            if crate::hotflags().composedbg {
                 eprintln!(
                     "[composedbg] reenter skip key={compose_key:?} {}",
                     self.describe_method(loc.midx)
@@ -13645,7 +13745,7 @@ impl Vm {
             });
         }
         if let Some(key) = compose_key {
-            if crate::dbg_flag("OVELO_COMPOSEDBG") {
+            if crate::hotflags().composedbg {
                 eprintln!(
                     "[composedbg] push key={key:?} {}",
                     self.describe_method(loc.midx)
@@ -13853,7 +13953,7 @@ impl Vm {
                             },
                         },
                     };
-                    if crate::dbg_flag("OVELO_IRESDBG") {
+                    if crate::hotflags().iresdbg {
                         if let Ok(ms) = self.method_sig(loc.midx) {
                             if ms.1 == "getWidth" || ms.1 == "getHeight" {
                                 eprintln!(
@@ -13893,7 +13993,7 @@ impl Vm {
                 };
                 let args = self.compact_args(loc.midx, &args, !matches!(kind, InvokeKind::Static));
                 if let Some(r) = jdk::call(self, &class, &name, &sig, &args)? {
-                    if crate::dbg_flag("OVELO_NCALL") {
+                    if crate::hotflags().ncall {
                         eprintln!("[ncall] {class}.{name}{sig} intercepted by jdk::call");
                     }
                     return Ok(r);
@@ -13902,7 +14002,7 @@ impl Vm {
                 // `Subscribe.threadMode()`) are bodiless decls too — answer
                 // from the receiver mirror's elements (or declared
                 // AnnotationDefault) before falling to the stub path.
-                if crate::dbg_flag("OVELO_ANNDBG") {
+                if crate::hotflags().anndbg {
                     eprintln!("[anndbg] bodiless-path {class}.{name}{sig}");
                 }
                 if let Some(v) = self.annotation_method_value(loc.midx, &args) {
@@ -13929,11 +14029,11 @@ impl Vm {
                 }
                 // A dex `native` method resolves to a loaded `.so`: the
                 // `Java_<cls>_<name>` symbol or a RegisterNatives binding.
-                if crate::dbg_flag("OVELO_NCALL") && jni::native_addr(self, &class, &name, &sig).is_none() {
+                if crate::hotflags().ncall && jni::native_addr(self, &class, &name, &sig).is_none() {
                     eprintln!("[ncall] {class}.{name}{sig} no native addr — stubbing");
                 }
                 if let Some(addr) = jni::native_addr(self, &class, &name, &sig) {
-                    if crate::dbg_flag("OVELO_CRYPTODBG") && name.contains("ransform") {
+                    if crate::hotflags().cryptodbg && name.contains("ransform") {
                         let desc: Vec<String> = args
                             .iter()
                             .map(|a| match a {
@@ -14364,7 +14464,7 @@ impl Vm {
             // events never reach println (Timber tree chain), so the host
             // hook is the only visibility. Cheap sig check behind the env
             // flag; field reads reuse the fast-path machinery.
-            if crate::dbg_flag("OVELO_LOGDBG") {
+            if crate::hotflags().logdbg {
                 let is_log = self
                     .method_sig(loc.midx)
                     .map(|s| {
@@ -15125,7 +15225,7 @@ impl Vm {
                 // `Aot` so each method is attempted at most once.
                 if !self.aot.as_ref().is_some_and(|a| a.attempted(loc.midx)) {
                     let eligible = self.sig_int_typed(loc.midx);
-                    if eligible && dbg_flag("OVELO_AOTDBG") {
+                    if eligible && crate::hotflags().aotdbg {
                         eprintln!("[aot] attempt m{} {}", loc.midx, self.describe_method(loc.midx));
                     }
                     if eligible {
@@ -15147,7 +15247,7 @@ impl Vm {
                 // counts per dispatch, printed periodically when
                 // OVELO_AOTDBG — the baseline the coverage-expansion
                 // units are measured against.
-                if dbg_flag("OVELO_AOTDBG") {
+                if crate::hotflags().aotdbg {
                     static AHIT: std::sync::atomic::AtomicU64 =
                         std::sync::atomic::AtomicU64::new(0);
                     let n = AHIT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
@@ -15159,7 +15259,7 @@ impl Vm {
                     .run_native(f, loc.midx, loc.em.code_off, args)
                     .map(void_resolved);
             }
-            if dbg_flag("OVELO_AOTDBG") {
+            if crate::hotflags().aotdbg {
                 static AMIS: std::sync::atomic::AtomicU64 =
                     std::sync::atomic::AtomicU64::new(0);
                 let n = AMIS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
@@ -15729,7 +15829,7 @@ impl Vm {
     /// from the receiver mirror's elements, then its declared
     /// `AnnotationDefault`. `None` when this isn't an annotation call.
     fn annotation_method_value(&mut self, midx: GIdx, args: &[V]) -> Option<V> {
-        let dbg = crate::dbg_flag("OVELO_ANNDBG");
+        let dbg = crate::hotflags().anndbg;
         if dbg {
             eprintln!("[anndbg] enter {}", self.describe_method(midx));
         }
@@ -16408,7 +16508,7 @@ impl Vm {
         // AnkiDroid host segfault overflows the 64 MiB worker stack right
         // at the depth-cap frontier, so the throwing cap can never report
         // whether the chain is cyclic (infinite recursion) or legitimate.
-        if dbg_flag("OVELO_SOFDBG") && (self.depth == 4096 || self.depth == 8192 || self.depth == 12000) {
+        if crate::hotflags().sofdbg && (self.depth == 4096 || self.depth == 8192 || self.depth == 12000) {
             let mut chain = String::new();
             for m in self.stack.iter().rev().take(60) {
                 chain.push_str(&format!("{}<-", self.describe_method(*m)));
@@ -16416,7 +16516,7 @@ impl Vm {
             eprintln!("[sofdbg] watermark depth={} chain: {chain}", self.depth);
         }
         if self.depth >= depth_cap {
-            if dbg_flag("OVELO_SOFDBG") {
+            if crate::hotflags().sofdbg {
                 let mut chain = String::new();
                 for m in self.stack.iter().rev().take(40) {
                     chain.push_str(&format!("{}<-", self.describe_method(*m)));
@@ -17004,7 +17104,7 @@ impl Vm {
                 eprintln!("[exec] enter {eff}");
             }
         }
-        if crate::dbg_flag("OVELO_LCDBG") {
+        if crate::hotflags().lcdbg {
             let eff = self.describe_method(loc.midx);
             if eff.contains("LifecycleRegistry;.moveToState")
                 || eff.contains("LifecycleRegistry;.handleLifecycleEvent")
@@ -17257,8 +17357,8 @@ impl Vm {
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(500_000_000)
         });
-        let stalldbg = crate::dbg_flag("OVELO_STALLDBG");
-        let ffidbg = crate::dbg_flag("OVELO_FFIDBG");
+        let stalldbg = crate::hotflags().stalldbg;
+        let ffidbg = crate::hotflags().ffidbg;
         let mut steps: u64 = 0;
         // Loop-invariant hoisting: `worker_yielders.contains_key` ran a hash
         // lookup on EVERY executed instruction, but a frame's worker status
@@ -17965,7 +18065,7 @@ impl Vm {
                     let want = self
                         .type_desc_of(gi(ins.idx.unwrap_or(0)))
                         .unwrap_or_else(|_| "?".to_string());
-                    if dbg_flag("OVELO_CASTDBG") {
+                    if crate::hotflags().castdbg {
                         eprintln!("[castdbg] FAIL h{h} have={have} want={want}");
                     }
                     return Err(self.throw_builtin(
@@ -17982,7 +18082,7 @@ impl Vm {
                     V::Ref(h) => h != 0 && self.is_instance(h, gi(ins.idx.unwrap_or(0))),
                     v => self.scalar_is_instance(v, gi(ins.idx.unwrap_or(0))),
                 };
-                if dbg_flag("OVELO_IODBG") {
+                if crate::hotflags().iodbg {
                     if let V::Ref(h) = r(1)? {
                         if h != 0 {
                             let want = self
@@ -18096,7 +18196,7 @@ impl Vm {
                     .iter()
                     .map(|&i| Self::reg(fr, i))
                     .collect::<Rt<_>>()?;
-                if crate::dbg_flag("OVELO_PROTODBG") && data.iter().any(|v| matches!(v, V::Ref(rh) if *rh != 0 && matches!(self.heap.get(*rh), Some(Obj::Class { .. })))) {
+                if crate::hotflags().protodbg && data.iter().any(|v| matches!(v, V::Ref(rh) if *rh != 0 && matches!(self.heap.get(*rh), Some(Obj::Class { .. })))) {
                     let dump: Vec<String> = data.iter().map(|e| match e {
                         V::Ref(eh) if *eh != 0 => match self.heap.get(*eh) {
                             Some(Obj::Class { type_idx }) => format!("class:{}", self.type_desc_of(*type_idx).unwrap_or_default()),
@@ -18127,7 +18227,7 @@ impl Vm {
                         self.throw_builtin("Ljava/lang/NullPointerException;", "throw null")
                     );
                 }
-                if crate::dbg_flag("OVELO_THROWDBG") {
+                if crate::hotflags().throwdbg {
                     let cls = self.dbg_class_of(h);
                     let md = self.describe_method(fr.loc.midx);
                     eprintln!("[throwdbg] athrow {cls} from {md}");
@@ -18379,7 +18479,7 @@ impl Vm {
                 // Object.class into protobuf's pair-cache arrays — the
                 // cont.489 residual leaf. `aput` itself has no frame
                 // access, so the attribution lives here at the handler.
-                if crate::dbg_flag("OVELO_PROTODBG") {
+                if crate::hotflags().protodbg {
                     if let V::Ref(vh) = v {
                         if vh != 0 && matches!(self.heap.get(vh), Some(Obj::Class { .. })) {
                             let cd = match self.heap.get(vh) {
@@ -18409,7 +18509,7 @@ impl Vm {
                         fields.get(&f).copied()
                     }
                     other => {
-                        if crate::dbg_flag("OVELO_VIEWDBG") {
+                        if crate::hotflags().viewdbg {
                             let kind = match other {
                                 Some(Obj::Array { .. }) => "array",
                                 Some(Obj::Str(_)) => "string",
@@ -18601,7 +18701,7 @@ impl Vm {
                     .statics
                     .get(&f)
                     .copied();
-                if crate::dbg_flag("OVELO_FFDBG")
+                if crate::hotflags().ffdbg
                     && self
                         .dbg_field_name(f)
                         .contains("CatalogFeatureFlagProvider")
@@ -18618,7 +18718,7 @@ impl Vm {
                         );
                     }
                 }
-                if crate::dbg_flag("OVELO_SGETDBG") && !matches!(stored, Some(V::Ref(h)) if h != 0)
+                if crate::hotflags().sgetdbg && !matches!(stored, Some(V::Ref(h)) if h != 0)
                 {
                     let fd = self.dexes[di].field(fl).map_err(E::Vm)?;
                     let cname = self.dexes[di]
@@ -19095,7 +19195,7 @@ impl Vm {
                 // Class mirror for java.lang.Object out of an objects
                 // array, dump the whole slot layout — that read is the
                 // "No factory for java.lang.Object" corruption point.
-                if crate::dbg_flag("OVELO_PROTODBG") {
+                if crate::hotflags().protodbg {
                     if let V::Ref(vh) = v {
                         if let Some(Obj::Class { type_idx }) = self.heap.get(vh) {
                             if self.type_desc_of(*type_idx).ok().as_deref() == Some("Ljava/lang/Object;") {
@@ -19149,7 +19249,7 @@ impl Vm {
                             && sub_desc != "Ljava/lang/Object;"
                             && !self.assignable_desc(&sub_desc, elem)
                         {
-                            if crate::dbg_flag("OVELO_APUTDBG") {
+                            if crate::hotflags().aputdbg {
                                 eprintln!(
                                     "[aputdbg] {sub_desc} -> [{elem}: type_idx sub={:?} sup={:?} defloc_sub={}",
                                     self.type_index_of(&sub_desc),
@@ -19168,7 +19268,7 @@ impl Vm {
                 }
             }
         }
-        if crate::dbg_flag("OVELO_PROTODBG") {
+        if crate::hotflags().protodbg {
             let len6 = matches!(self.heap.get(h), Some(Obj::Array { data, .. }) if data.len() == 6);
             if len6 {
                 let vd = match v {

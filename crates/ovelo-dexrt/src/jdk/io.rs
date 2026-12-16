@@ -44386,10 +44386,7 @@ mod jar_manifest_probe_tests {
         std::fs::write(&host_p, &zip).unwrap();
         // open through the ZipFile lane and read the entry time
         let zpath = jstr(&mut vm, &guest);
-        let zf = match crate::jdk::call(&mut vm, "Ljava/util/zip/ZipFile;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(0), zpath]) {
-            _ => V::Ref(0),
-        };
-        let _ = zf;
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipFile;", "<init>", "(Ljava/lang/String;)V", &[V::Ref(0), zpath]);
         // simpler: construct the entry host object directly through the archive parse
         let parsed = ovelo_apk::zip::parse_central_directory(&zip, &ovelo_apk::zip::ZipLimits::default()).expect("parse");
         let cent = parsed.1.into_iter().next().expect("entry");
