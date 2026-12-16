@@ -53770,3 +53770,7 @@ Chain verified: custom-view keyboard input + network fetch + webview
 render. Caveat: the intermediate anagram-solving computation is not
 visually confirmed (no result rows observed); the lookup may key off
 the raw typed word.
+
+cont.8294 (defect #183 Files.find): unimplemented — recursive walk up to
+maxDepth with virtual BiPredicate per entry, matches stream out. Pin proves
+the predicate fires (exception propagation) and null-predicate walk completes.

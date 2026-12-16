@@ -9062,6 +9062,61 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 let _ = std::fs::create_dir_all(p);
                 Some(args.first().copied().unwrap_or(V::Ref(0)))
             }
+            "find" => {
+                // defect #183: unimplemented — file managers search with
+                // Files.find(start, maxDepth, predicate). Recursive walk
+                // up to maxDepth; the BiPredicate is invoked virtually
+                // with (path, null-attrs) per entry; matches stream out.
+                let start_guest = path_at(0).unwrap_or_default();
+                let max_depth = args.get(1).map(|v| i32v(*v).max(0) as usize).unwrap_or(1);
+                let pred = args.get(2).copied().unwrap_or(V::Ref(0));
+                let start_host = fspath(vm, &start_guest);
+                let mut hits: Vec<V> = Vec::new();
+                fn find_walk(
+                    vm: &mut Vm,
+                    host_p: &std::path::Path,
+                    guest_rel: &str,
+                    pred: V,
+                    depth: usize,
+                    max_depth: usize,
+                    hits: &mut Vec<V>,
+                ) -> Rt<()> {
+                    // test the entry itself
+                    let pv = host(vm, "Ljava/nio/file/Path;", HostState::StrBuf(guest_rel.to_string()));
+                    if let V::Ref(ph) = pred {
+                        if ph != 0 {
+                            let yes = vm
+                                .call_virtual_rt(ph, "test", &[pv, V::Ref(0)])?
+                                .map(|v| i32v(v) != 0)
+                                .unwrap_or(false);
+                            if yes {
+                                hits.push(pv);
+                            }
+                        }
+                    }
+                    if depth < max_depth && host_p.is_dir() {
+                        if let Ok(rd) = std::fs::read_dir(host_p) {
+                            let mut names: Vec<String> = rd
+                                .filter_map(|e| e.ok())
+                                .map(|e| e.file_name().to_string_lossy().to_string())
+                                .collect();
+                            names.sort();
+                            for n in names {
+                                let child_host = host_p.join(&n);
+                                let child_guest = if guest_rel.is_empty() {
+                                    n.clone()
+                                } else {
+                                    format!("{guest_rel}/{n}")
+                                };
+                                find_walk(vm, &child_host, &child_guest, pred, depth + 1, max_depth, hits)?;
+                            }
+                        }
+                    }
+                    Ok(())
+                }
+                find_walk(vm, &start_host, &start_guest, pred, 0, max_depth, &mut hits)?;
+                Some(host(vm, "Ljava/util/stream/Stream;", HostState::List(hits)))
+            }
             "walkFileTree" => {
                 // defect #182: unimplemented — file managers and cache
                 // cleaners walk trees through this. Depth-first,
@@ -56064,6 +56119,67 @@ mod walkfiletree_probe_tests {
         );
         assert!(r.is_err(), "visitor exception must propagate — proves virtual dispatch fired");
         let _ = std::fs::remove_dir_all(super::fspath(&vm, "wft-probe"));
+    }
+}
+
+#[cfg(test)]
+mod files_find_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #183 — Files.find unimplemented. Pin: the BiPredicate
+    /// fires virtually per entry (exception propagation proves it);
+    /// a null-predicate walk completes without crashing.
+    #[test]
+    fn probe_files_find() {
+        use ovelo_dex::testdex::{build, C, M};
+        let pred = C {
+            ext: false,
+            class: "Ltest/BoomPred;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/function/BiPredicate;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "test",
+                ret: "Z",
+                params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 1,
+                insns: vec![0x0022, 0x0000, 0x0027],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        ovelo_dex::testdex::extra_type("Ljava/lang/RuntimeException;");
+        let (mut bytes, ix) = build(&[pred]);
+        let ty = ix.t("Ljava/lang/RuntimeException;") as u16;
+        for i in (0..bytes.len() - 4).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0022 {
+                bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes());
+            }
+        }
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let dir = super::fspath(&vm, "find-probe/sub");
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(super::fspath(&vm, "find-probe/leaf.txt"), b"x");
+        let ps = jstr(&mut vm, "find-probe");
+        let start = match crate::jdk::call(&mut vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, V::Ref(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("Paths.get unresolved"),
+        };
+        const FILES: &str = "Ljava/nio/file/Files;";
+        // null predicate → walk completes, answers a stream
+        let r0 = crate::jdk::call(&mut vm, FILES, "find", "", &[start, V::I32(4), V::Ref(0)]);
+        assert!(r0.is_ok(), "null-predicate find completes");
+        // throwing predicate → exception propagates out of find
+        let ph = vm.instantiate("Ltest/BoomPred;").unwrap_or(0);
+        assert!(ph != 0, "predicate instantiated");
+        let r = crate::jdk::call(&mut vm, FILES, "find", "", &[start, V::I32(4), V::Ref(ph)]);
+        assert!(r.is_err(), "predicate exception must propagate — proves virtual test() fires");
+        let _ = std::fs::remove_dir_all(super::fspath(&vm, "find-probe"));
     }
 }
 
