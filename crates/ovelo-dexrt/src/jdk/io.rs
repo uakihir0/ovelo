@@ -14728,7 +14728,29 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
         }
         "getDecimalSeparator" => Some(Some(V::I32('.' as i32))),
         "getGroupingSeparator" => Some(Some(V::I32(',' as i32))),
-        "get2DigitYearStart" | "set2DigitYearStart" => Some(Some(V::Ref(0))),
+        "get2DigitYearStart" => {
+            // java: never null — the parse-window start date, defaulting
+            // to 80 years before now; set2DigitYearStart overrides it.
+            const P_YEAR2START: u32 = u32::MAX - 7026;
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            if let Some(stored) = pseudo_get(vm, this, P_YEAR2START) {
+                Some(Some(stored))
+            } else {
+                let default_ms = now_ms() - 80i64 * 365_2422 / 10000 * 86_400_000;
+                Some(Some(host(vm, "Ljava/util/Date;", HostState::Millis(default_ms))))
+            }
+        }
+        "set2DigitYearStart" => {
+            const P_YEAR2START: u32 = u32::MAX - 7026;
+            if let Some(V::Ref(h)) = args.first() {
+                let v = args.get(1).copied().unwrap_or(V::Ref(0));
+                pseudo_set(vm, *h, P_YEAR2START, v);
+            }
+            Some(None)
+        }
         "parseObject" => {
             // Number-family receivers share the parse engine: positional
             // overloads report null+errorIndex, bare overloads throw.
@@ -25846,7 +25868,7 @@ fn stream_tokenizer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Optio
                 }
             }
             if seen_digit {
-                let txt: String = (start..pos).filter_map(|i| at(i)).collect();
+                let txt: String = (start..pos).filter_map(&at).collect();
                 if let Ok(n) = txt.parse::<f64>() {
                     pseudo_set(vm, this, P_ST_POS, V::I32(pos as i32));
                     return (-2, Some(txt), n);
@@ -25865,7 +25887,7 @@ fn stream_tokenizer_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Optio
                     break;
                 }
             }
-            let mut txt: String = (start..pos).filter_map(|i| at(i)).collect();
+            let mut txt: String = (start..pos).filter_map(at).collect();
             if lower {
                 txt = txt.to_lowercase();
             }
@@ -46041,6 +46063,21 @@ mod checked_stream_probe_tests {
         }
     }
 
+    /// Adler32 canonical check value — the zip checksum lanes depend
+    /// on byte-exact digest arithmetic.
+    #[test]
+    fn probe_adler32_canonical() {
+        let mut vm = avm();
+        let a32 = host(&mut vm, "Ljava/util/zip/Adler32;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/Adler32;", "<init>", "()V", &[a32]);
+        let data = arr(&mut vm, "B", b"123456789".iter().map(|b| V::I32(*b as i32)).collect());
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/Adler32;", "update", "([BII)V", &[a32, data, V::I32(0), V::I32(9)]);
+        match crate::jdk::call(&mut vm, "Ljava/util/zip/Adler32;", "getValue", "()J", &[a32]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0x091E01DE, "adler32 canonical"),
+            other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+
     /// CheckedOutputStream write-through: bytes reach the sink and
     /// checksum accumulates.
     #[test]
@@ -46069,7 +46106,7 @@ mod checked_stream_probe_tests {
 #[cfg(test)]
 mod inflater_rt_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -46122,7 +46159,7 @@ mod inflater_rt_probe_tests {
 #[cfg(test)]
 mod file_exists_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn fixture(name: &str) -> String {
         use std::sync::atomic::{AtomicU64, Ordering};
@@ -46234,7 +46271,7 @@ mod pushbackinput_probe_tests {
 #[cfg(test)]
 mod datainput_endian_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -46322,7 +46359,7 @@ mod chararrayreader_probe_tests {
 #[cfg(test)]
 mod stringwriter_buf_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -46367,7 +46404,7 @@ mod stringwriter_buf_probe_tests {
 #[cfg(test)]
 mod file_decomp_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -46406,7 +46443,7 @@ mod file_decomp_probe_tests {
 #[cfg(test)]
 mod seqstream_order_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -46502,7 +46539,7 @@ mod filterstream_probe_tests {
 #[cfg(test)]
 mod marksupport_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -46704,7 +46741,7 @@ mod gzip_write_probe_tests {
 #[cfg(test)]
 mod stringreader_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -46752,7 +46789,7 @@ mod stringreader_probe_tests {
 #[cfg(test)]
 mod chararray_rw_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -47237,6 +47274,7 @@ mod zip_deflate_probe_tests {
 
     /// Deflated zip entries decompress on read — the dominant
     /// compression method in real archives (jars, apks, zips).
+    #[allow(clippy::while_let_loop)]
     #[test]
     fn probe_zip_deflate_decompression() {
         use std::io::Write as _;
@@ -49382,7 +49420,7 @@ mod available_locales_tests {
 #[cfg(test)]
 mod streamtokenizer_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn tvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -49418,22 +49456,43 @@ mod streamtokenizer_probe_tests {
         // token 2: number 42
         match crate::jdk::call(&mut vm, ST, "nextToken", "()I", &[st]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), -2, "number token"),
-            other => panic!("nextToken unresolved"),
+            _other => panic!("nextToken unresolved"),
         }
         // token 3: quoted string — ttype is the quote char
         match crate::jdk::call(&mut vm, ST, "nextToken", "()I", &[st]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 34, "quote-char token type"),
-            other => panic!("nextToken unresolved"),
+            _other => panic!("nextToken unresolved"),
         }
         // token 4: comment skipped — beta
         match crate::jdk::call(&mut vm, ST, "nextToken", "()I", &[st]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), -3, "word after comment"),
-            other => panic!("nextToken unresolved"),
+            _other => panic!("nextToken unresolved"),
         }
         // token 5: EOF
         match crate::jdk::call(&mut vm, ST, "nextToken", "()I", &[st]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "eof token"),
-            other => panic!("nextToken unresolved"),
+            _other => panic!("nextToken unresolved"),
+        }
+    }
+
+    /// Block comments skip to their terminator; lineno counts consumed
+    /// newlines 1-based.
+    #[test]
+    fn probe_streamtokenizer_block_comments() {
+        let mut vm = tvm();
+        const ST: &str = "Ljava/io/StreamTokenizer;";
+        let input = jstr(&mut vm, "/* multi\nline\ncomment */ gamma");
+        let sr = host(&mut vm, "Ljava/io/StringReader;", HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/StringReader;", "<init>", "(Ljava/lang/String;)V", &[sr, input]);
+        let st = host(&mut vm, ST, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ST, "<init>", "(Ljava/io/Reader;)V", &[st, sr]);
+        match crate::jdk::call(&mut vm, ST, "nextToken", "()I", &[st]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), -3, "word after block comment"),
+            _other => panic!("unresolved"),
+        }
+        match crate::jdk::call(&mut vm, ST, "lineno", "()I", &[st]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "two newlines consumed, 1-based line 3"),
+            _other => panic!("lineno unresolved"),
         }
     }
 }

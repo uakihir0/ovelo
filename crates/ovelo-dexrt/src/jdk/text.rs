@@ -819,7 +819,7 @@ pub(crate) fn call(
                         // index via the enum helper when resolvable;
                         // default NFC otherwise.
                         match super::lang::enum_ordinal(vm, V::Ref(h)) {
-                            o if o >= 0 && o <= 3 => o as u8,
+                            o if (0..=3).contains(&o) => o as u8,
                             _ => 0,
                         }
                     }
@@ -4324,7 +4324,7 @@ mod sdf_zone_probe_tests {
 #[cfg(test)]
 mod normalizer_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn nvm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -4383,6 +4383,26 @@ mod normalizer_probe_tests {
             }
             other => panic!("normalize unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
+        // NFKD compatibility: U+FB00 (ff ligature) decomposes to "ff";
+        // NFC leaves it intact (compatibility, not canonical)
+        let lig = jstr(&mut vm, "\u{FB00}");
+        let nfkd = host(&mut vm, "Ljava/text/Normalizer$Form;", HostState::StrBuf("NFKD".into()));
+        match crate::jdk::call(&mut vm, NZ, "normalize", "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Ljava/lang/String;", &[lig, nfkd]) {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t, "ff", "NFKD expands the ff ligature, got {:?}", t);
+            }
+            other => panic!("normalize unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let lig2 = jstr(&mut vm, "\u{FB00}");
+        let nfc4 = host(&mut vm, "Ljava/text/Normalizer$Form;", HostState::StrBuf("NFC".into()));
+        match crate::jdk::call(&mut vm, NZ, "normalize", "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Ljava/lang/String;", &[lig2, nfc4]) {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t, "\u{FB00}", "NFC keeps compatibility chars intact");
+            }
+            _other => panic!("normalize unresolved"),
+        }
     }
 }
 
@@ -4427,6 +4447,51 @@ mod choiceformat_probe_tests {
                 }
                 other => panic!("format unresolved for {input}: {}", matches!(other, Ok(Some(Some(_))))),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod sdf_2digit_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn svm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// SimpleDateFormat.get2DigitYearStart returns a Date object per
+    /// java — never null — and set2DigitYearStart round-trips. Two-digit
+    /// year parsing windows depend on it.
+    #[test]
+    fn probe_sdf_2digit_year_start() {
+        let mut vm = svm();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        let fmt = host(&mut vm, SDF, HostState::Empty);
+        let pat = jstr(&mut vm, "yy-MM-dd");
+        let _ = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[fmt, pat]);
+        match crate::jdk::call(&mut vm, SDF, "get2DigitYearStart", "()Ljava/util/Date;", &[fmt]) {
+            Ok(Some(Some(V::Ref(h)))) => assert!(h != 0, "never null per java contract"),
+            Ok(Some(Some(other))) => panic!("non-date answer: {:?}", matches!(other, V::I32(0))),
+            other => panic!("unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // set round-trips: seed a fixed date, read it back
+        let fixed = host(&mut vm, "Ljava/util/Date;", HostState::Millis(631_152_000_000)); // 1990-01-01
+        let _ = crate::jdk::call(&mut vm, SDF, "set2DigitYearStart", "(Ljava/util/Date;)V", &[fmt, fixed]);
+        match crate::jdk::call(&mut vm, SDF, "get2DigitYearStart", "()Ljava/util/Date;", &[fmt]) {
+            Ok(Some(Some(v))) => {
+                assert_eq!(super::time::millis_of(&vm, v), 631_152_000_000, "round-trips the set date");
+            }
+            _other => panic!("unresolved after set"),
         }
     }
 }

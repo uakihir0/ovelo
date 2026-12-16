@@ -14244,6 +14244,56 @@ mod tests {
 
 
     #[test]
+    #[test]
+    fn arraylist_copy_ctor_through_unmodifiable_wrapper_preserves_elements() {
+        // cont.7873 leaf: jsoup 1.24's children() is
+        // `new Elements(childElementsList())` where the source list is a
+        // Collections.unmodifiableList wrapper. list_snapshot could not
+        // see through the host wrapper (P_UNMOD_BACKING), so the copy
+        // constructor silently seeded NOTHING — every ul/ol in feeder's
+        // article reader dropped its li items. The wrapper chain must
+        // resolve for read paths exactly like the JDK delegates.
+        let mut vm = mkvm();
+        let srcv = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+        let V::Ref(sh) = srcv else { panic!() };
+        for i in 0..4 {
+            let e = jstr(&mut vm, &format!("e{i}"));
+            let _ = list_call(&mut vm, "add", "(Ljava/lang/Object;)Z", &[V::Ref(sh), e]);
+        }
+        // Wrap it exactly like Collections.unmodifiableList does.
+        let wrap = host(
+            &mut vm,
+            "Ljava/util/Collections$UnmodifiableList;",
+            HostState::Empty,
+        );
+        let V::Ref(wh) = wrap else { panic!() };
+        pseudo_set(&mut vm, wh, P_UNMOD_BACKING, V::Ref(sh));
+        // Copy-construct through the wrapper.
+        let dstv = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+        let V::Ref(dh) = dstv else { panic!() };
+        let r = list_call(&mut vm, "<init>", "(Ljava/util/Collection;)V", &[V::Ref(dh), V::Ref(wh)]);
+        assert!(matches!(r, Ok(Some(_))), "copy ctor dispatch failed");
+        let n = list_call(&mut vm, "size", "()I", &[V::Ref(dh)]).ok().flatten().flatten();
+        assert!(
+            matches!(n, Some(V::I32(4))),
+            "copy through unmodifiable wrapper must carry all 4 elements, got {:?}",
+            n
+        );
+        // Nested wrappers (unmodifiable(unmodifiable(x))) resolve too.
+        let wrap2 = host(
+            &mut vm,
+            "Ljava/util/Collections$UnmodifiableList;",
+            HostState::Empty,
+        );
+        let V::Ref(w2h) = wrap2 else { panic!() };
+        pseudo_set(&mut vm, w2h, P_UNMOD_BACKING, V::Ref(wh));
+        let dstv2 = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+        let V::Ref(d2h) = dstv2 else { panic!() };
+        let _ = list_call(&mut vm, "<init>", "(Ljava/util/Collection;)V", &[V::Ref(d2h), V::Ref(w2h)]);
+        let n2 = list_call(&mut vm, "size", "()I", &[V::Ref(d2h)]).ok().flatten().flatten();
+        assert!(matches!(n2, Some(V::I32(4))), "nested wrapper copy must carry elements, got {:?}", n2);
+    }
+
     fn arraylist_copy_ctor_from_collection_preserves_elements() {
         // material TemperatureCache shape: new ArrayList<>(unmodifiableListBacking)
         // must carry every element or the temperature map builds with only
@@ -15366,7 +15416,7 @@ mod sparse_probe_tests {
 #[cfg(test)]
 mod deep_toarray_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15496,7 +15546,7 @@ mod sublist_write_probe_tests {
 #[cfg(test)]
 mod joiner_wrap_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15631,7 +15681,7 @@ mod cow_iter_probe_tests2 {
 #[cfg(test)]
 mod singleton_coll_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -15732,7 +15782,7 @@ mod atomicbool_probe_tests {
 #[cfg(test)]
 mod deque_offer_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16329,8 +16379,8 @@ mod identitymap_probe_tests {
         // the -128..127 cache so references genuinely differ): HashMap
         // would collapse them via equals, IdentityHashMap must not.
         let mk = |vm: &mut crate::Vm| {
-            let b = host(vm, "Ljava/lang/Integer;", HostState::Slot(V::I32(1000)));
-            b
+            
+            host(vm, "Ljava/lang/Integer;", HostState::Slot(V::I32(1000)))
         };
         let k1 = mk(&mut vm);
         let k2 = mk(&mut vm);
@@ -16350,7 +16400,7 @@ mod identitymap_probe_tests {
 #[cfg(test)]
 mod weakhash_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     fn avm() -> crate::Vm {
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
@@ -16370,6 +16420,7 @@ mod weakhash_probe_tests {
     /// LinkedHashMap insertion-order iteration: keys emerge in insertion
     /// order regardless of access (in default mode) — deterministic
     /// serialization of ordered maps.
+    #[allow(clippy::while_let_loop)]
     #[test]
     fn probe_insertion_order_iteration() {
         let mut vm = avm();
@@ -16806,6 +16857,7 @@ mod pq_order_probe_tests {
 
     /// PriorityQueue min-first extraction: elements arrive unordered
     /// but poll yields ascending — scheduling and timeout management.
+    #[allow(clippy::while_let_loop)]
     #[test]
     fn probe_pq_min_first() {
         let mut vm = avm();
@@ -16824,7 +16876,7 @@ mod pq_order_probe_tests {
                     if matches!(x, V::Ref(0)) {
                         break;
                     }
-                    let hv = if let V::Ref(h) = x { slot_of(&vm, h).map(|v| i32v(v)).unwrap_or(i32v(x)) } else { i32v(x) };
+                    let hv = if let V::Ref(h) = x { slot_of(&vm, h).map(i32v).unwrap_or(i32v(x)) } else { i32v(x) };
                     out.push(hv);
                 }
                 _ => break,
@@ -17113,6 +17165,7 @@ mod enumeration_probe_tests {
     /// Legacy Enumeration traversal: Vector.elements() walks in order,
     /// hasMoreElements gates exactly — legacy apis (servlet, jdbc
     /// metadata) still traffic in enumerations.
+    #[allow(clippy::while_let_loop)]
     #[test]
     fn probe_vector_enumeration() {
         let mut vm = avm();
@@ -17396,6 +17449,7 @@ mod cow_snapshot_probe_tests {
     /// CopyOnWriteArrayList snapshot iteration: an iterator taken BEFORE
     /// a mutation still walks the OLD contents — the listener-list
     /// pattern depends on never seeing half-applied mutations.
+    #[allow(clippy::while_let_loop)]
     #[test]
     fn probe_cow_snapshot_isolation() {
         let mut vm = avm();
@@ -23501,12 +23555,12 @@ mod atomic_arr_width_probe_tests {
         // element isolation
         match crate::jdk::call(&mut vm, ALA, "get", "(I)J", &[a, V::I32(1)]) {
             Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "other element unaffected"),
-            other => panic!("get unresolved"),
+            _other => panic!("get unresolved"),
         }
         // getAndIncrement returns prior
         match crate::jdk::call(&mut vm, ALA, "getAndIncrement", "(I)J", &[a, V::I32(0)]) {
             Ok(Some(Some(v))) => assert_eq!(i64v(v), big, "returns pre-increment value"),
-            other => panic!("getAndIncrement unresolved"),
+            _other => panic!("getAndIncrement unresolved"),
         }
     }
 
@@ -23531,14 +23585,14 @@ mod atomic_arr_width_probe_tests {
         let obj2 = jstr(&mut vm, "replacement");
         match crate::jdk::call(&mut vm, ARA, "compareAndSet", "(ILjava/lang/Object;Ljava/lang/Object;)Z", &[a, V::I32(1), obj, obj2]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "cas succeeds with correct expect"),
-            other => panic!("cas unresolved"),
+            _other => panic!("cas unresolved"),
         }
         match crate::jdk::call(&mut vm, ARA, "get", "(I)Ljava/lang/Object;", &[a, V::I32(1)]) {
             Ok(Some(Some(v))) => {
                 let t = v_to_s(&mut vm, v);
                 assert_eq!(t, "replacement", "cas installed the update");
             }
-            other => panic!("get unresolved"),
+            _other => panic!("get unresolved"),
         }
     }
 }
