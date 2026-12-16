@@ -7580,9 +7580,9 @@ fn arrays_static(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<O
             };
             Some(Some(V::I32(idx)))
         }
-        "compare" | "mismatch" => {
-            // Lexicographic array ordering per Java 9+ Arrays.compare /
-            // mismatch — the constant 0 answered "equal" for every pair,
+        "compare" => {
+            // Lexicographic array ordering per Java 9+ Arrays.compare —
+            // the constant 0 answered "equal" for every pair,
             // collapsing any array-keyed sort or lookup. Unsigned
             // element semantics for byte/char/short arrays per the Java
             // contract (compare treats bytes as unsigned).
@@ -15173,8 +15173,7 @@ mod executor_shutdown_tests {
         assert!(post.is_err(), "execute after shutdown must throw RejectedExecutionException");
     }
 
-    #[test]
-        /// ExecutorCompletionService: submit returns a future and enqueues
+    /// ExecutorCompletionService: submit returns a future and enqueues
     /// it for completion-order retrieval; take/poll dequeue in order and
     /// poll on an empty queue answers null.
     #[test]
@@ -15217,6 +15216,7 @@ mod executor_shutdown_tests {
         );
     }
 
+#[test]
 fn executor_submit_after_shutdown_rejected() {
         let mut vm = mkvm();
         let ex = host(
@@ -24196,7 +24196,7 @@ mod stampedlock_probe_tests {
         }
         // unlock with the correct stamp succeeds; a bogus stamp throws
         let r = crate::jdk::call(&mut vm, SL, "unlockWrite", "(J)V", &[lock, V::I64(ws)]);
-        assert!(matches!(r, Ok(_)), "held stamp unlocks");
+        assert!(r.is_ok(), "held stamp unlocks");
         let bad = crate::jdk::call(&mut vm, SL, "unlockWrite", "(J)V", &[lock, V::I64(99999)]);
         assert!(bad.is_err(), "unheld stamp throws IllegalMonitorStateException");
     }

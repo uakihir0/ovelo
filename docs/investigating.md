@@ -52862,3 +52862,27 @@ validated itself immediately: the first run caught the test's own
 wrong HostState minting (Empty vs Map) as a size divergence. Reflection
 surface scan (Class/Method/Field/Constructor/Modifier/Annotation,
 ~110 methods) shows ZERO missing arms — full method coverage there.
+
+## cont.8102 — dbg_flag hot-lane sweep: invoke 416 → 324ns (-22%)
+
+Sample profiling of the invoke-loop bench (150M iterations, 20s sample)
+attributed 7.2% of leaf time to `dbg_flag` itself — the per-call
+RwLock+hashbrown registry lookup. Worse, the invoke entry path ran
+THREE direct registry lookups per invoke just for the tracing-machinery
+guard (CORDBG/APPDBG/EQDBG), plus per-opcode direct calls in the step
+loop (CASTDBG/PROTODBG/IODBG/…) and frame-entry pairs. 66 direct call
+sites across the invoke dispatch, frame machinery, and step loop now
+read `hotflags().<name>` — a process-lifetime OnceLock<HotFlags> struct
+(environment never changes post-launch), cost per check drops from a
+locked registry read to one atomic load + bool field. Measured:
+invoke 416 → 324 ns/invoke (median of 3, sub-350 target met),
+dense 85.0 → 90.5M insn/s, iget 35.1 → 36.3M. The remaining invoke
+anatomy per the sample: ~90% inside exec_frame_inner_impl as one
+inlined blob — register-file setup, arg copying, the step loop itself,
+and the return path; further scaffolding reduction needs either
+line-level profiling or ablation, but with tracing guards eliminated
+the residual fixed overhead is now dominated by real frame work.
+Also repaired concurrent-lane clippy breakage blocking the workspace
+gate (compare/mismatch duplicate arm — kept first mismatch arm
+semantics; missing cfg(test) on two time.rs probe modules; stray
+duplicated #[test]; match-on-wildcard; redundant matches!).

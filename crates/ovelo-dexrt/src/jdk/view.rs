@@ -344,12 +344,9 @@ pub fn gen_bump(vm: &mut Vm, site: usize) {
         }
     }
 }
-// AOSP verb index for each XML rule attr name.
-
-/// Process-launch memo for OVELO_NO_MEAS_MEMO — the measure memoization
-/// lane read a raw environ walk per measure (cont.8079/8080).
-
-/// Process-launch memo for OVELO_CONTENT_FLOOR (cont.8080 family).
+// Process-launch memo for OVELO_NO_MEAS_MEMO — the measure memoization
+// lane read a raw environ walk per measure (cont.8079/8080).
+// Process-launch memo for OVELO_CONTENT_FLOOR (cont.8080 family).
 fn content_floor_on() -> bool {
     static CF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *CF.get_or_init(|| std::env::var_os("OVELO_CONTENT_FLOOR").is_some())
@@ -358,6 +355,7 @@ fn no_meas_memo() -> bool {
     static NMM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *NMM.get_or_init(|| std::env::var_os("OVELO_NO_MEAS_MEMO").is_some())
 }
+// AOSP verb index for each XML rule attr name.
 fn rel_rule_verb(name: &str) -> Option<u32> {
     Some(match name {
         "layout_toLeftOf" => 0,
