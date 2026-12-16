@@ -52970,3 +52970,30 @@ bottom icon taps produce zero diff; proverbs rotate per boot (RNG at
 startup) which confounded earlier probe attempts. Probe lesson:
 input-script events fired before window creation are silently lost —
 script timings must be post-boot (~30s+), confirmed by zero-diff.
+
+## cont.8226 — invoke-plan followups: unified table cache + 690-site hotflags sweep (2026-12-16)
+
+Gate r50 validated fp_cache+HotFlags at 24/24. Two prepped followups landed
+together:
+
+- **table_cache unification** — insn_cache and pcmap_cache (always fetched
+  together at frame entry) merged into one hashbrown lookup keyed by midx,
+  value `(Rc<Vec<Insn>>, Rc<Vec<u32>>)`. Saves one hashbrown hit per frame.
+- **hotflags sweep of the jdk modules** — 690 direct dbg_flag sites across
+  view (371), android (134), io (90), gfx (54), collect (29), gl (12) now
+  read process-lifetime OnceLock fields. 128 new flags added to HotFlags.
+  The per-frame hot lanes (VIEWDBG/MEASDBG/TOUCHDBG/IMGDBG2/FRAGDBG) no
+  longer pay a locked registry read per check.
+
+Measured (dev profile, idle machine): dense 90.5→**92.9M insn/s**,
+iget 36.3→**38.0M** (+4.6%), invoke 324→**319ns**. Cumulative invoke since
+the anatomy work started: 496→319ns (-36%). perf-baseline.sh baselines
+updated to the new numbers (thresholds dense 79.0M / iget 32.3M / invoke
+383ns).
+
+Also fixed: an upstream test-only pseudo-key constant
+(`P_LHM_ACCESS_ORDER_TEST`) aliased the production key offset 7017 and
+tripped pseudo_key_offsets_are_globally_unique — the test now references
+the production constant directly; a duplicated `#[test]` attribute in
+io.rs; a missing `#[cfg(test)]` on zdt_withfamily_probe_tests in time.rs.
+2552 lib tests green, workspace clippy clean.

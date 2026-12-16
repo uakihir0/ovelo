@@ -401,7 +401,7 @@ pub(crate) fn call(
                 }
                 _ => Vec::new(),
             };
-            if crate::dbg_flag("OVELO_STREAMDBG") {
+            if crate::hotflags().streamdbg {
                 eprintln!("[sdbg] file-write {} bytes", bytes.len());
             }
             if let Some(Obj::Host {
@@ -492,7 +492,7 @@ pub(crate) fn call(
                         if name == "readFully" {
                             match f.read_exact(&mut buf) {
                                 Ok(()) => {
-                                    if crate::dbg_flag("OVELO_FILEDBG") {
+                                    if crate::hotflags().filedbg {
                                         let hex: String = buf.iter().take(cap.min(16)).map(|b| format!("{b:02x}")).collect();
                                         eprintln!("[filedbg] file-readfully cap={cap} hex={hex}");
                                     }
@@ -509,7 +509,7 @@ pub(crate) fn call(
                             }
                         } else {
                             let n = f.read(&mut buf).unwrap_or(0);
-                            if crate::dbg_flag("OVELO_FILEDBG") {
+                            if crate::hotflags().filedbg {
                                 let hex: String = buf.iter().take(n.min(16)).map(|b| format!("{b:02x}")).collect();
                                 eprintln!("[filedbg] file-read n={n} cap={cap} hex={hex}");
                             }
@@ -608,7 +608,7 @@ pub(crate) fn call(
             Vec::new()
         };
         if name == "close" {
-            if crate::dbg_flag("OVELO_FILEDBG") {
+            if crate::hotflags().filedbg {
                 eprintln!("[filedbg] stream close entered");
             }
             if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
@@ -668,7 +668,7 @@ pub(crate) fn call(
                 }
                 "write" => {
                     use std::io::Write as _;
-                    if crate::dbg_flag("OVELO_FILEDBG") {
+                    if crate::hotflags().filedbg {
                         let zeros = write_bytes.iter().filter(|b| **b == 0).count();
                         let hex: String = write_bytes.iter().take(12).map(|b| format!("{b:02x}")).collect();
                         eprintln!("[filedbg] file-write len={} zeros={} hex={}", write_bytes.len(), zeros, hex);
@@ -1325,7 +1325,7 @@ pub(crate) fn call(
                 .append(append)
                 .open(&path)
             };
-            if crate::dbg_flag("OVELO_FILEDBG") {
+            if crate::hotflags().filedbg {
                 match &file {
                     Ok(_) => eprintln!("[filedbg] fos-open ok path={}", path.display()),
                     Err(e) => eprintln!("[filedbg] fos-open FAIL path={} err={}", path.display(), e),
@@ -1901,7 +1901,7 @@ pub(crate) fn call(
                 Some(Some(arr(vm, "Ljavax/net/ssl/TrustManager;", vec![tm])))
             }
             "getDefaultAlgorithm" => Some(Some(jstr(vm, "PKIX"))),
-            _ => { if crate::dbg_flag("OVELO_STUBDBG") { eprintln!("[stub-arm] {class}.{name}{sig}"); } Some(Some(stub_ret(vm, sig))) }
+            _ => { if crate::hotflags().stubdbg { eprintln!("[stub-arm] {class}.{name}{sig}"); } Some(Some(stub_ret(vm, sig))) }
         }
     } else if class == "Ljavax/net/ssl/X509TrustManager;"
         || class == "Ljavax/net/ssl/TrustManager;"
@@ -1951,7 +1951,7 @@ pub(crate) fn call(
                 HostState::Empty,
             ))),
             "getInstance" => Some(Some(host(vm, class, HostState::Empty))),
-            _ => { if crate::dbg_flag("OVELO_STUBDBG") { eprintln!("[stub-arm] {class}.{name}{sig}"); } Some(Some(stub_ret(vm, sig))) }
+            _ => { if crate::hotflags().stubdbg { eprintln!("[stub-arm] {class}.{name}{sig}"); } Some(Some(stub_ret(vm, sig))) }
         }
     } else if class == "Ljava/net/URLEncoder;" || class == "Ljava/net/URLDecoder;" {
         url_codec(vm, name, args)
@@ -7034,7 +7034,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     Some(v) => chunk.push(i64v(*v) as u8),
                     _ => {}
                 }
-                if crate::dbg_flag("OVELO_FILEDBG") {
+                if crate::hotflags().filedbg {
                     let zeros = chunk.iter().filter(|b| **b == 0).count();
                     let hex: String = chunk.iter().take(12).map(|b| format!("{b:02x}")).collect();
                     eprintln!("[filedbg] shared-write len={} zeros={} hex={}", chunk.len(), zeros, hex);
@@ -7156,7 +7156,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 let n = want.min(avail);
                 let chunk: Vec<u8> = data[*pos..*pos + n].to_vec();
                 *pos += n;
-                if crate::dbg_flag("OVELO_STREAMDBG") {
+                if crate::hotflags().streamdbg {
                     eprintln!(
                         "[sdbg] read {stream_desc}#{this} pos-{} n={} want={} off={} args={:?} head={:?}",
                         *pos,
@@ -7245,7 +7245,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     }) => f.read(&mut buf).unwrap_or(0),
                     _ => 0,
                 };
-                if crate::dbg_flag("OVELO_FILEDBG") {
+                if crate::hotflags().filedbg {
                     let hex: String = buf.iter().take(n.min(16)).map(|b| format!("{b:02x}")).collect();
                     eprintln!("[filedbg] fis-read n={n} want={want} hex={hex}");
                 }
@@ -7639,7 +7639,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                                     cipher_call(vm, "doFinal", &[V::Ref(cipher)])
                                 {
                                     let plain = array_bytes(vm, V::Ref(out), 0, None);
-                                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                                    if crate::hotflags().cryptodbg {
                                         eprintln!(
                                             "[cryptodbg] cipherstream decrypt ctlen={} plainlen={}",
                                             ct.len(),
@@ -7660,7 +7660,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         }
                     }
                 }
-                if crate::dbg_flag("OVELO_STREAMDBG") {
+                if crate::hotflags().streamdbg {
                     let td = match vm.heap.get(this) {
                         Some(Obj::Host { desc, .. }) => desc.clone(),
                         Some(Obj::Instance { class_idx, .. }) => {
@@ -7781,7 +7781,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     dargs.push(V::I32(len));
                 }
                 let delegated = vm.call_virtual_rt(inner, name, &dargs);
-                if crate::dbg_flag("OVELO_STREAMDBG") {
+                if crate::hotflags().streamdbg {
                     match &delegated {
                         Ok(v) => eprintln!("[sdbg] delegate {name} inner#{inner} dargs={dargs:?} -> {v:?}"),
                         Err(_) => eprintln!("[sdbg] delegate {name} inner#{inner} dargs={dargs:?} -> error"),
@@ -8018,7 +8018,7 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }) = vm.heap.get_mut(this)
             {
                 use std::io::Write as _;
-                if crate::dbg_flag("OVELO_FILEDBG") {
+                if crate::hotflags().filedbg {
                     let hex: String = bytes.iter().take(45).map(|b| format!("{b:02x}")).collect();
                     eprintln!("[filedbg] write n={} hex={hex}", bytes.len());
                 }
@@ -8332,7 +8332,7 @@ fn open_directory_stream(vm: &mut Vm, guest: &str) -> V {
             items.push(host(vm, "Ljava/nio/file/Path;", HostState::Path(child)));
         }
     }
-    if crate::dbg_flag("OVELO_FILEDBG") {
+    if crate::hotflags().filedbg {
         eprintln!("[filedbg] newDirectoryStream {guest} -> {} entries", items.len());
     }
     host(vm, "Ljava/nio/file/DirectoryStream;", HostState::List(items))
@@ -8466,7 +8466,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             // a stubbed move silently dropped every commit, leaving only
             // the orphaned `.tmp` behind (K-9 feature-flag store).
             "move" | "copy" => {
-                if crate::dbg_flag("OVELO_FILEDBG") {
+                if crate::hotflags().filedbg {
                     eprintln!("[filedbg] provider {name} entered");
                 }
                 let from = arg_path(vm);
@@ -8880,7 +8880,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
         let path_at = |idx: usize| args.get(idx).copied().and_then(|v| path_text(vm, v));
         return Ok(Some(match name {
             "move" | "copy" => {
-                if crate::dbg_flag("OVELO_FILEDBG") {
+                if crate::hotflags().filedbg {
                     eprintln!("[filedbg] Files.{name} facade entered");
                 }
                 let (Some(from), Some(to)) = (path_at(0), path_at(1)) else {
@@ -9399,7 +9399,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     let std_path = fspath(vm, &path);
     match name {
         "<init>" => {
-            if crate::dbg_flag("OVELO_FILEDBG") {
+            if crate::hotflags().filedbg {
                 eprintln!(
                     "[filedbg] <init>-entry nargs={} recv={:?}",
                     args.len(),
@@ -9446,7 +9446,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                             joined.push_str(p);
                         }
                     }
-                    if crate::dbg_flag("OVELO_FILEDBG") {
+                    if crate::hotflags().filedbg {
                         eprintln!("[filedbg] <init> h{h} parts={parts:?} kinds={kinds:?} -> {joined:?}");
                     }
                     *state = HostState::Path(joined);
@@ -9460,7 +9460,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             return Some(None);
         }
         "getPath" | "toString" => {
-            if crate::dbg_flag("OVELO_FILEDBG") {
+            if crate::hotflags().filedbg {
                 eprintln!("[filedbg] {name} -> {path:?}");
             }
             Some(jstr(vm, &path))
@@ -9600,7 +9600,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 .copied()
                 .and_then(|v| path_text(vm, v).or_else(|| sv(vm, v)))
                 .unwrap_or_default();
-            if crate::dbg_flag("OVELO_FILEDBG") {
+            if crate::hotflags().filedbg {
                 if let Some(V::Ref(th)) = args.get(1).copied() {
                     let desc = match vm.heap.get(th) {
                         Some(Obj::Host { state, .. }) => format!("host/{state:?}"),
@@ -9612,7 +9612,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
             let dst = fspath(vm, &to);
             let r = std::fs::rename(&std_path, &dst);
-            if crate::dbg_flag("OVELO_FILEDBG") {
+            if crate::hotflags().filedbg {
                 eprintln!(
                     "[filedbg] renameTo {} -> {} (to={to:?}) ok={}",
                     std_path.display(),
@@ -9630,7 +9630,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                         .collect()
                 })
                 .unwrap_or_default();
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!(
                     "[viewdbg] {name} {path} -> {} ({} entries)",
                     std_path.display(),
@@ -9786,7 +9786,7 @@ fn file_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 _ => None,
             });
             let eq = other.as_deref() == Some(path.as_str());
-            if crate::dbg_flag("OVELO_FILEDBG") {
+            if crate::hotflags().filedbg {
                 eprintln!("[filedbg] equals {path:?} vs {other:?} -> {eq}");
             }
             Some(V::I32(eq as i32))
@@ -10497,7 +10497,7 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         .unwrap_or(t.len());
     let rx = || {
         let r = Rx::compile_cached(&pat);
-        if r.is_none() && crate::dbg_flag("OVELO_RXDBG") {
+        if r.is_none() && crate::hotflags().rxdbg {
             eprintln!("[rxdbg] compile-fail pat={pat:?}");
         }
         r
@@ -12580,7 +12580,7 @@ mod format_oracle_tests {
 
 pub(crate) fn simple_format(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
     let out = simple_format_impl(vm, fmt, args)?;
-    if crate::dbg_flag("OVELO_FMTDBG") {
+    if crate::hotflags().fmtdbg {
         eprintln!("[fmtdbg] fmt={fmt:?} nargs={} -> {out:?}", args.len());
     }
     Ok(out)
@@ -14451,7 +14451,7 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
     }
     Ok(match name {
         "<init>" => {
-            if crate::dbg_flag("OVELO_NUMFMTDBG") {
+            if crate::hotflags().numfmtdbg {
                 eprintln!("[numfmtdbg] <init> nargs={} a0={:?}", args.len(), args.first());
             }
             if let Some(V::Ref(this)) = args.first().copied() {
@@ -14518,7 +14518,7 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                                 || desc_is_a(desc, "Ljava/text/NumberFormat;")
                     ) =>
                     {
-                        if crate::dbg_flag("OVELO_NUMFMTDBG") {
+                        if crate::hotflags().numfmtdbg {
                             eprintln!("[numfmtdbg] default pattern applied h{this}");
                         }
                         set_pattern(vm, this, "#,##0.###".to_string())
@@ -14670,7 +14670,7 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                         p
                     }
                 });
-                if crate::dbg_flag("OVELO_NUMFMTDBG") {
+                if crate::hotflags().numfmtdbg {
                     eprintln!("[numfmtdbg] format num={num:?} pat={pat:?}");
                 }
                 match (num, pat) {
@@ -14682,7 +14682,7 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                                 Some(Some(jstr(vm, &t)))
                             }
                         };
-                        if crate::dbg_flag("OVELO_NUMFMTDBG") {
+                        if crate::hotflags().numfmtdbg {
                             if let Some(Some(V::Ref(h))) = r {
                                 eprintln!("[numfmtdbg] -> {:?}", sv(vm, V::Ref(h)));
                             }
@@ -14691,7 +14691,7 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                     }
                     _ => {
                         let t = v_to_s(vm, *args.get(1).unwrap_or(&V::Ref(0)));
-                        if crate::dbg_flag("OVELO_NUMFMTDBG") {
+                        if crate::hotflags().numfmtdbg {
                             eprintln!("[numfmtdbg] fallback -> {t:?}");
                         }
                         Some(Some(jstr(vm, &t)))
@@ -15456,7 +15456,7 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
     Ok(match name {
         "<init>" => {
             if let Some(src) = args.get(1).and_then(|v| sv(vm, *v)) {
-                if crate::dbg_flag("OVELO_JSONDBG") {
+                if crate::hotflags().jsondbg {
                     eprintln!(
                         "[jsondbg] JSONObject init len={} head={:?}",
                         src.chars().count(),
@@ -15523,7 +15523,7 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             let before = map_len(vm, h);
             map_put(vm, h, args[1], v);
             let after = map_len(vm, h);
-            if crate::dbg_flag("OVELO_JSONDBG") {
+            if crate::hotflags().jsondbg {
                 eprintln!("[jsondbg] put h={h} len {before}->{after}");
             }
             Some(V::Ref(h))
@@ -15608,7 +15608,7 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         }
         "remove" => Some(map_remove(vm, h, args[1]).unwrap_or(V::Ref(0))),
         "length" => {
-            if crate::dbg_flag("OVELO_JSONDBG") {
+            if crate::hotflags().jsondbg {
                 eprintln!("[jsondbg] length arm reached h={h} maplen={}", map_len(vm, h));
             }
             Some(V::I32(map_len(vm, h) as i32))
@@ -17583,7 +17583,7 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
                 Some(&V::Ref(h)) => s(vm, h).unwrap_or_default(),
                 _ => String::new(),
             };
-            if crate::dbg_flag("OVELO_CRYPTODBG") {
+            if crate::hotflags().cryptodbg {
                 eprintln!("[cryptodbg] charset encode input={text:?}");
             }
             // `byte[]` elements are signed — bytes ≥0x80 store as
@@ -18214,7 +18214,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             Some(Some(v))
         }
         "order" => {
-            if crate::dbg_flag("OVELO_ORDDBG") {
+            if crate::hotflags().orddbg {
                 eprintln!(
                     "[orddbg] order arg={:?} heap={:?}",
                     args.get(1),
@@ -18682,7 +18682,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                         "position out of range",
                     ));
                 }
-                if crate::dbg_flag("OVELO_NIODBG") {
+                if crate::hotflags().niodbg {
                     eprintln!("[nio] position#{this} {} -> {}", bpos(vm), i32v(args[1]));
                 }
                 pseudo_set(vm, this, P_BBUF_POS, args[1]);
@@ -18701,7 +18701,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             // becomes the readable one. java discards the mark.
             pseudo_remove(vm, this, P_BBUF_MARK);
             let pos = bpos(vm) as i32;
-            if crate::dbg_flag("OVELO_NIODBG") {
+            if crate::hotflags().niodbg {
                 eprintln!("[nio] flip#{this} pos={pos} lim={}", blim(vm));
             }
             pseudo_set(vm, this, P_BBUF_LIM, V::I32(pos));
@@ -18765,7 +18765,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
             let es = esz(vm);
             let (pos, lim) = (bpos(vm), blim(vm));
             let cap = blim_capacity(vm);
-            if crate::dbg_flag("OVELO_NIODBG") {
+            if crate::hotflags().niodbg {
                 eprintln!("[nio] compact#{this} pos={pos} lim={lim} cap={cap}");
             }
             if let Some(bh) = backing(vm).filter(|_| lim > pos) {
@@ -19276,7 +19276,7 @@ pub(crate) fn nio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             },
                             _ => Vec::new(),
                         };
-                        if crate::dbg_flag("OVELO_ORDDBG") {
+                        if crate::hotflags().orddbg {
                             eprintln!(
                                 "[orddbg] bulk-put class={class} es={es} little={} ord={:?} nbytes={}",
                                 little(vm),
@@ -21334,7 +21334,7 @@ fn digest_algorithm(state: &DigestState) -> (&'static str, i32) {
 }
 
 fn digest_update(state: &mut DigestState, bytes: &[u8]) {
-    if crate::dbg_flag("OVELO_CRYPTODBG") {
+    if crate::hotflags().cryptodbg {
         let hex: String = bytes
             .iter()
             .take(64)
@@ -21367,7 +21367,7 @@ fn digest_finish(state: &mut DigestState) -> Vec<u8> {
         DigestState::Sha384(d) => d.finalize_reset().to_vec(),
         DigestState::Sha512(d) => d.finalize_reset().to_vec(),
     };
-    if crate::dbg_flag("OVELO_CRYPTODBG") {
+    if crate::hotflags().cryptodbg {
         let hex: String = out.iter().map(|b| format!("{b:02x}")).collect();
         eprintln!("[cryptodbg] digest_finish -> {hex}");
     }
@@ -21405,7 +21405,7 @@ fn iv_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(Some(match name {
         "<init>" => {
             let bytes = array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None);
-            if crate::dbg_flag("OVELO_CRYPTODBG") {
+            if crate::hotflags().cryptodbg {
                 println!("[cryptodbg] ivspec init len={} nargs={}", bytes.len(), args.len());
             }
             if let Some(V::Ref(h)) = args.first() {
@@ -21572,7 +21572,7 @@ pub(crate) fn keygenerator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Optio
             // Register in the shared AndroidKeyStore so later
             // getKey(alias)/containsAlias(alias) find it — the master-key
             // flow (EncryptedSharedPreferences) depends on round-tripping.
-            if crate::dbg_flag("OVELO_CRYPTODBG") {
+            if crate::hotflags().cryptodbg {
                 eprintln!("[cryptodbg] generateKey alias={alias:?}");
             }
             if !alias.is_empty() {
@@ -21780,7 +21780,7 @@ pub(crate) fn keyspec_call(
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
     let builder = class.ends_with("$Builder;");
-    if crate::dbg_flag("OVELO_CRYPTODBG") {
+    if crate::hotflags().cryptodbg {
         eprintln!("[cryptodbg] keyspec {class} {name}");
     }
     Ok(Some(match name {
@@ -21871,7 +21871,7 @@ pub(crate) fn keyspec_call(
 }
 
 fn key_spec_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
-    if crate::dbg_flag("OVELO_CRYPTODBG") {
+    if crate::hotflags().cryptodbg {
         println!("[cryptodbg] key_spec_call {} nargs={}", name, args.len());
     }
     Ok(Some(match name {
@@ -24255,14 +24255,14 @@ fn pkcs12_extract(pfx: &[u8], password: &str) -> Option<Vec<(String, bool, Vec<u
             let mut bc = 0usize;
             let mut alias = String::new();
             let mut item: Option<(bool, Vec<u8>)> = None;
-            if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] bag first bytes: {:02x?}", &bag[..bag.len().min(14)]); }
+            if crate::hotflags().p12dbg { eprintln!("[p12] bag first bytes: {:02x?}", &bag[..bag.len().min(14)]); }
             if let Some((0x06, bag_oid, after_oid)) = der_read(bag, bc) {
                 let dotted = oid_of(bag_oid);
-                if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] bag oid={dotted} baglen={}", bag.len()); }
+                if crate::hotflags().p12dbg { eprintln!("[p12] bag oid={dotted} baglen={}", bag.len()); }
                 bc = after_oid;
                 if let Some((0xa0, bag_val, after_val)) = der_read(bag, bc) {
                     bc = after_val;
-                    if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] bagval len={}", bag_val.len()); }
+                    if crate::hotflags().p12dbg { eprintln!("[p12] bagval len={}", bag_val.len()); }
                     match dotted.as_str() {
                         // pkcs8ShroudedKeyBag — EncryptedPrivateKeyInfo
                         "1.2.840.113549.1.12.10.1.2" => {
@@ -24323,14 +24323,14 @@ fn pkcs12_extract(pfx: &[u8], password: &str) -> Option<Vec<(String, bool, Vec<u
                 }
             }
             if let Some((is_cert, bytes)) = item {
-                if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] bag extracted cert={is_cert} len={} alias={alias:?}", bytes.len()); }
+                if crate::hotflags().p12dbg { eprintln!("[p12] bag extracted cert={is_cert} len={} alias={alias:?}", bytes.len()); }
                 out.push((alias, is_cert, bytes));
-            } else if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] bag skipped"); }
+            } else if crate::hotflags().p12dbg { eprintln!("[p12] bag skipped"); }
         }
     }
 
     // ---- top-level walk -------------------------------------------------
-    if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] entry len={}", pfx.len()); }
+    if crate::hotflags().p12dbg { eprintln!("[p12] entry len={}", pfx.len()); }
     let (_, pfx_content, _) = der_read(pfx, 0)?;
     let (_, after_ver) = want(pfx_content, 0, 0x02)?;
     let (authsafe, _) = want(pfx_content, after_ver, 0x30)?;
@@ -24345,23 +24345,23 @@ fn pkcs12_extract(pfx: &[u8], password: &str) -> Option<Vec<(String, bool, Vec<u
     }
     // authsafe_der is the AuthenticatedSafe DER: SEQUENCE OF ContentInfo
     let Some((_, as_content, _)) = der_read(authsafe_der, 0) else {
-        if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] authsafe seq unreadable"); }
+        if crate::hotflags().p12dbg { eprintln!("[p12] authsafe seq unreadable"); }
         return None;
     };
-    if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] as_content len={}", as_content.len()); }
+    if crate::hotflags().p12dbg { eprintln!("[p12] as_content len={}", as_content.len()); }
     let mut out = Vec::new();
     let mut cursor = 0usize;
     while cursor < as_content.len() {
         let Some((0x30, ci, next)) = der_read(as_content, cursor) else { break };
         cursor = next;
         let Some((0x06, oid, after)) = der_read(ci, 0) else {
-            if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] ci oid missing"); }
+            if crate::hotflags().p12dbg { eprintln!("[p12] ci oid missing"); }
             continue
         };
         let dotted = oid_of(oid);
-        if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] ci oid={dotted}"); }
+        if crate::hotflags().p12dbg { eprintln!("[p12] ci oid={dotted}"); }
         let Some((0xa0, wrapped, _)) = der_read(ci, after) else {
-            if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] no [0] wrap"); }
+            if crate::hotflags().p12dbg { eprintln!("[p12] no [0] wrap"); }
             continue
         };
         match dotted.as_str() {
@@ -24382,11 +24382,11 @@ fn pkcs12_extract(pfx: &[u8], password: &str) -> Option<Vec<(String, bool, Vec<u
                                     // encryptedContent [0] IMPLICIT — primitive tag 0x80
                                     if let Some((0x80, ct, _)) = der_read(eci, after_alg) {
                                         let dec = pbes2_decrypt(alg, ct, password);
-                                        if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] encryptedData decrypt={} ctlen={}", dec.is_some(), ct.len()); }
+                                        if crate::hotflags().p12dbg { eprintln!("[p12] encryptedData decrypt={} ctlen={}", dec.is_some(), ct.len()); }
                                         if let Some(sc_der) = dec {
                                             scan_safe_contents(&sc_der, password, &mut out);
                                         }
-                                    } else if crate::dbg_flag("OVELO_P12DBG") { eprintln!("[p12] no 0x80 encryptedContent"); }
+                                    } else if crate::hotflags().p12dbg { eprintln!("[p12] no 0x80 encryptedContent"); }
                                 }
                             }
                         }
@@ -24517,7 +24517,7 @@ fn secret_key_factory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opt
                 // the historical default on Android.
                 pbkdf2_hmac_sha1(&password_chars, &salt, iterations, dklen)
             };
-            if crate::dbg_flag("OVELO_CRYPTODBG") {
+            if crate::hotflags().cryptodbg {
                 eprintln!(
                     "[cryptodbg] generateSecret algo={this_algo:?} iters={iterations} dklen={dklen} pwlen={}",
                     password_chars.len()
@@ -25021,7 +25021,7 @@ fn aes_block_crypt(
 
 fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
     use cipher::{block_padding::Pkcs7, BlockDecryptMut, BlockEncryptMut, KeyIvInit};
-    if crate::dbg_flag("OVELO_CRYPTODBG") {
+    if crate::hotflags().cryptodbg {
         println!("[cryptodbg] aes-cbc entry enc={} keylen={} ivlen={} datalen={} key8={}", encrypt, key.len(), iv.len(), data.len(), key.iter().take(8).map(|b| format!("{:02x}", b)).collect::<String>());
     }
     if iv.len() != 16 {
@@ -25058,7 +25058,7 @@ fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Ve
                 let out = cbc::Decryptor::<aes::Aes256>::new(key.into(), iv.into())
                     .decrypt_padded_vec_mut::<Pkcs7>(data)
                     .ok();
-                if crate::dbg_flag("OVELO_CRYPTODBG") {
+                if crate::hotflags().cryptodbg {
                     let desc = match &out {
                         Some(b) => format!(
                             "len={} hex0={}",
@@ -25082,7 +25082,7 @@ fn aes_cbc_crypt(key: &[u8], iv: &[u8], data: &[u8], encrypt: bool) -> Option<Ve
 }
 
 pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
-    if crate::dbg_flag("OVELO_CRYPTODBG") {
+    if crate::hotflags().cryptodbg {
         println!("[cryptodbg] cipher_call {} nargs={}", name, args.len());
     }
     Ok(Some(match name {
@@ -25139,7 +25139,7 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                         buffer: Vec::new(),
                     },
                 );
-                if crate::dbg_flag("OVELO_CRYPTODBG") {
+                if crate::hotflags().cryptodbg {
                     println!("[cryptodbg] cipher getInstance -> {:?}", hv);
                 }
                 Some(hv)
@@ -25469,7 +25469,7 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 if let Some(Obj::Host { state: HostState::Cipher { key: k, iv: v, encrypt: e, buffer, .. }, .. }) =
                     vm.heap.get_mut(*h)
                 {
-                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                    if crate::hotflags().cryptodbg {
                         println!("[cryptodbg] cipher init mode={} keylen={} ivlen={}", encrypt, key.len(), iv.len());
                     }
                     *k = key;
@@ -26281,7 +26281,7 @@ fn digest_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
     };
     Ok(Some(match name {
         "<init>" => {
-            if crate::dbg_flag("OVELO_CRYPTODBG") {
+            if crate::hotflags().cryptodbg {
                 eprintln!("[cryptodbg] DigestInputStream <init> this=h{this} nargs={}", args.len());
             }
             // (InputStream) or (InputStream, MessageDigest).
@@ -26328,7 +26328,7 @@ fn digest_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                 return Ok(None);
             };
             let n = i32v(rv);
-            if crate::dbg_flag("OVELO_CRYPTODBG") {
+            if crate::hotflags().cryptodbg {
                 eprintln!("[cryptodbg] DigestInputStream read this=h{this} -> n={n}");
             }
             if (one_byte && n >= 0) || (!one_byte && n > 0) {
@@ -26824,7 +26824,7 @@ fn mac_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 );
             }
             let out = mac_compute(&state.0, &state.1, &state.2).unwrap_or_default();
-            if crate::dbg_flag("OVELO_CRYPTODBG") {
+            if crate::hotflags().cryptodbg {
                 let hex: String = out.iter().map(|b| format!("{b:02x}")).collect();
                 let khex: String = state
                     .1
@@ -27420,7 +27420,7 @@ pub(crate) fn gzip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Op
                     };
                     if !compressed.is_empty() {
                         stream_write_bytes(vm, inner, &compressed);
-                        if crate::dbg_flag("OVELO_CRYPTODBG") {
+                        if crate::hotflags().cryptodbg {
                             println!(
                                 "[cryptodbg] gzip output plain={} compressed={}",
                                 plain.len(),
@@ -27505,7 +27505,7 @@ fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                 if let V::Ref(inner_h) = inner {
                     if inner_h != 0 {
                         let compressed = stream_read_all(vm, inner_h)?;
-                        if crate::dbg_flag("OVELO_CRYPTODBG") {
+                        if crate::hotflags().cryptodbg {
                             let hex: String = compressed.iter().take(16).map(|b| format!("{:02x}", b)).collect();
                             println!("[cryptodbg] gzip input len={} first16={}", compressed.len(), hex);
                         }
@@ -27516,7 +27516,7 @@ fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                         match decoder.read_to_end(&mut plain) {
                             Ok(_) => {}
                             Err(e) => {
-                                if crate::dbg_flag("OVELO_CRYPTODBG") {
+                                if crate::hotflags().cryptodbg {
                                     println!("[cryptodbg] gzip inflate FAILED clen={} err={}", compressed.len(), e);
                                 }
                                 return Err(vm.throw_builtin(
@@ -27525,7 +27525,7 @@ fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                                 ));
                             }
                         }
-                        if crate::dbg_flag("OVELO_CRYPTODBG") {
+                        if crate::hotflags().cryptodbg {
                             let hex: String = plain.iter().take(200).map(|b| format!("{:02x}", b)).collect();
                             let ascii: String = plain.iter().take(200).map(|b| if b.is_ascii_graphic() || *b == b' ' { *b as char } else { '.' }).collect();
                             println!("[cryptodbg] gzip inflated len={} first64={} ascii={}", plain.len(), hex, ascii);
@@ -27860,7 +27860,7 @@ fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
         let bytes = stream_arg_path(vm, arg)
             .and_then(|p| std::fs::read(fspath(vm, &p)).ok())
             .unwrap_or_default();
-        if crate::dbg_flag("OVELO_ZIPDBG") {
+        if crate::hotflags().zipdbg {
             let p = stream_arg_path(vm, arg).unwrap_or_default();
             eprintln!("[zipdbg] jar init path={} bytes={}", p, bytes.len());
         }
@@ -27919,7 +27919,7 @@ fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             let wanted = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
             let entry = entries.iter().find(|e| e.name == wanted).cloned();
             let Some(entry) = entry else {
-                if crate::dbg_flag("OVELO_ZIPDBG") {
+                if crate::hotflags().zipdbg {
                     eprintln!("[zipdbg] getEntry MISS wanted={} have={} first={:?}", wanted, entries.len(), entries.first().map(|e| e.name.clone()));
                 }
                 return Ok(Some(Some(V::Ref(0))));
@@ -30322,7 +30322,7 @@ fn inet_address_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Opt
                 .copied()
                 .and_then(|v| sv(vm, v))
                 .unwrap_or_else(|| "localhost".into());
-            if crate::dbg_flag("OVELO_DNSDBG") {
+            if crate::hotflags().dnsdbg {
                 eprintln!("[dnsdbg] getAllByName {host_name_s}");
             }
             // Real resolution: Android resolves through the system resolver
@@ -30763,7 +30763,7 @@ fn connect_socket_state(
     // without this — zero outcome lines was ambiguous between "never
     // reached" and "never finished" in the feeder stall analysis
     // (cont.7117).
-    if crate::dbg_flag("OVELO_NETDBG") {
+    if crate::hotflags().netdbg {
         eprintln!("[netdbg] connect enter {host_name}:{port} tls={tls} timeout={timeout_ms}");
     }
     let read_timeout_ms = shared.borrow().read_timeout_ms;
@@ -30802,7 +30802,7 @@ fn connect_socket_state(
             }
         }
     };
-    if crate::dbg_flag("OVELO_NETDBG") {
+    if crate::hotflags().netdbg {
         eprintln!("[netdbg] connect outcome ok={}", outcome.is_ok());
     }
     match outcome {
@@ -30863,7 +30863,7 @@ fn socket_read_paced(
                 return Err(vm.throw_builtin("Ljava/net/SocketException;", "socket is closed"));
             }
             Some(Ok(n)) => {
-                if crate::dbg_flag("OVELO_NETDBG") {
+                if crate::hotflags().netdbg {
                     let head: String = buf[..n.min(120)]
                         .iter()
                         .map(|&b| {
@@ -30904,7 +30904,7 @@ fn socket_read_paced(
                 ));
             }
             Some(Err(e)) => {
-                if crate::dbg_flag("OVELO_TLSDBG") { eprintln!("[tlsdbg] read err kind={:?} {}", e.kind(), e); }
+                if crate::hotflags().tlsdbg { eprintln!("[tlsdbg] read err kind={:?} {}", e.kind(), e); }
                 return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
             }
         }
@@ -30957,7 +30957,7 @@ fn socket_write_paced(
                     let flush_err = shared.borrow_mut().plain.as_mut().and_then(|p| p.flush().err());
                     if let Some(e) = flush_err {
                         if e.kind() != std::io::ErrorKind::WouldBlock {
-                            if crate::dbg_flag("OVELO_TLSDBG") { eprintln!("[tlsdbg] write-flush err kind={:?} {}", e.kind(), e); }
+                            if crate::hotflags().tlsdbg { eprintln!("[tlsdbg] write-flush err kind={:?} {}", e.kind(), e); }
                             return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
                         }
                     }
@@ -30971,7 +30971,7 @@ fn socket_write_paced(
                 }
             }
             Some(Err(e)) => {
-                if crate::dbg_flag("OVELO_TLSDBG") { eprintln!("[tlsdbg] write err kind={:?} {}", e.kind(), e); }
+                if crate::hotflags().tlsdbg { eprintln!("[tlsdbg] write err kind={:?} {}", e.kind(), e); }
                 return Err(vm.throw_builtin("Ljava/io/IOException;", &e.to_string()));
             }
         }
@@ -31195,7 +31195,7 @@ fn datagram_socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<
                         let family_mismatch = !connected
                             && matches!(dest, Some(std::net::SocketAddr::V6(_)));
                         if family_mismatch {
-                            if crate::dbg_flag("OVELO_NETDBG") {
+                            if crate::hotflags().netdbg {
                                 eprintln!("[udp] send skip v6-on-v4 dest={dest:?}");
                             }
                             drop(st);
@@ -31214,7 +31214,7 @@ fn datagram_socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<
                             sock.send(&bytes).map_err(|e| e.to_string())
                                 .map(|n| (n, "send-connected".to_string()))
                         };
-                        if crate::dbg_flag("OVELO_NETDBG") {
+                        if crate::hotflags().netdbg {
                             match &r {
                                 Ok((n, how)) => eprintln!("[udp] {how} len={} sent={n}", bytes.len()),
                                 Err(e) => eprintln!(
@@ -31239,7 +31239,7 @@ fn datagram_socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<
             if let (Some(&V::Ref(this)), Some(&V::Ref(pkt))) = (args.first(), args.get(1)) {
                 if let Some(s) = udp_state(vm, this) {
                     let timeout_ms = s.borrow().read_timeout_ms;
-                    if crate::dbg_flag("OVELO_NETDBG") {
+                    if crate::hotflags().netdbg {
                         eprintln!("[udp] recv start timeout_ms={timeout_ms}");
                     }
                     let deadline = if timeout_ms > 0 {
@@ -31278,7 +31278,7 @@ fn datagram_socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<
                         };
                         match res {
                             Recv::Data(n, from) => {
-                                if crate::dbg_flag("OVELO_NETDBG") {
+                                if crate::hotflags().netdbg {
                                     eprintln!("[udp] recv data n={n} from={from}");
                                 }
                                 if let Some(V::Ref(bh)) = buf_h {
@@ -31321,7 +31321,7 @@ fn datagram_socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<
                                 }
                                 if let Some(d) = deadline {
                                     if now_ms() >= d {
-                                        if crate::dbg_flag("OVELO_NETDBG") {
+                                        if crate::hotflags().netdbg {
                                             eprintln!("[udp] recv timeout after {timeout_ms}ms");
                                         }
                                         let e = vm.throw_builtin(
@@ -32029,7 +32029,7 @@ fn socket_factory_call(
                             });
                             match poll_work_paced(vm, rx) {
                                 Some(Ok(stream)) => {
-                                    if crate::dbg_flag("OVELO_TLSDBG") {
+                                    if crate::hotflags().tlsdbg {
                                         eprintln!("[tlsdbg] upgrade handshake ok host={host_name}");
                                     }
                                     let mut st = shared.borrow_mut();
@@ -32038,7 +32038,7 @@ fn socket_factory_call(
                                     st.tls = Some(stream);
                                 }
                                 Some(Err(e)) => {
-                                    if crate::dbg_flag("OVELO_TLSDBG") {
+                                    if crate::hotflags().tlsdbg {
                                         eprintln!("[tlsdbg] upgrade handshake err host={host_name}");
                                     }
                                     return Err(socket_connect_error(vm, e));
@@ -39135,7 +39135,7 @@ pub(crate) fn keystore_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Op
             let hit = match (args.first().copied(), args.get(1).copied().and_then(|v| sv(vm, v))) {
                 (Some(V::Ref(h)), Some(alias)) => {
                     let r = keystore_lookup(vm, h, &alias);
-                    if crate::dbg_flag("OVELO_CRYPTODBG") {
+                    if crate::hotflags().cryptodbg {
                         eprintln!("[cryptodbg] keystore.getKey alias={alias:?} hit={}", r.is_some());
                     }
                     r
@@ -45829,7 +45829,6 @@ mod files_probe_tests {
 
     /// exists is true after creation through guest file lanes, false
     /// for a nonexistent path.
-    #[test]
     #[test]
     fn probe_files_tempdir_and_mtime() {
         let mut vm = fvm();

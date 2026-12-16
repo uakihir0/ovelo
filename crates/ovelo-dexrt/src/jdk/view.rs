@@ -449,14 +449,14 @@ fn lp_rel_rule(vm: &Vm, ch: u32, attr_name: &str) -> Option<V> {
     let lp = match pseudo_get(vm, ch, P_LP) {
         Some(V::Ref(lp)) if lp != 0 => lp,
         _ => {
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] relrule h{ch} {attr_name} no-lp");
             }
             return None;
         }
     };
     let r = pseudo_get(vm, lp, P_RULE_BASE + verb);
-    if crate::dbg_flag("OVELO_VIEWDBG") {
+    if crate::hotflags().viewdbg {
         eprintln!("[viewdbg] relrule h{ch} {attr_name} lp=h{lp} -> {r:?}");
     }
     r
@@ -802,7 +802,7 @@ fn fire_vto(vm: &mut Vm, root: u32, fire_pre: bool, fire_layout: bool) {
         .collect();
     if fire_pre {
         for l in predraw {
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] onPreDraw h{l} {}", vm.dbg_class_of(l));
             }
             let _ = vm.call_virtual(l, "onPreDraw", &[]);
@@ -820,15 +820,15 @@ fn fire_vto(vm: &mut Vm, root: u32, fire_pre: bool, fire_layout: bool) {
         })
         .flat_map(|(_, ls)| ls.iter().copied())
         .collect();
-    if crate::dbg_flag("OVELO_VIEWDBG") && !all.is_empty() {
+    if crate::hotflags().viewdbg && !all.is_empty() {
         eprintln!("[viewdbg] fire_global_layout {} listeners", all.len());
     }
     for l in all {
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             eprintln!("[viewdbg] onGlobalLayout h{l} {}", vm.dbg_class_of(l));
         }
         if let Err(e) = vm.call_virtual(l, "onGlobalLayout", &[]) {
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] onGlobalLayout {l} err {e:?}");
             }
         }
@@ -901,7 +901,7 @@ fn view_corner_radius(vm: &Vm, h: u32, desc: &str) -> i32 {
     if !vm.extends_named(desc, "Button") && !desc.contains("FloatingActionButton") {
         return 0;
     }
-    let fabdbg = crate::dbg_flag("OVELO_FABDBG") && desc.contains("FloatingActionButton");
+    let fabdbg = crate::hotflags().fabdbg && desc.contains("FloatingActionButton");
     let out = view_corner_radius_inner(vm, h, desc);
     if fabdbg {
         eprintln!("[fabdbg] h{h} {desc} corner_radius={out}");
@@ -941,7 +941,7 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     let (Some(shape_attr), Some(corner_attr)) = (shape_attr, corner_attr) else {
         return 0;
     };
-    let fabdbg = crate::dbg_flag("OVELO_FABDBG") && desc.contains("FloatingActionButton");
+    let fabdbg = crate::hotflags().fabdbg && desc.contains("FloatingActionButton");
     if fabdbg {
         eprintln!("[fabdbg] h{h} radius-chain style={style:?} shape_attr={shape_attr:?} corner_attr={corner_attr:?}");
     }
@@ -2091,7 +2091,7 @@ fn themed_attr_entry(
     let ev = in_overlay
         .or_else(|| themes.iter().rev().find_map(|t| res.style_item(*t, attr)))?
         .clone();
-    if crate::dbg_flag("OVELO_FABDBG2") {
+    if crate::hotflags().fabdbg2 {
         let nm = res.attr_name(attr).unwrap_or("?");
         eprintln!("[fabdbg2] tae attr={attr:#x} {nm} depth={depth} overlay_hit={} dt={:#x} data={:#x}", in_overlay.is_some(), ev.data_type, ev.data);
     }
@@ -2236,7 +2236,7 @@ fn overlay_aware_style_color(vm: &Vm, style: u32, color_res: u32) -> Option<u32>
         &vm.theme_layers
     };
     let out = themed_color_resource(res, themes, Some(overlay), color_res, 0);
-    if crate::dbg_flag("OVELO_FABDBG2") {
+    if crate::hotflags().fabdbg2 {
         let nm = res.entry_name(style).unwrap_or("?");
         if nm.contains("FloatingActionButton") {
             eprintln!("[fabdbg2] oasc style={style:#x} color_res={color_res:#x} overlay={overlay:#x} theme={:#x} out={out:?}", vm.theme_id);
@@ -2256,7 +2256,7 @@ pub(crate) fn view_content_image(
     icon_only: bool,
 ) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
     let raw_image = pseudo_get(vm, h, P_IMAGE);
-    if crate::dbg_flag("OVELO_IMGDBG") {
+    if crate::hotflags().imgdbg {
         let raw_desc = match raw_image {
             Some(V::Ref(rh)) if rh != 0 => class_of(vm, V::Ref(rh)),
             Some(v) => format!("{v:?}"),
@@ -2297,7 +2297,7 @@ pub(crate) fn view_content_image(
                 let amiv = cd_scan.contains("ActionMenuItemView")
                     || cd_scan.contains("MaterialButton")
                     || vm.extends_named(&cd_scan, "MaterialButton");
-                if crate::dbg_flag("OVELO_IMGDBG2") {
+                if crate::hotflags().imgdbg2 {
                     eprintln!("[micon] h{h} scan-gate amiv={amiv} icon_only={icon_only}");
                 }
                 if !amiv {
@@ -2351,7 +2351,7 @@ pub(crate) fn view_content_image(
                 let tryhit = |iter: Box<dyn Iterator<Item = &V> + '_>| {
                     iter.filter_map(|c| {
                         let px = image_pixels(vm, *c);
-                        if px.is_some() && crate::dbg_flag("OVELO_IMGDBG2") {
+                        if px.is_some() && crate::hotflags().imgdbg2 {
                             eprintln!("[micon] h{h} scan hit via {c:?}");
                         }
                         px
@@ -2372,7 +2372,7 @@ pub(crate) fn view_content_image(
                             !is_resid(c) && not_self(c) && drawable_ref(c)
                         })))
                     });
-                if hit.is_none() && crate::dbg_flag("OVELO_IMGDBG2") {
+                if hit.is_none() && crate::hotflags().imgdbg2 {
                     eprintln!("[micon] h{h} scan miss fields={}", candidates.len());
                 }
                 hit
@@ -2465,7 +2465,7 @@ fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
             out = fab_style;
         }
     }
-    if crate::dbg_flag("OVELO_BGDBG") {
+    if crate::hotflags().bgdbg {
         static TWS_LOGGED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<(u32, u32, u32)>>> =
             std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
         if TWS_LOGGED.lock().unwrap().insert((attr, theme, out.unwrap_or(0))) {
@@ -2498,7 +2498,7 @@ pub(crate) fn resolve_xml_style(vm: &Vm, sid: u32) -> u32 {
 }
 
 fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
-    let fabdbg = crate::dbg_flag("OVELO_FABDBG2");
+    let fabdbg = crate::hotflags().fabdbg2;
     if fabdbg {
         if let Some(r) = vm.apk_res.as_ref() {
             let nm = r.entry_name(style).unwrap_or("?");
@@ -2510,7 +2510,7 @@ fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
     }
     let res = vm.apk_res.as_ref()?;
     let ev = res.style_item(style, attr_id)?;
-    if crate::dbg_flag("OVELO_BGDBG") {
+    if crate::hotflags().bgdbg {
         static SAC_LOGGED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<(u32, u32)>>> =
             std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
         if SAC_LOGGED.lock().unwrap().insert((style, attr_id)) {
@@ -2647,7 +2647,7 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
                                     if root.name != "selector" {
                                         return None;
                                     }
-                                    if crate::dbg_flag("OVELO_SELDBG") {
+                                    if crate::hotflags().seldbg {
                                         eprintln!("[seldbg] selector lane cur={cur:#x} items={}", doc.iter().filter(|e| e.depth == 1 && e.name == "item").count());
                                     }
                                     let mut fallback: Option<V> = None;
@@ -2709,11 +2709,11 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
                                         positive = Some(cv);
                                         break;
                                     }
-                                    if crate::dbg_flag("OVELO_SELDBG") {
+                                    if crate::hotflags().seldbg {
                                         eprintln!("[seldbg]   positive={positive:?} fallback={fallback:?}");
                                     }
                                     let out = positive.or(fallback).and_then(|cv| color_v(vm, cv)).map(|c| c as u32);
-                                    if crate::dbg_flag("OVELO_SELDBG") {
+                                    if crate::hotflags().seldbg {
                                         eprintln!("[seldbg]   resolved={out:?}");
                                     }
                                     out
@@ -2902,7 +2902,7 @@ pub fn drive_compute_scroll(vm: &mut Vm, h: u32) {
         return;
     }
     if let Err(e) = vm.call_virtual(h, "computeScroll", &[]) {
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             eprintln!("[viewdbg] computeScroll h{h} err {e}");
         }
     }
@@ -2912,7 +2912,7 @@ pub fn drive_compute_scroll(vm: &mut Vm, h: u32) {
 /// `View.requestLayout`'s upward propagation through the parent chain.
 #[track_caller]
 pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
-    if crate::dbg_flag("OVELO_MEASDBG") {
+    if crate::hotflags().measdbg {
         static MLR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = MLR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if n.is_multiple_of(25) {
@@ -3154,7 +3154,7 @@ fn frame_set_write(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool 
     // with negative origin is almost always the dialog decor-edge defect
     // (content shifted out of the panel). Print the caller chain so the
     // writing lane is identifiable without a reproducer-specific probe.
-    if (l < 0 || t < 0) && crate::dbg_flag("OVELO_NEGFRAMEDBG") {
+    if (l < 0 || t < 0) && crate::hotflags().negframedbg {
         let cd = class_of(vm, V::Ref(h));
         eprintln!("[negframe] h{h} {cd} -> ({l},{t},{r},{b})");
         for (i, m) in vm.stack.iter().rev().take(6).enumerate() {
@@ -3180,7 +3180,7 @@ fn frame_set_write(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool 
         && r - l == 0
         && b - t == 0
         && old_w > 100
-        && crate::dbg_flag("OVELO_COLLAPSEDBG")
+        && crate::hotflags().collapsedbg
     {
         // The frame war smoking-gun probe: a view that was correctly
         // laid out gets a degenerate zero frame written over it —
@@ -3197,7 +3197,7 @@ fn frame_set_write(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool 
         );
     }
     if changed {
-        if crate::dbg_flag("OVELO_FRAMEDBG") {
+        if crate::hotflags().framedbg {
             let par = match pseudo_get(vm, h, P_PARENT) {
                 Some(V::Ref(p)) => p,
                 _ => 0,
@@ -3235,7 +3235,7 @@ fn frame_set_write(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool 
                     &[V::I32(w), V::I32(hh), V::I32(old_w), V::I32(old_h)],
                 )
                 .is_err()
-                && crate::dbg_flag("OVELO_VIEWDBG")
+                && crate::hotflags().viewdbg
             {
                 eprintln!("[viewdbg] onSizeChanged h{h} err");
             }
@@ -3477,7 +3477,7 @@ fn raw_view_hint(vm: &Vm, h: u32) -> Option<String> {
             "Lcom/google/android/material/textfield/TextInputLayout;",
             "hint",
         );
-        if crate::dbg_flag("OVELO_FMTDBG") {
+        if crate::hotflags().fmtdbg {
             let idx_ok = vm.field_index_of(
                 "Lcom/google/android/material/textfield/TextInputLayout;",
                 "hint",
@@ -3809,7 +3809,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             };
         }
     }
-    if crate::dbg_flag("OVELO_TCOLORDBG") && pseudo_get(vm, h, P_TCOLOR).is_some() {
+    if crate::hotflags().tcolordbg && pseudo_get(vm, h, P_TCOLOR).is_some() {
         static NP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         if NP.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
             eprintln!(
@@ -3830,13 +3830,13 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     let text_color = match pseudo_get(vm, h, P_TCOLOR) {
         // P_TCOLOR only carries setTextColor args — packed ARGB.
         Some(V::I32(c)) => {
-            if crate::dbg_flag("OVELO_TCOLORDBG") && (desc.contains("FixedTextView") || desc.contains("FloatingActionButton")) {
+            if crate::hotflags().tcolordbg && (desc.contains("FixedTextView") || desc.contains("FloatingActionButton")) {
                 eprintln!("[tcolordbg] h{h} {desc} direct-i32 {c:08x}");
             }
             Some(c)
         }
         Some(v) => {
-            if crate::dbg_flag("OVELO_TCOLORDBG") && (desc.contains("FixedTextView") || desc.contains("FloatingActionButton")) {
+            if crate::hotflags().tcolordbg && (desc.contains("FixedTextView") || desc.contains("FloatingActionButton")) {
                 eprintln!("[tcolordbg] h{h} {desc} direct-other {v:?} -> {:?}", color_v(vm, v).map(|x| x as u32));
             }
             color_v(vm, v)
@@ -3858,7 +3858,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 // the Material-era fallback.
                 .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
                 .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32));
-            if crate::dbg_flag("OVELO_TCOLORDBG") {
+            if crate::hotflags().tcolordbg {
                 static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                 if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 200000 {
                     let xml = attr_find(vm, h, "textColor").map(|v| format!("{v:?}")).unwrap_or("-".into());
@@ -3872,7 +3872,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             resolved
         }
     };
-    let bgdbg = crate::dbg_flag("OVELO_BGDBG")
+    let bgdbg = crate::hotflags().bgdbg
         && std::env::var("OVELO_BGDBG")
             .map(|v| v == "1" || desc.contains(&v))
             .unwrap_or(false);
@@ -3963,7 +3963,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         // item means transparent, and the class-based
                         // guess must not fire (it reintroduced the white
                         // ripple the real chain never applies).
-                        if crate::dbg_flag("OVELO_CTORDBG") && desc.contains("ImageButton") {
+                        if crate::hotflags().ctordbg && desc.contains("ImageButton") {
                             eprintln!("[ctordbg] extract h{h} {desc} seed={:?}", pseudo_get(vm, h, P_CTOR_DEF_ATTR));
                         }
                         let def_attr = match pseudo_get(vm, h, P_CTOR_DEF_ATTR) {
@@ -4223,8 +4223,8 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     };
     // Experiment flag: treat every view as fully opaque to test whether
     // alpha-zero is what keeps created item views invisible.
-    let alpha = if crate::dbg_flag("OVELO_ALPHA1") { 1.0 } else { alpha };
-    if crate::dbg_flag("OVELO_ALPHADBG") {
+    let alpha = if crate::hotflags().alpha1 { 1.0 } else { alpha };
+    if crate::hotflags().alphadbg {
         if let Some(v) = pseudo_get(vm, h, P_ALPHA) {
             let a = f64v(v) as f32;
             if a != 1.0 {
@@ -4345,7 +4345,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 .find_method_on_chain_sig(ci, m, &["Landroid/graphics/Canvas;"])
                 .ok()
                 .flatten();
-            if found.is_some() && crate::dbg_flag("OVELO_IMGDBG2") {
+            if found.is_some() && crate::hotflags().imgdbg2 {
                 static ODN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                 if ODN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 80 {
                     eprintln!("[contentlane] overrides_draw h{h} via {m} chain ci={ci}");
@@ -4436,7 +4436,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         if let Some(res_id) = bg_res {
             if let Some(rv) = vector::rctx(vm) {
                 let kind = vector::drawable_shape_kind(rv, res_id);
-                if crate::dbg_flag("OVELO_BGDBG") && res_id == 0x7f08007b {
+                if crate::hotflags().bgdbg && res_id == 0x7f08007b {
                     eprintln!("[bgdbg] ovalchk h{h} res={res_id:#x} kind={kind:?} corner_before={corner_rad}");
                 }
                 if kind == Some(1) {
@@ -4497,7 +4497,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 })
                 .or_else(|| attr_find(vm, h, "background").and_then(|v| bg_image_pixels(vm, v)))
                 .filter(|(iw, ih, px)| !uniform_rounded_silhouette(*iw, *ih, px));
-            if crate::dbg_flag("OVELO_IMGDBG2") {
+            if crate::hotflags().imgdbg2 {
                 if let Some((iw, ih, px)) = &img {
                     let c0 = px.chunks(4).next().map(|c| (c[0], c[1], c[2], c[3])).unwrap_or((0,0,0,0));
                     let mid = (*iw as usize / 2 + (*ih as usize / 2) * *iw as usize) * 4;
@@ -4531,19 +4531,19 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         // the whole tree). Only genuinely custom-drawn non-ImageView
         // classes keep the suppression.
         image: if overrides_draw && !is_image_view && !is_material_button {
-            if crate::dbg_flag("OVELO_IMGDBG2") && class_of(vm, V::Ref(h)).contains("ActionMenuItemView") {
+            if crate::hotflags().imgdbg2 && class_of(vm, V::Ref(h)).contains("ActionMenuItemView") {
                 eprintln!("[micon] h{h} image-gate SUPPRESSED overrides_draw icon_only={icon_only}");
             }
             None
         } else {
-            if crate::dbg_flag("OVELO_IMGDBG2") && class_of(vm, V::Ref(h)).contains("ActionMenuItemView") {
+            if crate::hotflags().imgdbg2 && class_of(vm, V::Ref(h)).contains("ActionMenuItemView") {
                 eprintln!("[micon] h{h} image-gate ENTER icon_only={icon_only}");
             }
             view_content_image(vm, h, icon_only)
                 .filter(|(iw, ih, px)| !uniform_rounded_silhouette(*iw, *ih, px))
                 .map(|img| tint_image(vm, h, img))
                 .inspect(|img| {
-                    if crate::dbg_flag("OVELO_IMGDBG2") {
+                    if crate::hotflags().imgdbg2 {
                         let (iw, ih, px) = img;
                         let cx = (*iw as usize / 2) + (*ih as usize / 2) * *iw as usize;
                         let c = if px.len() >= (cx + 1) * 4 {
@@ -4648,7 +4648,7 @@ fn image_drawable(vm: &mut Vm, this: u32) -> V {
     if !bare {
         return raw;
     }
-    if crate::dbg_flag("OVELO_IMGDBG") {
+    if crate::hotflags().imgdbg {
         let rd = match raw {
             V::I32(r) => format!("int#{r:x}"),
             V::Ref(rh) => class_of(vm, V::Ref(rh)),
@@ -4706,7 +4706,7 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
         } else {
             Some(u)
         };
-        if crate::dbg_flag("OVELO_IMGDBG2") {
+        if crate::hotflags().imgdbg2 {
             eprintln!("[tintdbg] h{h} {} raw={u:#x} -> {out:?}", class_of(vm, V::Ref(h)));
         }
         return out;
@@ -4723,7 +4723,7 @@ fn xml_image_tint(vm: &Vm, h: u32) -> Option<u32> {
         };
         for style in ctor_style_ids(vm, h, &themes) {
             if let Some(c) = style_attr_color(vm, style, attr) {
-                if crate::dbg_flag("OVELO_IMGDBG2") {
+                if crate::hotflags().imgdbg2 {
                     eprintln!("[tintfb] h{h} style={style:#x} {name} -> {c:#x}");
                 }
                 return Some(c as u32);
@@ -4947,7 +4947,7 @@ fn tint_image(
     };
     let dex_tint = pseudo_get(vm, view, P_IMAGE).and_then(|im| dex_object_tint(vm, im));
     let xml_t = xml_image_tint(vm, view);
-    if crate::dbg_flag("OVELO_TINTCENSUS") {
+    if crate::hotflags().tintcensus {
         eprintln!("[tintlane] h{view} view={:?} drawable={:?} dex={:?} xml={:?}", view_tint.map(|c| format!("{c:08x}")), drawable_tint.map(|c| format!("{c:08x}")), dex_tint.map(|c| format!("{c:08x}")), xml_t.map(|c| format!("{c:08x}")));
     }
     let tint = match view_tint.or(drawable_tint).or(dex_tint).or(xml_t) {
@@ -4993,7 +4993,7 @@ fn dex_object_tint(vm: &Vm, v: V) -> Option<u32> {
             continue;
         }
         let cd = class_of(vm, cur);
-        if crate::dbg_flag("OVELO_IMGDBG2") && depth <= 2 {
+        if crate::hotflags().imgdbg2 && depth <= 2 {
             eprintln!("[dextint] walk depth{depth} {cd}");
         }
         // A ColorStateList found inside the vector's own definition
@@ -5009,7 +5009,7 @@ fn dex_object_tint(vm: &Vm, v: V) -> Option<u32> {
             || cd.contains("VClipPath");
         if cd.contains("ColorStateList") && !in_vector_internals {
             let resolved = super::android::color_state_list_resting_color(vm, h);
-            if crate::dbg_flag("OVELO_IMGDBG2") {
+            if crate::hotflags().imgdbg2 {
                 eprintln!("[dextint] csl h{h} -> {resolved:?}");
             }
             if let Some(cv) = resolved {
@@ -5098,7 +5098,7 @@ fn vector_cached_bitmap_content(vm: &Vm, h: u32) -> Option<(u32, u32, std::rc::R
     if let Some(V::Ref(bh)) = pseudo_get(vm, sh, P_BITMAP_SLOT) {
         if bh != 0 {
             if let Some(px) = super::android::bitmap_pixels(vm, V::Ref(bh)) {
-                if crate::dbg_flag("OVELO_IMGDBG2") {
+                if crate::hotflags().imgdbg2 {
                     let nonzero = px.2.chunks(4).filter(|c| c[3] != 0).count();
                     eprintln!("[vecache] h{h} state h{sh} PSEUDO slot bmp h{bh} {}x{} nonzero={nonzero}", px.0, px.1);
                 }
@@ -5111,13 +5111,13 @@ fn vector_cached_bitmap_content(vm: &Vm, h: u32) -> Option<(u32, u32, std::rc::R
         return None;
     };
     if bh == 0 {
-        if crate::dbg_flag("OVELO_IMGDBG2") {
+        if crate::hotflags().imgdbg2 {
             eprintln!("[vecache] h{h} state h{sh} cached bitmap null");
         }
         return None;
     }
     let px = super::android::bitmap_pixels(vm, V::Ref(bh));
-    if crate::dbg_flag("OVELO_IMGDBG2") {
+    if crate::hotflags().imgdbg2 {
         let desc = px.as_ref().map(|(w, hh, px)| {
             let nonzero = px.chunks(4).filter(|c| c[3] != 0).count();
             format!("{w}x{hh} opaque={nonzero}")
@@ -5152,7 +5152,7 @@ fn image_pixels_at(
             if !seen.insert(h) {
                 return None;
             }
-            if crate::dbg_flag("OVELO_IMGDBG2") && depth == 0 {
+            if crate::hotflags().imgdbg2 && depth == 0 {
                 let cd = class_of(vm, V::Ref(h));
                 if cd.contains("VectorDrawable") {
                     let slotinfo = match pseudo_get(vm, h, crate::jdk::P_BITMAP_SLOT) {
@@ -5177,7 +5177,7 @@ fn image_pixels_at(
             // Scanning their wider object graph leaks unrelated Bitmaps through
             // context/composition references and then paints that stray
             // bitmap underneath the drawable's real custom draw ops.
-            if crate::dbg_flag("OVELO_IMGDBG2") && depth == 0 {
+            if crate::hotflags().imgdbg2 && depth == 0 {
                 if let Some(ci) = vm.heap.class_of(h) {
                     let cd0 = class_of(vm, V::Ref(h));
                     if cd0.contains("MaterialCardViewHelper") {
@@ -5237,7 +5237,7 @@ fn image_pixels_at(
                 }
                 return None;
             }
-            if crate::dbg_flag("OVELO_IMGDBG2") && depth == 0 {
+            if crate::hotflags().imgdbg2 && depth == 0 {
                 let cd = class_of(vm, V::Ref(h));
                 if cd.contains("Material") || cd.contains("Shape") {
                     eprintln!(
@@ -5264,7 +5264,7 @@ fn image_pixels_at(
                     });
                 direct_field.or(via_state).and_then(|bm| {
                     if matches!(bm, V::Ref(bh) if bh != 0) {
-                        if crate::dbg_flag("OVELO_IMGDBG2") && depth == 0 {
+                        if crate::hotflags().imgdbg2 && depth == 0 {
                             if let V::Ref(bh) = bm {
                                 eprintln!("[img2] bdcontract h{h} mBitmap=h{bh}");
                             }
@@ -5282,7 +5282,7 @@ fn image_pixels_at(
                     state: HostState::Bitmap { w, h, rgba },
                     ..
                 }) => {
-                    if crate::dbg_flag("OVELO_IMGDBG2") {
+                    if crate::hotflags().imgdbg2 {
                         eprintln!("[img2] direct h{h} {w}x{h} depth{depth}");
                     }
                     Some((*w, *h, rgba.clone()))
@@ -5324,7 +5324,7 @@ fn image_pixels_at(
                     let is_bitmap_drawable = vm.extends_named(&cd, "BitmapDrawable");
                     if depth == 0 && !is_vector && !is_bitmap_drawable {
                         let hit = super::android::bitmap_pixels(vm, v);
-                        if crate::dbg_flag("OVELO_IMGDBG2") {
+                        if crate::hotflags().imgdbg2 {
                             if let Some((bw, bh, _)) = &hit {
                                 eprintln!("[img2] deepscan h{h} {bw}x{bh}");
                             }
@@ -5736,7 +5736,7 @@ pub(crate) fn animator_task_run(
     vm: &mut Vm,
     r: u32,
 ) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
-    if crate::dbg_flag("OVELO_ALPHADBG") {
+    if crate::hotflags().alphadbg {
         eprintln!("[alphadbg-write] animator_task_run ENTER h{r} marker={:?}", pseudo_get(vm, r, P_ANIM_TASK_MARKER));
     }
     let target = pseudo_get(vm, r, P_ANIM_TARGET).unwrap_or(V::Ref(0));
@@ -5820,7 +5820,7 @@ pub(crate) fn animator_task_run(
     }
     if let (V::Ref(target), Some(V::F32(alpha))) = (target, live(vm, P_ANIM_ALPHA)) {
         if target != 0 {
-            if crate::dbg_flag("OVELO_ALPHADBG") {
+            if crate::hotflags().alphadbg {
                 eprintln!(
                     "[alphadbg-write] animator end applies alpha={alpha} target=h{target} {}",
                     vm.dbg_class_of(target)
@@ -5839,7 +5839,7 @@ pub(crate) fn animator_task_run(
                 (P_ANIM_SCALEY, P_SCALEY, "scaleY"),
             ] {
                 if let Some(V::F32(v)) = live(vm, akey) {
-                    if crate::dbg_flag("OVELO_ALPHADBG") {
+                    if crate::hotflags().alphadbg {
                         eprintln!(
                             "[alphadbg-write] animator end applies translation{label}={v} target=h{target}"
                         );
@@ -6488,7 +6488,7 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
-    if crate::dbg_flag("OVELO_CTXDBG") && name == "getContext" {
+    if crate::hotflags().ctxdbg && name == "getContext" {
         let recv = match args.first() {
             Some(V::Ref(h)) => format!("h{h}:{}", vm.heap.get(*h).map(|o| match o {
                 Obj::Host { desc, .. } => format!("host:{desc}"),
@@ -6537,7 +6537,7 @@ pub(crate) fn call(
     {
         let already = this != 0
             && pseudo_get(vm, this, u32::MAX - 983).is_some();
-        if crate::dbg_flag("OVELO_FACTDBG") {
+        if crate::hotflags().factdbg {
             let ctx = pseudo_get(vm, this, P_CONTEXT);
             eprintln!("[factdbg] {name} this=h{this} already={already} ctx={ctx:?}");
         }
@@ -6936,7 +6936,7 @@ pub(crate) fn call(
             "setInterpolator" | "withLayer" | "setUpdateListener" => Some(Some(args[0])),
             "start" => {
                 let target = pseudo_get(vm, this, P_ANIM_TARGET).unwrap_or(V::Ref(0));
-                if crate::dbg_flag("OVELO_ALPHADBG") {
+                if crate::hotflags().alphadbg {
                     if let V::Ref(th) = target {
                         if th != 0 {
                             eprintln!(
@@ -7025,7 +7025,7 @@ pub(crate) fn call(
                     }
                     end_task_h = task_h;
                 }
-                if crate::dbg_flag("OVELO_ALPHADBG") {
+                if crate::hotflags().alphadbg {
                     eprintln!("[alphadbg-write] start reaches branch end_task_h={end_task_h}");
                 }
                 let has_start_callback = matches!(pseudo_get(vm, this, P_ANIM_START), Some(V::Ref(r)) if r != 0)
@@ -7053,22 +7053,22 @@ pub(crate) fn call(
                         vm.enqueue_runnable_delayed(start_h, true, start_delay);
                     }
                     if end_task_h != 0 {
-                        if crate::dbg_flag("OVELO_ALPHADBG") {
+                        if crate::hotflags().alphadbg {
                             eprintln!("[alphadbg-write] enqueue end h{end_task_h} dur={duration} delay={start_delay}");
                         }
                         vm.enqueue_runnable_delayed(end_task_h, true, duration + start_delay);
-                    } else if crate::dbg_flag("OVELO_ALPHADBG") {
+                    } else if crate::hotflags().alphadbg {
                         eprintln!("[alphadbg-write] NO-END-TASK start dur={duration}");
                     }
                 } else {
                     // Register the end callback before running synchronous
                     // start callbacks, so cancel() inside one can remove it.
                     if end_task_h != 0 {
-                        if crate::dbg_flag("OVELO_ALPHADBG") {
+                        if crate::hotflags().alphadbg {
                             eprintln!("[alphadbg-write] enqueue end h{end_task_h} dur={duration} delay={start_delay}");
                         }
                         vm.enqueue_runnable_delayed(end_task_h, true, duration + start_delay);
-                    } else if crate::dbg_flag("OVELO_ALPHADBG") {
+                    } else if crate::hotflags().alphadbg {
                         eprintln!("[alphadbg-write] NO-END-TASK(else) dur={duration}");
                     }
                     if let Some(V::Ref(r)) = pseudo_get(vm, this, P_ANIM_START) {
@@ -7187,7 +7187,7 @@ pub(crate) fn call(
                 .unwrap_or(0);
             let start = args.get(1).copied().map(i32v).unwrap_or(0).clamp(0, len);
             let end = args.get(2).copied().map(i32v).unwrap_or(start).clamp(0, len);
-            if crate::dbg_flag("OVELO_KEYDBG") {
+            if crate::hotflags().keydbg {
                 eprintln!("[keydbg] setSelection h{this} {start}/{end} len={len}");
             }
             pseudo_set(vm, this, P_EDIT_SEL_START, V::I32(start));
@@ -7329,7 +7329,7 @@ pub(crate) fn call(
             // generation bump the CLI cannot tell it apart from an idle
             // frame and a refreshed list waits for the slow catch-all.
             gen_bump(vm, 5);
-            if crate::dbg_flag("OVELO_ADAPTERDBG") {
+            if crate::hotflags().adapterdbg {
                 eprintln!("[adapterdbg] h{this} {class} {name} tracked={tracked}");
             }
             // Fall through to the dex implementation; RecyclerView's own
@@ -8258,7 +8258,7 @@ pub(crate) fn call(
             };
             if let Some(V::Ref(cb)) = args.get(1).copied() {
                 if cb != 0 {
-                    if crate::dbg_flag("OVELO_DRAINDBG") {
+                    if crate::hotflags().draindbg {
                         eprintln!("[drain] push framecb h{cb} {} delay={delay}", vm.dbg_class_of(cb));
                     }
                     vm.last_frame_cb = cb;
@@ -8329,7 +8329,7 @@ pub(crate) fn call(
                 Some(v) => i32v(*v),
                 None => -1, // AOSP TRUE
             };
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] addRule h{this} verb={verb} anchor={anchor:#x}");
             }
             if (0..=22).contains(&verb) {
@@ -8416,7 +8416,7 @@ pub(crate) fn call(
             let pad = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             let dim = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
             let out = child_measure_spec(ps, pad, dim);
-            if crate::dbg_flag("OVELO_CMSDBG") {
+            if crate::hotflags().cmsdbg {
                 const MM: i32 = 0x3 << 30;
                 let psize = ps & !MM;
                 let osize = out & !MM;
@@ -8482,7 +8482,7 @@ pub(crate) fn call(
                     0,
                 )
             };
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!(
                     "[viewdbg] mc h{this} child={:?} cls={}",
                     child,
@@ -8519,7 +8519,7 @@ pub(crate) fn call(
             } else {
                 (0, 0, args.get(1).copied())
             };
-            if crate::dbg_flag("OVELO_POPDBG") {
+            if crate::hotflags().popdbg {
                 let tdesc = match title {
                     Some(V::Ref(th)) if th != 0 => {
                         let cd = class_of(vm, V::Ref(th));
@@ -8678,7 +8678,7 @@ pub(crate) fn call(
                     // getIcon materializes a fresh instance per call —
                     // re-stamp the menu iconTint resolved at inflation or
                     // the tint never reaches the painted copy (cont.1037).
-                    if crate::dbg_flag("OVELO_IMGDBG2") {
+                    if crate::hotflags().imgdbg2 {
                         eprintln!("[geticon-hit] h{this} res={id:#x} tintmap={:?}", vm.menu_icon_tints.get(&(id as u32)));
                     }
                     let obj = vector::drawable_for_res_pkg(vm, id as u32, None);
@@ -8749,14 +8749,14 @@ pub(crate) fn call(
                 .unwrap_or(-1.0);
             Some(Some(V::I32(px.round() as i32)))
         }
-        "getContext" if crate::dbg_flag("OVELO_CTXDBG") && !is_marked(vm, this) && class != INFLATER && class != WINDOW => {
-            if crate::dbg_flag("OVELO_VIEWDBG") || true {
+        "getContext" if crate::hotflags().ctxdbg && !is_marked(vm, this) && class != INFLATER && class != WINDOW => {
+            if crate::hotflags().viewdbg || true {
                 eprintln!("[ctxdbg] getContext unmarked receiver class={class}");
             }
             None
         }
         "getContext" if class == INFLATER || class == WINDOW || is_marked(vm, this) => {
-            if crate::dbg_flag("OVELO_CTXDBG") {
+            if crate::hotflags().ctxdbg {
                 let pv = pseudo_get(vm, this, P_CONTEXT);
                 let isnull = matches!(pv, Some(V::Ref(0)) | Some(V::I32(0)));
                 if isnull {
@@ -8818,7 +8818,7 @@ pub(crate) fn call(
         // true here is exact, not approximate.
         "hasOverlappingRendering" => Some(Some(V::I32(1))),
         "getContext" => {
-            if crate::dbg_flag("OVELO_CTXDBG") {
+            if crate::hotflags().ctxdbg {
                 eprintln!("[ctxdbg] getContext catch-all receiver class={class}");
             }
             Some(Some(stub_ctx(vm)))
@@ -8850,7 +8850,7 @@ pub(crate) fn call(
                 // (fossify crash-loop).
                 chain_factory_install(vm, this, u32::MAX - 981, v);
                 chain_factory_install(vm, this, u32::MAX - 980, v);
-                if crate::dbg_flag("OVELO_FACTDBG") {
+                if crate::hotflags().factdbg {
                     eprintln!("[factdbg] setFactory2 this=h{this} v={v:?}");
                 }
             }
@@ -8879,7 +8879,7 @@ pub(crate) fn call(
         "findViewWithTag" => {
             let tag = args.get(1).copied().unwrap_or(V::Ref(0));
             let hit = find_tag_in_tree(vm, this, tag).unwrap_or(0);
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] findViewWithTag h{this} -> h{hit}");
             }
             Some(Some(if hit != 0 { V::Ref(hit) } else { V::Ref(0) }))
@@ -8915,10 +8915,10 @@ pub(crate) fn call(
                     }
                 }
             }
-            if crate::dbg_flag("OVELO_VIEWDBG") && class == WINDOW {
+            if crate::hotflags().viewdbg && class == WINDOW {
                 eprintln!("[viewdbg] window-findViewById {id:#x} -> h{hit} roots={} root0kids=", vm.view_roots.len());
             }
-            if hit == 0 && crate::dbg_flag("OVELO_VIEWDBG") {
+            if hit == 0 && crate::hotflags().viewdbg {
                 let nm = vm
                     .apk_res
                     .as_ref()
@@ -8935,7 +8935,7 @@ pub(crate) fn call(
                     "[viewdbg] findViewById({id:#x}={nm}) miss on {class} h{root} kids={kids:?}"
                 );
             }
-            if hit == 0 && class == WINDOW && crate::dbg_flag("OVELO_DLGDBG") {
+            if hit == 0 && class == WINDOW && crate::hotflags().dlgdbg {
                 let nm = vm
                     .apk_res
                     .as_ref()
@@ -8952,7 +8952,7 @@ pub(crate) fn call(
         }
         "getId" => {
             let id = view_id(vm, this);
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] getId h{this} -> {id:#x}");
             }
             Some(Some(V::I32(id)))
@@ -9046,7 +9046,7 @@ pub(crate) fn call(
         }
         "getChildCount" => {
             let n = children(vm, this).len();
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 let d = class_of(vm, V::Ref(this));
                 eprintln!("[viewdbg] getChildCount {d} h{this} -> {n}");
             }
@@ -9094,7 +9094,7 @@ pub(crate) fn call(
                 .get(i32v(args.get(1).copied().unwrap_or(V::I32(0))) as usize)
                 .copied()
                 .unwrap_or(V::Ref(0));
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 let d = class_of(vm, V::Ref(this));
                 let cd = class_of(vm, got);
                 eprintln!(
@@ -9149,7 +9149,7 @@ pub(crate) fn call(
                         if lp != 0 {
                             let px = lp_field(vm, lp, "x").map(i32v).unwrap_or(0);
                             let py = lp_field(vm, lp, "y").map(i32v).unwrap_or(0);
-                            if crate::dbg_flag("OVELO_POPDBG") {
+                            if crate::hotflags().popdbg {
                                 eprintln!("[popdbg] addView lp h{ch} xy=({px},{py})");
                             }
                             let packed = (((px as i64) & 0xFFFF_FFFF) << 32)
@@ -9165,7 +9165,7 @@ pub(crate) fn call(
                     // is called from inside composition, and dex measure
                     // code must not run mid-compose. The frame pump picks
                     // the root up and measures it on the next pass.
-                    if crate::dbg_flag("OVELO_VTDBG") {
+                    if crate::hotflags().vtdbg {
                         eprintln!("[vtdbg] wm.addView h{ch} {} owner={owner:?}", vm.dbg_class_of(ch));
                     }
                 }
@@ -9181,7 +9181,7 @@ pub(crate) fn call(
                 }
                 vm.view_roots.retain(|r| *r != ch);
                 pseudo_set(vm, ch, P_POPUP_ROOT, V::Ref(0));
-                if crate::dbg_flag("OVELO_VTDBG") {
+                if crate::hotflags().vtdbg {
                     eprintln!("[vtdbg] wm.removeView h{ch}");
                 }
             }
@@ -9215,7 +9215,7 @@ pub(crate) fn call(
         | "addFocusables"
         | "addChildrenForAccessibility" => {
             if let Some(&child @ V::Ref(_)) = args.get(1) {
-                if crate::dbg_flag("OVELO_VIEWDBG") {
+                if crate::hotflags().viewdbg {
                     if let V::Ref(ch) = child {
                         let cd = vm.dbg_class_of(ch);
                         let isview = vm.assignable_desc(&cd, "Landroid/view/View;");
@@ -9287,14 +9287,14 @@ pub(crate) fn call(
                 };
                 let mut host_ran = false;
                 if let Some(f) = host {
-                    if crate::dbg_flag("OVELO_VIEWDBG") {
+                    if crate::hotflags().viewdbg {
                         eprintln!("[viewdbg] addView host-arm h{this} (ref {class})");
                     }
                     if let Ok(mut g) = f.try_borrow_mut() {
                         let _ = g(vm, args);
                         host_ran = true;
                     }
-                } else if crate::dbg_flag("OVELO_VIEWDBG") {
+                } else if crate::hotflags().viewdbg {
                     eprintln!("[viewdbg] addView host-miss h{this} (ref {class}) sig={sig}");
                 }
                 // attachViewToParent(v,i,lp) / addView(v,lp) /
@@ -9378,7 +9378,7 @@ pub(crate) fn call(
         "setRenderer" => {
             if let Some(V::Ref(r)) = args.get(1).copied() {
                 if r != 0 {
-                    if crate::dbg_flag("OVELO_GLDBG") {
+                    if crate::hotflags().gldbg {
                         eprintln!("[gldbg] setRenderer view={this} r={r} class={class}");
                     }
                     pseudo_set(vm, this, crate::jdk::gl::P_GLES_RENDERER, V::Ref(r));
@@ -9540,7 +9540,7 @@ pub(crate) fn call(
                         c
                     }
                 };
-                if crate::dbg_flag("OVELO_DRAWDBG") {
+                if crate::hotflags().drawdbg {
                     eprintln!(
                         "[surfacedbg] lock holder h{this} owner h{owner} bmp h{bmp} {sw}x{sh}"
                     );
@@ -9553,7 +9553,7 @@ pub(crate) fn call(
                 if let Some(V::Ref(owner)) = pseudo_get(vm, this, crate::jdk::P_TARGET) {
                     if owner != 0 {
                         bump_invalid_seq(vm, owner);
-                        if crate::dbg_flag("OVELO_DRAWDBG") {
+                        if crate::hotflags().drawdbg {
                             eprintln!("[surfacedbg] post holder h{this} owner h{owner}");
                         }
                     }
@@ -9612,7 +9612,7 @@ pub(crate) fn call(
                             Ok(v) => items.push(v.unwrap_or(V::I32(0))),
                             Err(e) => {
                                 items.push(V::I32(0));
-                                if crate::dbg_flag("OVELO_VIEWDBG") {
+                                if crate::hotflags().viewdbg {
                                     eprintln!("[viewdbg] instantiateItem {i} err {e:?}");
                                 }
                             }
@@ -9632,12 +9632,12 @@ pub(crate) fn call(
                             "setPrimaryItem",
                             &[V::Ref(this), V::I32(cur as i32), item],
                         ) {
-                            if crate::dbg_flag("OVELO_VIEWDBG") {
+                            if crate::hotflags().viewdbg {
                                 eprintln!("[viewdbg] setPrimaryItem {cur} err {e:?}");
                             }
                         }
                     }
-                    if crate::dbg_flag("OVELO_VIEWDBG") {
+                    if crate::hotflags().viewdbg {
                         eprintln!("[viewdbg] setAdapter {class} adapter={ad} count={n} cur={cur}");
                     }
                 }
@@ -9646,7 +9646,7 @@ pub(crate) fn call(
         }
         "getViewTreeObserver" => Some(Some(vto_of(vm, this))),
         "addOnGlobalLayoutListener" => {
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] addOnGlobalLayoutListener obs={this} args={args:?}");
             }
             if let Some(&V::Ref(l)) = args.get(1) {
@@ -9665,7 +9665,7 @@ pub(crate) fn call(
             Some(None)
         }
         "addOnPreDrawListener" => {
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] addOnPreDrawListener obs={this} args={args:?}");
             }
             if let Some(&V::Ref(l)) = args.get(1) {
@@ -9731,7 +9731,7 @@ pub(crate) fn call(
                 None => pseudo_get(vm, this, P_TAG),
             }
             .unwrap_or(V::Ref(0));
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!(
                     "[viewdbg] getTag h{this} key={:?} -> {v:?}",
                     args.get(1).map(|k| i32v(*k))
@@ -9740,7 +9740,7 @@ pub(crate) fn call(
             Some(Some(v))
         }
         "setTag" => {
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!(
                     "[viewdbg] setTag h{this} key={:?} v={:?}",
                     args.get(1).map(|k| i32v(*k)),
@@ -10070,7 +10070,7 @@ pub(crate) fn call(
         "setText" | "setTitle" | "setTextScaleX" => {
             if name != "setTextScaleX" {
                 set_text_value(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
-                if crate::dbg_flag("OVELO_VIEWDBG") {
+                if crate::hotflags().viewdbg {
                     eprintln!(
                         "[viewdbg] setText h{this} arg={:?} stored={:?}",
                         args.get(1),
@@ -10084,7 +10084,7 @@ pub(crate) fn call(
                 // Fall through to the dex implementation so the real
                 // fields populate; the pseudo stays authoritative for
                 // host-side measurement/drawing.
-                if crate::dbg_flag("OVELO_SETTEXT_DEX") {
+                if crate::hotflags().settext_dex {
                     return Ok(None);
                 }
                 // AOSP TextView.setText triggers requestLayout: text
@@ -10136,7 +10136,7 @@ pub(crate) fn call(
         "getText" | "getTitle" => Some(Some({
             let raw = pseudo_get(vm, this, P_TEXT);
             let edit = name == "getText" && is_edit_text(vm, this);
-            if edit && crate::dbg_flag("OVELO_KEYDBG") {
+            if edit && crate::hotflags().keydbg {
                 let cur = match raw {
                     Some(v) => text_value_string(vm, v).unwrap_or_default(),
                     None => String::new(),
@@ -10290,7 +10290,7 @@ pub(crate) fn call(
         "setImageBitmap" | "setImageDrawable" | "setImageURI" | "setImageIcon"
         | "setImageResource" => {
             let image = args.get(1).copied().unwrap_or(V::I32(0));
-            if crate::dbg_flag("OVELO_IMGDBG2") {
+            if crate::hotflags().imgdbg2 {
                 let vc = class_of(vm, V::Ref(this));
                 if vc.contains("Image") {
                     let dd = match image {
@@ -10330,7 +10330,7 @@ pub(crate) fn call(
             // for programmatically-built image buttons (KeePassDX entry
             // rows, cont.1036): without it the white-by-design glyphs
             // render untinted.
-            if crate::dbg_flag("OVELO_IMGDBG2") {
+            if crate::hotflags().imgdbg2 {
                 let raw = args.get(1).copied().unwrap_or(V::I32(0));
                 eprintln!("[vtinset] h{this} {} raw={raw:?}", class_of(vm, V::Ref(this)));
             }
@@ -10380,7 +10380,7 @@ pub(crate) fn call(
             // Legacy ImageView.setColorFilter(int) — the pre-appcompat
             // tint lane still used directly by app code (KeePassDX entry
             // rows, cont.1226). Same store as setImageTintList.
-            if crate::dbg_flag("OVELO_IMGDBG2") {
+            if crate::hotflags().imgdbg2 {
                 let raw = args.get(1).copied().unwrap_or(V::I32(0));
                 eprintln!("[vtinset-cf] h{this} {} raw={raw:?}", class_of(vm, V::Ref(this)));
             }
@@ -10397,7 +10397,7 @@ pub(crate) fn call(
         "setImageTintMode" => Some(None),
         "getDrawable" => Some(Some(image_drawable(vm, this))),
         "setOnTouchListener" => {
-            if crate::dbg_flag("OVELO_TOUCHDBG") {
+            if crate::hotflags().touchdbg {
                 eprintln!("[touchdbg] setOnTouchListener h{this} class={class} arg={:?}", args.get(1));
             }
             pseudo_set(
@@ -10435,7 +10435,7 @@ pub(crate) fn call(
             match pseudo_get(vm, this, P_LISTENER) {
                 Some(V::Ref(l)) if l != 0 => {
                     let down_target = vm.touch_gesture_target;
-                    if crate::dbg_flag("OVELO_TOUCHDBG") {
+                    if crate::hotflags().touchdbg {
                         eprintln!(
                             "[touchdbg] base-ote h{this} action={action} listener={l} down={down_target} within={}",
                             view_or_descendant(vm, this, down_target)
@@ -10444,7 +10444,7 @@ pub(crate) fn call(
                     if action == 1 && down_target != 0 && view_or_descendant(vm, this, down_target)
                     {
                         let cr = vm.call_virtual(l, "onClick", &[V::Ref(this)]);
-                        if crate::dbg_flag("OVELO_TOUCHDBG") {
+                        if crate::hotflags().touchdbg {
                             eprintln!("[touchdbg] onClick result: {cr:?} listener-class={}", vm.dbg_class_of(l));
                         }
                         vm.touch_gesture_target = 0;
@@ -10611,13 +10611,13 @@ pub(crate) fn call(
                 _ => P_LISTENER,
             };
             let listener = args.get(1).copied().unwrap_or(V::Ref(0));
-            if key == P_EDITOR_LISTENER && crate::dbg_flag("OVELO_KEYDBG") {
+            if key == P_EDITOR_LISTENER && crate::hotflags().keydbg {
                 eprintln!("[keydbg] editor listener h{this} <- {listener:?}");
             }
             pseudo_set(vm, this, key, listener);
             if key == P_LISTENER && listener != V::Ref(0) {
                 pseudo_set(vm, this, P_CLICKABLE, V::I32(1));
-                if crate::dbg_flag("OVELO_TOUCHDBG") {
+                if crate::hotflags().touchdbg {
                     eprintln!(
                         "[touchdbg] click-listener h{this} {} <- l{:?}",
                         vm.dbg_class_of(this),
@@ -10672,7 +10672,7 @@ pub(crate) fn call(
                         &[V::Ref(mode_h), V::Ref(menu_h)],
                     );
                     let created = matches!(r1, Ok(Some(rv)) if i32v(rv) != 0);
-                    if crate::dbg_flag("OVELO_POPDBG") {
+                    if crate::hotflags().popdbg {
                         eprintln!("[popdbg] startActionMode cb=h{cbh} create={r1:?}");
                     }
                     if !created {
@@ -10693,7 +10693,7 @@ pub(crate) fn call(
             // ActionMode.finish — tear down the rendered strip and fire
             // the dex-side destroy callback (cont.865).
             let h = this;
-            if crate::dbg_flag("OVELO_POPDBG") {
+            if crate::hotflags().popdbg {
                 eprintln!("[popdbg] actionmode finish mode=h{h}");
             }
             if let Some(V::Ref(root)) = pseudo_get(vm, h, P_ACTIONMODE_ROOT) {
@@ -10898,12 +10898,12 @@ pub(crate) fn call(
                             }
                         }
                     } else if let Some(V::Ref(l)) = listener {
-                        if crate::dbg_flag("OVELO_TOUCHDBG") {
+                        if crate::hotflags().touchdbg {
                             eprintln!("[touchdbg] dialog-button which{which} listener={l}");
                         }
                         if l != 0 {
                             let r = vm.call_virtual(l, "onClick", &[V::Ref(dialog), V::I32(which)]);
-                            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                            if crate::hotflags().touchdbg {
                                 eprintln!("[touchdbg] dialog-button onClick result={}", r.is_ok());
                             }
                         }
@@ -10926,7 +10926,7 @@ pub(crate) fn call(
                 // completion is `Ok(None)`, not a missing invocation.
                 Some(V::Ref(l)) if l != 0 => {
                     let r = vm.call_virtual(l, "onClick", &[V::Ref(this)]);
-                    if crate::dbg_flag("OVELO_TOUCHDBG") {
+                    if crate::hotflags().touchdbg {
                         eprintln!("[touchdbg] onclick invoke h{l} result={}", match &r {
                             Ok(_) => "ok".to_string(),
                             Err(e) => format!("err {e:?}"),
@@ -10961,7 +10961,7 @@ pub(crate) fn call(
             // measure-invalidate loop in dex code that defensively
             // re-asserts visibility each pass.
             let changed = pseudo_get(vm, this, P_VIS) != Some(nv);
-            if crate::dbg_flag("OVELO_VISDBG") {
+            if crate::hotflags().visdbg {
                 if let V::I32(v) = nv {
                     eprintln!("[visdbg] h{this} {} -> {v}", class_of(vm, V::Ref(this)));
                 }
@@ -11537,7 +11537,7 @@ pub(crate) fn call(
             } else {
                 let materialized = attr_find(vm, this, "background").map(|av| {
                     let color = color_v(vm, av);
-                    if crate::dbg_flag("OVELO_BGWRITE") {
+                    if crate::hotflags().bgwrite {
                         eprintln!("[bgwrite] inflate-materialize h{this} {} av={av:?} color={color:?}", class_of(vm, V::Ref(this)));
                     }
                     let d = match color {
@@ -11861,7 +11861,7 @@ pub(crate) fn call(
         }
         "getLayoutParams" => {
             let lp = layout_params(vm, this);
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 let desc = class_of(vm, V::Ref(this));
                 let lp_desc = match lp {
                     V::Ref(h) => class_of(vm, V::Ref(h)),
@@ -11881,7 +11881,7 @@ pub(crate) fn call(
             Some(Some(lp))
         }
         "setLayoutParams" => {
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 let lp_desc = match args.get(1) {
                     Some(V::Ref(h)) => class_of(vm, V::Ref(*h)),
                     _ => "primitive".into(),
@@ -12005,7 +12005,7 @@ pub(crate) fn call(
             // View.measure(wSpec, hSpec): the EXACTLY/AT_MOST size is
             // what getMeasured* reports until the dex onMeasure calls
             // setMeasuredDimension (which many custom views do).
-            if crate::dbg_flag("OVELO_MEASDBG") {
+            if crate::hotflags().measdbg {
                 let (ws, hs) = (vint(args.get(1)), vint(args.get(2)));
                 eprintln!(
                     "[measdbg] measure h{this} {} spec={ws:#x},{hs:#x}",
@@ -12030,7 +12030,7 @@ pub(crate) fn call(
                     }
                 }
             }
-            if crate::dbg_flag("OVELO_MEASWHO") {
+            if crate::hotflags().measwho {
                 let cd2 = crate::jdk::class_of(vm, V::Ref(this));
                 let (wsx, hsx) = (vint(args.get(1)), vint(args.get(2)));
                 if cd2.contains("ButtonBar")
@@ -12055,15 +12055,15 @@ pub(crate) fn call(
             // rewrites an AT_MOST height spec to EXACTLY before dispatch,
             // testing whether constraint propagation is the broken link.
             let mut args_own: Vec<V>;
-            let compose_exact = crate::dbg_flag("OVELO_COMPOSE_EXACT")
+            let compose_exact = crate::hotflags().compose_exact
                 && class_of(vm, V::Ref(this)).contains("compose/ui/platform");
-            let undead = crate::dbg_flag("OVELO_UNDEAD_SPEC");
+            let undead = crate::hotflags().undead_spec;
             // cont.6516 decisive experiment: upgrade AT_MOST height specs to
             // EXACTLY for match_parent-height views — tests whether the
             // wrap→match re-measure contract is the missing piece of the
             // AnkiDroid deck-list collapse (RV reports content height under
             // a correct AT_MOST offer).
-            let match_exact = crate::dbg_flag("OVELO_MATCHEXACT")
+            let match_exact = crate::hotflags().matchexact
                 && view_lp_dims(vm, this).1 == -1;
             let args = if compose_exact || undead || match_exact {
                 args_own = args.to_vec();
@@ -12118,7 +12118,7 @@ pub(crate) fn call(
             // succeeded with half-updated state.
             let mut ws_raw = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             let mut hs_raw = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
-            if crate::dbg_flag("OVELO_MCDBG") {
+            if crate::hotflags().mcdbg {
                 let cd = vm.dbg_class_of(this);
                 if cd.contains("Toolbar") || cd.contains("ActionMenu") || cd.contains("OverflowMenu") {
                     eprintln!("[mcdbg] measure h{this} {cd} ws={ws_raw:#x} hs={hs_raw:#x}");
@@ -12132,7 +12132,7 @@ pub(crate) fn call(
             // chain re-inflate from real sizes. kp232 evidence: password
             // TextInputLayout offered 0x80000000 (AT_MOST 0) while its
             // content measured 89-100px.
-            if crate::dbg_flag("OVELO_UNDEAD_SPEC") {
+            if crate::hotflags().undead_spec {
                 for spec in [&mut ws_raw, &mut hs_raw] {
                     if *spec as u32 & 0xC000_0000 == 0x8000_0000 && *spec & 0x3FFF_FFFF == 0 {
                         *spec = 0;
@@ -12160,12 +12160,12 @@ pub(crate) fn call(
             // single-entry last-spec cache above, so without this every
             // pass re-runs the full dex onMeasure chain. Results are keyed
             // by spec pair and invalidated on layout requests.
-            let memo_entry = if crate::dbg_flag("OVELO_NO_MEAS_MEMO") {
+            let memo_entry = if crate::hotflags().no_meas_memo {
                 None
             } else {
                 vm.measure_memo.get(&(this, ws_raw, hs_raw)).copied()
             };
-            if crate::dbg_flag("OVELO_MEASDBG") {
+            if crate::hotflags().measdbg {
                 static MEMO_H: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                 static MEMO_M: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                 if memo_entry.is_some() {
@@ -12185,7 +12185,7 @@ pub(crate) fn call(
                     .map(|(w, h)| {
                         pseudo_set(vm, this, P_MEAS_W, V::I32(w));
                         pseudo_set(vm, this, P_MEAS_H, V::I32(h));
-                        if crate::dbg_flag("OVELO_MEASDBG") {
+                        if crate::hotflags().measdbg {
                             static MHIT: std::sync::atomic::AtomicU64 =
                                 std::sync::atomic::AtomicU64::new(0);
                             let n = MHIT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -12211,9 +12211,9 @@ pub(crate) fn call(
             // real content is 64 — cont.336), and memoizing them cements
             // the ballooned measurement for every later pass.
             let mut dex_ran = false;
-            if crate::dbg_flag("OVELO_MEASDBG") {
+            if crate::hotflags().measdbg {
                 let cd = class_of(vm, V::Ref(this));
-                if cd.contains("ViewPager") || crate::dbg_flag("OVELO_MEASDBG_ALL") {
+                if cd.contains("ViewPager") || crate::hotflags().measdbg_all {
                     eprintln!(
                         "[measdbg] skipcheck {} measuring={} cache_hit={} memo_hit={} has_dex={} measw={} meash={}",
                         cd,
@@ -12226,7 +12226,7 @@ pub(crate) fn call(
                     );
                 }
             }
-            let msr_cls = crate::dbg_flag("OVELO_MSRDBG") && {
+            let msr_cls = crate::hotflags().msrdbg && {
                 let c = class_of(vm, V::Ref(this));
                 c.contains("TabLayout") || c.contains("CoordinatorLayout") || c.contains("AppBarLayout")
                     || c.contains("Toolbar") || c.contains("ActionMenu") || c.contains("OverflowMenu")
@@ -12245,14 +12245,14 @@ pub(crate) fn call(
             // fail to materialize — measuring the container as a plain
             // vertical stack validates how much of the collapse is
             // solver-side versus LP-resolution-side.
-            let cl_simple = crate::dbg_flag("OVELO_CL_SIMPLE")
+            let cl_simple = crate::hotflags().cl_simple
                 && vm.extends_named(&class_of(vm, V::Ref(this)), "ConstraintLayout");
             // Diagnostic: route text-leaf measurement through the host
             // fallback (estimated text width + hint) instead of the dex
             // onMeasure chain — discriminates whether the form collapse
             // is intrinsic-width starvation (rescued) or solver-side
             // (unchanged).
-            let text_simple = crate::dbg_flag("OVELO_TEXT_SIMPLE") && {
+            let text_simple = crate::hotflags().text_simple && {
                 let c = class_of(vm, V::Ref(this));
                 c.contains("TextView") || c.contains("EditText")
                     || vm.extends_named(&c, "TextView")
@@ -12274,7 +12274,7 @@ pub(crate) fn call(
                 // measure collapses narrow gets re-measured against its
                 // hint width — tests whether the circular collapse chain
                 // is rooted in missing hint-width measurement.
-                if crate::dbg_flag("OVELO_TILFLOOR") {
+                if crate::hotflags().tilfloor {
                     let cd = class_of(vm, V::Ref(this));
                     if cd.contains("TextInputLayout") {
                         let hint = raw_view_hint(vm, this).unwrap_or_default();
@@ -12304,7 +12304,7 @@ pub(crate) fn call(
                 // it beats silent corruption, and the offending class name is
                 // the exact divergence site.
                 if r.is_ok() && pseudo_get(vm, this, P_MEAS_SETDIM).map(i32v) != Some(1)
-                    && (crate::dbg_flag("OVELO_MEASDBG") || crate::dbg_flag("OVELO_MEAS_STRICT")) {
+                    && (crate::hotflags().measdbg || crate::hotflags().meas_strict) {
                         eprintln!(
                             "[measdbg] NO-SETDIM h{this} {} — dex measure completed without setMeasuredDimension",
                             class_of(vm, V::Ref(this))
@@ -12315,10 +12315,10 @@ pub(crate) fn call(
                 // setMeasuredDimension — the height stays zero and the
                 // TIL chain collapses. Apply the text-leaf floor on the
                 // error path too before propagating.
-                if r.is_err() && !crate::dbg_flag("OVELO_NO_MEAS_FIXUP") {
+                if r.is_err() && !crate::hotflags().no_meas_fixup {
                     text_height_floor(vm, this);
                 }
-                if r.is_err() && crate::dbg_flag("OVELO_MEASDBG") {
+                if r.is_err() && crate::hotflags().measdbg {
                     static MER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                     let n = MER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     if n.is_multiple_of(20) {
@@ -12326,7 +12326,7 @@ pub(crate) fn call(
                     }
                 }
                 let r = r?;
-                if crate::dbg_flag("OVELO_VIEWDBG") {
+                if crate::hotflags().viewdbg {
                     eprintln!(
                         "[viewdbg] builtin measure h{this} {} onMeasure={:?} meas={}x{} spec={ws_raw:x}/{hs_raw:x}",
                         crate::jdk::class_of(vm, V::Ref(this)),
@@ -12350,7 +12350,7 @@ pub(crate) fn call(
                 // AOSP apps are contractually bound by the same clamp;
                 // their inputs on real devices simply never produce the
                 // garbage this emulation's ordering can.
-                let interventions_off = crate::dbg_flag("OVELO_NO_MEAS_FIXUP");
+                let interventions_off = crate::hotflags().no_meas_fixup;
                 for (pseudo, arg) in [(P_MEAS_W, args.get(1)), (P_MEAS_H, args.get(2))] {
                     if interventions_off {
                         break;
@@ -12365,7 +12365,7 @@ pub(crate) fn call(
                         _ => cur,
                     };
                     if clamped != cur {
-                        if crate::dbg_flag("OVELO_MEASDBG") {
+                        if crate::hotflags().measdbg {
                             eprintln!(
                                 "[measdbg] spec-clamp h{this} {cur} -> {clamped} (spec {spec:#x})"
                             );
@@ -12391,7 +12391,7 @@ pub(crate) fn call(
                 // stored height 0 and collapsed the whole TIL chain to
                 // 33-51px, hiding the password field). Floor the height
                 // at one line when the dex result came back zero.
-                if !crate::dbg_flag("OVELO_NO_MEAS_FIXUP") {
+                if !crate::hotflags().no_meas_fixup {
                     text_height_floor(vm, this);
                     text_multiline_upfloor(vm, this);
                     // Container floor: a dex measure collapsing far below the
@@ -12405,7 +12405,7 @@ pub(crate) fn call(
                         let est = content_height_estimate(vm, this, 0);
                         if est >= 100 && cur < est / 2 {
                             pseudo_set(vm, this, P_MEAS_H, V::I32(cur.max(est)));
-                            if crate::dbg_flag("OVELO_MEASDBG") {
+                            if crate::hotflags().measdbg {
                                 eprintln!("[measdbg] content-floor h{this} {cur} -> {est}");
                             }
                         }
@@ -12435,7 +12435,7 @@ pub(crate) fn call(
                     pseudo_set(vm, this, P_MEAS_H, V::I32(resolve_size(112, hspec, true)));
                 }
             }
-            if crate::dbg_flag("OVELO_MEASDBG") && dex_ran {
+            if crate::hotflags().measdbg && dex_ran {
                 let mh = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                 let desc = crate::jdk::class_of(vm, V::Ref(this));
                 // Row-collapse tracer: log small measured heights on row-ish
@@ -12477,7 +12477,7 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(1));
             // AOSP masks the stored dims to MEASURED_SIZE_MASK
             // (0x00FF_FFFF); the state bits ride the AndState variant.
-            if crate::dbg_flag("OVELO_MEASDBG") {
+            if crate::hotflags().measdbg {
                 let (w, h) = (vint(args.get(1)), vint(args.get(2)));
                 eprintln!("[measdbg] setMeasured h{this} {w:#x}x{h:#x}");
             }
@@ -12489,7 +12489,7 @@ pub(crate) fn call(
             // the store or the garbage never washes out.
             let fw = vint(args.get(1)).max(0) & 0x00FF_FFFF;
             let fh = vint(args.get(2)).max(0) & 0x00FF_FFFF;
-            if crate::dbg_flag("OVELO_MEASDBG") {
+            if crate::hotflags().measdbg {
                 let prev = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                 // Row-collapse tracer: log only meaningful height transitions
                 // (large -> small) so the write that collapses rows is visible.
@@ -12520,7 +12520,7 @@ pub(crate) fn call(
                 vint(args.get(3)),
                 vint(args.get(4)),
             );
-            if crate::dbg_flag("OVELO_LAYOUTDBG") {
+            if crate::hotflags().layoutdbg {
                 eprintln!("[layoutdbg] layout h{this} {} {l},{t},{r},{b}", vm.dbg_class_of(this));
             }
             // Keep the request flag through guest onLayout: an exception
@@ -12528,7 +12528,7 @@ pub(crate) fn call(
             // host scheduler treat the failed pass as final.
             let changed = frame_set(vm, this, l, t, r, b);
             pseudo_set(vm, this, P_LAYOUT_DONE, V::I32(1));
-            let cl_simple_layout = crate::dbg_flag("OVELO_CL_SIMPLE")
+            let cl_simple_layout = crate::hotflags().cl_simple
                 && vm.extends_named(&class_of(vm, V::Ref(this)), "ConstraintLayout");
             if !cl_simple_layout && vm.has_dex_virtual(this, "onLayout", &["Z", "I", "I", "I", "I"]) {
                 let out = vm.call_virtual_rt(
@@ -12543,7 +12543,7 @@ pub(crate) fn call(
                     ],
                 );
                 if let Err(e) = out {
-                    if crate::dbg_flag("OVELO_VIEWDBG") {
+                    if crate::hotflags().viewdbg {
                         match &e {
                             crate::E::Vm(oe) => {
                                 eprintln!("[viewdbg] onLayout h{this} vmerr {oe}")
@@ -12653,7 +12653,7 @@ pub(crate) fn call(
         // on a framework skeleton class — without an arm the super call
         // no-ops and children keep 0×0 frames (MonthViewWrapper).
         "onMeasure" => {
-            if crate::dbg_flag("OVELO_SUPERDBG") {
+            if crate::hotflags().superdbg {
                 eprintln!("[superdbg] view-arm-reached class={class} this=h{this}");
             }
             if class == VIEW {
@@ -12683,7 +12683,7 @@ pub(crate) fn call(
             Some(None)
         }
         "onDraw" => {
-            if crate::dbg_flag("OVELO_ONDRAWDBG") {
+            if crate::hotflags().ondrawdbg {
                 eprintln!("[ondrawdbg] fire h{this} {}", class_of(vm, V::Ref(this)));
             }
             // Dex-class backgrounds (MaterialShapeDrawable) carry the fill
@@ -12693,7 +12693,7 @@ pub(crate) fn call(
             // instead of letting the white window base show through.
             if let Some(V::Ref(bdh)) = pseudo_get(vm, this, P_BACKGROUND_DRAWABLE) {
                 if bdh != 0 && pseudo_get(vm, bdh, P_DRAW_COLOR).is_none() {
-                    if crate::dbg_flag("OVELO_OPSDBG") {
+                    if crate::hotflags().opsdbg {
                         eprintln!("[fillmine-hook] h{this} bdh{bdh} class={:?}", vm.heap.class_of(bdh));
                     }
                     mine_dex_fill_color(vm, bdh);
@@ -12941,7 +12941,7 @@ pub(crate) fn call(
         ))),
         "getMeasuredWidth" => Some(Some(V::I32(pint(vm, this, P_MEAS_W) & 0x00FF_FFFF))),
         "getMeasuredHeight" => {
-            if crate::dbg_flag("OVELO_MEASDBG") {
+            if crate::hotflags().measdbg {
                 eprintln!(
                     "[measdbg] getMeasuredHeight h{this} -> {}",
                     pint(vm, this, P_MEAS_H) & 0x00FF_FFFF
@@ -13109,7 +13109,7 @@ pub(crate) fn call(
         // so a permanent 0 leaves adapter-driven re-layouts impossible.
         "isLayoutRequested" => Some(Some(V::I32(pint(vm, this, P_LAYOUT_REQ)))),
         "requestLayout" | "forceLayout" => {
-            if crate::dbg_flag("OVELO_MEASDBG") {
+            if crate::hotflags().measdbg {
                 static RLQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                 let n = RLQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if n.is_multiple_of(200) {
@@ -13241,7 +13241,7 @@ pub(crate) fn call(
             // the materializer through `draw_gen` so animation frames
             // are recaptured even while the app is otherwise idle.
             bump_invalid_seq(vm, this);
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] invalidate h{this} {} seq={}", vm.dbg_class_of(this), invalid_seq(vm, this));
             }
             Some(None)
@@ -13249,7 +13249,7 @@ pub(crate) fn call(
         "setBackgroundColor" => {
             // Always a packed ARGB literal — low-alpha colors are
             // positive ints and must not be read as resource ids.
-            if crate::dbg_flag("OVELO_BGWRITE") {
+            if crate::hotflags().bgwrite {
                 eprintln!("[bgwrite] setBackgroundColor h{this} {} val={:?}", class_of(vm, V::Ref(this)), args.get(1));
             }
             pseudo_set(
@@ -13293,7 +13293,7 @@ pub(crate) fn call(
         )),
         "setBackground" | "setBackgroundDrawable" => {
             let bg = args.get(1).copied().unwrap_or(V::Ref(0));
-            if crate::dbg_flag("OVELO_BGWRITE") {
+            if crate::hotflags().bgwrite {
                 let desc = match bg { V::Ref(dh) if dh != 0 => class_of(vm, V::Ref(dh)), _ => "null".into() };
                 eprintln!("[bgwrite] setBackground h{this} {} drawable={desc}", class_of(vm, V::Ref(this)));
             }
@@ -13324,9 +13324,9 @@ pub(crate) fn call(
             // what lets the bg-sync machinery paint the surface at all
             // (fossify dialog panels: white window base showing through
             // instead of the material-you colorSurface fill, cont.5585).
-            if class_of(vm, V::Ref(this)) == WINDOW && !crate::dbg_flag("OVELO_NO_WINMIRROR") {
+            if class_of(vm, V::Ref(this)) == WINDOW && !crate::hotflags().no_winmirror {
                 if let Some(decor) = decor_of(vm, this) {
-                    if crate::dbg_flag("OVELO_BGWRITE") {
+                    if crate::hotflags().bgwrite {
                         let mined = pseudo_get(vm, match bg { V::Ref(dh) => dh, _ => 0 }, P_DRAW_COLOR);
                         eprintln!("[bgwrite] window-mirror decor=h{decor} drawable={bg:?} mined={mined:?}");
                     }
@@ -13430,7 +13430,7 @@ pub(crate) fn call(
                 .collect();
             let a = arr(vm, "Landroid/graphics/drawable/Drawable;", vals);
             pseudo_set(vm, this, P_COMPOUND_DRAWABLES, a);
-            if crate::dbg_flag("OVELO_CDDBG") {
+            if crate::hotflags().cddbg {
                 let nz = (1..=4).filter(|i| matches!(args.get(*i), Some(V::Ref(r)) if *r != 0)).count();
                 eprintln!("[cddbg] setCompound h{this} {} nz={nz}", class_of(vm, V::Ref(this)));
             }
@@ -13716,7 +13716,7 @@ pub(crate) fn call(
                 V::F64(f) => f as f32,
                 _ => 1.0,
             };
-            if crate::dbg_flag("OVELO_ALPHADBG") {
+            if crate::hotflags().alphadbg {
                 eprintln!(
                     "[alphadbg-write] h{this} {} setAlpha({alpha})",
                     vm.dbg_class_of(this)
@@ -13768,7 +13768,7 @@ pub(crate) fn call(
                         Some(V::Ref(c)) => c,
                         _ => 0,
                     };
-                    if crate::dbg_flag("OVELO_TCDBG") {
+                    if crate::hotflags().tcdbg {
                         eprintln!("[tcin] stc-csl h{this} cx={cx} cslh={h}");
                     }
                     if cx != 0 {
@@ -13780,15 +13780,15 @@ pub(crate) fn call(
                 }
                 _ => None,
             };
-            if crate::dbg_flag("OVELO_TCDBG") {
+            if crate::hotflags().tcdbg {
                 eprintln!("[tcin] h{this} arg={arg1:?} -> {color:?}");
             }
-            if matches!(color, Some(0)) && crate::dbg_flag("OVELO_TCDBG") {
+            if matches!(color, Some(0)) && crate::hotflags().tcdbg {
                 let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(12).collect();
                 eprintln!("[tcin] ZERO h{this} {} arg={arg1:?} {}", vm.dbg_class_of(this), frames.join(" <- "));
             }
             if let Some(c) = color {
-                if crate::dbg_flag("OVELO_TCDBG") {
+                if crate::hotflags().tcdbg {
                     eprintln!(
                         "[tcdbg] setTextColor h{this} {} color={c:08x}",
                         vm.dbg_class_of(this)
@@ -13933,7 +13933,7 @@ pub(crate) fn call(
 
         // ---------- Window ----------
         "getDecorView" | "peekDecorView" => {
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] getDecorView h{this} -> {:?}", decor_of(vm, this));
             }
             Some(Some(V::Ref(decor_of(vm, this).unwrap_or(0))))
@@ -13941,7 +13941,7 @@ pub(crate) fn call(
         "setContentView" if class == WINDOW => {
             // Window.setContentView(int|View): inflate if an id, then parent
             // the result under the decor view.
-            if crate::dbg_flag("OVELO_DLGDBG") {
+            if crate::hotflags().dlgdbg {
                 let nm = match args.get(1).copied() {
                     Some(V::I32(id)) => vm
                         .apk_res
@@ -13956,7 +13956,7 @@ pub(crate) fn call(
                     args.get(1)
                 );
             }
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!(
                     "[viewdbg] Window.setContentView h{this} arg={:?}",
                     args.get(1)
@@ -13969,7 +13969,7 @@ pub(crate) fn call(
             };
             if let (Some(cf), V::Ref(cv)) = (content_frame_of(vm, this), content) {
                 attach(vm, cf, V::Ref(cv));
-                if crate::dbg_flag("OVELO_DLGDBG") && cv != 0 {
+                if crate::hotflags().dlgdbg && cv != 0 {
                     // Post-attach structural truth: does the tree the
                     // window just received carry the abc panel ids the
                     // AlertController setupView chain will look up?
@@ -14620,7 +14620,7 @@ fn choreographer(vm: &mut Vm) -> V {
 }
 
 fn inflate_call(vm: &mut Vm, args: &[V]) -> V {
-    if crate::dbg_flag("OVELO_VIEWDBG") {
+    if crate::hotflags().viewdbg {
         eprintln!("[viewdbg] inflate_call args={args:?}");
     }
     // inflate(int, ViewGroup, bool) — the parser-taking overloads aren't
@@ -14722,7 +14722,7 @@ pub(crate) fn inflate_res(vm: &mut Vm, res_id: u32, ctx: V) -> V {
     } else {
         ctx
     };
-    if crate::dbg_flag("OVELO_INFLDBG") {
+    if crate::hotflags().infldbg {
         let stack: Vec<String> = vm
             .describe_stack()
             .into_iter()
@@ -14737,7 +14737,7 @@ pub(crate) fn inflate_res(vm: &mut Vm, res_id: u32, ctx: V) -> V {
         );
     }
     let elems = vm.apk_res.as_ref().and_then(|r| r.layout_elements(res_id));
-    if crate::dbg_flag("OVELO_VIEWDBG") {
+    if crate::hotflags().viewdbg {
         eprintln!(
             "[viewdbg] inflate {res_id:#x}: {}",
             match &elems {
@@ -14863,7 +14863,7 @@ fn chain_factory_install(vm: &mut Vm, this: u32, slot: u32, v: V) {
 }
 
 fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V, parent: u32) -> Option<V> {
-    if crate::dbg_flag("OVELO_FACTDBG") {
+    if crate::hotflags().factdbg {
         let fc = vm.inflate_factory.map(|fv| class_of(vm, fv)).unwrap_or_default();
         eprintln!("[factdbg] create tag={tag} factory={:?} fcls={fc}", vm.inflate_factory);
     }
@@ -14901,7 +14901,7 @@ fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V, parent: u32) ->
             ],
             &args4,
         );
-        if crate::dbg_flag("OVELO_FACTDBG") {
+        if crate::hotflags().factdbg {
             match &r4 {
                 Err(e) => eprintln!("[factdbg]   4arg err: {}", format!("{e}").chars().take(140).collect::<String>()),
                 Ok(None) => eprintln!("[factdbg]   4arg none"),
@@ -14932,7 +14932,7 @@ fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V, parent: u32) ->
             break;
         }
     }
-    if crate::dbg_flag("OVELO_FACTDBG") {
+    if crate::hotflags().factdbg {
         let cd = hit.map(|v| class_of(vm, v)).unwrap_or_default();
         eprintln!("[factdbg]   -> tag={bare} hit={} cls={cd}", hit.is_some());
     }
@@ -14993,7 +14993,7 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
     // runs — the standard overloads are (Context), (Context, AttributeSet)
     // and (Context, AttributeSet, int). A crashed ctor falls back to the
     // opaque host stub.
-    if crate::dbg_flag("OVELO_VIEWDBG") && desc.contains("Toolbar") {
+    if crate::hotflags().viewdbg && desc.contains("Toolbar") {
         let names: Vec<String> = match attrs {
             V::Ref(ah) => match vm.heap.get(ah) {
                 Some(Obj::Host {
@@ -15018,12 +15018,12 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
         attrs
     };
     let h = try_construct_view(vm, &desc, ctx, ctor_attrs).unwrap_or_else(|| {
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             eprintln!("[viewdbg] make_view_named {desc} -> host stub");
         }
         vm.alloc_host(&desc, HostState::Empty)
     });
-    if crate::dbg_flag("OVELO_VIEWDBG") && desc.contains("Toolbar") {
+    if crate::hotflags().viewdbg && desc.contains("Toolbar") {
         eprintln!("[viewdbg] toolbar -> {h:?}");
     }
     pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
@@ -15199,7 +15199,7 @@ pub(crate) fn set_instance_field_typed_named(
         vchain.push(vd.clone());
         vd = vm.super_desc(&vd).unwrap_or_default();
     }
-    if crate::dbg_flag("OVELO_FRAGDBG") {
+    if crate::hotflags().fragdbg {
         eprintln!(
             "[fragdbg]   typed-write value-chain {vchain:?} target-class {}",
             class_of(vm, V::Ref(target))
@@ -15403,7 +15403,7 @@ fn inflate_static_fragment(
     attrs: V,
 ) {
     let desc = format!("L{};", class_name.replace('.', "/"));
-    let fdbg = crate::dbg_flag("OVELO_FRAGDBG");
+    let fdbg = crate::hotflags().fragdbg;
     if vm.type_index_of(&desc).is_none() {
         // cont.1778: these silent returns were the exact hole the keepass
         // EntryFragment hunt needed — an inflation lane that fails without
@@ -15864,7 +15864,7 @@ fn inflate_static_fragment(
     if rc.is_err() {
         let _ = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
     }
-    if crate::dbg_flag("OVELO_FRAGDBG") {
+    if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] {class_name} frag h{frag} attach={ra:?} create={rc:?} host{host} mgr{manager}");
     }
     let inf = inflater(vm, Some(ctx));
@@ -15898,7 +15898,7 @@ fn inflate_static_fragment(
         if ovc.is_ok() {
             pseudo_set(vm, frag, P_FRAG_VIEW_READY, V::I32(1));
         }
-        if crate::dbg_flag("OVELO_FRAGDBG") {
+        if crate::hotflags().fragdbg {
             match &ovc {
                 Ok(_) => eprintln!("[fragdbg] {class_name} onViewCreated ok"),
                 Err(e) => eprintln!("[fragdbg] {class_name} onViewCreated err {e}"),
@@ -15973,7 +15973,7 @@ fn advance_activity_lifecycle(vm: &mut Vm, activity: u32) {
     {
         if let Some(V::Ref(registry)) = vm.get_object_field_gidx(activity, *g) {
             if registry != 0 {
-                if crate::dbg_flag("OVELO_FRAGDBG") {
+                if crate::hotflags().fragdbg {
                     eprintln!(
                         "[fragdbg] structural registry hit h{registry} class={} on activity h{activity}",
                         crate::jdk::class_of(vm, V::Ref(registry))
@@ -16024,7 +16024,7 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
         match vm.call_virtual(activity, "getSupportFragmentManager", &[]) {
             Ok(Some(V::Ref(x))) if x != 0 => m = x,
             other => {
-                if crate::dbg_flag("OVELO_FRAGDBG") {
+                if crate::hotflags().fragdbg {
                     eprintln!("[fragdbg] dynscan: getSupportFragmentManager -> {other:?}");
                 }
             }
@@ -16047,7 +16047,7 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
         m
     };
     if manager == 0 {
-        if crate::dbg_flag("OVELO_FRAGDBG") {
+        if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] dynscan: no fragment manager for activity h{activity}");
         }
         return;
@@ -16070,14 +16070,14 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
         }
     }
     let fdesc = "Landroidx/fragment/app/Fragment;";
-    if crate::dbg_flag("OVELO_FRAGDBG") {
+    if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] dynscan: manager h{manager} lists={}", lists.len());
     }
     for list in lists {
         let Some(entries) = list_ref(vm, list).cloned() else {
             continue;
         };
-        if crate::dbg_flag("OVELO_FRAGDBG") && !entries.is_empty() {
+        if crate::hotflags().fragdbg && !entries.is_empty() {
             eprintln!("[fragdbg] dynscan: list h{list} entries={}", entries.len());
         }
         for entry in entries {
@@ -16106,7 +16106,7 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                 _ => false,
             };
             let needs_create = state < 1;
-            if crate::dbg_flag("OVELO_FRAGDBG") {
+            if crate::hotflags().fragdbg {
                 eprintln!(
                     "[fragdbg] scan frag h{frag} state={state} view_ok={view_ok} class={}",
                     vm.dbg_class_of(frag)
@@ -16164,7 +16164,7 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             let defer = pseudo_get(vm, frag, P_FRAG_SCAN_DEFER).map(i32v).unwrap_or(0) + 1;
             pseudo_set(vm, frag, P_FRAG_SCAN_DEFER, V::I32(defer));
             if defer < 3 {
-                if crate::dbg_flag("OVELO_FRAGDBG") {
+                if crate::hotflags().fragdbg {
                     eprintln!(
                         "[fragdbg] dynamic frag h{frag} state={state} view_ok={view_ok} — defer {defer}/3 (dex priority window)"
                     );
@@ -16172,7 +16172,7 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                 continue;
             }
             pseudo_set(vm, frag, P_FRAG_HOST_DRIVEN, V::I32(1));
-            if crate::dbg_flag("OVELO_FRAGDBG") {
+            if crate::hotflags().fragdbg {
                 eprintln!(
                     "[fragdbg] dynamic frag h{frag} state={state} view_ok={view_ok} — host-driving lifecycle ({})",
                     vm.dbg_class_of(frag)
@@ -16257,7 +16257,7 @@ fn wire_fragment_host(vm: &mut Vm, frag: u32, act: u32) {
     }
     if hosth != 0 {
         set_named_field_all(vm, frag, "mHost", "Landroidx/fragment/app/FragmentHostCallback;", V::Ref(hosth));
-        if crate::dbg_flag("OVELO_FRAGDBG") {
+        if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] frag h{frag} mHost wired to h{hosth}");
         }
     }
@@ -16301,7 +16301,7 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         if rc.is_err() {
             let _ = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
         }
-        if crate::dbg_flag("OVELO_FRAGDBG") {
+        if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] dynamic frag h{frag} attach={ra:?} create={rc:?}");
         }
     }
@@ -16342,7 +16342,7 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
             if rv.is_ok() {
                 pseudo_set(vm, frag, P_FRAG_VIEW_READY, V::I32(1));
                 drive_fragment_start_resume(vm, frag);
-            } else if crate::dbg_flag("OVELO_FRAGDBG") {
+            } else if crate::hotflags().fragdbg {
                 eprintln!("[fragdbg] frag h{frag} onViewCreated retry pending: {:?}", rv.is_err());
             }
         }
@@ -16395,7 +16395,7 @@ fn ensure_fragment_view_owner(vm: &mut Vm, frag: u32) -> u32 {
         "Landroidx/fragment/app/FragmentViewLifecycleOwner;",
         V::Ref(o),
     );
-    if crate::dbg_flag("OVELO_FRAGDBG") {
+    if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] h{frag} host-built view lifecycle owner h{o}");
     }
     o
@@ -16412,14 +16412,14 @@ fn advance_fragment_view_lifecycle(vm: &mut Vm, frag: u32) {
     }
     let owner = ensure_fragment_view_owner(vm, frag);
     if owner == 0 {
-        if crate::dbg_flag("OVELO_FRAGDBG") {
+        if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] h{frag} no view lifecycle owner");
         }
         return;
     }
     let _ = vm.call_virtual(owner, "initialize", &[]);
     let Some(V::Ref(registry)) = vm.get_object_field(owner, odesc, "mLifecycleRegistry") else {
-        if crate::dbg_flag("OVELO_FRAGDBG") {
+        if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] h{frag} owner h{owner} no registry");
         }
         return;
@@ -16568,7 +16568,7 @@ pub(crate) fn prepare_special_effect_operation(vm: &mut Vm, controller: u32, ope
         }
         _ => {}
     }
-    if crate::dbg_flag("OVELO_FRAGDBG") {
+    if crate::hotflags().fragdbg {
         eprintln!(
             "[fragdbg] prepared operation h{operation} final={final_state} view h{view} parent h{parent} container h{container}"
         );
@@ -16595,7 +16595,7 @@ fn complete_special_effect_operations(vm: &mut Vm, controller: u32) {
         }
         for operation in operations {
             prepare_special_effect_operation(vm, controller, operation);
-            if crate::dbg_flag("OVELO_FRAGDBG") {
+            if crate::hotflags().fragdbg {
                 let fragment = match vm.get_object_field(
                     operation,
                     "Landroidx/fragment/app/SpecialEffectsController$FragmentStateManagerOperation;",
@@ -16683,7 +16683,7 @@ fn complete_special_effect_operations(vm: &mut Vm, controller: u32) {
                                 "mMaxState",
                                 resumed,
                             );
-                            if crate::dbg_flag("OVELO_FRAGDBG") {
+                            if crate::hotflags().fragdbg {
                                 eprintln!(
                                     "[fragdbg] lifted dynamic fragment h{fragment} max lifecycle to RESUMED"
                                 );
@@ -16725,7 +16725,7 @@ fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32) {
             _ => None,
         })
         .unwrap_or(-1);
-    if crate::dbg_flag("OVELO_FRAGDBG") {
+    if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] send_lifecycle_events registry h{registry} cur_ord={cur_ord}");
     }
     for (event, target_ord) in [("ON_CREATE", 2), ("ON_START", 3), ("ON_RESUME", 4)] {
@@ -16739,7 +16739,7 @@ fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32) {
             continue;
         };
         let r = vm.call_virtual(registry, "handleLifecycleEvent", &[ev]);
-        if crate::dbg_flag("OVELO_FRAGDBG") {
+        if crate::hotflags().fragdbg {
             let state = vm.call_virtual(registry, "getCurrentState", &[]);
             let state_s = match state {
                 Ok(Some(V::Ref(sh))) if sh != 0 => vm
@@ -16875,7 +16875,7 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
         if chain.is_empty() {
             chain = context_theme_chain(vm, cx);
         }
-        if crate::dbg_flag("OVELO_TCDBG") {
+        if crate::hotflags().tcdbg {
             eprintln!("[tcin] TA-create cx={cx} chain={chain:x?}");
         }
         if chain.is_empty() {
@@ -16894,7 +16894,7 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
     }
     if let Some(&a) = ints_after.first() {
         pseudo_set(vm, h, P_TA_DEF_ATTR, V::I32(a as i32));
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             eprintln!("[viewdbg] ta_create h{h} def_attr={a:#x} set={set_h} theme={eff_theme:#x} ints_after={ints_after:?}");
         }
     }
@@ -16958,7 +16958,7 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
             };
         }
     }
-    if ta_attrs(vm, h).get(index).is_none() && crate::dbg_flag("OVELO_VIEWDBG") {
+    if ta_attrs(vm, h).get(index).is_none() && crate::hotflags().viewdbg {
         let n = ta_attrs(vm, h).len();
         eprintln!("[viewdbg] ta_lookup[{index}] out-of-range attrs_len={n} h={h}");
     }
@@ -16975,7 +16975,7 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
             return TaLookup::Absent;
         }
     };
-    if crate::dbg_flag("OVELO_VIEWDBG") {
+    if crate::hotflags().viewdbg {
         let aname = vm
             .apk_res
             .as_ref()
@@ -17001,15 +17001,15 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
                 })
             );
             if let Some(v) = xml::cur_attr_value(vm, set_h, &name) {
-                if crate::dbg_flag("OVELO_VIEWDBG") {
+                if crate::hotflags().viewdbg {
                     eprintln!("[viewdbg]   ta_hit {name} = {v:?}");
                 }
                 return TaLookup::Value(v);
             }
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg]   ta_miss {name} set={set_h} xml={is_xml}");
             }
-        } else if crate::dbg_flag("OVELO_VIEWDBG") {
+        } else if crate::hotflags().viewdbg {
             eprintln!("[viewdbg]   ta_noset {name}");
         }
         if let Some(V::Ref(set_h)) = pseudo_get(vm, h, P_TA_SET) {
@@ -17040,12 +17040,12 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
                         None
                     }
                 }) {
-                    if crate::dbg_flag("OVELO_VIEWDBG") {
+                    if crate::hotflags().viewdbg {
                         eprintln!("[viewdbg]   ta_map_hit {name} = {v:?}");
                     }
                     return TaLookup::Value(v);
                 }
-                if crate::dbg_flag("OVELO_VIEWDBG") {
+                if crate::hotflags().viewdbg {
                     let keys: Vec<String> = m.iter().filter_map(|(k, _)| sv(vm, *k)).collect();
                     eprintln!("[viewdbg]   ta_map_miss {name} set={set_h} keys={keys:?}");
                 }
@@ -17131,7 +17131,7 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
                 style_hit!(ev);
             }
         }
-        if crate::dbg_flag("OVELO_THEMEDBG") {
+        if crate::hotflags().themedbg {
             let an = res.attr_name(attr_id).unwrap_or("?");
             if an.contains("extAppearance") || an == "materialThemeOverlay" {
                 match tm {
@@ -17149,7 +17149,7 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
         if let Some(ev) = res.style_item(r as u32, attr_id) {
             style_hit!(ev);
         }
-        if crate::dbg_flag("OVELO_THEMEDBG") {
+        if crate::hotflags().themedbg {
             let an = res.attr_name(attr_id).unwrap_or("?");
             if an.contains("extAppearance") || an == "materialThemeOverlay" {
                 let hit = res.style_item(r as u32, attr_id).map(|ev| format!("dt={:#x} data={:#x}", ev.data_type, ev.data));
@@ -17435,7 +17435,7 @@ pub(crate) fn resolve_ta_id(vm: &mut Vm, id: u32) -> Option<(u32, ovelo_apk::ars
 /// FragmentContainerView's 3-arg ctor).
 fn try_construct_view(vm: &mut Vm, desc: &str, ctx: V, attrs: V) -> Option<u32> {
     if vm.type_index_of(desc).is_none() {
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             eprintln!("[viewdbg] {desc} not in dex → host stub");
         }
         return None;
@@ -17492,7 +17492,7 @@ fn try_construct_view(vm: &mut Vm, desc: &str, ctx: V, attrs: V) -> Option<u32> 
                 return Some(h);
             }
             Err(e) => {
-                if crate::dbg_flag("OVELO_VIEWDBG") {
+                if crate::hotflags().viewdbg {
                     eprintln!("[viewdbg] ctor {desc}({}) failed: {e}", params.join(","));
                 }
             }
@@ -17557,7 +17557,7 @@ fn layout_params(vm: &mut Vm, this: u32) -> V {
             &["Landroid/util/AttributeSet;"],
             &[attrs],
         );
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             match &lp_v {
                 Err(e) => eprintln!("[viewdbg] generateLayoutParams h{this} -> {e}"),
                 Ok(v) => eprintln!(
@@ -17576,7 +17576,7 @@ fn layout_params(vm: &mut Vm, this: u32) -> V {
         // is the attr-free sibling and still fully initializes the
         // params object (ConstraintLayout$LayoutParams' widget, …).
         let dlp = vm.call_virtual_sig(p, "generateDefaultLayoutParams", &[], &[]);
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             match &dlp {
                 Err(e) => eprintln!("[viewdbg] generateDefaultLayoutParams h{this} -> {e}"),
                 Ok(v) => eprintln!("[viewdbg] generateDefaultLayoutParams h{this} -> {v:?}"),
@@ -17599,7 +17599,7 @@ fn layout_params(vm: &mut Vm, this: u32) -> V {
                             return V::Ref(h);
                         }
                         Err(e) => {
-                            if crate::dbg_flag("OVELO_VIEWDBG") {
+                            if crate::hotflags().viewdbg {
                                 eprintln!("[viewdbg] LP {lp} ctor failed: {e}");
                             }
                         }
@@ -17623,7 +17623,7 @@ fn layout_params(vm: &mut Vm, this: u32) -> V {
         ),
     };
     pseudo_set(vm, this, P_LP, v);
-    if crate::dbg_flag("OVELO_VIEWDBG") {
+    if crate::hotflags().viewdbg {
         let p = match pseudo_get(vm, this, P_PARENT) {
             Some(V::Ref(h)) if h != 0 => class_of(vm, V::Ref(h)),
             _ => "none".into(),
@@ -17880,7 +17880,7 @@ fn ctor_textcolor_chain(
 ) -> Option<i32> {
     const TEXT_COLOR: u32 = 0x0101_0098;
     let chain = context_theme_chain(vm, cx);
-    if crate::dbg_flag("OVELO_TCDBG") {
+    if crate::hotflags().tcdbg {
         eprintln!("[tcin] tcolor-chain cx={cx} chain={chain:x?} xml_style={xml_style:#x} def_attr={def_attr:#x}");
     }
     let mut styles: Vec<u32> = Vec::new();
@@ -17995,7 +17995,7 @@ pub fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
     // two-argument overload because it opts out of the framework class's
     // implicit widget style while still allowing the final theme fallback.
     if pseudo_get(vm, this, P_CTOR_DEF_ATTR).is_none() {
-        if crate::dbg_flag("OVELO_CTORDBG") {
+        if crate::hotflags().ctordbg {
             eprintln!("[ctordbg] seed h{this} {} def_attr={def_attr:#x} def_res={def_res:#x}", class_of(vm, V::Ref(this)));
         }
         pseudo_set(vm, this, P_CTOR_DEF_ATTR, V::I32(def_attr as i32));
@@ -18012,7 +18012,7 @@ pub fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
             if let Some(V::Ref(cx)) = args.get(1).copied() {
                 if cx != 0 {
                     if let Some(c) = ctor_textcolor_chain(vm, cx, xml_style, def_attr, def_res) {
-                        if crate::dbg_flag("OVELO_TCDBG") {
+                        if crate::hotflags().tcdbg {
                             eprintln!("[tcin] ctor-tcolor h{this} <- {c:#x}");
                         }
                         pseudo_set(vm, this, P_TCOLOR, V::I32(c));
@@ -18420,7 +18420,7 @@ fn lp_px(vm: &Vm, v: V) -> Option<i32> {
         // that push the whole content subtree off-screen.
         let id = i as u32;
         let res = vm.apk_res.as_ref()?;
-        if crate::dbg_flag("OVELO_THEMEDBG") {
+        if crate::hotflags().themedbg {
             let ev0 = res.entry_value(id);
             eprintln!(
                 "[themedbg] lp_px enter id={id:#x} entry0={} dimen0={:?}",
@@ -18439,7 +18439,7 @@ fn lp_px(vm: &Vm, v: V) -> Option<i32> {
         // to None is still the safe outcome.
         let mut ev = theme_attr_entry(vm, id)?.clone();
         for _ in 0..8 {
-            if crate::dbg_flag("OVELO_THEMEDBG") {
+            if crate::hotflags().themedbg {
                 eprintln!("[themedbg] lp_px ev type={:#x} data={:#x}", ev.data_type, ev.data);
             }
             match ev.data_type {
@@ -18448,7 +18448,7 @@ fn lp_px(vm: &Vm, v: V) -> Option<i32> {
                 0x01 => {
                     let dm = res.dimen(ev.data);
                     let evv = res.entry_value(ev.data);
-                    if crate::dbg_flag("OVELO_THEMEDBG") {
+                    if crate::hotflags().themedbg {
                         eprintln!(
                             "[themedbg] lp_px ref {:#x} dimen={dm:?} entry={}",
                             ev.data,
@@ -18606,7 +18606,7 @@ fn measure_child(
     // Child dims/margins come from its LayoutParams; AOSP's
     // default LP is (WRAP, WRAP, 0 margins). `None` = field absent;
     // -2 can be a real WRAP_CONTENT, not a miss.
-    let mcdbg = crate::dbg_flag("OVELO_MCDBG");
+    let mcdbg = crate::hotflags().mcdbg;
     if mcdbg {
         eprintln!(
             "[mcdbg] measure_child parent={} child={} vis={:?} popup={} pw={pw} ph={ph}",
@@ -18669,7 +18669,7 @@ fn measure_child(
             lp_h = Some(len_v(vm, f));
         }
     }
-    if crate::dbg_flag("OVELO_VIEWDBG") {
+    if crate::hotflags().viewdbg {
         eprintln!(
             "[viewdbg] lpdbg h{child} raw_h={raw_h_dbg:?} attr_h={attr_h_dbg:?} resolved={lp_h:?}/{lp_w:?} theme={:#x}", vm.theme_id
         );
@@ -18791,10 +18791,10 @@ fn measure_child(
             hs = EXACTLY_BIT | inner;
         }
     }
-    if crate::dbg_flag("OVELO_MCDBG") {
+    if crate::hotflags().mcdbg {
         let cdc = class_of(vm, V::Ref(child));
         let pcd = class_of(vm, V::Ref(parent));
-        if cdc.contains("ConstraintLayout") || vm.extends_named(&cdc, "ConstraintLayout") || cdc.contains("TextInputLayout") || cdc.contains("SelectionView") || cdc.contains("BottomFade") || cdc.contains("RecyclerView") || cdc.contains("LinearLayout") || cdc.contains("Credential") || cdc.contains("CardView") || cdc.contains("TextView") || cdc.contains("ScrollView") || (cdc.contains("RelativeLayout") && crate::dbg_flag("OVELO_RLSPEC")) {
+        if cdc.contains("ConstraintLayout") || vm.extends_named(&cdc, "ConstraintLayout") || cdc.contains("TextInputLayout") || cdc.contains("SelectionView") || cdc.contains("BottomFade") || cdc.contains("RecyclerView") || cdc.contains("LinearLayout") || cdc.contains("Credential") || cdc.contains("CardView") || cdc.contains("TextView") || cdc.contains("ScrollView") || (cdc.contains("RelativeLayout") && crate::hotflags().rlspec) {
             eprintln!(
                 "[mcdbg] speccomp h{child} p= h{parent} child={cdc} pcls={pcd} pw={pw:#x} pad_w={pad_w} ml={ml} mr={mr} w_used={w_used} lp_w={lp_w} -> ws={ws:#x} | ph={ph:#x} pad_h={pad_h} mt={mt} mb={mb} h_used={h_used} lp_h={lp_h} -> hs={hs:#x}"
             );
@@ -18843,7 +18843,7 @@ fn measure_child(
             }
         }
     }
-    if crate::dbg_flag("OVELO_VIEWDBG") {
+    if crate::hotflags().viewdbg {
         eprintln!(
             "[viewdbg] measureChild h{child} lp={lp_w}x{lp_h} used={w_used},{h_used} in={pw:#x}/{ph:#x} -> {ws:#x}/{hs:#x}"
         );
@@ -18855,16 +18855,16 @@ fn measure_child(
     // repeated receiver is always a bookkeeping bug upstream; skipping
     // the re-entrant measure keeps the rest of the tree measurable.
     if vm.measure_active.contains(&child) {
-        if crate::dbg_flag("OVELO_MEASDBG") {
+        if crate::hotflags().measdbg {
             eprintln!("[measdbg] measure CYCLE skipped at h{child}");
         }
         return;
     }
     vm.measure_active.push(child);
-    if crate::dbg_flag("OVELO_MEASDBG") && (ws as u32 & 0xC000_0000) == 0x4000_0000 {
+    if crate::hotflags().measdbg && (ws as u32 & 0xC000_0000) == 0x4000_0000 {
         eprintln!("[measdbg] MC-EXACT h{child} spec={ws:#x},{hs:#x} lpw={lp_w} lph={lp_h}");
     }
-    let msr = crate::dbg_flag("OVELO_MSRDBG") && {
+    let msr = crate::hotflags().msrdbg && {
         let c = class_of(vm, V::Ref(child));
         c.contains("CoordinatorLayout")
             || c.contains("TabLayout")
@@ -18876,7 +18876,7 @@ fn measure_child(
         eprintln!("[msrdbg] cascade h{child} {} lp=({lp_w:?},{lp_h:?}) spec=({ws:#x},{hs:#x})", class_of(vm, V::Ref(child)));
     }
     if let Err(e) = vm.call_virtual(child, "measure", &[V::I32(ws), V::I32(hs)]) {
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             eprintln!("[viewdbg] measureChild h{child} err {e}");
         }
         if msr {
@@ -18925,7 +18925,7 @@ fn measure_child(
             )
         };
         let viewport = (spec + margin).max(0);
-        if crate::dbg_flag("OVELO_WDIST") {
+        if crate::hotflags().wdist {
             eprintln!("[wdist] fillvp parent={parent_desc} child h{child} horizontal={horizontal} spec={spec} measured={measured} viewport={viewport} fire={}", measured < viewport);
         }
         if measured < viewport {
@@ -18959,12 +18959,12 @@ fn measure_child(
             let already = vm.measure_memo.get(&(child, ws, hs)).copied() == Some((cw2, ch2));
             vm.measure_memo.insert((child, ws, hs), (cw2, ch2));
             if !already && (nw != measured || horizontal) {
-                if crate::dbg_flag("OVELO_WDIST") {
+                if crate::hotflags().wdist {
                     eprintln!("[wdist] fillvp-correct child h{child} parent h{parent} pre={measured} post={nw}");
                 }
                 mark_layout_requested(vm, parent);
             }
-            if crate::dbg_flag("OVELO_WDIST") {
+            if crate::hotflags().wdist {
                 eprintln!("[wdist] fillvp post-remeasure child h{child} meas_w={} meas_h={}", pint(vm, child, P_MEAS_W) & 0x00FF_FFFF, pint(vm, child, P_MEAS_H) & 0x00FF_FFFF);
                 for gc in children(vm, child) {
                     if let V::Ref(gch) = gc {
@@ -19175,7 +19175,7 @@ pub(crate) fn text_multiline_upfloor(vm: &mut Vm, this: u32) {
     let cur = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
     if want > cur {
         pseudo_set(vm, this, P_MEAS_H, V::I32(want));
-        if crate::dbg_flag("OVELO_MEASDBG") {
+        if crate::hotflags().measdbg {
             eprintln!("[measdbg] multiline-upfloor h{this} {desc} lines={lines} {cur} -> {want}");
         }
     }
@@ -19200,7 +19200,7 @@ pub(crate) fn text_height_floor(vm: &mut Vm, this: u32) {
     let ts = view_text_size(vm, this);
     let floor = (ts * 1.3).ceil().max(1.0) as i32;
     pseudo_set(vm, this, P_MEAS_H, V::I32(floor));
-    if crate::dbg_flag("OVELO_MEASDBG") {
+    if crate::hotflags().measdbg {
         eprintln!("[measdbg] text-height-floor h{this} {ts} -> {floor}");
     }
 }
@@ -19237,7 +19237,7 @@ fn text_input_measure_fixup_w(vm: &mut Vm, this: u32) {
     if !is_text_input_layout(vm, this) {
         return;
     }
-    if crate::dbg_flag("OVELO_MEASDBG") {
+    if crate::hotflags().measdbg {
         let cur = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
         let wspec = pint(vm, this, P_MEAS_WSPEC);
         static TILW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -19285,7 +19285,7 @@ fn text_input_measure_fixup_w(vm: &mut Vm, this: u32) {
     // offer-half test still respects when the dialog is narrow.
     let degenerate = cur <= 24 || (cur < 100 && cur < offer / 2);
     if at_most && cur < offer && degenerate {
-        if crate::dbg_flag("OVELO_MEASDBG") {
+        if crate::hotflags().measdbg {
             eprintln!("[measdbg] textinput width floor h{this} {cur} -> {offer} lp_w={lp_w}");
         }
         pseudo_set(vm, this, P_MEAS_W, V::I32(offer));
@@ -19418,7 +19418,7 @@ fn view_text_layout(vm: &mut Vm, this: u32) -> V {
         Some(V::Ref(h)) if h != 0 => Some(h),
         _ => None,
     };
-    if crate::dbg_flag("OVELO_TVLDBG") && text.chars().count() > 40 {
+    if crate::hotflags().tvldbg && text.chars().count() > 40 {
         eprintln!("[tvldbg] h{this} outer={outer} pad_l={pad_l} pad_r={pad_r} width={width} t={:?}", text.chars().take(40).collect::<String>());
     }
     let layout = text::sync_static_layout(vm, existing, &text, width, size);
@@ -19468,7 +19468,7 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
 /// fill) — Framework containers must report their content extent
 /// there or every ancestor's measured height collapses to padding.
 fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
-    if crate::dbg_flag("OVELO_MEASDBG") {
+    if crate::hotflags().measdbg {
         let d = class_of(vm, V::Ref(this));
         if d.contains("RelativeLayout") || d.contains("BottomFade") {
             let ks = children(vm, this);
@@ -19582,7 +19582,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 .map(|(w, h, _)| (w as i32, h as i32))
                 .unwrap_or((0, 0))
         });
-        if crate::dbg_flag("OVELO_MCDBG") {
+        if crate::hotflags().mcdbg {
             let cd = class_of(vm, V::Ref(this));
             if cd.contains("Button") || cd.contains("ActionMenu") || cd.contains("TextView") {
                 let img_desc = match pseudo_get(vm, this, P_IMAGE) {
@@ -19777,7 +19777,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             }
         }
         let resolved_w = resolve_size(desired_w, pw, true);
-        if crate::dbg_flag("OVELO_MCDBG") {
+        if crate::hotflags().mcdbg {
             let cd2 = class_of(vm, V::Ref(this));
             if cd2.contains("TextView") {
                 eprintln!("[mcdbg] resolve h{this} pw={pw:#x} desired_w={desired_w} -> {resolved_w}");
@@ -20053,13 +20053,13 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             });
             total_weight += weight;
         }
-        if crate::dbg_flag("OVELO_WDIST") {
+        if crate::hotflags().wdist {
             eprintln!("[wdist] lane h{this} {} total_weight={total_weight} shares={} linear_v={linear_v}", class_of(vm, V::Ref(this)), shares.len());
         }
         if total_weight > 0.0 {
             let base_total = axis_total - weighted_total;
             let distributable = (axis_size - axis_pad - base_total).max(0);
-            if crate::dbg_flag("OVELO_MCDBG") || crate::dbg_flag("OVELO_WDIST") {
+            if crate::hotflags().mcdbg || crate::hotflags().wdist {
                 eprintln!("[mcdbg] weightdist h{this} axis_total={axis_total} axis_size={axis_size} base_total={base_total} distributable={distributable} total_weight={total_weight} shares={}", shares.len());
                 for c in children(vm, this) {
                     if let V::Ref(ch) = c {
@@ -20177,7 +20177,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // constraint-sized ViewPager above it).
         cw = 0;
         chh = 0;
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             eprintln!(
                 "[viewdbg] relMeas h{this} aw={aw} ah={ah} cw={cw} chh={chh} kids={}",
                 ks.len()
@@ -20819,7 +20819,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
     for c in children(vm, this) {
         let V::Ref(ch) = c else { continue };
         if ch == 0 || view_is_gone(vm, ch) || pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
-            if crate::dbg_flag("OVELO_VIEWDBG") && ch != 0 {
+            if crate::hotflags().viewdbg && ch != 0 {
                 eprintln!("[viewdbg] groupLayout SKIP h{ch} gone={} parent h{this}", view_is_gone(vm, ch));
             }
             continue;
@@ -20963,7 +20963,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
                 chh = vh;
             }
         }
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             eprintln!("[viewdbg] glf h{this} child h{ch} mh={chh} cur_t={cur_t}");
         }
         let child_gravity = gravity_of(vm, ch);
@@ -20996,12 +20996,12 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
                 gravity_y(gravity, pad_t, pad_b, height, chh, mt, mb),
             )
         };
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             eprintln!(
                 "[viewdbg] groupLayout parent h{this} child h{ch} meas={cw}x{chh} at {cl},{ct}"
             );
         }
-        if crate::dbg_flag("OVELO_WDIST") && (cw != 0 || chh != 0) {
+        if crate::hotflags().wdist && (cw != 0 || chh != 0) {
             static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             eprintln!("[wdist] layoutseq#{n} parent h{this} child h{ch} read meas={cw}x{chh}");
@@ -21011,7 +21011,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
             "layout",
             &[V::I32(cl), V::I32(ct), V::I32(cl + cw), V::I32(ct + chh)],
         ) {
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] groupLayout h{ch} err {e}");
                 if e.to_string().contains("ConstraintWidget") {
                     for k in children(vm, ch) {
@@ -21566,12 +21566,12 @@ fn relative_layout_fallback(vm: &mut Vm, this: u32, w: i32, h: i32) {
             } else {
                 wrap_spec(rh, dh)
             };
-            if crate::dbg_flag("OVELO_MEASDBG") {
+            if crate::hotflags().measdbg {
                 eprintln!("[measdbg] RELREM h{ch} spec={ws:#x},{hs:#x} rw={rw} rh={rh} kw={} kh={} dw={dw} dh={dh}", k.w, k.h);
             }
             let _ = vm.call_virtual(ch, "measure", &[V::I32(ws), V::I32(hs)]);
         }
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             let rules: Vec<String> = [
                 "layout_centerInParent",
                 "layout_centerHorizontal",
@@ -21607,7 +21607,7 @@ fn relative_layout_fallback(vm: &mut Vm, this: u32, w: i32, h: i32) {
             "layout",
             &[V::I32(cl), V::I32(ct), V::I32(cr), V::I32(cb)],
         ) {
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] relLayout h{ch} err {e}");
             }
         }
@@ -22063,7 +22063,7 @@ fn expand_includes(vm: &Vm, elems: &[Element]) -> Vec<Element> {
                     }
                 }
                 Some(sub) if !sub.is_empty() => {
-                    if crate::dbg_flag("OVELO_VIEWDBG") {
+                    if crate::hotflags().viewdbg {
                         eprintln!(
                             "[viewdbg] include → {layout:#x} ({} elems, root {})",
                             sub.len(),
@@ -22146,7 +22146,7 @@ fn set_id_attr(el: &mut Element, id: i32) {
 
 fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
     let expanded = expand_includes(vm, elems);
-    if crate::dbg_flag("OVELO_VIEWDBG") {
+    if crate::hotflags().viewdbg {
         let tags: Vec<String> = expanded
             .iter()
             .map(|e| format!("d{}:{}", e.depth, e.name))
@@ -22197,7 +22197,7 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
                 None
             })
             .unwrap_or_else(|| make_view_named(vm, &name, attrs, ctx));
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             eprintln!(
                 "[viewdbg] elem d{} {} -> {v:?} id={:x?} attrs={:?}",
                 el.depth,
@@ -22313,7 +22313,7 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
         match stack.last() {
             Some((_, p)) => {
                 let p = *p;
-                if crate::dbg_flag("OVELO_VIEWDBG") {
+                if crate::hotflags().viewdbg {
                     eprintln!("[viewdbg] attach h{h} -> parent h{p}");
                 }
                 // Inflation follows ViewGroup.addView(child, index, params):
@@ -22412,7 +22412,7 @@ fn children_arr(vm: &mut Vm, h: u32) -> Option<u32> {
                 elem: "Landroid/view/View;".to_string(),
                 data: Vec::new(),
             });
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] children_arr NEW h{h} arr={a} cls={}", vm.dbg_class_of(h));
             }
             pseudo_set(vm, h, P_CHILDREN, V::Ref(a));
@@ -22456,7 +22456,7 @@ fn text_watchers(vm: &Vm, h: u32) -> Vec<V> {
 }
 
 pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
-    if crate::dbg_flag("OVELO_TEXTSTACK") {
+    if crate::hotflags().textstack {
         let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(14).collect();
         eprintln!("[textstack] h{this} {}", frames.join(" <- "));
     }
@@ -22492,7 +22492,7 @@ pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
         .unwrap_or(false);
     let text_v = jdynstr(vm, &display);
     pseudo_set(vm, this, P_TEXT_DISPLAY, text_v);
-    if crate::dbg_flag("OVELO_TEXTDBG") {
+    if crate::hotflags().textdbg {
         eprintln!("[textdbg] setText h{this} {} = {text:?}", vm.dbg_class_of(this));
     }
     if !unchanged {
@@ -22519,7 +22519,7 @@ fn notify_before_text_watchers(
                 "beforeTextChanged",
                 &[old_text, V::I32(start), V::I32(count), V::I32(after)],
             );
-            if crate::dbg_flag("OVELO_KEYDBG") {
+            if crate::hotflags().keydbg {
                 eprintln!("[keydbg] beforeTextChanged h{watcher} view h{view} -> {}", if r.is_ok() { "ok".into() } else { format!("ERR {r:?}") });
             }
         }
@@ -22535,7 +22535,7 @@ fn notify_text_changed_watchers(
     after: i32,
 ) {
     let watchers = text_watchers(vm, view);
-    if crate::dbg_flag("OVELO_KEYDBG") {
+    if crate::hotflags().keydbg {
         eprintln!("[keydbg] notify watchers view h{view} count={}", watchers.len());
     }
     for w in watchers.iter().copied() {
@@ -22546,7 +22546,7 @@ fn notify_text_changed_watchers(
                 "onTextChanged",
                 &[new_text, V::I32(start), V::I32(count), V::I32(after)],
             );
-            if crate::dbg_flag("OVELO_KEYDBG") {
+            if crate::hotflags().keydbg {
                 eprintln!("[keydbg] onTextChanged h{watcher} -> {}", if r.is_ok() { "ok".into() } else { format!("ERR {r:?}") });
             }
         }
@@ -22555,7 +22555,7 @@ fn notify_text_changed_watchers(
         let V::Ref(watcher) = w else { continue };
         if watcher != 0 {
             let r = vm.call_virtual(watcher, "afterTextChanged", &[new_text]);
-            if crate::dbg_flag("OVELO_KEYDBG") {
+            if crate::hotflags().keydbg {
                 eprintln!("[keydbg] afterTextChanged h{watcher} -> {}", if r.is_ok() { "ok".into() } else { format!("ERR {r:?}") });
             }
         }
@@ -23164,7 +23164,7 @@ fn tap_text_offset(vm: &mut Vm, view: u32, x: i32, y: i32) -> Option<i32> {
     let line_h = (lay.ascent + lay.descent).max(1);
     let line_idx = (local_y / line_h).clamp(0, lay.lines.len() as i32 - 1) as usize;
     let line = &lay.lines[line_idx];
-    if crate::dbg_flag("OVELO_TOUCHDBG") {
+    if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] tapoff x{local_x} y{local_y} lines={} line_h={line_h} li={line_idx} lr={:?}", lay.lines.len(), line.range);
     }
     let (bs, be) = line.range;
@@ -23202,7 +23202,7 @@ fn tap_text_offset(vm: &mut Vm, view: u32, x: i32, y: i32) -> Option<i32> {
         byte_pos = be;
     }
     let out = ovelo_dex::utf16_units(&text[..byte_pos.min(text.len())]).len() as i32;
-    if crate::dbg_flag("OVELO_TOUCHDBG") {
+    if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] tapoff result byte={byte_pos} utf16={out}");
     }
     Some(out)
@@ -23223,7 +23223,7 @@ fn dispatch_touch_inner(
     fn collect_hits(vm: &Vm, h: u32, x: i32, y: i32, ox: i32, oy: i32, out: &mut Vec<u32>) {
         // AOSP: INVISIBLE/GONE views can't receive touches.
         if pint(vm, h, P_VIS) != 0 {
-            if crate::dbg_flag("OVELO_TOUCHDBG") {
+            if crate::hotflags().touchdbg {
                 eprintln!(
                     "[touchdbg]   reject h{h} {} vis={}",
                     vm.dbg_class_of(h),
@@ -23238,7 +23238,7 @@ fn dispatch_touch_inner(
         let t = oy + pint(vm, h, P_TOP) + ty;
         let r = ox + pint(vm, h, P_RIGHT) + tx;
         let b = oy + pint(vm, h, P_BOTTOM) + ty;
-        if crate::dbg_flag("OVELO_TOUCHDBG") {
+        if crate::hotflags().touchdbg {
             eprintln!(
                 "[touchdbg]   try h{h} {} {l},{t},{r},{b}",
                 vm.dbg_class_of(h)
@@ -23246,7 +23246,7 @@ fn dispatch_touch_inner(
         }
         let inside = x >= l && x < r && y >= t && y < b;
         if !inside && r > l && b > t {
-            if crate::dbg_flag("OVELO_TOUCHDBG") {
+            if crate::hotflags().touchdbg {
                 eprintln!(
                     "[touchdbg]   skip h{h} {} outside {l},{t},{r},{b}",
                     vm.dbg_class_of(h)
@@ -23341,7 +23341,7 @@ fn dispatch_touch_inner(
         }
         (ox, oy)
     }
-    let dbg = crate::dbg_flag("OVELO_TOUCHDBG");
+    let dbg = crate::hotflags().touchdbg;
     // An outside-tap dismissal consumes the whole gesture. The DOWN is
     // handled below; remember it with a sentinel so the paired UP cannot
     // fall through to the newly exposed background and fire its click.
@@ -23736,7 +23736,7 @@ fn dispatch_touch_inner(
                 // content underneath a stuck dialog while upstream
                 // dismissal cascades are being repaired — never set this
                 // outside diagnostics, it defeats modal semantics.
-                if !crate::dbg_flag("OVELO_MODAL_PASSTHROUGH") {
+                if !crate::hotflags().modal_passthrough {
                     consumed = true;
                 }
             }
@@ -24049,7 +24049,7 @@ fn dispatch_touch_inner(
                         if let Some(item @ V::Ref(ih)) = pseudo_get(vm, v, P_MENU_ITEM_OBJ) {
                             if ih != 0 {
                                 let enabled = pseudo_get(vm, ih, P_MENU_EN) != Some(V::I32(0));
-                                if crate::dbg_flag("OVELO_TOUCHDBG") {
+                                if crate::hotflags().touchdbg {
                                     eprintln!("[touchdbg] menu-item click ih={ih} enabled={enabled} listener={:?}", pseudo_get(vm, ih, P_LISTENER));
                                 }
                                 if enabled {
@@ -24069,7 +24069,7 @@ fn dispatch_touch_inner(
                                     let item_handled = match pseudo_get(vm, ih, P_LISTENER) {
                                         Some(V::Ref(l)) if l != 0 => {
                                             let r = vm.call_virtual(l, "onMenuItemClick", &[item]);
-                                            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                                            if crate::hotflags().touchdbg {
                                                 eprintln!("[touchdbg] onMenuItemClick l={l} -> {r:?}");
                                             }
                                             matches!(r, Ok(Some(rv)) if i32v(rv) != 0)
@@ -24108,7 +24108,7 @@ fn dispatch_touch_inner(
                                         }
                                         let act = vm.cur_activity;
                                         let r = vm.call_virtual(act, "onOptionsItemSelected", &[item]);
-                                        if crate::dbg_flag("OVELO_TOUCHDBG") {
+                                        if crate::hotflags().touchdbg {
                                             eprintln!("[touchdbg] onOptionsItemSelected -> {r:?}");
                                         }
                                     }
@@ -24123,7 +24123,7 @@ fn dispatch_touch_inner(
                             }
                         }
                         if let Err(e) = vm.call_virtual(v, "performClick", &[]) {
-                            if crate::dbg_flag("OVELO_TOUCHDBG") {
+                            if crate::hotflags().touchdbg {
                                 eprintln!("[touchdbg] performClick error: {e:?}");
                             }
                         }
@@ -24734,7 +24734,7 @@ pub(crate) fn offer_input_connection(vm: &mut Vm, view: u32) -> ovelo_error::Res
     if conn != 0 {
         pseudo_set(vm, view, P_INPUT_CONN, V::Ref(conn));
     }
-    if crate::dbg_flag("OVELO_KEYDBG") {
+    if crate::hotflags().keydbg {
         eprintln!("[keydbg] ime offer conn h{conn} view h{view}");
         let frames: Vec<String> = vm.describe_stack().into_iter().take(6).collect();
         eprintln!("[keydbg] ime offer stack {}", frames.join(" <- "));
@@ -25028,7 +25028,7 @@ pub(crate) fn view_center_by_text_kind(vm: &mut Vm, needle: &str) -> Option<(i32
         }
     }
     let (target, target_direct, _) = best?;
-    if crate::dbg_flag("OVELO_INPUTDBG") {
+    if crate::hotflags().inputdbg {
         let c = center_of(vm, target);
         eprintln!(
             "[inputdbg] tapview-match h{target} {} frame={},{},{},{} center={c:?}",
@@ -25152,7 +25152,7 @@ pub(crate) fn view_click_by_text(vm: &mut Vm, needle: &str) -> ovelo_error::Resu
     let Some(&(_, target)) = matches.iter().find(|(d, _)| *d == best_depth) else {
         return Ok(false);
     };
-    if crate::dbg_flag("OVELO_INPUTDBG") {
+    if crate::hotflags().inputdbg {
         eprintln!("[inputdbg] clickview h{target} {}", vm.dbg_class_of(target));
     }
     let r = vm.call_virtual(target, "performClick", &[])?;
@@ -25315,7 +25315,7 @@ fn dispatch_key_inner(
         if !vm.has_dex_virtual(h, "dispatchKeyEvent", &["Landroid/view/KeyEvent;"]) {
             return Ok(false);
         }
-        if crate::dbg_flag("OVELO_KEYDBG") {
+        if crate::hotflags().keydbg {
             eprintln!("[keydbg] dispatch h{h} {}", vm.dbg_class_of(h));
         }
         Ok(vm
@@ -25371,7 +25371,7 @@ fn dispatch_key_inner(
         if conn != 0 {
             pseudo_set(vm, view, P_INPUT_CONN, V::Ref(conn));
         }
-        if crate::dbg_flag("OVELO_KEYDBG") {
+        if crate::hotflags().keydbg {
             eprintln!("[keydbg] input conn h{conn} view h{view}");
         }
         Ok(conn)
@@ -25406,7 +25406,7 @@ fn dispatch_key_inner(
                 .call_virtual_sig(conn, method, params, &a)?
                 .map(|v| i32v(v) != 0)
                 .unwrap_or(false);
-            if crate::dbg_flag("OVELO_KEYDBG") {
+            if crate::hotflags().keydbg {
                 eprintln!(
                     "[keydbg] input {method} conn h{conn} class={} handled={handled}",
                     vm.dbg_class_of(conn)
@@ -25495,7 +25495,7 @@ fn dispatch_key_inner(
             set_view_focused_state(vm, fe, true);
         }
     }
-    if crate::dbg_flag("OVELO_KEYDBG") {
+    if crate::hotflags().keydbg {
         eprintln!("[keydbg] scan a{action} code{keycode} focused_edit={focused_edit:?}");
         let roots = key_scan_roots(vm);
         eprintln!("[keydbg] scanroots n={} fg={}", roots.len(), vm.cur_activity);
@@ -25525,7 +25525,7 @@ fn dispatch_key_inner(
     }
     if let Some(view) = focused_edit {
         if action == 1 && keycode == 66 {
-            if crate::dbg_flag("OVELO_KEYDBG") {
+            if crate::hotflags().keydbg {
                 let txt = pseudo_get(vm, view, P_TEXT)
                     .and_then(|v| text_value_string(vm, v))
                     .unwrap_or_default();
@@ -25799,7 +25799,7 @@ fn dispatch_key_inner(
                 pseudo_set(vm, view, P_EDIT_SEL_END, V::I32(cursor_u16));
             }
             if changed {
-                if crate::dbg_flag("OVELO_KEYDBG") {
+                if crate::hotflags().keydbg {
                     let ss = vm
                         .call_virtual_sig(view, "getSelectionStart", &[], &[])
                         .ok()
@@ -25858,7 +25858,7 @@ fn dispatch_key_inner(
                     mark_layout_requested(vm, view);
                 }
                 notify_text_changed_watchers(vm, view, new_v, start, removed, added);
-                if crate::dbg_flag("OVELO_KEYDBG") {
+                if crate::hotflags().keydbg {
                     eprintln!("[keydbg] insert h{view} text={text:?} routed={}", routed.is_some());
                 }
                 notify_search_query_changed(vm, view, new_v);
@@ -25891,7 +25891,7 @@ fn dispatch_key_inner(
         }
     }
     if ime_view != 0 {
-        if crate::dbg_flag("OVELO_KEYDBG") && action == 0 {
+        if crate::hotflags().keydbg && action == 0 {
             let cached = match pseudo_get(vm, ime_view, P_INPUT_CONN) {
                 Some(V::Ref(c)) => c,
                 _ => 0,
@@ -25937,7 +25937,7 @@ fn dispatch_key_inner(
                     // whether the selection state write lands at all: if
                     // replacement starts working, the write is fine and
                     // only the refresh link is missing.
-                    if crate::dbg_flag("OVELO_REOFFER_INPUT_CONN") {
+                    if crate::hotflags().reoffer_input_conn {
                         let _ = input_connection(vm, ime_view, true);
                     }
                     let text = jstr(vm, &ch.to_string());
@@ -25948,7 +25948,7 @@ fn dispatch_key_inner(
                         &["Ljava/lang/CharSequence;", "I"],
                         &[text, V::I32(1)],
                     )? {
-                        if crate::dbg_flag("OVELO_KEYDBG") {
+                        if crate::hotflags().keydbg {
                             if let Ok(conn) = input_connection(vm, ime_view, false) {
                                 if conn != 0 {
                                     if let Ok(Some(t)) = vm.call_virtual_sig(
@@ -25979,7 +25979,7 @@ fn dispatch_key_inner(
         if key_inert_popup(vm, *root) {
             continue;
         }
-        if crate::dbg_flag("OVELO_KEYDBG") {
+        if crate::hotflags().keydbg {
             eprintln!(
                 "[keydbg] root h{root} {} a{action} code{keycode} u{unicode}",
                 vm.dbg_class_of(*root)
@@ -26094,7 +26094,7 @@ pub(crate) fn attach_at(
     if parent == 0 {
         return;
     }
-    if crate::dbg_flag("OVELO_VIEWDBG") {
+    if crate::hotflags().viewdbg {
         if let V::Ref(ch) = child {
             if ch != 0 && pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
                 eprintln!("[viewdbg] attach_popupchild h{ch} -> h{parent}");
@@ -26109,7 +26109,7 @@ pub(crate) fn attach_at(
         let mut cur = parent;
         for _ in 0..64 {
             if cur == ch {
-                if crate::dbg_flag("OVELO_VIEWDBG") {
+                if crate::hotflags().viewdbg {
                     eprintln!(
                         "[viewdbg] attach REFUSED h{ch} -> parent h{parent} (cycle) class={}",
                         vm.dbg_class_of(ch)
@@ -26124,7 +26124,7 @@ pub(crate) fn attach_at(
         }
     }
     if let V::Ref(ch) = child {
-        if crate::dbg_flag("OVELO_ADDDBG") && ch != 0 {
+        if crate::hotflags().adddbg && ch != 0 {
             eprintln!(
                 "[adddbg] attach h{ch} {} -> h{parent} {}",
                 class_of(vm, V::Ref(ch)),
@@ -26145,7 +26145,7 @@ pub(crate) fn attach_at(
         }
     }
 
-    if crate::dbg_flag("OVELO_MEASDBG") {
+    if crate::hotflags().measdbg {
         if let V::Ref(ch) = child {
             eprintln!("[measdbg] attach h{ch} -> h{parent}");
         }
@@ -26190,7 +26190,7 @@ pub(crate) fn attach_at(
             // The child list lives in a backing array, not in a pseudo
             // field on the view, so this structural mutation otherwise
             // escapes view_gen when layout-request bits were already set.
-            if crate::dbg_flag("OVELO_VIEWDBG") {
+            if crate::hotflags().viewdbg {
                 let dump: Vec<String> = data
                     .iter()
                     .map(|c| match c {
@@ -26213,7 +26213,7 @@ pub(crate) fn attach_at(
         // renders through its own window root.
         if let V::Ref(ch) = child {
             if ch != 0 && pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
-                if crate::dbg_flag("OVELO_VIEWDBG") {
+                if crate::hotflags().viewdbg {
                     eprintln!("[viewdbg] attach REFUSED h{ch} -> h{parent} (popup-owned)");
                 }
                 return;
@@ -26230,7 +26230,7 @@ pub(crate) fn attach_at(
         }
     }
     if let V::Ref(ch) = child {
-        if crate::dbg_flag("OVELO_FRAGDBG") && pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
+        if crate::hotflags().fragdbg && pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
             let before = match pseudo_get(vm, ch, P_PARENT) {
                 Some(V::Ref(pb)) => pb,
                 _ => 0,
@@ -26276,7 +26276,7 @@ pub(crate) fn attach_at(
                 return;
             }
         }
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             eprintln!(
                 "[viewdbg] attach_at h{ch} <- h{parent} parent_att={} cls={}",
                 pint(vm, parent, P_ATTACHED),
@@ -26462,7 +26462,7 @@ pub(crate) fn detach(vm: &mut Vm, parent: u32, child: V, notify: bool) {
             view_animator_sync(vm, parent);
         }
         if let V::Ref(ch) = child {
-            if crate::dbg_flag("OVELO_FRAGDBG")
+            if crate::hotflags().fragdbg
                 && pseudo_get(vm, ch, P_POPUP_ROOT).is_some()
             {
                 eprintln!("[fragdbg]   DETACH popup-root h{ch} from parent h{parent}");
@@ -26524,7 +26524,7 @@ pub(crate) fn deliver_attach_callbacks(vm: &mut Vm) {
         pseudo_set(vm, h, P_ATTACHED, V::I32(1));
         invalidate_view_drawable_state(vm, h);
         let r = vm.call_virtual(h, "onAttachedToWindow", &[]);
-        if crate::dbg_flag("OVELO_VIEWDBG") {
+        if crate::hotflags().viewdbg {
             match r {
                 Ok(_) => eprintln!("[viewdbg] onAttachedToWindow h{h} ok"),
                 Err(e) => eprintln!("[viewdbg] onAttachedToWindow h{h} err {e}"),
@@ -26714,7 +26714,7 @@ fn tab_embedded_activity_content(vm: &mut Vm, tabhost: u32, tabcontent: u32, int
                 format!("L{};", d.replace('.', "/"))
             }
         })?;
-    if crate::dbg_flag("OVELO_VIEWDBG") {
+    if crate::hotflags().viewdbg {
         eprintln!("[viewdbg] tab embedded activity {desc}");
     }
     let act = vm.instantiate(&desc).ok()?;
@@ -26724,7 +26724,7 @@ fn tab_embedded_activity_content(vm: &mut Vm, tabhost: u32, tabcontent: u32, int
     let r = vm
         .call_virtual(act, "onCreate", &[V::Ref(0)])
         .or_else(|_| vm.call_virtual(act, "onCreate", &[]));
-    if crate::dbg_flag("OVELO_VIEWDBG") {
+    if crate::hotflags().viewdbg {
         eprintln!("[viewdbg] tab embedded onCreate -> {:?}", r.is_ok());
     }
     vm.set_activity(prev);
@@ -27312,7 +27312,7 @@ pub(crate) fn window_of(vm: &mut Vm, activity: u32) -> Option<u32> {
 /// dialogs throw "Window callback may not be null" without it.
 pub(crate) fn dialog_window(vm: &mut Vm, dialog: u32) -> Option<u32> {
     let w = window_of(vm, dialog)?;
-    if crate::dbg_flag("OVELO_DLGDBG") {
+    if crate::hotflags().dlgdbg {
         eprintln!("[dlgdbg] dialog_window dialog h{dialog} -> win h{w}");
     }
     if pseudo_get(vm, w, P_LISTENER).is_none() {
@@ -27469,7 +27469,7 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
     // that do not build an appcompat decor tree.
     vm.view_roots.retain(|r| *r != d);
     vm.view_roots.push(d);
-    if crate::dbg_flag("OVELO_VIEWDBG") {
+    if crate::hotflags().viewdbg {
         eprintln!("[viewdbg] decor_of window=h{window} owner=h{owner} -> d=h{d} cf=h{cf}");
     }
     Some(d)
@@ -27647,7 +27647,7 @@ fn toggle_submenu_overflow(vm: &mut Vm, menu: u32, decor: u32) {
 }
 
 fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
-    if crate::dbg_flag("OVELO_POPDBG") {
+    if crate::hotflags().popdbg {
         eprintln!("[popdbg] toggle_menu_popup menu=h{menu} cur_act=h{} overflow={only_overflow}", vm.cur_activity);
     }
     if matches!(pseudo_get(vm, menu, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0) {
@@ -27676,7 +27676,7 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(menu));
-    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line18261 h{}", root); }
+    if crate::hotflags().popdbg { eprintln!("[popdbg] tag root line18261 h{}", root); }
     pseudo_set(vm, root, P_WIN_OWNER, V::Ref(vm.cur_activity));
     let width = 180;
     let row_h = 42;
@@ -27718,7 +27718,7 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     let x = (decor_w - width - 4).max(0);
     frame_set(vm, root, x, 56, x + width, 56 + height);
     pseudo_set(vm, menu, P_POPUP_ROOT, V::Ref(root));
-    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag menu line18302 h{}", menu); }
+    if crate::hotflags().popdbg { eprintln!("[popdbg] tag menu line18302 h{}", menu); }
     attach(vm, decor, V::Ref(root));
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
@@ -28416,7 +28416,7 @@ fn actionmode_show(vm: &mut Vm, mode_h: u32, menu_h: u32, cbh: u32, view_h: u32)
     pseudo_set(vm, root, P_CORNER_RADIUS, V::I32(-1));
     pseudo_set(vm, menu_h, P_POPUP_ROOT, V::Ref(root));
     pseudo_set(vm, mode_h, P_ACTIONMODE_ROOT, V::Ref(root));
-    if crate::dbg_flag("OVELO_POPDBG") {
+    if crate::hotflags().popdbg {
         let titles: Vec<String> = items.iter().map(|(_, t)| t.clone()).collect();
         eprintln!(
             "[popdbg] actionmode show mode=h{mode_h} root=h{root} items={} {titles:?} at ({x},{y}) rect=({cl},{ct},{cr},{cb}) vorigin=({vx},{vy})",
@@ -28466,7 +28466,7 @@ fn popup_menu_show(vm: &mut Vm, popup: u32) {
     pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff30_3030u32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(menu));
-    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line18810 h{}", root); }
+    if crate::hotflags().popdbg { eprintln!("[popdbg] tag root line18810 h{}", root); }
     let width = 190;
     let row_h = 42;
     for (pos, ih) in items.iter().copied().enumerate() {
@@ -28544,7 +28544,7 @@ fn popup_menu_show(vm: &mut Vm, popup: u32) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, menu, P_POPUP_ROOT, V::Ref(root));
-    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag menu line18887 h{}", menu); }
+    if crate::hotflags().popdbg { eprintln!("[popdbg] tag menu line18887 h{}", menu); }
     mark_layout_requested(vm, root);
 }
 
@@ -28772,7 +28772,7 @@ pub(crate) fn menu_of(vm: &mut Vm, view_h: u32) -> V {
         .map(V::Ref)
         .unwrap_or_else(|| host(vm, "Landroid/view/Menu;", HostState::Map(vec![])))
     });
-    if crate::dbg_flag("OVELO_TRACE_MENU") {
+    if crate::hotflags().trace_menu {
         let cls = vm.dbg_class_of(view_h);
         let kind = match vm.heap.get(view_h) {
             Some(Obj::Instance { .. }) => "dex",
@@ -28957,7 +28957,7 @@ fn menu_item(vm: &mut Vm, menu_h: u32, id: i32) -> V {
 }
 
 pub(crate) fn menu_find(vm: &mut Vm, menu_h: u32, id_v: Option<V>) -> V {
-    if crate::dbg_flag("OVELO_TRACE_MENU") {
+    if crate::hotflags().trace_menu {
         eprintln!(
             "[menu_find] menu={menu_h} items={} want={id_v:?}",
             menu_items(vm, menu_h).len()
@@ -28988,7 +28988,7 @@ pub(crate) fn menu_title(vm: &mut Vm, v: V) -> V {
 /// `getVisibleItems`, casts to `MenuItemImpl` all see real entries. A
 /// `<menu>` nested inside an `<item>` inflates into its SubMenu.
 pub(crate) fn menu_inflate(vm: &mut Vm, res_v: Option<V>, menu_h: u32) {
-    let trace = crate::dbg_flag("OVELO_TRACE_MENU");
+    let trace = crate::hotflags().trace_menu;
     if trace {
         eprintln!("[menu_inflate] res={res_v:?} menu_h={menu_h}");
     }
@@ -29075,7 +29075,7 @@ fn menu_attr<'a>(vm: &Vm, el: &'a Element, want: &str) -> Option<&'a Attribute> 
 /// One level of menu xml: `item` adds an entry; a nested `menu` opens
 /// its SubMenu and recurses; any other element is skipped.
 fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize, menu_h: u32) {
-    let trace = crate::dbg_flag("OVELO_TRACE_MENU");
+    let trace = crate::hotflags().trace_menu;
     while *i < doc.len() {
         let el = &doc[*i];
         if el.depth < depth {
@@ -29192,7 +29192,7 @@ fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize,
                     }
                     if matches!(vm.heap.get(ih), Some(Obj::Instance { .. })) {
                         let r = vm.call_virtual_direct(ih, "setIcon", &[dobj]);
-                        if crate::dbg_flag("OVELO_TRACE_MENU") {
+                        if crate::hotflags().trace_menu {
                             eprintln!("[menu_icon] ih={ih} icon={icon:?} dobj={dobj:?} setIcon={r:?}");
                         }
                     }
@@ -29354,7 +29354,7 @@ fn menu_add_entry(
     title: V,
     sub: bool,
 ) -> V {
-    if crate::dbg_flag("OVELO_TRACE_MENU") {
+    if crate::hotflags().trace_menu {
         let kind = match vm.heap.get(menu_h) {
             Some(Obj::Instance { .. }) => format!("dex {}", vm.dbg_class_of(menu_h)),
             Some(Obj::Host { desc, .. }) => format!("host {desc}"),
@@ -29382,7 +29382,7 @@ fn menu_add_entry(
             &["I", "I", "I", "Ljava/lang/CharSequence;"],
             &[V::I32(group), V::I32(id), V::I32(order), title_v],
         );
-        if crate::dbg_flag("OVELO_TRACE_MENU") {
+        if crate::hotflags().trace_menu {
             eprintln!("[menu_add] dex add result: {}", match &r0 { Ok(Some(_)) => "ok", Ok(None) => "none", Err(_) => "err" });
         }
         match r0 {
@@ -29399,7 +29399,7 @@ fn menu_add_entry(
                 return it;
             }
             r => {
-                if crate::dbg_flag("OVELO_TRACE_MENU") {
+                if crate::hotflags().trace_menu {
                     eprintln!("[menu_add] dex {m} failed: {r:?}");
                 }
             }
@@ -29538,7 +29538,7 @@ pub(crate) fn add_content_view(vm: &mut Vm, activity: u32, content: V) {
 
 pub(crate) fn set_content_view(vm: &mut Vm, activity: u32, content: V) {
     let cv = content_view_value(vm, activity, content);
-    if crate::dbg_flag("OVELO_VIEWDBG") {
+    if crate::hotflags().viewdbg {
         eprintln!("[viewdbg] set_content_view act=h{activity} content={content:?} cv={cv:?}");
     }
     if matches!(cv, V::Ref(0)) {
@@ -29674,10 +29674,10 @@ fn lpw_field(vm: &Vm, popup: u32, logical: &str) -> V {
 /// provide; adapter `getView` still supplies the app's row layout,
 /// icons and labels.
 fn list_popup_show(vm: &mut Vm, popup: u32) {
-    if crate::dbg_flag("OVELO_POPDBG") {
+    if crate::hotflags().popdbg {
         eprintln!("[popdbg] list_popup_show h{popup} cur_act=h{}", vm.cur_activity);
     }
-    if crate::dbg_flag("OVELO_TOUCHDBG") {
+    if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] listpopup enter h{popup}");
     }
     list_popup_dismiss(vm, popup);
@@ -29715,7 +29715,7 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
         }
     }
     let count = count.clamp(0, 32);
-    if crate::dbg_flag("OVELO_TOUCHDBG") {
+    if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] listpopup count={count}");
     }
     if count == 0 {
@@ -29731,7 +29731,7 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     pseudo_set(vm, root, P_ORIENTATION, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff2b2b2bu32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(popup));
-    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line19787 h{}", root); }
+    if crate::hotflags().popdbg { eprintln!("[popdbg] tag root line19787 h{}", root); }
     pseudo_set(vm, root, P_WIN_OWNER, V::Ref(vm.cur_activity));
     if let V::Ref(ctx) = lpw_field(vm, popup, "context") {
         pseudo_set(vm, root, P_CONTEXT, V::Ref(ctx));
@@ -29743,7 +29743,7 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
             .call_virtual(adapter, "getView", &[V::I32(pos), V::Ref(0), V::Ref(root)])
             .ok()
             .flatten();
-        if crate::dbg_flag("OVELO_TOUCHDBG") {
+        if crate::hotflags().touchdbg {
             eprintln!("[touchdbg] listpopup row{pos} view={row:?}");
         }
         let Some(V::Ref(row_h)) = row else { continue };
@@ -29766,7 +29766,7 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
         return;
     }
 
-    if crate::dbg_flag("OVELO_TOUCHDBG") {
+    if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] listpopup measuring rows={rows}");
     }
     let spec_w = 0x4000_0000i32 | width;
@@ -29825,8 +29825,8 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, popup, P_POPUP_ROOT, V::Ref(root));
-    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag popup line19880 h{}", popup); }
-    if crate::dbg_flag("OVELO_TOUCHDBG") {
+    if crate::hotflags().popdbg { eprintln!("[popdbg] tag popup line19880 h{}", popup); }
+    if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] listpopup show root h{root} rows={rows} at {x},{y} {width}x{height}");
     }
 }
@@ -29887,7 +29887,7 @@ pub(crate) fn dismiss_popups_not_owned_by(vm: &mut Vm, activity: u32) {
 
 fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
     let Some(V::Ref(root)) = pseudo_get(vm, popup, P_POPUP_ROOT) else {
-        if crate::dbg_flag("OVELO_TOUCHDBG") {
+        if crate::hotflags().touchdbg {
             eprintln!("[touchdbg] popup_dismiss h{popup} no-root-link");
         }
         return;
@@ -29902,8 +29902,8 @@ fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
     let in_roots_before = vm.view_roots.contains(&root);
     vm.view_roots.retain(|r| *r != root);
     pseudo_set(vm, popup, P_POPUP_ROOT, V::Ref(0));
-    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag popup line19956 h{}", popup); }
-    if crate::dbg_flag("OVELO_TOUCHDBG") {
+    if crate::hotflags().popdbg { eprintln!("[popdbg] tag popup line19956 h{}", popup); }
+    if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] popup_dismiss h{popup} root h{root} parent={had_parent} in-roots={in_roots_before} detached");
     }
 }
@@ -29948,7 +29948,7 @@ fn spinner_dropdown_show(vm: &mut Vm, spinner: u32) {
     pseudo_set(vm, root, P_ORIENTATION, V::I32(1));
     pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff2b2b2bu32 as i32));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(spinner));
-    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line20001 h{}", root); }
+    if crate::hotflags().popdbg { eprintln!("[popdbg] tag root line20001 h{}", root); }
     if let Some(ctx) = pseudo_get(vm, spinner, P_CONTEXT) {
         pseudo_set(vm, root, P_CONTEXT, ctx);
     }
@@ -30007,7 +30007,7 @@ fn spinner_dropdown_show(vm: &mut Vm, spinner: u32) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, spinner, P_POPUP_ROOT, V::Ref(root));
-    if crate::dbg_flag("OVELO_TOUCHDBG") {
+    if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] spinner dropdown root h{root} rows={rows} at {x},{y} {width}x{height}");
     }
 }
@@ -30104,7 +30104,7 @@ pub(crate) fn notification_show(vm: &mut Vm, notification: u32, id: i32) {
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(notification));
-    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line20156 h{}", root); }
+    if crate::hotflags().popdbg { eprintln!("[popdbg] tag root line20156 h{}", root); }
     pseudo_set(vm, notification, P_POPUP_ROOT, V::Ref(root));
     pseudo_set(vm, notification, P_NOTIF_ID, V::I32(id));
     // Tapping the panel fires the content intent — the universal
@@ -30351,13 +30351,13 @@ pub(crate) fn dialog_button_ref(vm: &Vm, dialog: u32, which: i32) -> u32 {
     let panel = match pseudo_get(vm, dialog, P_DIALOG_PANEL) {
         Some(V::Ref(p)) if p != 0 => p,
         _ => {
-            if crate::dbg_flag("OVELO_FRAGDBG") {
+            if crate::hotflags().fragdbg {
                 eprintln!("[fragdbg] dialog_button_ref h{dialog} which{which}: NO PANEL");
             }
             return 0;
         }
     };
-    if crate::dbg_flag("OVELO_FRAGDBG") {
+    if crate::hotflags().fragdbg {
         let kids: Vec<String> = children(vm, panel)
             .iter()
             .filter_map(|c| match c {
@@ -30595,7 +30595,7 @@ pub(crate) fn toast_show(vm: &mut Vm, toast: u32) {
     let deadline = (now_ms() + if long { 3500 } else { 2000 }) as u64;
     vm.toast_overlays.push((root, deadline));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(toast));
-    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line20582 h{}", root); }
+    if crate::hotflags().popdbg { eprintln!("[popdbg] tag root line20582 h{}", root); }
     pseudo_set(vm, toast, P_POPUP_ROOT, V::Ref(root));
     // Pin the geometry in absolute window coordinates: independent roots
     // have no parent layout pass, but re-applying the pinned frame every
@@ -30621,7 +30621,7 @@ pub(crate) fn drain_toasts(vm: &mut Vm) {
         .filter_map(|(h, deadline)| (*deadline <= now).then_some(*h))
         .collect();
     for root in expired {
-        if crate::dbg_flag("OVELO_POPDBG") {
+        if crate::hotflags().popdbg {
             eprintln!("[popdbg] toast expire h{root} now={now}");
         }
         toast_detach(vm, root);
@@ -30978,7 +30978,7 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     };
     let any_buttons = pint(vm, root, P_DIALOG_HAS_BUTTONS) != 0;
     let parent = activity_content(vm, vm.cur_activity).unwrap_or(0);
-    if crate::dbg_flag("OVELO_FRAGDBG") {
+    if crate::hotflags().fragdbg {
         eprintln!("[fragdbg]   layout_dialog_root h{dialog} root h{root} parent h{parent}");
     }
     if parent == 0 {
@@ -31037,7 +31037,7 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     } else {
         max_height
     };
-    if crate::dbg_flag("OVELO_FRAGDBG") {
+    if crate::hotflags().fragdbg {
         eprintln!("[fragdbg]   dialog measured {measured_w}x{measured_h} -> {width}x{height}");
     }
     let spec_w = 0x4000_0000i32 | width;
@@ -31109,7 +31109,7 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         vm.dialog_layout_active.remove(&root);
         return;
     }
-    if crate::dbg_flag("OVELO_FRAGDBG") {
+    if crate::hotflags().fragdbg {
         eprintln!(
             "[fragdbg]   dialog idem-miss h{root} sig={sig:?} want={want:?} pl={pl} pt={pt} x={x} y={y} w={width} h={height}"
         );
@@ -31138,13 +31138,13 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     // content could settle (the empty-white-slab defect). Dialog hit
     // testing and key routing enumerate view_roots/decor lanes, not
     // the activity child list, so no attach is needed at all.
-    if crate::dbg_flag("OVELO_FRAGDBG") {
+    if crate::hotflags().fragdbg {
         eprintln!("[fragdbg]   dialog root h{root} positioned (overlay lane, no child-list attach)");
     }
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
-    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line21003 h{}", root); }
+    if crate::hotflags().popdbg { eprintln!("[popdbg] tag root line21003 h{}", root); }
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
     pseudo_set(vm, root, P_POPUP_OWNER_ACT, V::Ref(vm.cur_activity));
     ensure_subtree_frames(vm, root);
@@ -31458,7 +31458,7 @@ pub(crate) fn dialog_set_title(vm: &mut Vm, dialog: u32, value: V) {
 }
 
 pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
-    if crate::dbg_flag("OVELO_FRAGDBG") {
+    if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] dialog_show h{dialog}");
     }
     // AOSP Dialog.show() performs the lazy onCreate(Bundle) lifecycle the
@@ -31515,7 +31515,7 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
             }
             Some(panel)
         });
-    if crate::dbg_flag("OVELO_FRAGDBG") {
+    if crate::hotflags().fragdbg {
         eprintln!("[fragdbg]   dialog_show h{dialog} content={content:?}");
     }
     let Some(content) = content else {
@@ -31702,7 +31702,7 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     // registering the root now would leave a modal that consumes every
     // touch with no way to ever dismiss it again.
     if pint(vm, dialog, P_DIALOG_DISMISSED) != 0 {
-        if crate::dbg_flag("OVELO_TOUCHDBG") {
+        if crate::hotflags().touchdbg {
             eprintln!("[touchdbg] dialog_show aborted — already dismissed h{dialog}");
         }
         return;
@@ -31711,9 +31711,9 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     // shown ahead of setContentView otherwise has no live root for the
     // sweep's pending-attach retry to discover.
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
-    if crate::dbg_flag("OVELO_POPDBG") { eprintln!("[popdbg] tag root line21545 h{}", root); }
+    if crate::hotflags().popdbg { eprintln!("[popdbg] tag root line21545 h{}", root); }
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
-    if crate::dbg_flag("OVELO_TOUCHDBG") {
+    if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] dialog_show registered h{dialog} root h{root}");
     }
     if !vm.view_roots.contains(&root) {
@@ -31725,12 +31725,12 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     // (keepassdx replaces the positive click in onShow — without this
     // the vault-creation validation never engages).
     if let Some(V::Ref(l)) = pseudo_get(vm, dialog, P_DIALOG_SHOW_LISTENER) {
-        if crate::dbg_flag("OVELO_FRAGDBG") {
+        if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] firing onShow listener={l}");
         }
         if l != 0 {
             let r = vm.call_virtual(l, "onShow", &[V::Ref(dialog)]);
-            if crate::dbg_flag("OVELO_FRAGDBG") {
+            if crate::hotflags().fragdbg {
                 eprintln!("[fragdbg] onShow result={}", r.is_ok());
             }
         }
@@ -31739,20 +31739,20 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
 
 /// Remove the overlay attached by `dialog_show`.
 pub(crate) fn dialog_dismiss(vm: &mut Vm, dialog: u32) {
-    if crate::dbg_flag("OVELO_TOUCHDBG") {
+    if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] dialog_dismiss enter h{dialog}");
     }
     pseudo_set(vm, dialog, P_DIALOG_DISMISSED, V::I32(1));
     let root = match pseudo_get(vm, dialog, P_POPUP_ROOT) {
         Some(V::Ref(r)) if r != 0 => r,
         _ => {
-            if crate::dbg_flag("OVELO_TOUCHDBG") {
+            if crate::hotflags().touchdbg {
                 eprintln!("[touchdbg] dialog_dismiss h{dialog} root-miss — no teardown");
             }
             return;
         }
     };
-    if crate::dbg_flag("OVELO_TOUCHDBG") {
+    if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] dialog_dismiss h{dialog} teardown root h{root}");
     }
     if let Some(V::Ref(parent)) = pseudo_get(vm, root, P_PARENT) {
@@ -32112,7 +32112,7 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
         "()V",
         popup_show,
     );
-    if crate::dbg_flag("OVELO_TOUCHDBG") {
+    if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] listpopup register show={show_ok:?}");
     }
     let _ = vm.register_host(
@@ -32150,7 +32150,7 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                     Some(V::Ref(h)) if h != 0 => h,
                     _ => return Ok(None),
                 };
-                if crate::dbg_flag("OVELO_FRAGDBG") {
+                if crate::hotflags().fragdbg {
                     eprintln!("[fragdbg] DialogFragment dismiss-family host h{frag}");
                 }
                 // Read the mDialog field — exact key first, then the
@@ -32195,7 +32195,7 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
             if this == 0 {
                 return Ok(None);
             }
-            if crate::dbg_flag("OVELO_FRAGDBG") {
+            if crate::hotflags().fragdbg {
                 eprintln!("[fragdbg] executePendingOperations host h{this}");
             }
             complete_special_effect_operations(vm, this);
@@ -32369,7 +32369,7 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
             "(Landroid/content/res/Resources;ILandroid/content/res/Resources$Theme;)Landroidx/vectordrawable/graphics/drawable/VectorDrawableCompat;",
             Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
                 let res = a.get(1).copied().map(i64v).unwrap_or(0);
-                if crate::dbg_flag("OVELO_IMGDBG2") {
+                if crate::hotflags().imgdbg2 {
                     eprintln!("[veccreate3] res={res:#x}");
                 }
                 Ok(Some(if res > 0 {
@@ -32426,7 +32426,7 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                             if let Some(v) = pseudo_get(vm, sth, crate::jdk::P_DRAWABLE_RESID) {
                                 pseudo_set(vm, ch, crate::jdk::P_DRAWABLE_RESID, v);
                             }
-                            if crate::dbg_flag("OVELO_IMGDBG2") {
+                            if crate::hotflags().imgdbg2 {
                                 eprintln!(
                                     "[vecclone] state h{sth} newDrawable -> h{ch} slot={:?}",
                                     pseudo_get(vm, ch, P_BITMAP_SLOT).is_some()
@@ -32435,7 +32435,7 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                             Ok(Some(V::Ref(ch)))
                         }
                         Err(e) => {
-                            if crate::dbg_flag("OVELO_IMGDBG2") {
+                            if crate::hotflags().imgdbg2 {
                                 eprintln!("[vecclone] state h{sth} construct FAILED: {e}");
                             }
                             Ok(Some(V::Ref(0)))
@@ -32474,7 +32474,7 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                         }
                         _ => 0,
                     };
-                    if crate::dbg_flag("OVELO_IMGDBG2") {
+                    if crate::hotflags().imgdbg2 {
                         eprintln!("[vecinflate] this={this:?} parser h{parser:?} resid={resid:#x}");
                     }
                     if let (V::Ref(th), true) = (this, resid > 0) {
@@ -32525,7 +32525,7 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                     Some(V::Ref(cx)) => super::android::context_package(vm, *cx),
                     _ => None,
                 };
-                if crate::dbg_flag("OVELO_IMGDBG") {
+                if crate::hotflags().imgdbg {
                     eprintln!("[imgdbg] {cls}.{meth} res={res:#x}");
                 }
                 Ok(Some(if res > 0 {
@@ -32636,7 +32636,7 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
             "(ILandroid/view/Menu;)V",
             mk(ov_menu_inflate),
         );
-        if crate::dbg_flag("OVELO_TRACE_MENU") {
+        if crate::hotflags().trace_menu {
             eprintln!("[menu_inflate] register_host {class} -> {ok:?}");
         }
     }
@@ -37629,13 +37629,13 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
     let ci = match vm.heap.class_of(dh) {
         Some(ci) => ci,
         None => {
-            if crate::dbg_flag("OVELO_OPSDBG") {
+            if crate::hotflags().opsdbg {
                 eprintln!("[fillmine-noclass] h{dh}");
             }
             return;
         }
     };
-    if crate::dbg_flag("OVELO_OPSDBG") {
+    if crate::hotflags().opsdbg {
         let variant = match vm.heap.get(dh) {
             Some(crate::value::Obj::Instance { .. }) => "instance",
             Some(crate::value::Obj::Host { .. }) => "host",
@@ -37644,7 +37644,7 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
         };
         eprintln!("[fillmine-try] h{dh} ci={ci:#x} {variant} cname={}", class_of(vm, V::Ref(dh)));
     }
-    let fm = crate::dbg_flag("OVELO_OPSDBG");
+    let fm = crate::hotflags().opsdbg;
     for name in ["getFillColor", "getColor"] {
         match vm.find_method_on_chain_sig(ci, name, &[]) {
             Ok(Some(midx)) => {
