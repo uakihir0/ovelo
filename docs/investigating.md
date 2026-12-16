@@ -54132,6 +54132,16 @@ discarded with constant getters. Now: createUnresolved mints a flagged
 address, isUnresolved reads the flag, reuse-address round-trips through
 a pseudo key in all three socket lanes.
 
+cont.8275 — com.example.kotlinquiz VERIFIED as app 111: full quiz loop.
+Name typed into the welcome field → START → real Kotlin question
+("purpose of 'by lazy' keyword") with 3 answer options → answer tapped
++ SUBMIT → question ADVANCED to question 2 ("what is the 'apply'
+function used for"). Text input + navigation + option selection +
+submission + progression chain complete. Caveat: correctness scoring
+not visible in captures (no score readout), so judged-but-unscored;
+question content itself is real Kotlin knowledge. Also note: input
+events landed with fewer drops this run — intermittency is probabilistic.
+
 cont.8329 (defect #209 week fields): Calendar.get(WEEK_OF_YEAR)/
 WEEK_OF_MONTH were constant 0 — weekly recurrence scheduling broken.
 Implemented the US-locale week model (Sunday start, minimal 1; week 1
