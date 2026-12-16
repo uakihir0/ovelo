@@ -50335,3 +50335,6 @@ ordering and path equality exact.
 
 cont.7878 (SimpleDateFormat round trip pinned healthy):
 format(parse(x))==x for canonical datetime patterns.
+
+cont.7879 (BitSet boolean algebra pinned healthy): xor/and/or
+bit-exactness and union cardinality. deep census floor re-confirmed.
