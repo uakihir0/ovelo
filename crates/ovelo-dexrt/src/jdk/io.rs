@@ -40470,7 +40470,7 @@ mod print_writer_file_tests {
         // (same silent-drop family as Properties.store, cont.5452).
         let mut vm = pw_test_vm();
         let tmp = std::env::temp_dir().join(format!("ovelo-pw-{}.txt", std::process::id()));
-        let _ = std::fs::remove_file("files-acc-probe.bin");
+        let _ = std::fs::remove_file(&tmp);
         let file = std::fs::File::create(&tmp).unwrap();
         let fos = vm.alloc_host("Ljava/io/FileOutputStream;", HostState::File(file));
         let pw = vm.alloc_host("Ljava/io/PrintWriter;", HostState::Empty);
@@ -55901,12 +55901,14 @@ mod files_access_probe_tests {
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        // create through a guest FileOutputStream so the sandbox path is real
-        let fp = jstr(&mut vm, "files-acc-probe.bin");
+        // create through a guest FileOutputStream so the sandbox path is real;
+        // unique-per-process name (parallel fixture collision lesson).
+        let tp = format!("files-acc-{}.bin", std::process::id());
+        let tp: &str = &tp;
+        let fp = jstr(&mut vm, tp);
         let fos = host(&mut vm, "Ljava/io/FileOutputStream;", HostState::Empty);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, fp]);
         let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "close", "", &[fos]);
-        let tp = "files-acc-probe.bin";
         let mkpath = |vm: &mut crate::Vm, p: &str| -> V {
             let ps = jstr(vm, p);
             match crate::jdk::call(vm, "Ljava/nio/file/Paths;", "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, V::Ref(0)]) {
@@ -55932,13 +55934,13 @@ mod files_access_probe_tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let hostp = super::fspath(&vm, "files-acc-probe.bin");
+            let hostp = super::fspath(&vm, tp);
             std::fs::set_permissions(hostp, std::fs::Permissions::from_mode(0o444)).unwrap();
             let pv2 = mkpath(&mut vm, tp);
             assert_eq!(call(&mut vm, "isReadable", pv2), 1, "444 still readable");
             assert_eq!(call(&mut vm, "isWritable", pv2), 0, "444 not writable");
         }
-        let _ = std::fs::remove_file("files-acc-probe.bin");
+        let _ = std::fs::remove_file(super::fspath(&vm, tp));
     }
 }
 

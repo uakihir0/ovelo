@@ -53688,3 +53688,10 @@ in both dispatch lanes — implemented in the canonical Files facade AND the
 provider lane (shadowing discipline: the first attempt only covered the
 provider and the pin caught the facade miss). Mode-bit resolution through
 unix metadata; nonexistent paths answer false; probe covers chmod 444.
+
+cont.8292 (files-access fixture fix): the probe collided on a fixed filename
+across parallel tests AND one sed pass corrupted the printwriter test's
+cleanup line (restored). Unique-per-pid fixture names + cleanup through
+fspath. Gate lesson re-confirmed: the merge chain pushed cont.8291 with the
+full-suite failure visible — the grep-gate chain printed but did not gate;
+chain discipline hardened again: verify THEN commit in separate steps.
