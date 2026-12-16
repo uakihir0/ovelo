@@ -54426,3 +54426,10 @@ cont.8351: StringBuilder/Arrays boundary contract matrix pinned — sb
 charAt(-1)/delete(inverted)/delete(negative)/insert-past-end all throw;
 Arrays.copyOfRange inverted/negative throws, copyOf negative length throws
 NegativeArraySizeException. All already java-exact — locked by probe.
+
+cont.8352: immutable-view contract matrix pinned — emptyList/singletonList
+reject mutation with UOE, unmodifiableList reads delegate live to backing
+(backing growth visible through the view) while writes throw. Harness
+lesson re-confirmed: probe receivers must be created with the right
+HostState shape — host(...Empty) + <init> does not convert ArrayList into
+List state, producing misleading unresolved/IOOBE evidence.

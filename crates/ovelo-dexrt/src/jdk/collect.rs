@@ -25841,3 +25841,83 @@ mod cow_addall_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod unmodifiable_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Immutable-view contracts: emptyList/emptyMap/emptySet/singletonList
+    /// reject mutation with UnsupportedOperationException; unmodifiableList
+    /// reflects backing mutations (read-through) but rejects writes.
+    #[test]
+    fn probe_immutable_view_matrix() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const COLL: &str = "Ljava/util/Collections;";
+        const LIST: &str = "Ljava/util/List;";
+        // emptyList: size 0
+        let el = match crate::jdk::call(&mut vm, COLL, "emptyList", "", &[]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("emptyList unresolved"),
+        };
+        match crate::jdk::call(&mut vm, LIST, "size", "", &[el]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "emptyList size"),
+            _ => panic!("size unresolved"),
+        }
+        // emptyList mutation throws UOE
+        let x = jstr(&mut vm, "x");
+        let r = crate::jdk::call(&mut vm, LIST, "add", "", &[el, x]);
+        assert!(r.is_err(), "emptyList.add throws UOE");
+        // singletonList: size 1, get(0) element, mutation throws
+        let one = jstr(&mut vm, "one");
+        let sl = match crate::jdk::call(&mut vm, COLL, "singletonList", "", &[one]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("singletonList unresolved"),
+        };
+        match crate::jdk::call(&mut vm, LIST, "size", "", &[sl]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "singleton size"),
+            _ => panic!("size unresolved"),
+        }
+        match crate::jdk::call(&mut vm, LIST, "get", "", &[sl, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("one"), "singleton get(0)"),
+            _ => panic!("get unresolved"),
+        }
+        let r = crate::jdk::call(&mut vm, LIST, "set", "", &[sl, V::I32(0), x]);
+        assert!(r.is_err(), "singletonList.set throws UOE");
+        let r = crate::jdk::call(&mut vm, LIST, "add", "", &[sl, x]);
+        assert!(r.is_err(), "singletonList.add throws UOE");
+        // unmodifiableList wrapping a live ArrayList: reads pass through,
+        // writes throw; backing mutation visible through the view
+        const AL: &str = "Ljava/util/ArrayList;";
+        let backing = host(&mut vm, AL, crate::value::HostState::List(Vec::new()));
+        let a = jstr(&mut vm, "a");
+        let _ = crate::jdk::call(&mut vm, AL, "add", "", &[backing, a]);
+        let uv = match crate::jdk::call(&mut vm, COLL, "unmodifiableList", "", &[backing]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("unmodifiableList unresolved"),
+        };
+        let uwc = crate::jdk::class_of(&vm, uv);
+        match crate::jdk::call(&mut vm, &uwc, "get", "", &[uv, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("a"), "read-through"),
+            _ => panic!("view get unresolved"),
+        }
+        let r = crate::jdk::call(&mut vm, &uwc, "add", "", &[uv, x]);
+        assert!(r.is_err(), "unmodifiable view add throws");
+        // backing mutation visible in view
+        let b = jstr(&mut vm, "b");
+        let _ = crate::jdk::call(&mut vm, AL, "add", "", &[backing, b]);
+        match crate::jdk::call(&mut vm, &uwc, "size", "", &[uv]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "live view sees backing growth"),
+            _ => panic!("view size unresolved"),
+        }
+    }
+}
+
