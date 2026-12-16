@@ -52597,3 +52597,11 @@ render the temporal's zone offset (+09:00 forms by width, Z for UTC)
 instead of echoing the pattern letter verbatim into output. The
 temporal's offset threads through format_temporal into the new
 format_time_pattern_off; absent an offset the letters render nothing.
+
+cont.8101 (pattern-parse text fields + greedy consumption): the
+defect-#138 scanner consumed exactly width-many digits even for
+delimited fields — "MMM d, yyyy" parsing "January 15, 2024" read the
+day as 1 and failed at the comma. Now java's actual rule: greedy for
+delimiter-followed fields, exact-width only for adjacent packing.
+Text month names (MMM+, abbreviated or full, case-insensitive) and
+AM/PM markers are consumed. Pinned with real text-month patterns.

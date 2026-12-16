@@ -1837,6 +1837,7 @@ fn parse_with_pattern(pattern: &str, text: &str) -> Option<i64> {
     let mut mi: i64 = 0;
     let mut ss: i64 = 0;
     let mut ms: i64 = 0;
+    let mut pm_halfday = false;
     // collect field runs first so adjacent-digit disambiguation can
     // look ahead: digit-run letters get exact width when the run is
     // followed by more digit-letters, otherwise flexible up to width
@@ -1850,15 +1851,65 @@ fn parse_with_pattern(pattern: &str, text: &str) -> Option<i64> {
             let width = pi - start;
             // quoted literals in pattern skip — ignore for scanning
             let digit_run = matches!(c, 'y' | 'M' | 'd' | 'H' | 'm' | 's' | 'S');
+            // text-month runs (MMM+) consume the month NAME — java
+            // accepts both abbreviated and full forms case-insensitively
+            if (c == 'M' || c == 'L') && width >= 3 {
+                let months = [
+                    "january", "february", "march", "april", "may", "june", "july",
+                    "august", "september", "october", "november", "december",
+                ];
+                let rest: String = tb[ti..].iter().map(|b| (*b as char).to_ascii_lowercase()).collect();
+                let mut hit = None;
+                for (idx, mname) in months.iter().enumerate() {
+                    if rest.starts_with(mname) {
+                        hit = Some((idx as i64 + 1, mname.len()));
+                        break;
+                    }
+                    if rest.starts_with(&mname[..3]) {
+                        hit = Some((idx as i64 + 1, 3));
+                        break;
+                    }
+                }
+                match hit {
+                    Some((mv, len)) => {
+                        mo = mv;
+                        ti += len;
+                        while ti < tb.len() && (tb[ti] as char).is_ascii_alphabetic() {
+                            ti += 1;
+                        }
+                    }
+                    None => return None,
+                }
+                continue;
+            }
+            if c == 'a' {
+                let rest: String = tb[ti..].iter().take(2).map(|b| (*b as char).to_ascii_uppercase()).collect();
+                if rest.starts_with("AM") || rest.starts_with("PM") {
+                    pm_halfday = rest.starts_with("PM");
+                    ti += 2;
+                } else {
+                    return None;
+                }
+                continue;
+            }
             if digit_run {
                 // count digits available
                 let mut nd = 0usize;
                 while ti + nd < tb.len() && (tb[ti + nd] as char).is_ascii_digit() {
                     nd += 1;
                 }
-                // adjacent numeric fields: prefer exact width when enough
-                // digits remain for later fields; fall back greedy
-                let take = if nd >= width { width } else { nd };
+                // java's actual rule: a numeric field consumes GREEDILY
+                // (all available digits) unless another numeric field
+                // follows it immediately in the pattern — adjacent
+                // packing (yyyyMMdd) needs exact widths, delimited
+                // fields (MMM d, yyyy) consume 1-2+ digits.
+                let next_is_digit_letter = pi < pb.len()
+                    && matches!(pb[pi] as char, 'y' | 'M' | 'd' | 'H' | 'm' | 's' | 'S');
+                let take = if next_is_digit_letter {
+                    if nd >= width { width } else { nd }
+                } else {
+                    nd.min(if width >= 4 { width } else { width.max(2) })
+                };
                 if take == 0 {
                     return None;
                 }
@@ -1900,6 +1951,7 @@ fn parse_with_pattern(pattern: &str, text: &str) -> Option<i64> {
             pi += 1;
         }
     }
+    let hh = if pm_halfday && hh < 12 { hh + 12 } else { hh };
     Some(civil_ms(y, mo, d) + hh * 3_600_000 + mi * 60_000 + ss * 1000 + ms)
 }
 
@@ -8404,6 +8456,42 @@ mod simpletz_probe_tests {
 
 #[cfg(test)]
 mod dtf_pattern_probe_tests {
+    /// text-month parsing: MMM consumes month names abbreviated or full
+    /// (previously the letter consumed nothing in the input and the
+    /// literal match failed — every MMM pattern unparseable)
+    #[test]
+    fn probe_dtf_text_month_parse() {
+        let mut vm = {
+            let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+                ext: false,
+                class: "LT;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            }]);
+            crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+        };
+        const DTF: &str = "Ljava/time/format/DateTimeFormatter;";
+        let pv = jstr(&mut vm, "MMM d, yyyy");
+        let fmt = match crate::jdk::call(&mut vm, DTF, "ofPattern", "(Ljava/lang/String;)Ljava/time/format/DateTimeFormatter;", &[pv]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofPattern unresolved"),
+        };
+        for (text, expect_mo, expect_d) in [("January 15, 2024", 1i64, 15i64), ("Mar 3, 2024", 3, 3)] {
+            let tv = jstr(&mut vm, text);
+            match crate::jdk::call(&mut vm, DTF, "parse", "(Ljava/lang/CharSequence;)Ljava/time/temporal/TemporalAccessor;", &[fmt, tv]) {
+                Ok(Some(Some(t))) => {
+                    let ms = super::millis_of(&vm, t);
+                    let (y, mo, d, _, _, _, _) = super::ms_fields(ms);
+                    assert_eq!((y, mo, d), (2024, expect_mo, expect_d), "text month parses: {text}");
+                }
+                other => panic!("MMM parse failed for {text}: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+    }
+
     use crate::jdk::*;
     use crate::V;
 
