@@ -5328,6 +5328,61 @@ fn urlconn_header_index(vm: &mut Vm, h: u32, idx: i32, key: bool) -> V {
 }
 
 
+
+/// java glob: pattern → regex source. `*` inside a segment, `**` across
+/// segments, `?` one non-separator char, `[...]` classes pass through,
+/// everything else quotes literally. Syntax prefix `glob:` is stripped
+/// by the caller; `regex:` passes through verbatim.
+fn glob_to_regex(pat: &str) -> String {
+    let mut out = String::from("^");
+    let b: Vec<char> = pat.chars().collect();
+    let mut i = 0usize;
+    while i < b.len() {
+        match b[i] {
+            '*' => {
+                if b.get(i + 1) == Some(&'*') {
+                    out.push_str(".*");
+                    i += 2;
+                } else {
+                    out.push_str("[^/]*");
+                    i += 1;
+                }
+            }
+            '?' => {
+                out.push_str("[^/]");
+                i += 1;
+            }
+            '[' => {
+                // pass the class through verbatim up to ']'
+                let mut j = i + 1;
+                while j < b.len() && b[j] != ']' {
+                    j += 1;
+                }
+                if j < b.len() {
+                    out.push_str(&b[i..=j].iter().collect::<String>());
+                    i = j + 1;
+                } else {
+                    out.push_str("\\[");
+                    i += 1;
+                }
+            }
+            c => {
+                out.push_str(&regex_lite_escape(c));
+                i += 1;
+            }
+        }
+    }
+    out.push('$');
+    out
+}
+
+fn regex_lite_escape(c: char) -> String {
+    match c {
+        '.' | '\\' | '+' | '(' | ')' | '|' | '^' | '$' | '{' | '}' => format!("\\{c}"),
+        _ => c.to_string(),
+    }
+}
+
 /// IMF-fixdate HTTP header timestamps ("Wed, 21 Oct 2015 07:28:00 GMT")
 /// → epoch millis. RFC 7231 §7.1.1.1 — the only format servers must
 /// generate; the obsolete RFC-850/asctime forms are documented-omitted.
@@ -8426,6 +8481,39 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             _ => return Ok(None),
         }));
     }
+    if class == "Ljava/nio/file/PathMatcher;" {
+        return Ok(Some(match name {
+            "matches" => {
+                let rx_src = match args.first().copied() {
+                    Some(V::Ref(h)) => s(vm, h).unwrap_or_default(),
+                    _ => String::new(),
+                };
+                let path = args
+                    .get(1)
+                    .copied()
+                    .and_then(|v| path_text(vm, v))
+                    .or_else(|| {
+                        args.get(1)
+                            .copied()
+                            .and_then(|v| sv(vm, v))
+                    })
+                    .unwrap_or_default();
+                let chars: Vec<char> = path.chars().collect();
+                let hit = rx::Rx::compile_cached(&rx_src)
+                    .and_then(|rx| rx.find(&chars, 0, 0, chars.len()));
+                // full-match semantics: the match must span the input
+                let yes = match hit {
+                    Some(m) => {
+                        m.first().copied().flatten() == Some(0)
+                            && m.get(1).copied().flatten() == Some(chars.len())
+                    }
+                    _ => false,
+                };
+                Some(V::I32(yes as i32))
+            }
+            _ => return Ok(None),
+        }));
+    }
     if class == "Ljava/nio/file/FileSystem;" {
         // Glue surface: a path's filesystem object. Real usage in the
         // java8.nio backport only ever routes back to the provider.
@@ -8454,6 +8542,26 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 Some(host(vm, "Ljava/nio/file/Path;", HostState::Path(out)))
             }
             "getSeparator" => Some(jstr(vm, "/")),
+            "getPathMatcher" => {
+                // defect #185: unimplemented — glob filtering in file
+                // pickers/managers. Store the compiled regex source on
+                // the matcher object; the PathMatcher lane dispatches
+                // matches() through it.
+                let spec = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+
+                let rx_src = if let Some(g) = spec.strip_prefix("glob:") {
+                    glob_to_regex(g)
+                } else if let Some(r) = spec.strip_prefix("regex:") {
+                    r.to_string()
+                } else {
+                    glob_to_regex(&spec)
+                };
+                Some(host(
+                    vm,
+                    "Ljava/nio/file/PathMatcher;",
+                    HostState::StrBuf(rx_src),
+                ))
+            }
             "isOpen" | "isReadOnly" => Some(V::I32(1)),
             _ => return Ok(None),
         }));
@@ -56294,6 +56402,55 @@ mod files_walk_probe_tests {
             other => panic!("list unresolved"),
         }
         let _ = std::fs::remove_dir_all(super::fspath(&vm, "walk-probe"));
+    }
+}
+
+#[cfg(test)]
+mod pathmatcher_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #185 — getPathMatcher unimplemented. java glob semantics:
+    /// `*` within a segment, `**` across segments, `?` one char.
+    #[test]
+    fn probe_pathmatcher_glob() {
+        // glob_to_regex unit vectors
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FS: &str = "Ljava/nio/file/FileSystem;";
+        const PM: &str = "Ljava/nio/file/PathMatcher;";
+        let fsv = host(&mut vm, FS, HostState::Empty);
+        let mk = move |vm: &mut crate::Vm, spec: &str| -> V {
+            let sv2 = jstr(vm, spec);
+            match crate::jdk::call(vm, FS, "getPathMatcher", "(Ljava/lang/String;)Ljava/nio/file/PathMatcher;", &[fsv, sv2]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("getPathMatcher unresolved for {spec}"),
+            }
+        };
+        let matches = |vm: &mut crate::Vm, m: V, path: &str| -> bool {
+            let pv = host(vm, "Ljava/nio/file/Path;", HostState::StrBuf(path.to_string()));
+            match crate::jdk::call(vm, PM, "matches", "(Ljava/nio/file/Path;)Z", &[m, pv]) {
+                Ok(Some(Some(v))) => i32v(v) != 0,
+                other => panic!("matches unresolved"),
+            }
+        };
+        let star = mk(&mut vm, "glob:*.txt");
+        assert!(matches(&mut vm, star, "notes.txt"), "*.txt hits notes.txt");
+        assert!(!matches(&mut vm, star, "notes.md"), "*.txt misses notes.md");
+        assert!(!matches(&mut vm, star, "a/b.txt"), "* does not cross segments");
+        let dstar = mk(&mut vm, "glob:**.txt");
+        assert!(matches(&mut vm, dstar, "a/b.txt"), "** crosses segments");
+        let q = mk(&mut vm, "glob:a?.txt");
+        assert!(matches(&mut vm, q, "ab.txt"), "? one char");
+        assert!(!matches(&mut vm, q, "abc.txt"), "? not two chars");
     }
 }
 

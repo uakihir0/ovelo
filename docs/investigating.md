@@ -53787,3 +53787,8 @@ cont.8295 (defect #184 Files.walk/list): unimplemented — walk streams the whol
 tree (incl. the start path, recursive); list is direct-children-only. Eager
 depth-first snapshot implementations pinned: walk counts 4 in a nested probe
 tree, list counts 2.
+
+cont.8296 (defect #185 FileSystem.getPathMatcher): unimplemented — glob
+filtering in file pickers/managers. glob→regex compiler (`*` within segment,
+`**` across, `?` single non-separator, `[...]` classes) + PathMatcher.matches
+with full-span semantics. Pin locks the segment-crossing distinction.
