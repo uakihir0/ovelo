@@ -96,3 +96,20 @@ monotonic clock by N (compose animation progress is computed from
 frame-time deltas, so transitions complete in 1/N wall time) while
 leaving `currentTimeMillis` real — use it for verification runs whose
 flows cross scroll or transition animations.
+
+## Scroll-gesture gotchas
+
+A swipe whose DOWN event lands inside a text field is consumed for text
+selection, not scrolling — the drag never reaches the scrollable
+container. In dense forms (feeder's edit-feed screen is the canonical
+case: big multiline fields fill mid-screen) start swipes on passive
+content or a margin, never at x centered on a field. Symptom of this
+trap: pre/post-swipe captures are pixel-identical (verified on the
+edit-feed column, cont.7858 era). Separately: modern compose screens
+often compress or shift their scrolling content so action buttons are
+already visible at composition — ALWAYS check with a shadowless capture
+(`screencapture -o`) whether the target is already visible before
+scripting any scroll at all. `screencapture -l` WITHOUT `-o` includes
+the window shadow: capture dimensions then exceed the logical window
+non-uniformly and every coordinate measured from such a capture is
+wrong by tens of px.
