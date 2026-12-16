@@ -16593,6 +16593,65 @@ mod regex_capture_probe_tests {
 }
 
 #[cfg(test)]
+mod threadlocal_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const TL: &str = "Ljava/lang/ThreadLocal;";
+
+    /// ThreadLocal core: get before set is null (no initialValue
+    /// override), set/get round trip, remove restores the unset state —
+    /// per-thread context propagation depends on the discipline.
+    #[test]
+    fn probe_threadlocal_core() {
+        let mut vm = avm();
+        let tl = host(&mut vm, TL, HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, TL, "<init>", "()V", &[tl]);
+        assert!(r0.is_ok(), "ctor ok");
+        // unset — null
+        match crate::jdk::call(&mut vm, TL, "get", "()Ljava/lang/Object;", &[tl]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "unset null"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // set then get
+        let v1 = jstr(&mut vm, "threadval");
+        let _ = crate::jdk::call(&mut vm, TL, "set", "(Ljava/lang/Object;)V", &[tl, v1]);
+        match crate::jdk::call(&mut vm, TL, "get", "()Ljava/lang/Object;", &[tl]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("threadval"), "round trip"),
+            _ => panic!("get unresolved"),
+        }
+        // remove — back to null
+        let _ = crate::jdk::call(&mut vm, TL, "remove", "()V", &[tl]);
+        match crate::jdk::call(&mut vm, TL, "get", "()Ljava/lang/Object;", &[tl]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "remove clears"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // two threadlocals are independent
+        let tl2 = host(&mut vm, TL, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, TL, "<init>", "()V", &[tl2]);
+        let v2 = jstr(&mut vm, "other");
+        let _ = crate::jdk::call(&mut vm, TL, "set", "(Ljava/lang/Object;)V", &[tl2, v2]);
+        match crate::jdk::call(&mut vm, TL, "get", "()Ljava/lang/Object;", &[tl]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "independent instances"),
+            _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};
