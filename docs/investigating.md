@@ -52450,3 +52450,11 @@ clickview "START TIMER" hit=true → pomodoro clock face appears
 38s apart show the hand ROTATED clockwise ~9° — consistent with
 real-time advance (25min/revolution ⇒ ~9° per 38s). Click → state
 machine → animated real-time clock chain verified.
+
+cont.8090 (defect-#142 self-review catch: now(Clock) overload
+discrimination): the zone-argument fix would have misread a Clock
+receiver-shape arg as a zone object (dropping to UTC). now(Clock)
+honors the clock's withZone-carried zone (P_DATA2), falling back to
+host tz for bare system clocks. Caught in post-merge self-review of
+the overload shapes — exactly why the overload families need
+argument-shape discrimination.

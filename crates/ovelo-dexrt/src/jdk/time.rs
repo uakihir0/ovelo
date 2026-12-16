@@ -1951,8 +1951,24 @@ fn zoneddatetime_call_as(vm: &mut Vm, zclass: &str, name: &str, args: &[V]) -> R
                 // silently ignored, so now(UTC) on a zoned host produced
                 // host-local wall times (defect #142).
                 // static factory: the zone is the FIRST argument (no
-                // receiver in static invocation shapes)
+                // receiver in static invocation shapes). now(Clock) is
+                // a DIFFERENT overload — a Clock arg carries its own
+                // millis+zone, and treating it as a zone object would
+                // misresolve to UTC.
                 let zv = args.first().copied().unwrap_or(V::Ref(0));
+                let is_clock = matches!(zv, V::Ref(h) if h != 0 && class_of(vm, zv).contains("Clock"));
+                // now(Clock): the clock's own zone applies (withZone
+                // carries it in P_DATA2); absent that, systemDefaultZone
+                // behavior — host tz. Clock millis are host-now here.
+                let zv = if is_clock {
+                    match zv {
+                        V::Ref(ch) => crate::jdk::pseudo_get(vm, ch, crate::jdk::P_DATA2)
+                            .unwrap_or(V::Ref(0)),
+                        _ => V::Ref(0),
+                    }
+                } else {
+                    zv
+                };
                 let has_zone = matches!(zv, V::Ref(h) if h != 0);
                 let off = if has_zone {
                     zone_off_ms_at(vm, zv, n)
