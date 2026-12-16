@@ -50075,3 +50075,10 @@ parity, LIFO push/pop, non-destructive peek, EmptyStackException on
 empty pop — legacy-collection chapter closed. The 20-run flake hunt
 completed with zero failures: the pre-cont.7857 1-failed instance
 (~1-in-27 rarity) remains uncaptured; continuing to watch.
+
+cont.7861 (PriorityQueue/ArrayDeque contracts pinned healthy): PQ
+peek/poll return ascending natural order, empty poll null, ArrayDeque
+FIFO/LIFO dual mode correct. Harness lesson banked: i32v does NOT
+unbox host Integer objects — probe extraction must invoke intValue
+(the guest-bytecode path); a naive i32v(peek) reads 0 for every
+boxed element and mimics an ordering defect.
