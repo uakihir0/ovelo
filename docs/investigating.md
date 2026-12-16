@@ -51389,6 +51389,16 @@ cont.8010 (char classification pinned healthy): digit/letter/whitespace
 discrimination, radix digit extraction, invalid -1. Full census
 rotation re-confirmed (scalar+instantiate).
 
+cont.7992 — breadth census16 (18/20 render): vouchercalc, canidrive(22),
+tabletoptools(13), playhex.twa, clipboardeditor, keystoneradio(23),
+recorder.lite(16), enforcedoze, quoter, unitconverterultimate(11),
+privacyfriendlyfoodtracker(21), smsscheduler, onetwo, fossify.keyboard,
+friendalert(15), tonuino(20), sudoq all render windows — evidence
+screenshots committed. devinettes blankish, piratedice nowin this run
+(cold-boot variance — it rendered a compass before). New verifiable
+candidates surfaced: unitconverterultimate (text-button conversion
+chains), tabletoptools (dice seekbar renders), sudoq.
+
 cont.8011 (import hygiene sweep): 9 unused-import/variable warnings
 from probe churn removed — clippy gate clean again, full suite green.
 
