@@ -50475,3 +50475,9 @@ variants resolve, canonical name uppercase-stable, unknown charsets
 throw. Receiver-extraction scan: the prim() unboxing helper covers
 the xxxValue family correctly; static numeric bit ops receive raw
 primitives — the isNaN defect was isolated, not systemic.
+
+cont.7898 (file path decomposition pinned healthy): last-segment
+names, parent prefixes, absolute detection exact. Third module-name
+collision — file_path_probe_tests already existed; renamed. Going
+forward the insertion script greps the target file for the intended
+module name first.
