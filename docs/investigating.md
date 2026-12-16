@@ -53035,3 +53035,9 @@ Evidence captures: /tmp/reader-rendered-evidence.png (fully rendered
 2.24.0 article at tap+4s). Note the parse is still pure interpretation
 — tier-2 compilation remains the structural answer, but the scaffolding
 cost that dominated the lane is gone.
+
+cont.8228 — numbering note: entries cont.8065-8079 (deufeitage
+verification through boot regression record) were written against a
+stale tail scan and collide with same-numbered lane entries; the
+content is distinct (verification-lane evidence), numbering resumes
+at the true tail here.
