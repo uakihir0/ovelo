@@ -52238,3 +52238,11 @@ flags are STEPFL-bitmask hoisted, DSDDBG/PREFDBG/PERMDEBUG are
 OnceLock-cached or per-file-open cold, jdk-layer reads are cold paths.
 Fix (queued behind the running gate suite, verified unfixed upstream at
 8222c44cf): memoize once per process — the flag is process-launch state.
+
+cont.8080 (defect #140: ZonedDateTime.getZone constant-UTC stand-in +
+ZoneOffset rendering): the zone object now rides the temporal as a
+pseudo — stored at ofInstant (verbatim) and parse (minted ZoneOffset),
+propagated through arithmetic/withX/truncation alongside the offset.
+getZone answers it. Companion fix: v_to_s rendered ZoneOffset's
+millis-shaped host in the legacy wall format (a zone printed as a fake
+1970 date) — ISO offset ids now.
