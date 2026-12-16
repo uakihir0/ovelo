@@ -53967,3 +53967,9 @@ cont.8316 (defect #198 Comparator.nullsFirst/nullsLast): unimplemented factory
 pair — null-tolerant sorting (sorted lists over nullable data) unresolves.
 Mode-keyed dispatch extended (7/8, wrapped comparator in the keyfn slot);
 null==null→0, delegate otherwise, null inner = natural order per spec.
+
+cont.8317 (defect #199 IDN punycode): toASCII/toUnicode were identity
+passthroughs — non-ASCII domains (münchen.de, 日本.jp) went out unencoded or
+returned undecoded. RFC 3492 implemented (encode+decode, bias adaptation,
+correct a-z/0-9 digit alphabet) — oracle vectors xn--mnchen-3ya /
+xn--wgv71a verified against the python codec, round-trips pinned.

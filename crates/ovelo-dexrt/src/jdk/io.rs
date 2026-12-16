@@ -1964,9 +1964,18 @@ pub(crate) fn call(
         url_codec(vm, name, args)
     } else if class == "Ljava/net/IDN;" {
         match name {
-            // IDN.toASCII: ASCII input passes through unchanged; the
-            // punycode path only matters for non-ASCII domains.
-            "toASCII" | "toUnicode" => Some(args.first().copied().unwrap_or(V::Ref(0))),
+            // defect #199: was an identity passthrough — punycode never
+            // ran, so non-ASCII domains (münchen.de, 日本.jp) went out
+            // unencoded or came back un-decoded. RFC 3492 per label.
+            "toASCII" | "toUnicode" => {
+                let input = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let out = if name == "toASCII" {
+                    idn_to_ascii(&input)
+                } else {
+                    idn_to_unicode(&input)
+                };
+                Some(jstr(vm, &out))
+            }
             _ => return Ok(None),
         }
         .map(Some)
@@ -5338,6 +5347,204 @@ fn urlconn_header_index(vm: &mut Vm, h: u32, idx: i32, key: bool) -> V {
 /// segments, `?` one non-separator char, `[...]` classes pass through,
 /// everything else quotes literally. Syntax prefix `glob:` is stripped
 /// by the caller; `regex:` passes through verbatim.
+/// punycode digit alphabet: values 0-25 encode as a-z, 26-35 as 0-9.
+fn punycode_digit(v: u32) -> char {
+    if v < 26 {
+        (b'a' + v as u8) as char
+    } else {
+        (b'0' + (v - 26) as u8) as char
+    }
+}
+
+/// RFC 3492 punycode — encodes the non-ASCII portion of one DNS label
+/// (input as scalar chars). java's IDN.toASCII applies this per label
+/// with the `xn--` marker.
+fn punycode_encode(label: &[char]) -> String {
+    const BASE: u32 = 36;
+    const TMIN: u32 = 1;
+    const TMAX: u32 = 26;
+    const SKEW: u32 = 38;
+    const DAMP: u32 = 700;
+    const INITIAL_BIAS: u32 = 72;
+    const INITIAL_N: u32 = 128;
+    let mut out = String::new();
+    // basic code points copy first
+    for &c in label {
+        if (c as u32) < 0x80 {
+            out.push(c);
+        }
+    }
+    let basic = out.chars().count();
+    if basic == label.len() {
+        return out;
+    }
+    if basic > 0 {
+        out.push('-');
+    }
+    let mut n = INITIAL_N;
+    let mut delta = 0u64;
+    let mut bias = INITIAL_BIAS;
+    let mut h = basic;
+    while h < label.len() {
+        let mut m = u32::MAX;
+        for &c in label {
+            let cp = c as u32;
+            if cp >= n && cp < m {
+                m = cp;
+            }
+        }
+        delta += (m - n) as u64 * (h + 1) as u64;
+        n = m;
+        for &c in label {
+            let cp = c as u32;
+            if cp < n {
+                delta += 1;
+            } else if cp == n {
+                let mut q = delta;
+                let mut k = BASE;
+                loop {
+                    let t = if k <= bias {
+                        TMIN
+                    } else if k >= bias + TMAX {
+                        TMAX
+                    } else {
+                        k - bias
+                    };
+                    if q < t as u64 {
+                        break;
+                    }
+                    let digit = (t as u64 + (q - t as u64) % (BASE - t) as u64) as u32;
+                    out.push(punycode_digit(digit));
+                    q = (q - t as u64) / (BASE - t) as u64;
+                    k += BASE;
+                }
+                out.push(punycode_digit(q as u32));
+                // adapt bias
+                let delta2 = if h == basic { delta / DAMP as u64 } else { delta / 2 };
+                bias = {
+                    let mut d = delta2;
+                    d += delta2 / (h + 1) as u64;
+                    let mut k2 = 0u64;
+                    while d > ((BASE - TMIN) as u64 * TMAX as u64) / 2 {
+                        d /= (BASE - TMIN) as u64;
+                        k2 += BASE as u64;
+                    }
+                    (k2 + ((BASE - TMIN + 1) as u64 * d) / (d + SKEW as u64)) as u32
+                };
+                delta = 0;
+                h += 1;
+            }
+        }
+        delta += 1;
+        n += 1;
+    }
+    out
+}
+
+/// RFC 3492 punycode decode of the encoded tail (chars after `xn--`
+/// minus basic-codepoint prefix handling already normalized by caller):
+/// caller passes the FULL raw encoded label tail (e.g. "nxca-ff0"
+/// includes basic run + separator + deltas).
+fn punycode_decode(enc: &str) -> Option<Vec<char>> {
+    const BASE: u32 = 36;
+    const TMIN: u32 = 1;
+    const TMAX: u32 = 26;
+    const SKEW: u32 = 38;
+    const DAMP: u32 = 700;
+    const INITIAL_BIAS: u32 = 72;
+    const INITIAL_N: u32 = 128;
+    let chars: Vec<char> = enc.chars().collect();
+    // split at the LAST hyphen: everything before is the basic run
+    let (basic_len, mut i) = match chars.iter().rposition(|&c| c == '-') {
+        Some(p) => (p, p + 1),
+        None => (0, 0),
+    };
+    let mut out: Vec<char> = chars[..basic_len.min(chars.len())].to_vec();
+    let mut n = INITIAL_N;
+    let mut bias = INITIAL_BIAS;
+    // decode index `pos_in` per RFC 3492: delta accumulates into the
+    // index; oldindex remembers it across iterations.
+    let mut pos_in = 0u64;
+    while i < chars.len() {
+        let mut w = 1u64;
+        let mut k = BASE;
+        let oldindex = pos_in;
+        loop {
+            let c = *chars.get(i)?;
+            // punycode digits: a-z = 0-25, 0-9 = 26-35 (NOT base36 order)
+            let digit = match c {
+                'a'..='z' => (c as u32 - 'a' as u32) as u64,
+                '0'..='9' => (26 + c as u32 - '0' as u32) as u64,
+                _ => return None,
+            };
+            i += 1;
+            pos_in = pos_in.checked_add(digit.checked_mul(w)?)?;
+            let t = if k <= bias {
+                TMIN
+            } else if k >= bias + TMAX {
+                TMAX
+            } else {
+                k - bias
+            } as u64;
+            if digit < t {
+                break;
+            }
+            w = w.checked_mul(BASE as u64 - t)?;
+            k += BASE;
+        }
+        let out_len_next = out.len() as u64 + 1;
+        let delta = pos_in - oldindex;
+        // adapt(delta, numpoints, firsttime)
+        let mut d = if oldindex == 0 { delta / DAMP as u64 } else { delta / 2 };
+        d += d / out_len_next;
+        let mut k2 = 0u64;
+        while d > ((BASE - TMIN) as u64 * TMAX as u64) / 2 {
+            d /= (BASE - TMIN) as u64;
+            k2 += BASE as u64;
+        }
+        bias = (k2 + ((BASE - TMIN + 1) as u64 * d) / (d + SKEW as u64)) as u32;
+        n = n.checked_add((delta / out_len_next) as u32)?;
+        pos_in = (oldindex + delta) % out_len_next;
+        let pos = pos_in as usize;
+        out.insert(pos, char::from_u32(n)?);
+        pos_in += 1;
+    }
+    Some(out)
+}
+
+/// java IDN.toASCII: per-label — ASCII-clean labels pass; labels with
+/// non-ASCII become `xn--` + punycode.
+fn idn_to_ascii(name: &str) -> String {
+    name.split('.')
+        .map(|label| {
+            if label.bytes().all(|b| b < 0x80) {
+                label.to_string()
+            } else {
+                let chars: Vec<char> = label.chars().collect();
+                format!("xn--{}", punycode_encode(&chars))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+/// java IDN.toUnicode: decode `xn--` labels; leave others alone.
+fn idn_to_unicode(name: &str) -> String {
+    name.split('.')
+        .map(|label| {
+            if let Some(tail) = label.strip_prefix("xn--") {
+                match punycode_decode(tail) {
+                    Some(decoded) => decoded.iter().collect::<String>(),
+                    None => label.to_string(),
+                }
+            } else {
+                label.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
 fn glob_to_regex(pat: &str) -> String {
     let mut out = String::from("^");
     let b: Vec<char> = pat.chars().collect();
@@ -56664,7 +56871,7 @@ mod jarinputstream_probe_tests {
             match next {
                 Ok(Some(Some(V::Ref(0)))) => break,
                 Ok(Some(Some(V::Ref(h)))) if h != 0 => names += 1,
-                other => break,
+                _ => break,
             }
         }
         assert!(names >= 1, "at least one entry iterated, got {names}");
@@ -56738,7 +56945,6 @@ mod matcher_region_anchor_probe_tests {
 #[cfg(test)]
 mod scanner_bignum_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #196 — Scanner.nextBigInteger/nextBigDecimal unimplemented.
     #[test]
@@ -56770,7 +56976,7 @@ mod scanner_bignum_probe_tests {
                     _ => panic!("toString unresolved"),
                 }
             }
-            other => panic!("nextBigInteger unresolved"),
+            _ => panic!("nextBigInteger unresolved"),
         }
         // nextBigDecimal
         let r2 = crate::jdk::call(&mut vm, SC, "nextBigDecimal", "", &[sc]);
@@ -56785,8 +56991,47 @@ mod scanner_bignum_probe_tests {
                     _ => panic!("toPlainString unresolved"),
                 }
             }
-            other => panic!("nextBigDecimal unresolved"),
+            _ => panic!("nextBigDecimal unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod idn_probe_tests {
+    use crate::jdk::*;
+
+    /// defect #199 — IDN.toASCII/toUnicode were identity passthroughs.
+    /// Oracle: python idna codec.
+    #[test]
+    fn probe_idn_punycode() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const IDN: &str = "Ljava/net/IDN;";
+        let call = |vm: &mut crate::Vm, name: &str, input: &str| -> String {
+            let ij = jstr(vm, input);
+            match crate::jdk::call(vm, IDN, name, "", &[ij]) {
+                Ok(Some(Some(v))) => sv(vm, v).unwrap_or_default(),
+                _ => panic!("IDN.{name} unresolved"),
+            }
+        };
+        // ascii passthrough
+        assert_eq!(call(&mut vm, "toASCII", "example.com"), "example.com");
+        // known punycode vectors (python 'idna' codec oracle)
+        assert_eq!(call(&mut vm, "toASCII", "münchen.de"), "xn--mnchen-3ya.de");
+        assert_eq!(call(&mut vm, "toASCII", "日本.jp"), "xn--wgv71a.jp");
+        // round-trip
+        assert_eq!(call(&mut vm, "toUnicode", "xn--mnchen-3ya.de"), "münchen.de");
+        assert_eq!(call(&mut vm, "toUnicode", "xn--wgv71a.jp"), "日本.jp");
+        // non-prefixed labels decode as-is
+        assert_eq!(call(&mut vm, "toUnicode", "plain.org"), "plain.org");
     }
 }
 

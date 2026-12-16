@@ -4272,16 +4272,6 @@ fn boxed_call(
         } else {
             V::I32(i32v(args[0]) & i32v(args[0]).wrapping_neg())
         })),
-        "reverse" => Some(Some(if class == "Ljava/lang/Long;" {
-            V::I64(i64v(args[0]).reverse_bits())
-        } else {
-            V::I32(i32v(args[0]).reverse_bits())
-        })),
-        "reverseBytes" => Some(Some(match class {
-            "Ljava/lang/Long;" => V::I64(i64v(args[0]).swap_bytes()),
-            "Ljava/lang/Short;" => V::I32((i32v(args[0]) as i16).swap_bytes() as i32),
-            _ => V::I32(i32v(args[0]).swap_bytes()),
-        })),
         "rotateLeft" | "rotateRight" => {
             let d = match args[1] {
                 V::I64(l) => l as u32,

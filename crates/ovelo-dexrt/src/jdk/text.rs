@@ -4776,7 +4776,6 @@ mod df_affix_probe_tests {
 #[cfg(test)]
 mod sdf_format_fuzz_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// SimpleDateFormat format-oracle fuzz: random millis rendered in
     /// UTC must match the civil-math inverse exactly (leap years,
