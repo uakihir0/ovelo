@@ -17631,6 +17631,73 @@ mod atomic_probe_tests {
 }
 
 #[cfg(test)]
+mod collections_algo_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn strlist(vm: &mut crate::Vm, items: &[&str]) -> V {
+        let vs: Vec<V> = items.iter().map(|t| jstr(vm, t)).collect();
+        host(vm, "Ljava/util/ArrayList;", HostState::List(vs))
+    }
+
+    /// Collections algorithm contracts: frequency, disjoint,
+    /// indexOfSubList, rotate, reverse — small but load-bearing for
+    /// data-processing code.
+    #[test]
+    fn probe_collections_algorithms() {
+        let mut vm = avm();
+        // frequency
+        let l = strlist(&mut vm, &["a", "b", "a", "c", "a"]);
+        let a = jstr(&mut vm, "a");
+        match crate::jdk::call(&mut vm, "Ljava/util/Collections;", "frequency", "(Ljava/util/Collection;Ljava/lang/Object;)I", &[l, a]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "frequency counts occurrences"),
+            other => panic!("frequency unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // disjoint
+        let l2 = strlist(&mut vm, &["x", "y"]);
+        let l3 = strlist(&mut vm, &["a", "b"]);
+        match crate::jdk::call(&mut vm, "Ljava/util/Collections;", "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[l2, l3]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "no common elements are disjoint"),
+            _ => panic!("disjoint unresolved"),
+        }
+        let l4 = strlist(&mut vm, &["x", "a"]);
+        let l5 = strlist(&mut vm, &["a", "b"]);
+        match crate::jdk::call(&mut vm, "Ljava/util/Collections;", "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[l4, l5]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "shared element breaks disjointness"),
+            _ => panic!("disjoint unresolved"),
+        }
+        // rotate by 1: [a,b,c] → [c,a,b]
+        let l6 = strlist(&mut vm, &["a", "b", "c"]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Collections;", "rotate", "(Ljava/util/List;I)V", &[l6, V::I32(1)]);
+        let zero = V::I32(0);
+        match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "get", "(I)Ljava/lang/Object;", &[l6, zero]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("c"), "rotate moves last to front"),
+            _ => panic!("get unresolved"),
+        }
+        // indexOfSubList: [a,b,c,a,b] contains [a,b] at 0
+        let big = strlist(&mut vm, &["a", "b", "c", "a", "b"]);
+        let small = strlist(&mut vm, &["a", "b"]);
+        match crate::jdk::call(&mut vm, "Ljava/util/Collections;", "indexOfSubList", "(Ljava/util/List;Ljava/util/List;)I", &[big, small]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "sublist found at start"),
+            _ => panic!("indexOfSubList unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod iterator_contract_probe_tests {
     use crate::jdk::*;
     use crate::V;

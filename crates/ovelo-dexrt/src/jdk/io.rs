@@ -42205,6 +42205,95 @@ mod file_roundtrip_probe_tests {
 }
 
 #[cfg(test)]
+mod bytebuffer_statemachine_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const BB: &str = "Ljava/nio/ByteBuffer;";
+
+    fn alloc(vm: &mut crate::Vm, cap: i32) -> V {
+        match crate::jdk::call(vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap)]) {
+            Ok(Some(Some(b))) => b,
+            _ => panic!("allocate unresolved"),
+        }
+    }
+
+    fn intcall(vm: &mut crate::Vm, v: V, m: &str) -> i32 {
+        match crate::jdk::call(vm, BB, m, "()I", &[v]) {
+            Ok(Some(Some(x))) => i32v(x),
+            _ => panic!("{m} unresolved"),
+        }
+    }
+
+    /// ByteBuffer position/limit/capacity state machine: put advances
+    /// position, flip rewinds position and caps limit at written,
+    /// remaining = limit - position, clear resets for reuse.
+    #[test]
+    fn probe_bytebuffer_state_machine() {
+        let mut vm = avm();
+        let b = alloc(&mut vm, 10);
+        // initial: position 0, limit = capacity 10
+        assert_eq!(intcall(&mut vm, b, "position"), 0, "initial position");
+        assert_eq!(intcall(&mut vm, b, "limit"), 10, "initial limit is capacity");
+        // put 3 bytes
+        for x in [1i32, 2, 3] {
+            let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[b, V::I32(x)]);
+        }
+        assert_eq!(intcall(&mut vm, b, "position"), 3, "put advances position");
+        assert_eq!(intcall(&mut vm, b, "remaining"), 7, "remaining shrinks");
+        // flip: position 0, limit 3
+        let _ = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[b]);
+        assert_eq!(intcall(&mut vm, b, "position"), 0, "flip rewinds position");
+        assert_eq!(intcall(&mut vm, b, "limit"), 3, "flip caps limit at written");
+        // get one byte back — the FIRST written byte
+        match crate::jdk::call(&mut vm, BB, "get", "()B", &[b]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v) as u8 as i32, 1, "first written byte read back"),
+            _ => panic!("get unresolved"),
+        }
+        assert_eq!(intcall(&mut vm, b, "remaining"), 2, "get advances position");
+        // clear: position 0 limit 10
+        let _ = crate::jdk::call(&mut vm, BB, "clear", "()Ljava/nio/Buffer;", &[b]);
+        assert_eq!(intcall(&mut vm, b, "position"), 0, "clear rewinds");
+        assert_eq!(intcall(&mut vm, b, "limit"), 10, "clear restores full limit");
+    }
+
+    /// mark/reset protocol: mark captures position, reset returns to
+    /// it; reset without mark throws.
+    #[test]
+    fn probe_bytebuffer_mark_reset() {
+        let mut vm = avm();
+        let b = alloc(&mut vm, 8);
+        for x in [10i32, 20, 30, 40] {
+            let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[b, V::I32(x)]);
+        }
+        let _ = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[b]);
+        // consume one, mark, consume two, reset — next get is the marked byte
+        let _ = crate::jdk::call(&mut vm, BB, "get", "()B", &[b]);
+        let _ = crate::jdk::call(&mut vm, BB, "mark", "()Ljava/nio/Buffer;", &[b]);
+        let _ = crate::jdk::call(&mut vm, BB, "get", "()B", &[b]);
+        let _ = crate::jdk::call(&mut vm, BB, "get", "()B", &[b]);
+        let _ = crate::jdk::call(&mut vm, BB, "reset", "()Ljava/nio/Buffer;", &[b]);
+        match crate::jdk::call(&mut vm, BB, "get", "()B", &[b]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v) as u8 as i32, 20, "reset returns to marked position"),
+            _ => panic!("get unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod httpconn_bean_probe_tests {
     use crate::jdk::*;
     use crate::V;

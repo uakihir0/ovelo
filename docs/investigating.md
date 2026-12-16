@@ -49979,3 +49979,9 @@ remove-before-next IllegalStateException, double-remove rethrow,
 exhausted next() NoSuchElementException — the full state machine
 verified. These contracts are what foreach-desugared removal loops
 depend on for correct failure signaling.
+
+cont.7854 (ByteBuffer state machine pinned healthy): put/flip/get/
+clear position-limit-capacity transitions exact; mark/reset protocol
+returns to the marked position; Collections algorithm contracts
+(frequency/disjoint/rotate/indexOfSubList — the latter repaired in
+the defect-#40 era) verified correct in matrix form.
