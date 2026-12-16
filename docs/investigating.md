@@ -52678,3 +52678,12 @@ merge into the ctor rule pack in place (minting one when absent),
 setDSTSavings writes the savings slot. Zones constructed empty and
 programmed by mutation — the shape the strict-Calendar deferral note
 flagged — now evaluate through the rule engine like ctor-built ones.
+
+cont.8204 (pseudo-key collision repair + merge-gate lesson): the
+mutation arms introduced duplicate-value aliases (P_STZ_DST2/3) which
+the collision audit pin caught — AND the pre-merge suite run visibly
+FAILED yet the merge chain pushed anyway because grep exiting 0 on a
+match doesn't gate the chain. Fixed by hoisting P_STZ_DST to module
+scope (single definition). HARDENING LESSON: merge chains must abort
+when the suite output is not '0 failed' — grep matching FAILED text
+does not stop && chains.

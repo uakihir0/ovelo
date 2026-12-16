@@ -215,6 +215,9 @@ pub(crate) const P_ZONED_OFF: u32 = u32::MAX - 5066;
 /// (ZoneId/ZoneOffset host) — getZone answers it and arithmetic
 /// re-resolves DST offsets through it.
 pub(crate) const P_ZONED_ZONE: u32 = u32::MAX - 7027;
+/// SimpleTimeZone DST-savings pseudo slot (shared across ctor and
+/// mutation arms — duplicate local aliases tripped the collision audit).
+pub(crate) const P_STZ_DST: u32 = u32::MAX - 7022;
 pub(crate) const P_INSTANT_NANO: u32 = u32::MAX - 7001;
 // Period component slots — java stores years/months/days SEPARATELY
 // (Period.of(1, 14, 0).getMonths() is 14, not normalized), so each
@@ -302,7 +305,6 @@ fn stz_rule_ms(year: i64, month: i64, day: i64, dow: i64, time: i64) -> i64 {
 /// carries a ctor-installed rule pack, None for id-based zones.
 fn stz_offset_ms(vm: &Vm, zone_h: u32, at_ms: i64) -> Option<i64> {
     let raw = pseudo_get(vm, zone_h, P_DATA).map(i64v)?;
-    const P_STZ_DST: u32 = u32::MAX - 7022;
     let dst = pseudo_get(vm, zone_h, P_STZ_DST).map(i64v).unwrap_or(0);
     let rules = match pseudo_get(vm, zone_h, P_META) {
         Some(V::Ref(h)) => match vm.heap.get(h) {
@@ -1497,7 +1499,6 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             // startDOW, startTime, endMonth, endDay, endDOW, endTime
             // [, dstSavings]]) — store the rule pack per-instance; the
             // zone arms consult it before the id-based lanes.
-            const P_STZ_DST: u32 = u32::MAX - 7022;
             let this = match args.first() {
                 Some(V::Ref(h)) => *h,
                 _ => 0,
@@ -1565,16 +1566,14 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             let arr2 = arr(vm, "J", merged);
             pseudo_set(vm, this, P_META, arr2);
             // DST savings default when rules exist but none was set
-            const P_STZ_DST2: u32 = u32::MAX - 7022;
-            if pseudo_get(vm, this, P_STZ_DST2).is_none() {
-                pseudo_set(vm, this, P_STZ_DST2, V::I64(3_600_000));
+            if pseudo_get(vm, this, P_STZ_DST).is_none() {
+                pseudo_set(vm, this, P_STZ_DST, V::I64(3_600_000));
             }
             None
         }
         "setDSTSavings" => {
-            const P_STZ_DST3: u32 = u32::MAX - 7022;
             if let Some(V::Ref(this)) = args.first() {
-                pseudo_set(vm, *this, P_STZ_DST3, V::I64(i64v(args.get(1).copied().unwrap_or(V::I64(0)))));
+                pseudo_set(vm, *this, P_STZ_DST, V::I64(i64v(args.get(1).copied().unwrap_or(V::I64(0)))));
             }
             None
         }
@@ -1633,7 +1632,6 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "getDSTSavings" => {
             // SimpleTimeZone instances carry their savings in the ctor
             // pack; fixed/id zones save nothing.
-            const P_STZ_DST: u32 = u32::MAX - 7022;
             let h = match args.first() {
                 Some(V::Ref(h)) => *h,
                 _ => 0,
@@ -1647,7 +1645,6 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 Some(V::Ref(h)) => *h,
                 _ => 0,
             };
-            const P_STZ_DST: u32 = u32::MAX - 7022;
             let has_rules = pseudo_get(vm, h, P_STZ_DST).map(i64v).unwrap_or(0) != 0;
             if !has_rules {
                 Some(Some(V::I32(0)))
