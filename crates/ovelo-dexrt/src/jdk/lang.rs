@@ -18400,6 +18400,50 @@ mod weakref_probe_tests {
 }
 
 #[cfg(test)]
+mod sysprops_probe_tests3 {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    const SYS: &str = "Ljava/lang/System;";
+
+    /// System property round trip after defect #118: setProperty
+    /// installs, getProperty reads back, clearProperty removes —
+    /// the library configuration channel.
+    #[test]
+    fn probe_property_roundtrip() {
+        let mut vm = avm();
+        let key = jstr(&mut vm, "probe.test.key");
+        let val = jstr(&mut vm, "probe-value");
+        let _ = crate::jdk::call(&mut vm, SYS, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[key, val]);
+        let key2 = jstr(&mut vm, "probe.test.key");
+        match crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[key2]) {
+            Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("probe-value"), "set then read"),
+            other => panic!("getProperty unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let key3 = jstr(&mut vm, "probe.test.key");
+        let _ = crate::jdk::call(&mut vm, SYS, "clearProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[key3]);
+        let key4 = jstr(&mut vm, "probe.test.key");
+        match crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[key4]) {
+            Ok(Some(Some(x))) => assert!(matches!(x, V::Ref(0)), "cleared absent"),
+            other => panic!("getProperty after clear unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod unicode_block_tests {
     use super::*;
     use ovelo_dex::testdex::{build, C, M};

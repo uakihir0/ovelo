@@ -51447,3 +51447,6 @@ class. E2E confirmation deferred: feeder boot-to-sync chain currently
 sits idle (boot completes to window-open, cpu 0, no sync trigger — same
 quiet shape as healthy runs, but swipes didn't provoke sync in the
 probe; orthogonal input/sync-chain question, not gzip-related).
+
+cont.8020 (property roundtrip pinned healthy): set/read/clear through
+the per-vm store — the defect #118 fix holding.
