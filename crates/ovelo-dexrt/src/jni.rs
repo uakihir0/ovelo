@@ -1959,11 +1959,7 @@ fn field_set_v(obj: u64, id: u64, val: u64) {
         Some(_) => V::Ref(val as u32),
         None => V::I64(val as i64),
     };
-    if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
-        v.heap.get_mut(obj as u32)
-    {
-        fields.insert(f, val);
-    }
+    v.write_instance_field(obj as u32, f, val);
 }
 fn static_get_v(_clazz: u64, id: u64) -> V {
     let Some(g) = fid_of(id) else {

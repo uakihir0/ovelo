@@ -121,11 +121,7 @@ pub(crate) fn point_write(vm: &mut Vm, h: u32, x: i32, y: i32) {
             .field_index_of("Landroid/graphics/Point;", name)
             .map(|g| vm.canon_field(g))
         {
-            if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) =
-                vm.heap.get_mut(h)
-            {
-                fields.insert(f, V::I32(v));
-            }
+            vm.write_instance_field(h, f, V::I32(v));
         }
     }
 }
@@ -155,11 +151,7 @@ pub(crate) fn pointf_write(vm: &mut Vm, h: u32, x: f32, y: f32) {
             .field_index_of("Landroid/graphics/PointF;", name)
             .map(|g| vm.canon_field(g))
         {
-            if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) =
-                vm.heap.get_mut(h)
-            {
-                fields.insert(f, V::F32(v));
-            }
+            vm.write_instance_field(h, f, V::F32(v));
         }
     }
 }
@@ -193,11 +185,7 @@ pub(crate) fn rectf_write(vm: &mut Vm, h: u32, l: f32, t: f32, r: f32, b: f32) {
             .field_index_of("Landroid/graphics/RectF;", name)
             .map(|g| vm.canon_field(g))
         {
-            if let Some(Obj::Instance { fields, .. } | Obj::Host { fields, .. }) =
-                vm.heap.get_mut(h)
-            {
-                fields.insert(f, V::F32(v));
-            }
+            vm.write_instance_field(h, f, V::F32(v));
         }
     }
 }

@@ -3005,12 +3005,75 @@ impl Vm {
     /// arithmetic landed on unrelated same-class fields and read
     /// reference slots as ints — AnkiDroid BackendInit serialization
     /// `i32v Ref` crash).
+    /// Centralized instance-field write (dense-layout step-2 prerequisite,
+    /// cont.8228): legacy map insert AND dense slot mirror in one place.
+    /// Every post-publication write to an Instance's fields must go through
+    /// here so slots stay authoritative; Host receivers pass through to the
+    /// plain insert (they carry no slots — overflow-only by design).
+    pub(crate) fn write_instance_field(&mut self, h: u32, canon_f: GIdx, v: V) -> bool {
+        let obj_class = if let Some(Obj::Instance { class_idx, .. }) = self.heap.get(h) {
+            Some(*class_idx)
+        } else {
+            None
+        };
+        let shadow = obj_class.and_then(|c| self.slot_pos_of(c, canon_f));
+        // Pre-compute the materialization sync BEFORE the mutable heap
+        // borrow: on first materialization the slots must capture the
+        // current map state (construction-time seeds never pass through
+        // this function), or they would read back as layout defaults
+        // once slots become authoritative. Post-materialization writes
+        // all funnel here, so the sync is needed exactly once.
+        let mut seed_sync: Vec<(u32, V)> = Vec::new();
+        if let (Some(c), Some((_, layout_len))) = (obj_class, shadow) {
+            let needs_materialize = matches!(
+                self.heap.get(h),
+                Some(Obj::Instance { slots, .. }) if (slots.len() as u32) < layout_len
+            );
+            if needs_materialize {
+                if let Some(Obj::Instance { fields, .. }) = self.heap.get(h) {
+                    let entries: Vec<(u64, V)> = fields.iter().map(|(k, v)| (*k, *v)).collect();
+                    for (k, val) in entries {
+                        if k != canon_f {
+                            if let Some((p2, _)) = self.slot_pos_of(c, k) {
+                                seed_sync.push((p2, val));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(Obj::Instance { fields, slots, .. }) = self.heap.get_mut(h) {
+            fields.insert(canon_f, v);
+            if let Some((pos, layout_len)) = shadow {
+                let need = layout_len as usize;
+                if slots.len() < need {
+                    let mut vec = std::mem::take(slots).into_vec();
+                    vec.resize(need, V::I32(0));
+                    for (p2, val) in seed_sync.iter() {
+                        if (*p2 as usize) < vec.len() {
+                            vec[*p2 as usize] = *val;
+                        }
+                    }
+                    *slots = vec.into_boxed_slice();
+                }
+                if let Some(cell) = slots.get_mut(pos as usize) {
+                    *cell = v;
+                }
+            }
+        } else if let Some(Obj::Host { fields, .. }) = self.heap.get_mut(h) {
+            fields.insert(canon_f, v);
+        } else {
+            return false;
+        }
+        true
+    }
+
     /// Dense slot position of canon field `f` in instances of
     /// `class_idx`, plus the class's layout length — `None` when `f` is
     /// not in the layout (pseudo keys, foreign host writes). Bulk-warms
     /// the whole class layout into the cache on first miss. Step-1
     /// shadow-write currency; step-2 reads use the same keying.
-    pub(crate) fn slot_pos_of(&mut self, class_idx: GIdx, f: GIdx) -> Option<(u32, u32)> {
+    pub(crate) fn slot_pos_of(&self, class_idx: GIdx, f: GIdx) -> Option<(u32, u32)> {
         let class_idx = self.canon(class_idx);
         if let Some(hit) = self.field_slot_cache.borrow().get(&(class_idx, f)) {
             return *hit;
@@ -3029,7 +3092,7 @@ impl Vm {
         pos
     }
 
-    pub(crate) fn field_layout_of(&mut self, class_idx: GIdx) -> std::rc::Rc<Vec<GIdx>> {
+    pub(crate) fn field_layout_of(&self, class_idx: GIdx) -> std::rc::Rc<Vec<GIdx>> {
         let class_idx = self.canon(class_idx);
         if let Some(hit) = self.field_layout_cache.borrow().get(&class_idx) {
             return hit.clone();
@@ -18908,7 +18971,30 @@ impl Vm {
                     return Err(self.throw_builtin("Ljava/lang/NullPointerException;", &d));
                 }
                 let f = self.canon_field(gi(ins.idx.unwrap_or(0)));
-                let stored = match self.heap.get(h) {
+                // Dense-layout read (cont.8229 step 2, OVELO_DENSE_LAYOUT):
+                // once an instance's slots are materialized they are
+                // authoritative — construction seeds are bulk-synced at
+                // materialization and every later write funnels through
+                // write_instance_field. Unmaterialized objects, unsliced
+                // fields (pseudo/foreign) and Host objects fall through
+                // to the legacy map.
+                static DENSE_LAYOUT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let dense_on = *DENSE_LAYOUT.get_or_init(|| std::env::var_os("OVELO_DENSE_LAYOUT").is_some());
+                let dense_hit = if dense_on {
+                    match self.heap.get(h) {
+                        Some(Obj::Instance { class_idx, slots, .. }) if !slots.is_empty() => {
+                            self.slot_pos_of(*class_idx, f)
+                                .and_then(|(pos, _)| slots.get(pos as usize).copied())
+                                .map(Some)
+                        }
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                let stored = match dense_hit {
+                    Some(hit) => hit,
+                    None => match self.heap.get(h) {
                     Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
                         fields.get(&f).copied()
                     }
@@ -18948,6 +19034,7 @@ impl Vm {
                                 }
                             ),
                         )));
+                    }
                     }
                 };
                 static TMDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -19057,54 +19144,22 @@ impl Vm {
                     }
                 }
                 let iv = self.coerce_field_value(f, r(0)?);
-                // Dense-layout shadow write (cont.8226 step 1): compute the
-                // slot OUTSIDE the heap borrow (slot_pos_of needs &mut self
-                // for its caches), then mirror the write into the object's
-                // slots when the field is a declared member of its class
-                // layout. Reads are untouched — zero behavioral delta.
-                let obj_class = if let Some(Obj::Instance { class_idx, .. }) = self.heap.get(h) {
-                    Some(*class_idx)
-                } else {
-                    None
-                };
-                let shadow = obj_class.and_then(|c| self.slot_pos_of(c, f));
-                let message_obj = match self.heap.get_mut(h) {
-                    Some(Obj::Instance { fields, slots, .. }) => {
-                        fields.insert(f, iv);
-                        if let Some((pos, layout_len)) = shadow {
-                            let need = layout_len as usize;
-                            if slots.len() < need {
-                                let mut v = std::mem::take(slots).into_vec();
-                                v.resize(need, V::I32(0));
-                                *slots = v.into_boxed_slice();
-                            }
-                            if let Some(cell) = slots.get_mut(pos as usize) {
-                                *cell = iv;
-                            }
-                        }
-                        matches!(
-                            self.heap.get(h),
-                            Some(Obj::Host { desc, .. }) if desc == "Landroid/os/Message;"
-                        ) && self.dbg_field_name(f) == "Landroid/os/Message;.obj"
-                    }
-                    Some(Obj::Host { fields, .. }) => {
-                        fields.insert(f, iv);
-                        matches!(
-                            self.heap.get(h),
-                            Some(Obj::Host { desc, .. }) if desc == "Landroid/os/Message;"
-                        ) && self.dbg_field_name(f) == "Landroid/os/Message;.obj"
-                    }
-                    _ => {
-                        return Err(E::Vm(errd(
-                            "dexrt.type",
-                            format!(
-                                "iput h{h} field={} v={:?}",
-                                self.describe_field(gi(ins.idx.unwrap_or(0))),
-                                r(0).ok()
-                            ),
-                        )))
-                    }
-                };
+                // Centralized write — legacy insert + dense slot mirror in
+                // one place (dense-layout step-2 prerequisite, cont.8228).
+                if !self.write_instance_field(h, f, iv) {
+                    return Err(E::Vm(errd(
+                        "dexrt.type",
+                        format!(
+                            "iput h{h} field={} v={:?}",
+                            self.describe_field(gi(ins.idx.unwrap_or(0))),
+                            r(0).ok()
+                        ),
+                    )));
+                }
+                let message_obj = matches!(
+                    self.heap.get(h),
+                    Some(Obj::Host { desc, .. }) if desc == "Landroid/os/Message;"
+                ) && self.dbg_field_name(f) == "Landroid/os/Message;.obj";
                 if message_obj {
                     jdk::pseudo_set(self, h, jdk::P_MSG_OBJ, r(0)?);
                 }
@@ -23911,6 +23966,28 @@ mod tests {
         }
         // pseudo keys never enter the layout
         assert!(vm.slot_pos_of(vm.canon(ix.t("Lpin/Ds;").into()), u64::MAX - 7001).is_none());
+ 
+        // Seed capture: an object whose map carries a construction-time
+        // seed (never written through the centralized path) must capture
+        // that seed into slots on first materialization.
+        let cfb2 = vm.canon_field(ix.f("Lpin/Ds;", "b").into());
+        let mut seed_map = hashbrown::HashMap::new();
+        seed_map.insert(cfa, V::I32(42));
+        let h2 = vm.heap.alloc(crate::value::Obj::Instance {
+            class_idx: canon_ty,
+            fields: seed_map,
+            slots: Box::default(),
+        });
+        assert!(vm.write_instance_field(h2, cfb2, V::I32(9)));
+        match vm.heap.get(h2) {
+            Some(crate::value::Obj::Instance { fields, slots, .. }) => {
+                assert_eq!(slots.len(), 2, "seeded object materializes");
+                assert_eq!(slots[pa as usize], V::I32(42), "seed captured in slots");
+                assert_eq!(slots[pb as usize], V::I32(9), "write mirrored");
+                assert_eq!(fields.get(&cfa).copied(), Some(V::I32(42)), "seed in map");
+            }
+            other => panic!("expected instance, got {other:?}"),
+        }
     }
 
     #[test]
