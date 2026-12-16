@@ -6173,7 +6173,16 @@ impl Vm {
                 let Some((r, on_main)) = idx.and_then(|i| self.pending_runnables.remove(i)) else {
                     break;
                 };
-                if !on_main && self.worker_coroutines.contains_key(&r) {
+                if !on_main
+                    && self.worker_coroutines.contains_key(&r)
+                    && self.coroutine_sleepers.contains_key(&r)
+                {
+                    // A timed/unparked coroutine already owns a wake slot;
+                    // ordinary posts of the same object wait until that
+                    // activation finishes. A quantum-YIELDED coroutine is
+                    // deliberately absent from `coroutine_sleepers`: its
+                    // pending entry IS the continuation and must be allowed
+                    // to resume rather than being swallowed as a waiter.
                     self.worker_waiters.entry(r).or_default().push_back(on_main);
                     continue;
                 }
@@ -6203,11 +6212,12 @@ impl Vm {
                     if e.cause().starts_with("ovelo.park")
                         && self.worker_coroutines.contains_key(&r) =>
                 {
-                    // A suspended coroutine already owns its wake slot in
-                    // `coroutine_sleepers`; it must not also occupy the
-                    // ordinary delayed-post queue, where duplicate posts
-                    // of the same Runnable are indistinguishable from the
-                    // wake notification.
+                    // A suspended coroutine owns exactly one continuation
+                    // slot: timed sleeps in `coroutine_sleepers`, immediate
+                    // quantum yields in `pending_runnables`. It must not also
+                    // occupy the ordinary delayed-post queue, where duplicate
+                    // posts of the same Runnable are indistinguishable from
+                    // the wake notification.
                     self.sleep_until.remove(&r);
                 }
                 Err(e)
@@ -22832,6 +22842,56 @@ mod tests {
             !v.worker_coroutines.contains_key(&rh),
             "worker spinner must complete"
         );
+    }
+
+    #[test]
+    fn worker_quantum_yield_requeues_within_drain_pass() {
+        // A quantum suspension is a yield, not a timed sleep. If it is
+        // parked in `coroutine_sleepers`, the continuation waits for the
+        // next frame-tick drain and a compute-bound worker receives only
+        // one tiny quantum per display frame. Requeued as runnable work it
+        // can use the remaining slots of the current drain pass while the
+        // scheduler's main/worker alternation preserves fairness.
+        let spin = C {
+            ext: false,
+            class: "Ltest/SpinYieldW;",
+            sup: None,
+            ifaces: &["Ljava/lang/Runnable;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "run",
+                ret: "V",
+                params: &[],
+                is_virtual: true,
+                regs: 4,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x0213, 0x1388, // const/16 v2,5000 (several quanta)
+                    0x0012, // const/4 v0,0
+                    0x0112, // const/4 v1,0
+                    0x2135, 0x0006, // if-ge v1,v2,+6
+                    0x10b0, // add-int/2addr v0,v1
+                    0x01d8, 0x0101, // add-int/lit8 v1,v1,+1
+                    0xfb28, // goto -5
+                    0x000e, // return-void
+                ],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (b, _ix) = build(&[spin]);
+        let mut v = vm(b);
+        v.stable_worker_vm = true;
+        let rh = v.instantiate("Ltest/SpinYieldW;").expect("spin instance");
+        v.enqueue_runnable(rh, false);
+        v.drain_runnables(50);
+        assert!(
+            !v.worker_coroutines.contains_key(&rh),
+            "one drain pass must be able to resume quantum-yielded worker slices"
+        );
+        assert!(!v.coroutine_sleepers.contains_key(&rh));
     }
 
     #[test]
