@@ -1126,6 +1126,431 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
     }
 }
 
+
+#[allow(unsafe_code)]
+fn aot_fail_vm(trap: *mut u8, e: OveloError) -> i64 {
+    AOT_VM_ERROR.with(|c| *c.borrow_mut() = Some(e));
+    unsafe { *trap = TRAP_VM_ERROR };
+    0
+}
+
+fn aot_v_bits(v: V) -> i64 {
+    match v {
+        V::I32(x) => x as i64,
+        V::I64(x) => x,
+        V::F32(x) => x.to_bits() as i64,
+        V::F64(x) => x.to_bits() as i64,
+        V::Ref(h) => h as i64,
+    }
+}
+
+#[allow(unsafe_code)]
+fn aot_trap_error(vm: &mut Vm, caller_midx: u64, trap: *mut u8, e: E) -> i64 {
+    match e {
+        E::Throw(h) => {
+            let caller = vm.describe_method(caller_midx);
+            if let Some(Obj::Throwable { detail, .. }) = vm.heap.get_mut(h) {
+                *detail = format!("{} in {}", detail, caller);
+            }
+            unsafe { *trap = TRAP_GUEST_THROW };
+            h as i64
+        }
+        E::Vm(v) => {
+            let d = format!("{v} in {}", vm.describe_method(caller_midx));
+            aot_fail_vm(trap, v.with_detail(d))
+        }
+    }
+}
+
+macro_rules! aot_mem_service_vm {
+    ($trap:expr, $no_vm:expr) => {{
+        let vm_ptr = AOT_VM.with(|c| c.get()) as *mut Vm;
+        if vm_ptr.is_null() {
+            return aot_fail_vm($trap, err($no_vm));
+        }
+        unsafe { &mut *vm_ptr }
+    }};
+}
+
+/// Tier-2b runtime service: array load for JIT-compiled code. This calls
+/// the exact interpreter `aget` helper, preserving canonical narrowing,
+/// bounds faults, and host-array representation semantics; compilation
+/// only removes the surrounding dex dispatch/arithmetic scaffolding.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_aget_trampoline(
+    caller_midx: u64,
+    array_bits: u64,
+    index_bits: u64,
+    _op: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.aget.no_vm");
+    match vm.aget(array_bits as u32, index_bits as i32) {
+        Ok(v) => aot_v_bits(v),
+        Err(e) => aot_trap_error(vm, caller_midx, trap, e),
+    }
+}
+
+/// Tier-2b runtime service: array store. The opcode selects the erased
+/// lane's `V` variant because reference-array type checks and null
+/// canonicalization depend on object-ness; primitive bits are unchanged.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_aput_trampoline(
+    caller_midx: u64,
+    array_bits: u64,
+    index_bits: u64,
+    value_bits: u64,
+    op: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.aput.no_vm");
+    let v = match op as u8 {
+        0x4c => V::I64(value_bits as i64),
+        0x4d => V::Ref(value_bits as u32),
+        _ => V::I32(value_bits as i32),
+    };
+    match vm.aput(array_bits as u32, index_bits as i32, v) {
+        Ok(()) => 0,
+        Err(e) => aot_trap_error(vm, caller_midx, trap, e),
+    }
+}
+
+/// Tier-2b runtime service: array length.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_alen_trampoline(
+    caller_midx: u64,
+    array_bits: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.alen.no_vm");
+    let h = array_bits as u32;
+    if h == 0 {
+        let e = vm.throw_builtin(
+            "Ljava/lang/NullPointerException;",
+            &format!("array-length in {}", vm.describe_method(caller_midx)),
+        );
+        return aot_trap_error(vm, caller_midx, trap, e);
+    }
+    match vm.heap.get(h) {
+        Some(Obj::Array { data, .. }) => data.len() as i64,
+        other => {
+            let e = E::Vm(errd(
+                "dexrt.type",
+                format!("array-length h{h} {:?}", other.map(std::mem::discriminant)),
+            ));
+            aot_trap_error(vm, caller_midx, trap, e)
+        }
+    }
+}
+
+/// Tier-2b runtime service: instance-field load. Semantics mirror the
+/// interpreter's iget lane, including builtin host fields, lazy reference
+/// stubs, type defaults, and boolean/byte/char/short read canonicalization.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_iget_trampoline(
+    caller_midx: u64,
+    obj_bits: u64,
+    field_gidx: u64,
+    op: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.iget.no_vm");
+    let h = obj_bits as u32;
+    let f = vm.canon_field(field_gidx);
+    match vm.aot_read_instance_field(h, f, op as u8) {
+        Ok(v) => aot_v_bits(v),
+        Err(e) => aot_trap_error(vm, caller_midx, trap, e),
+    }
+}
+
+/// Tier-2b runtime service: instance-field store.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_iput_trampoline(
+    caller_midx: u64,
+    obj_bits: u64,
+    field_gidx: u64,
+    value_bits: u64,
+    op: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.iput.no_vm");
+    let h = obj_bits as u32;
+    let f = vm.canon_field(field_gidx);
+    let raw = match op as u8 {
+        0x5a => V::I64(value_bits as i64),
+        0x5b => V::Ref(value_bits as u32),
+        _ => V::I32(value_bits as i32),
+    };
+    let r = if h == 0 {
+        Err(vm.throw_builtin(
+            "Ljava/lang/NullPointerException;",
+            &format!("iput {} in {}", vm.describe_field(field_gidx), vm.describe_method(caller_midx)),
+        ))
+    } else {
+        let iv = vm.coerce_field_value(f, raw);
+        if vm.write_instance_field(h, f, iv) {
+            let message_obj = matches!(
+                vm.heap.get(h),
+                Some(Obj::Host { desc, .. }) if desc == "Landroid/os/Message;"
+            ) && vm.dbg_field_name(f) == "Landroid/os/Message;.obj";
+            if message_obj {
+                jdk::pseudo_set(vm, h, jdk::P_MSG_OBJ, raw);
+            }
+            Ok(())
+        } else {
+            Err(E::Vm(errd(
+                "dexrt.type",
+                format!("iput h{h} field={} v={raw:?}", vm.describe_field(field_gidx)),
+            )))
+        }
+    };
+    match r {
+        Ok(()) => 0,
+        Err(e) => aot_trap_error(vm, caller_midx, trap, e),
+    }
+}
+
+
+/// Tier-2b runtime service: static-field load, including owner-class
+/// initialization and dex encoded statics exactly as the sget opcode.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_sget_trampoline(
+    caller_midx: u64,
+    field_gidx: u64,
+    op: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.sget.no_vm");
+    match vm.aot_read_static_field(field_gidx, op as u8) {
+        Ok(v) => aot_v_bits(v),
+        Err(e) => aot_trap_error(vm, caller_midx, trap, e),
+    }
+}
+
+/// Tier-2b runtime service: static-field store.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_sput_trampoline(
+    caller_midx: u64,
+    field_gidx: u64,
+    value_bits: u64,
+    op: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.sput.no_vm");
+    let raw = match op as u8 {
+        0x68 => V::I64(value_bits as i64),
+        0x69 => V::Ref(value_bits as u32),
+        _ => V::I32(value_bits as i32),
+    };
+    match vm.aot_write_static_field(field_gidx, raw) {
+        Ok(()) => 0,
+        Err(e) => aot_trap_error(vm, caller_midx, trap, e),
+    }
+}
+
+
+/// Tier-2b runtime service: const-string / const-class. `kind` 0 is a
+/// dex string index and 1 a type index; both are caller-dex-local indexes
+/// widened to the global index space at the JIT emission site.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_const_ref_trampoline(
+    caller_midx: u64,
+    idx_gidx: u64,
+    kind: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.constref.no_vm");
+    let r = if kind == 0 {
+        let hit = vm.str_const_cache.borrow().get(&idx_gidx).copied();
+        if let Some(h) = hit {
+            Ok(h)
+        } else {
+            let di = gd(idx_gidx);
+            match vm.dexes[di].string(gl(idx_gidx)) {
+                Ok(s) => {
+                    let h = vm.heap.intern_str(&s);
+                    if let Ok(mut cache_guard) = vm.str_const_cache.try_borrow_mut() {
+                        cache_guard.insert(idx_gidx, h);
+                    }
+                    Ok(h)
+                }
+                Err(e) => Err(E::Vm(e)),
+            }
+        }
+    } else {
+        Ok(vm.class_mirror(idx_gidx))
+    };
+    match r {
+        Ok(h) => h as i64,
+        Err(e) => aot_trap_error(vm, caller_midx, trap, e),
+    }
+}
+
+/// Tier-2b runtime service: check-cast. JIT lanes are type-erased; dex
+/// verification already establishes reference-ness, so nonzero lanes are
+/// object handles and zero is the null reference.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_checkcast_trampoline(
+    caller_midx: u64,
+    obj_bits: u64,
+    type_gidx: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.checkcast.no_vm");
+    let h = obj_bits as u32;
+    let opaque_stub = matches!(
+        vm.heap.get(h),
+        Some(Obj::Host { state: HostState::Empty, .. })
+    );
+    if h == 0 || opaque_stub || vm.is_instance(h, type_gidx) {
+        return 0;
+    }
+    let have = match vm.heap.get(h) {
+        Some(Obj::Array { elem, .. }) => format!("[{elem}"),
+        Some(Obj::Host { desc, .. }) => desc.clone(),
+        Some(Obj::Throwable { descriptor, .. }) => descriptor.clone(),
+        Some(Obj::Str(_)) => "Ljava/lang/String;".to_string(),
+        Some(Obj::Class { .. }) => "Ljava/lang/Class;".to_string(),
+        Some(Obj::Instance { class_idx, .. }) => vm
+            .type_desc_of(*class_idx)
+            .unwrap_or_else(|_| "?".to_string()),
+        _ => "?".to_string(),
+    };
+    let want = vm.type_desc_of(type_gidx).unwrap_or_else(|_| "?".to_string());
+    let e = vm.throw_builtin(
+        "Ljava/lang/ClassCastException;",
+        &format!("check-cast {have} -> {want}"),
+    );
+    aot_trap_error(vm, caller_midx, trap, e)
+}
+
+/// Tier-2b runtime service: instance-of.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_instanceof_trampoline(
+    caller_midx: u64,
+    obj_bits: u64,
+    type_gidx: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.instanceof.no_vm");
+    let _ = caller_midx;
+    let h = obj_bits as u32;
+    (h != 0 && vm.is_instance(h, type_gidx)) as i64
+}
+
+
+/// Tier-2b runtime service: new-instance (`kind` 0) or new-array
+/// (`kind` 1). Allocation can initialize classes or trigger GC, so JIT
+/// code spills every register lane before entering this service.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_alloc_trampoline(
+    caller_midx: u64,
+    type_gidx: u64,
+    kind: u64,
+    len_bits: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.alloc.no_vm");
+    let r: Rt<u32> = (|| {
+        if kind == 0 {
+            vm.ensure_init(type_gidx)?;
+            let h = if vm.def_of(type_gidx).is_none() {
+                let desc = vm.type_desc_of(type_gidx).map_err(E::Vm)?;
+                let state = Vm::host_state_for(&desc);
+                vm.heap.alloc(Obj::Host {
+                    class_idx: vm.canon(type_gidx),
+                    desc,
+                    fields: hashbrown::HashMap::new(),
+                    state,
+                })
+            } else {
+                vm.alloc_instance_interned(type_gidx)
+            };
+            vm.mark_view_alloc(h, type_gidx);
+            Ok(h)
+        } else {
+            let len = len_bits as i32;
+            if len < 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NegativeArraySizeException;",
+                    "new-array",
+                ));
+            }
+            if len as u64 * 16 > (256u64 << 20) {
+                return Err(vm.throw_builtin("Ljava/lang/OutOfMemoryError;", "new-array"));
+            }
+            let di = gd(type_gidx);
+            let desc = vm.dexes[di]
+                .type_descriptor(gl(type_gidx))
+                .map_err(E::Vm)?;
+            let elem = desc.strip_prefix('[').unwrap_or(&desc).to_string();
+            Ok(vm.heap.alloc(Obj::Array {
+                data: vec![V::default_for(&elem); len as usize],
+                elem,
+            }))
+        }
+    })();
+    match r {
+        Ok(h) => h as i64,
+        Err(e) => aot_trap_error(vm, caller_midx, trap, e),
+    }
+}
+
+/// Tier-2b runtime service: athrow. The service never returns normally;
+/// the handle is both the trap payload and the ABI return bits.
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_athrow_trampoline(
+    caller_midx: u64,
+    obj_bits: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.athrow.no_vm");
+    let h = obj_bits as u32;
+    if h == 0 {
+        let e = vm.throw_builtin("Ljava/lang/NullPointerException;", "throw null");
+        return aot_trap_error(vm, caller_midx, trap, e);
+    }
+    if !vm.stack.is_empty() {
+        vm.throw_sites
+            .entry(h)
+            .or_insert(ThrowSite::Snapshot(vm.stack.as_slice().into()));
+    } else {
+        let site = vm.describe_method(caller_midx).to_string();
+        vm.throw_sites
+            .entry(h)
+            .or_insert(ThrowSite::Desc(site.into()));
+    }
+    unsafe { *trap = TRAP_GUEST_THROW };
+    h as i64
+}
+
+
+/// Tier-2b runtime service: monitor enter (`kind` 0) / exit (`kind` 1).
+#[allow(unsafe_code)]
+pub(crate) unsafe extern "C" fn ovelo_monitor_trampoline(
+    caller_midx: u64,
+    obj_bits: u64,
+    kind: u64,
+    trap: *mut u8,
+) -> i64 {
+    let vm = aot_mem_service_vm!(trap, "dexrt.aot.monitor.no_vm");
+    let h = obj_bits as u32;
+    if h == 0 {
+        let e = vm.throw_builtin("Ljava/lang/NullPointerException;", "monitor");
+        return aot_trap_error(vm, caller_midx, trap, e);
+    }
+    let r = if kind == 0 {
+        crate::jdk::monitor_enter_blocking(vm, h)
+    } else {
+        crate::jdk::monitor_exit(vm, h);
+        Ok(())
+    };
+    match r {
+        Ok(()) => 0,
+        Err(e) => aot_trap_error(vm, caller_midx, trap, e),
+    }
+}
+
 type MethodTables = hashbrown::HashMap<GIdx, MCode>;
 /// Per-method cached compile products: code item + decoded table + pc map,
 /// behind one Rc so a frame setup is one hashbrown hit + one refcount
@@ -10974,6 +11399,155 @@ impl Vm {
             }
         }
         None
+    }
+
+    /// Core instance-field read shared by the tier-2b JIT service. The
+    /// interpreter keeps additional forensic tracing at its opcode site;
+    /// this helper carries the semantic part exactly: host builtin fields,
+    /// lazy reference stubs, declared defaults, and narrow-read
+    /// canonicalization.
+    fn aot_read_instance_field(&mut self, h: u32, f: GIdx, op: u8) -> Rt<V> {
+        if h == 0 {
+            return Err(self.throw_builtin(
+                "Ljava/lang/NullPointerException;",
+                &format!("iget {}", self.describe_field(f)),
+            ));
+        }
+        static DENSE_LAYOUT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let dense_on = *DENSE_LAYOUT
+            .get_or_init(|| std::env::var_os("OVELO_DENSE_LAYOUT").is_some());
+        let dense_hit = if dense_on {
+            let ci = match self.heap.get(h) {
+                Some(Obj::Instance { class_idx, slots, .. }) if !slots.is_empty() => {
+                    Some(*class_idx)
+                }
+                _ => None,
+            };
+            ci.and_then(|ci| self.slot_pos_of(ci, f))
+                .and_then(|(pos, _)| match self.heap.get(h) {
+                    Some(Obj::Instance { slots, .. }) => slots.get(pos as usize).copied(),
+                    _ => None,
+                })
+        } else {
+            None
+        };
+        let stored = match dense_hit {
+            Some(hit) => Some(hit),
+            None => match self.heap.get(h) {
+                Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                    fields.get(&f).copied()
+                }
+                other => {
+                    return Err(E::Vm(errd(
+                        "dexrt.type",
+                        format!(
+                            "iget h{h} field={} kind={:?}",
+                            self.describe_field(f),
+                            other.map(std::mem::discriminant)
+                        ),
+                    )));
+                }
+            },
+        };
+        let v = match stored {
+            Some(v) => v,
+            None => match self.builtin_ifield(h, f) {
+                Some(b) => b,
+                None => match self.ref_field_stub(h, f) {
+                    Some(v) => v,
+                    None => self.field_default(f).unwrap_or(V::I32(0)),
+                },
+            },
+        };
+        Ok(match (op, v) {
+            (0x55, V::I32(x)) => V::I32(x & 1),
+            (0x56, V::I32(x)) => V::I32((x as i8) as i32),
+            (0x57, V::I32(x)) => V::I32((x as u16) as i32),
+            (0x58, V::I32(x)) => V::I32((x as i16) as i32),
+            (_, v) => v,
+        })
+    }
+
+    /// Core static-field read shared by the tier-2b JIT service. This is
+    /// the semantic body of the interpreter's sget lane minus probe
+    /// tracing: declaring-owner resolution, clinit ordering, host builtin
+    /// constants, dex encoded initializers, identity caching, and narrow
+    /// read canonicalization.
+    fn aot_read_static_field(&mut self, field_gidx: GIdx, op: u8) -> Rt<V> {
+        let fl = gl(field_gidx);
+        let di = gd(field_gidx);
+        let f = self.canon_field(field_gidx);
+        let owner = self.static_field_owner(f).unwrap_or_else(|| {
+            self.canon(gx(di, self.dexes[di].field(fl).map(|fi| fi.class_idx as u32).unwrap_or(0)))
+        });
+        let main_dispatcher_static = self.dbg_field_name(f)
+            == "Lkotlinx/coroutines/internal/MainDispatcherLoader;.dispatcher";
+        if !main_dispatcher_static {
+            self.ensure_init(owner)?;
+        }
+        let stored = self
+            .classes
+            .entry(owner)
+            .or_default()
+            .statics
+            .get(&f)
+            .copied();
+        let v = if main_dispatcher_static {
+            match stored {
+                Some(v) => v,
+                None => {
+                    let v = jdk::main_dispatcher(self);
+                    self.classes.entry(owner).or_default().statics.insert(f, v);
+                    v
+                }
+            }
+        } else {
+            match stored {
+                Some(v) => v,
+                None if self.def_of(owner).is_none() => {
+                    let v = self
+                        .builtin_sfield(f)
+                        .unwrap_or_else(|| self.field_default(f).unwrap_or(V::I32(0)));
+                    if matches!(v, V::Ref(h) if h != 0) {
+                        self.classes.entry(owner).or_default().statics.insert(f, v);
+                    }
+                    v
+                }
+                None => {
+                    let v = self
+                        .encoded_static(owner, f)
+                        .unwrap_or_else(|| self.field_default(f).unwrap_or(V::I32(0)));
+                    if matches!(v, V::Ref(h) if h != 0) {
+                        self.classes.entry(owner).or_default().statics.insert(f, v);
+                    }
+                    v
+                }
+            }
+        };
+        Ok(match (op, v) {
+            (0x63, V::I32(x)) => V::I32(x & 1),
+            (0x64, V::I32(x)) => V::I32((x as i8) as i32),
+            (0x65, V::I32(x)) => V::I32((x as u16) as i32),
+            (0x66, V::I32(x)) => V::I32((x as i16) as i32),
+            (_, v) => v,
+        })
+    }
+
+    /// Core static-field store shared by the tier-2b JIT service.
+    fn aot_write_static_field(&mut self, field_gidx: GIdx, value: V) -> Rt<()> {
+        let fl = gl(field_gidx);
+        let di = gd(field_gidx);
+        let f = self.canon_field(field_gidx);
+        let owner = self.static_field_owner(f).unwrap_or_else(|| {
+            self.canon(gx(di, self.dexes[di].field(fl).map(|fi| fi.class_idx as u32).unwrap_or(0)))
+        });
+        self.ensure_init(owner)?;
+        self.classes
+            .entry(owner)
+            .or_default()
+            .statics
+            .insert(f, value);
+        Ok(())
     }
 
     /// Compact `args` for a builtin: DEX passes `J`/`D` params as
@@ -24219,6 +24793,162 @@ mod tests {
     }
 
     #[test]
+    fn aot_tier2b_memory_literals_casts_and_monitors_exact() {
+        // One valid-dex method through every tier-2b service family. The
+        // result is arithmetic on values that only correct semantics can
+        // produce: 7 (iget) + 5 (array roundtrip) + 1 (instanceof) = 13.
+        ovelo_dex::testdex::extra_type("[I");
+        let cls = C {
+            ext: false,
+            class: "LT2Pin;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[("I", "count")],
+            ifields: &[("I", "x")],
+            methods: vec![M {
+                name: "run",
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 8,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0, LT2Pin;
+                    0x7112, // const/4 v1,7
+                    0x0159, 0x0000, // iput v1,v0,x
+                    0x0252, 0x0000, // iget v2,v0,x
+                    0x3312, // const/4 v3,3
+                    0x3423, 0x0000, // new-array v4,v3,[I
+                    0x0512, // const/4 v5,0
+                    0x5612, // const/4 v6,5
+                    0x064b, 0x0504, // aput v6,v4,v5
+                    0x0744, 0x0504, // aget v7,v4,v5
+                    0x0290, 0x0702, // add-int v2,v2,v7
+                    0x0269, 0x0000, // sput v2,count
+                    0x0160, 0x0000, // sget v1,count
+                    0x031a, 0x0000, // const-string v3,"z"
+                    0x001f, 0x0000, // check-cast v0,LT2Pin;
+                    0x0420, 0x0000, // instance-of v4,v0,LT2Pin;
+                    0x0190, 0x0401, // add-int v1,v1,v4
+                    0x001d, // monitor-enter v0
+                    0x001e, // monitor-exit v0
+                    0x010f, // return v1
+                ],
+                tries: vec![],
+                lits: &["z"],
+            }],
+        };
+        let (mut bytes, ix) = build(&[cls]);
+        let ty_self = ix.t("LT2Pin;") as u16;
+        let ty_arr = ix.t("[I") as u16;
+        let fld = ix.f("LT2Pin;", "x") as u16;
+        let sfld = ix.f("LT2Pin;", "count") as u16;
+        let sidx = ix.s_idx("z") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            let w = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+            let patch = match w {
+                0x0022 | 0x001f | 0x0420 => Some(ty_self),
+                0x3423 => Some(ty_arr),
+                0x0159 | 0x0252 => Some(fld),
+                0x0269 | 0x0160 => Some(sfld),
+                0x031a => Some(sidx),
+                _ => None,
+            };
+            if let Some(x) = patch {
+                bytes[i + 2..i + 4].copy_from_slice(&x.to_le_bytes());
+            }
+        }
+        let mk = || Vm::new(DexFile::open(bytes.clone()).unwrap()).unwrap();
+        let mut interpreted = mk();
+        let expect = match interpreted.invoke(ix.m("LT2Pin;", "run").into(), vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("interpreted tier2b pin invoke failed"),
+        };
+        assert_eq!(expect, Some(V::I32(13)));
+        let mut compiled = mk();
+        assert!(compiled.enable_aot() >= 1, "tier2b pin method must compile");
+        let got = match compiled.invoke(ix.m("LT2Pin;", "run").into(), vec![], InvokeKind::Static) {
+            Ok(v) => v,
+            Err(_) => panic!("compiled tier2b pin invoke failed"),
+        };
+        assert_eq!(got, Some(V::I32(13)));
+    }
+
+    #[test]
+    #[ignore = "bench"]
+    fn aot_iget_loop_throughput() {
+        // Tier-2b economics, pessimistic shape: an iget-dominated loop has
+        // little arithmetic lattice to win back, so if even this is not a
+        // large loss the exact-service design is viable; mixed arithmetic
+        // shapes should do better.
+        let cls = C {
+            ext: false,
+            class: "LT2Aot;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "x")],
+            methods: vec![M {
+                name: "loop",
+                ret: "I",
+                params: &["I"],
+                is_virtual: true,
+                regs: 6,
+                ins: 2,
+                outs: 0,
+                insns: vec![
+                    0x0012,
+                    0x0112,
+                    0x5135, 0x0008,
+                    0x4252, 0x0000,
+                    0x20b0,
+                    0x01d8, 0x0101,
+                    0xf928,
+                    0x000f,
+                ],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (mut bytes, ix) = build(&[cls]);
+        let fi = ix.f("LT2Aot;", "x") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x4252 {
+                bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+            }
+        }
+        let measure = |aot: bool| {
+            let mut v = Vm::new(DexFile::open(bytes.clone()).unwrap()).unwrap();
+            if aot {
+                assert!(v.enable_aot() >= 1, "tier2b iget loop must compile");
+            }
+            let h = v
+                .instantiate_with("LT2Aot;", &[])
+                .or_else(|_| v.instantiate("LT2Aot;"))
+                .unwrap();
+            let cf = v.canon_field(ix.f("LT2Aot;", "x").into());
+            assert!(v.write_instance_field(h, cf, V::I32(3)));
+            assert_eq!(
+                v.call_virtual(h, "loop", &[V::I32(100)]).unwrap(),
+                Some(V::I32(300))
+            );
+            let n: i32 = 2_000_000;
+            let t0 = std::time::Instant::now();
+            let r = v.call_virtual(h, "loop", &[V::I32(n)]).unwrap();
+            let dt = t0.elapsed();
+            assert_eq!(r, Some(V::I32(3 * n)));
+            let insns = n as f64 * 5.0 + 6.0;
+            (insns / dt.as_secs_f64() / 1_000_000.0, dt.as_nanos() as f64 / n as f64)
+        };
+        let (mi, ni) = measure(false);
+        let (mc, nc) = measure(true);
+        eprintln!(
+            "[bench] aot-iget-loop interpreted {mi:.2}M insn/s ({ni:.0} ns/iter) vs tier2b {mc:.2}M insn/s ({nc:.0} ns/iter)"
+        );
+    }
+
+    #[test]
     #[ignore = "bench"]
     fn aot_invoke_loop_throughput() {
         // Tier-2a value measurement: the SAME invoke-heavy loop interpreted
@@ -24277,7 +25007,7 @@ mod tests {
             }
         }
         let measure = |aot: bool| {
-            let mut v = vm(bytes.clone());
+            let mut v = Vm::new(DexFile::open(bytes.clone()).unwrap()).unwrap();
             if aot {
                 assert!(v.enable_aot() >= 2, "leaf and loop must compile");
             }
@@ -24505,7 +25235,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn reg_range_guard_lengths_are_bytes_for_v_and_i64() {
         // The conservative scan interprets REG_RANGES lengths as bytes.
         // Pin both backing-store kinds: interpreted Vec<V> frames and the
@@ -24524,6 +25253,7 @@ mod tests {
         }
     }
 
+    #[test]
     fn aot_object_param_and_return_bit_exact() {
         // id(o) = o — move-object/return-object are bit copies of the
         // reference handle in the i64-slot ABI. Before reference types

@@ -65,6 +65,11 @@ fn whitelisted(op: u8) -> bool {
         0x28..=0x2a => true,
         // cmp-long
         0x31 => true,
+        // Literal references, casts/monitors, allocation, arrays, and
+        // instance/static fields: tier-2b routes these through exact
+        // runtime services so the surrounding arithmetic/control lattice
+        // can compile.
+        0x1a..=0x23 | 0x27 | 0x44..=0x51 | 0x52..=0x6d => true,
         // invokes (+/range); trampoline-compiled in tier-2a
         0x6e..=0x72 | 0x74..=0x78 => true,
         // if-* / if-*z
@@ -94,6 +99,23 @@ pub fn int_typed(d: &str) -> bool {
         || d.starts_with('[')
 }
 
+#[derive(Clone, Copy)]
+struct MemTramps<T> {
+    aget: T,
+    aput: T,
+    alen: T,
+    iget: T,
+    iput: T,
+    sget: T,
+    sput: T,
+    const_ref: T,
+    checkcast: T,
+    instanceof: T,
+    alloc: T,
+    athrow: T,
+    monitor: T,
+}
+
 /// Compiled-code cache. Owns the JIT module that backs the code pages.
 pub struct Aot {
     fns: HashMap<u64, AotFn>,
@@ -113,6 +135,7 @@ pub struct Aot {
     /// `Option` so `Drop` can `free_memory` (a consuming call).
     module: Option<JITModule>,
     invoke_tramp: FuncId,
+    mem_tramps: MemTramps<FuncId>,
 }
 
 impl Drop for Aot {
@@ -140,15 +163,83 @@ impl Aot {
             "ovelo_invoke_trampoline",
             crate::ovelo_invoke_trampoline as *const () as usize as *const u8,
         );
+        jb.symbol(
+            "ovelo_aget_trampoline",
+            crate::ovelo_aget_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_aput_trampoline",
+            crate::ovelo_aput_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_alen_trampoline",
+            crate::ovelo_alen_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_iget_trampoline",
+            crate::ovelo_iget_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_iput_trampoline",
+            crate::ovelo_iput_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_sget_trampoline",
+            crate::ovelo_sget_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_sput_trampoline",
+            crate::ovelo_sput_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_const_ref_trampoline",
+            crate::ovelo_const_ref_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_checkcast_trampoline",
+            crate::ovelo_checkcast_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_instanceof_trampoline",
+            crate::ovelo_instanceof_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_alloc_trampoline",
+            crate::ovelo_alloc_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_athrow_trampoline",
+            crate::ovelo_athrow_trampoline as *const () as usize as *const u8,
+        );
+        jb.symbol(
+            "ovelo_monitor_trampoline",
+            crate::ovelo_monitor_trampoline as *const () as usize as *const u8,
+        );
         let mut module = JITModule::new(jb);
-        let mut tramp_sig = Signature::new(CallConv::SystemV);
-        for _ in 0..6 {
-            tramp_sig.params.push(AbiParam::new(types::I64));
+        fn import(module: &mut JITModule, name: &str, nargs: usize) -> Option<FuncId> {
+            let mut sig = Signature::new(CallConv::SystemV);
+            for _ in 0..nargs {
+                sig.params.push(AbiParam::new(types::I64));
+            }
+            sig.returns.push(AbiParam::new(types::I64));
+            module.declare_function(name, Linkage::Import, &sig).ok()
         }
-        tramp_sig.returns.push(AbiParam::new(types::I64));
-        let invoke_tramp = module
-            .declare_function("ovelo_invoke_trampoline", Linkage::Import, &tramp_sig)
-            .ok()?;
+        let invoke_tramp = import(&mut module, "ovelo_invoke_trampoline", 6)?;
+        let mem_tramps = MemTramps {
+            aget: import(&mut module, "ovelo_aget_trampoline", 5)?,
+            aput: import(&mut module, "ovelo_aput_trampoline", 6)?,
+            alen: import(&mut module, "ovelo_alen_trampoline", 3)?,
+            iget: import(&mut module, "ovelo_iget_trampoline", 5)?,
+            iput: import(&mut module, "ovelo_iput_trampoline", 6)?,
+            sget: import(&mut module, "ovelo_sget_trampoline", 4)?,
+            sput: import(&mut module, "ovelo_sput_trampoline", 5)?,
+            const_ref: import(&mut module, "ovelo_const_ref_trampoline", 4)?,
+            checkcast: import(&mut module, "ovelo_checkcast_trampoline", 4)?,
+            instanceof: import(&mut module, "ovelo_instanceof_trampoline", 4)?,
+            alloc: import(&mut module, "ovelo_alloc_trampoline", 5)?,
+            athrow: import(&mut module, "ovelo_athrow_trampoline", 3)?,
+            monitor: import(&mut module, "ovelo_monitor_trampoline", 4)?,
+        };
         let hotness = std::env::var("OVELO_AOT_HOTNESS")
             .ok()
             .and_then(|v| v.parse::<u16>().ok())
@@ -161,6 +252,7 @@ impl Aot {
             hotness,
             module: Some(module),
             invoke_tramp,
+            mem_tramps,
         })
     }
 
@@ -176,7 +268,8 @@ impl Aot {
         let mut ctx = module.make_context();
         let mut fbcx = FunctionBuilderContext::new();
         let tramp = self.invoke_tramp;
-        let Some(func) = build_function(midx, code, &mut fbcx, cfg, module, tramp) else {
+        let mem_tramps = self.mem_tramps;
+        let Some(func) = build_function(midx, code, &mut fbcx, cfg, module, tramp, mem_tramps) else {
             return;
         };
         let Ok(fid) =
@@ -291,6 +384,7 @@ fn build_function(
     cfg: TargetFrontendConfig,
     module: &mut JITModule,
     invoke_tramp: FuncId,
+    mem_tramps: MemTramps<FuncId>,
 ) -> Option<Function> {
     if !code.tries.is_empty() {
         if aotdbg() {
@@ -320,6 +414,21 @@ fn build_function(
     let mut func = Function::with_name_signature(UserFuncName::user(0, midx as u32), sig);
     let mut b = FunctionBuilder::new(&mut func, fbcx);
     let invoke_ref = module.declare_func_in_func(invoke_tramp, b.func);
+    let mem_refs = MemTramps {
+        aget: module.declare_func_in_func(mem_tramps.aget, b.func),
+        aput: module.declare_func_in_func(mem_tramps.aput, b.func),
+        alen: module.declare_func_in_func(mem_tramps.alen, b.func),
+        iget: module.declare_func_in_func(mem_tramps.iget, b.func),
+        iput: module.declare_func_in_func(mem_tramps.iput, b.func),
+        sget: module.declare_func_in_func(mem_tramps.sget, b.func),
+        sput: module.declare_func_in_func(mem_tramps.sput, b.func),
+        const_ref: module.declare_func_in_func(mem_tramps.const_ref, b.func),
+        checkcast: module.declare_func_in_func(mem_tramps.checkcast, b.func),
+        instanceof: module.declare_func_in_func(mem_tramps.instanceof, b.func),
+        alloc: module.declare_func_in_func(mem_tramps.alloc, b.func),
+        athrow: module.declare_func_in_func(mem_tramps.athrow, b.func),
+        monitor: module.declare_func_in_func(mem_tramps.monitor, b.func),
+    };
     let nregs = code.registers_size as usize;
     let vars: Vec<Variable> = (0..nregs).map(|_| b.declare_var(types::I64)).collect();
 
@@ -373,6 +482,7 @@ fn build_function(
             next,
             result_var,
             invoke_ref,
+            mem_refs,
             midx,
         ) {
             return None;
@@ -395,7 +505,7 @@ fn build_function(
 fn is_terminator(ins: &Insn) -> bool {
     matches!(
         ins.opcode,
-        0x0e..=0x11 | 0x28..=0x2a | 0x32..=0x3d
+        0x0e..=0x11 | 0x27 | 0x28..=0x2a | 0x32..=0x3d
     )
 }
 
@@ -414,6 +524,26 @@ fn spill_regs_for_service(b: &mut FunctionBuilder, regs_ptr: Value, vars: &[Vari
     }
 }
 
+/// Branch out of compiled code when a tier-2 runtime service trapped.
+/// On success the builder is positioned in the continuation block; on
+/// trap the service's raw return value becomes the compiled function's
+/// return bits (the exception handle for guest throws).
+fn emit_service_trap_branch(b: &mut FunctionBuilder, flag_ptr: Value, rv: Value) {
+    let ok = b.create_block();
+    let trapped = b.create_block();
+    b.set_cold_block(trapped);
+    let status = b
+        .ins()
+        .load(types::I8, MemFlagsData::trusted(), flag_ptr, 0);
+    let clear = b.ins().icmp_imm_s(IntCC::Equal, status, 0);
+    b.ins().brif(clear, ok, &[], trapped, &[]);
+    b.switch_to_block(trapped);
+    b.ins().return_(&[rv]);
+    b.seal_block(trapped);
+    b.switch_to_block(ok);
+    b.seal_block(ok);
+}
+
 /// Emit one instruction. `false` = bail to the interpreter.
 /// `next` = the block of the next instruction (brif's not-taken edge).
 #[allow(clippy::too_many_arguments)]
@@ -427,6 +557,7 @@ fn emit(
     next: Option<Block>,
     result_var: Variable,
     invoke_ref: FuncRef,
+    mem_refs: MemTramps<FuncRef>,
     midx: u64,
 ) -> bool {
     let op = ins.opcode;
@@ -478,6 +609,198 @@ fn emit(
                 return false;
             };
             b.ins().jump(t, &[]);
+        }
+        0x1a..=0x1c => {
+            // const-string / const-class
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let idx_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
+            let idx = b.ins().iconst(types::I64, idx_bits as i64);
+            let kind = b.ins().iconst(types::I64, if op == 0x1c { 1 } else { 0 });
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.const_ref, &[caller, idx, kind, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
+            b.def_var(vars[ins.regs[0] as usize], rv);
+        }
+        0x1f => {
+            // check-cast: value stays in place; only the type fault matters.
+            let obj = r(b, ins.regs[0] as usize);
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let ty_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
+            let ty = b.ins().iconst(types::I64, ty_bits as i64);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.checkcast, &[caller, obj, ty, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
+        }
+        0x20 => {
+            // instance-of
+            let obj = r(b, ins.regs[1] as usize);
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let ty_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
+            let ty = b.ins().iconst(types::I64, ty_bits as i64);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.instanceof, &[caller, obj, ty, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
+            b.def_var(vars[ins.regs[0] as usize], rv);
+        }
+        0x1d | 0x1e => {
+            // monitor-enter / monitor-exit
+            let obj = r(b, ins.regs[0] as usize);
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let kind = b.ins().iconst(types::I64, if op == 0x1d { 0 } else { 1 });
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.monitor, &[caller, obj, kind, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
+        }
+        0x22 => {
+            // new-instance
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let ty_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
+            let ty = b.ins().iconst(types::I64, ty_bits as i64);
+            let kind = b.ins().iconst(types::I64, 0);
+            let zero = b.ins().iconst(types::I64, 0);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.alloc, &[caller, ty, kind, zero, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
+            b.def_var(vars[ins.regs[0] as usize], rv);
+        }
+        0x23 => {
+            // new-array
+            let len = r(b, ins.regs[1] as usize);
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let ty_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
+            let ty = b.ins().iconst(types::I64, ty_bits as i64);
+            let kind = b.ins().iconst(types::I64, 1);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.alloc, &[caller, ty, kind, len, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
+            b.def_var(vars[ins.regs[0] as usize], rv);
+        }
+        0x27 => {
+            // athrow: the service always traps; the success edge is only a
+            // Cranelift convenience and is dynamically unreachable.
+            let obj = r(b, ins.regs[0] as usize);
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.athrow, &[caller, obj, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
+            b.ins().return_(&[rv]);
+        }
+        0x21 => {
+            // array-length
+            let arr = r(b, ins.regs[1] as usize);
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b.ins().call(mem_refs.alen, &[caller, arr, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
+            b.def_var(vars[ins.regs[0] as usize], rv);
+        }
+        0x44..=0x4a => {
+            // aget family: the service preserves exact element narrowing.
+            let arr = r(b, ins.regs[1] as usize);
+            let idx = r(b, ins.regs[2] as usize);
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let opv = b.ins().iconst(types::I64, op as i64);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.aget, &[caller, arr, idx, opv, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
+            b.def_var(vars[ins.regs[0] as usize], rv);
+        }
+        0x4b..=0x51 => {
+            // aput family
+            let val = r(b, ins.regs[0] as usize);
+            let arr = r(b, ins.regs[1] as usize);
+            let idx = r(b, ins.regs[2] as usize);
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let opv = b.ins().iconst(types::I64, op as i64);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.aput, &[caller, arr, idx, val, opv, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
+        }
+        0x52..=0x58 => {
+            // iget family
+            let obj = r(b, ins.regs[1] as usize);
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let field_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
+            let field = b.ins().iconst(types::I64, field_bits as i64);
+            let opv = b.ins().iconst(types::I64, op as i64);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.iget, &[caller, obj, field, opv, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
+            b.def_var(vars[ins.regs[0] as usize], rv);
+        }
+        0x59..=0x5f => {
+            // iput family
+            let val = r(b, ins.regs[0] as usize);
+            let obj = r(b, ins.regs[1] as usize);
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let field_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
+            let field = b.ins().iconst(types::I64, field_bits as i64);
+            let opv = b.ins().iconst(types::I64, op as i64);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.iput, &[caller, obj, field, val, opv, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
+        }
+        0x60..=0x66 => {
+            // sget family
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let field_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
+            let field = b.ins().iconst(types::I64, field_bits as i64);
+            let opv = b.ins().iconst(types::I64, op as i64);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.sget, &[caller, field, opv, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
+            b.def_var(vars[ins.regs[0] as usize], rv);
+        }
+        0x67..=0x6d => {
+            // sput family
+            let val = r(b, ins.regs[0] as usize);
+            let caller = b.ins().iconst(types::I64, midx as i64);
+            let field_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
+            let field = b.ins().iconst(types::I64, field_bits as i64);
+            let opv = b.ins().iconst(types::I64, op as i64);
+            spill_regs_for_service(b, regs_ptr, vars);
+            let call = b
+                .ins()
+                .call(mem_refs.sput, &[caller, field, val, opv, flag_ptr]);
+            let rv = b.inst_results(call)[0];
+            emit_service_trap_branch(b, flag_ptr, rv);
         }
         0x6e..=0x72 | 0x74..=0x78 => {
             let kind = match op {
