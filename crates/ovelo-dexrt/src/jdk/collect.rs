@@ -3491,8 +3491,16 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 return Ok(Some(Some(V::I32(0))));
             }
             "removeRange" => {
-                let a = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
-                let b = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                let ra = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                let rb = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+                if ra < 0 || rb < ra || rb as usize > vlen {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IndexOutOfBoundsException;",
+                        &format!("removeRange({ra},{rb}) size {vlen}"),
+                    ));
+                }
+                let a = ra as usize;
+                let b = rb as usize;
                 if a < b && b <= vlen {
                     let pa = start + a;
                     let pb = start + b;
@@ -3561,7 +3569,16 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         // the initial size when this stubbed, surfacing downstream as
         // "undefined 'ln'" errors (com.marktka.calculatorYou wave152).
         "setSize" => {
-            let target = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+            // defect #203: newSize<0 silently truncated to empty — java
+            // throws ArrayIndexOutOfBoundsException.
+            let raw = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            if raw < 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/ArrayIndexOutOfBoundsException;",
+                    &format!("setSize({raw})"),
+                ));
+            }
+            let target = raw as usize;
             if let Some(Obj::Host {
                 state: HostState::List(l),
                 ..
@@ -7241,7 +7258,16 @@ fn collections_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
             Some(Some(V::I32(1)))
         }
         "nCopies" => {
-            let n = i32v(args[0]).max(0) as usize;
+            // defect #203: n<0 silently clamped to an empty list — java
+            // throws IllegalArgumentException.
+            let n_raw = i32v(args[0]);
+            if n_raw < 0 {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    &format!("nCopies n<0: {n_raw}"),
+                ));
+            }
+            let n = n_raw as usize;
             Some(Some(host(
                 vm,
                 "Ljava/util/List;",
@@ -10146,7 +10172,16 @@ fn atomic_array_call(
             // array's elements (long/int arrays carry their values).
             let l = match args.get(1).copied() {
                 Some(V::I32(n)) => {
-                    vec![if long { V::I64(0) } else { V::I32(0) }; n.max(0) as usize]
+                    // defect #203: negative length silently became an
+                    // empty array — java throws NegativeArraySizeException.
+                    if n < 0 {
+                        vm.host_throw_builtin(
+                            "Ljava/lang/NegativeArraySizeException;",
+                            &format!("atomic array length {n}"),
+                        );
+                        return None;
+                    }
+                    vec![if long { V::I64(0) } else { V::I32(0) }; n as usize]
                 }
                 Some(V::Ref(ah)) => match vm.heap.get(ah) {
                     Some(Obj::Array { data, .. }) => data.clone(),
@@ -25582,6 +25617,66 @@ mod nulls_comparator_probe_tests {
         assert_eq!(compare(nl, a, V::Ref(0)), -1);
         assert_eq!(compare(nl, V::Ref(0), V::Ref(0)), 0);
         assert_eq!(compare(nl, b, a), 1, "natural delegation b>a");
+    }
+}
+
+#[cfg(test)]
+mod negative_clamp_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #203 — negative-size clamps: Collections.nCopies,
+    /// Vector.setSize, AtomicIntegerArray(int) silently clamped
+    /// negatives instead of throwing per java contract.
+    #[test]
+    fn probe_negative_size_throws() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Collections.nCopies(-3, x) → IllegalArgumentException
+        let x = jstr(&mut vm, "x");
+        let r = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Collections;",
+            "nCopies",
+            "",
+            &[V::I32(-3), x],
+        );
+        assert!(r.is_err(), "nCopies(-3) must throw IAE");
+        // Vector.setSize(-1) → ArrayIndexOutOfBoundsException
+        let v = host(&mut vm, "Ljava/util/Vector;", HostState::List(vec![]));
+        let r2 = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/Vector;",
+            "setSize",
+            "",
+            &[v, V::I32(-1)],
+        );
+        assert!(r2.is_err(), "setSize(-1) must throw AIOOBE");
+        // setSize(2) still pads with nulls
+        let r3 = crate::jdk::call(&mut vm, "Ljava/util/Vector;", "setSize", "", &[v, V::I32(2)]);
+        assert!(r3.is_ok());
+        match crate::jdk::call(&mut vm, "Ljava/util/Vector;", "size", "", &[v]) {
+            Ok(Some(Some(sz))) => assert_eq!(i32v(sz), 2, "setSize(2) pads to 2"),
+            _ => panic!("size unresolved"),
+        }
+        // new AtomicIntegerArray(-2) → NegativeArraySizeException
+        let a = host(&mut vm, "Ljava/util/concurrent/atomic/AtomicIntegerArray;", HostState::List(vec![]));
+        let r4 = crate::jdk::call(
+            &mut vm,
+            "Ljava/util/concurrent/atomic/AtomicIntegerArray;",
+            "<init>",
+            "",
+            &[a, V::I32(-2)],
+        );
+        assert!(r4.is_err(), "negative length must throw NegativeArraySizeException");
     }
 }
 

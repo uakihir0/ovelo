@@ -59,14 +59,86 @@ pub(crate) fn call(
             _ => None,
         }
     } else if class == "Ljava/security/Security;" {
+        // Provider registry — real list on a singleton so
+        // addProvider(BouncyCastleProvider) followed by getProvider("BC")
+        // round-trips; crypto calls stay builtin regardless of lookup.
+        let providers_key = "Ljava/security/Security;#providers";
+        let ensure_list = |vm: &mut Vm| -> u32 {
+            if let Some(&h) = vm.fw_singletons.get(providers_key) {
+                return h;
+            }
+            let l = host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+            let h = match l { V::Ref(h) => h, _ => 0 };
+            vm.fw_singletons.insert(providers_key.to_string(), h);
+            h
+        };
+        let list_of = |vm: &Vm, lh: u32| -> Vec<V> {
+            match vm.heap.get(lh) {
+                Some(Obj::Host { state: HostState::List(items), .. }) => items.clone(),
+                _ => Vec::new(),
+            }
+        };
+        // provider name via its guest/host getName()
+        let pname = |vm: &mut Vm, pv: V| -> String {
+            if let V::Ref(ph) = pv {
+                if let Ok(Some(nv)) = vm.call_virtual_rt(ph, "getName", &[]) {
+                    return sv(vm, nv).unwrap_or_default();
+                }
+            }
+            String::new()
+        };
         match name {
-            // Provider registration — ovelo's crypto surface is builtin,
-            // so registration is accepted and dropped; callers treat the
-            // provider as present either way.
-            "insertProviderAt" | "addProvider" => Some(Some(V::I32(1))),
-            "removeProvider" => Some(None),
-            "getProviders" => Some(Some(arr(vm, "Ljava/security/Provider;", Vec::new()))),
-            "getProvider" => Some(Some(V::Ref(0))),
+            "insertProviderAt" | "addProvider" => {
+                // defect #202: registration was accepted-and-dropped —
+                // getProvider("BC") then answered null and libs verifying
+                // their provider install failed. Retain the provider.
+                // static call — provider object lands in args[0]
+                let pv = args.first().copied().unwrap_or(V::Ref(0));
+                let lh = ensure_list(vm);
+                let mut items = list_of(vm, lh);
+                if !items.contains(&pv) {
+                    items.push(pv);
+                }
+                if let Some(Obj::Host { state: HostState::List(l), .. }) = vm.heap.get_mut(lh) {
+                    *l = items;
+                }
+                Some(Some(V::I32(1)))
+            }
+            "removeProvider" => {
+                let pname_arg = sv(vm, args.first().copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default();
+                let lh = ensure_list(vm);
+                let items = list_of(vm, lh);
+                let mut kept = Vec::new();
+                for pv in items {
+                    if pname(vm, pv) != pname_arg {
+                        kept.push(pv);
+                    }
+                }
+                if let Some(Obj::Host { state: HostState::List(l), .. }) = vm.heap.get_mut(lh) {
+                    *l = kept;
+                }
+                Some(None)
+            }
+            "getProviders" => {
+                let lh = ensure_list(vm);
+                let items = list_of(vm, lh);
+                Some(Some(arr(vm, "Ljava/security/Provider;", items)))
+            }
+            "getProvider" => {
+                let want = sv(vm, args.first().copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default();
+                let lh = ensure_list(vm);
+                let items = list_of(vm, lh);
+                let mut hit = V::Ref(0);
+                for pv in items {
+                    if pname(vm, pv) == want {
+                        hit = pv;
+                        break;
+                    }
+                }
+                Some(Some(hit))
+            }
             "setProperty" => {
                 if let (Some(V::Ref(this)), Some(k), Some(v)) =
                     (args.first().copied(), args.get(1).copied(), args.get(2).copied())
@@ -57317,6 +57389,72 @@ mod httpcookie_probe_tests {
         match g {
             Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("example.com")),
             _ => panic!("getDomain unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod security_providers_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #202 — Security provider registration was dropped:
+    /// addProvider succeeded but getProvider answered null.
+    #[test]
+    fn probe_security_provider_registry() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SEC: &str = "Ljava/security/Security;";
+        const PROV: &str = "Ljava/security/Provider;";
+        // mint a provider named "BC" (BouncyCastle shape)
+        let prov = host(&mut vm, PROV, HostState::Empty);
+        if let V::Ref(h) = prov {
+            let n = jstr(&mut vm, "BC");
+            pseudo_set(&mut vm, h, P_DATA, n);
+        }
+        // addProvider
+        let r = crate::jdk::call(&mut vm, SEC, "addProvider", "", &[prov]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "addProvider returns position>0"),
+            _ => panic!("addProvider unresolved"),
+        }
+        // getProvider("BC") finds it
+        let want = jstr(&mut vm, "BC");
+        let g = crate::jdk::call(&mut vm, SEC, "getProvider", "", &[want]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(v, prov, "getProvider returns the registered provider"),
+            _ => panic!("getProvider unresolved"),
+        }
+        // getProvider("nope") stays null
+        let want2 = jstr(&mut vm, "nope");
+        let g2 = crate::jdk::call(&mut vm, SEC, "getProvider", "", &[want2]);
+        match g2 {
+            Ok(Some(Some(V::Ref(0)))) => {}
+            _ => panic!("unknown provider should be null"),
+        }
+        // getProviders lists it
+        let g3 = crate::jdk::call(&mut vm, SEC, "getProviders", "", &[]);
+        match g3 {
+            Ok(Some(Some(V::Ref(a)))) => match vm.heap.get(a) {
+                Some(Obj::Array { data, .. }) => assert_eq!(data.len(), 1, "one provider registered"),
+                _ => panic!("getProviders not an array"),
+            },
+            _ => panic!("getProviders unresolved"),
+        }
+        // removeProvider drops it
+        let _ = crate::jdk::call(&mut vm, SEC, "removeProvider", "", &[want]);
+        let g4 = crate::jdk::call(&mut vm, SEC, "getProvider", "", &[want]);
+        match g4 {
+            Ok(Some(Some(V::Ref(0)))) => {}
+            _ => panic!("provider should be gone after removeProvider"),
         }
     }
 }

@@ -54050,3 +54050,16 @@ votes + German flag, Dance Wave!, Classic Vinyl HD), genre filter
 chips, player bar correct empty state. Directory fetch + parse + list
 bind + per-station metadata chain alive. Passive class: playback
 untapped (compose input expected wedged).
+
+cont.8320 (defect #202 Security provider registry): addProvider/insertProviderAt
+accepted-and-dropped while getProvider answered null — BouncyCastle-style
+flows (register provider, look it up by name) failed. Registry retained on a
+vm singleton; getProvider resolves names via the provider's real getName()
+virtual call; removeProvider/getProviders consistent. Note: static-call args
+land in args[0] — instance-method get(1) convention is a footgun.
+
+cont.8321 (defect #203 negative-size clamps): Collections.nCopies(-n) now
+throws IllegalArgumentException, Vector.setSize(-n) throws
+ArrayIndexOutOfBoundsException, AtomicIntegerArray(-n) throws
+NegativeArraySizeException, Vector.removeRange bounds-checks. All were
+silent .max(0) clamps that swallowed caller bugs.
