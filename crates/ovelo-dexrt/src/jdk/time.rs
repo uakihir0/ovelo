@@ -215,6 +215,9 @@ pub(crate) const P_ZONED_OFF: u32 = u32::MAX - 5066;
 /// (ZoneId/ZoneOffset host) — getZone answers it and arithmetic
 /// re-resolves DST offsets through it.
 pub(crate) const P_ZONED_ZONE: u32 = u32::MAX - 7027;
+/// SimpleTimeZone DST-savings pseudo slot (shared across ctor and
+/// mutation arms — duplicate local aliases tripped the collision audit).
+pub(crate) const P_STZ_DST: u32 = u32::MAX - 7022;
 pub(crate) const P_INSTANT_NANO: u32 = u32::MAX - 7001;
 // Period component slots — java stores years/months/days SEPARATELY
 // (Period.of(1, 14, 0).getMonths() is 14, not normalized), so each
@@ -302,7 +305,6 @@ fn stz_rule_ms(year: i64, month: i64, day: i64, dow: i64, time: i64) -> i64 {
 /// carries a ctor-installed rule pack, None for id-based zones.
 fn stz_offset_ms(vm: &Vm, zone_h: u32, at_ms: i64) -> Option<i64> {
     let raw = pseudo_get(vm, zone_h, P_DATA).map(i64v)?;
-    const P_STZ_DST: u32 = u32::MAX - 7022;
     let dst = pseudo_get(vm, zone_h, P_STZ_DST).map(i64v).unwrap_or(0);
     let rules = match pseudo_get(vm, zone_h, P_META) {
         Some(V::Ref(h)) => match vm.heap.get(h) {
@@ -1497,7 +1499,6 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             // startDOW, startTime, endMonth, endDay, endDOW, endTime
             // [, dstSavings]]) — store the rule pack per-instance; the
             // zone arms consult it before the id-based lanes.
-            const P_STZ_DST: u32 = u32::MAX - 7022;
             let this = match args.first() {
                 Some(V::Ref(h)) => *h,
                 _ => 0,
@@ -1522,6 +1523,57 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             // the StrBuf state for id-minted zones and falls back here
             if let Some(idv) = args.get(2).copied() {
                 pseudo_set(vm, this, P_TARGET, idv);
+            }
+            None
+        }
+        "setStartRule" | "setEndRule" => {
+            // mutate the ctor-installed rule pack in place — the pack
+            // is [sm,sd,sdow,stime, em,ed,edow,etime]; start writes 0-3,
+            // end writes 4-7. Zones without a pack mint one so mutation
+            // before any ctor rules still evaluates.
+            let this = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let vals: Vec<V> = (0..8)
+                .map(|i| {
+                    let base = if name == "setStartRule" { 0 } else { 4 };
+                    if (1..=4).contains(&(i - base + 1)) && i >= base && i < base + 4 {
+                        args.get(1 + (i - base)).copied().unwrap_or(V::I64(0))
+                    } else {
+                        V::I64(0)
+                    }
+                })
+                .collect();
+            // merge into existing pack when present
+            let merged: Vec<V> = match pseudo_get(vm, this, P_META) {
+                Some(V::Ref(h)) => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => {
+                        let mut out = data.clone();
+                        let base = if name == "setStartRule" { 0 } else { 4 };
+                        for k in 0..4 {
+                            if base + k < out.len() {
+                                out[base + k] = args.get(1 + k).copied().unwrap_or(V::I64(0));
+                            }
+                        }
+                        let _ = vals;
+                        out
+                    }
+                    _ => vals,
+                },
+                _ => vals,
+            };
+            let arr2 = arr(vm, "J", merged);
+            pseudo_set(vm, this, P_META, arr2);
+            // DST savings default when rules exist but none was set
+            if pseudo_get(vm, this, P_STZ_DST).is_none() {
+                pseudo_set(vm, this, P_STZ_DST, V::I64(3_600_000));
+            }
+            None
+        }
+        "setDSTSavings" => {
+            if let Some(V::Ref(this)) = args.first() {
+                pseudo_set(vm, *this, P_STZ_DST, V::I64(i64v(args.get(1).copied().unwrap_or(V::I64(0)))));
             }
             None
         }
@@ -1580,7 +1632,6 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "getDSTSavings" => {
             // SimpleTimeZone instances carry their savings in the ctor
             // pack; fixed/id zones save nothing.
-            const P_STZ_DST: u32 = u32::MAX - 7022;
             let h = match args.first() {
                 Some(V::Ref(h)) => *h,
                 _ => 0,
@@ -1594,7 +1645,6 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 Some(V::Ref(h)) => *h,
                 _ => 0,
             };
-            const P_STZ_DST: u32 = u32::MAX - 7022;
             let has_rules = pseudo_get(vm, h, P_STZ_DST).map(i64v).unwrap_or(0) != 0;
             if !has_rules {
                 Some(Some(V::I32(0)))
@@ -1685,6 +1735,7 @@ fn formatter_pattern(vm: &Vm, v: V) -> String {
 
 /// Small but useful java.time formatter subset. Literal letters pass
 /// through; the common ISO/localized fields used by apps are expanded.
+#[allow(dead_code)]
 fn format_time_pattern(pattern: &str, ms: i64) -> String {
     format_time_pattern_off(pattern, ms, None)
 }
@@ -1968,7 +2019,7 @@ fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
                     // zone offset — an Instant input converts; a
                     // ZonedDateTime renders its own wall
                     let has_own = matches!(temporal, V::Ref(h) if pseudo_get(vm, h, P_ZONED_OFF).is_some());
-                    let is_instantish = matches!(temporal, V::Ref(h) if crate::jdk::class_of(vm, temporal).contains("Instant"));
+                    let is_instantish = matches!(temporal, V::Ref(_) if crate::jdk::class_of(vm, temporal).contains("Instant"));
                     if is_instantish && !has_own {
                         ms + zone_off_ms_at(vm, zv, ms)
                     } else {
@@ -8794,7 +8845,7 @@ mod zdt_dst_arith_probe_tests {
                     Ok(Some(Some(i))) => super::millis_of(&vm, i),
                     _ => panic!("toInstant unresolved"),
                 };
-                let truth = super::civil_ms(2024, 1, 15) + 1 * 3_600_000 + 30 * 60_000;
+                let truth = super::civil_ms(2024, 1, 15) + 3_600_000 + 30 * 60_000;
                 assert_eq!(ti, truth, "of() instant resolves through the zone");
             }
             other => panic!("ZonedDateTime.of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
@@ -8848,7 +8899,7 @@ mod zdt_dst_arith_probe_tests {
             Ok(Some(Some(i))) => super::millis_of(&vm, i),
             _ => panic!("toInstant2 unresolved"),
         };
-        let truth2 = super::civil_ms(2024, 1, 31) + 1 * 3_600_000;
+        let truth2 = super::civil_ms(2024, 1, 31) + 3_600_000;
         assert_eq!(ti2, truth2, "atZone instant resolves through the zone");
         // defect #147: LocalDateTime.toInstant resolves the zone AT
         // the converted instant — a JANUARY wall in America/Los_Angeles
@@ -8987,7 +9038,6 @@ mod zdt_dst_arith_probe_tests {
 #[cfg(test)]
 mod dtf_fuzz_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// Mutation fuzz: pattern-driven parse must never panic — hostile
     /// input text against fixed patterns, plus hostile patterns.

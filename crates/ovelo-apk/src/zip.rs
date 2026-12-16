@@ -57,6 +57,10 @@ pub struct CentralEntry {
     pub uncompressed_size: u64,
     /// Offset of the local file header.
     pub local_header_offset: u64,
+    /// DOS last-modification time field (bit-packed h/m/s).
+    pub mod_time: u16,
+    /// DOS last-modification date field (bit-packed y/m/d).
+    pub mod_date: u16,
     /// GP flag bit 0x08: sizes live in a data descriptor after the data.
     pub has_data_descriptor: bool,
     /// True when the GP flag marks the name as UTF-8.
@@ -231,9 +235,13 @@ fn parse_central_directory_impl(
             _ => return Err(zip_err("zip.method.unsupported")),
         }
 
+        let mod_time = u16::from_le_bytes(rec[12..14].try_into().unwrap());
+        let mod_date = u16::from_le_bytes(rec[14..16].try_into().unwrap());
         entries.push(CentralEntry {
             name,
             method,
+            mod_time,
+            mod_date,
             crc32,
             compressed_size: compressed,
             uncompressed_size: uncompressed,

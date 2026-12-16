@@ -111,3 +111,29 @@ measure on the invoke bench.
 2. invoke residual after env-memo: 464ns with reg pooling already in —
    the unified plan cache targets the layered lookups; profiling same
    method validates the anatomy before implementation.
+
+## iget handler anatomy read (cont.8101-era followup, static)
+
+Per-execution cost inventory of the 0x52..=0x58 lane: refv register read,
+canon_field cache hit (~15-20ns: RefCell borrow + hashbrown hit),
+heap.get vec index (~5ns), fields hashbrown hit (~15ns), width-canon
+match, register write. Accounted ~40-45ns vs ~83ns excess isolated by
+the blended bench math — the missing half is invisible to static reading
+(RefCell borrow-flag traffic? branch-miss cost on the Obj enum match?
+cache-line spreading across heap Vec + two hashbrown tables?). PROFILING
+IS THE NEXT GATE — no further iget-lane investment before the sample
+profile lands. Method: copy crate to /tmp, patch bench iterations to
+200M (~90s run), build+sample there (crates/ freeze does not apply to
+copies, but machine load does — post-gates only).
+
+## Decode-time canonicalization idea (parked)
+
+canon_field's result is invariant per instruction SITE but recomputed
+per execution. The decoded insn table is immutable per method — field
+refs could be rewritten to canonical GIdx once after decode, eliminating
+the canon lookup from the hot lane entirely (~15-20ns/iget+iput).
+Hazard: hierarchy resolution can change when a NEW dex loads mid-run
+(lazy class introduction) — needs either invalidation versioning or
+restriction to dex-final contexts. Parked behind the profiling answer:
+if the canon hit is confirmed as a major cost this is the cheap
+alternative to dense layout for part of the win.

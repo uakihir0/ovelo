@@ -918,6 +918,8 @@ impl ApkResources {
         let entry = CentralEntry {
             name: path.to_string(),
             method: 0,
+            mod_time: 0,
+            mod_date: 0,
             crc32: crc,
             compressed_size: data.len() as u64,
             uncompressed_size: data.len() as u64,

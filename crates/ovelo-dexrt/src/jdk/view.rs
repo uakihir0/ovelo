@@ -344,7 +344,7 @@ pub fn gen_bump(vm: &mut Vm, site: usize) {
         }
     }
 }
-/// AOSP verb index for each XML rule attr name.
+// AOSP verb index for each XML rule attr name.
 
 /// Process-launch memo for OVELO_NO_MEAS_MEMO — the measure memoization
 /// lane read a raw environ walk per measure (cont.8079/8080).

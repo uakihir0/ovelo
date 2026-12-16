@@ -52650,3 +52650,47 @@ hit=true navigates to the Lists activity (correct empty state, cyan
 FAB, action-bar icons render). CAVEATS: FAB coordinate tap did not
 open the list-creation form (form-commit/icon-button wedge family);
 chain stops at navigation. Counted at audiometry navigation standard.
+
+cont.8201 (clippy zero sweep): the era's probe edits left lint drift —
+unused bindings in the format_temporal zone shift, no-effect
+multiplications in truth arithmetic, an orphaned doc comment in
+view.rs. All swept; dexrt lib+tests clippy is zero-warning again.
+
+cont.8202 (ZipEntry.getTime): the central-directory parser now captures
+DOS mod time/date fields and getTime decodes them (bit-packed
+yyyyyyy-mmmm-ddddd / hhhhh-mmmmmm-sssss; zero date answers -1 per
+java). setTime accepts the write. Parser pinned with a hand-patched
+DOS timestamp zip.
+
+## cont.8101 — invoke fast-path memo consolidation (fp_cache)
+
+The invoke dispatch path carried NINE independent per-block memos, each
+a `thread_local!` + RefCell + std SipHash HashMap lookup keyed by midx,
+consulted IN SEQUENCE on every invoke: OIC/CNLC/MCC/SWTC/TAC/CLC/SALC/
+KTC plus the 12-kind SFC table. For the common case (method matches no
+fast path) all nine lookups ran per invoke — the hidden bulk of the
+invoke scaffolding cost the census attributes to invoke's ~55-65% time
+share. Consolidated into one Vm-field `fp_cache` (hashbrown, u8 tag):
+one `fastpath_of` lookup per invoke, one `method_sig` decode per method
+ever. Encoding documented on the field. Measured on the invoke-loop
+bench: 449 → ~416 ns/invoke (median of 3; ~7%). The microbench
+understates the real-app win: its single-method memo tables are
+L1-cache-hot, while real apps carry thousands of entries per table
+(cache-cold misses per lookup). Env gates preserved exactly
+(OVELO_NO_SWTFAST master + per-path OVELO_NO_FP_*). ChmGet kind 12
+remains unreachable exactly as upstream had it (`false &&`).
+
+cont.8203 (SimpleTimeZone mutation arms): setStartRule/setEndRule
+merge into the ctor rule pack in place (minting one when absent),
+setDSTSavings writes the savings slot. Zones constructed empty and
+programmed by mutation — the shape the strict-Calendar deferral note
+flagged — now evaluate through the rule engine like ctor-built ones.
+
+cont.8204 (pseudo-key collision repair + merge-gate lesson): the
+mutation arms introduced duplicate-value aliases (P_STZ_DST2/3) which
+the collision audit pin caught — AND the pre-merge suite run visibly
+FAILED yet the merge chain pushed anyway because grep exiting 0 on a
+match doesn't gate the chain. Fixed by hoisting P_STZ_DST to module
+scope (single definition). HARDENING LESSON: merge chains must abort
+when the suite output is not '0 failed' — grep matching FAILED text
+does not stop && chains.

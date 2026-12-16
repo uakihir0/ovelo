@@ -40,6 +40,13 @@
   check `df -h /` first. Cleanup order that works: delete stale
   /tmp/*.log probe logs, then `rm -rf target/debug/incremental`
   (2.4G, rebuilds lazily) — never cargo clean (full rebuild).
+  The heavyweight accumulator is `target/debug/build/ovelo-dexrt/`:
+  every cargo test generation copies a fresh ~300MB test binary into
+  its fingerprinted out/ dir and NONE are ever collected — 52
+  generations = 15GB observed (2026-12-16). Reclaim with
+  `cd target/debug/build/ovelo-dexrt && ls -t | tail -n +3 | while read d; do rm -rf "$d"; done`
+  (keeps the 2 newest generations; cargo rebuilds anything it still
+  needs).
   Debug flags must be treated as log-size hazards on any probe that
   runs longer than a minute.
 
