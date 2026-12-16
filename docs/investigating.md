@@ -50295,3 +50295,7 @@ through to a null answer that every comparator consumer read as
 silently collapsed. Signed millisecond comparison implemented; the
 negative-math probe (ofMillis/isNegative/negated/compareTo) now green
 end to end.
+
+cont.7873 (temporal compareTo matrix pinned): Instant/LocalDate/
+LocalTime ordering signs correct — Duration was the family's only
+gap. Census rotation due next segment.

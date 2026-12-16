@@ -5546,6 +5546,71 @@ mod tests {
 }
 
 #[cfg(test)]
+mod temporal_compare_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// compareTo sign correctness across the temporal family —
+    /// ordering underlies every timeline/schedule sort.
+    #[test]
+    fn probe_temporal_compareto_matrix() {
+        let mut vm = avm();
+        // Instant: ofEpochMilli ordering
+        let i1 = match crate::jdk::call(&mut vm, "Ljava/time/Instant;", "ofEpochMilli", "(J)Ljava/time/Instant;", &[V::I64(1000)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("Instant.ofEpochMilli unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let i2 = match crate::jdk::call(&mut vm, "Ljava/time/Instant;", "ofEpochMilli", "(J)Ljava/time/Instant;", &[V::I64(2000)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        match crate::jdk::call(&mut vm, "Ljava/time/Instant;", "compareTo", "(Ljava/time/Instant;)I", &[i1, i2]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) < 0, "instant compareTo sign, got {}", i32v(v)),
+            other => panic!("Instant.compareTo unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // LocalDate: of ordering
+        let d1 = match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(1), V::I32(15)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("LocalDate.of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let d2 = match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(6), V::I32(15)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "compareTo", "(Ljava/time/LocalDate;)I", &[d1, d2]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) < 0, "localdate compareTo sign, got {}", i32v(v)),
+            other => panic!("LocalDate.compareTo unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // LocalTime: of ordering
+        let t1 = match crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "of", "(II)Ljava/time/LocalTime;", &[V::I32(9), V::I32(30)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("LocalTime.of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let t2 = match crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "of", "(II)Ljava/time/LocalTime;", &[V::I32(17), V::I32(45)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("unresolved"),
+        };
+        match crate::jdk::call(&mut vm, "Ljava/time/LocalTime;", "compareTo", "(Ljava/time/LocalTime;)I", &[t1, t2]) {
+            Ok(Some(Some(v))) => assert!(i32v(v) < 0, "localtime compareTo sign, got {}", i32v(v)),
+            other => panic!("LocalTime.compareTo unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
 mod duration_negative_probe_tests {
     use crate::jdk::*;
     use crate::V;
