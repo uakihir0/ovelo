@@ -51213,3 +51213,6 @@ occurrence discrimination, absent -1.
 
 cont.7984 (parse error matrix pinned healthy): overflow/non-numeric/
 empty throw discrimination, radix parsing.
+
+cont.7985 (priority queue ordering pinned healthy): min-first
+extraction from unordered input.
