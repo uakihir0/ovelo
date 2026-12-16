@@ -45253,6 +45253,59 @@ mod print_stream_probe_tests {
 }
 
 #[cfg(test)]
+mod reader_decode_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// InputStreamReader decodes multibyte UTF-8 into chars — byte-to-
+    /// char boundary correctness across the reader decorator.
+    #[test]
+    fn probe_reader_utf8_decode() {
+        let mut vm = avm();
+        // "h漢" in utf8: 0x68, 0xe6, 0xbc, 0xa2
+        let bytes: Vec<u8> = vec![0x68, 0xe6, 0xbc, 0xa2];
+        let bais = host(
+            &mut vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(bytes), 0),
+        );
+        let isr = host(&mut vm, "Ljava/io/InputStreamReader;", HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "<init>", "(Ljava/io/InputStream;)V", &[isr, bais]);
+        assert!(r0.is_ok(), "ctor ok");
+        let mut chars: Vec<i32> = vec![];
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/io/InputStreamReader;", "read", "()I", &[isr]) {
+                Ok(Some(Some(v))) => {
+                    let c = i32v(v);
+                    if c < 0 {
+                        break;
+                    }
+                    chars.push(c);
+                }
+                other => panic!("read unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
+            if chars.len() > 10 {
+                panic!("runaway");
+            }
+        }
+        assert_eq!(chars, vec![0x68, 0x6f22], "utf8 decode across boundary");
+    }
+}
+
+#[cfg(test)]
 mod fis_cycle_probe_tests {
     use crate::jdk::*;
     use crate::V;

@@ -51216,3 +51216,6 @@ empty throw discrimination, radix parsing.
 
 cont.7985 (priority queue ordering pinned healthy): min-first
 extraction from unordered input.
+
+cont.7986 (reader utf8 decode pinned healthy): multibyte chars decode
+exactly across the byte/char boundary.
