@@ -52068,3 +52068,10 @@ probe bindings, unused imports, needless borrows in the TZif parser,
 redundant closures, while-let-loop pedantry in test loops, approx-PI.
 CI gate (clippy --workspace --all-targets -D warnings) now passes
 locally end-to-end.
+
+cont.8074 (defect #138: DateTimeFormatter.parse ignored its pattern):
+the parse lane ran the ISO grammar regardless of the formatter's
+pattern — custom-format stored dates (yyyyMMdd compact keys) parsed
+into nonsense (20240115 read as the YEAR). Pattern-driven scanner now:
+digit-run width-guided fields, adjacent-digit packing, literal matching.
+ISO text without a custom pattern unchanged. Failing-first pinned.

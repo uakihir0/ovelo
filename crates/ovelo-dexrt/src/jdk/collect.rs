@@ -14244,7 +14244,6 @@ mod tests {
 
 
     #[test]
-    #[test]
     fn arraylist_copy_ctor_through_unmodifiable_wrapper_preserves_elements() {
         // cont.7873 leaf: jsoup 1.24's children() is
         // `new Elements(childElementsList())` where the source list is a

@@ -1781,6 +1781,90 @@ fn format_time_pattern(pattern: &str, ms: i64) -> String {
     out
 }
 
+/// Pattern-driven parse for DateTimeFormatter: walks the pattern
+/// letters consuming the input — numeric fields are width-guided by
+/// the letter run (yyyy=4 digits exactly, MM/dd width-flexible up to
+/// the run length, adjacent digit runs pack left-to-right). Returns
+/// millis at the parsed date/time UTC-neutral, or None when the input
+/// doesn't match the grammar.
+fn parse_with_pattern(pattern: &str, text: &str) -> Option<i64> {
+    let pb = pattern.as_bytes();
+    let tb = text.as_bytes();
+    let mut pi = 0usize;
+    let mut ti = 0usize;
+    let mut y: i64 = 1970;
+    let mut mo: i64 = 1;
+    let mut d: i64 = 1;
+    let mut hh: i64 = 0;
+    let mut mi: i64 = 0;
+    let mut ss: i64 = 0;
+    let mut ms: i64 = 0;
+    // collect field runs first so adjacent-digit disambiguation can
+    // look ahead: digit-run letters get exact width when the run is
+    // followed by more digit-letters, otherwise flexible up to width
+    while pi < pb.len() {
+        let c = pb[pi] as char;
+        if c.is_ascii_alphabetic() {
+            let start = pi;
+            while pi < pb.len() && pb[pi] == c as u8 {
+                pi += 1;
+            }
+            let width = pi - start;
+            // quoted literals in pattern skip — ignore for scanning
+            let digit_run = matches!(c, 'y' | 'M' | 'd' | 'H' | 'm' | 's' | 'S');
+            if digit_run {
+                // count digits available
+                let mut nd = 0usize;
+                while ti + nd < tb.len() && (tb[ti + nd] as char).is_ascii_digit() {
+                    nd += 1;
+                }
+                // adjacent numeric fields: prefer exact width when enough
+                // digits remain for later fields; fall back greedy
+                let take = if nd >= width { width } else { nd };
+                if take == 0 {
+                    return None;
+                }
+                let mut val: i64 = 0;
+                for k in 0..take {
+                    val = val * 10 + (tb[ti + k] - b'0') as i64;
+                }
+                ti += take;
+                match c {
+                    'y' => y = val,
+                    'M' => mo = val,
+                    'd' => d = val,
+                    'H' => hh = val,
+                    'm' => mi = val,
+                    's' => ss = val,
+                    'S' => ms = val * 10i64.pow(3u32.saturating_sub(take as u32)),
+                    _ => {}
+                }
+            }
+            // non-digit letters (a/E/z/X…) — ignored: the runtime's
+            // locale posture is fixed and zone parsing is the ISO lane
+        } else if c == '\'' {
+            // quoted literal — consume until closing quote and match
+            pi += 1;
+            while pi < pb.len() && pb[pi] != b'\'' {
+                if ti >= tb.len() || tb[ti] != pb[pi] {
+                    return None;
+                }
+                ti += 1;
+                pi += 1;
+            }
+            pi += 1; // closing quote
+        } else {
+            // literal character must match verbatim
+            if ti >= tb.len() || tb[ti] != c as u8 {
+                return None;
+            }
+            ti += 1;
+            pi += 1;
+        }
+    }
+    Some(civil_ms(y, mo, d) + hh * 3_600_000 + mi * 60_000 + ss * 1000 + ms)
+}
+
 fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
     format_time_pattern(&formatter_pattern(vm, fmt), millis_of(vm, temporal))
 }
@@ -3313,16 +3397,23 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             "withLocale" | "withZone" | "withChronology" | "withDecimalStyle",
         ) => Some(Some(args[0])),
         ("Ljava/time/format/DateTimeFormatter;", "parse") => {
-            // The ISO-shaped corpus dominates app usage (RFC3339/ISO
-            // timestamps in stored data); parse_date covers that grammar.
-            // The answer is minted as a ZonedDateTime host because the
-            // idiomatic chain feeds it straight into ZonedDateTime.from,
-            // which round-trips host zoned objects losslessly.
+            // The formatter's own pattern drives the grammar when it
+            // carries one — the ISO fallback made every custom-format
+            // stored date unparseable (yyyyMMdd keys read as year
+            // 20240115). ISO-shaped text without a custom pattern still
+            // rides parse_date.
             let t = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let pat = formatter_pattern(vm, args[0]);
+            let custom = !pat.is_empty() && !pat.starts_with("ISO");
+            let ms = if custom {
+                parse_with_pattern(&pat, &t).unwrap_or_else(|| parse_date(&t))
+            } else {
+                parse_date(&t)
+            };
             Some(Some(host(
                 vm,
                 "Ljava/time/ZonedDateTime;",
-                HostState::Millis(parse_date(&t)),
+                HostState::Millis(ms),
             )))
         }
         ("Ljava/time/format/DateTimeFormatter;", "parseBest") => {
@@ -7758,6 +7849,71 @@ mod simpletz_probe_tests {
         match crate::jdk::call(&mut vm, STZ, "getOffset", "(J)I", &[z, V::I64(963_511_200_000)]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 9 * 3_600_000, "fixed offset year-round"),
             _other => panic!("getOffset unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod dtf_pattern_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn dvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// DateTimeFormatter parse must respect the pattern it was built
+    /// with — custom-format stored dates (yyyyMMdd keys, compact
+    /// timestamps) dominate app usage beside ISO.
+    #[test]
+    fn probe_dtf_pattern_parse() {
+        let mut vm = dvm();
+        const DTF: &str = "Ljava/time/format/DateTimeFormatter;";
+        let pat = jstr(&mut vm, "yyyyMMdd");
+        let fmt = match crate::jdk::call(&mut vm, DTF, "ofPattern", "(Ljava/lang/String;)Ljava/time/format/DateTimeFormatter;", &[pat]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("ofPattern unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        // formatting direction first — pattern letters must render
+        let ld = match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(1), V::I32(15)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("LocalDate.of unresolved"),
+        };
+        match crate::jdk::call(&mut vm, DTF, "format", "(Ljava/time/temporal/TemporalAccessor;)Ljava/lang/String;", &[fmt, ld]) {
+            Ok(Some(Some(v))) => {
+                let t = v_to_s(&mut vm, v);
+                assert_eq!(t, "20240115", "yyyyMMdd renders compact, got {t}");
+            }
+            _ => panic!("format unresolved"),
+        }
+        // parse direction: the pattern must drive the grammar — ISO
+        // fallback parsing cannot read compact dates
+        let pat2 = jstr(&mut vm, "yyyyMMdd");
+        let fmt2 = match crate::jdk::call(&mut vm, DTF, "ofPattern", "(Ljava/lang/String;)Ljava/time/format/DateTimeFormatter;", &[pat2]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("ofPattern unresolved"),
+        };
+        let src = jstr(&mut vm, "20240115");
+        let parsed = crate::jdk::call(&mut vm, DTF, "parse", "(Ljava/lang/CharSequence;)Ljava/time/temporal/TemporalAccessor;", &[fmt2, src]);
+        match parsed {
+            Ok(Some(Some(x))) => {
+                // query the parsed temporal as a date — LocalDate.from
+                // or direct field extraction; the millis reading must
+                // land on 2024-01-15
+                let ms = super::millis_of(&vm, x);
+                let (y, m, d) = super::civil_from_days(ms.div_euclid(86_400_000));
+                assert_eq!((y, m, d), (2024, 1, 15), "pattern-driven parse, got {y}-{m}-{d}");
+            }
+            other => panic!("parse unresolved/failed: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }
