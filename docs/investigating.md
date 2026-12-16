@@ -51072,3 +51072,23 @@ paths. Reframed hypothesis: compose click handlers fire at both levels
 coroutine continuation that never resumes — same family as the
 standing kotlinx continuation pin. Probe hygiene note: 80s spacing,
 200s total budget, fresh binary with vm_lock fix.
+
+cont.7967 (zip deflate decompression pinned healthy): real zlib-raw
+deflate payloads decompress byte-exact through the ZipFile entry
+stream. ref census floor re-confirmed.
+
+cont.7968 (Vector enumeration pinned healthy): ordered traversal,
+hasMoreElements gating.
+
+cont.7969 (file stream round trip pinned healthy): guest-lane write
+then exact readback through the sandbox.
+
+cont.7970 (BigInteger bignum arithmetic pinned healthy): beyond-64-bit
+multiplication exactness, signed addition, gcd. Import-hygiene churn
+from the probe era cleaned again.
+
+cont.7971 (concat/join/repeat matrix pinned healthy): order
+preservation, delimiter interleaving, multiplication, zero-empty.
+
+cont.7972 (group-reference substitution pinned healthy): $N capture
+expansion in replaceAll through the Matcher lane.
