@@ -45379,6 +45379,14 @@ mod marksupport_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "buffered readers support marks"),
             other => panic!("markSupported unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
+        // StringReader — also true in java
+        let src = jstr(&mut vm, "x");
+        let sr = host(&mut vm, "Ljava/io/StringReader;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/io/StringReader;", "<init>", "(Ljava/lang/String;)V", &[sr, src]);
+        match crate::jdk::call(&mut vm, "Ljava/io/StringReader;", "markSupported", "()Z", &[sr]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "string readers support marks"),
+            other => panic!("markSupported unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
     }
 }
 

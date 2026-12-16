@@ -51545,3 +51545,6 @@ encoding, utf8 exact ascii.
 
 cont.8031 (marksupport pinned healthy): BufferedReader reports true —
 handled upstream of the fallback constant.
+
+cont.8032 (stringreader marksupport pinned healthy): true in java,
+matched.
