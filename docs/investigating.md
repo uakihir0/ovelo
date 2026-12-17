@@ -56952,3 +56952,6 @@ exact per java locale-independent default.
 
 cont.8623: AtomicInteger operation-sequence fuzz — addAndGet/
 getAndIncrement/CAS old-value discipline oracle exact.
+
+cont.8624: StringBuilder charAt/setCharAt oracle fuzz — positional
+reads/writes exact.

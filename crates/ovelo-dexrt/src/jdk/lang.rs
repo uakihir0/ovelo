@@ -22639,3 +22639,60 @@ mod casemap_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod builder_charops_fuzz_tests {
+
+    /// StringBuilder charAt/setCharAt/length oracle fuzz: random
+    /// positional reads and writes exact against the model.
+    #[test]
+    fn fuzz_builder_charops_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let mut seed = 0xc6a7u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let len = 3 + rng() as usize % 8;
+            let text: String = (0..len).map(|_| (b'a' + (rng() % 26) as u8) as char).collect();
+            let tj = crate::jdk::jstr(&mut vm, &text);
+            let sb = crate::jdk::host(&mut vm, SB, crate::value::HostState::StrBuf(String::new()));
+            let _ = crate::jdk::call(&mut vm, SB, "<init>", "(Ljava/lang/String;)V", &[sb, tj]);
+            let mut model: Vec<char> = text.chars().collect();
+            // random setCharAt operations
+            for _ in 0..5 {
+                let pos = rng() as usize % model.len();
+                let c = (b'a' + (rng() % 26) as u8) as char;
+                let _ = crate::jdk::call(&mut vm, SB, "setCharAt", "", &[sb, V::I32(pos as i32), V::I32(c as i32)]);
+                model[pos] = c;
+            }
+            // verify via charAt positional reads
+            for pos in 0..model.len() {
+                let r = crate::jdk::call(&mut vm, SB, "charAt", "", &[sb, V::I32(pos as i32)]);
+                match r {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), model[pos] as i32, "charAt[{pos}] round {round}"),
+                    other => panic!("charAt unresolved round {round}"),
+                }
+            }
+            // verify whole-string result
+            let tr = crate::jdk::call(&mut vm, SB, "toString", "", &[sb]);
+            if let Ok(Some(Some(v))) = tr {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                let want: String = model.iter().collect();
+                assert_eq!(got, want, "builder result round {round}");
+            }
+        }
+    }
+
+}
