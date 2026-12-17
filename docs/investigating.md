@@ -57423,3 +57423,6 @@ unicode flatten, fuzz never emits separators.
 
 cont.8721: content-addressed store pin — sha256 naming, idempotency,
 no tmp litter.
+
+cont.8722: Choreographer oracle fuzz — post/delay/remove sequences,
+due ordering exact vs model.

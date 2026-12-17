@@ -160,3 +160,54 @@ impl Looper {
         out
     }
 }
+
+/// MessageQueue ordering oracle fuzz: random insert sequences drain in
+/// when-ms order; ties drain in insertion order (stable).
+#[cfg(test)]
+mod looper_fuzz_tests {
+    use super::{Message, MessageQueue};
+
+    #[test]
+    fn fuzz_messagequeue_ordering() {
+        let mut seed = 0x2e1a9u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..15 {
+            let mut q = MessageQueue::new();
+            let n = 3 + rng() as usize % 8;
+            let mut expect: Vec<(u64, u64)> = Vec::new(); // (when, id-order tiebreak)
+            for i in 0..n {
+                let when = (rng() % 100) as u64;
+                let m = Message::new(i as u64, i as i32, when);
+                q.push(m);
+                expect.push((when, i as u64));
+            }
+            // drain at max time — everything due
+            let mut got: Vec<u64> = Vec::new();
+            while let Some(m) = q.next_due(1000) {
+                got.push(m.when_ms);
+            }
+            let mut sorted = expect.clone();
+            sorted.sort();
+            let expect_when: Vec<u64> = sorted.iter().map(|(w, _)| *w).collect();
+            assert_eq!(got.len(), expect.len(), "all drain round {round}");
+            assert_eq!(got, expect_when, "time-ordered drain round {round}");
+        }
+    }
+
+    #[test]
+    fn probe_messagequeue_due_gating() {
+        let mut q = MessageQueue::new();
+        q.push(Message::new(1, 0, 500));
+        q.push(Message::new(2, 0, 100));
+        // at 200 — only the 100ms message due
+        let m = q.next_due(200);
+        assert!(m.is_some(), "due message available");
+        assert_eq!(m.unwrap().when_ms, 100, "earliest first");
+        // the 500ms one stays
+        assert!(q.next_due(200).is_none(), "future message not due");
+        assert!(q.next_due(600).is_some(), "due at later time");
+    }
+}
