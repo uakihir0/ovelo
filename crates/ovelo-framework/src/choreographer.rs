@@ -139,3 +139,55 @@ mod tests {
         assert!(c.tick(1).is_empty());
     }
 }
+
+/// Choreographer oracle fuzz: random post/delay/remove sequences — due
+/// ordering and delay countdown exact against a simple model.
+#[cfg(test)]
+mod choreo_fuzz_tests {
+    use super::{CallbackType, Choreographer};
+
+    #[test]
+    fn fuzz_choreographer_oracle() {
+        let mut seed = 0x2ab1u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let mut c = Choreographer::new();
+            // model: id -> remaining delay
+            let mut model: Vec<(u64, u32)> = Vec::new();
+            let mut next_id = 1u64;
+            for tick in 0..8 {
+                // random posts
+                for _ in 0..(rng() % 3) {
+                    let delay = rng() % 3;
+                    c.post_frame_callback_delayed(CallbackType::Animation, next_id, delay);
+                    model.push((next_id, delay));
+                    next_id += 1;
+                }
+                // random remove sometimes
+                if rng() % 4 == 0 && !model.is_empty() {
+                    let victim = model[(rng() as usize) % model.len()].0;
+                    c.remove_frame_callback(victim);
+                    model.retain(|(id, _)| *id != victim);
+                }
+                // tick — collect due ids
+                let due = c.tick(1000 * (tick + 1));
+                let due_ids: Vec<u64> = due.iter().map(|(cb, _)| cb.id).collect();
+                // model: items with delay 0 fire; others decrement
+                let mut expect = Vec::new();
+                let mut remain = Vec::new();
+                for (id, d) in &model {
+                    if *d == 0 {
+                        expect.push(*id);
+                    } else {
+                        remain.push((*id, d - 1));
+                    }
+                }
+                model = remain;
+                assert_eq!(due_ids, expect, "due ordering round {round} tick {tick}");
+            }
+        }
+    }
+}

@@ -529,7 +529,7 @@ mod split_tests {
 /// re-store, byte-exact retrieval.
 #[cfg(test)]
 mod store_probe_tests {
-    use super::Store;
+    use super::InstallStore as Store;
 
     #[test]
     fn probe_store_content_addressed() {

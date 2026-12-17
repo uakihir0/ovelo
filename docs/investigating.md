@@ -57420,3 +57420,6 @@ rotations exact.
 
 cont.8720: ledger sanitize adversarial pins — separators/traversal/
 unicode flatten, fuzz never emits separators.
+
+cont.8721: content-addressed store pin — sha256 naming, idempotency,
+no tmp litter.
