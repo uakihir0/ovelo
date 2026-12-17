@@ -55621,3 +55621,11 @@ cont.8457: real-APK install/sig/inspect pins widened take(4..6) -> 12 —
 same-first-four sampling exercised a fixed tiny slice; the wider cap
 rotates more of the corpus through the install/signature paths per run
 at acceptable cost.
+
+cont.8459: coverage-gap analysis tooling banked at
+tools/coverage/classuse.py — extracts java/javax class references from
+the APK corpus and diffs against lane coverage. Deferred-from-analysis:
+RetentionPolicy/ElementType enum materialization (needs reflective
+annotation-value lanes, bigger investigation), QName value class
+(javax.xml.xpath subset consumers), ObjectStreamClass (serialization
+scope-cut), swing TreeNode (dead references).
