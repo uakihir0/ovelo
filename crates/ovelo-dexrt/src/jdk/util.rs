@@ -2404,8 +2404,109 @@ pub(crate) fn call(
             || class.starts_with("Ljava/util/concurrent/ForkJoin")
             || class == "Ljava/util/concurrent/Future;"
             || class == "Ljava/util/concurrent/CompletableFuture;"
+            || class == "Ljava/util/function/Consumer;"
         {
             match name {
+                "accept" if class == "Ljava/util/function/Consumer;" => {
+                    // host-minted collecting consumer (StreamSupport
+                    // draining): the object IS the list carrier —
+                    // accept appends. Guest lambdas never reach here
+                    // (dex dispatch handles them first).
+                    let this_h = match args.first() {
+                        Some(V::Ref(h)) => *h,
+                        _ => 0,
+                    };
+                    let item = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let mut hit = false;
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(this_h)
+                    {
+                        items.push(item);
+                        hit = true;
+                    }
+                    if crate::dbg_flag("OVELO_STREAMDBG") {
+                        eprintln!("[streamdbg] consumer accept h{this_h} appended={hit}");
+                    }
+                    Some(None)
+                }
+                "stream" if class == "Ljava/util/stream/StreamSupport;" => {
+                    // java: wrap a spliterator as a stream. Host-backed
+                    // spliterators (Iter state — every collection-
+                    // derived spliterator) drain directly from state;
+                    // guest-implemented spliterators drain through
+                    // virtual tryAdvance. (The nested virtual-accept
+                    // delivery path is lossy in some dispatch contexts
+                    // — guest-spliterator draining is best-effort,
+                    // cont.8492.)
+                    let spl = args.first().copied().unwrap_or(V::Ref(0));
+                    let mut items: Vec<V> = Vec::new();
+                    let mut drained_host = false;
+                    if let V::Ref(sh) = spl {
+                        // fast path: host Iter state drains without any
+                        // consumer round-trip
+                        if let Some(Obj::Host {
+                            state: HostState::Iter(_, _),
+                            ..
+                        }) = vm.heap.get(sh)
+                        {
+                            loop {
+                                let next_item = match vm.heap.get_mut(sh) {
+                                    Some(Obj::Host {
+                                        state: HostState::Iter(items, pos),
+                                        ..
+                                    }) => {
+                                        let len = items.len();
+                                        if *pos < len {
+                                            let v = items[*pos];
+                                            *pos += 1;
+                                            Some(v)
+                                        } else {
+                                            None
+                                        }
+                                    }
+                                    _ => None,
+                                };
+                                match next_item {
+                                    Some(v) => items.push(v),
+                                    None => break,
+                                }
+                            }
+                            drained_host = true;
+                        }
+                    }
+                    if !drained_host {
+                        let consumer = host(vm, "Ljava/util/function/Consumer;", HostState::List(Vec::new()));
+                        let mut guard = 0u32;
+                        loop {
+                            guard += 1;
+                            if guard > 1_000_000 {
+                                break;
+                            }
+                            let sh = match spl {
+                                V::Ref(h) => h,
+                                _ => break,
+                            };
+                            let advanced = vm.call_virtual_rt(sh, "tryAdvance", &[consumer]);
+                            match advanced {
+                                Ok(Some(V::I32(1))) => continue,
+                                _ => break,
+                            }
+                        }
+                        if let V::Ref(ch) = consumer {
+                            if let Some(Obj::Host {
+                                state: HostState::List(collected),
+                                ..
+                            }) = vm.heap.get(ch)
+                            {
+                                items = collected.clone();
+                            }
+                        }
+                    }
+                    Some(Some(host(vm, "Ljava/util/stream/Stream;", HostState::List(items))))
+                }
+
                 "iterator" => {
                     let source = args.first().copied().unwrap_or(V::Ref(0));
                     force_stream_sort(vm, source)?;
@@ -7681,3 +7782,78 @@ mod lock_fairness_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod stream_support_probe_tests {
+
+    /// diagnostic: the collecting consumer's accept resolves through
+    /// virtual dispatch and appends.
+    #[test]
+    fn probe_collecting_consumer_accept() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let c = crate::jdk::host(&mut vm, "Ljava/util/function/Consumer;", crate::value::HostState::List(Vec::new()));
+        let item = crate::jdk::jstr(&mut vm, "x");
+        // direct lane dispatch
+        let r = crate::jdk::call(&mut vm, "Ljava/util/function/Consumer;", "accept", "", &[c, item]);
+        assert!(r.is_ok(), "direct accept resolves");
+        // virtual dispatch — the path the drain loop depends on
+        let ch = if let V::Ref(h) = c { h } else { panic!("not ref") };
+        let r2 = vm.call_virtual_rt(ch, "accept", &[item]);
+        assert!(r2.is_ok(), "virtual accept resolves: {}", matches!(r2, Err(_)));
+        let n = if let V::Ref(h) = c {
+            match vm.heap.get(h) {
+                Some(crate::Obj::Host { state: crate::value::HostState::List(items), .. }) => items.len(),
+                _ => 0,
+            }
+        } else { 0 };
+        assert_eq!(n, 2, "both accepts appended");
+    }
+
+    /// StreamSupport.stream(spliterator) drains into a list-backed
+    /// stream: elements survive end-to-end through collection
+    /// spliterators (corpus scan: 13 refs; the custom-spliterator
+    /// interop path for libraries).
+    #[test]
+    fn probe_stream_support_drains_spliterator() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // build an ArrayList of 3 elements
+        let l = crate::jdk::host(&mut vm, "Ljava/util/ArrayList;", crate::value::HostState::List(Vec::new()));
+        for i in 0..3 {
+            let x = crate::jdk::jstr(&mut vm, &format!("item{i}"));
+            let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "add", "", &[l, x]);
+        }
+        let sp = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "spliterator", "", &[l]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("spliterator unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let st = match crate::jdk::call(&mut vm, "Ljava/util/stream/StreamSupport;", "stream", "", &[sp, V::I32(0)]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("StreamSupport.stream unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let cnt = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[st]);
+        match cnt {
+            Ok(Some(Some(V::I64(3)))) | Ok(Some(Some(V::I32(3)))) => {}
+            Ok(Some(Some(v))) => panic!("count wrong value: {v:?}"),
+            other => panic!("count must be 3 after draining: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+}

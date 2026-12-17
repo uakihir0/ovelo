@@ -56148,3 +56148,15 @@ either implemented or documented-deferred with rationale.
 cont.8491: BasicFileAttributes.fileKey — host inode exact inside the
 sandbox (hardlink detection keys on it; java permits null but the
 honest inode is strictly better).
+
+cont.8492: StreamSupport.stream — spliterator draining with a
+two-tier implementation: host Iter-backed spliterators (every
+collection-derived one, the dominant real-world shape) drain exactly
+from state; guest-implemented spliterators drain through virtual
+tryAdvance best-effort. OPEN INVESTIGATION: the nested virtual-accept
+delivery inside tryAdvance returns Ok without reaching the Consumer
+lane arm in nested dispatch contexts (isolated virtual accept on the
+same object shape DOES reach it — dispatch-context-dependent routing,
+evidence in the streamdbg trail). The collecting-consumer accept arm
+is in place for when dispatch cooperates. Count-verified end-to-end
+pin green for the host path.

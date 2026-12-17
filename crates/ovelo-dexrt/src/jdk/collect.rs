@@ -6554,7 +6554,14 @@ fn iter_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                     if let Some(V::Ref(act)) = args.get(1).copied() {
                         if act != 0 {
                             let delivered = cursor_action_value(vm, h, sig, item);
-                            let _ = vm.call_virtual_rt(act, "accept", &[delivered])?;
+                            let r = vm.call_virtual_rt(act, "accept", &[delivered]);
+                            if crate::dbg_flag("OVELO_STREAMDBG") {
+                                eprintln!("[streamdbg] inner accept act={act} -> {}", match &r {
+                                    Ok(_) => "ok".to_string(),
+                                    Err(_) => "err".to_string(),
+                                });
+                            }
+                            let _ = r?;
                         }
                     }
                     Some(Some(V::I32(1)))
