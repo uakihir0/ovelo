@@ -8931,3 +8931,45 @@ mod locale_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod cdl_probe_tests {
+
+    /// CountDownLatch semantics: await blocks until count reaches zero;
+    /// countDown past zero is a no-op; getCount exact.
+    #[test]
+    fn probe_countdownlatch_semantics() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CDL: &str = "Ljava/util/concurrent/CountDownLatch;";
+        let l = crate::jdk::host(&mut vm, CDL, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, CDL, "<init>", "(I)V", &[l, V::I32(2)]);
+        assert!(cr.is_ok(), "latch ctor");
+        let g = |vm: &mut crate::Vm, h| -> i32 {
+            match crate::jdk::call(vm, CDL, "getCount", "", &[h]) {
+                Ok(Some(Some(v))) => crate::jdk::i64v(v) as i32,
+                _ => -1,
+            }
+        };
+        assert_eq!(g(&mut vm, l), 2, "initial count");
+        let _ = crate::jdk::call(&mut vm, CDL, "countDown", "", &[l]);
+        assert_eq!(g(&mut vm, l), 1, "after one countdown");
+        let _ = crate::jdk::call(&mut vm, CDL, "countDown", "", &[l]);
+        assert_eq!(g(&mut vm, l), 0, "reaches zero");
+        // extra countdown — no negative
+        let _ = crate::jdk::call(&mut vm, CDL, "countDown", "", &[l]);
+        assert_eq!(g(&mut vm, l), 0, "no negative counts");
+        // await at zero returns immediately (no deadlock in single thread)
+        let ar = crate::jdk::call(&mut vm, CDL, "await", "", &[l]);
+        assert!(ar.is_ok(), "await at zero returns");
+    }
+
+}

@@ -57266,3 +57266,6 @@ cont.8502 VERIFIED 165 org.woheller69.arity — computation verification: math e
 
 cont.8684: bionic mem/str oracle pins — memcpy/memset/memmove overlap/
 strlen/strcmp exact vs C semantics.
+
+cont.8685: CountDownLatch semantics pin — exact counts, no negative,
+await-at-zero immediate.
