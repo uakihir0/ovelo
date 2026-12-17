@@ -55407,3 +55407,10 @@ consumes HostState::Chars(Rc<Vec<u16>>, pos, mark) — u16 units not bytes.
 
 cont.8428: compat.md refreshed — 245 defects / ~2776 tests (was stale at
 244/~2732).
+
+cont.8429: defect #246 — FileDescriptor.valid() was constant true; java
+says a default-constructed descriptor (fd == -1) is invalid. Now
+state-aware: valid iff carrying a live file or byte payload. Constant-arm
+audit of io/lang/text/time/xml/math surfaced no other defects:
+InflaterInputStream.markSupported=false is correct per java spec,
+naturalOrder/reverseOrder polarity flags are legitimate factory constants.

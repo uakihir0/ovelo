@@ -1457,7 +1457,26 @@ pub(crate) fn call(
             }
         }
         return Ok(Some(match name {
-            "valid" => Some(V::I32(1)),
+            "valid" => {
+                // java: valid() is false for a default-constructed descriptor
+                // (fd == -1) and true once attached to a live file or byte
+                // payload. Empty host state = never attached.
+                let attached = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
+                        Some(Obj::Host {
+                            state: HostState::File(_),
+                            ..
+                        }) => true,
+                        Some(Obj::Host {
+                            state: HostState::Bytes(b, _),
+                            ..
+                        }) => !b.is_empty(),
+                        _ => false,
+                    },
+                    _ => false,
+                };
+                Some(V::I32(attached as i32))
+            }
             _ => None,
         }));
     } else if class.ends_with("FileOutputStream;") && name == "<init>" {
@@ -61051,6 +61070,46 @@ mod regex_named_group_probe_tests {
         match crate::jdk::call(&mut vm, MAT, "group", "", &[m, gn]) {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("03"), "named group month"),
             other => panic!("named group unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod fd_valid_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #246 regression pin: FileDescriptor.valid() must be false
+    /// for a default-constructed descriptor (java fd == -1) and true once
+    /// attached to a byte payload.
+    #[test]
+    fn probe_fd_valid_state() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FD: &str = "Ljava/io/FileDescriptor;";
+        // default-constructed — empty state — invalid
+        let bare = host(&mut vm, FD, crate::value::HostState::Empty);
+        match crate::jdk::call(&mut vm, FD, "valid", "", &[bare]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "default fd invalid"),
+            other => panic!("valid unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // payload-carrying — valid
+        let carrying = host(
+            &mut vm,
+            FD,
+            crate::value::HostState::Bytes(std::rc::Rc::new(vec![1u8, 2, 3]), 0),
+        );
+        match crate::jdk::call(&mut vm, FD, "valid", "", &[carrying]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "attached fd valid"),
+            other => panic!("valid2 unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
     }
 }
