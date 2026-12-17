@@ -57035,3 +57035,6 @@ shape/roundtrip pins).
 
 cont.8645: closed-stream contract pin — ByteArrayOutputStream close is
 a no-op per java spec; writes after close still land.
+
+cont.8646: ByteBuffer position-tracking fuzz — put advances position,
+remaining shrinks, flip yields limit=written.

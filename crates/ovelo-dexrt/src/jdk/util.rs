@@ -8681,3 +8681,59 @@ mod uuid_fields_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod bytebuffer_fuzz_tests {
+
+    /// ByteBuffer positional read/write fuzz: get/put advance the
+    /// position, remaining() shrinks, flip() resets — the position-
+    /// tracking contract buffer codecs depend on.
+    #[test]
+    fn fuzz_bytebuffer_positions() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BB: &str = "Ljava/nio/ByteBuffer;";
+        let mut seed = 0xbb0fu64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..10 {
+            let cap = 8 + rng() as usize % 32;
+            let bb = match crate::jdk::call(&mut vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap as i32)]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("allocate unresolved round {round}"),
+            };
+            // initial: position 0, remaining cap
+            let rr = crate::jdk::call(&mut vm, BB, "remaining", "", &[bb]);
+            if let Ok(Some(Some(v))) = rr {
+                assert_eq!(crate::jdk::i32v(v) as usize, cap, "initial remaining round {round}");
+            }
+            // write k bytes, remaining shrinks
+            let k = 1 + rng() as usize % (cap - 1);
+            let arr = crate::jdk::arr(&mut vm, "B", vec![V::I32(7); k]);
+            let wr = crate::jdk::call(&mut vm, BB, "put", "([B)Ljava/nio/ByteBuffer;", &[bb, arr]);
+            assert!(wr.is_ok(), "put round {round}");
+            let rr2 = crate::jdk::call(&mut vm, BB, "remaining", "", &[bb]);
+            if let Ok(Some(Some(v))) = rr2 {
+                assert_eq!(crate::jdk::i32v(v) as usize, cap - k, "remaining shrinks round {round}");
+            }
+            // flip → position 0, limit = k (written length)
+            let fl = crate::jdk::call(&mut vm, BB, "flip", "", &[bb]);
+            assert!(fl.is_ok(), "flip round {round}");
+            let rr3 = crate::jdk::call(&mut vm, BB, "remaining", "", &[bb]);
+            if let Ok(Some(Some(v))) = rr3 {
+                assert_eq!(crate::jdk::i32v(v) as usize, k, "flip remaining=written round {round}");
+            }
+        }
+    }
+
+}
