@@ -54690,3 +54690,27 @@ exception propagation. Bytecode-oracle lesson: dalvik u16 encoding puts
 the OPCODE IN THE LOW BYTE — return-object v0 is 0x0011 while v1 is
 0x0111; the strong invocation pin is an operator returning `this`
 (observably not the input element), which fails on any no-op lane.
+
+## cont.8369 — permanent negative lane decisions stop repeat fallback audits
+
+The static/direct lane's negative decisions are now split by lifetime.
+Structural/interception rejects (constructors, synchronized methods,
+owner-filtered compatibility surfaces, host/fastpath interception, missing
+code, argument-width mismatch) are permanent for a method-ref+kind key and
+are cached. Temporary states remain uncached: pending class initialization,
+not-yet-compiled callees, resolution failure, and near-depth-cap dispatch can
+all become lane-eligible through monotonic runtime progress. Host
+registration still clears positive decisions because registration mutates
+the interception surface; negative entries need no invalidation because each
+cached negative is independently permanent.
+
+The regression pin uses a compiled caller whose static callee starts
+uninitialized: the first invoke must fall back through the ordinary
+dispatcher so clinit runs, while the second invoke must lane-hit. Controlled
+release measurement on a synchronized-callee fallback loop (the lookup-disabled
+negative-cache variant still paid the insertion-side hash, making it a
+conservative before shape) was trampoline 156ns/invoke vs lane-filter 189ns;
+with negative lookup enabled, trampoline 159ns vs lane-filter 162ns. The
+permanent ineligible fallback therefore falls from roughly 33ns of repeated
+audit overhead to noise-level overhead over the exact trampoline. Full dexrt
+suite after rebase: 2695 passed / 0 failed.
