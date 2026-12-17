@@ -54485,3 +54485,10 @@ emits len+bytes; ZipFile.getComment scans the EOCD tail (backwards over
 the last 64K+22) validating exact-end positioning, empty/absent answers
 null. Pinned end-to-end: write with comment, raw EOCD byte check,
 getComment round-trip, commentless null. Pseudo key u32::MAX-1529.
+
+cont.8357: pseudo-key collision audit caught the zip-comment constant
+declared twice under two names (same numeric key) — unified to a single
+fn-scope constant. PROCESS LESSON re-confirmed the hard way: a merge chain
+ran with the suite RED because the chain only printed the result line
+without gating on 'test result: ok' — the red build was pushed to main and
+repaired in-flight. Gate extraction is mandatory in every chain.

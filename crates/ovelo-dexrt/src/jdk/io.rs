@@ -30279,6 +30279,7 @@ fn signer_arr(vm: &mut Vm, cert_der: Option<std::rc::Rc<Vec<u8>>>) -> V {
 
 fn zip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let this = h_of(args[0]);
+    const P_ZIPOUT_COMMENT: u32 = u32::MAX - 1529;
     fn push16(b: &mut Vec<u8>, v: u16) {
         b.extend_from_slice(&v.to_le_bytes());
     }
@@ -30307,7 +30308,6 @@ fn zip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             // Archive-level comment written into the EOCD record at
             // finish — java caps at 0xFFFF bytes (ZipFile.getComment
             // reads it back; defect #232 family).
-            const P_ZIPOUT_COMMENT: u32 = u32::MAX - 1529;
             let c = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
             let cv = jstr(vm, &c);
             pseudo_set(vm, this, P_ZIPOUT_COMMENT, cv);
@@ -30481,8 +30481,7 @@ fn zip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                 push16(&mut archive, entries.len() as u16);
                 push32(&mut archive, central.len() as u32);
                 push32(&mut archive, cd_off);
-                const P_ZIPOUT_COMMENT2: u32 = u32::MAX - 1529;
-                let comment = pseudo_get(vm, this, P_ZIPOUT_COMMENT2)
+                let comment = pseudo_get(vm, this, P_ZIPOUT_COMMENT)
                     .and_then(|v| sv(vm, v))
                     .unwrap_or_default();
                 let cb = comment.as_bytes();
