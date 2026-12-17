@@ -55504,3 +55504,7 @@ docs/app-screenshots/cz-jirkovsky-lukas-chmupocasi-czech-forecast-<hash>.png.
 cont.8439: negative-path security pin — byte-flipped APKs are REJECTED
 by install_apk (signature chain invalidation), verified across at least
 2 signed samples. The install pipeline's tamper resistance is pinned.
+
+cont.8440: meta-guard test — conflict markers in jdk/*.rs sources now
+fail the suite outright (the cont.8075 class of main-breaking merge
+accidents can no longer pass CI-green locally).

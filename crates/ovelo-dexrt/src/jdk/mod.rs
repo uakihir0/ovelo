@@ -10368,3 +10368,41 @@ mod jul_level_probe_tests {
     }
 }
 
+
+#[cfg(test)]
+mod source_hygiene_tests {
+    /// Meta-guard: conflict markers must never persist in the jdk sources
+    /// (the merge automation resolves them, and a slip once broke main —
+    /// cont.8075). Scan the actual source files at test time.
+    #[test]
+    fn no_conflict_markers_in_jdk_sources() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/jdk");
+        for entry in std::fs::read_dir(dir).expect("jdk source dir") {
+            let entry = entry.expect("entry");
+            let path = entry.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("readable");
+            for (n, line) in text.lines().enumerate() {
+                assert!(
+                    !line.starts_with("<<<<<<<")
+                        && !line.starts_with("|||||||")
+                        && !line.starts_with(">>>>>>>"),
+                    "{}:{}: conflict marker persisted",
+                    path.display(),
+                    n + 1
+                );
+                // bare ======= lines are valid rust nowhere but appear in
+                // conflicts — however `====` also appears in doc banners,
+                // so only flag the exact 7-char form at column 0.
+                assert!(
+                    line != "=======",
+                    "{}:{}: conflict separator persisted",
+                    path.display(),
+                    n + 1
+                );
+            }
+        }
+    }
+}
