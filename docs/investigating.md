@@ -56508,3 +56508,6 @@ cont.8485 bhagavadgita VERIFIED 152 (passive bundled-DB + complex shaping, same 
 
 cont.8546: JUL ErrorManager lane (error sink, accept semantics) +
 workspace verification cycle: 3010 tests, 23 binaries, all green.
+
+cont.8547: StringBuilder boundary fuzz — insert positions spanning the
+violation edges throw/behave per contract.

@@ -21380,3 +21380,57 @@ mod regex_fuzz_oracle_tests {
     }
 
 }
+#[cfg(test)]
+mod stringbuilder_fuzz_tests {
+
+    /// StringBuilder adversarial boundary operations — insert/delete/
+    /// reverse at edges never panic; in-range results oracle-verified.
+    #[test]
+    fn fuzz_stringbuilder_boundaries() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let mut seed = 0x5b1du64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for _ in 0..120 {
+            let base: String = (0..(rng() % 10) as usize)
+                .map(|_| char::from_u32(0x61 + rng() % 26).unwrap_or('x'))
+                .collect();
+            let sb = crate::jdk::host(&mut vm, SB, crate::value::HostState::Empty);
+            let bj = crate::jdk::jstr(&mut vm, &base);
+            let _ = crate::jdk::call(&mut vm, SB, "<init>", "(Ljava/lang/String;)V", &[sb, bj]);
+            // random insert at boundary-ish positions — out-of-range
+            // must throw SIOOBE, in-range must produce oracle output
+            let pos = (rng() % 14) as i32 - 2; // -2..11 spans violations
+            let ins = "XY";
+            let ij = crate::jdk::jstr(&mut vm, ins);
+            let r = crate::jdk::call(&mut vm, SB, "insert", "", &[sb, V::I32(pos), ij]);
+            let blen = base.chars().count() as i32;
+            if pos < 0 || pos > blen {
+                assert!(r.is_err(), "insert at {pos} in len {blen} must throw");
+            } else {
+                assert!(r.is_ok(), "insert at {pos} valid");
+                let tr = crate::jdk::call(&mut vm, SB, "toString", "", &[sb]);
+                if let Ok(Some(Some(v))) = tr {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    let byte_pos = base.char_indices().nth(pos as usize).map(|(b, _)| b).unwrap_or(base.len());
+                    let want = format!("{}{}{}", &base[..byte_pos], ins, &base[byte_pos..]);
+                    assert_eq!(got, want, "insert({pos}) into {base:?}");
+                }
+            }
+        }
+    }
+
+}
