@@ -65963,3 +65963,50 @@ mod closed_stream_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod printstream_probe_tests {
+
+    /// PrintStream.printf through the stream lane: format output lands
+    /// on the underlying stream exactly (not just resolved — WRITTEN).
+    #[test]
+    fn probe_printstream_printf_lands() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        const PS: &str = "Ljava/io/PrintStream;";
+        const S: &str = "Ljava/lang/String;";
+        let os = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[os]);
+        let ps = crate::jdk::host(&mut vm, PS, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, PS, "<init>", "(Ljava/io/OutputStream;)V", &[ps, os]);
+        assert!(cr.is_ok(), "printstream ctor");
+        // printf with args — the Object[] args array
+        let fmt = crate::jdk::jstr(&mut vm, "n=%d s=%s");
+        let iarg = {
+            let r = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(42)]);
+            match r { Ok(Some(Some(v))) => v, _ => panic!("boxing") }
+        };
+        let sarg = crate::jdk::jstr(&mut vm, "xy");
+        let argsarr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![iarg, sarg]);
+        let pr = crate::jdk::call(&mut vm, PS, "printf", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/io/PrintStream;", &[ps, fmt, argsarr]);
+        assert!(pr.is_ok(), "printf call");
+        let tr = crate::jdk::call(&mut vm, BAO, "toString", "", &[os]);
+        match tr {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, "n=42 s=xy", "printf output lands on stream");
+            }
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
+}
