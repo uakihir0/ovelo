@@ -65870,3 +65870,57 @@ mod nowrap_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod urlenc_pyoracle_tests {
+
+    /// URLEncoder cross-implementation oracle: encodings match python's
+    /// quote_plus (x-www-form-urlencoded) exactly — the existing lane
+    /// only self-round-trips.
+    #[test]
+    fn fuzz_urlencode_python_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const UE: &str = "Ljava/net/URLEncoder;";
+        let mut seed = 0xe9c0deu64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pool: Vec<char> = "ab =&+x".chars().collect();
+        let mut engaged = 0;
+        for round in 0..15 {
+            let len = 1 + rng() as usize % 8;
+            let text: String = (0..len).map(|_| pool[(rng() as usize) % pool.len()]).collect();
+            let tj = crate::jdk::jstr(&mut vm, &text);
+            let cj = crate::jdk::jstr(&mut vm, "UTF-8");
+            let er = crate::jdk::call(&mut vm, UE, "encode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[tj, cj]);
+            let got = match er {
+                Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+                _ => continue,
+            };
+            let chk = std::process::Command::new("python3")
+                .arg("-c")
+                .arg(format!("import urllib.parse; print(urllib.parse.quote_plus({text:?}))"))
+                .output();
+            match chk {
+                Ok(o) if o.status.success() => {
+                    let want = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                    assert_eq!(got, want, "urlencode oracle round {round}: {text:?}");
+                    engaged += 1;
+                }
+                _ => panic!("python oracle failed round {round}"),
+            }
+        }
+        assert!(engaged >= 10, "urlencode oracle engaged ({engaged})");
+    }
+
+}
