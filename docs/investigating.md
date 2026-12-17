@@ -56788,3 +56788,29 @@ closed: every getInstance/getDefault mint matches java semantics
 (CertificateFactory/SSLContext/NumberFormat/Collator/StackWalker are
 all fresh-per-call in java — the defect family only applies to
 interned types).
+
+## cont.8591 — fp lane stage 9: bitops + recvkind census; gate r74 validates stages 7-8 (42603c13a)
+
+Gate r74: 24/24 first-time PASS — fp-first reorder and the string lanes
+validated in full regression. primtypeof clean again, confirming the
+r73 single flake was environmental.
+
+Stage 9 landed:
+
+- fp==22 intBitsToFloat / fp==28 longBitsToDouble / fp==23
+  Long.rotateLeft — trivially exact bit/rotation lanes (K-9 volume
+  ~15k + ~8.5k per window). The rotate distance masking matches the
+  Java spec exactly because Rust rotate_left masks modulo bit width
+  identically.
+- recvkind census instrumentation: receiver heap-kind breakdown for
+  the collection interface family, compiled only with the lanecensus
+  feature. This answers the stage-9-collections feasibility question
+  (host collections vs dex implementations) on the next measurement
+  round.
+
+Two application-time defects caught by compile, fixed pre-land: the
+bitop arms initially referenced the NTZC gate variable outside its
+block scope (now their own BOC gate), and a matches! message argument
+had been placed inside the macro (moved out).
+
+2859 dexrt tests green, clippy 0, 16/16 fp pins.
