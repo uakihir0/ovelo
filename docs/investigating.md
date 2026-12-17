@@ -54789,3 +54789,9 @@ replacing (stale first values on re-set — auth token rotation read back
 expired credentials); getRequestProperties missing entirely — now groups
 insertion-ordered multi-values into the java map shape. java.net surface
 scan otherwise clean (URL/URI/HttpURLConnection inventories).
+
+cont.8372: Calendar static field-limit tables implemented —
+getMaximum/getMinimum/getLeastMaximum/getGreatestMinimum per OpenJDK
+constants (DOM 1..31/least-28, WOY 1..53/least-52, DOY 1..366/least-365,
+zone-offset ±ms ranges). Scanner/Locale/SimpleDateFormat inventories
+otherwise scan-clean modulo the documented deferred lanes.

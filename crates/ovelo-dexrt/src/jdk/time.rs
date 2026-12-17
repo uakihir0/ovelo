@@ -1453,6 +1453,40 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
         "getMinimalDaysInFirstWeek" => {
             Some(Some(pseudo_get(vm, h, P_MIN_DAYS).unwrap_or(V::I32(1))))
         }
+        "getMaximum" | "getMinimum" | "getGreatestMinimum" | "getLeastMaximum" => {
+            // java's static calendar field tables — these never depend on
+            // the instance's date (unlike the Actual variants). Values per
+            // the OpenJDK Calendar spec constants.
+            let f = i32v(args.get(1).copied().unwrap_or(V::I32(-1)));
+            let v = match f {
+                // (field) => [min, greatest_min, least_max, max]
+                0 => [0, 0, 1, 1],             // ERA
+                1 => [1, 1, 292278994, 292278994], // YEAR
+                2 => [0, 0, 11, 11],           // MONTH
+                3 => [1, 1, 52, 53],           // WEEK_OF_YEAR
+                4 => [0, 1, 4, 6],             // WEEK_OF_MONTH
+                5 => [1, 1, 28, 31],           // DAY_OF_MONTH
+                6 => [1, 1, 365, 366],         // DAY_OF_YEAR
+                7 => [1, 1, 7, 7],             // DAY_OF_WEEK
+                8 => [-1, 1, 4, 6],            // DAY_OF_WEEK_IN_MONTH
+                9 => [0, 0, 1, 1],             // AM_PM
+                10 => [0, 0, 11, 11],          // HOUR
+                11 => [0, 0, 23, 23],          // HOUR_OF_DAY
+                12 => [0, 0, 59, 59],          // MINUTE
+                13 => [0, 0, 59, 59],          // SECOND
+                14 => [0, 0, 999, 999],        // MILLISECOND
+                15 => [-46800000, -46800000, 50400000, 50400000], // ZONE_OFFSET
+                16 => [0, 0, 7200000, 7200000], // DST_OFFSET
+                _ => [0, 0, 0, 0],
+            };
+            let idx = match name {
+                "getMinimum" => 0,
+                "getGreatestMinimum" => 1,
+                "getLeastMaximum" => 2,
+                _ => 3,
+            };
+            Some(Some(V::I32(v[idx])))
+        }
         "getActualMaximum" | "getActualMinimum" => {
             let f = i32v(args[1]);
             Some(Some(V::I32(match f {
@@ -10670,6 +10704,53 @@ mod timezone_mutation_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 5 * 3_600_000, "fixed-zone offset follows raw"),
             _ => panic!("getOffset unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod calendar_limits_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Calendar static field-limit tables: getMaximum/getMinimum/
+    /// getLeastMaximum/getGreatestMinimum per OpenJDK constants.
+    #[test]
+    fn probe_calendar_static_limits() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const GC: &str = "Ljava/util/GregorianCalendar;";
+        let c = host(&mut vm, GC, crate::value::HostState::Empty);
+        let q = |vm: &mut crate::Vm, name: &str, field: i32| -> i32 {
+            match crate::jdk::call(vm, GC, name, "", &[c, V::I32(field)]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => panic!("{} unresolved", name),
+            }
+        };
+        // DAY_OF_MONTH(5): max 31, min 1, least-max 28
+        assert_eq!(q(&mut vm, "getMaximum", 5), 31, "dom max");
+        assert_eq!(q(&mut vm, "getMinimum", 5), 1, "dom min");
+        assert_eq!(q(&mut vm, "getLeastMaximum", 5), 28, "dom least max");
+        // MONTH(2): 0..11
+        assert_eq!(q(&mut vm, "getMaximum", 2), 11, "month max");
+        assert_eq!(q(&mut vm, "getMinimum", 2), 0, "month min");
+        // WEEK_OF_YEAR(3): max 53 least-max 52
+        assert_eq!(q(&mut vm, "getMaximum", 3), 53, "woy max");
+        assert_eq!(q(&mut vm, "getLeastMaximum", 3), 52, "woy least max");
+        // DAY_OF_YEAR(6): max 366 least 365
+        assert_eq!(q(&mut vm, "getMaximum", 6), 366, "doy max");
+        assert_eq!(q(&mut vm, "getLeastMaximum", 6), 365, "doy least max");
+        // HOUR_OF_DAY(11): 0..23
+        assert_eq!(q(&mut vm, "getMaximum", 11), 23, "hod max");
+        // MILLISECOND(14): 0..999
+        assert_eq!(q(&mut vm, "getMaximum", 14), 999, "ms max");
     }
 }
 
