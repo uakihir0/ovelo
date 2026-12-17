@@ -27625,3 +27625,83 @@ mod collections_utils_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod deque_fuzz_tests {
+
+    /// LinkedList deque oracle fuzz: random offer/poll sequences at
+    /// both ends match a rust VecDeque model exactly.
+    #[test]
+    fn fuzz_deque_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LL: &str = "Ljava/util/LinkedList;";
+        let mut seed = 0xde9e5u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..15 {
+            let q = crate::jdk::host(&mut vm, LL, crate::value::HostState::List(vec![]));
+            let _ = crate::jdk::call(&mut vm, LL, "<init>", "()V", &[q]);
+            let mut model: std::collections::VecDeque<i32> = std::collections::VecDeque::new();
+            for _op in 0..40 {
+                match rng() % 4 {
+                    0 => {
+                        let x = rng() as i32 % 100;
+                        let e = super::boxed_integer(&mut vm, x);
+                        let _ = crate::jdk::call(&mut vm, LL, "offerFirst", "", &[q, e]);
+                        model.push_front(x);
+                    }
+                    1 => {
+                        let x = rng() as i32 % 100;
+                        let e = super::boxed_integer(&mut vm, x);
+                        let _ = crate::jdk::call(&mut vm, LL, "offerLast", "", &[q, e]);
+                        model.push_back(x);
+                    }
+                    2 if !model.is_empty() => {
+                        let r = crate::jdk::call(&mut vm, LL, "pollFirst", "", &[q]);
+                        let want = model.pop_front().unwrap();
+                        match r {
+                            Ok(Some(Some(v))) => {
+                                let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
+                                if let Ok(Some(Some(x))) = iv {
+                                    assert_eq!(crate::jdk::i32v(x), want, "pollFirst oracle round {round}");
+                                }
+                            }
+                            other => panic!("pollFirst unresolved round {round}"),
+                        }
+                    }
+                    3 if !model.is_empty() => {
+                        let r = crate::jdk::call(&mut vm, LL, "pollLast", "", &[q]);
+                        let want = model.pop_back().unwrap();
+                        match r {
+                            Ok(Some(Some(v))) => {
+                                let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
+                                if let Ok(Some(Some(x))) = iv {
+                                    assert_eq!(crate::jdk::i32v(x), want, "pollLast oracle round {round}");
+                                }
+                            }
+                            other => panic!("pollLast unresolved round {round}"),
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let sz = crate::jdk::call(&mut vm, LL, "size", "", &[q]);
+            match sz {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as usize, model.len(), "deque size oracle round {round}"),
+                other => panic!("size unresolved round {round}"),
+            }
+        }
+    }
+
+}

@@ -56943,3 +56943,6 @@ cont.8619: parseLong oracle fuzz — values spanning the int boundary
 exact; i64 boundary values exact.
 
 cont.8620: Collections reverse/swap oracle fuzz exact.
+
+cont.8621: LinkedList deque oracle fuzz — offer/poll at both ends exact
+against VecDeque model.
