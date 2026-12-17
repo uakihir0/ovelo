@@ -54460,3 +54460,21 @@ either focus acquisition or key dispatch for this form regressed/changed.
 Selection fix itself remains unverified end-to-end. Control note: no
 esw regression — earlier "boot failures" were a wrong package name in
 my scripts (de.v4lpt.esw vs v4lpt.vpt.f036.esw), not a runtime change.
+
+cont.8353 (defect #230): stream fallback lane answered skip/ready/
+markSupported with constants blind to Chars-backed reader state — skip
+never consumed input, ready never fired, CharArrayReader/StringReader/
+BufferedReader mark support denied. Fixed state-aware: skip advances and
+clamps to remaining, ready reflects pending input, markSupported
+discriminates by receiver class. Pin: skip(2)=2, skip(10) clamps to 3,
+exhausted ready=false/skip=0.
+
+cont.8354 (defect #230 tail): fallback-lane available() made state-aware
+(Chars/Bytes remaining units) replacing constant 0; byte-backed available
+contract pinned (full-length answer on fresh stream).
+
+cont.8355 (defect #231): Thread.setPriority discarded + getPriority
+constant 5; setDaemon discarded + isDaemon constant false. java-exact
+fix: priority stores per-thread and round-trips, out-of-range throws
+IllegalArgumentException (never clamps), boundary 1/10 legal, daemon
+flag round-trips. Pseudo keys u32::MAX-1527/1528.

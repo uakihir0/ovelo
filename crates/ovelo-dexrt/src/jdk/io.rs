@@ -9216,7 +9216,23 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             // callers exit loops cleanly.
             Some(Some(V::I32(-1)))
         }
-        "available" => Some(Some(V::I32(0))),
+        "available" => {
+            // Chars/bytes-backed streams report their remaining units —
+            // the constant 0 made callers treat live input as exhausted
+            // (defect #230 family).
+            let rem = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Chars(chars, pos, _),
+                    ..
+                }) => chars.len().saturating_sub(*pos) as i32,
+                Some(Obj::Host {
+                    state: HostState::Bytes(b, pos),
+                    ..
+                }) => b.len().saturating_sub(*pos) as i32,
+                _ => 0,
+            };
+            Some(Some(V::I32(rem)))
+        }
         "readLine" => {
             let found = if let Some(Obj::Host {
                 state: HostState::Chars(chars, pos, _),
@@ -9250,8 +9266,52 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 None => V::Ref(0),
             }))
         }
-        "ready" | "markSupported" => Some(Some(V::I32(0))),
-        "skip" => Some(Some(V::I64(0))),
+        "ready" => {
+            // Char-backed readers are ready whenever unconsumed input
+            // remains — the constant 0 stalled polling read loops.
+            let r = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Chars(chars, pos, _),
+                    ..
+                }) => (*pos < chars.len()) as i32,
+                _ => 0,
+            };
+            Some(Some(V::I32(r)))
+        }
+        "markSupported" => {
+            // java: CharArrayReader/StringReader/BufferedReader support
+            // mark; InputStreamReader does not. Discriminate by receiver
+            // class rather than answering one constant for all.
+            let cd = crate::jdk::class_of(vm, V::Ref(this));
+            let sup = cd.contains("CharArrayReader")
+                || cd.contains("StringReader")
+                || cd.contains("BufferedReader");
+            Some(Some(V::I32(sup as i32)))
+        }
+        "skip" => {
+            // Char-backed skip consumes up to n remaining chars and
+            // reports how many it actually skipped — the constant 0
+            // silently un-skipped every reader (defect #230).
+            let n = match args.get(1).copied() {
+                Some(V::I64(x)) => x,
+                Some(V::I32(x)) => x as i64,
+                _ => 0,
+            }
+            .max(0);
+            let skipped = match vm.heap.get_mut(this) {
+                Some(Obj::Host {
+                    state: HostState::Chars(chars, pos, _),
+                    ..
+                }) => {
+                    let rem = chars.len().saturating_sub(*pos) as i64;
+                    let k = rem.min(n);
+                    *pos += k as usize;
+                    k
+                }
+                _ => 0,
+            };
+            Some(Some(V::I64(skipped)))
+        }
         "write" | "flush" | "close" | "mark" | "reset" => Some(None),
         "toByteArray" => {
             let _ = args;
@@ -58844,6 +58904,79 @@ mod socket_opts_probe_tests {
         match crate::jdk::call(&mut vm, SOCK, "getSoLinger", "", &[sk]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "disabled linger -1"),
             _ => panic!("unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod char_reader_fallback_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// defect #230 — the stream fallback lane answered skip/ready/
+    /// markSupported with constants blind to Chars-backed reader state:
+    /// skip never consumed, ready never fired, CharArrayReader mark
+    /// support denied.
+    #[test]
+    fn probe_char_reader_skip_ready_mark() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CAR: &str = "Ljava/io/CharArrayReader;";
+        // "hello" as utf16 units
+        let chars: Vec<u16> = "hello".encode_utf16().collect();
+        let r = host(&mut vm, CAR, HostState::Chars(std::rc::Rc::new(chars), 0, 0));
+        // ready with full input
+        match crate::jdk::call(&mut vm, CAR, "ready", "", &[r]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "ready with input pending"),
+            _ => panic!("ready unresolved"),
+        }
+        // markSupported true for CharArrayReader
+        match crate::jdk::call(&mut vm, CAR, "markSupported", "", &[r]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "CharArrayReader supports mark"),
+            _ => panic!("markSupported unresolved"),
+        }
+        // skip(2) consumes 2, reports 2
+        match crate::jdk::call(&mut vm, CAR, "skip", "", &[r, V::I64(2)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 2, "skip 2 of 5"),
+            _ => panic!("skip unresolved"),
+        }
+        // skip(10) clamps to remaining 3, reports 3
+        match crate::jdk::call(&mut vm, CAR, "skip", "", &[r, V::I64(10)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 3, "skip clamps to remaining"),
+            _ => panic!("skip unresolved"),
+        }
+        // available tracks remaining input (was constant 0)
+        match crate::jdk::call(&mut vm, CAR, "available", "", &[r]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "exhausted available 0"),
+            _ => panic!("available unresolved"),
+        }
+        // byte-backed input streams report remaining bytes and drain
+        // with consumption (Reader has no available() in java — pin the
+        // InputStream shape where the contract exists)
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let data: Vec<u8> = vec![1, 2, 3, 4, 5, 6];
+        let bs = host(&mut vm, BIS, HostState::Bytes(std::rc::Rc::new(data), 0));
+        match crate::jdk::call(&mut vm, BIS, "available", "", &[bs]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 6, "full input available"),
+            other => panic!("available unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // exhausted: ready false, skip 0
+        match crate::jdk::call(&mut vm, CAR, "ready", "", &[r]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "exhausted not ready"),
+            _ => panic!("ready unresolved"),
+        }
+        match crate::jdk::call(&mut vm, CAR, "skip", "", &[r, V::I64(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "exhausted skip 0"),
+            _ => panic!("skip unresolved"),
         }
     }
 }

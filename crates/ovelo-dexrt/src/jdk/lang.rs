@@ -7212,7 +7212,16 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             }
             Some(None)
         }
-        "getPriority" => Some(Some(V::I32(5))),
+        "getPriority" => {
+            const P_THREAD_PRIO: u32 = u32::MAX - 1527;
+            let p = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_THREAD_PRIO)
+                    .map(i32v)
+                    .unwrap_or(5),
+                _ => 5,
+            };
+            Some(Some(V::I32(p)))
+        }
         "isAlive" => {
             // Started and its runnable is still queued/parked/running.
             let alive = match args.first() {
@@ -7230,7 +7239,17 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             };
             Some(Some(V::I32(alive as i32)))
         }
-        "isDaemon" | "isVirtual" | "isCCLOverriden" => Some(Some(V::I32(0))),
+        "isDaemon" => {
+            const P_THREAD_DAEMON: u32 = u32::MAX - 1528;
+            let d = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_THREAD_DAEMON)
+                    .map(i32v)
+                    .unwrap_or(0),
+                _ => 0,
+            };
+            Some(Some(V::I32(d)))
+        }
+        "isVirtual" | "isCCLOverriden" => Some(Some(V::I32(0))),
         "isInterrupted" => {
             let flag = match args.first() {
                 Some(V::Ref(h)) => {
@@ -7584,9 +7603,33 @@ fn thread_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             };
             Some(None)
         }
-        "setPriority"
-        | "setDaemon"
-        | "yield"
+        "setPriority" => {
+            // java: out-of-range priority throws IllegalArgumentException
+            // (never clamps); valid values store per-thread and
+            // getPriority reflects them — the discard+constant pair
+            // broke priority-aware logic (defect #231).
+            const P_THREAD_PRIO: u32 = u32::MAX - 1527;
+            let raw = i32v(args.get(1).copied().unwrap_or(V::I32(5)));
+            if !(1..=10).contains(&raw) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    "priority out of range 1..10",
+                ));
+            }
+            if let V::Ref(h) = args[0] {
+                pseudo_set(vm, h, P_THREAD_PRIO, V::I32(raw));
+            }
+            Some(None)
+        }
+        "setDaemon" => {
+            const P_THREAD_DAEMON: u32 = u32::MAX - 1528;
+            if let V::Ref(h) = args[0] {
+                let d = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                pseudo_set(vm, h, P_THREAD_DAEMON, V::I32(d));
+            }
+            Some(None)
+        }
+        "yield"
         | "dumpStack"
         | "setContextClassLoader"
         | "onSpinWait"
@@ -20722,6 +20765,64 @@ mod sb_boundary_probe_tests {
         // copyOf negative length throws NegativeArraySizeException
         let r = crate::jdk::call(&mut vm, ARR, "copyOf", "", &[a, V::I32(-1)]);
         assert!(r.is_err(), "copyOf negative length throws");
+    }
+}
+
+#[cfg(test)]
+mod thread_priority_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #231 — setPriority discarded + getPriority constant 5.
+    /// java: valid priorities store and round-trip; out-of-range throws
+    /// IllegalArgumentException; daemon flag round-trips.
+    #[test]
+    fn probe_thread_priority_daemon_roundtrip() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TH: &str = "Ljava/lang/Thread;";
+        let t = host(&mut vm, TH, crate::value::HostState::Empty);
+        // default priority 5, not daemon
+        match crate::jdk::call(&mut vm, TH, "getPriority", "", &[t]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 5, "default priority 5"),
+            _ => panic!("getPriority unresolved"),
+        }
+        match crate::jdk::call(&mut vm, TH, "isDaemon", "", &[t]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "default non-daemon"),
+            _ => panic!("isDaemon unresolved"),
+        }
+        // setPriority(8) round-trips
+        let r = crate::jdk::call(&mut vm, TH, "setPriority", "", &[t, V::I32(8)]);
+        assert!(r.is_ok(), "valid priority accepted");
+        match crate::jdk::call(&mut vm, TH, "getPriority", "", &[t]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 8, "set priority reflected"),
+            _ => panic!("getPriority unresolved"),
+        }
+        // boundary values 1 and 10 legal
+        for p in [1, 10] {
+            let r = crate::jdk::call(&mut vm, TH, "setPriority", "", &[t, V::I32(p)]);
+            assert!(r.is_ok(), "boundary priority {} legal", p);
+        }
+        // out-of-range throws (never clamps)
+        for bad in [0, 11, -1] {
+            let r = crate::jdk::call(&mut vm, TH, "setPriority", "", &[t, V::I32(bad)]);
+            assert!(r.is_err(), "priority {} throws IAE", bad);
+        }
+        // daemon round-trip
+        let r = crate::jdk::call(&mut vm, TH, "setDaemon", "", &[t, V::I32(1)]);
+        assert!(r.is_ok(), "setDaemon accepted");
+        match crate::jdk::call(&mut vm, TH, "isDaemon", "", &[t]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "daemon reflected"),
+            _ => panic!("isDaemon unresolved"),
+        }
     }
 }
 
