@@ -8182,3 +8182,47 @@ mod enum_identity_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod identity_hash_probe_tests {
+
+    /// System.identityHashCode stability: repeated calls on one object
+    /// answer the same value; distinct objects almost always differ
+    /// (two fresh objects MUST differ in any correct implementation).
+    #[test]
+    fn probe_identity_hashcode_stability() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SYS: &str = "Ljava/lang/System;";
+        let a = crate::jdk::jstr(&mut vm, "alpha");
+        let b = crate::jdk::jstr(&mut vm, "beta");
+        let h1 = crate::jdk::call(&mut vm, SYS, "identityHashCode", "", &[a]);
+        let h2 = crate::jdk::call(&mut vm, SYS, "identityHashCode", "", &[a]);
+        match (h1, h2) {
+            (Ok(Some(Some(x))), Ok(Some(Some(y)))) => {
+                assert_eq!(x, y, "identityHashCode stable across calls");
+            }
+            (x, y) => panic!(
+                "identityHashCode unresolved: {} {}",
+                matches!(x, Ok(Some(None)) | Ok(None) | Err(_)),
+                matches!(y, Ok(Some(None)) | Ok(None) | Err(_))
+            ),
+        }
+        let h3 = crate::jdk::call(&mut vm, SYS, "identityHashCode", "", &[b]);
+        if let (Ok(Some(Some(x))), Ok(Some(Some(z)))) = (
+            crate::jdk::call(&mut vm, SYS, "identityHashCode", "", &[a]),
+            h3,
+        ) {
+            assert_ne!(crate::jdk::i32v(x), crate::jdk::i32v(z), "distinct objects distinct hashes");
+        }
+    }
+
+}

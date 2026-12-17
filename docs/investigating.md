@@ -56652,3 +56652,6 @@ now route through the identity caches.
 
 cont.8563: hashCode/equals consistency pinned — including the documented
 31*x+c String hash formula exactly.
+
+cont.8564: identityHashCode stability pinned — stable per object,
+distinct across objects.
