@@ -22267,3 +22267,76 @@ mod charset_exact_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod string_ops_fuzz_tests {
+
+    /// String manipulation oracle fuzz: replace/substring/trim against
+    /// rust-side reference results across random inputs.
+    #[test]
+    fn fuzz_string_ops_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let mut seed = 0x51709u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let alphabet = ['a', 'b', ' ', 'x'];
+        for round in 0..25 {
+            let len = 2 + rng() as usize % 10;
+            let text: String = (0..len).map(|_| alphabet[(rng() % 4) as usize]).collect();
+            let tj = crate::jdk::jstr(&mut vm, &text);
+            // replace('a','X') oracle — java replace is literal, not regex
+            let aj = crate::jdk::jstr(&mut vm, "a");
+            let xj = crate::jdk::jstr(&mut vm, "X");
+            let rr = crate::jdk::call(&mut vm, S, "replace", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;", &[tj, aj, xj]);
+            match rr {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    let want: String = text.replace('a', "X");
+                    assert_eq!(got, want, "replace oracle round {round}");
+                }
+                other => panic!("replace unresolved round {round}"),
+            }
+            // substring oracle
+            if len >= 2 {
+                let from = (rng() as usize) % (len - 1);
+                let to = from + 1 + (rng() as usize) % (len - from - 1).max(1).min(len - from);
+                let to = to.min(len);
+                let from = from.min(to);
+                let sr = crate::jdk::call(&mut vm, S, "substring", "", &[tj, V::I32(from as i32), V::I32(to as i32)]);
+                match sr {
+                    Ok(Some(Some(v))) => {
+                        let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                        // java substring uses UTF-16 indices; ASCII-only
+                        // inputs keep index domains aligned
+                        let want: String = text.chars().skip(from).take(to - from).collect();
+                        assert_eq!(got, want, "substring oracle round {round} ({from},{to})");
+                    }
+                    other => panic!("substring unresolved round {round}"),
+                }
+            }
+            // trim oracle — java trims chars <= U+0020
+            let tr2 = crate::jdk::call(&mut vm, S, "trim", "", &[tj]);
+            match tr2 {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    let want: String = text.trim_start_matches(|c: char| c <= '\u{20}').trim_end_matches(|c: char| c <= '\u{20}').to_string();
+                    assert_eq!(got, want, "trim oracle round {round}");
+                }
+                other => panic!("trim unresolved round {round}"),
+            }
+        }
+    }
+
+}

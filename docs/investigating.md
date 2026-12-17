@@ -56898,3 +56898,8 @@ across random keys/messages including over-blocksize keys.
 
 cont.8606: charset wire fuzz — random unicode strings encode byte-
 exactly to iconv output for UTF-8/Shift_JIS/EUC-JP.
+
+cont.8607: String ops oracle fuzz — replace/substring/trim exact.
+Empty-sig artifact struck again (replace CharSequence overload) —
+the lesson is now repetitive enough to confirm pins must always
+carry real java signatures.
