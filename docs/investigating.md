@@ -54783,3 +54783,9 @@ could be incremented by unrelated parallel tests, making `>0` lane-exercise
 pins vacuous. The witnesses are now per-VM `cfg(test)` counters, so regression
 pins measure only their own fixture and production lane dispatch pays no
 counter overhead.
+
+cont.8371 (defect #242 family): setRequestProperty appended instead of
+replacing (stale first values on re-set — auth token rotation read back
+expired credentials); getRequestProperties missing entirely — now groups
+insertion-ordered multi-values into the java map shape. java.net surface
+scan otherwise clean (URL/URI/HttpURLConnection inventories).

@@ -3181,6 +3181,36 @@ pub(crate) fn call(
                         h_of(lv)
                     }
                 };
+                // java: setRequestProperty REPLACES any existing entry
+                // for the key; addRequestProperty appends — both were
+                // append before, so set-once-then-read-latest code saw
+                // stale first values (defect #242 family). Compute the
+                // replacement plan before borrowing the list mutably.
+                if name == "setRequestProperty" {
+                    let prefix = format!("{k}\u{1}");
+                    let drop_marks: Vec<bool> = match vm.heap.get(cur) {
+                        Some(Obj::Host {
+                            state: HostState::List(items),
+                            ..
+                        }) => items
+                            .iter()
+                            .map(|item| {
+                                sv(vm, *item)
+                                    .map(|t| t.starts_with(&prefix))
+                                    .unwrap_or(false)
+                            })
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get_mut(cur)
+                    {
+                        let mut marks = drop_marks.iter();
+                        items.retain(|_| !matches!(marks.next(), Some(true)));
+                    }
+                }
                 if let Some(Obj::Host {
                     state: HostState::List(items),
                     ..
@@ -3189,6 +3219,42 @@ pub(crate) fn call(
                     items.push(kv);
                 }
                 Some(None)
+            }
+            "getRequestProperties" => {
+                // java: unmodifiable Map<String, List<String>> of every
+                // request property — multi-values group in insertion
+                // order.
+                let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+                let mut grouped: Vec<(String, Vec<String>)> = Vec::new();
+                if let Some(V::Ref(list)) = pseudo_get(vm, this, P_URLCONN_PROPS) {
+                    if let Some(Obj::Host {
+                        state: HostState::List(items),
+                        ..
+                    }) = vm.heap.get(list)
+                    {
+                        for item in items.iter() {
+                            if let Some(t) = sv(vm, *item) {
+                                if let Some((k, v)) = t.split_once('\u{1}') {
+                                    if let Some((_, vals)) =
+                                        grouped.iter_mut().find(|(gk, _)| gk == k)
+                                    {
+                                        vals.push(v.to_string());
+                                    } else {
+                                        grouped.push((k.to_string(), vec![v.to_string()]));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                let mut pairs: Vec<(V, V)> = Vec::new();
+                for (k, vals) in grouped {
+                    let key = jstr(vm, &k);
+                    let val_vs: Vec<V> = vals.iter().map(|x| jstr(vm, x)).collect();
+                    let lv = host(vm, "Ljava/util/ArrayList;", HostState::List(val_vs));
+                    pairs.push((key, lv));
+                }
+                Some(Some(host(vm, "Ljava/util/LinkedHashMap;", HostState::Map(pairs))))
             }
             // doOutput round-trips: POST-capability checks read back
             // the flag they set before writing a body.
@@ -59345,6 +59411,64 @@ mod coder_action_probe_tests {
         match crate::jdk::call(&mut vm, DEC, "malformedInputAction", "", &[d]) {
             Ok(Some(Some(v))) => assert!(v == rep, "keys independent"),
             _ => panic!("malformedInputAction unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod urlconn_props_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// defect #242 family — setRequestProperty appended instead of
+    /// replacing; getRequestProperties missing entirely.
+    #[test]
+    fn probe_request_property_semantics() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const UC: &str = "Ljava/net/HttpURLConnection;";
+        let c = host(&mut vm, UC, HostState::Empty);
+        let k = jstr(&mut vm, "Authorization");
+        let v1 = jstr(&mut vm, "Bearer first");
+        let v2 = jstr(&mut vm, "Bearer second");
+        // set twice: the SECOND value replaces the first
+        let _ = crate::jdk::call(&mut vm, UC, "setRequestProperty", "", &[c, k, v1]);
+        let _ = crate::jdk::call(&mut vm, UC, "setRequestProperty", "", &[c, k, v2]);
+        match crate::jdk::call(&mut vm, UC, "getRequestProperty", "", &[c, k]) {
+            Ok(Some(Some(v))) => assert_eq!(
+                sv(&vm, v).as_deref(),
+                Some("Bearer second"),
+                "set replaces, latest wins"
+            ),
+            _ => panic!("getRequestProperty unresolved"),
+        }
+        // getRequestProperties answers a grouping map
+        match crate::jdk::call(&mut vm, UC, "getRequestProperties", "", &[c]) {
+            Ok(Some(Some(m))) => {
+                match crate::jdk::call(&mut vm, "Ljava/util/Map;", "size", "", &[m]) {
+                    Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "one grouped key"),
+                    _ => panic!("map size unresolved"),
+                }
+                match crate::jdk::call(&mut vm, "Ljava/util/Map;", "get", "", &[m, k]) {
+                    Ok(Some(Some(vals))) => {
+                        match crate::jdk::call(&mut vm, "Ljava/util/List;", "size", "", &[vals]) {
+                            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "single value after replace"),
+                            _ => panic!("list size unresolved"),
+                        }
+                    }
+                    _ => panic!("map get unresolved"),
+                }
+            }
+            _ => panic!("getRequestProperties unresolved"),
         }
     }
 }
