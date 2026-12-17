@@ -173,3 +173,45 @@ pub fn install_apk(store: &InstallStore, bytes: &[u8]) -> Result<InstallRecord> 
     let apk_hash = store.store_apk(bytes)?;
     store.commit(&app, info.manifest.version_code, &apk_hash, signer)
 }
+
+#[cfg(test)]
+mod inspect_real_apk_tests {
+    /// End-to-end inspection of real APKs: the production compatibility
+    /// pipeline input — manifest package name, dex entries, resources.
+    #[test]
+    fn probe_real_apk_inspect() {
+        let dir = "/Users/devin/apk-samples";
+        let mut entries = match std::fs::read_dir(dir) {
+            Ok(e) => e.filter_map(|x| x.ok()).collect::<Vec<_>>(),
+            Err(_) => return,
+        };
+        entries.sort_by_key(|e| e.file_name());
+        let mut inspected = 0usize;
+        for e in entries.into_iter().take(6) {
+            let path = e.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("apk") {
+                continue;
+            }
+            let data = match std::fs::read(&path) {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            let info = crate::inspect_apk(&data);
+            assert!(info.is_ok(), "{}: inspect_apk", path.display());
+            let info = info.unwrap();
+            assert!(
+                !info.manifest.package.is_empty(),
+                "{}: nonempty package name",
+                path.display()
+            );
+            assert!(
+                !info.dex_entries.is_empty(),
+                "{}: dex entries present",
+                path.display()
+            );
+            assert_eq!(info.sha256.len(), 64, "{}: sha256 hex", path.display());
+            inspected += 1;
+        }
+        assert!(inspected >= 3, "expected several real apks, got {inspected}");
+    }
+}

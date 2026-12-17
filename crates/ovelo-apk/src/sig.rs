@@ -1498,3 +1498,38 @@ mod sigblock_mutation_fuzz_tests {
     }
 }
 
+#[cfg(test)]
+mod sig_real_apk_tests {
+    /// Real-world APK signature blocks: v2+ signing block present in
+    /// release APKs and parses into well-formed id/value pairs.
+    #[test]
+    fn probe_real_apk_sigblock() {
+        let dir = "/Users/devin/apk-samples";
+        let mut entries = match std::fs::read_dir(dir) {
+            Ok(e) => e.filter_map(|x| x.ok()).collect::<Vec<_>>(),
+            Err(_) => return,
+        };
+        entries.sort_by_key(|e| e.file_name());
+        let mut with_sig = 0usize;
+        for e in entries.into_iter().take(8) {
+            let path = e.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("apk") {
+                continue;
+            }
+            let data = match std::fs::read(&path) {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            if !super::has_v2_signature(&data) {
+                continue;
+            }
+            with_sig += 1;
+            let pairs = super::signing_block_pairs(&data);
+            assert!(pairs.is_ok(), "{}: signing block pairs parse", path.display());
+            let pairs = pairs.unwrap();
+            assert!(!pairs.is_empty(), "{}: nonempty pairs", path.display());
+        }
+        assert!(with_sig >= 2, "expected several v2-signed apks, got {with_sig}");
+    }
+}
+

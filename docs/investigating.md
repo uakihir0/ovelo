@@ -55478,3 +55478,6 @@ docs/app-screenshots/org-scid-android-font-substitution-defect-<hash>.png.
 cont.8435: real-world dex pin — classes.dex from at least 3 sample APKs
 parse with nonempty method tables (>100 methods aggregate) — the exact
 bytes production loads.
+
+cont.8436: real-world signature-block pin — v2+ signing blocks in sample
+release APKs parse into well-formed pairs.
