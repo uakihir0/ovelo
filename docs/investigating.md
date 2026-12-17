@@ -54458,3 +54458,9 @@ exhausted ready=false/skip=0.
 cont.8354 (defect #230 tail): fallback-lane available() made state-aware
 (Chars/Bytes remaining units) replacing constant 0; byte-backed available
 contract pinned (full-length answer on fresh stream).
+
+cont.8355 (defect #231): Thread.setPriority discarded + getPriority
+constant 5; setDaemon discarded + isDaemon constant false. java-exact
+fix: priority stores per-thread and round-trips, out-of-range throws
+IllegalArgumentException (never clamps), boundary 1/10 legal, daemon
+flag round-trips. Pseudo keys u32::MAX-1527/1528.
