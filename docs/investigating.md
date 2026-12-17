@@ -55234,3 +55234,7 @@ cadence — either a dedicated pump thread with a proper handoff queue, or
 pumping inside the supervise/interleave points of long dex operations. This is
 the single highest-leverage fix for interactive verification: nearly every
 inconclusive probe this week traces back to it.
+
+cont.8405: executor/ForkJoinPool observability getters — honest sequential
+answers with width-correct returns (int counts vs long counts matter for
+move-result-wide dispatch).

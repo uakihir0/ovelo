@@ -1868,6 +1868,17 @@ pub(crate) fn call(
                 Some(None)
             }
             "prestartCoreThread" | "prestartAllCoreThreads" => Some(Some(V::I32(1))),
+            "getCorePoolSize" | "getMaximumPoolSize" | "getPoolSize" | "getParallelism" => {
+                // Observability getters: the cooperative executor model has
+                // no hidden worker pool — honest sequential answers.
+                Some(Some(V::I32(1)))
+            }
+            "getActiveCount" | "getActiveThreadCount" | "getRunningThreadCount" | "getQueuedTaskCount" => {
+                // int-width counts (java signatures) — width matters for
+                // move-result vs move-result-wide dispatch.
+                Some(Some(V::I32(0)))
+            }
+            "getCompletedTaskCount" | "getStealCount" => Some(Some(V::I64(0))),
             "newTaskFor" => {
                 // AOSP ThreadPoolExecutor.newTaskFor default: returns
                 // new FutureTask<>(runnable, value) — FairEmail's Helper
