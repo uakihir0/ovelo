@@ -56649,3 +56649,6 @@ while the primitive path interned, so Boolean.valueOf("true") !=
 Boolean.valueOf(true) and the cached integer range broke the same way.
 The JDK implements valueOf(String) as valueOf(parse*(s)) — both paths
 now route through the identity caches.
+
+cont.8563: hashCode/equals consistency pinned — including the documented
+31*x+c String hash formula exactly.

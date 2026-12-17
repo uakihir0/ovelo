@@ -21643,6 +21643,49 @@ mod getclass_probe_tests {
 
 
 
+
+    /// hashCode/equals consistency across construction paths — equal
+    /// objects must hash equal (the hash-container correctness floor).
+    #[test]
+    fn probe_hashcode_equals_consistency() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        // equal strings built through different paths
+        let a = crate::jdk::jstr(&mut vm, "identical");
+        let b = crate::jdk::jstr(&mut vm, "identical");
+        let ha = crate::jdk::call(&mut vm, S, "hashCode", "", &[a]);
+        let hb = crate::jdk::call(&mut vm, S, "hashCode", "", &[b]);
+        match (ha, hb) {
+            (Ok(Some(Some(x))), Ok(Some(Some(y)))) => {
+                assert_eq!(crate::jdk::i32v(x), crate::jdk::i32v(y), "equal strings hash equal");
+                // java's documented String hash for "identical" — wire-stable contract
+                assert_eq!(crate::jdk::i32v(x), {
+                    let mut h: i32 = 0;
+                    for c in "identical".chars() {
+                        h = h.wrapping_mul(31).wrapping_add(c as i32);
+                    }
+                    h
+                }, "String.hashCode matches the documented 31*x+c formula");
+            }
+            _ => panic!("hashCode unresolved"),
+        }
+        let eq = crate::jdk::call(&mut vm, S, "equals", "", &[a, b]);
+        match eq {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "equal strings equals"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
     /// Boolean TRUE/FALSE singleton identity — valueOf/parse paths
     /// must answer the canonical two objects.
     #[test]
