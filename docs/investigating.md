@@ -55371,3 +55371,12 @@ fix is partial or input-starvation masks it. Grid cell taps (custom canvas) stil
 dead per the custom-view input pin. NOT counted as a verification (no gameplay),
 but a major canary movement: wedge is eroding. Screenshot:
 docs/app-screenshots/org-secuso-privacyfriendlyminesweeper-board-renders-<hash>.png.
+
+## cont.8391 — fdroidbuildstatus verified 127 (passive-network; live F-Droid build cycle)
+
+App 127: `de.storchp.fdroidbuildstatus`. Live build-server status populated on
+boot: "running build update — Start: 16/12 08:14, End: 16/12 09:35, Modified:
+16/12 09:35, Builds: 0/18" — dates are TODAY (Dec 16), structurally consistent
+(end after start, modified at end), matching F-Droid's real build-cycle format.
+Network fetch → parse → multi-field display chain verified. Screenshot:
+docs/app-screenshots/de-storchp-fdroidbuildstatus-live-build-data-<hash>.png.
