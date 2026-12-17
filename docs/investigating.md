@@ -54590,3 +54590,11 @@ getCurrency constant USD (non-dollar currency formats misconfigured);
 setRoundingMode discarded with no getter. Both round-trip per-instance;
 application of rounding/currency to format output documented as the
 deeper lane. Pseudo keys u32::MAX-1535/1536.
+
+cont.8364 (defect #238): BigInteger lowestSetBit arm keyed under the
+WRONG NAME — java's method is getLowestSetBit, so every dex call
+unresolved while the existing tests mirrored the misnomer (the documented
+totalMonths trap recurring). Renamed dual-key + test mirrors corrected to
+the true java name. Also: BigDecimal.scaleByPowerOfTen/ulp implemented,
+closing the java.math scan residue — BigInteger/BigDecimal surfaces now
+scan-clean against the full method inventory.

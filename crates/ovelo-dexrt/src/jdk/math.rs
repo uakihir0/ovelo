@@ -1242,7 +1242,11 @@ pub(crate) fn call(
                 let n = args.get(1).map(|v| i64v(*v)).unwrap_or(0).max(0) as u64;
                 Some(Some(V::I32(a.bit(n) as i32)))
             }
-            "lowestSetBit" => {
+            // defect #238 — this arm was keyed "lowestSetBit" but java's
+            // method is getLowestSetBit: every dex call unresolved (the
+            // misnomer-keyed-arm trap, same family as Period.toTotalMonths
+            // defect #216).
+            "getLowestSetBit" | "lowestSetBit" => {
                 // java: index of the lowest-order set bit, -1 for zero —
                 // bigint bitfield scans live on this.
                 let a = bi_to_big(vm, h_of(args[0])).unwrap_or_default();
@@ -1564,6 +1568,17 @@ pub(crate) fn call(
             num_bigint::Sign::NoSign => 0,
             num_bigint::Sign::Plus => 1,
         }))),
+        "scaleByPowerOfTen" => {
+            // java: value × 10^n — scale arithmetic identical to
+            // movePointRight but specified in power terms.
+            let n = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            Some(Some(new_bd(vm, Dec { unscaled: td.unscaled.clone(), scale: td.scale - n })))
+        }
+        "ulp" => {
+            // java: unit in the last place — 1 scaled to this value's
+            // scale (1 at scale 2 renders 0.01).
+            Some(Some(new_bd(vm, Dec { unscaled: num_bigint::BigInt::from(1), scale: td.scale })))
+        }
         "movePointLeft" => {
             let n = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
             Some(Some(new_bd(vm, Dec { unscaled: td.unscaled.clone(), scale: td.scale + n })))
@@ -2645,11 +2660,11 @@ mod bigint_invariant_fuzz_tests {
         assert!(dz.is_err(), "divide by zero must throw");
         // lowestSetBit: 40 = 101000b — lowest set bit at index 3
         let forty = mk(&mut vm, 40);
-        match crate::jdk::call(&mut vm, BI, "lowestSetBit", "", &[forty]) {
+        match crate::jdk::call(&mut vm, BI, "getLowestSetBit", "", &[forty]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "lowestSetBit(40)=3"),
             _ => panic!("lowestSetBit unresolved"),
         }
-        match crate::jdk::call(&mut vm, BI, "lowestSetBit", "", &[z]) {
+        match crate::jdk::call(&mut vm, BI, "getLowestSetBit", "", &[z]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "lowestSetBit(0)=-1"),
             _ => panic!(),
         }
@@ -2690,6 +2705,70 @@ mod bigint_invariant_fuzz_tests {
                 let rv = readback(&mut vm, r0);
                 assert_eq!((qv, rv), (-3, -2), "-17/5 truncates toward zero");
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod bd_scale_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// BigDecimal.scaleByPowerOfTen/ulp arms + defect #238 misnomer pin:
+    /// getLowestSetBit is the true java name.
+    #[test]
+    fn probe_bd_scale_family() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        let mk = |vm: &mut crate::Vm, text: &str| {
+            let tj = jstr(vm, text);
+            let bd = host(vm, BD, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, BD, "<init>", "", &[bd, tj]);
+            bd
+        };
+        let x = mk(&mut vm, "1.5");
+        // scaleByPowerOfTen(2): 1.5 -> 150
+        match crate::jdk::call(&mut vm, BD, "scaleByPowerOfTen", "", &[x, V::I32(2)]) {
+            Ok(Some(Some(v))) => {
+                let s = crate::jdk::call(&mut vm, BD, "toPlainString", "", &[v]);
+                match s {
+                    Ok(Some(Some(pv))) => assert_eq!(sv(&vm, pv).as_deref(), Some("150"), "scaled"),
+                    _ => panic!("toPlainString unresolved"),
+                }
+            }
+            _ => panic!("scaleByPowerOfTen unresolved"),
+        }
+        // ulp of 1.5 (scale 1) is 0.1
+        match crate::jdk::call(&mut vm, BD, "ulp", "", &[x]) {
+            Ok(Some(Some(v))) => {
+                let s = crate::jdk::call(&mut vm, BD, "toPlainString", "", &[v]);
+                match s {
+                    Ok(Some(Some(pv))) => assert_eq!(sv(&vm, pv).as_deref(), Some("0.1"), "ulp"),
+                    _ => panic!("toPlainString unresolved"),
+                }
+            }
+            _ => panic!("ulp unresolved"),
+        }
+        // defect #238 — getLowestSetBit resolves under the true java name
+        const BI: &str = "Ljava/math/BigInteger;";
+        let forty = {
+            let tj = jstr(&mut vm, "40");
+            let b = host(&mut vm, BI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BI, "<init>", "", &[b, tj]);
+            b
+        };
+        match crate::jdk::call(&mut vm, BI, "getLowestSetBit", "", &[forty]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "40 -> lowest bit 3"),
+            _ => panic!("getLowestSetBit unresolved under java name"),
         }
     }
 }
