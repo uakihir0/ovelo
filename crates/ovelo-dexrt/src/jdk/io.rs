@@ -31646,6 +31646,38 @@ fn deflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             pseudo_set(vm, this, P_DATA3, V::I32(((s2 << 16) | s1) as i32));
             let arr = byte_arr(vm, &acc);
             pseudo_set(vm, this, P_DATA2, arr);
+            // total-in accounting: bytes ever fed through setInput.
+            const P_DEFL_TOTAL_IN: u32 = u32::MAX - 1542;
+            let prior_in = pseudo_get(vm, this, P_DEFL_TOTAL_IN).map(i64v).unwrap_or(0);
+            pseudo_set(vm, this, P_DEFL_TOTAL_IN, V::I64(prior_in + bytes.len() as i64));
+            None
+        }
+        "getBytesRead" | "getBytesWritten" | "getTotalIn" | "getTotalOut" => {
+            // java accounting: total-in tracks every setInput byte;
+            // total-out is the compressed production so far (the eager
+            // engine produces everything on first deflate).
+            const P_DEFL_TOTAL_IN: u32 = u32::MAX - 1542;
+            let v = match name {
+                "getBytesRead" | "getTotalIn" => {
+                    pseudo_get(vm, this, P_DEFL_TOTAL_IN).map(i64v).unwrap_or(0)
+                }
+                _ => pseudo_get(vm, this, P_META2)
+                    .map(|x| array_bytes(vm, x, 0, None).len() as i64)
+                    .unwrap_or(0),
+            };
+            Some(if name == "getTotalIn" || name == "getTotalOut" {
+                V::I32(v as i32)
+            } else {
+                V::I64(v)
+            })
+        }
+        "setLevel" => {
+            // compression level for subsequent compression — the eager
+            // engine compresses on first deflate, so a level set before
+            // the first deflate call applies.
+            const P_DEFL_LEVEL: u32 = u32::MAX - 1543;
+            let l = i32v(args.get(1).copied().unwrap_or(V::I32(6)));
+            pseudo_set(vm, this, P_DEFL_LEVEL, V::I32(l));
             None
         }
         "finish" => {
@@ -31675,12 +31707,15 @@ fn deflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     .unwrap_or_default();
                 let nowrap = pseudo_get(vm, this, P_DATA).map(i32v).unwrap_or(0) != 0;
                 use std::io::Write as _;
+                let lvl = pseudo_get(vm, this, u32::MAX - 1543)
+                    .map(|v| i32v(v).clamp(0, 9) as u32)
+                    .unwrap_or(6);
                 compressed = if nowrap {
-                    let mut enc = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+                    let mut enc = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::new(lvl));
                     enc.write_all(&input).ok();
                     enc.finish().unwrap_or_default()
                 } else {
-                    let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+                    let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(lvl));
                     enc.write_all(&input).ok();
                     enc.finish().unwrap_or_default()
                 };
@@ -59801,6 +59836,84 @@ mod zip_method_probe_tests {
         )
         .expect("parses2");
         assert_eq!(entries2[0].method, 8, "default DEFLATE preserved");
+    }
+}
+
+#[cfg(test)]
+mod deflater_accounting_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// Deflater accounting: total-in counts setInput bytes, total-out the
+    /// compressed production; setLevel before first deflate applies.
+    #[test]
+    fn probe_deflater_accounting() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DEF: &str = "Ljava/util/zip/Deflater;";
+        let d = host(&mut vm, DEF, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DEF, "<init>", "", &[d]);
+        let payload = b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let data: Vec<V> = payload.iter().map(|b| V::I32(*b as i32)).collect();
+        let arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data,
+        });
+        let _ = crate::jdk::call(&mut vm, DEF, "setInput", "", &[d, V::Ref(arr)]);
+        match crate::jdk::call(&mut vm, DEF, "getBytesRead", "", &[d]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v) as usize, payload.len(), "total-in tracks input"),
+            _ => panic!("getBytesRead unresolved"),
+        }
+        // before deflate: nothing written
+        match crate::jdk::call(&mut vm, DEF, "getBytesWritten", "", &[d]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "nothing written pre-deflate"),
+            _ => panic!("getBytesWritten unresolved"),
+        }
+        let _ = crate::jdk::call(&mut vm, DEF, "finish", "", &[d]);
+        let outdata: Vec<V> = vec![V::I32(0); 256];
+        let outarr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: outdata,
+        });
+        let _ = crate::jdk::call(&mut vm, DEF, "deflate", "", &[d, V::Ref(outarr)]);
+        match crate::jdk::call(&mut vm, DEF, "getBytesWritten", "", &[d]) {
+            Ok(Some(Some(v))) => {
+                let n = i64v(v);
+                assert!(n > 0 && (n as usize) < payload.len(), "compressed smaller than input, got {n}");
+            }
+            _ => panic!("getBytesWritten post-deflate unresolved"),
+        }
+        // level 0 (stored) produces output ~= input size + headers
+        let d2 = host(&mut vm, DEF, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DEF, "<init>", "", &[d2]);
+        let _ = crate::jdk::call(&mut vm, DEF, "setLevel", "", &[d2, V::I32(0)]);
+        let arr2 = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: payload.iter().map(|b| V::I32(*b as i32)).collect(),
+        });
+        let _ = crate::jdk::call(&mut vm, DEF, "setInput", "", &[d2, V::Ref(arr2)]);
+        let _ = crate::jdk::call(&mut vm, DEF, "finish", "", &[d2]);
+        let outarr2 = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: vec![V::I32(0); 256],
+        });
+        let _ = crate::jdk::call(&mut vm, DEF, "deflate", "", &[d2, V::Ref(outarr2)]);
+        match crate::jdk::call(&mut vm, DEF, "getBytesWritten", "", &[d2]) {
+            Ok(Some(Some(v))) => {
+                let n = i64v(v);
+                assert!(n as usize >= payload.len(), "level-0 stored output not compressed: {n}");
+            }
+            _ => panic!("level-0 written unresolved"),
+        }
     }
 }
 

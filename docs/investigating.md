@@ -54900,3 +54900,9 @@ compression method (STORED writes verbatim payloads, verified through
 central-directory parse: method field, exact size, byte-visible payload)
 and compression level feeding the deflate encoder. Java ZipEntry's unset
 method (-1) lets the stream default through.
+
+cont.8379: Deflater accounting + setLevel — getBytesRead/getBytesWritten/
+getTotalIn/getTotalOut (input bytes counted at setInput, compressed
+production at first deflate), setLevel feeds the encoder when set before
+first deflate (level 0 verified producing stored-size output vs level-6
+compressed). zip surface scan otherwise clean.
