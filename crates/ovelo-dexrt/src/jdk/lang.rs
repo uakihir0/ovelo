@@ -23307,3 +23307,56 @@ mod indexof_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod indexbound_probe_tests {
+
+    /// index-boundary exception matrix: substring/charAt throw on
+    /// negative/overflow/reversed ranges — silent clamping is a defect.
+    #[test]
+    fn probe_index_boundary_throws() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let tj = crate::jdk::jstr(&mut vm, "hello");
+        // valid: substring(1,3) = "el"
+        let ok = crate::jdk::call(&mut vm, S, "substring", "(II)Ljava/lang/String;", &[tj, V::I32(1), V::I32(3)]);
+        match ok {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "el", "valid substring"),
+            other => panic!("valid substring unresolved"),
+        }
+        // invalid ranges must throw (not clamp)
+        let mut thrown = 0;
+        for (b, e) in [(-1i32, 3i32), (2, 99), (4, 2)] {
+            let r = crate::jdk::call(&mut vm, S, "substring", "(II)Ljava/lang/String;", &[tj, V::I32(b), V::I32(e)]);
+            if r.is_err() {
+                thrown += 1;
+            }
+        }
+        assert_eq!(thrown, 3, "all invalid substring ranges throw ({thrown})");
+        // charAt(-1) and charAt(len) must throw
+        let mut cthrown = 0;
+        for idx in [-1i32, 5i32] {
+            let r = crate::jdk::call(&mut vm, S, "charAt", "(I)C", &[tj, V::I32(idx)]);
+            if r.is_err() {
+                cthrown += 1;
+            }
+        }
+        assert_eq!(cthrown, 2, "charAt bounds throw ({cthrown})");
+        // valid charAt
+        let cv = crate::jdk::call(&mut vm, S, "charAt", "(I)C", &[tj, V::I32(1)]);
+        match cv {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 'e' as i32, "charAt valid"),
+            _ => panic!("charAt valid unresolved"),
+        }
+    }
+
+}

@@ -57096,3 +57096,6 @@ overwrites and removals.
 
 cont.8653: indexOf/lastIndexOf oracle fuzz — find/rfind positions exact
 including absent needles.
+
+cont.8654: index-boundary exception matrix — substring/charAt throw on
+all invalid ranges, no silent clamping.
