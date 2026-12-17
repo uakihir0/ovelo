@@ -56056,3 +56056,14 @@ bits, and the state-2 slow path repopulates them. Regression pin proves
 first init executes, second init takes the bitset, and dex addition
 invalidates/repopulates. Constructor-loop A/B is small but directionally
 consistent: lane mostly 90-103ns → 88-98ns/iter with noise.
+
+## cont.8476 — cookiesextractor verified 146 (passive-network; live WebView fetch)
+
+App 146: `com.cookiesextractor.app` WebView renders the real
+example.com content live: "This domain is for use in documentation
+examples without needing permission…" in EN/AR/ZH/FR/RU — the actual
+IANA page, multi-script shaping correct (Arabic RTL, CJK, Cyrillic).
+Remote fetch → WebView render verified — fourth live-webview hit
+(slimbook, crossword/Wiktionary, webtube). Cookie-extraction function
+itself unverified. Screenshot:
+docs/app-screenshots/com-cookiesextractor-app-live-example-com-<hash>.png.
