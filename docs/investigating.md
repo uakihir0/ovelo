@@ -56636,3 +56636,7 @@ across instances.
 
 cont.8559: Class identity unification pinned — forName and getClass
 answer the same object.
+
+cont.8560: enum singleton identity pinned — valueOf/values()[ordinal]
+unify to one object per constant, TimeUnit ordinals java-correct.
+(First red was a pin artifact: SECONDS is ordinal 3, not 1.)

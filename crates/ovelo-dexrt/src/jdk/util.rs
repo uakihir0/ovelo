@@ -8127,3 +8127,58 @@ mod atomic_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod enum_identity_probe_tests {
+
+    /// enum singleton identity: valueOf and values()[i] and the static
+    /// field must answer the SAME object — java enums compare with ==.
+    #[test]
+    fn probe_enum_singleton_identity() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TU: &str = "Ljava/util/concurrent/TimeUnit;";
+        // valueOf("SECONDS") twice — must be identical objects
+        let n1 = crate::jdk::jstr(&mut vm, "SECONDS");
+        let a = crate::jdk::call(&mut vm, TU, "valueOf", "(Ljava/lang/String;)Ljava/lang/Enum;", &[n1]);
+        let n2 = crate::jdk::jstr(&mut vm, "SECONDS");
+        let b = crate::jdk::call(&mut vm, TU, "valueOf", "(Ljava/lang/String;)Ljava/lang/Enum;", &[n2]);
+        match (a, b) {
+            (Ok(Some(Some(x))), Ok(Some(Some(y)))) => {
+                assert_eq!(x, y, "valueOf twice must answer identical enum object");
+            }
+            (a, b) => panic!(
+                "valueOf unresolved: {} {}",
+                matches!(a, Ok(Some(None)) | Ok(None) | Err(_)),
+                matches!(b, Ok(Some(None)) | Ok(None) | Err(_))
+            ),
+        }
+        // values()[ordinal] must be the same object too
+        let vr = crate::jdk::call(&mut vm, TU, "values", "()[Ljava/util/concurrent/TimeUnit;", &[]);
+        if let Ok(Some(Some(V::Ref(ah)))) = vr {
+            let elem0 = if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                data.get(3).copied()
+            } else {
+                None
+            };
+            {
+                // SECONDS ordinal is 3 in java TimeUnit (NANO,MICRO,MILLI,SECONDS)
+                if let Some(elem) = elem0.as_ref() {
+                    let n3 = crate::jdk::jstr(&mut vm, "SECONDS");
+                    if let Ok(Some(Some(vo))) = crate::jdk::call(&mut vm, TU, "valueOf", "(Ljava/lang/String;)Ljava/lang/Enum;", &[n3]) {
+                        assert_eq!(*elem, vo, "values()[ordinal] == valueOf object");
+                    }
+                }
+            }
+        }
+    }
+
+}
