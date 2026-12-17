@@ -32687,6 +32687,26 @@ fn inet_address_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Opt
                 };
                 Some(Some(V::I32(i32::from(r))))
             }
+            "isLinkLocalAddress" => {
+                // java: IPv4 169.254.0.0/16, IPv6 fe80::/10 — the
+                // zero-config addressing range Bonjour/LLMNR uses.
+                let a = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
+                        Some(Obj::Host { state: HostState::StrBuf(t), .. }) => t.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                let r = inet_literal_addr(&a)
+                    .map(|ip| match ip {
+                        std::net::IpAddr::V4(v4) => v4.is_link_local(),
+                        std::net::IpAddr::V6(v6) => {
+                            (v6.segments()[0] & 0xffc0) == 0xfe80
+                        }
+                    })
+                    .unwrap_or(false);
+                Some(Some(V::I32(i32::from(r))))
+            }
             "isLoopbackAddress" => {
                 let a = match args.first() {
                     Some(V::Ref(h)) => match vm.heap.get(*h) {
@@ -59545,6 +59565,40 @@ mod zip_roundtrip_fuzz_tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod inet_linklocal_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// isLinkLocalAddress: 169.254.x and fe80:: are link-local, others not.
+    #[test]
+    fn probe_inet_linklocal() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const IA: &str = "Ljava/net/InetAddress;";
+        let check = |vm: &mut crate::Vm, addr: &str| -> i32 {
+            let a = host(vm, IA, HostState::StrBuf(addr.to_string()));
+            match crate::jdk::call(vm, IA, "isLinkLocalAddress", "", &[a]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => panic!("isLinkLocalAddress unresolved"),
+            }
+        };
+        assert_eq!(check(&mut vm, "169.254.1.5"), 1, "ipv4 link-local");
+        assert_eq!(check(&mut vm, "192.168.1.1"), 0, "private but not link-local");
+        assert_eq!(check(&mut vm, "8.8.8.8"), 0, "public not link-local");
+        assert_eq!(check(&mut vm, "fe80::1"), 1, "ipv6 link-local");
     }
 }
 

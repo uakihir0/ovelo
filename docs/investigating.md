@@ -54857,3 +54857,8 @@ child counts, attributes) built through createElement/setAttribute/
 appendChild, serialized through Transformer, re-parsed with exact root
 name and child-count equality. The createDocument→transform→parse write
 path is verified end-to-end structurally.
+
+cont.8376: InetAddress.isLinkLocalAddress implemented (169.254.0.0/16,
+fe80::/10 — zero-config networking range) closing the java.net scan
+residue; the JDK inventory scans are now comprehensively clean across
+String/StringBuilder/UUID/Objects/regex/atomic/CF/net/io/time/math.
