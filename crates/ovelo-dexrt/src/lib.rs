@@ -18890,6 +18890,9 @@ impl Vm {
             if owner.starts_with("Landroidx/collection/") {
                 return owner.starts_with("Landroidx/collection/Sparse");
             }
+            if owner.starts_with("Landroidx/compose/runtime/") {
+                return owner.starts_with("Landroidx/compose/runtime/collection/");
+            }
             owner.starts_with("Ljava/")
                 || owner.starts_with("Ljavax/")
                 || owner.starts_with("Landroid/")
@@ -52907,6 +52910,124 @@ mod aot_invoke_tests {
         assert!(mapped.is_ok(), "ObjectFloatMap exact dispatch: {mapped:?}");
         assert_eq!(vm.aot_lane_hits.get(), 1, "dex-backed collection leaf must lane");
         assert_eq!(vm.aot_lane_fallbacks.get(), 1, "ObjectFloatMap host fallback must not lane");
+    }
+
+    /// compose-runtime carveout pin: dex-backed compose runtime classes may
+    /// lane, while runtime/collection stays filtered with the rest of the
+    /// host-integrated collection surface.
+    #[test]
+    fn aot_lane_compose_runtime_carveout() {
+        method_flags("Landroidx/compose/runtime/SnapshotIdSet;", "leaf", 0x9);
+        method_flags("Landroidx/compose/runtime/collection/MutableVector;", "leaf", 0x9);
+        method_flags("Lbench/ComposeRunner;", "callSnap", 0x9);
+        method_flags("Lbench/ComposeRunner;", "callVec", 0x9);
+        let snap = C {
+            ext: false,
+            class: "Landroidx/compose/runtime/SnapshotIdSet;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "leaf",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x5012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let vec = C {
+            ext: false,
+            class: "Landroidx/compose/runtime/collection/MutableVector;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "leaf",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x5012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "Lbench/ComposeRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "callSnap",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0071, 0xeeee, 0x0000,
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "callVec",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0071, 0xdddd, 0x0000,
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[snap, vec, runner]);
+        let snapm = ix.m("Landroidx/compose/runtime/SnapshotIdSet;", "leaf") as u16;
+        let vecm = ix.m("Landroidx/compose/runtime/collection/MutableVector;", "leaf") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0xeeee => bytes[i..i + 2].copy_from_slice(&snapm.to_le_bytes()),
+                0xdddd => bytes[i..i + 2].copy_from_slice(&vecm.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 4, "both leaves and both runners must compile");
+        assert!(matches!(vm.run("Lbench/ComposeRunner;", "callSnap", &[]), Ok(Some(V::I32(5)))));
+        assert!(matches!(vm.run("Lbench/ComposeRunner;", "callVec", &[]), Ok(Some(V::I32(5)))));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_lane_hits.set(0);
+        vm.aot_lane_fallbacks.set(0);
+        let got = vm.run("Lbench/ComposeRunner;", "callSnap", &[]);
+        let vecgot = vm.run("Lbench/ComposeRunner;", "callVec", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(5)))), "snap leaf: {got:?}");
+        assert!(matches!(vecgot, Ok(Some(V::I32(5)))), "vec leaf: {vecgot:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 1, "compose runtime dex leaf must lane");
+        assert_eq!(vm.aot_lane_fallbacks.get(), 1, "runtime/collection must stay filtered");
     }
 
     /// Receiver-class keyed virtual lane pin: a positive decision for one
