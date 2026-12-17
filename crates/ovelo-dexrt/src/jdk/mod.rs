@@ -9130,6 +9130,10 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/security/PrivateKey;" | "Ljava/security/PublicKey;" => {
             &["Ljava/security/Key;", "Ljava/io/Serializable;", OBJ]
         }
+        // javax.xml xpath surface — interfaces chain to Object.
+        "Ljavax/xml/xpath/XPath;" => &[OBJ],
+        "Ljavax/xml/xpath/XPathExpression;" => &[OBJ],
+        "Ljavax/xml/xpath/XPathFactory;" => &[OBJ],
         _ => &[],
     }
 }

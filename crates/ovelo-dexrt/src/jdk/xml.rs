@@ -2081,6 +2081,28 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 "Ljavax/xml/xpath/XPath;",
                 HostState::Empty,
             ))),
+            ("Ljavax/xml/xpath/XPathExpression;", "evaluate") => {
+                // Compiled expression evaluation: splice the stored
+                // expression text into the XPath.evaluate machinery.
+                let expr_v = match args.first() {
+                    Some(V::Ref(h)) => pseudo_get(vm, *h, P_DATA).unwrap_or(V::Ref(0)),
+                    _ => V::Ref(0),
+                };
+                let mut fwd: Vec<V> = vec![V::Ref(0), expr_v];
+                fwd.extend_from_slice(&args[1..]);
+                return sax_call(vm, "Ljavax/xml/xpath/XPath;", "evaluate", &fwd);
+            }
+            ("Ljavax/xml/xpath/XPath;", "compile") => {
+                // java: reusable precompiled expression — carry the source
+                // text; evaluation reuses the subset engine.
+                let out = host(vm, "Ljavax/xml/xpath/XPathExpression;", HostState::Empty);
+                if let V::Ref(h) = out {
+                    if let Some(e) = args.get(1).copied() {
+                        pseudo_set(vm, h, P_DATA, e);
+                    }
+                }
+                Some(Some(out))
+            }
             ("Ljavax/xml/xpath/XPath;", "evaluate") => {
                 // Applications Info uses `//text()[normalize-space()='']`
                 // solely to strip indentation-only text nodes before
@@ -3968,6 +3990,22 @@ mod xpath_attr_probe_tests {
                 Ok(Some(Some(x))) => x,
                 _ => panic!("parse2 unresolved"),
             };
+            // compiled-expression reuse path
+            let exprc = jstr(&mut vm, "//server[@host='b']");
+            let compiled = match crate::jdk::call(&mut vm, XP, "compile", "", &[xp, exprc]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("compile unresolved"),
+            };
+            const XPE: &str = "Ljavax/xml/xpath/XPathExpression;";
+            match crate::jdk::call(&mut vm, XPE, "evaluate", "", &[compiled, doc, exprc]) {
+                Ok(Some(Some(nl))) => {
+                    match crate::jdk::call(&mut vm, "Lorg/w3c/dom/NodeList;", "getLength", "", &[nl]) {
+                        Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "compiled selects host=b only"),
+                        _ => panic!("compiled getLength unresolved"),
+                    }
+                }
+                other => panic!("compiled evaluate unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+            }
             let expr3 = jstr(&mut vm, "//a");
             match crate::jdk::call(&mut vm, XP, "evaluate", "", &[xp, expr3, doc2]) {
                 Ok(Some(Some(v))) => {

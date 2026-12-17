@@ -55282,3 +55282,10 @@ previously answered NodeList for every shape, type-confusing string-
 expecting callers). Probes updated to pass QName-shaped 4th args where
 nodeset counting is the assertion — mirroring-defect lesson recurring:
 the pins had been written against the wrong shape.
+
+cont.8412: XPathExpression Object-parentage registered — the materialized-
+host-classes invariant test caught the new literal host() class missing
+the chain (instanceof/checkcast would have broken). The audit only sees
+LITERAL host(vm, "L..." sites — classes materialized via host(vm, class)
+variables escape it; the xpath arms' existing classes were invisible to
+the audit all along (coverage-gap in the audit itself, noted).
