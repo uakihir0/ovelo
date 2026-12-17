@@ -1028,6 +1028,30 @@ fn aot_lane_enabled() -> bool {
 #[cfg(test)]
 pub(crate) static AOT_LANE_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+#[cfg(test)]
+thread_local! {
+    /// Test-scoped dense-layout override: 0 follows the env gate, 1 forces
+    /// dense storage on and 2 forces it off for this thread. Thread locality
+    /// keeps parallel regression tests isolated.
+    static DENSE_LAYOUT_TEST_OVERRIDE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
+
+/// Dense slot storage is an experiment in both directions: when reads are
+/// disabled, shadow writes are pure overhead and must be disabled too. The
+/// gate is process-invariant outside tests, so objects cannot straddle a
+/// write-enabled/read-disabled boundary within one run.
+#[inline]
+fn dense_layout_enabled() -> bool {
+    #[cfg(test)]
+    match DENSE_LAYOUT_TEST_OVERRIDE.with(|c| c.get()) {
+        1 => return true,
+        2 => return false,
+        _ => {}
+    }
+    static DENSE_LAYOUT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DENSE_LAYOUT.get_or_init(|| std::env::var_os("OVELO_DENSE_LAYOUT").is_some())
+}
+
 /// Tier-2a runtime service: invoke one dex method reference on behalf of
 /// JIT-compiled code. The JIT passes raw i64 register lanes; this service
 /// reconstructs typed `V` entries from the callee prototype, performs the
@@ -3972,17 +3996,22 @@ impl Vm {
     /// arithmetic landed on unrelated same-class fields and read
     /// reference slots as ints — AnkiDroid BackendInit serialization
     /// `i32v Ref` crash).
-    /// Centralized instance-field write (dense-layout step-2 prerequisite,
-    /// cont.8228): legacy map insert AND dense slot mirror in one place.
+    /// Centralized instance-field write: legacy map insert plus, while the
+    /// dense-layout experiment is enabled, the dense slot mirror in one place.
     /// Every post-publication write to an Instance's fields must go through
-    /// here so slots stay authoritative; Host receivers pass through to the
+    /// here so slots stay authoritative when enabled; Host receivers pass
+    /// through to the
     /// plain insert (they carry no slots — overflow-only by design).
     pub(crate) fn write_instance_field(&mut self, h: u32, canon_f: GIdx, v: V) -> bool {
         // Centralized writers must tolerate either a raw reference or an
         // already-canonical index; canon_field is idempotent and cached.
         let canon_f = self.canon_field(canon_f);
-        let obj_class = if let Some(Obj::Instance { class_idx, .. }) = self.heap.get(h) {
-            Some(*class_idx)
+        let obj_class = if dense_layout_enabled() {
+            if let Some(Obj::Instance { class_idx, .. }) = self.heap.get(h) {
+                Some(*class_idx)
+            } else {
+                None
+            }
         } else {
             None
         };
@@ -11785,9 +11814,7 @@ impl Vm {
                 &format!("iget {}", self.describe_field(f)),
             ));
         }
-        static DENSE_LAYOUT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let dense_on = *DENSE_LAYOUT
-            .get_or_init(|| std::env::var_os("OVELO_DENSE_LAYOUT").is_some());
+        let dense_on = dense_layout_enabled();
         let dense_hit = if dense_on {
             let ci = match self.heap.get(h) {
                 Some(Obj::Instance { class_idx, slots, .. }) if !slots.is_empty() => {
@@ -20424,8 +20451,7 @@ impl Vm {
                 // slot position (hierarchy-stable, so receiver-class
                 // independent); unmaterialized objects, unslotted fields
                 // and Host objects fall through to the legacy map.
-                static DENSE_LAYOUT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                let dense_on = *DENSE_LAYOUT.get_or_init(|| std::env::var_os("OVELO_DENSE_LAYOUT").is_some());
+                let dense_on = dense_layout_enabled();
                 let (f, cpos) = if dense_on {
                     let ckey = (fr.loc.midx << 32) | (pc as u64);
                     match self.iget_pos_cache.borrow().get(&ckey).copied() {
@@ -26390,6 +26416,7 @@ mod tests {
     /// sized to the class layout.
     #[test]
     fn dense_shadow_write_pin() {
+        DENSE_LAYOUT_TEST_OVERRIDE.with(|c| c.set(1));
         let cls = C {
             ext: false,
             class: "Lpin/Ds;",
@@ -26488,6 +26515,25 @@ mod tests {
             }
             other => panic!("expected instance, got {other:?}"),
         }
+        // With the experiment forced off, writes must cost only the legacy
+        // map lane: no layout probe side effect and no slot materialization.
+        DENSE_LAYOUT_TEST_OVERRIDE.with(|c| c.set(2));
+        let mut off_map = hashbrown::HashMap::new();
+        off_map.insert(cfb, V::I32(1));
+        let h3 = vm.heap.alloc(crate::value::Obj::Instance {
+            class_idx: canon_ty,
+            fields: off_map,
+            slots: Box::default(),
+        });
+        assert!(vm.write_instance_field(h3, cfa, V::I32(3)));
+        match vm.heap.get(h3) {
+            Some(crate::value::Obj::Instance { fields, slots, .. }) => {
+                assert_eq!(fields.get(&cfa).copied(), Some(V::I32(3)), "off write in map");
+                assert!(slots.is_empty(), "dense-off write must not materialize slots");
+            }
+            other => panic!("expected instance, got {other:?}"),
+        }
+        DENSE_LAYOUT_TEST_OVERRIDE.with(|c| c.set(0));
     }
 
     #[test]
