@@ -56673,3 +56673,6 @@ catches systematically nonstandard implementations a round-trip can't.
 cont.8570: CRC32 ISO-HDLC standard check value pinned exactly.
 
 cont.8571: Base64 RFC 4648 vectors exact including the padding edges.
+
+cont.8572: UUID wire format pinned — group shapes, version-4 and variant
+bits, fromString round-trip.

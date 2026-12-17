@@ -8265,6 +8265,61 @@ mod crc32_probe_tests {
 #[cfg(test)]
 mod base64_vector_probe_tests {
 
+
+    /// UUID wire format: randomUUID shape (8-4-4-4-12 hex, version 4,
+    /// variant bits) and fromString/toString round-trip exactness.
+    #[test]
+    fn probe_uuid_wire_format() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const U: &str = "Ljava/util/UUID;";
+        let r = crate::jdk::call(&mut vm, U, "randomUUID", "()Ljava/util/UUID;", &[]);
+        let uuid = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("randomUUID unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let tr = crate::jdk::call(&mut vm, U, "toString", "", &[uuid]);
+        let txt = match tr {
+            Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // shape: 8-4-4-4-12
+        let parts: Vec<&str> = txt.split('-').collect();
+        assert_eq!(parts.len(), 5, "uuid five groups: {txt}");
+        assert_eq!(parts[0].len(), 8, "group 1 len");
+        assert_eq!(parts[1].len(), 4, "group 2 len");
+        assert_eq!(parts[2].len(), 4, "group 3 len");
+        assert_eq!(parts[3].len(), 4, "group 4 len");
+        assert_eq!(parts[4].len(), 12, "group 5 len");
+        assert!(txt.chars().all(|c| c.is_ascii_hexdigit() || c == '-'), "hex only");
+        // version 4: first char of group 3 is '4'
+        assert!(parts[2].starts_with('4'), "version 4 uuid: {txt}");
+        // variant: first char of group 4 in 8/9/a/b
+        assert!(matches!(parts[3].chars().next(), Some('8' | '9' | 'a' | 'b')), "variant bits: {txt}");
+        // round-trip
+        let tj = crate::jdk::jstr(&mut vm, &txt);
+        let fr = crate::jdk::call(&mut vm, U, "fromString", "(Ljava/lang/String;)Ljava/util/UUID;", &[tj]);
+        match fr {
+            Ok(Some(Some(u2))) => {
+                let tr2 = crate::jdk::call(&mut vm, U, "toString", "", &[u2]);
+                if let Ok(Some(Some(v2))) = tr2 {
+                    let back = crate::jdk::sv(&vm, v2).unwrap_or_default();
+                    assert_eq!(back, txt, "uuid round-trip");
+                }
+            }
+            other => panic!("fromString unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
     /// Base64 RFC 4648 vectors — the standard test strings encode
     /// exactly; decode round-trips.
     #[test]
