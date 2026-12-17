@@ -54540,3 +54540,9 @@ cont.8359: Deque empty-state contract matrix pinned — poll/peek families
 answer null on empty, remove/pop/getFirst families throw, inversion after
 push/pop verified. All java-exact already. Disk housekeeping: build-generation
 sweep (18→2 generations) per AGENTS.md.
+
+cont.8360: Files link family implemented (deferred item closed) —
+createSymbolicLink/createLink/readSymbolicLink/isSymbolicLink backed by
+real filesystem ops with java argument order (link first, target second)
+and IOException-family failures. Pinned end-to-end with real temp files:
+symlink recognition, target read-back, hard-link content sharing.

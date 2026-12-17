@@ -10036,6 +10036,76 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
     if class == "Ljava/nio/file/Files;" {
         let path_at = |idx: usize| args.get(idx).copied().and_then(|v| path_text(vm, v));
         return Ok(Some(match name {
+            "createSymbolicLink" | "createLink" => {
+                // java: createSymbolicLink(link, target) — the LINK path
+                // is args[0], the TARGET is args[1]; createLink hard-links
+                // (link, existing). Both answer the link path object and
+                // throw IOException-family on failure.
+                let (Some(link), Some(target)) = (path_at(0), path_at(1)) else {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/NullPointerException;",
+                        "link/target path",
+                    ));
+                };
+                let lp = fspath(vm, &link);
+                let tp = fspath(vm, &target);
+                let r = if name == "createSymbolicLink" {
+                    #[cfg(unix)]
+                    {
+                        std::os::unix::fs::symlink(&tp, &lp)
+                    }
+                    #[cfg(not(unix))]
+                    {
+                        std::os::windows::fs::symlink_file(&tp, &lp)
+                    }
+                } else {
+                    std::fs::hard_link(&tp, &lp)
+                };
+                if let Err(e) = r {
+                    return Err(vm.throw_builtin(
+                        "Ljava/io/IOException;",
+                        Box::leak(format!("{name} failed: {e}").into_boxed_str()),
+                    ));
+                }
+                Some(args.first().copied().unwrap_or(V::Ref(0)))
+            }
+            "readSymbolicLink" => {
+                // java: answers the link TARGET as a Path; throws
+                // NotLinkException-ish IOException when the path is not a
+                // symbolic link.
+                let Some(p) = path_at(0) else {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/NullPointerException;",
+                        "link path",
+                    ));
+                };
+                match std::fs::read_link(fspath(vm, &p)) {
+                    Ok(t) => {
+                        let ts = t.to_string_lossy().into_owned();
+                        let tj = jstr(vm, &ts);
+                        match crate::jdk::call(vm, "Ljava/nio/file/Paths;", "get", "", &[tj]) {
+                            Ok(Some(Some(pv))) => Some(pv),
+                            _ => Some(host(vm, "Ljava/nio/file/Path;", HostState::Path(ts))),
+                        }
+                    }
+                    Err(e) => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/io/IOException;",
+                            Box::leak(format!("not a link: {e}").into_boxed_str()),
+                        ));
+                    }
+                }
+            }
+            "isSymbolicLink" => {
+                let v = path_at(0)
+                    .map(|p| {
+                        std::fs::symlink_metadata(fspath(vm, &p))
+                            .map(|m| m.file_type().is_symlink())
+                            .unwrap_or(false)
+                    })
+                    .unwrap_or(false);
+                Some(V::I32(v as i32))
+            }
             "move" | "copy" => {
                 if crate::hotflags().filedbg {
                     eprintln!("[filedbg] Files.{name} facade entered");
@@ -59124,6 +59194,78 @@ mod zip_comment_probe_tests {
         match crate::jdk::call(&mut vm, "Ljava/util/zip/ZipFile;", "getComment", "", &[zf2]) {
             Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "commentless null"),
             _ => panic!("getComment unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod files_link_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+    use std::sync::atomic::Ordering;
+
+    /// Files.createSymbolicLink/createLink/readSymbolicLink/isSymbolicLink —
+    /// real filesystem links with java's argument order (link first,
+    /// target second).
+    #[test]
+    fn probe_files_link_family() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const F: &str = "Ljava/nio/file/Files;";
+        static LCTR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let id = LCTR.fetch_add(1, Ordering::SeqCst);
+        let base = format!("linkprobe-{}-{id}", std::process::id());
+        let target_rel = format!("{base}-target.txt");
+        let link_rel = format!("{base}-link.txt");
+        let hard_rel = format!("{base}-hard.txt");
+        std::fs::write(super::fspath(&vm, &target_rel), b"content").expect("write target");
+        let mk = |vm: &mut crate::Vm, rel: &str| {
+            let pj = jstr(vm, rel);
+            match crate::jdk::call(vm, "Ljava/nio/file/Paths;", "get", "", &[pj]) {
+                Ok(Some(Some(x))) => x,
+                _ => host(vm, "Ljava/nio/file/Path;", HostState::Path(rel.to_string())),
+            }
+        };
+        let tp = mk(&mut vm, &target_rel);
+        let lp = mk(&mut vm, &link_rel);
+        let hp = mk(&mut vm, &hard_rel);
+        // createSymbolicLink(link, target)
+        let r = crate::jdk::call(&mut vm, F, "createSymbolicLink", "", &[lp, tp]);
+        assert!(r.is_ok(), "createSymbolicLink accepted");
+        // isSymbolicLink true for link, false for plain file
+        match crate::jdk::call(&mut vm, F, "isSymbolicLink", "", &[lp]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "link recognized"),
+            _ => panic!("isSymbolicLink unresolved"),
+        }
+        match crate::jdk::call(&mut vm, F, "isSymbolicLink", "", &[tp]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "plain file not a link"),
+            _ => panic!("isSymbolicLink unresolved"),
+        }
+        // readSymbolicLink answers the target path text
+        match crate::jdk::call(&mut vm, F, "readSymbolicLink", "", &[lp]) {
+            Ok(Some(Some(v))) => {
+                let t = super::path_text(&vm, v).unwrap_or_default();
+                assert!(t.contains("target.txt"), "link target reads back: {t}");
+            }
+            _ => panic!("readSymbolicLink unresolved"),
+        }
+        // hard link shares content
+        let r = crate::jdk::call(&mut vm, F, "createLink", "", &[hp, tp]);
+        assert!(r.is_ok(), "createLink accepted");
+        let content = std::fs::read(super::fspath(&vm, &hard_rel)).expect("hard content");
+        assert_eq!(content, b"content", "hard link shares data");
+        // cleanup
+        for f in [target_rel, link_rel, hard_rel] {
+            let _ = std::fs::remove_file(super::fspath(&vm, &f));
         }
     }
 }
