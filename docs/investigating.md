@@ -55646,3 +55646,11 @@ these constantly for API-level probing — previously the catch clauses
 never matched. InvalidObjectException/InvalidClassException chain
 through ObjectStreamException. Pinned including the negative control:
 errors must NOT catch as Exception.
+
+## cont.8398 — boardgameclock reaches game-setup form; confirm disabled (partial)
+
+`org.secuso.privacyfriendlyboardgameclock`: NEW GAME hit=true now opens the
+game-setup form (Game Name/Mode/Time/Round Time fields + CONFIRM) — consistent
+with the cont.8390 minesweeper transition repair. CONFIRM renders disabled even
+with a pre-filled name; cell/field taps still starve. Form fields overlap (layout
+defect). Not counted — one transition short of the clock screen.
