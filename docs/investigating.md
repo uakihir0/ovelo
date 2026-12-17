@@ -56879,3 +56879,6 @@ on the host path sv-defaulted both sides to "" — making
 "".equals(null) and "".equals(nonString) wrongly true; fixed to answer
 false for null and non-string arguments per the Java contract, with
 two regression pins. 18/18 fp lane pins green; full suite green.
+
+cont.8601: zip multi-entry wire fuzz — random entry sets extract
+byte-exact through system unzip.

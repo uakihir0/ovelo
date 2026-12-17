@@ -64827,3 +64827,89 @@ mod gzip_readwire_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod zip_multientry_fuzz_tests {
+
+    /// zip multi-entry wire fuzz: random entry sets written through
+    /// ZipOutputStream extract correctly through system unzip.
+    #[test]
+    fn fuzz_zip_wire_multientry() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        const ZO: &str = "Ljava/util/zip/ZipOutputStream;";
+        const ZE: &str = "Ljava/util/zip/ZipEntry;";
+        let mut seed = 0x219fa7u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..5 {
+            let nentries = 1 + rng() as usize % 4;
+            let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+            for e in 0..nentries {
+                let elen = 1 + rng() as usize % 60;
+                entries.push((format!("entry{e}.dat"), (0..elen).map(|_| (rng() % 256) as u8).collect()));
+            }
+            let os = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[os]);
+            let zo = crate::jdk::host(&mut vm, ZO, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, ZO, "<init>", "(Ljava/io/OutputStream;)V", &[zo, os]);
+            for (name, data) in &entries {
+                let nj = crate::jdk::jstr(&mut vm, name);
+                let ze = crate::jdk::host(&mut vm, ZE, crate::value::HostState::Empty);
+                let _ = crate::jdk::call(&mut vm, ZE, "<init>", "(Ljava/lang/String;)V", &[ze, nj]);
+                let pr = crate::jdk::call(&mut vm, ZO, "putNextEntry", "", &[zo, ze]);
+                assert!(pr.is_ok(), "putNextEntry round {round}");
+                let arr = crate::jdk::arr(&mut vm, "B", data.iter().map(|b| V::I32(*b as i32)).collect());
+                let dlen = data.len() as i32;
+                let wr = crate::jdk::call(&mut vm, ZO, "write", "([BII)V", &[zo, arr, V::I32(0), V::I32(dlen)]);
+                assert!(wr.is_ok(), "zip write round {round}");
+                let ce = crate::jdk::call(&mut vm, ZO, "closeEntry", "", &[zo]);
+                assert!(ce.is_ok(), "closeEntry round {round}");
+            }
+            let cl = crate::jdk::call(&mut vm, ZO, "close", "", &[zo]);
+            assert!(cl.is_ok(), "zip close round {round}");
+            let tr = crate::jdk::call(&mut vm, BAO, "toByteArray", "", &[os]);
+            let zbytes: Vec<u8> = match tr {
+                Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                    _ => panic!("not array round {round}"),
+                },
+                other => panic!("toByteArray unresolved round {round}"),
+            };
+            // extract through system unzip
+            let zpath = std::env::temp_dir().join(format!("ovelo-zfuzz-{round}.zip"));
+            std::fs::write(&zpath, &zbytes).unwrap();
+            let xdir = std::env::temp_dir().join(format!("ovelo-zfuzz-x{round}"));
+            let _ = std::fs::remove_dir_all(&xdir);
+            std::fs::create_dir_all(&xdir).unwrap();
+            let unz = std::process::Command::new("unzip")
+                .arg("-q")
+                .arg("-o")
+                .arg(&zpath)
+                .arg("-d")
+                .arg(&xdir)
+                .output();
+            match unz {
+                Ok(o) if o.status.success() => {}
+                Ok(o) => panic!("unzip REJECTED round {round}: {}", String::from_utf8_lossy(&o.stderr)),
+                Err(e) => panic!("unzip spawn: {e}"),
+            }
+            for (name, data) in &entries {
+                let got = std::fs::read(xdir.join(name)).unwrap_or_default();
+                assert_eq!(&got, data, "entry {name} byte-exact round {round}");
+            }
+        }
+    }
+
+}
