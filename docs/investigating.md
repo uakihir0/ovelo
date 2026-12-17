@@ -55198,3 +55198,11 @@ verification. Screenshot: docs/app-screenshots/dev-steamy-bitcointicker-live-pri
 cont.8401: Clock.fixed implemented — frozen millis/instants for test-time
 injection (libraries taking a Clock now observe frozen time); systemUTC
 control verified reading wall time.
+
+cont.8402: DateTimeFormatter.formatTo + withResolverStyle — formatTo
+appends the format() text into the Appendable argument; withResolverStyle
+mints a new pattern-carrying formatter (fluent immutable-builder shape).
+withChronology/withDecimalStyle were ALREADY implemented in a tuple-keyed
+arm my inventory scan can't see — the duplicate-shadowing trap recurring;
+the scan must account for ("class", "method") tuple arms, not just
+"method" => shapes.

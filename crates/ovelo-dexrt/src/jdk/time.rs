@@ -4492,6 +4492,30 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             vm,
             &format_temporal(vm, args[0], args.get(1).copied().unwrap_or(V::Ref(0))),
         ))),
+        ("Ljava/time/format/DateTimeFormatter;", "formatTo") => {
+            // java: same text as format(), appended into the Appendable
+            // argument (a StringBuilder-shaped host buffer here).
+            let text = format_temporal(vm, args[0], args.get(1).copied().unwrap_or(V::Ref(0)));
+            if let Some(V::Ref(h)) = args.get(2).copied() {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::StrBuf(buf),
+                    ..
+                }) = vm.heap.get_mut(h)
+                {
+                    buf.push_str(&text);
+                }
+            }
+            Some(None)
+        }
+        ("Ljava/time/format/DateTimeFormatter;", "withResolverStyle") => {
+            // fluent immutable-builder shape: java mints a NEW formatter
+            // carrying the same pattern plus the adjustment — the runtime
+            // resolves leniently either way, so the pattern carry is the
+            // observable contract. (withChronology/withDecimalStyle have
+            // an existing arm — do not shadow it.)
+            let pat = formatter_pattern(vm, args[0]);
+            Some(Some(host(vm, class, HostState::StrBuf(pat))))
+        }
         ("Ljava/time/format/DateTimeFormatter;", "toString") => {
             let p = formatter_pattern(vm, args[0]);
             Some(Some(jstr(vm, &p)))
