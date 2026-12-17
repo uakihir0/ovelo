@@ -56448,3 +56448,6 @@ was right).
 
 cont.8533: BigDecimal divide oracle fuzz — scale-exact HALF_UP division
 verified across 100 rounds.
+
+cont.8534: writer chain end-to-end verified (multibyte utf8 through
+OutputStreamWriter→FileOutputStream→disk).

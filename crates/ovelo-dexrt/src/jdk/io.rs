@@ -63050,6 +63050,46 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// writer chain end-to-end: OutputStreamWriter over FileOutputStream
+    /// writes through and flushes to disk.
+    #[test]
+    fn probe_writer_chain_endtoend() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FOS: &str = "Ljava/io/FileOutputStream;";
+        const OSW: &str = "Ljava/io/OutputStreamWriter;";
+        let guest = "/data/local/tmp/ovelo-wchain.txt";
+        let hp = crate::jdk::io::fspath(&vm, guest);
+        if let Some(par) = hp.parent() {
+            let _ = std::fs::create_dir_all(par);
+        }
+        let _ = std::fs::remove_file(&hp);
+        let ps = crate::jdk::jstr(&mut vm, guest);
+        let fos = crate::jdk::host(&mut vm, FOS, crate::value::HostState::Empty);
+        let r = crate::jdk::call(&mut vm, FOS, "<init>", "(Ljava/lang/String;)V", &[fos, ps]);
+        assert!(r.is_ok(), "fos ctor");
+        let w = crate::jdk::host(&mut vm, OSW, crate::value::HostState::Empty);
+        let r2 = crate::jdk::call(&mut vm, OSW, "<init>", "(Ljava/io/OutputStream;)V", &[w, fos]);
+        assert!(r2.is_ok(), "osw ctor");
+        let payload = crate::jdk::jstr(&mut vm, "writer-chain-テスト");
+        let r3 = crate::jdk::call(&mut vm, OSW, "write", "(Ljava/lang/String;)V", &[w, payload]);
+        assert!(r3.is_ok(), "write resolves");
+        let _ = crate::jdk::call(&mut vm, OSW, "flush", "", &[w]);
+        let _ = crate::jdk::call(&mut vm, OSW, "close", "", &[w]);
+        let disk = std::fs::read(&hp).unwrap_or_default();
+        assert_eq!(disk, "writer-chain-テスト".as_bytes(), "utf8 bytes landed: {} bytes", disk.len());
+    }
+
     /// transferTo moves bytes channel→channel with the source cursor
     /// preserved.
     #[test]
