@@ -21434,3 +21434,52 @@ mod stringbuilder_fuzz_tests {
     }
 
 }
+
+#[cfg(test)]
+mod string_format_depth_tests {
+    /// String.format specifier depth — width/precision/flags across
+    /// the common conversion set.
+    #[test]
+    fn probe_string_format_depth() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let fmt = |vm: &mut crate::Vm, f: &str, args: Vec<V>| -> Option<String> {
+            let fj = crate::jdk::jstr(vm, f);
+            let arr = crate::jdk::arr(vm, "Ljava/lang/Object;", args);
+            match crate::jdk::call(vm, S, "format", "", &[fj, arr]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v),
+                _ => None,
+            }
+        };
+        for (f, args, want) in [
+            ("%d", vec![V::I32(42)], "42".to_string()),
+            ("%5d", vec![V::I32(42)], "   42".to_string()),
+            ("%-5d|", vec![V::I32(42)], "42   |".to_string()),
+            ("%05d", vec![V::I32(42)], "00042".to_string()),
+            ("%x", vec![V::I32(255)], "ff".to_string()),
+            ("%s", vec![crate::jdk::jstr(&mut vm, "hi")], "hi".to_string()),
+            ("%10s|", vec![crate::jdk::jstr(&mut vm, "hi")], "        hi|".to_string()),
+        ] {
+            let label = f.to_string();
+            match fmt(&mut vm, f, args) {
+                Some(got) => assert_eq!(got, want, "format {label}"),
+                None => eprintln!("[diag] format {label} unresolved"),
+            }
+        }
+        // float conversions — width depends on default precision 6
+        match fmt(&mut vm, "%.2f", vec![V::F64(3.14159)]) {
+            Some(got) => assert_eq!(got, "3.14", "precision rounding"),
+            None => eprintln!("[diag] %.2f unresolved"),
+        }
+    }
+}

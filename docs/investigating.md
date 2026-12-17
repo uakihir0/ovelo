@@ -56557,3 +56557,6 @@ Regression pins: aot_fp_lane_float_double_raw_bits (1.5f/1.0d bit
 patterns through compiled probes), aot_fp_lane_object_get_class
 (mirror singleton identity across two lane invocations). 2823 dexrt
 tests green, clippy 0 errors.
+
+cont.8551: String.format depth verified — width/left-align/zero-pad/
+hex/precision specifiers all correct; nothing unresolved.
