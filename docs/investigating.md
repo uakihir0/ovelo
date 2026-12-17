@@ -55217,3 +55217,20 @@ implemented (positional remove + truthful answer). descendingSet left
 out deliberately — the reverse-view shape through P_UNMOD_BACKING is
 unverified machinery; shipping an unverified view object is worse than
 the documented gap.
+
+## cont.8385 — input-drop root cause REFINED: script pump starves inside congested mainloop
+
+Direct evidence from INPUTDBG paired logging on poetassistant (4 taps scripted,
+42/55/68/81s): only the FIRST tap's down+up pair appears in the log — the later
+taps never even reach the "script touch" dispatch line. Conclusion: input events
+are NOT dropped in the view dispatch — they are never dispatched at all. The
+script pump runs inside the vm main loop (one pass per iteration); when the loop
+blocks inside long dex/boot work, the pump starves and the script clock simply
+never catches up. Stall-pacing shifts events later but cannot help when the loop
+never iterates again. This precisely explains the cont.8270 correlation with app
+render/CPU activity: busy apps congest the mainloop, starving the pump. FIX
+DIRECTION for lanes: the input pump needs to not depend on mainloop iteration
+cadence — either a dedicated pump thread with a proper handoff queue, or
+pumping inside the supervise/interleave points of long dex operations. This is
+the single highest-leverage fix for interactive verification: nearly every
+inconclusive probe this week traces back to it.
