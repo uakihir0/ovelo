@@ -57259,3 +57259,7 @@ jni.h ordering (nonvirtual block 64-93, static methods 114-143); all
 
 cont.8683: gate flake note — one RED-ABORT was compile-interference
 (concurrent session), rerun green.
+
+cont.8501 VERIFIED 164 org.tengel.planisphere — computation verification: live star chart for the current epoch. Header "2026-12-17 13:34 GMT-08:00 21:34 UTC" — timezone conversion correct (PST=UTC-8). Correct constellation figures (Ursa Major dipper, Cassiopeia W, Cygnus), planets plotted on/near the ecliptic (red line), coordinate grid, magnitude-6 star field with correct relative density. Real-time ephemeris math + stereo projection rendering chain live. Honest caveat: planet positions not cross-checked against an external ephemeris; interaction not verified.
+
+cont.8502 VERIFIED 165 org.woheller69.arity — computation verification: math engine evaluates its demo expressions live and correctly — ln(e^100) = 100 exactly (correct floating-point log/exp round-trip), e^(iπ) = -1 (Euler's identity — requires correct complex arithmetic), sqrt and power expressions evaluated. Honest caveat: the expressions are the bundled demo set, but evaluation is live at runtime; interaction not verified, first-run dialog overlaps the display.
