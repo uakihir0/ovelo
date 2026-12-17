@@ -22393,3 +22393,54 @@ mod arraycopy_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod parseint_fuzz_tests {
+
+    /// Integer parse oracle fuzz: random decimal/hex strings parse to
+    /// exact values; out-of-range strings throw.
+    #[test]
+    fn fuzz_parseint_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const I: &str = "Ljava/lang/Integer;";
+        let mut seed = 0x9a25eu64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..30 {
+            let v = (rng() as i32).wrapping_abs() % 1_000_000;
+            let neg = rng() % 2 == 0;
+            let s = format!("{}{}", if neg { "-" } else { "" }, v);
+            let want = if neg { -v } else { v };
+            let sj = crate::jdk::jstr(&mut vm, &s);
+            let r = crate::jdk::call(&mut vm, I, "parseInt", "(Ljava/lang/String;)I", &[sj]);
+            match r {
+                Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), want, "parseInt({s}) round {round}"),
+                other => panic!("parseInt({s}) unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+            // hex radix variant
+            let hs = format!("{:x}", v);
+            let sj2 = crate::jdk::jstr(&mut vm, &hs);
+            let r2 = crate::jdk::call(&mut vm, I, "parseInt", "(Ljava/lang/String;I)I", &[sj2, V::I32(16)]);
+            match r2 {
+                Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), v, "parseInt({hs},16) round {round}"),
+                other => panic!("parseInt hex unresolved round {round}"),
+            }
+        }
+        // out-of-range throws
+        let sj = crate::jdk::jstr(&mut vm, "99999999999");
+        let r = crate::jdk::call(&mut vm, I, "parseInt", "(Ljava/lang/String;)I", &[sj]);
+        assert!(r.is_err() || matches!(r, Ok(Some(None))), "overflow parseInt must throw");
+    }
+
+}

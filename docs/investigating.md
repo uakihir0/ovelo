@@ -56921,3 +56921,5 @@ cont.8490 unicodepad PIN for lanes (new format-leak variant): font spinner rende
 
 cont.8612: JSON structural round-trip fuzz — random nested documents
 parse+reserialize to python-equivalent structures.
+
+cont.8613: parseInt oracle fuzz — decimal/hex exact, overflow throws.
