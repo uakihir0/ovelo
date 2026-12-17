@@ -1169,6 +1169,21 @@ fn dense_layout_enabled() -> bool {
 /// hit: HostState::Slot on host objects, the P_SLOT pseudo-field on dex
 /// instances and slotless host objects. The BigDecimal StrBuf case is
 /// unreachable for the wrapper/atomic receiver classes these lanes key.
+/// Lane-visible mirror of `slot_put`: HostState::Slot in place, the
+/// P_SLOT pseudo-field on dex instances and slotless host objects.
+fn lane_slot_write(vm: &mut Vm, h: u32, v: V) {
+    match vm.heap.get_mut(h) {
+        Some(crate::value::Obj::Host {
+            state: crate::value::HostState::Slot(slot),
+            ..
+        }) => *slot = v,
+        Some(Obj::Instance { fields, .. }) | Some(crate::value::Obj::Host { fields, .. }) => {
+            fields.insert(crate::jdk::P_SLOT, v);
+        }
+        _ => {}
+    }
+}
+
 fn lane_slot_read(vm: &Vm, h: u32) -> Option<V> {
     match vm.heap.get(h) {
         Some(crate::value::Obj::Host {
@@ -1967,6 +1982,94 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                         && std::env::var_os("OVELO_NO_FP_ALIC").is_none()
                 });
                 if alic && fp == 63 && !null_receiver {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return 0;
+                }
+            }
+            // fp==65..=68 — mutating atomic family (feeder ~250k/window
+            // combined): each lane performs the identical heap mutation
+            // the host arm does, so bit-exactness is structural.
+            {
+                static AWLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let awl = *AWLC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_ATOMIC_WRITE_LANE").is_none()
+                });
+                // fp==65 — compareAndSwapObject: receiver + obj + wide off
+                // + expect + new = 6 lanes. cas_eq is V-equality plus the
+                // nullish normalization; the lane reconstructs refs the
+                // same way the typed path marshals them.
+                if awl && fp == 65 && nargs == 6 && !null_receiver {
+                    let o = raw[1] as u32;
+                    if o != 0 {
+                        let cur = crate::jdk::lang::unsafe_read_lane(vm, o, raw[2]);
+                        let expect = V::Ref(raw[4] as u32);
+                        let nullish = |v: V| matches!(v, V::I32(0) | V::Ref(0));
+                        let hit = (nullish(cur) && nullish(expect)) || cur == expect;
+                        if hit {
+                            crate::jdk::lang::unsafe_write_lane(vm, o, raw[2], V::Ref(raw[5] as u32));
+                        }
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return hit as i64;
+                    }
+                }
+                // fp==66 — putObjectVolatile: receiver + obj + wide off +
+                // val = 5 lanes; pure write, void return.
+                if awl && fp == 66 && nargs == 5 && !null_receiver {
+                    let o = raw[1] as u32;
+                    if o != 0 {
+                        crate::jdk::lang::unsafe_write_lane(vm, o, raw[2], V::Ref(raw[4] as u32));
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return 0;
+                    }
+                }
+                // fp==67 — AtomicReference.compareAndSet: slot CAS with
+                // reference identity; nullish normalization mirrors the
+                // host arm (unset/I32(0)/Ref(0) all count as null).
+                if awl && fp == 67 && nargs == 3 && !null_receiver {
+                    let h = raw[0] as u32;
+                    let cur = lane_slot_read(vm, h).unwrap_or(V::I32(0));
+                    let expect_h = raw[1] as u32;
+                    let nullish = |v: V| matches!(v, V::I32(0) | V::Ref(0));
+                    let outcome = if nullish(cur) {
+                        Some(expect_h == 0)
+                    } else if let V::Ref(x) = cur {
+                        if x == 0 {
+                            Some(expect_h == 0)
+                        } else {
+                            Some(x == expect_h)
+                        }
+                    } else {
+                        None
+                    };
+                    if let Some(hit) = outcome {
+                        if hit {
+                            lane_slot_write(vm, h, V::Ref(raw[2] as u32));
+                        }
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return hit as i64;
+                    }
+                }
+                // fp==68 — Integer.<init>(I)V: the host arm slot_puts the
+                // typed int argument verbatim.
+                if awl && fp == 68 && nargs == 2 && !null_receiver {
+                    lane_slot_write(vm, raw[0] as u32, V::I32(raw[1] as i32));
                     fp_note(vm);
                     #[cfg(test)]
                     {
@@ -13178,6 +13281,30 @@ impl Vm {
         // host-only class, the value is the slot verbatim.
         if s.0 == "Ljava/util/concurrent/atomic/AtomicReference;" && s.1 == "get" && s.2 == "()Ljava/lang/Object;" {
             return 64;
+        }
+        // Mutating atomic family (cont.8678): the lanes perform the
+        // identical heap operations the host arms do — CAS equality is
+        // the same V-equality plus nullish normalization, writes share
+        // unsafe_write/slot_put logic verbatim.
+        if s.0 == "Lsun/misc/Unsafe;"
+            && s.1 == "compareAndSwapObject"
+            && s.2 == "(Ljava/lang/Object;JLjava/lang/Object;Ljava/lang/Object;)Z"
+        {
+            return 65;
+        }
+        if s.0 == "Lsun/misc/Unsafe;" && s.1 == "putObjectVolatile" && s.2 == "(Ljava/lang/Object;JLjava/lang/Object;)V" {
+            return 66;
+        }
+        if s.0 == "Ljava/util/concurrent/atomic/AtomicReference;"
+            && s.1 == "compareAndSet"
+            && s.2 == "(Ljava/lang/Object;Ljava/lang/Object;)Z"
+        {
+            return 67;
+        }
+        // new Integer(x): the host init arm slot_puts the int argument
+        // verbatim (no parsing for the already-typed shape).
+        if s.0 == "Ljava/lang/Integer;" && s.1 == "<init>" && s.2 == "(I)V" {
+            return 68;
         }
         // Thread.getId: pure read once the tid is minted; the lane
         // falls through on the minting first call.
@@ -53513,6 +53640,85 @@ mod aot_invoke_tests {
     }
 
     #[test]
+    fn aot_fp_lane_unsafe_put_object_volatile() {
+        method_flags("LFpPutRunner;", "probe", 0x9);
+        let unsafe_cls = C {
+            ext: false,
+            class: "Lsun/misc/Unsafe;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "putObjectVolatile",
+                lits: &[],
+                ret: "V",
+                params: &["Ljava/lang/Object;", "J", "Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 5,
+                ins: 5,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpPutRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "probe",
+                lits: &[],
+                ret: "V",
+                params: &["[Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: false,
+                regs: 7,
+                ins: 2,
+                outs: 5,
+                insns: vec![
+                    0x0216, 0x0004, // const-wide/16 v2, 4 (element-1 offset: scale 4)
+                    0x566e, 0x0000, 0x3255, // invoke-virtual {v5,v5,v2,v3,v6} count5 G=v6-in-first-unit (patched)
+                    0x000e,
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[unsafe_cls, runner]);
+        let pm = ix.m("Lsun/misc/Unsafe;", "putObjectVolatile") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x566e {
+                bytes[i + 2..i + 4].copy_from_slice(&pm.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 2, "Unsafe stub and runner must compile");
+        let e0 = vm.heap.alloc(Obj::Str("zero".into()));
+        let e1 = vm.heap.alloc(Obj::Str("one".into()));
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "Ljava/lang/Object;".into(),
+            data: vec![V::Ref(e0), V::Ref(0)],
+        });
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let r = vm.run("LFpPutRunner;", "probe", &[V::Ref(arr), V::Ref(e1)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(r.is_ok(), "put probe completes: {r:?}");
+        let stored = match vm.heap.get(arr) {
+            Some(Obj::Array { data, .. }) => data.get(1).copied(),
+            _ => None,
+        };
+        assert!(
+            matches!(stored, Some(V::Ref(h)) if h == e1),
+            "putObjectVolatile(arr, 4, e1) must write element 1: {stored:?}"
+        );
+        assert!(vm.aot_fp_lane_hits.get() >= 1, "putObjectVolatile must hit the fastpath lane");
+    }
+
+    #[test]
     fn aot_fp_lane_string_char_at() {
         method_flags("LFpCaRunner;", "probe", 0x9);
         let string = C {
@@ -54106,6 +54312,8 @@ mod aot_invoke_tests {
         method_flags("LFpAtRunner;", "probeTid", 0x9);
         method_flags("LFpAtRunner;", "probeAlInit", 0x9);
         method_flags("LFpAtRunner;", "probeArGet", 0x9);
+        method_flags("LFpAtRunner;", "probeArCas", 0x9);
+        method_flags("LFpAtRunner;", "probeIntInit", 0x9);
         let atomic = C {
             ext: false,
             class: "Ljava/util/concurrent/atomic/AtomicInteger;",
@@ -54126,6 +54334,26 @@ mod aot_invoke_tests {
                 tries: vec![],
             }],
         };
+        let integer = C {
+            ext: false,
+            class: "Ljava/lang/Integer;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &["I"],
+                is_virtual: false,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        };
         let atomicref = C {
             ext: false,
             class: "Ljava/util/concurrent/atomic/AtomicReference;",
@@ -54133,18 +54361,32 @@ mod aot_invoke_tests {
             ifaces: &[],
             sfields: &[],
             ifields: &[],
-            methods: vec![M {
-                name: "get",
-                lits: &[],
-                ret: "Ljava/lang/Object;",
-                params: &[],
-                is_virtual: true,
-                regs: 1,
-                ins: 1,
-                outs: 0,
-                insns: vec![0x0012, 0x000f],
-                tries: vec![],
-            }],
+            methods: vec![
+                M {
+                    name: "get",
+                    lits: &[],
+                    ret: "Ljava/lang/Object;",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "compareAndSet",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+            ],
         };
         let arraylist = C {
             ext: false,
@@ -54227,6 +54469,37 @@ mod aot_invoke_tests {
                     tries: vec![],
                 },
                 M {
+                    name: "probeArCas",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/util/concurrent/atomic/AtomicReference;", "Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: false,
+                    regs: 4,
+                    ins: 3,
+                    outs: 3,
+                    insns: vec![
+                        0x306e, 0x0000, 0x0321, // invoke-virtual {v1,v2,v3},compareAndSet (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeIntInit",
+                    lits: &[],
+                    ret: "V",
+                    params: &["Ljava/lang/Integer;", "I"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x2070, 0x0000, 0x0021, // invoke-direct {v1,v2},<init> (patched)
+                        0x000e,
+                    ],
+                    tries: vec![],
+                },
+                M {
                     name: "probeAlInit",
                     lits: &[],
                     ret: "V",
@@ -54259,7 +54532,7 @@ mod aot_invoke_tests {
                 },
             ],
         };
-        let (mut bytes, ix) = build(&[atomic, atomicref, arraylist, thread, runner]);
+        let (mut bytes, ix) = build(&[atomic, integer, atomicref, arraylist, thread, runner]);
         let aim = ix.m("Ljava/util/concurrent/atomic/AtomicInteger;", "get") as u16;
         let tidm = ix.m("Ljava/lang/Thread;", "getId") as u16;
         // the two probes share the {v1} virtual shape — patch
@@ -54279,6 +54552,14 @@ mod aot_invoke_tests {
             }
             if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1070 {
                 bytes[i + 2..i + 4].copy_from_slice(&alim.to_le_bytes());
+            }
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x306e {
+                let casm = ix.m("Ljava/util/concurrent/atomic/AtomicReference;", "compareAndSet") as u16;
+                bytes[i + 2..i + 4].copy_from_slice(&casm.to_le_bytes());
+            }
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x2070 {
+                let iim = ix.m("Ljava/lang/Integer;", "<init>") as u16;
+                bytes[i + 2..i + 4].copy_from_slice(&iim.to_le_bytes());
             }
         }
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
@@ -54311,6 +54592,14 @@ mod aot_invoke_tests {
         );
         let air2 = vm.run("LFpAtRunner;", "probeAiGet", &[V::Ref(aii)]);
         let arr = vm.run("LFpAtRunner;", "probeArGet", &[ar]);
+        // CAS probes: ar currently holds strv — a matching CAS swaps to
+        // the new value and answers true; a mismatched expectation
+        // answers false and leaves the value.
+        let newv = crate::jdk::jstr(&mut vm, "swapped");
+        let cas_hit = vm.run("LFpAtRunner;", "probeArCas", &[ar, strv, newv]);
+        let cas_miss = vm.run("LFpAtRunner;", "probeArCas", &[ar, strv, newv]);
+        let ii = vm.instantiate("Ljava/lang/Integer;").expect("integer instance");
+        let initr = vm.run("LFpAtRunner;", "probeIntInit", &[V::Ref(ii), V::I32(4242)]);
         let air = vm.run("LFpAtRunner;", "probeAiGet", &[ai]);
         let tidr = vm.run("LFpAtRunner;", "probeTid", &[V::Ref(th)]);
         let alir = vm.run("LFpAtRunner;", "probeAlInit", &[V::Ref(al)]);
@@ -54323,7 +54612,21 @@ mod aot_invoke_tests {
             matches!(arr, Ok(Some(V::Ref(_)))),
             "AtomicReference.get returns the stored ref: {arr:?}"
         );
-        assert!(vm.aot_fp_lane_hits.get() >= 5, "atomic/threadid/alinit lanes must hit");
+        assert!(matches!(cas_hit, Ok(Some(V::I32(1)))), "matching CAS true: {cas_hit:?}");
+        assert!(matches!(cas_miss, Ok(Some(V::I32(0)))), "mismatched CAS false: {cas_miss:?}");
+        // after the successful first CAS the slot carries the swapped ref
+        let arh = match ar { V::Ref(h) => h, _ => 0 };
+        assert!(
+            matches!(lane_slot_read(&vm, arh), Some(V::Ref(_))),
+            "CAS wrote the new value"
+        );
+        assert!(initr.is_ok(), "integer init probe completes: {initr:?}");
+        assert!(
+            matches!(lane_slot_read(&vm, ii), Some(V::I32(4242))),
+            "Integer.<init> lane wrote the slot: {:?}",
+            lane_slot_read(&vm, ii)
+        );
+        assert!(vm.aot_fp_lane_hits.get() >= 8, "atomic write lanes must hit: {}", vm.aot_fp_lane_hits.get());
     }
 
     fn aot_fp_tag_space_no_collision() {

@@ -9405,6 +9405,13 @@ pub(crate) fn unsafe_read_lane(vm: &mut Vm, obj: u32, off: i64) -> V {
     unsafe_read(vm, obj, off)
 }
 
+/// Lane-visible write wrapper: same logic-sharing discipline as
+/// unsafe_read_lane — the compiled-invoke lane writes object fields
+/// through exactly the host Unsafe arm's logic.
+pub(crate) fn unsafe_write_lane(vm: &mut Vm, obj: u32, off: i64, v: V) {
+    unsafe_write(vm, obj, off, v)
+}
+
 fn unsafe_read(vm: &mut Vm, obj: u32, off: i64) -> V {
     // Array-element ops: arrayBaseOffset=0 and the caller-computed
     // offset is index*scale — divide back by the ELEMENT-TYPE scale
