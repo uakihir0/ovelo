@@ -23510,6 +23510,66 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 }
                 Some(h)
             }
+            "getUnicodeLocaleType" | "getUnicodeLocaleKeys" => {
+                // BCP 47 unicode extension: …-u-ca-gregory-nu-latn —
+                // key-type pairs after the 'u' singleton. Keys are
+                // 2-char subtags; everything longer belongs to the
+                // preceding key's type.
+                let h = match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                };
+                let tag = locale_tag(vm, h).replace('_', "-");
+                let subs: Vec<&str> = tag.split('-').collect();
+                let mut pairs: Vec<(String, String)> = Vec::new();
+                let mut in_u = false;
+                let mut cur_key: Option<String> = None;
+                for sub in subs.iter().skip(1) {
+                    if *sub == "u" && !in_u {
+                        in_u = true;
+                        continue;
+                    }
+                    if !in_u {
+                        continue;
+                    }
+                    if sub.len() == 1 {
+                        break; // next singleton extension ends -u-
+                    }
+                    if sub.len() == 2 {
+                        let k = sub.to_string();
+                        if !pairs.iter().any(|(kk, _)| kk == &k) {
+                            pairs.push((k.clone(), String::new()));
+                        }
+                        cur_key = Some(k);
+                    } else if let Some(k) = cur_key.clone() {
+                        let cur = pairs.iter_mut().find(|(kk, _)| *kk == k);
+                        let val = sub.to_string();
+                        match cur {
+                            Some((_, t)) => {
+                                if !t.is_empty() {
+                                    t.push('-');
+                                }
+                                t.push_str(&val);
+                            }
+                            None => pairs.push((k, val)),
+                        }
+                    }
+                }
+                if name == "getUnicodeLocaleType" {
+                    let key = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                    let t = pairs
+                        .iter()
+                        .find(|(k, _)| *k == key)
+                        .map(|(_, t)| t.clone());
+                    match t {
+                        Some(v) => Some(jstr(vm, &v)),
+                        None => Some(V::Ref(0)),
+                    }
+                } else {
+                    let items: Vec<V> = pairs.iter().map(|(k, _)| jstr(vm, k)).collect();
+                    Some(host(vm, "Ljava/util/HashSet;", HostState::List(items)))
+                }
+            }
             "getLanguage" | "getScript" => {
                 let h = match args[0] {
                     V::Ref(h) => h,
@@ -62480,4 +62540,47 @@ mod tbs_extract_probe_tests {
         assert!(super::extract_tbs_der(&[0x30]).is_empty());
         assert!(super::extract_tbs_der(&[]).is_empty());
     }
+}
+#[cfg(test)]
+mod unicode_locale_probe_tests {
+
+    /// Locale unicode-extension parsing: -u-ca-gregory keys/types
+    /// (corpus scan: 11 refs; calendar/numbering-system overrides in
+    /// internationalized apps).
+    #[test]
+    fn probe_unicode_locale_type() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const L: &str = "Ljava/util/Locale;";
+        let tag = crate::jdk::jstr(&mut vm, "en-US-u-ca-gregory-nu-latn");
+        let loc = match crate::jdk::call(&mut vm, L, "forLanguageTag", "", &[tag]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("forLanguageTag unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let key = crate::jdk::jstr(&mut vm, "ca");
+        let r = crate::jdk::call(&mut vm, L, "getUnicodeLocaleType", "", &[loc, key]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let t = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(t, "gregory", "ca type: {t}");
+            }
+            other => panic!("getUnicodeLocaleType unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        let key2 = crate::jdk::jstr(&mut vm, "nu");
+        let r2 = crate::jdk::call(&mut vm, L, "getUnicodeLocaleType", "", &[loc, key2]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "latn"),
+            other => panic!("nu unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
 }

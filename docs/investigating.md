@@ -56219,3 +56219,11 @@ behind the CPU-first fastpath lane.
 cont.8500: X509Certificate.getExtendedKeyUsage — OID list with the
 java null-when-absent distinction (typed booleans mapped back to
 OIDs plus unknown others preserved).
+
+cont.8501: Locale unicode extension parsing — getUnicodeLocaleType/
+getUnicodeLocaleKeys extract key-type pairs from the -u- singleton
+section (key-only keys carry empty types; multi-subtag types
+concatenate with dashes). ThreadFactory.newThread documented as
+architecture-inapplicable in the inline-execution model (no real
+threads exist to configure; direct guest invocations already dispatch
+virtually).
