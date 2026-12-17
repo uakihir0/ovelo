@@ -57342,3 +57342,5 @@ cont.8703: ByteBuffer endian-switch pin — LE reinterpretation exact.
 ByteOrder statics are host-minted (endianness in I32 slot).
 
 cont.8506 VERIFIED 168 us.spotco.maps — passive network verification (strongest webview class): live Google Maps rendering of Seattle — neighborhood labels all correctly placed (Ballard, Fremont, Magnolia, West Seattle, Columbia City, Rainier Valley, Delridge, White Center), correct highway shields for the area (I-5, I-90, SR-99, SR-305), real POIs (Space Needle, Museum of Flight) in correct positions, Google Maps attribution, directions panel. Full live tile-service + webview compositing chain. Honest caveat: interaction not verified.
+
+cont.8507 input-script boot regression CONFIRMED: bullseye scripted probe — no window within 75s, same as redreader/recknoningskills. Pattern: OVELO_INPUT_SCRIPT boots now fail to produce a window almost deterministically, while batch (non-input) boots of the same apps succeed in 30s. This regressed since the numberguesser verification (cont.8480 era). Top-priority lane item: scripted-input boot path is currently dead, blocking all interactive verification.
