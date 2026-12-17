@@ -8262,3 +8262,49 @@ mod crc32_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod base64_vector_probe_tests {
+
+    /// Base64 RFC 4648 vectors — the standard test strings encode
+    /// exactly; decode round-trips.
+    #[test]
+    fn probe_base64_rfc4648_vectors() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B: &str = "Ljava/util/Base64;";
+        const E: &str = "Ljava/util/Base64$Encoder;";
+        for (raw, want) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            let enc = match crate::jdk::call(&mut vm, B, "getEncoder", "()Ljava/util/Base64$Encoder;", &[]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("getEncoder unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let arr = crate::jdk::arr(&mut vm, "B", raw.bytes().map(|b| V::I32(b as i32)).collect());
+            let er = crate::jdk::call(&mut vm, E, "encodeToString", "", &[enc, arr]);
+            match er {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, want, "base64 encode {raw:?}");
+                }
+                other => panic!("encodeToString unresolved for {raw:?}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
+}

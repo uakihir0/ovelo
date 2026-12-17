@@ -56671,3 +56671,5 @@ cont.8569: AES-128 verified against the FIPS-197 known-answer vector —
 catches systematically nonstandard implementations a round-trip can't.
 
 cont.8570: CRC32 ISO-HDLC standard check value pinned exactly.
+
+cont.8571: Base64 RFC 4648 vectors exact including the padding edges.
