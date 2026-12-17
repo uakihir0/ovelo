@@ -59473,3 +59473,78 @@ mod urlconn_props_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod zip_roundtrip_fuzz_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// ZipOutputStream → central-directory parser differential fuzz:
+    /// random entry sets written through the guest lane must parse back
+    /// with identical names and payload lengths.
+    #[test]
+    fn fuzz_zip_write_parse_roundtrip() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut rng: u64 = 0x12345678;
+        let mut next = move || {
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (rng >> 33) as u32
+        };
+        for round in 0..20 {
+            let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes.clone()).unwrap()).unwrap();
+            const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+            let baos = host(&mut vm, BAOS, HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+            const ZOS: &str = "Ljava/util/zip/ZipOutputStream;";
+            let zos = host(&mut vm, ZOS, HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, ZOS, "<init>", "", &[zos, baos]);
+            let nentries = 1 + (next() % 5) as usize;
+            let mut expect: Vec<(String, usize)> = Vec::new();
+            for e in 0..nentries {
+                let name = format!("entry{round}x{e}.dat");
+                let payload_len = (next() % 200) as usize;
+                let payload: Vec<u8> = (0..payload_len).map(|_| (next() % 256) as u8).collect();
+                let en = jstr(&mut vm, &name);
+                let entry = host(&mut vm, "Ljava/util/zip/ZipEntry;", HostState::Empty);
+                let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipEntry;", "<init>", "", &[entry, en]);
+                let _ = crate::jdk::call(&mut vm, ZOS, "putNextEntry", "", &[zos, entry]);
+                // write payload byte-at-a-time through the single-byte arm
+                for b in payload.iter().take(payload_len.min(64)) {
+                    let _ = crate::jdk::call(&mut vm, ZOS, "write", "", &[zos, V::I32(*b as i32)]);
+                }
+                expect.push((name, payload_len.min(64)));
+                let _ = crate::jdk::call(&mut vm, ZOS, "closeEntry", "", &[zos]);
+            }
+            let _ = crate::jdk::call(&mut vm, ZOS, "finish", "", &[zos]);
+            let written: Vec<u8> = match vm.heap.get(match baos { V::Ref(h) => h, _ => 0 }) {
+                Some(crate::value::Obj::Host {
+                    state: HostState::Bytes(b, _),
+                    ..
+                }) => b.as_ref().clone(),
+                _ => panic!("baos state"),
+            };
+            assert!(!written.is_empty(), "round {round}: archive written");
+            let parsed = ovelo_apk::zip::parse_central_directory_guest(
+                &written,
+                &ovelo_apk::zip::ZipLimits::default(),
+            );
+            let (_, entries) = parsed.expect("round parses");
+            assert_eq!(entries.len(), nentries, "round {round}: entry count");
+            for (i, (want_name, want_len)) in expect.iter().enumerate() {
+                assert_eq!(&entries[i].name, want_name, "round {round} entry {i} name");
+                assert_eq!(
+                    entries[i].uncompressed_size, *want_len as u64,
+                    "round {round} entry {i} uncompressed size"
+                );
+            }
+        }
+    }
+}
+

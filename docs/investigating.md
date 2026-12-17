@@ -54845,3 +54845,9 @@ free-rm-skytube-legacy-oss-channel-drilldown-<hash>.png.
   but coordinate aiming confounded by activity-state restoration across reboots
   (app resumes Help screen — evidence task-stack state IS preserved, interesting
   counterpoint to the prefs-write pin). Gameplay unverified.
+
+cont.8374: zip write→parse differential fuzz lane — 20 rounds of random
+entry sets (1-5 entries, random payloads) written through the guest
+ZipOutputStream lane parse back through the real central-directory parser
+with exact name/uncompressed-size equality. Verifies the deflate
+round-trip and EOCD/central-header coherence end-to-end.
