@@ -55117,3 +55117,11 @@ truncation shapes never panic. apk-support crate fuzz lanes expanding.
 
 cont.8397: APK signing-block parser mutation fuzz — 300 rounds incl.
 truncation never panic (security-critical attacker-controlled parsing).
+
+cont.8398 (process): the dex parser already carries a 600-round mutation
+fuzz (dex_parser_survives_deterministic_mutation_fuzz, feature-gated
+testkit) — my duplicate was swept into the sigblock merge commit by
+`git add -A` before verification, half-broken. Removed. Lessons: (1)
+verify feature-gated test lanes compile — `cargo test -p ovelo-dex
+--features testkit` — since default workspace runs skip them and bit-rot
+hides; (2) never merge-chain with uncommitted unrelated work in tree.
