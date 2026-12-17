@@ -22206,3 +22206,64 @@ mod sb_mutseq_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod charset_exact_fuzz_tests {
+
+    /// charset wire fuzz: random unicode strings encode byte-exactly
+    /// to what iconv produces — full mapping-table verification.
+    #[test]
+    fn fuzz_charset_iconv_exact() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mut seed = 0xc54e7u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        // pool of characters representable in both Shift_JIS and EUC-JP
+        let pool: Vec<char> = "あいうえお漢字日本語テストabc123".chars().collect();
+        for (charset, iconv_name) in [("Shift_JIS", "SHIFT_JIS"), ("EUC-JP", "EUC-JP"), ("UTF-8", "UTF-8")] {
+            for round in 0..6 {
+                let len = 1 + rng() as usize % 12;
+                let text: String = (0..len).map(|_| pool[(rng() as usize) % pool.len()]).collect();
+                let tj = crate::jdk::jstr(&mut vm, &text);
+                let cnj = crate::jdk::jstr(&mut vm, charset);
+                let er = crate::jdk::call(&mut vm, "Ljava/lang/String;", "getBytes", "", &[tj, cnj]);
+                let encoded: Vec<u8> = match er {
+                    Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                        Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| (crate::jdk::i32v(*x) & 0xff) as u8).collect(),
+                        _ => panic!("not array {charset} round {round}"),
+                    },
+                    other => panic!("getBytes unresolved {charset} round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                };
+                // iconv produces the reference encoding
+                let tsrc = std::env::temp_dir().join(format!("ovelo-csfz-{charset}-{round}.txt"));
+                std::fs::write(&tsrc, &text).unwrap();
+                let conv = std::process::Command::new("iconv")
+                    .arg("-f")
+                    .arg("UTF-8")
+                    .arg("-t")
+                    .arg(iconv_name)
+                    .arg(&tsrc)
+                    .output();
+                match conv {
+                    Ok(o) if o.status.success() => {
+                        assert_eq!(encoded, o.stdout, "{charset} byte-exact vs iconv round {round} text={text:?}");
+                    }
+                    Ok(o) => panic!("iconv failed {charset} round {round}: {}", String::from_utf8_lossy(&o.stderr)),
+                    Err(e) => panic!("iconv spawn: {e}"),
+                }
+            }
+        }
+    }
+
+}

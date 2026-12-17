@@ -56895,3 +56895,6 @@ decrypt exactly through openssl with random keys/ivs/payloads.
 
 cont.8605: HMAC-SHA256 cross-implementation fuzz — matches python hmac
 across random keys/messages including over-blocksize keys.
+
+cont.8606: charset wire fuzz — random unicode strings encode byte-
+exactly to iconv output for UTF-8/Shift_JIS/EUC-JP.
