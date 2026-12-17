@@ -56563,3 +56563,7 @@ hex/precision specifiers all correct; nothing unresolved.
 
 cont.8552: regex catastrophic-backtracking resistance verified — nested-
 quantifier evil patterns terminate instantly (non-vacuity-engaged).
+
+cont.8553: Provider.putService/getService — type.algorithm-keyed service
+registration round-trips per provider (BouncyCastle capability probing);
+misses answer null.

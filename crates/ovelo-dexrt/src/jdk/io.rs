@@ -56,6 +56,55 @@ pub(crate) fn call(
             })),
             "getVersion" | "getVersionStr" => Some(Some(jstr(vm, "1.0"))),
             "getInfo" => Some(Some(jstr(vm, "ovelo security provider"))),
+            // service registration: putService(type, algorithm, className)
+            // keyed per-provider; getService round-trips. BouncyCastle-style
+            // providers register dozens of services in their constructor
+            // and libraries introspect them for capability probing.
+            "putService" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    let ty = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let algo = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let cn = sv(vm, args.get(3).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let key = format!("{ty}.{algo}");
+                    let existing = pseudo_get(vm, h, u32::MAX - 7061)
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default();
+                    let entry = format!("{key}={cn}");
+                    let joined = if existing.is_empty() {
+                        entry
+                    } else if existing.split('\u{1}').any(|e| e.starts_with(&format!("{key}="))) {
+                        existing
+                            .split('\u{1}')
+                            .map(|e| if e.starts_with(&format!("{key}=")) { entry.as_str() } else { e })
+                            .collect::<Vec<_>>()
+                            .join("\u{1}")
+                    } else {
+                        format!("{existing}\u{1}{entry}")
+                    };
+                    let jv = jstr(vm, &joined);
+                    pseudo_set(vm, h, u32::MAX - 7061, jv);
+                }
+                Some(None)
+            }
+            "getService" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    let ty = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let algo = sv(vm, args.get(2).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                    let key = format!("{ty}.{algo}=");
+                    let hit = pseudo_get(vm, h, u32::MAX - 7061)
+                        .and_then(|v| sv(vm, v))
+                        .unwrap_or_default()
+                        .split('\u{1}')
+                        .find(|e| e.starts_with(&key))
+                        .map(|e| e[key.len()..].to_string());
+                    match hit {
+                        Some(cn) => { let cv = jstr(vm, &cn); Some(Some(cv)) },
+                        None => Some(Some(V::Ref(0))),
+                    }
+                } else {
+                    Some(Some(V::Ref(0)))
+                }
+            }
             _ => None,
         }
     } else if class == "Ljava/security/Security;" {
@@ -63166,6 +63215,49 @@ mod files_attr_probe_tests {
             let jo = crate::jdk::host(&mut vm, JO, crate::value::HostState::Empty);
             // must never panic — errors are fine
             let _ = crate::jdk::call(&mut vm, JO, "<init>", "(Ljava/lang/String;)V", &[jo, js]);
+        }
+    }
+
+
+    /// Provider putService/getService round-trip: registration keyed on
+    /// type.algorithm resolves back, misses answer null.
+    #[test]
+    fn probe_provider_service_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/security/Provider;";
+        let prov = crate::jdk::host(&mut vm, P, crate::value::HostState::Empty);
+        let ty = crate::jdk::jstr(&mut vm, "Cipher");
+        let algo = crate::jdk::jstr(&mut vm, "AES");
+        let cn = crate::jdk::jstr(&mut vm, "com.example.AesCipher");
+        let r = crate::jdk::call(&mut vm, P, "putService", "", &[prov, ty, algo, cn]);
+        assert!(r.is_ok(), "putService resolves");
+        let ty2 = crate::jdk::jstr(&mut vm, "Cipher");
+        let algo2 = crate::jdk::jstr(&mut vm, "AES");
+        let gr = crate::jdk::call(&mut vm, P, "getService", "", &[prov, ty2, algo2]);
+        match gr {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, "com.example.AesCipher", "service round-trip");
+            }
+            other => panic!("getService unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // miss answers null
+        let ty3 = crate::jdk::jstr(&mut vm, "Cipher");
+        let algo3 = crate::jdk::jstr(&mut vm, "ChaCha20");
+        let mr = crate::jdk::call(&mut vm, P, "getService", "", &[prov, ty3, algo3]);
+        match mr {
+            Ok(Some(Some(V::Ref(0)))) => {}
+            other => panic!("service miss must answer null: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
         }
     }
 
