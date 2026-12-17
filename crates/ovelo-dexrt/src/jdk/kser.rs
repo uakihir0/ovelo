@@ -1052,17 +1052,31 @@ fn try_consume_comma_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
 }
 
 
-fn consume_numeric_literal_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
+fn consume_numeric_literal_dex(vm: &mut Vm, args: &[V]) -> Result<Option<V>> {
     // consumeNumericLiteral is concrete on AbstractJsonLexer and never
     // overridden — the bysig lookup must name the abstract class because
     // it does not walk the hierarchy.
-    let midx = vm
+    let Some(midx) = vm
         .find_method_by_sig(ALEXER, "consumeNumericLiteral", &[])
         .ok()
-        .flatten()?;
-    vm.invoke_no_host(midx, args.to_vec(), crate::InvokeKind::Virtual)
-        .ok()
         .flatten()
+    else {
+        return Ok(None);
+    };
+    // The dex implementation raises JsonDecodingException for malformed
+    // or non-integral input — dropping the Err here would swallow the
+    // exception and hand the caller a phantom null result, breaking the
+    // app's catch of SerializationException. Relay through host_throw
+    // exactly like string_lexer_dex_or_throw; the dispatcher rethrows.
+    // E::Vm propagates as-is.
+    match vm.invoke_no_host(midx, args.to_vec(), crate::InvokeKind::Virtual) {
+        Ok(out) => Ok(out),
+        Err(crate::E::Throw(t)) => {
+            vm.host_throw = Some(t);
+            Ok(Some(V::Ref(0)))
+        }
+        Err(crate::E::Vm(e)) => Err(e),
+    }
 }
 
 /// Peek-driven fast path for AbstractJsonLexer.consumeNumericLiteral.
@@ -1073,7 +1087,7 @@ fn consume_numeric_literal_dex(vm: &mut Vm, args: &[V]) -> Option<V> {
 /// failures need exact upstream behavior, not speed. Numbers dominate
 /// the scalar traffic of large indexes (timestamps, sizes, version
 /// codes) and each digit previously cost several interpreted loops.
-fn consume_numeric_literal_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
+fn consume_numeric_literal_fast(vm: &mut Vm, args: &[V]) -> Result<Option<V>> {
     if std::env::var_os("OVELO_KSER_NONUM").is_some() {
         return consume_numeric_literal_dex(vm, args);
     }
@@ -1217,7 +1231,7 @@ fn consume_numeric_literal_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
     match scan {
         Some((pos, result)) => {
             set_lexer_pos(vm, h, pos as i32);
-            Some(V::I64(result))
+            Ok(Some(V::I64(result)))
         }
         None => consume_numeric_literal_dex(vm, args),
     }
@@ -1320,7 +1334,7 @@ fn register_lexer(vm: &mut Vm) {
             "consumeNumericLiteral",
             "()J",
             Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
-                Ok(consume_numeric_literal_fast(vm, a))
+                consume_numeric_literal_fast(vm, a)
             })) as crate::HostCall,
         );
     }
@@ -2259,7 +2273,7 @@ mod tests {
         for (text, want, _endpos) in cases {
             let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes.clone()).unwrap()).unwrap();
             let lex_h = mk(&mut vm, text);
-            let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+            let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]).ok().flatten();
             match (out, *want) {
                 (Some(V::I64(got)), w) if got == w => {}
                 _ => continue, // exponent-to-nonintegral and delegate cases fall through
@@ -2269,41 +2283,41 @@ mod tests {
         // Focused assertions per case with exact cursor positions.
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes.clone()).unwrap()).unwrap();
         let lex_h = mk(&mut vm, "12345");
-        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]).ok().flatten();
         assert!(matches!(out, Some(V::I64(12345))), "plain int, got {out:?}");
         assert_eq!(pos_of(&vm, lex_h), 5, "window-end termination commits at window end");
 
         let lex_h = mk(&mut vm, "  -987,");
-        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]).ok().flatten();
         assert!(matches!(out, Some(V::I64(-987))), "negative with leading ws, got {out:?}");
         assert_eq!(pos_of(&vm, lex_h), 6, "cursor at the comma, not past it");
 
         let lex_h = mk(&mut vm, "12e3}");
-        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]).ok().flatten();
         assert!(matches!(out, Some(V::I64(12000))), "exponent form, got {out:?}");
         assert_eq!(pos_of(&vm, lex_h), 4);
 
         let lex_h = mk(&mut vm, "\"777\" ");
-        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]).ok().flatten();
         assert!(matches!(out, Some(V::I64(777))), "quoted form, got {out:?}");
         assert_eq!(pos_of(&vm, lex_h), 5, "cursor past closing quote");
 
         // Malformed input must NOT commit: cursor untouched, delegates to dex
         // (which is absent in the test dex -> returns None).
         let lex_h = mk(&mut vm, "12x34");
-        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]).ok().flatten();
         assert!(out.is_none(), "malformed must delegate, got {out:?}");
         assert_eq!(pos_of(&vm, lex_h), 0, "delegation must leave the cursor pristine");
 
         // Non-integral exponent must delegate (upstream fails with exact error).
         let lex_h = mk(&mut vm, "5e-2");
-        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]).ok().flatten();
         assert!(out.is_none(), "non-integral exponent delegates, got {out:?}");
         assert_eq!(pos_of(&vm, lex_h), 0);
 
         // Long.MIN_VALUE edge: exact upstream return for the negative boundary.
         let lex_h = mk(&mut vm, "-9223372036854775808");
-        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]);
+        let out = super::consume_numeric_literal_fast(&mut vm, &[V::Ref(lex_h)]).ok().flatten();
         assert!(matches!(out, Some(V::I64(i64::MIN))), "MIN_VALUE edge, got {out:?}");
     }
 
