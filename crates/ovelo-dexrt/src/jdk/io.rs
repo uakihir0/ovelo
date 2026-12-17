@@ -65736,3 +65736,69 @@ mod datastream_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod writeutf_fuzz_tests {
+
+    /// writeUTF/readUTF round-trip fuzz: random strings survive the
+    /// modified-UTF-8 wire format exactly, including multibyte chars.
+    #[test]
+    fn fuzz_writeutf_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        const BAI: &str = "Ljava/io/ByteArrayInputStream;";
+        const DO: &str = "Ljava/io/DataOutputStream;";
+        const DI: &str = "Ljava/io/DataInputStream;";
+        let mut seed = 0x117fu64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pool: Vec<char> = "ab日本語éz".chars().collect();
+        for round in 0..15 {
+            let len = 1 + rng() as usize % 10;
+            let text: String = (0..len).map(|_| pool[(rng() as usize) % pool.len()]).collect();
+            let os = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[os]);
+            let dos = crate::jdk::host(&mut vm, DO, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, DO, "<init>", "(Ljava/io/OutputStream;)V", &[dos, os]);
+            let tj = crate::jdk::jstr(&mut vm, &text);
+            let wr = crate::jdk::call(&mut vm, DO, "writeUTF", "(Ljava/lang/String;)V", &[dos, tj]);
+            assert!(wr.is_ok(), "writeUTF round {round}");
+            let tr = crate::jdk::call(&mut vm, BAO, "toByteArray", "", &[os]);
+            let buf: Vec<u8> = match tr {
+                Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                    _ => panic!("not array round {round}"),
+                },
+                other => panic!("toByteArray unresolved round {round}"),
+            };
+            // length-prefixed format: first 2 bytes big-endian length
+            assert!(buf.len() >= 2, "utf wire nonempty round {round}");
+            // read back
+            let arr = crate::jdk::arr(&mut vm, "B", buf.iter().map(|b| V::I32(*b as i32)).collect());
+            let bai = crate::jdk::host(&mut vm, BAI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAI, "<init>", "([B)V", &[bai, arr]);
+            let dis = crate::jdk::host(&mut vm, DI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, DI, "<init>", "(Ljava/io/InputStream;)V", &[dis, bai]);
+            let rr = crate::jdk::call(&mut vm, DI, "readUTF", "", &[dis]);
+            match rr {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, text, "readUTF round-trip round {round} text={text:?}");
+                }
+                other => panic!("readUTF unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
+}

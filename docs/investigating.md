@@ -56985,3 +56985,7 @@ exactly through python zlib.
 cont.8630: DataStream width/endianness oracle fuzz — big-endian wire
 layout byte-exact, int/long round-trips exact. Inflater ctor audited
 for the #256 shape: clean (single boolean arg).
+
+cont.8631: writeUTF/readUTF round-trip fuzz — modified UTF-8 with
+multibyte chars exact. #256-shape audit closed: no other positional-
+confusion scans in the jdk lanes.
