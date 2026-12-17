@@ -23994,3 +23994,46 @@ mod dblspecial_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod strhash_probe_tests {
+
+    /// String.hashCode java-formula oracle: s[0]*31^(n-1)+...+s[n-1]
+    /// exactly — arbitrary hashes break hash-keyed interop.
+    #[test]
+    fn probe_string_hashcode_formula() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let oracle = |t: &str| -> i32 {
+            // java hash over UTF-16 units
+            let units: Vec<u16> = t.encode_utf16().collect();
+            let mut h: i32 = 0;
+            for u in units {
+                h = h.wrapping_mul(31).wrapping_add(u as i32);
+            }
+            h
+        };
+        let mut engaged = 0;
+        for inp in ["", "a", "abc", "日本語", "hello world"] {
+            let sj = crate::jdk::jstr(&mut vm, inp);
+            let r = crate::jdk::call(&mut vm, S, "hashCode", "", &[sj]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(crate::jdk::i32v(v), oracle(inp), "hashcode java formula: {inp:?}");
+                    engaged += 1;
+                }
+                other => panic!("hashCode unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+        assert_eq!(engaged, 5, "all hash oracles verified");
+    }
+
+}

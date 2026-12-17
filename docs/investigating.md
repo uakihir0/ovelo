@@ -57391,3 +57391,6 @@ trailing whitespace, accepts plus sign.
 
 cont.8712: Double.toString special-value oracle — NaN/Infinity/-0.0
 exact, integral .0 suffix.
+
+cont.8713: String.hashCode java-formula oracle — 31-mult UTF-16 units
+exact incl. multibyte.
