@@ -56365,3 +56365,10 @@ arm false positives.
 
 cont.8521: clippy sweep for the era (collapsible if-let in the
 newByteChannel option extraction).
+
+cont.8524: close/isOpen duplication REMOVED — the bytechannel funnel
+already had canonical close (state-releasing) and isOpen arms further
+down the same match; my additions shadowed them and broke two close-
+contract tests (gate-caught). The scan-era lesson re-confirmed with a
+new twist: duplication can hide WITHIN one match block — grep the
+whole match, not just the class funnel entries, before adding arms.
