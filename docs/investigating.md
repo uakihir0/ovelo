@@ -55795,3 +55795,12 @@ stands); the 0xFFFD space is effectively (object-type, key) namespaced
 and must stay that way — new cross-domain keys belong in u32::MAX-N.
 No strict uniqueness gate is enforceable without renumbering vast
 gfx lanes for zero behavioral gain; documented instead.
+
+## cont.8466 — androdns QUERY dispatches (hit=true), answer never renders
+
+`androdns.android.leetdreams.ch.androdns` (DNS query tool): clickview
+QUERY fires hit=true; status row flips to "query sent 0:0:0:0:0:0:1 0 0"
+— the click→action chain works and a UDP send presumably issued, but no
+answer row ever renders (~30s wait, second QUERY also fired). Clean repro
+for DatagramSocket receive / async response-display. Screenshot:
+docs/app-screenshots/androdns-query-sent-no-answer-<hash>.png.
