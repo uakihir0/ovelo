@@ -60603,3 +60603,48 @@ mod gcm_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod bytebuffer_endian_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// ByteBuffer endianness: default BIG endian; order(LITTLE_ENDIAN)
+    /// flips multi-byte reads — binary parsers depend on this.
+    #[test]
+    fn probe_bytebuffer_endianness() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BB: &str = "Ljava/nio/ByteBuffer;";
+        // bytes 01 02 03 04 — big-endian int 0x01020304, little 0x04030201
+        let data: Vec<V> = vec![1, 2, 3, 4].iter().map(|b| V::I32(*b)).collect();
+        let arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data,
+        });
+        let bb = host(&mut vm, BB, HostState::Slot(V::Ref(arr)));
+        // default big endian
+        match crate::jdk::call(&mut vm, BB, "getInt", "", &[bb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0x01020304, "default big endian"),
+            _ => panic!("getInt unresolved"),
+        }
+        // rewind and flip to little endian
+        let _ = crate::jdk::call(&mut vm, BB, "rewind", "", &[bb]);
+        let le = jstr(&mut vm, "LITTLE_ENDIAN");
+        let r = crate::jdk::call(&mut vm, BB, "order", "", &[bb, le]);
+        assert!(r.is_ok(), "order accepted");
+        match crate::jdk::call(&mut vm, BB, "getInt", "", &[bb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0x04030201, "little endian flip"),
+            _ => panic!("getInt le unresolved"),
+        }
+    }
+}
+

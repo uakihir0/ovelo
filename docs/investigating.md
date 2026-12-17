@@ -55086,3 +55086,7 @@ graceful-skip test shapes are anti-evidence).
 cont.8393: null-stream factories (java 11 nullInputStream/nullOutputStream
 through byte-array shapes) + Charset.isRegistered (true for the standard
 set this runtime resolves). io/charset bean inventory scan-clean.
+
+cont.8394: ByteBuffer endianness contract pinned — default big-endian
+0x01020304 read, order(LITTLE_ENDIAN) flips to 0x04030201. Binary-parser
+critical correctness verified.
