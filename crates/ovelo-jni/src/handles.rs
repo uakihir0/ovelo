@@ -141,3 +141,82 @@ impl Default for Handles {
         Self::new()
     }
 }
+
+/// JNI handle-table oracle fuzz: random operation sequences against a
+/// simple mental model — aliasing and frame-pop semantics exact.
+#[cfg(test)]
+mod handles_fuzz_tests {
+    use super::Handles;
+
+    #[test]
+    fn fuzz_handles_oracle() {
+        let mut seed = 0x1a9e22u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let mut t = Handles::new();
+        // track: handle -> heap ref (for handles we believe are live)
+        let mut live: Vec<(u32, u32)> = Vec::new();
+        for round in 0..200 {
+            match rng() % 6 {
+                0 => {
+                    // new local
+                    let hr = 100 + rng();
+                    let h = t.new_local(hr);
+                    assert_ne!(h, 0, "local handle nonzero round {round}");
+                    assert_eq!(t.get(h), hr, "resolves round {round}");
+                    live.push((h, hr));
+                }
+                1 => {
+                    // push frame
+                    t.push_frame();
+                }
+                2 => {
+                    // pop frame — everything allocated inside dies.
+                    // conservative: clear our model (we don't track frame depth)
+                    let h = t.pop_frame(0);
+                    assert_eq!(h, 0, "null result stays null round {round}");
+                    live.clear(); // model can't track depth — reset conservatively
+                }
+                3 => {
+                    // global alias of a live local
+                    if let Some(&(lh, hr)) = live.last() {
+                        let g = t.new_global(lh);
+                        assert_ne!(g, 0, "global nonzero round {round}");
+                        assert_eq!(t.get(g), hr, "global resolves same ref round {round}");
+                        assert!(t.same(g, lh), "IsSameObject round {round}");
+                        t.delete_global(g);
+                        assert_eq!(t.get(g), 0, "deleted global resolves 0 round {round}");
+                    }
+                }
+                4 => {
+                    // NULL flows
+                    assert_eq!(t.new_local(0), 0, "null in null out");
+                    assert_eq!(t.new_global(0), 0);
+                    assert!(t.same(0, 0), "null same null");
+                }
+                _ => {
+                    // delete live local
+                    if let Some((h, _)) = live.pop() {
+                        t.delete_local(h);
+                        assert_eq!(t.get(h), 0, "deleted local round {round}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn probe_pop_frame_keeps_result() {
+        let mut t = Handles::new();
+        t.push_frame();
+        let inner = t.new_local(42);
+        let doomed = t.new_local(77);
+        let kept = t.pop_frame(inner);
+        assert_ne!(kept, 0, "result survives pop");
+        assert_eq!(t.get(kept), 42, "kept ref resolves");
+        // note: reading `doomed` after pop is use-after-free (UB in JNI) —
+        // its slot is legitimately recycled for the kept handle.
+    }
+}

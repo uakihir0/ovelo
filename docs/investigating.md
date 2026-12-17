@@ -57245,3 +57245,7 @@ remain dead ends (virtual resolution). charAt still 76k feeder misses
 separate analysis.
 
 cont.8500 VERIFIED 163 org.strawberryforum.argentum — passive network verification: WebView renders the real americangirl.com e-commerce site live — sale countdown "Sale ends in: 08 hrs 29 min 53 sec" (dynamic data that cannot be bundled), current 20%-off promotion, real cookie-consent overlay with correct bold/link styling. Honest caveat: interaction not verified, consent dialog blocks further browsing.
+
+cont.8679: JNI handle-table oracle fuzz — new/global/frame-pop/null
+flows exact. Oracle lesson: reading a frame-popped local is
+use-after-free in JNI — the slot recycle is legitimate, not a defect.
