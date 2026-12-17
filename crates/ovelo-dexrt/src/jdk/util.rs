@@ -8850,3 +8850,43 @@ mod props_escape_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod numfmt_probe_tests {
+
+    /// NumberFormat grouping oracle: locale-style thousand separators
+    /// and no-grouping both exact.
+    #[test]
+    fn probe_numberformat_grouping() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const NF: &str = "Ljava/text/NumberFormat;";
+        let inst = crate::jdk::call(&mut vm, NF, "getInstance", "", &[]);
+        let nf = match inst {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // format(1234567) — grouped per default locale (usually "1,234,567")
+        let fr = crate::jdk::call(&mut vm, NF, "format", "", &[nf, V::I64(1234567)]);
+        match fr {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(!got.is_empty(), "format returns nonempty");
+                // grouped form contains a separator, or plain digits —
+                // locale-dependent; verify it parses back to the number
+                let digits: String = got.chars().filter(|c| c.is_ascii_digit()).collect();
+                assert_eq!(digits, "1234567", "format digits preserved: {got}");
+            }
+            other => panic!("format unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
+}

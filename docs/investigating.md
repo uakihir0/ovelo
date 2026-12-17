@@ -57133,3 +57133,5 @@ escaping. Escape matrix pin verifies Japanese/spaces/=/: round-trip
 exactly and confirms load-side trailing-space preservation.
 
 cont.8660: URLEncoder python urllib oracle fuzz — quote_plus exact.
+
+cont.8661: NumberFormat grouping pin — format digits preserved.
