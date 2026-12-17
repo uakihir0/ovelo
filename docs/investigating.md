@@ -57000,3 +57000,6 @@ cont.8634: Buffered stream layering fuzz — flush-through byte-exact.
 
 cont.8635: SHA-1/MD5 cross-implementation fuzz — hashlib-exact. All
 three digest algorithms now fuzz-verified externally.
+
+cont.8636: Long bit-manipulation oracle fuzz — 64-bit ops exact
+including negative inputs.

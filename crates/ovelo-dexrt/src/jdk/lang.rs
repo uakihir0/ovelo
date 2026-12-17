@@ -22863,3 +22863,53 @@ mod charset_decode_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod long_bitops_fuzz_tests {
+
+    /// Long bit-manipulation oracle fuzz: 64-bit bitCount/highestOneBit/
+    /// leading/trailing zeros exact against rust intrinsics.
+    #[test]
+    fn fuzz_long_bitops_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const L: &str = "Ljava/lang/Long;";
+        let mut seed = 0x1069b17u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..15 {
+            let v = ((rng() as i64) << 32) | rng() as i64;
+            for (name, want) in [
+                ("bitCount", v.count_ones() as i64),
+                ("highestOneBit", if v == 0 { 0i64 } else { 1i64 << (63 - v.leading_zeros()) }),
+                ("lowestOneBit", if v == 0 { 0i64 } else { v & v.wrapping_neg() }),
+                ("numberOfLeadingZeros", v.leading_zeros() as i64),
+                ("numberOfTrailingZeros", v.trailing_zeros() as i64),
+            ] {
+                let r = crate::jdk::call(&mut vm, L, name, "(J)I", &[V::I64(v)]);
+                match r {
+                    Ok(Some(Some(x))) => {
+                        let got = if name.contains("OneBit") {
+                            crate::jdk::i64v(x)
+                        } else {
+                            crate::jdk::i32v(x) as i64
+                        };
+                        assert_eq!(got, want, "{name}({v:#x}) round {round}");
+                    }
+                    other => panic!("{name} unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                }
+            }
+        }
+    }
+
+}
