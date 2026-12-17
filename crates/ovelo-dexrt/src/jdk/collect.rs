@@ -4952,9 +4952,9 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 let mut items = list_snapshot(vm, h).unwrap_or_default();
                 if let Some(V::Ref(fh)) = args.get(1).copied() {
                     if fh != 0 {
-                        for idx in 0..items.len() {
-                            match vm.call_virtual_rt(fh, "apply", &[items[idx]]) {
-                                Ok(Some(v)) => items[idx] = v,
+                        for it in items.iter_mut() {
+                            match vm.call_virtual_rt(fh, "apply", &[*it]) {
+                                Ok(Some(v)) => *it = v,
                                 Err(crate::E::Throw(hh)) => return Err(crate::E::Throw(hh)),
                                 _ => {}
                             }
@@ -4976,11 +4976,8 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                             // out of forEach; host-side resolution faults
                             // (Vm errors) stay lenient like the rest of
                             // the collections surface.
-                            match vm.call_virtual_rt(fh, "accept", &[it]) {
-                                Err(crate::E::Throw(h)) => {
-                                    return Err(crate::E::Throw(h));
-                                }
-                                _ => {}
+                            if let Err(crate::E::Throw(h)) = vm.call_virtual_rt(fh, "accept", &[it]) {
+                                return Err(crate::E::Throw(h));
                             }
                         }
                     }

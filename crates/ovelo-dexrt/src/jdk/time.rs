@@ -1174,14 +1174,14 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                     // is locale-sensitive, documented approximation.
                     let doy = (wms.div_euclid(86_400_000) - days_from_civil(y, 1, 1) + 1) as i32;
                     let jan1_dow = (((days_from_civil(y, 1, 1) + 4).rem_euclid(7)) + 1) as i32; // Sun=1
-                    ((doy - 1 + jan1_dow - 1) / 7 + 1) as i32
+                    (doy - 1 + jan1_dow - 1) / 7 + 1
                 }
                 4 => {
                     // WEEK_OF_MONTH — same Sunday-start model anchored on
                     // the 1st of the month.
                     let dom1_civil = days_from_civil(y, mo, 1);
                     let dom1_dow = (((dom1_civil + 4).rem_euclid(7)) + 1) as i32;
-                    ((d as i32 - 1 + dom1_dow - 1) / 7 + 1) as i32
+                    (d as i32 - 1 + dom1_dow - 1) / 7 + 1
                 }
                 5 => d as i32, // DATE / DAY_OF_MONTH
                 6 => (wms.div_euclid(86_400_000) - days_from_civil(y, 1, 1) + 1) as i32, // DAY_OF_YEAR
@@ -1239,7 +1239,7 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 // defect #206: track field-set state for isSet(f).
                 if (0..32).contains(&f) {
                     let mask = pseudo_get(vm, h, P_CAL_SETMASK)
-                        .map(|m| i32v(m))
+                        .map(i32v)
                         .unwrap_or(0);
                     pseudo_set(vm, h, P_CAL_SETMASK, V::I32(mask | (1 << f)));
                 }
@@ -1269,7 +1269,7 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 // set(y, m, d) — local wall time in the calendar's zone.
                 check(vm, 2, i64v(args[2]))?;
                 check(vm, 5, i64v(args[3]))?;
-                let mask = pseudo_get(vm, h, P_CAL_SETMASK).map(|m| i32v(m)).unwrap_or(0);
+                let mask = pseudo_get(vm, h, P_CAL_SETMASK).map(i32v).unwrap_or(0);
                 pseudo_set(vm, h, P_CAL_SETMASK, V::I32(mask | (1 << 1) | (1 << 2) | (1 << 5)));
                 let wall =
                     civil_ms(i64v(args[1]), i64v(args[2]) + 1, i64v(args[3]));
@@ -1277,7 +1277,7 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             } else {
                 check(vm, 2, i64v(args.get(2).copied().unwrap_or(V::I64(0))))?;
                 check(vm, 5, i64v(args.get(3).copied().unwrap_or(V::I64(0))))?;
-                let mask = pseudo_get(vm, h, P_CAL_SETMASK).map(|m| i32v(m)).unwrap_or(0);
+                let mask = pseudo_get(vm, h, P_CAL_SETMASK).map(i32v).unwrap_or(0);
                 pseudo_set(
                     vm,
                     h,
@@ -1398,7 +1398,7 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 let f = i32v(args[1]);
                 if (0..32).contains(&f) {
                     let mask = pseudo_get(vm, h, P_CAL_SETMASK)
-                        .map(|m| i32v(m))
+                        .map(i32v)
                         .unwrap_or(0);
                     pseudo_set(vm, h, P_CAL_SETMASK, V::I32(mask & !(1 << f)));
                 }
@@ -1412,7 +1412,7 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             // java contract: whether set() touched this field — was a
             // constant true (defect #206).
             let f = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
-            let mask = pseudo_get(vm, h, P_CAL_SETMASK).map(|m| i32v(m)).unwrap_or(0);
+            let mask = pseudo_get(vm, h, P_CAL_SETMASK).map(i32v).unwrap_or(0);
             Some(Some(V::I32(((0..32).contains(&f) && (mask & (1 << f)) != 0) as i32)))
         }
         "clone" => Some(Some(host(

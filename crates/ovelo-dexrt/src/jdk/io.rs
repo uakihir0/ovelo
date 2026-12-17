@@ -6808,7 +6808,6 @@ fn piped_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                         .map(|v| if is_char { *v } else { *v & 0xFF })
                         .collect()
                 }
-                Some(V::Ref(_)) => Vec::new(),
                 _ => {
                     // single-unit write for the writer pair: (int) char
                     vec![i32v(args.get(1).copied().unwrap_or(V::I32(0)))]
@@ -10015,9 +10014,7 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     Some(0) => "/",
                     _ => "",
                 };
-                let joined = if tail.starts_with('/') {
-                    tail
-                } else if parent.is_empty() {
+                let joined = if tail.starts_with('/') || parent.is_empty() {
                     tail
                 } else if parent == "/" {
                     format!("/{tail}")
@@ -22004,20 +22001,12 @@ fn b64w_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                 if pseudo_get(vm, this, P_B64W_DONE).is_none() {
                     // drain the source fully
                     let mut enc_bytes: Vec<u8> = Vec::new();
-                    loop {
-                        match stream_call(vm, "read", &[target]) {
-                            Ok(Some(Some(v))) => {
-                                let b = i32v(v);
-                                if b < 0 {
-                                    break;
-                                }
-                                enc_bytes.push(b as u8);
-                            }
-                            _ => break,
-                        }
-                        if enc_bytes.len() > 64 * 1024 * 1024 {
+                    while let Ok(Some(Some(v))) = stream_call(vm, "read", &[target]) {
+                        let b = i32v(v);
+                        if b < 0 || enc_bytes.len() > 64 * 1024 * 1024 {
                             break;
                         }
+                        enc_bytes.push(b as u8);
                     }
                     let enc_text = String::from_utf8_lossy(&enc_bytes).into_owned();
                     let filtered: String = enc_text
@@ -22316,7 +22305,6 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             let vs: Vec<V> = dec.iter().map(|b| V::I32(*b as i8 as i32)).collect();
             Some(Some(arr(vm, "B", vs)))
         }
-        "wrap" => Some(args.first().copied()),
         _ => None,
     }
 }
@@ -23397,7 +23385,7 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                     }
                 }
             }
-            "nextBoolean" | "hasNextBoolean" => {
+            "nextBoolean" => {
                 // defect #214: missing. Token must be exactly "true" or
                 // "false" (case-sensitive) — anything else is
                 // InputMismatchException for next*, false for has*.
@@ -32079,22 +32067,6 @@ fn inflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(None)
         }
         "needsDictionary" => Some(Some(V::I32(0))),
-        "getBytesRead" | "getBytesWritten" => {
-            let r = match vm.heap.get(this) {
-                Some(Obj::Host {
-                    state: HostState::Inflater(st),
-                    ..
-                }) => {
-                    if name == "getBytesRead" {
-                        st.engine.total_in()
-                    } else {
-                        st.engine.total_out()
-                    }
-                }
-                _ => 0,
-            };
-            Some(Some(V::I64(r as i64)))
-        }
         "getAdler" => {
             let a = match vm.heap.get(this) {
                 Some(Obj::Host {
@@ -32749,7 +32721,7 @@ fn server_socket_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V
                     V::Ref(h) => pseudo_get(vm, h, P_SOCK_REUSEADDR),
                     _ => None,
                 })
-                .map(|v| i32v(v))
+                .map(i32v)
                 .unwrap_or(0);
             Some(Some(V::I32(v)))
         }
@@ -34195,7 +34167,7 @@ fn datagram_socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<
                     V::Ref(h) => pseudo_get(vm, h, P_SOCK_REUSEADDR),
                     _ => None,
                 })
-                .map(|v| i32v(v))
+                .map(i32v)
                 .unwrap_or(1);
             Some(Some(V::I32(v)))
         }
@@ -34568,7 +34540,7 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                     V::Ref(h) => pseudo_get(vm, h, P_SOCK_REUSEADDR),
                     _ => None,
                 })
-                .map(|v| i32v(v))
+                .map(i32v)
                 .unwrap_or(0);
             Some(Some(V::I32(v)))
         }

@@ -55421,3 +55421,12 @@ Normalizer was genuinely duplicated (io.rs arm dead behind text.rs in the
 math→lang→util→text→collect→io fan-out); dead io.rs arm removed. X509
 getAlgorithm empty-string and KeyStore.getCreationDate null documented as
 low-impact approximations (spec-marginal surfaces).
+
+cont.8431: clippy sweep of unit lanes — 8 redundant closures, 4 unreachable
+patterns (all dead shadowed duplicate arms: Scanner hasNextBoolean,
+base64 wrap passthrough, Inflater getBytesRead/Written, writer Ref arm),
+2 same-type casts, while-let loop, range-loop, identical-if-blocks,
+match-to-if-let. The unreachable-pattern lint class is a shadowing-defect
+detector — all four were confirmed dead duplicates of complete earlier
+arms, behavior unchanged. Remaining warnings are cosmetic or in
+concurrent-session territory (lib.rs/aot.rs).
