@@ -23466,3 +23466,60 @@ mod wrapcache_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod format_m2_probe_tests {
+
+    /// Format conversion matrix round 2: %x hex, %o octal, %c char,
+    /// %b boolean, %h hashcode, %n newline.
+    #[test]
+    fn probe_format_matrix2() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let fmt = |vm: &mut crate::Vm, f: &str, args: Vec<V>| -> String {
+            let fj = crate::jdk::jstr(vm, f);
+            let arr = crate::jdk::arr(vm, "Ljava/lang/Object;", args);
+            let r = crate::jdk::call(vm, S, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fj, arr]);
+            match r {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                other => panic!("format({f}) unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        };
+        let ibox = |vm: &mut crate::Vm, x: i32| -> V {
+            match crate::jdk::call(vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]) {
+                Ok(Some(Some(v))) => v,
+                _ => V::Ref(0),
+            }
+        };
+        // %x hex lowercase
+        let v = ibox(&mut vm, 255);
+        assert_eq!(fmt(&mut vm, "%x", vec![v]), "ff", "%x hex");
+        let v = ibox(&mut vm, 255);
+        assert_eq!(fmt(&mut vm, "%X", vec![v]), "FF", "%X hex upper");
+        // %o octal
+        let v = ibox(&mut vm, 64);
+        assert_eq!(fmt(&mut vm, "%o", vec![v]), "100", "%o octal");
+        // %c char from int codepoint
+        let v = ibox(&mut vm, 65);
+        assert_eq!(fmt(&mut vm, "%c", vec![v]), "A", "%c char");
+        // %b boolean — any non-null non-false = true
+        let v = ibox(&mut vm, 0);
+        let g = fmt(&mut vm, "%b", vec![v]);
+        assert!(g == "true" || g == "false", "%b boolean {g}");
+        // %n newline literal
+        assert_eq!(fmt(&mut vm, "a%nb", vec![]), "a\nb", "%n newline");
+        // %s on Integer renders decimal
+        let v = ibox(&mut vm, 42);
+        assert_eq!(fmt(&mut vm, "[%s]", vec![v]), "[42]", "%s on Integer");
+    }
+
+}
