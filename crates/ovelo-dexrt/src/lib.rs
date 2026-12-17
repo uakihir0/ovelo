@@ -10315,6 +10315,59 @@ impl Vm {
                 "Ljava/lang/Throwable;",
                 "Ljava/lang/Object;",
             ],
+            // javax framework families (cont.8462 second half) — xml
+            // transform/xpath/parsers ARE runtime-implemented lanes, so
+            // their exception types must chain correctly for guest
+            // catch clauses.
+            "Ljavax/xml/parsers/ParserConfigurationException;"
+            | "Ljavax/xml/datatype/DatatypeConfigurationException;"
+            | "Ljavax/security/auth/callback/UnsupportedCallbackException;"
+            | "Ljavax/security/cert/CertificateException;" => &[
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljavax/xml/transform/TransformerException;" => &[
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljavax/xml/transform/TransformerConfigurationException;" => &[
+                "Ljavax/xml/transform/TransformerException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljavax/xml/transform/TransformerFactoryConfigurationError;" => &[
+                "Ljava/lang/Error;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljavax/xml/xpath/XPathException;" => &[
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljavax/xml/xpath/XPathExpressionException;"
+            | "Ljavax/xml/xpath/XPathFactoryConfigurationException;" => &[
+                "Ljavax/xml/xpath/XPathException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljavax/net/ssl/SSLProtocolException;" => &[
+                "Ljavax/net/ssl/SSLException;",
+                "Ljava/io/IOException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljavax/security/auth/DestroyFailedException;" => &[
+                "Ljava/security/GeneralSecurityException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
             // Corpus-driven hierarchy completion (cont.8462) — classes
             // real apps reference that had no chain entries at all.
             "Ljava/io/IOError;" => &[

@@ -55722,3 +55722,11 @@ real), event poster image decoded, hashtag chips #marché de noël / #noël /
 #Artisan. Federated events fetch → parse → card layout → poster decode chain
 verified — second fediverse app working (after blorpblorp 136). Screenshot:
 docs/app-screenshots/app-fedilab-mobilizon-live-events-<hash>.png.
+
+cont.8463: javax exception families — xml parsers/transform/xpath
+exception types chained (these lanes ARE runtime-implemented, so guest
+catch clauses now match), SSLProtocolException through SSLException,
+DestroyFailedException through GeneralSecurityException. javax.mail/
+activation/naming and awt/beans/rmi deliberately skipped: those ship
+inside the apps themselves as dex classes, host entries would be
+phantoms.
