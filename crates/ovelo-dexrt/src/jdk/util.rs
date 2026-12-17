@@ -8635,3 +8635,49 @@ mod properties_wire_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod uuid_fields_probe_tests {
+
+    /// v4 version/variant nibbles and msb/lsb decomposition — the
+    /// parts uuid_probe_tests doesn't cover.
+    #[test]
+    fn probe_uuid_v4_fields() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const U: &str = "Ljava/util/UUID;";
+        let r = crate::jdk::call(&mut vm, U, "randomUUID", "", &[]);
+        let uuid_v = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("randomUUID unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let tr = crate::jdk::call(&mut vm, U, "toString", "", &[uuid_v]);
+        let rep = match tr {
+            Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+            _ => panic!("toString unresolved"),
+        };
+        assert_eq!(&rep[14..15], "4", "v4 version nibble: {rep}");
+        assert!("89ab".contains(rep.chars().nth(19).unwrap()), "variant nibble: {rep}");
+        let parts: Vec<&str> = rep.split('-').collect();
+        let msb_hex = format!("{}{}{}", parts[0], parts[1], parts[2]);
+        let lsb_hex = format!("{}{}", parts[3], parts[4]);
+        let msr = crate::jdk::call(&mut vm, U, "getMostSignificantBits", "", &[uuid_v]);
+        let lsr = crate::jdk::call(&mut vm, U, "getLeastSignificantBits", "", &[uuid_v]);
+        match (msr, lsr) {
+            (Ok(Some(Some(m))), Ok(Some(Some(l)))) => {
+                assert_eq!(format!("{:016x}", crate::jdk::i64v(m) as u64), msb_hex, "msb decompose");
+                assert_eq!(format!("{:016x}", crate::jdk::i64v(l) as u64), lsb_hex, "lsb decompose");
+            }
+            _ => panic!("sig bits unresolved"),
+        }
+    }
+
+}

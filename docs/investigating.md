@@ -57028,3 +57028,7 @@ renders per java spec.
 
 cont.8643: Arrays sort+binarySearch oracle fuzz — sort exact, search
 index contract exact for present/absent keys.
+
+cont.8644: UUID v4 field oracle — version/variant nibbles correct, msb/
+lsb decompose the string layout exactly (supplements existing distinct/
+shape/roundtrip pins).
