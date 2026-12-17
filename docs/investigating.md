@@ -56470,3 +56470,18 @@ civil-date oracle, all clean.
 
 cont.8539: zip write→read round-trip fuzz — random multi-entry archives
 byte-exact through ZipOutputStream→ZipFile, all clean.
+
+cont.8508: fastpath lane stage 4 — `Thread.currentThread` and
+`Long.numberOfTrailingZeros` become the first host-canonical lane
+identities (fp 12/13): framework methods whose host implementations are
+simple exact reads replicate bit-for-bit at the compiled invoke gate, no
+invoke-side behavior change (fp tags only reject dex-laning, which these
+owners never reach anyway). `StateFlowImpl.getValue` joins the lane
+through the extracted `sf_unbox_shared` — the invoke-side fastpath now
+delegates to the same function so the sentinel-unbox logic cannot
+diverge. lanecensus visibility: fp-lane hits are counted as hit decisions
+with kind tags offset by 8, decoded as fp-virtual/fp-static etc in the
+census printout, so the next dynamic census distinguishes fastpath
+routing from dex lanes. Regression pins cover ntz arithmetic edges
+(16->4, 0->64), the currentThread object identity, and the StateFlow
+value/sentinel collapse pair.

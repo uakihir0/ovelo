@@ -1061,10 +1061,21 @@ fn lane_census_note(vm: &Vm, callee_midx: GIdx, kind_tag: u64, hit: bool) {
     for want_hit in [true, false] {
         let label = if want_hit { "hit " } else { "miss" };
         for ((midx, kind, _), count) in rows.iter().filter(|((_, _, h), _)| *h == want_hit).take(25) {
-            let kind = ["virtual", "super", "direct", "static", "interface"]
-                .get(*kind as usize)
-                .copied()
-                .unwrap_or("?");
+            let fpmark = *kind >= 8;
+            let kind = if fpmark {
+                match *kind - 8 {
+                    0 => "fp-virtual",
+                    1 => "fp-super",
+                    2 => "fp-direct",
+                    3 => "fp-static",
+                    _ => "fp-interface",
+                }
+            } else {
+                ["virtual", "super", "direct", "static", "interface"]
+                    .get(*kind as usize)
+                    .copied()
+                    .unwrap_or("?")
+            };
             eprintln!(
                 "[lanecensus] {label} {count:>8} {kind} {}",
                 vm.describe_method(*midx)
@@ -1189,11 +1200,16 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     && std::env::var_os("OVELO_NO_FP_OIC").is_none()
             });
             let fp = vm.fastpath_of(callee_midx);
+            #[cfg(feature = "lanecensus")]
+            let fp_note = |vm: &Vm| lane_census_note(vm, callee_midx, kind_tag + 8, true);
+            #[cfg(not(feature = "lanecensus"))]
+            let fp_note = |_: &Vm| {};
             if oic && !null_receiver && fp == 1 {
                 #[cfg(test)]
                 {
                     vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                 }
+                fp_note(vm);
                 return 0;
             }
             // fp==2 — kotlin `Intrinsics.checkNotNullParameter(Object,
@@ -1213,6 +1229,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     {
                         vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                     }
+                    fp_note(vm);
                     return 0;
                 }
             }
@@ -1239,6 +1256,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     {
                         vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                     }
+                    fp_note(vm);
                     return r as i64;
                 }
             }
@@ -1271,6 +1289,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                         {
                             vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                         }
+                        fp_note(vm);
                         return bits;
                     }
                 }
@@ -1312,6 +1331,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                             {
                                 vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                             }
+                            fp_note(vm);
                             return hit as i64;
                         }
                     }
@@ -1341,6 +1361,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     {
                         vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                     }
+                    fp_note(vm);
                     return r;
                 }
             }
@@ -1361,6 +1382,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                         {
                             vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                         }
+                        fp_note(vm);
                         return (y == 0) as i64;
                     }
                     if y != 0 && x == y {
@@ -1368,6 +1390,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                         {
                             vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                         }
+                        fp_note(vm);
                         return 1;
                     }
                     if y != 0 && x != y {
@@ -1378,6 +1401,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                             {
                                 vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                             }
+                            fp_note(vm);
                             return (sa == sb) as i64;
                         }
                     }
@@ -1407,7 +1431,78 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     {
                         vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                     }
+                    fp_note(vm);
                     return tid;
+                }
+            }
+            // fp==12 — `Thread.currentThread()`: the host implementation is
+            // exactly `cur_thread else main_thread`; replicate it bit-for-
+            // bit. A zero result (should never happen once a thread object
+            // exists) falls through to the ordinary dispatcher.
+            {
+                static CTC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let ctc = *CTC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_CT_LANE").is_none()
+                });
+                if ctc && fp == 12 && nargs == 0 {
+                    let h = if vm.cur_thread != 0 {
+                        vm.cur_thread
+                    } else {
+                        match crate::jdk::main_thread(vm) {
+                            V::Ref(h) => h,
+                            _ => 0,
+                        }
+                    };
+                    if h != 0 {
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        fp_note(vm);
+                        return h as i64;
+                    }
+                }
+            }
+            // fp==13 — `Long.numberOfTrailingZeros(J)`: pure bit arithmetic;
+            // Rust's trailing_zeros matches the java contract exactly
+            // including the zero input (64). Wide arg: value in lane 0.
+            {
+                static NTZC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let ntz = *NTZC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_NTZ_LANE").is_none()
+                });
+                if ntz && fp == 13 && nargs == 2 {
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    fp_note(vm);
+                    return raw[0].trailing_zeros() as i64;
+                }
+            }
+            // fp==21 — StateFlowImpl.getValue: the atomicfu field read plus
+            // NULL-sentinel unbox, shared with the invoke-side fastpath
+            // through sf_unbox_shared. Any shape mismatch falls through.
+            {
+                static GVLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let gvl = *GVLC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_SF_LANE").is_none()
+                });
+                if gvl && fp == 21 && nargs == 1 && !null_receiver {
+                    let h = raw.first().copied().unwrap_or(0) as u32;
+                    if h != 0 {
+                        if let Some(v) = sf_unbox_shared(vm, h) {
+                            fp_note(vm);
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return aot_v_bits(v);
+                        }
+                    }
                 }
             }
             // fp 24-27 — compose SlotWriter/IntStack leaf fastpaths: the
@@ -1439,6 +1534,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                             {
                                 vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                             }
+                            fp_note(vm);
                             return aot_v_bits(v);
                         }
                     }
@@ -1709,6 +1805,58 @@ fn sf_simple_leaf(vm: &mut Vm, kind: u8, h: u32, x: Option<i32>) -> Option<V> {
             }
             None
         }
+    }
+}
+
+/// `_state$volatile` read + NULL-sentinel unbox, shared by the invoke-side
+/// StateFlow fastpaths and the compiled-invoke fastpath lane. `None` means
+/// fall through to the exact dex body.
+fn sf_unbox_shared(vm: &mut Vm, h: u32) -> Option<V> {
+    let ci = match vm.heap.get(h) {
+        Some(Obj::Instance { class_idx, .. }) => *class_idx,
+        _ => return None,
+    };
+    let fid = {
+        thread_local! {
+            static SFIDC: std::cell::RefCell<HashMap<GIdx, Option<GIdx>>> =
+                std::cell::RefCell::new(HashMap::new());
+        }
+        SFIDC.with(|c| {
+            if let Some(hit) = c.borrow().get(&ci) {
+                return *hit;
+            }
+            let v = vm.find_field_by_name(ci, "_state$volatile", false, None);
+            c.borrow_mut().insert(ci, v);
+            v
+        })?
+    };
+    let value = match vm.heap.get(h) {
+        Some(Obj::Instance { fields, .. }) => fields.get(&fid).copied().unwrap_or(V::Ref(0)),
+        _ => return None,
+    };
+    let sci = vm.type_index_of("Lkotlinx/coroutines/flow/internal/CombineKt;")?;
+    let sfid = {
+        thread_local! {
+            static SFID2: std::cell::RefCell<HashMap<GIdx, Option<GIdx>>> =
+                std::cell::RefCell::new(HashMap::new());
+        }
+        SFID2.with(|c| {
+            if let Some(hit) = c.borrow().get(&sci) {
+                return *hit;
+            }
+            let v = vm.find_field_by_name(sci, "NULL", true, None);
+            c.borrow_mut().insert(sci, v);
+            v
+        })?
+    };
+    let sentinel = vm.static_read(sci, sfid)?;
+    if matches!(sentinel, V::Ref(0)) {
+        return None;
+    }
+    if value == sentinel {
+        Some(V::Ref(0))
+    } else {
+        Some(value)
     }
 }
 
@@ -12257,6 +12405,12 @@ impl Vm {
         if s.1 == "now" && s.0 == "Lkotlin/time/Clock$System;" && s.2 == "()Lkotlin/time/Instant;" {
             return 8;
         }
+        if s.0 == "Ljava/lang/Thread;" && s.1 == "currentThread" && s.2 == "()Ljava/lang/Thread;" {
+            return 12;
+        }
+        if s.0 == "Ljava/lang/Long;" && s.1 == "numberOfTrailingZeros" && s.2 == "(J)I" {
+            return 13;
+        }
         // SfKind family (encoded 20+kind) — same order as the original memo.
         let sfk: u8 = if s.1 == "getValue"
             && s.0 == "Lkotlinx/coroutines/flow/StateFlowImpl;"
@@ -17052,54 +17206,7 @@ impl Vm {
                     // by getValue and the composite chain. `None` means
                     // fall through to the dex body.
                     fn sf_unbox(vm: &mut Vm, h: u32) -> Option<V> {
-                        let ci = match vm.heap.get(h) {
-                            Some(Obj::Instance { class_idx, .. }) => *class_idx,
-                            _ => return None,
-                        };
-                        let fid = {
-                            thread_local! {
-                                static SFIDC: std::cell::RefCell<HashMap<GIdx, Option<GIdx>>> =
-                                    std::cell::RefCell::new(HashMap::new());
-                            }
-                            SFIDC.with(|c| {
-                                if let Some(hit) = c.borrow().get(&ci) {
-                                    return *hit;
-                                }
-                                let v = vm.find_field_by_name(ci, "_state$volatile", false, None);
-                                c.borrow_mut().insert(ci, v);
-                                v
-                            })?
-                        };
-                        let value = match vm.heap.get(h) {
-                            Some(Obj::Instance { fields, .. }) => {
-                                fields.get(&fid).copied().unwrap_or(V::Ref(0))
-                            }
-                            _ => return None,
-                        };
-                        let sci = vm.type_index_of("Lkotlinx/coroutines/flow/internal/CombineKt;")?;
-                        let sfid = {
-                            thread_local! {
-                                static SFID2: std::cell::RefCell<HashMap<GIdx, Option<GIdx>>> =
-                                    std::cell::RefCell::new(HashMap::new());
-                            }
-                            SFID2.with(|c| {
-                                if let Some(hit) = c.borrow().get(&sci) {
-                                    return *hit;
-                                }
-                                let v = vm.find_field_by_name(sci, "NULL", true, None);
-                                c.borrow_mut().insert(sci, v);
-                                v
-                            })?
-                        };
-                        let sentinel = vm.static_read(sci, sfid)?;
-                        if matches!(sentinel, V::Ref(0)) {
-                            return None;
-                        }
-                        if value == sentinel {
-                            Some(V::Ref(0))
-                        } else {
-                            Some(value)
-                        }
+                        sf_unbox_shared(vm, h)
                     }
                     fn jclass_of(vm: &mut Vm, h: u32) -> Option<u32> {
                         let ci = match vm.heap.get(h) {
@@ -52136,6 +52243,211 @@ mod aot_invoke_tests {
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
         assert!(matches!(got, Ok(Some(V::I32(3)))), "groups.len 15 / 5 == 3: {got:?}");
         assert!(vm.aot_fp_lane_hits.get() >= 1, "getCapacity must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_host_canonical_statics() {
+        method_flags("LFpHcRunner;", "probeNtz", 0x9);
+        method_flags("LFpHcRunner;", "probeCt", 0x9);
+        let long = C {
+            ext: false,
+            class: "Ljava/lang/Long;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "numberOfTrailingZeros",
+                lits: &[],
+                ret: "I",
+                params: &["J"],
+                is_virtual: false,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let thread = C {
+            ext: false,
+            class: "Ljava/lang/Thread;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "currentThread",
+                lits: &[],
+                ret: "Ljava/lang/Thread;",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x0011, 0x0000], // return-object null — never runs when fast-pathed
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpHcRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "probeNtz",
+                    lits: &[],
+                    ret: "I",
+                    params: &["J"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x2071, 0x0000, 0x0021, // invoke-static {v1,v2},numberOfTrailingZeros (patched)
+                        0x000a, // move-result v0
+                        0x000f, // return v0
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeCt",
+                    lits: &[],
+                    ret: "Ljava/lang/Object;",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0071, 0x0000, 0x0000, // invoke-static {},currentThread (patched)
+                        0x000c, // move-result-object v0
+                        0x0011, // return-object v0
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let _ = runner;
+        let (mut bytes, ix) = build(&[long, thread, runner]);
+        let nm = ix.m("Ljava/lang/Long;", "numberOfTrailingZeros") as u16;
+        let cm = ix.m("Ljava/lang/Thread;", "currentThread") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x2071 => bytes[i + 2..i + 4].copy_from_slice(&nm.to_le_bytes()),
+                0x0071 => bytes[i + 2..i + 4].copy_from_slice(&cm.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 3, "stubs and runners must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        // 16 = 0b10000 -> 4 trailing zeros; 0 -> 64
+        let z16 = vm.run("LFpHcRunner;", "probeNtz", &[V::I64(16)]);
+        let z0 = vm.run("LFpHcRunner;", "probeNtz", &[V::I64(0)]);
+        let ct = vm.run("LFpHcRunner;", "probeCt", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(z16, Ok(Some(V::I32(4)))), "ntz(16): {z16:?}");
+        assert!(matches!(z0, Ok(Some(V::I32(64)))), "ntz(0): {z0:?}");
+        assert!(matches!(ct, Ok(Some(V::Ref(h))) if h != 0), "currentThread must return the thread object: {ct:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 2, "numberOfTrailingZeros must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_stateflow_getvalue() {
+        method_flags("LFpGvRunner;", "probe", 0x9);
+        let sf = C {
+            ext: false,
+            class: "Lkotlinx/coroutines/flow/StateFlowImpl;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("Ljava/lang/Object;", "_state$volatile")],
+            methods: vec![M {
+                name: "getValue",
+                lits: &[],
+                ret: "Ljava/lang/Object;",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0011],
+                tries: vec![],
+            }],
+        };
+        let ck = C {
+            ext: false,
+            class: "Lkotlinx/coroutines/flow/internal/CombineKt;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[("Ljava/lang/Object;", "NULL")],
+            ifields: &[],
+            methods: vec![],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpGvRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "probe",
+                lits: &[],
+                ret: "Ljava/lang/Object;",
+                params: &["Lkotlinx/coroutines/flow/StateFlowImpl;"],
+                is_virtual: false,
+                regs: 2,
+                ins: 1,
+                outs: 1,
+                insns: vec![
+                    0x106e, 0x0000, 0x0001, // invoke-virtual {v1},getValue (patched)
+                    0x000c, // move-result-object v0
+                    0x0011, // return-object v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[sf, ck, runner]);
+        let gm = ix.m("Lkotlinx/coroutines/flow/StateFlowImpl;", "getValue") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x106e {
+                bytes[i + 2..i + 4].copy_from_slice(&gm.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 1, "runner must compile");
+        let h = vm.instantiate("Lkotlinx/coroutines/flow/StateFlowImpl;").expect("instantiate");
+        let sentinel = vm.heap.alloc(Obj::Str("NULL-sentinel".into()));
+        let value = vm.heap.alloc(Obj::Str("actual".into()));
+        let sci = vm.type_index_of("Lkotlinx/coroutines/flow/internal/CombineKt;").expect("CombineKt type");
+        let sfid = vm.find_field_by_name(sci, "NULL", true, None).expect("NULL static");
+        vm.static_write(sci, sfid, V::Ref(sentinel));
+        let ci = vm.type_index_of("Lkotlinx/coroutines/flow/StateFlowImpl;").expect("sf type");
+        let fid = vm.find_field_by_name(ci, "_state$volatile", false, None).expect("state field");
+        if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
+            fields.insert(fid, V::Ref(value));
+        } else {
+            panic!("stateflow instance must be a dex instance");
+        }
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let got = vm.run("LFpGvRunner;", "probe", &[V::Ref(h)]);
+        if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
+            fields.insert(fid, V::Ref(sentinel));
+        }
+        let got2 = vm.run("LFpGvRunner;", "probe", &[V::Ref(h)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::Ref(v))) if v == value), "stored value passes through: {got:?}");
+        assert!(matches!(got2, Ok(Some(V::Ref(0)))), "sentinel collapses to null: {got2:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 2, "getValue must hit the fastpath lane");
     }
 
     /// Constructor lane A/B: allocation plus exact dex `<init>` inside a
