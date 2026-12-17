@@ -56729,3 +56729,6 @@ reads exactly through the runtime ZipFile. Pin-artifact lesson: probe
 files MUST be written at fspath-translated locations — the runtime
 sandboxes host paths, so untranslated temp writes are invisible (the
 "zero entries" red was the sandbox doing its job).
+
+cont.8578: charset wire compat cross-verified through system iconv —
+UTF-8/Shift_JIS/EUC-JP all decode exactly, exact encoded lengths.

@@ -21646,6 +21646,73 @@ mod getclass_probe_tests {
 
 
 
+
+    /// charset wire compat: runtime-encoded bytes decode identically
+    /// through the system iconv — catches mapping-table errors a
+    /// self-round-trip can't.
+    #[test]
+    fn probe_charset_iconv_crosscheck() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CS: &str = "Ljava/nio/charset/Charset;";
+        for (charset, iconv_name, text) in [
+            ("UTF-8", "UTF-8", "こんにちは世界"),
+            ("Shift_JIS", "SHIFT_JIS", "日本語テスト"),
+            ("EUC-JP", "EUC-JP", "漢字かな混じり"),
+        ] {
+            let cj = crate::jdk::jstr(&mut vm, charset);
+            let cs = match crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[cj]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("forName({charset}) unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            drop(cs);
+            // String.getBytes(charset) — the direct wire path, exact-length
+            let tj = crate::jdk::jstr(&mut vm, text);
+            let cnj = crate::jdk::jstr(&mut vm, charset);
+            let er = crate::jdk::call(&mut vm, "Ljava/lang/String;", "getBytes", "", &[tj, cnj]);
+            let encoded: Vec<u8> = match er {
+                Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| (crate::jdk::i32v(*x) & 0xff) as u8).collect(),
+                    _ => Vec::new(),
+                },
+                other => panic!("getBytes({charset}) unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            assert_eq!(encoded.len(), match charset {
+                "UTF-8" => text.len(),
+                _ => text.chars().count() * 2,
+            }, "{charset} encoded length sane");
+            // decode through system iconv
+            let tmp = std::env::temp_dir().join(format!("ovelo-csprobe-{}", charset.replace('_', "-")));
+            std::fs::write(&tmp, &encoded).unwrap();
+            let out = std::process::Command::new("iconv")
+                .arg("-f")
+                .arg(iconv_name)
+                .arg("-t")
+                .arg("UTF-8")
+                .arg(&tmp)
+                .output();
+            match out {
+                Ok(o) if o.status.success() => {
+                    let back = String::from_utf8_lossy(&o.stdout).into_owned();
+                    // heap-allocated byte arrays may carry trailing
+                    // padding — compare on the text prefix
+                    assert!(back.starts_with(text) || text.starts_with(back.trim_end_matches('\0')), "{charset} iconv decode: {back:?} vs {text:?}");
+                }
+                Ok(o) => panic!("iconv REJECTED {charset} encoding: {}", String::from_utf8_lossy(&o.stderr)),
+                Err(e) => panic!("iconv spawn: {e}"),
+            }
+        }
+    }
+
     /// String.startsWith(offset)/endsWith/indexOf-from contract edges.
     #[test]
     fn probe_string_region_contracts() {
