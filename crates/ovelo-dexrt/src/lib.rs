@@ -2465,6 +2465,7 @@ pub struct Vm {
     /// parallel and global counters make lane-exercise pins vacuous.
     aot_lane_hits: std::cell::Cell<u64>,
     aot_lane_fallbacks: std::cell::Cell<u64>,
+    clinit_fast_hits: std::cell::Cell<u64>,
     /// Permanent negative lane decisions keyed the same way. Only
     /// structural/interception rejects are inserted here; temporary states
     /// (pending clinit, not-yet
@@ -2758,6 +2759,11 @@ pub struct Vm {
     /// cont.1857: which runnable owns each in-progress clinit —
     /// needed now that clinit execution can quantum-suspend.
     pub(crate) clinit_owner: HashMap<GIdx, u32>,
+    /// Dense per-dex bits for classes whose initialization completed
+    /// successfully. Success is permanent under JVM semantics, so a set bit
+    /// can skip the hot hash lookup forever; failure/in-progress states are
+    /// never represented here.
+    clinit_done_bits: std::cell::RefCell<Vec<Vec<u64>>>,
     /// Runnables whose delayed queue slot is their coroutine sleep wake.
     pub(crate) coroutine_sleepers: HashMap<u32, u64>,
     /// Sleeping coroutine runnables whose wake slot reached the front of
@@ -3733,6 +3739,7 @@ impl Vm {
             worker_yielders: HashMap::new(),
             clinit_depth: 0,
             clinit_owner: HashMap::new(),
+            clinit_done_bits: std::cell::RefCell::new(Vec::new()),
             coroutine_sleepers: HashMap::new(),
             coroutine_ready: hashbrown::HashSet::new(),
             quantum_anchor: 0,
@@ -3794,6 +3801,7 @@ impl Vm {
             aot_lane_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             aot_lane_hits: std::cell::Cell::new(0),
             aot_lane_fallbacks: std::cell::Cell::new(0),
+            clinit_fast_hits: std::cell::Cell::new(0),
             aot_lane_neg_cache: std::cell::RefCell::new(hashbrown::HashSet::new()),
             fp_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             main_getter_cache: std::cell::RefCell::new(HashMap::new()),
@@ -3891,6 +3899,7 @@ impl Vm {
         self.assignable_desc_cache.borrow_mut().clear();
         self.proto_sig_cache.borrow_mut().clear();
         self.str_const_cache.borrow_mut().clear();
+        self.clinit_done_bits.borrow_mut().clear();
         let di = self.dexes.len();
         for (class_idx, em) in dex.methods()? {
             // The def_loc_of shadow must hold here too: D8-generated
@@ -5625,12 +5634,53 @@ impl Vm {
     }
 
     /// `clinit` reached state 2 (done), or the class needs no init.
+    fn clinit_done_fast(&self, class_idx: GIdx) -> bool {
+        let di = gd(class_idx);
+        let idx = gl(class_idx) as usize;
+        let word = idx / 64;
+        self.clinit_done_bits
+            .borrow()
+            .get(di)
+            .and_then(|bits| bits.get(word))
+            .map(|w| w & (1u64 << (idx % 64)) != 0)
+            .unwrap_or(false)
+    }
+
+    fn mark_clinit_done(&self, class_idx: GIdx) {
+        let di = gd(class_idx);
+        let idx = gl(class_idx) as usize;
+        let word = idx / 64;
+        // Type indexes are dex-local and small. Refuse pathological indexes
+        // rather than turning a malformed guest image into a huge allocation.
+        if di >= self.dexes.len() + 8 || word >= 4096 {
+            return;
+        }
+        if let Ok(mut outer) = self.clinit_done_bits.try_borrow_mut() {
+            if outer.len() <= di {
+                outer.resize(di + 1, Vec::new());
+            }
+            let bits = &mut outer[di];
+            if bits.len() <= word {
+                bits.resize(word + 1, 0);
+            }
+            bits[word] |= 1u64 << (idx % 64);
+        }
+    }
+
     pub(crate) fn class_initialized(&self, class_idx: GIdx) -> bool {
         let class_idx = self.canon(class_idx);
-        self.classes
+        if self.clinit_done_fast(class_idx) {
+            return true;
+        }
+        let done = self
+            .classes
             .get(&class_idx)
             .map(|c| c.clinit == 2)
-            .unwrap_or(self.def_of(class_idx).is_none())
+            .unwrap_or(self.def_of(class_idx).is_none());
+        if done {
+            self.mark_clinit_done(class_idx);
+        }
+        done
     }
 
     /// pub(crate) gate for jdk builtins (Unsafe.ensureClassInitialized).
@@ -11578,9 +11628,19 @@ impl Vm {
     /// this with the class metadata cache so repeated object creation does
     /// not decode/canonicalize the descriptor twice per instance.
     fn ensure_init_canonical(&mut self, class_idx: GIdx) -> Rt<()> {
+        if self.clinit_done_fast(class_idx) {
+            #[cfg(test)]
+            {
+                self.clinit_fast_hits.set(self.clinit_fast_hits.get() + 1);
+            }
+            return Ok(());
+        }
         let rt = self.classes.entry(class_idx).or_default();
         match rt.clinit {
-            2 => return Ok(()),
+            2 => {
+                self.mark_clinit_done(class_idx);
+                return Ok(());
+            }
             1 => {
                 // cont.1857/1858: clinit execution can now quantum-suspend,
                 // so an in-progress init is no longer proof of recursive
@@ -11666,8 +11726,8 @@ impl Vm {
             Ok(cd) => cd,
             Err(_) => {
                 self.classes.get_mut(&class_idx).unwrap().clinit = 2;
-        self.clinit_owner.remove(&class_idx);
                 self.clinit_owner.remove(&class_idx);
+                self.mark_clinit_done(class_idx);
                 return Ok(());
             }
         };
@@ -11678,6 +11738,7 @@ impl Vm {
                 .unwrap_or(usize::MAX);
             let Some(d) = self.dexes.get(di) else {
                 self.classes.get_mut(&class_idx).unwrap().clinit = 2;
+                self.mark_clinit_done(class_idx);
                 return Ok(());
             };
             for m in &cd.direct_methods {
@@ -11701,6 +11762,7 @@ impl Vm {
             }
         }
         self.classes.get_mut(&class_idx).unwrap().clinit = 2;
+        self.mark_clinit_done(class_idx);
         Ok(())
     }
 
@@ -24902,6 +24964,40 @@ mod tests {
         }
         let mut v = vm(b);
         assert_eq!(v.run("LT;", "main", &[]).unwrap(), Some(V::I32(2)));
+    }
+
+    #[test]
+    fn clinit_success_bitset_fast_path() {
+        let c = C {
+            class: "LT;",
+            methods: vec![M {
+                name: "<clinit>",
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+                lits: &[],
+            }],
+            ..cls("LT;", vec![])
+        };
+        let (b, _ix) = build(&[c]);
+        let mut v = vm(b.clone());
+        let ty = v.type_index_of("LT;").unwrap();
+        let canon = v.canon(ty);
+        match v.ensure_init(canon) { Ok(()) => {}, Err(_) => panic!("clinit must succeed") }
+        assert_eq!(v.classes.get(&canon).map(|c| c.clinit), Some(2));
+        assert_eq!(v.clinit_fast_hits.get(), 0, "first initialization must execute clinit");
+        match v.ensure_init(canon) { Ok(()) => {}, Err(_) => panic!("clinit must succeed") }
+        assert_eq!(v.clinit_fast_hits.get(), 1, "second initialization must use the success bitset");
+        assert!(v.class_initialized(canon));
+        v.add_dex(DexFile::open(b).unwrap()).unwrap();
+        assert!(!v.clinit_done_fast(canon), "add_dex must invalidate success bits");
+        match v.ensure_init(canon) { Ok(()) => {}, Err(_) => panic!("clinit must succeed") }
+        assert!(v.clinit_done_fast(canon), "state-2 path must repopulate the success bit");
     }
 
     #[test]
