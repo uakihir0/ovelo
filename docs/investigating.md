@@ -55908,3 +55908,15 @@ java.net/java.util.concurrent); the phantom entries could never match
 a real reference. Duplicate-simple-name scan across the hierarchy
 tables confirms the remaining pairs (the two CertificateExceptions)
 are both genuine java classes.
+
+## cont.8472 — reddinator verified 144 (passive-network; live Reddit feed)
+
+App 144: `au.com.wallaceit.reddinator` renders the live Reddit front
+page: "President Trump Vetoes the Epstein Files Transparency Act II |
+Live Megathread" (real current headline) with decoded Capitol-dome
+thumbnail, politics ⚡10.0k / 2760 comments, AskReddit ballroom post
+12.0k / 5125, third post with decoded iMessage screenshot. Reddit
+JSON → parse → list bind → thumbnail decode chain verified — fifth
+social-feed hit. Honest defect: header shows raw "{fa-refresh}"
+(format-placeholder leak, known class). Screenshot:
+docs/app-screenshots/au-com-wallaceit-reddinator-live-reddit-<hash>.png.
