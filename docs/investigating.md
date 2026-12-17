@@ -54635,3 +54635,18 @@ flipped one (Tries stays 0) — custom-view input pin again (spacetraderclassic
 class, cont.8273b). Layout defect pinned: the card grid renders as a single
 clipped vertical column instead of a grid — GridLayout/RecyclerView column-count
 or width-measure defect, new evidence for the layout-defect class.
+
+## cont.8367 — vouchercalc verified 116 (interactive live-recompute; selection defect evidence)
+
+App 116: `de.cryptobitch.muelli.vouchercalc`. Boot renders voucher arithmetic on
+the default price — internally consistent derived values (2x5.77=11.54,
+12.51-11.54=0.97, 3x5.77=17.31, 4.80/12.51=38.37%). INTERACTIVE: typing into the
+price field fired the TextWatcher and the whole computation LIVE-RECOMPUTED —
+display updated to "Value 1.00 / 0 x 5.77 = 0.00 / 1 vouchers give +4.77 /
+1 x 5.77 = 5.77 / which makes 477.00% tip". Arithmetic exact: 5.77-1.00=4.77,
+4.77/1.00=477.00%. Input→TextWatcher→recompute→redraw chain verified.
+Honest caveats: (1) typed characters landed SCRAMBLED — "20.00" became interleaved
+into "12.520.001" — new evidence for the selection/cursor pin (cont.8254): even a
+plain numeric field misplaces insertion, so the defect is NOT mask-specific;
+(2) the recompute happened on the mangled value — chain verified, target value not.
+Screenshot: docs/app-screenshots/de-cryptobitch-muelli-vouchercalc-live-recompute-<hash>.png.
