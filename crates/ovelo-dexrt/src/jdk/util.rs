@@ -8226,3 +8226,39 @@ mod identity_hash_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod crc32_probe_tests {
+
+    /// CRC32 ISO-HDLC standard check value — "123456789" must yield
+    /// 0xCBF43926; catches wrong polynomial/init/xorout implementations.
+    #[test]
+    fn probe_crc32_standard_vector() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CRC: &str = "Ljava/util/zip/CRC32;";
+        let crc = crate::jdk::host(&mut vm, CRC, crate::value::HostState::Empty);
+        let r = crate::jdk::call(&mut vm, CRC, "<init>", "()V", &[crc]);
+        assert!(r.is_ok(), "ctor");
+        let arr = crate::jdk::arr(&mut vm, "B", b"123456789".iter().map(|b| V::I32(*b as i32)).collect());
+        let ur = crate::jdk::call(&mut vm, CRC, "update", "", &[crc, arr]);
+        assert!(ur.is_ok(), "update");
+        let gr = crate::jdk::call(&mut vm, CRC, "getValue", "", &[crc]);
+        match gr {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::i64v(v) as u64;
+                assert_eq!(got, 0xCBF43926, "CRC32 ISO-HDLC check value");
+            }
+            other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
+}

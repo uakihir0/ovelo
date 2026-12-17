@@ -56669,3 +56669,5 @@ cont.8568: HmacSHA256 verified against the RFC 4231 test vector exactly.
 
 cont.8569: AES-128 verified against the FIPS-197 known-answer vector —
 catches systematically nonstandard implementations a round-trip can't.
+
+cont.8570: CRC32 ISO-HDLC standard check value pinned exactly.
