@@ -224,3 +224,114 @@ fn census_analysis() {
         }
     }
 }
+
+#[test]
+#[ignore]
+fn invoke_kind_census() {
+    let dir = std::env::var("CENSUS_DEX_DIR").unwrap_or_else(|_| "/tmp/feeder-dex".into());
+    let mut dexes = Vec::new();
+    for entry in std::fs::read_dir(&dir).expect("dex dir") {
+        let p = entry.unwrap().path();
+        if p.extension().is_some_and(|e| e == "dex") {
+            dexes.push(DexFile::open(std::fs::read(&p).unwrap()).unwrap());
+        }
+    }
+    assert!(!dexes.is_empty(), "no dex files in {dir}");
+
+    let names = [
+        "invoke-virtual",
+        "invoke-super",
+        "invoke-direct",
+        "invoke-static",
+        "invoke-interface",
+    ];
+    let dynamic_names = [
+        "invoke-custom",
+        "invoke-custom/range",
+        "invoke-polymorphic",
+        "invoke-polymorphic/range",
+        "const-method-handle",
+        "const-method-type",
+    ];
+    let mut kind_counts = [0usize; 5];
+    let mut kind_methods = [0usize; 5];
+    let mut dynamic_counts = [0usize; 6];
+    let mut dynamic_methods = [0usize; 6];
+    let mut instructions = 0usize;
+    let mut methods = 0usize;
+    let mut per_dex = Vec::new();
+    for (dex_i, dex) in dexes.iter().enumerate() {
+        let mut local = [0usize; 11];
+        for (_cidx, em) in dex.methods().unwrap() {
+            if em.code_off == 0 {
+                continue;
+            }
+            let Some(code) = dex.code_item(em.code_off).unwrap() else {
+                continue;
+            };
+            let Ok(table) = decode_all(&code.insns) else {
+                continue;
+            };
+            methods += 1;
+            let mut seen = [false; 11];
+            for ins in &table {
+                if ins.is_payload() {
+                    continue;
+                }
+                instructions += 1;
+                let slot = match ins.opcode {
+                    0x6e | 0x74 => 0,
+                    0x6f | 0x75 => 1,
+                    0x70 | 0x76 => 2,
+                    0x71 | 0x77 => 3,
+                    0x72 | 0x78 => 4,
+                    0xfa..=0xff => 5 + usize::from(ins.opcode - 0xfa),
+                    _ => continue,
+                };
+                if slot < 5 {
+                    kind_counts[slot] += 1;
+                    seen[slot] = true;
+                } else {
+                    dynamic_counts[slot - 5] += 1;
+                    seen[slot] = true;
+                }
+                local[slot] += 1;
+            }
+            for (i, hit) in seen.iter().enumerate() {
+                if *hit {
+                    if i < 5 {
+                        kind_methods[i] += 1;
+                    } else {
+                        dynamic_methods[i - 5] += 1;
+                    }
+                }
+            }
+        }
+        if local.iter().any(|n| *n != 0) {
+            per_dex.push((dex_i + 1, local));
+        }
+    }
+
+    println!("== invoke-kind census over {methods} methods / {instructions} executable instructions ==");
+    for (i, name) in names.iter().enumerate() {
+        println!(
+            "  {name:>20}: {:>7} insns ({:>5.1}% of all), in {:>6} methods",
+            kind_counts[i],
+            kind_counts[i] as f64 / instructions as f64 * 100.0,
+            kind_methods[i]
+        );
+    }
+    println!("== dynamic invoke/method-handle opcodes ==");
+    for (i, name) in dynamic_names.iter().enumerate() {
+        println!(
+            "  {name:>20}: {:>7} insns ({:>5.3}% of all), in {:>6} methods",
+            dynamic_counts[i],
+            dynamic_counts[i] as f64 / instructions as f64 * 100.0,
+            dynamic_methods[i]
+        );
+    }
+    println!("== per-dex totals (virtual,super,direct,static,interface,custom,custom/range,polymorphic,polymorphic/range,mhandle,mtype) ==");
+    for (dex_i, local) in per_dex {
+        println!("  classes{dex_i}.dex: {:?}", local);
+    }
+}
