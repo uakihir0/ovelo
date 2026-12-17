@@ -18134,7 +18134,8 @@ impl Vm {
                 || owner.starts_with("Ljavax/")
                 || owner.starts_with("Landroid/")
                 || owner.starts_with("Landroidx/")
-                || owner.starts_with("Lkotlin/")
+                || owner.starts_with("Lkotlin/coroutines/")
+                || owner.starts_with("Lkotlin/random/")
                 || owner.starts_with("Lkotlinx/")
                 || owner.starts_with("Lj$/")
                 || owner.starts_with("Lorg/bouncycastle/")
@@ -50631,6 +50632,92 @@ mod aot_invoke_tests {
         eprintln!(
             "[bench] aot-ctor-invoke interpreted {interp:.0} ns/iter vs trampoline {trampoline:.0} vs lane {lane:.0}"
         );
+    }
+
+    /// Kotlin stdlib owner-filter pin: plain `Lkotlin/` methods are exact
+    /// dex code whose interceptions are already exact host/fastpath gates,
+    /// while coroutine machinery remains conservatively outside the lane.
+    #[test]
+    fn aot_lane_kotlin_stdlib_lanes_and_coroutines_fallback() {
+        method_flags("Lkotlin/TestStdlibLane;", "leaf", 0x9);
+        method_flags("Lkotlin/coroutines/TestCoroutineLane;", "leaf", 0x9);
+        method_flags("Lkotlin/OwnerRunner;", "callBoth", 0x9);
+        let leaf = |class: &'static str, lit: u16| C {
+            ext: false,
+            class,
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "leaf",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![(lit << 12) | 0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "Lkotlin/OwnerRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "callBoth",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x0071, 0xeeee, 0x0000,
+                    0x000a,
+                    0x0071, 0xdddd, 0x0000,
+                    0x010a,
+                    0x0090, 0x0100,
+                    0x000f,
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[
+            leaf("Lkotlin/TestStdlibLane;", 3),
+            leaf("Lkotlin/coroutines/TestCoroutineLane;", 4),
+            runner,
+        ]);
+        let stdlib = ix.m("Lkotlin/TestStdlibLane;", "leaf") as u16;
+        let coro = ix.m("Lkotlin/coroutines/TestCoroutineLane;", "leaf") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0xeeee => bytes[i..i + 2].copy_from_slice(&stdlib.to_le_bytes()),
+                0xdddd => bytes[i..i + 2].copy_from_slice(&coro.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 3, "runner and both leaves must compile");
+        // First pass performs exact class initialization for both callees;
+        // initialization is a temporary lane miss by design, so the witness
+        // belongs to the second pass.
+        assert!(matches!(vm.run("Lkotlin/OwnerRunner;", "callBoth", &[]), Ok(Some(V::I32(7)))));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_lane_hits.set(0);
+        vm.aot_lane_fallbacks.set(0);
+        let got = vm.run("Lkotlin/OwnerRunner;", "callBoth", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(7)))), "sum of both leaves: {got:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 1, "plain kotlin leaf must lane");
+        assert_eq!(vm.aot_lane_fallbacks.get(), 1, "coroutines leaf must stay on exact dispatch");
     }
 
     /// Receiver-class keyed virtual lane pin: a positive decision for one

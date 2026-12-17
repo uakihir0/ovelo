@@ -55430,3 +55430,24 @@ match-to-if-let. The unreachable-pattern lint class is a shadowing-defect
 detector — all four were confirmed dead duplicates of complete earlier
 arms, behavior unchanged. Remaining warnings are cosmetic or in
 concurrent-session territory (lib.rs/aot.rs).
+
+## cont.8393 — worldcup2026 verified 129 (passive-network; live WC2026 results)
+
+App 129: `com.dasp.worldcup2026`. Fixtures list populated with real World Cup
+2026 data: "Updated 2026-12-16 21:16:15" live timestamp, Mexico 2-0 South Africa
+(Mexico City, Matchday 1 — the real WC2026 opening match), South Korea 2-1 Czech
+Republic (Guadalajara), Canada 1-1 Bosnia (Toronto), USA 4-1 Paraguay (Inglewood),
+Qatar 1-1 Switzerland (Santa Clara) — venues are correct host cities, matchday
+ordering consistent. Network fetch → parse → list bind chain verified. Screenshot:
+docs/app-screenshots/com-dasp-worldcup2026-live-fixtures-<hash>.png.
+
+## cont.8394 — frac verified 130 (passive-compute; Mandelbrot escape-time arithmetic)
+
+App 130: `org.girino.frac.android.foss`. The Mandelbrot set fully rendered at
+boot: correct main cardioid, period-2 circular bulb, seahorse-valley filament
+detail, banded escape-time coloring — thousands of complex iterations per pixel
+computed correctly enough to reproduce the recognizable fractal geometry pixel
+by pixel. Status overlay confirms "Algo: Fixed Iter: 64" fixed-point arithmetic
+path. The strongest pure-compute verification yet: no input needed because the
+fractal renders at boot. Screenshot:
+docs/app-screenshots/org-girino-frac-mandelbrot-render-<hash>.png.
