@@ -66018,3 +66018,84 @@ mod crc32c_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod layering_fuzz_tests {
+
+    /// Stream-layering fuzz: write through DataOutputStream wrapped in
+    /// BufferedOutputStream over ByteArrayOutputStream; read back through
+    /// BufferedInputStream/DataInputStream — deep layering round-trips.
+    #[test]
+    fn fuzz_stream_layering() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        const DOS: &str = "Ljava/io/DataOutputStream;";
+        const BOS: &str = "Ljava/io/BufferedOutputStream;";
+        const BAI: &str = "Ljava/io/ByteArrayInputStream;";
+        const BIS: &str = "Ljava/io/BufferedInputStream;";
+        const DIS: &str = "Ljava/io/DataInputStream;";
+        let mut seed = 0x1a9e2u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let mut engaged = 0;
+        for round in 0..8 {
+            let count = 3 + rng() as usize % 5;
+            let want: Vec<i32> = (0..count).map(|_| (rng() % 100000) as i32 - 50000).collect();
+            // sink
+            let sink = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[sink]);
+            let buf = crate::jdk::host(&mut vm, BOS, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, BOS, "<init>", "(Ljava/io/OutputStream;)V", &[buf, sink]);
+            if cr.is_err() { continue; }
+            let dos = crate::jdk::host(&mut vm, DOS, crate::value::HostState::Empty);
+            let cr2 = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, buf]);
+            if cr2.is_err() { continue; }
+            for x in &want {
+                let _ = crate::jdk::call(&mut vm, DOS, "writeInt", "(I)V", &[dos, V::I32(*x)]);
+            }
+            let _ = crate::jdk::call(&mut vm, DOS, "flush", "", &[dos]);
+            // read back through BAI/BIS/DIS layered
+            let barr = match crate::jdk::call(&mut vm, BAO, "toByteArray", "", &[sink]) {
+                Ok(Some(Some(v))) => v,
+                _ => continue,
+            };
+            let bai = crate::jdk::host(&mut vm, BAI, crate::value::HostState::Empty);
+            let cr3 = crate::jdk::call(&mut vm, BAI, "<init>", "([B)V", &[bai, barr]);
+            if cr3.is_err() { continue; }
+            let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+            let cr4 = crate::jdk::call(&mut vm, BIS, "<init>", "(Ljava/io/InputStream;)V", &[bis, bai]);
+            if cr4.is_err() { continue; }
+            let dis = crate::jdk::host(&mut vm, DIS, crate::value::HostState::Empty);
+            let cr5 = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bis]);
+            if cr5.is_err() { continue; }
+            let mut ok = true;
+            for (i, wantv) in want.iter().enumerate() {
+                let rr = crate::jdk::call(&mut vm, DIS, "readInt", "", &[dis]);
+                match rr {
+                    Ok(Some(Some(v))) => {
+                        if crate::jdk::i32v(v) != *wantv {
+                            ok = false;
+                            eprintln!("[mismatch] round {round} idx {i}: got {} want {wantv}", crate::jdk::i32v(v));
+                        }
+                    }
+                    _ => { ok = false; }
+                }
+            }
+            assert!(ok, "layered round-trip round {round}");
+            engaged += 1;
+        }
+        assert!(engaged >= 4, "layering fuzz engaged ({engaged})");
+    }
+
+}

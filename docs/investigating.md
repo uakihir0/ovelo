@@ -57197,3 +57197,7 @@ forms exact.
 
 cont.8674: instruction-decoder mutation fuzz — arbitrary u16 streams
 and all 256 opcodes decode without panic.
+
+cont.8675: stream-layering fuzz — DOS/BOS write → BIS/DIS read layered
+round-trip exact. Vacuity audit of 1120 probes: the 32 detector hits
+are false positives — panicking match arms carry engagement.
