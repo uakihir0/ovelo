@@ -63356,6 +63356,70 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// GZIP wire compatibility: what GZIPOutputStream writes must
+    /// decompress through the system gzip to the exact input — the
+    /// cross-implementation proof round-trip fuzz can't give.
+    #[test]
+    fn probe_gzip_wire_compat() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const GZ: &str = "Ljava/util/zip/GZIPOutputStream;";
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Empty);
+        let r0 = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        assert!(r0.is_ok(), "baos ctor");
+        let gz = crate::jdk::host(&mut vm, GZ, crate::value::HostState::Empty);
+        let r = crate::jdk::call(&mut vm, GZ, "<init>", "(Ljava/io/OutputStream;)V", &[gz, baos]);
+        assert!(r.is_ok(), "gzip ctor must resolve — graceful skip would vacuate the wire assertion");
+        let payload = b"gzip wire compatibility probe payload - compress me";
+        let arr = super::byte_arr(&mut vm, payload);
+        let wr = crate::jdk::call(&mut vm, GZ, "write", "", &[gz, arr]);
+        assert!(wr.is_ok(), "gzip write");
+        let _ = crate::jdk::call(&mut vm, GZ, "close", "", &[gz]);
+        // extract baos bytes
+        let tr = crate::jdk::call(&mut vm, BAOS, "toByteArray", "", &[baos]);
+        let compressed: Vec<u8> = match tr {
+            Ok(Some(Some(v))) => {
+                if let V::Ref(ah) = v {
+                    match vm.heap.get(ah) {
+                        Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| (crate::jdk::i32v(*x) & 0xff) as u8).collect(),
+                        _ => Vec::new(),
+                    }
+                } else {
+                    Vec::new()
+                }
+            }
+            other => panic!("toByteArray unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        assert!(compressed.len() > 10, "compressed output produced");
+        // gzip magic
+        assert_eq!(&compressed[..2], &[0x1f, 0x8b], "gzip magic bytes");
+        // system gunzip must recover the exact payload
+        let tmp = std::env::temp_dir().join("ovelo-gzprobe.gz");
+        std::fs::write(&tmp, &compressed).unwrap();
+        let out = std::process::Command::new("gunzip")
+            .arg("-c")
+            .arg(&tmp)
+            .output();
+        if let Ok(o) = out {
+            if o.status.success() {
+                assert_eq!(o.stdout, payload, "system gunzip recovers exact payload");
+            } else {
+                panic!("system gunzip REJECTED the stream: {}", String::from_utf8_lossy(&o.stderr));
+            }
+        }
+    }
+
     /// AES-GCM tamper detection: a flipped ciphertext or tag byte MUST
     /// throw on decrypt — returning plaintext would silently defeat
     /// authenticated encryption.

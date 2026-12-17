@@ -56683,3 +56683,6 @@ accepted).
 
 cont.8574: workspace verification cycle — 3038 tests, 23 binaries, all
 green (post-fastpath-lanes).
+
+cont.8575: gzip wire compatibility proven against the system gunzip —
+cross-implementation, not just self-round-trip.
