@@ -55579,3 +55579,14 @@ fixes — #248 SSLSocketFactory/SocketFactory getDefault fresh-per-call
 true + Selector.open() coverage gap, #250 xmlpull isWhitespace constant
 false in the DOM-backed lane. compat.md refreshed to 250 defects /
 ~2792 tests.
+
+cont.8453: inline pseudo-key literal audit — the const-scan missed raw
+`u32::MAX - N` literals (94 distinct inline offsets catalogued). One
+genuine cross-purpose collision found and fixed: text.rs's Collator
+strength/decomposition keys (974/975) overlapped view.rs's
+P_ACTIONBAR_ELEVATION — harmless in practice (keys are per-object and
+views are never collators) but exactly the invisible-collision class the
+unified key space exists to prevent; const-ified as P_COLLATOR_STRENGTH/
+P_COLLATOR_DECOMP at fresh offsets. Meta-guard extended: new inline
+literals colliding with const keys now fail the suite, with the 13
+verified same-purpose cross-site uses allowlisted per offset.

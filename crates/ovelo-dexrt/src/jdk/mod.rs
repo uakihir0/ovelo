@@ -10507,6 +10507,88 @@ mod pseudo_key_uniqueness_tests {
         }
     }
 
+    /// Inline-literal audit: pseudo keys written as raw `u32::MAX - N`
+    /// literals (outside const declarations) must not collide with a
+    /// const-declared key of a DIFFERENT purpose — the collision is
+    /// invisible to the declaration scan. Documented intentional
+    /// cross-site uses (same key, same purpose, read or written through
+    /// the literal before/without importing the const) are allowlisted
+    /// per offset; NEW overlaps fail the audit.
+    #[test]
+    fn inline_pseudo_key_literals_do_not_collide() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/jdk");
+        let mut const_offs: std::collections::HashMap<u32, String> = std::collections::HashMap::new();
+        let mut inline: std::collections::HashMap<u32, Vec<(String, usize)>> =
+            std::collections::HashMap::new();
+        for entry in std::fs::read_dir(dir).expect("jdk source dir") {
+            let entry = entry.expect("entry");
+            let path = entry.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("rs") {
+                continue;
+            }
+            let fname = path.file_name().unwrap().to_string_lossy().to_string();
+            let text = std::fs::read_to_string(&path).expect("readable");
+            for (ln, line) in text.lines().enumerate() {
+                let is_const = line.contains("const ");
+                let mut rest = line;
+                while let Some(pos) = rest.find("u32::MAX -") {
+                    let after = &rest[pos + "u32::MAX -".len()..];
+                    let digits: String = after
+                        .trim_start()
+                        .chars()
+                        .take_while(|c| c.is_ascii_digit())
+                        .collect();
+                    if let Ok(off) = digits.parse::<u32>() {
+                        if is_const {
+                            if let Some((name, _)) = parse_const_decl(line) {
+                                const_offs.entry(off).or_insert(name);
+                            }
+                        } else {
+                            inline.entry(off).or_default().push((fname.clone(), ln + 1));
+                        }
+                    }
+                    rest = &after[digits.len()..];
+                }
+            }
+        }
+        // Same-purpose cross-site uses, verified when the audit was
+        // introduced (cont.8453): monitor generation (lang.rs mirrors the
+        // monitor lane), timer cancellation probed in tests, tree
+        // comparator read in the dispatch layer, zip/deflate level keys
+        // shared inside io lanes, unmodifiable backing read at dispatch,
+        // proxy type, action/method carriers in android lanes.
+        let allowed: &[u32] = &[1, 44, 401, 829, 917, 983, 1507, 1530, 1540, 1541, 1543, 5333];
+        let mut violations: Vec<String> = Vec::new();
+        for (off, sites) in &inline {
+            if const_offs.contains_key(off) && !allowed.contains(off) {
+                violations.push(format!(
+                    "offset {off} (const {}) also used inline at {:?}",
+                    const_offs[off],
+                    &sites[..sites.len().min(2)]
+                ));
+            }
+        }
+        assert!(
+            violations.is_empty(),
+            "inline pseudo-key literals colliding with const keys: {violations:?}"
+        );
+    }
+
+    fn parse_const_decl(line: &str) -> Option<(String, u32)> {
+        let after = line.split("const ").nth(1)?;
+        let name: String = after
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
+        if !name.starts_with("P_") {
+            return None;
+        }
+        let num = line.split("u32::MAX -").nth(1)?;
+        let digits: String = num.chars().take_while(|c| c.is_ascii_digit()).collect();
+        let off: u32 = digits.parse().ok()?;
+        Some((name, off))
+    }
+
     fn regex_lite_capture() -> impl Fn(&str) -> Option<(String, u32)> {
         |line: &str| {
             let line = line.trim();

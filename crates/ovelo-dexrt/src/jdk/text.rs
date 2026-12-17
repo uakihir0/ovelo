@@ -5,6 +5,11 @@
 //! loops spin forever and starved the frame entirely.
 
 use super::*;
+
+/// Collator strength pseudo key (java Collator.PRIMARY..IDENTICAL round-trip).
+const P_COLLATOR_STRENGTH: u32 = u32::MAX - 7051;
+/// Collator decomposition-mode pseudo key.
+const P_COLLATOR_DECOMP: u32 = u32::MAX - 7052;
 use crate::value::{HostState, V};
 
 /// Cursor position on a `BreakIterator` — the text itself is `P_DATA`.
@@ -1283,7 +1288,7 @@ pub(crate) fn call(
                     // equality: case-insensitive ordinal comparison.
                     // Stronger levels are ordinal — exact at TERTIARY.
                     let strength = match args.first().copied() {
-                        Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 974)
+                        Some(V::Ref(h)) => pseudo_get(vm, h, P_COLLATOR_STRENGTH)
                             .map(i32v)
                             .unwrap_or(2),
                         _ => 2,
@@ -1309,23 +1314,23 @@ pub(crate) fn call(
                 }
                 "setStrength" => {
                     if let Some(V::Ref(h)) = args.first().copied() {
-                        pseudo_set(vm, h, u32::MAX - 974, args.get(1).copied().unwrap_or(V::I32(2)));
+                        pseudo_set(vm, h, P_COLLATOR_STRENGTH, args.get(1).copied().unwrap_or(V::I32(2)));
                     }
                     Some(None)
                 }
                 "setDecomposition" => {
                     if let Some(V::Ref(h)) = args.first().copied() {
-                        pseudo_set(vm, h, u32::MAX - 975, args.get(1).copied().unwrap_or(V::I32(0)));
+                        pseudo_set(vm, h, P_COLLATOR_DECOMP, args.get(1).copied().unwrap_or(V::I32(0)));
                     }
                     Some(None)
                 }
                 // Defaults: TERTIARY strength (2), CANONICAL decomposition (0).
                 "getStrength" => Some(Some(match args.first().copied() {
-                    Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 974).unwrap_or(V::I32(2)),
+                    Some(V::Ref(h)) => pseudo_get(vm, h, P_COLLATOR_STRENGTH).unwrap_or(V::I32(2)),
                     _ => V::I32(2),
                 })),
                 "getDecomposition" => Some(Some(match args.first().copied() {
-                    Some(V::Ref(h)) => pseudo_get(vm, h, u32::MAX - 975).unwrap_or(V::I32(0)),
+                    Some(V::Ref(h)) => pseudo_get(vm, h, P_COLLATOR_DECOMP).unwrap_or(V::I32(0)),
                     _ => V::I32(0),
                 })),
                 _ => None,
