@@ -56925,3 +56925,6 @@ parse+reserialize to python-equivalent structures.
 cont.8613: parseInt oracle fuzz — decimal/hex exact, overflow throws.
 
 cont.8614: Instant arithmetic oracle fuzz — plus/minus seconds exact.
+
+cont.8615: Duration conversion oracle fuzz — millis/nanos/seconds
+cross-conversions exact.

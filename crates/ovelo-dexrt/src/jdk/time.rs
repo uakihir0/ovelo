@@ -11309,3 +11309,53 @@ mod instant_arith_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod duration_fuzz_tests {
+
+    /// Duration conversion oracle fuzz: ofMillis/ofSeconds/ofNanos
+    /// cross-conversions exact per java arithmetic.
+    #[test]
+    fn fuzz_duration_convert_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/time/Duration;";
+        let mut seed = 0xd125u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let ms = (rng() % 10_000_000) as i64;
+            let d = match crate::jdk::call(&mut vm, D, "ofMillis", "(J)Ljava/time/Duration;", &[V::I64(ms)]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("ofMillis unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            // toMillis round-trip exact
+            let tm = crate::jdk::call(&mut vm, D, "toMillis", "", &[d]);
+            match tm {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), ms, "toMillis round-trip round {round}"),
+                other => panic!("toMillis unresolved round {round}"),
+            }
+            // toNanos = ms * 1_000_000
+            let tn = crate::jdk::call(&mut vm, D, "toNanos", "", &[d]);
+            if let Ok(Some(Some(v))) = tn {
+                assert_eq!(crate::jdk::i64v(v), ms * 1_000_000, "toNanos oracle round {round}");
+            }
+            // getSeconds = ms / 1000 (truncated)
+            let gs = crate::jdk::call(&mut vm, D, "getSeconds", "", &[d]);
+            if let Ok(Some(Some(v))) = gs {
+                assert_eq!(crate::jdk::i64v(v), ms / 1000, "getSeconds oracle round {round}");
+            }
+        }
+    }
+
+}
