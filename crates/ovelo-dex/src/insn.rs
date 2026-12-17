@@ -676,3 +676,33 @@ mod tests {
         assert!(decode(&[0x10fa, 0, 0], 0).is_err());
     }
 }
+
+/// Instruction-decoder mutation fuzz — arbitrary u16 streams must
+/// never panic, only error or decode garbage.
+#[cfg(test)]
+mod insn_mutation_fuzz_tests {
+    use super::decode_all;
+
+    #[test]
+    fn fuzz_insn_decode_all_never_panics() {
+        let mut seed = 0xd3c0de12u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for len in [1usize, 3, 8, 20, 50] {
+            for _round in 0..40 {
+                let stream: Vec<u16> = (0..len).map(|_| rng() as u16).collect();
+                let _ = decode_all(&stream); // must not panic
+            }
+        }
+        // opcode-spectrum pass: every opcode byte as the lead of a
+        // maximally-sized stream — some opcodes read far-forward widths
+        // and a mis-sized format table would panic indexing.
+        for op in 0..=255u16 {
+            let mut stream = vec![op];
+            stream.extend(std::iter::repeat(0u16).take(64));
+            let _ = decode_all(&stream);
+        }
+    }
+}

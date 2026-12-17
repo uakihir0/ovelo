@@ -57194,3 +57194,6 @@ jdk::main_thread().
 
 cont.8673: split-name classification matrix pin — density/abi/locale
 forms exact.
+
+cont.8674: instruction-decoder mutation fuzz — arbitrary u16 streams
+and all 256 opcodes decode without panic.
