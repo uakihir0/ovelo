@@ -56367,3 +56367,21 @@ cont.8521: clippy sweep for the era (collapsible if-let in the
 newByteChannel option extraction).
 
 cont.8481 quaap.primary NEAR-MISS (not counted): two-step interactive navigation chain works — clickview "DON'T RECORD" hit=true, clickview "GO!" hit=true, level-select screen renders a coherent math curriculum (Plus/Minus × Max5/10/15/25 × multiple-choice/keyboard, 13 levels internally consistent). But tapview "Level 1" row taps never dispatched (input-pump starvation — rows aren't clickview buttons, and later script events starve). Layout defect noted: "2. Choose Subject" header squashed/overlapping on setup screen. Screenshot app-quaap-primary-level-select.
+
+cont.8506: fastpath lane stage 3 — kotlin `startsWith` (ASCII case-fold),
+desugared `ConcurrentHashMap.k` tabAt, `Intrinsics.areEqual` (null,
+identity and string-content cases), `Intrinsics.compare` wide arithmetic
+and compose `currentThreadId` now execute at the compiled invoke gate off
+raw lanes, and the compose SlotWriter/IntStack leaf getters
+(groupIndexToAddress, dataIndexToDataAddress, getCapacity, IntStack.pop)
+share one extracted `sf_simple_leaf` between the invoke-side fastpath and
+the lane so the two paths cannot diverge. These cover the top deliberate-
+miss volumes in the K-9 dynamic census (startsWith ~57k frames/boot,
+compare 247k/autodiscovery window, SlotWriter getters ~40k/window). Every
+inexact case — non-ASCII operands, out-of-range tabAt reads, non-string
+areEqual operands, sfk shape mismatches — falls through to the exact dex
+body unchanged. Eight regression pins cover each identity plus the
+SlotWriter capacity arithmetic; the pre-existing intrinsic fallback pin
+now asserts the stronger fp-lane routing instead of exact dispatch.
+Wide-parameter lanes carry values in the low slot with the high lane as
+padding, so compare reads lanes 0 and 2.
