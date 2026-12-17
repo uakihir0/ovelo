@@ -465,3 +465,294 @@ fn invoke_owner_shape_census() {
     println!("direct nonctor filtered/unfiltered: {}/{:?}", direct_nonctor[1], direct_nonctor[0]);
     println!("unique owner/name/kind refs: {}", unique.len());
 }
+
+#[test]
+#[ignore]
+fn resolution_lane_upper_census() {
+    use std::collections::{HashMap, HashSet, VecDeque};
+    use std::rc::Rc;
+    #[derive(Default)]
+    struct ClassInfo {
+        superdesc: Option<String>,
+        interfaces: Vec<String>,
+        methods: HashMap<(String, String), (u32, u32)>,
+    }
+    #[derive(Clone)]
+    struct Outcome {
+        combos: Vec<(String, u32, u32)>, // resolved owner, access, code_off
+    }
+    fn filtered_impl(owner: &str) -> bool {
+        owner.starts_with("Ljava/")
+            || owner.starts_with("Ljavax/")
+            || owner.starts_with("Landroid/")
+            || owner.starts_with("Landroidx/")
+            || owner.starts_with("Lkotlin/coroutines/")
+            || owner.starts_with("Lkotlin/random/")
+            || owner.starts_with("Lkotlinx/")
+            || owner.starts_with("Lj$/")
+            || owner.starts_with("Lorg/bouncycastle/")
+            || owner.starts_with("Lorg/koin/")
+            || owner.starts_with("Lio/ktor/")
+            || owner.starts_with("Lorg/json/")
+            || owner.starts_with("Lorg/apache/")
+            || owner.starts_with("Lorg/w3c/")
+            || owner.starts_with("Lorg/xml/")
+            || owner.starts_with("Lorg/xmlpull/")
+            || owner.starts_with("Lorg/chromium/")
+            || owner.starts_with("Lorg/conscrypt/")
+            || owner.starts_with("Ldalvik/")
+            || owner.starts_with("Lsun/")
+            || owner.starts_with("Lokhttp3/")
+            || owner.starts_with("Lokio/")
+            || owner.starts_with("Lgofeedandroid/")
+            || owner.starts_with("Ljunit/")
+            || owner.starts_with("Lcoil3/")
+            || owner.starts_with("Lcom/android/")
+            || owner.starts_with("Lcom/sun/")
+            || owner.starts_with("Lcom/google/android/")
+            || owner.starts_with("Lorg/fdroid/")
+            || owner.starts_with("Lorg/ietf/")
+            || owner.starts_with("Lorg/jsoup/")
+    }
+    // Family-specific hypothetical loosening: CENSUS_UNFILTER=Lkotlinx/
+    // (or another prefix) treats that owner family as unfiltered in BOTH the
+    // declared-site and resolved-implementation checks. The default is the
+    // production policy exactly.
+    let unfilter = std::env::var("CENSUS_UNFILTER").unwrap_or_default();
+    // Optional exception inside the loosened prefix. For example,
+    // CENSUS_UNFILTER=Lkotlinx/ plus CENSUS_KEEP_FILTER=Lkotlinx/coroutines/
+    // models the proposed non-coroutines kotlinx owner narrowing exactly.
+    let keep_filter = std::env::var("CENSUS_KEEP_FILTER").unwrap_or_default();
+    let filtered = |owner: &str| {
+        if !keep_filter.is_empty() && owner.starts_with(keep_filter.as_str()) {
+            return filtered_impl(owner);
+        }
+        if !unfilter.is_empty() && owner.starts_with(unfilter.as_str()) {
+            false
+        } else {
+            filtered_impl(owner)
+        }
+    };
+    fn proto_sig(dex: &DexFile, midx: u32) -> Option<String> {
+        let mid = dex.method(midx).ok()?;
+        let p = dex.proto(mid.proto_idx.into()).ok()?;
+        let mut out = "(".to_string();
+        for t in dex.proto_params(p).ok()? {
+            out.push_str(&dex.type_descriptor(t as u32).ok()?);
+        }
+        out.push(')');
+        out.push_str(&dex.type_descriptor(p.return_type_idx).ok()?);
+        Some(out)
+    }
+    fn resolve_defined(classes: &HashMap<String, ClassInfo>, owner: &str, key: &(String, String)) -> Option<(String, u32, u32)> {
+        let mut cur = Some(owner.to_string());
+        for _ in 0..64 {
+            let c = cur?;
+            let ci = classes.get(&c)?;
+            if let Some((access, code_off)) = ci.methods.get(key) {
+                return Some((c, *access, *code_off));
+            }
+            // Constructors are not members and are never inherited; method
+            // resolution otherwise walks the superclass chain.
+            if key.0 == "<init>" {
+                return None;
+            }
+            cur = ci.superdesc.clone();
+        }
+        None
+    }
+    fn resolve_virtual(classes: &HashMap<String, ClassInfo>, owner: &str, receiver: &str, key: &(String, String)) -> Option<(String, u32, u32)> {
+        if let Some(hit) = resolve_defined(classes, receiver, key) {
+            return Some(hit);
+        }
+        let mut seen = HashSet::new();
+        let mut q = VecDeque::new();
+        let mut cur = Some(receiver.to_string());
+        for _ in 0..64 {
+            let c = cur?;
+            let ci = classes.get(&c)?;
+            for i in &ci.interfaces {
+                if seen.insert(i.clone()) { q.push_back(i.clone()); }
+            }
+            cur = ci.superdesc.clone();
+        }
+        while let Some(i) = q.pop_front() {
+            if let Some(ci) = classes.get(&i) {
+                if let Some((access, code_off)) = ci.methods.get(key) {
+                    if *code_off != 0 {
+                        return Some((i, *access, *code_off));
+                    }
+                }
+                for parent in &ci.interfaces {
+                    if seen.insert(parent.clone()) { q.push_back(parent.clone()); }
+                }
+            }
+        }
+        // Production resolve_virtual(..., fallback=true) finally falls back
+        // to the declared reference itself when hierarchy resolution misses.
+        resolve_defined(classes, owner, key)
+    }
+
+    let dir = std::env::var("CENSUS_DEX_DIR").unwrap_or_else(|_| "/tmp/feeder-dex".into());
+    let mut dexes = Vec::new();
+    for entry in std::fs::read_dir(&dir).expect("dex dir") {
+        let p = entry.unwrap().path();
+        if p.extension().is_some_and(|e| e == "dex") {
+            dexes.push(DexFile::open(std::fs::read(&p).unwrap()).unwrap());
+        }
+    }
+    let mut classes: HashMap<String, ClassInfo> = HashMap::new();
+    let mut children: HashMap<String, Vec<String>> = HashMap::new();
+    for dex in &dexes {
+        for def in dex.class_defs() {
+            let Ok(desc) = dex.type_descriptor(def.class_idx) else { continue };
+            let superdesc = if def.superclass_idx != u32::MAX {
+                dex.type_descriptor(def.superclass_idx).ok()
+            } else { None };
+            let interfaces = dex.type_list(def.interfaces_off).unwrap_or_default()
+                .iter().filter_map(|t| dex.type_descriptor(*t as u32).ok()).collect::<Vec<_>>();
+            let entry = classes.entry(desc.clone()).or_default();
+            entry.superdesc = superdesc.clone();
+            entry.interfaces = interfaces.clone();
+            if let Some(sup) = &superdesc { children.entry(sup.clone()).or_default().push(desc.clone()); }
+            for iface in &interfaces { children.entry(iface.clone()).or_default().push(desc.clone()); }
+        }
+        for (cidx, em) in dex.methods().unwrap() {
+            let Ok(desc) = dex.type_descriptor(cidx) else { continue };
+            let Ok(mid) = dex.method(em.method_idx) else { continue };
+            let Ok(name) = dex.string(mid.name_idx) else { continue };
+            let Some(sig) = proto_sig(dex, em.method_idx) else { continue };
+            classes.entry(desc).or_default().methods.insert((name, sig), (em.access_flags, em.code_off));
+        }
+    }
+    let descendants = |owner: &str| {
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        let mut q = VecDeque::new();
+        if classes.contains_key(owner) { q.push_back(owner.to_string()); }
+        if let Some(ds) = children.get(owner) {
+            for d in ds { q.push_back(d.clone()); }
+        }
+        while let Some(c) = q.pop_front() {
+            if !seen.insert(c.clone()) { continue }
+            out.push(c.clone());
+            if let Some(ds) = children.get(&c) {
+                for d in ds { q.push_back(d.clone()); }
+            }
+        }
+        out
+    };
+
+    let kind_names = ["virtual", "super", "direct", "static", "interface"];
+    let mut total = [0usize; 5];
+    let mut declared_filtered = [0usize; 5];
+    let mut unresolved_sites = [0usize; 5];
+    let mut any_laneish_sites = [0usize; 5];
+    let mut all_laneish_sites = [0usize; 5];
+    let mut combo_total = [0usize; 5];
+    let mut combo_laneish = [0usize; 5];
+    let mut combo_filtered = [0usize; 5];
+    let mut combo_bodiless = [0usize; 5];
+    let mut combo_sync = [0usize; 5];
+    let mut laneish_owner_combos: HashMap<String, usize> = HashMap::new();
+    let mut cache: HashMap<(usize, u32, usize), Rc<Outcome>> = HashMap::new();
+    for (dex_i, dex) in dexes.iter().enumerate() {
+        for (_cidx, em) in dex.methods().unwrap() {
+            if em.code_off == 0 { continue }
+            let Ok(Some(code)) = dex.code_item(em.code_off) else { continue };
+            let Ok(table) = decode_all(&code.insns) else { continue };
+            for ins in table.iter().filter(|i| !i.is_payload()) {
+                let slot = match ins.opcode {
+                    0x6e | 0x74 => 0,
+                    0x6f | 0x75 => 1,
+                    0x70 | 0x76 => 2,
+                    0x71 | 0x77 => 3,
+                    0x72 | 0x78 => 4,
+                    _ => continue,
+                };
+                let Some(midx) = ins.idx else { continue };
+                let Ok(mid) = dex.method(midx) else { continue };
+                let owner = dex.type_descriptor(mid.class_idx.into()).unwrap_or_default();
+                let name = dex.string(mid.name_idx).unwrap_or_default();
+                total[slot] += 1;
+                if filtered(&owner) {
+                    declared_filtered[slot] += 1;
+                    continue;
+                }
+                let ck = (dex_i, midx, slot);
+                let outcome = if let Some(o) = cache.get(&ck) {
+                    o.clone()
+                } else {
+                    let mut combos = Vec::new();
+                    if slot != 1 {
+                        if let Some(sig) = proto_sig(dex, midx) {
+                            let key = (name.clone(), sig);
+                            if slot == 0 || slot == 4 {
+                                let ds = descendants(&owner);
+                                let mut seen_res = HashSet::new();
+                                for rc in ds {
+                                    if let Some((ro, access, code_off)) = resolve_virtual(&classes, &owner, &rc, &key) {
+                                        if seen_res.insert(ro.clone()) {
+                                            combos.push((ro, access, code_off));
+                                        }
+                                    }
+                                }
+                            } else if let Some((ro, access, code_off)) = resolve_defined(&classes, &owner, &key) {
+                                combos.push((ro, access, code_off));
+                            }
+                        }
+                    }
+                    let o = Rc::new(Outcome { combos });
+                    cache.insert(ck, o.clone());
+                    o
+                };
+                if outcome.combos.is_empty() {
+                    unresolved_sites[slot] += 1;
+                    continue;
+                }
+                let mut laneish = 0usize;
+                for (ro, access, code_off) in &outcome.combos {
+                    combo_total[slot] += 1;
+                    let is_filtered = filtered(ro);
+                    if is_filtered { combo_filtered[slot] += 1; }
+                    if *code_off == 0 { combo_bodiless[slot] += 1; }
+                    if access & 0x20 != 0 { combo_sync[slot] += 1; }
+                    let compose = matches!(name.as_str(), "applyChanges" | "measureAndLayout" | "measureOnly")
+                        || name.starts_with("measureAndLayout-") || name.starts_with("updateRootConstraints");
+                    let name_blocked = if slot == 2 && name == "<init>" { false } else { name.starts_with('<') };
+                    if !is_filtered && *code_off != 0 && access & 0x20 == 0 && !compose && !name_blocked {
+                        laneish += 1;
+                        combo_laneish[slot] += 1;
+                        *laneish_owner_combos.entry(ro.clone()).or_default() += 1;
+                    }
+                }
+                if laneish != 0 { any_laneish_sites[slot] += 1; }
+                if laneish == outcome.combos.len() { all_laneish_sites[slot] += 1; }
+            }
+        }
+    }
+    println!("== resolution-aware lane upper census ==");
+    if unfilter.is_empty() {
+        println!("policy: production owner filter");
+    } else if keep_filter.is_empty() {
+        println!("policy: production owner filter except prefix {unfilter}");
+    } else {
+        println!("policy: production owner filter except prefix {unfilter}, keeping {keep_filter} filtered");
+    }
+    println!("(upper bound excludes host/fastpath, receiver pseudo state, clinit, hotness, width and AOT emission gates)");
+    println!("kind total / declared-filtered / unresolved / any-laneish / all-laneish");
+    for i in 0..5 {
+        println!("  {:>9}: {} / {} / {} / {} / {}", kind_names[i], total[i], declared_filtered[i], unresolved_sites[i], any_laneish_sites[i], all_laneish_sites[i]);
+    }
+    println!("combos total/laneish/filtered/bodiless/synchronized by kind:");
+    for i in 0..5 {
+        println!("  {:>9}: {}/{}/{}/{}/{}", kind_names[i], combo_total[i], combo_laneish[i], combo_filtered[i], combo_bodiless[i], combo_sync[i]);
+    }
+    println!("top laneish resolved owners (combo count):");
+    let mut owners: Vec<(String, usize)> = laneish_owner_combos.into_iter().collect();
+    owners.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    for (owner, n) in owners.iter().take(30) {
+        println!("  {n:>7} {owner}");
+    }
+    println!("unique cached refs/combos keys: {}", cache.len());
+}

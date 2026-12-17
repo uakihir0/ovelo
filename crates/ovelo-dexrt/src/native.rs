@@ -5056,7 +5056,7 @@ pub(crate) fn check_all_zones(_tag: &str) {}
 /// zone functions with a `[so]` frame naming the culprit.
 #[cfg(target_os = "macos")]
 pub(crate) fn guest_malloc(size: usize) -> usize {
-    let extra = if crate::dbg_flag("OVELO_FREEDBG") {
+    let extra = if freedbg_enabled() {
         16
     } else {
         0
@@ -5121,8 +5121,13 @@ const GDB_CANARY: u64 = 0x0e10_dead_c0de_f00d;
 /// a write between request size and usable size is legal and must not
 /// trip the alarm.
 #[cfg(target_os = "macos")]
+fn freedbg_enabled() -> bool {
+    static FREEDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FREEDBG.get_or_init(|| std::env::var_os("OVELO_FREEDBG").is_some())
+}
+#[cfg(target_os = "macos")]
 fn dbg_alloc(p: usize, size: usize) {
-    if p == 0 || std::env::var_os("OVELO_FREEDBG").is_none() {
+    if p == 0 || !freedbg_enabled() {
         return;
     }
     let usable = unsafe { malloc_size(p as *const c_void) }.max(size);
@@ -5136,7 +5141,7 @@ fn dbg_alloc(p: usize, size: usize) {
 /// smashed one. Called at every env entry under OVELO_FREEDBG.
 #[cfg(target_os = "macos")]
 pub(crate) fn dbg_check_all(who: &'static str) {
-    if std::env::var_os("OVELO_FREEDBG").is_none() {
+    if !freedbg_enabled() {
         return;
     }
     if let Ok(m) = LIVE_ALLOCS.lock() {
@@ -5184,7 +5189,7 @@ pub(crate) fn dbg_check_all(who: &'static str) {
 /// writes trip dbg_check_all instead of corrupting the freelist.
 #[cfg(target_os = "macos")]
 fn dbg_free(p: usize, who: &'static str) -> bool {
-    if std::env::var_os("OVELO_FREEDBG").is_none() {
+    if !freedbg_enabled() {
         return false;
     }
     unsafe {
@@ -5222,7 +5227,7 @@ fn dbg_free(p: usize, who: &'static str) -> bool {
 
 #[cfg(target_os = "macos")]
 extern "C" fn sh_malloc(size: usize) -> *mut c_void {
-    let extra = if crate::dbg_flag("OVELO_FREEDBG") {
+    let extra = if freedbg_enabled() {
         16
     } else {
         0
@@ -5269,7 +5274,7 @@ extern "C" fn sh_free(ptr: *mut c_void) {
 
 #[cfg(target_os = "macos")]
 extern "C" fn sh_calloc(n: usize, size: usize) -> *mut c_void {
-    let extra = if crate::dbg_flag("OVELO_FREEDBG") {
+    let extra = if freedbg_enabled() {
         16
     } else {
         0
@@ -5288,7 +5293,7 @@ extern "C" fn sh_calloc(n: usize, size: usize) -> *mut c_void {
 
 #[cfg(target_os = "macos")]
 extern "C" fn sh_realloc(ptr: *mut c_void, size: usize) -> *mut c_void {
-    if crate::dbg_flag("OVELO_FREEDBG") {
+    if freedbg_enabled() {
         // realloc can't grow the tail canary in place — do alloc+copy+free
         // so every live buffer keeps its canary at p+size.
         if ptr.is_null() {
@@ -5322,7 +5327,7 @@ extern "C" fn sh_realloc(ptr: *mut c_void, size: usize) -> *mut c_void {
 
 #[cfg(target_os = "macos")]
 extern "C" fn sh_memalign(align: usize, size: usize) -> *mut c_void {
-    let extra = if crate::dbg_flag("OVELO_FREEDBG") {
+    let extra = if freedbg_enabled() {
         16
     } else {
         0
@@ -5434,7 +5439,7 @@ extern "C" fn sh_strdup(s: *const i8) -> *mut i8 {
                 None => return std::ptr::null_mut(),
             }
         };
-        let extra = if crate::dbg_flag("OVELO_FREEDBG") {
+        let extra = if freedbg_enabled() {
             16
         } else {
             0
@@ -5466,7 +5471,7 @@ extern "C" fn sh_strndup(s: *const i8, n: usize) -> *mut i8 {
             }
             len += 1;
         }
-        let extra = if crate::dbg_flag("OVELO_FREEDBG") {
+        let extra = if freedbg_enabled() {
             16
         } else {
             0
@@ -5486,7 +5491,7 @@ extern "C" fn sh_guest_new(size: usize) -> *mut c_void {
     // operator new must not return null — spin until it succeeds is
     // what libc++ does under -fno-exceptions; for us a null means the
     // guest heap is genuinely exhausted, so abort loudly instead.
-    let extra = if crate::dbg_flag("OVELO_FREEDBG") {
+    let extra = if freedbg_enabled() {
         16
     } else {
         0
@@ -5502,7 +5507,7 @@ extern "C" fn sh_guest_new(size: usize) -> *mut c_void {
 
 #[cfg(target_os = "macos")]
 extern "C" fn sh_guest_new_aligned(size: usize, align: usize) -> *mut c_void {
-    let extra = if crate::dbg_flag("OVELO_FREEDBG") {
+    let extra = if freedbg_enabled() {
         16
     } else {
         0
@@ -5519,7 +5524,7 @@ extern "C" fn sh_guest_new_aligned(size: usize, align: usize) -> *mut c_void {
 /// nothrow new variants must return null on failure, never abort.
 #[cfg(target_os = "macos")]
 extern "C" fn sh_guest_new_nothrow(size: usize) -> *mut c_void {
-    let extra = if crate::dbg_flag("OVELO_FREEDBG") {
+    let extra = if freedbg_enabled() {
         16
     } else {
         0
@@ -5531,7 +5536,7 @@ extern "C" fn sh_guest_new_nothrow(size: usize) -> *mut c_void {
 
 #[cfg(target_os = "macos")]
 extern "C" fn sh_guest_new_aligned_nothrow(size: usize, align: usize) -> *mut c_void {
-    let extra = if crate::dbg_flag("OVELO_FREEDBG") {
+    let extra = if freedbg_enabled() {
         16
     } else {
         0
