@@ -57319,3 +57319,5 @@ Kill switch OVELO_NO_ATOMIC_WRITE_LANE. 2959 tests green, 22 fp pins, clippy 0.
 
 cont.8697: writeUTF NUL-byte pin — U+0000 encodes as C0 80, no raw
 zero bytes on the wire.
+
+cont.8504 webrtc-check PIN for lanes: "Active WebView version:" renders EMPTY — WebView version query (WebView.getCurrentWebViewPackage / PackageInfo for the webview package) returns nothing. One-line fix surface, affects apps that gate on webview version. Repro: boot timur.webrtc.check.
