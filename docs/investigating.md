@@ -56500,3 +56500,6 @@ published references including the empty-input edges, all exact.
 
 cont.8544: AES-CBC round-trip fuzz — random keys/ivs/plaintexts with
 PKCS5 padding, byte-exact decryption, ciphertext actually differs.
+
+cont.8545: JSON adversarial fuzz — mutation/truncation/injection/deep-
+nesting inputs never panic the parser.

@@ -63055,6 +63055,62 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// JSON adversarial fuzz: mutated/malformed documents never panic
+    /// the parser lanes — errors throw or degrade cleanly.
+    #[test]
+    fn fuzz_json_adversarial() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const JO: &str = "Lorg/json/JSONObject;";
+        let mut seed = 0x1507u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let base = r#"{"key":"value","num":42,"nested":{"a":[1,2,3]},"esc":"\n\t"}"#;
+        for round in 0..200 {
+            let mut doc: Vec<u8> = base.as_bytes().to_vec();
+            // mutate: byte flips, truncations, injections
+            match round % 4 {
+                0 => {
+                    let pos = (rng() as usize) % doc.len().max(1);
+                    if !doc.is_empty() {
+                        doc[pos] = (rng() % 256) as u8;
+                    }
+                }
+                1 => {
+                    let cut = (rng() as usize) % (doc.len() + 1);
+                    doc.truncate(cut);
+                }
+                2 => {
+                    let pos = (rng() as usize) % (doc.len() + 1);
+                    doc.insert(pos.min(doc.len()), (rng() % 256) as u8);
+                }
+                _ => {
+                    // deep nesting probe
+                    if round % 16 == 3 {
+                        doc = "[".repeat(500).into_bytes();
+                    }
+                }
+            }
+            let txt = String::from_utf8_lossy(&doc).to_string();
+            let js = crate::jdk::jstr(&mut vm, &txt);
+            let jo = crate::jdk::host(&mut vm, JO, crate::value::HostState::Empty);
+            // must never panic — errors are fine
+            let _ = crate::jdk::call(&mut vm, JO, "<init>", "(Ljava/lang/String;)V", &[jo, js]);
+        }
+    }
+
     /// AES-CBC round-trip fuzz: random keys/ivs/plaintexts encrypt then
     /// decrypt byte-exact.
     #[test]
