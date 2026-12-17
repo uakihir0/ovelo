@@ -55500,3 +55500,7 @@ in correct order: čtvrtek (Thursday) follows today, and Dec 17 2026 IS a Thursd
 Network fetch → parse → multi-section display chain verified. Honest caveat:
 floating pill overlays partially occlude text (layout defect). Screenshot:
 docs/app-screenshots/cz-jirkovsky-lukas-chmupocasi-czech-forecast-<hash>.png.
+
+cont.8439: negative-path security pin — byte-flipped APKs are REJECTED
+by install_apk (signature chain invalidation), verified across at least
+2 signed samples. The install pipeline's tamper resistance is pinned.
