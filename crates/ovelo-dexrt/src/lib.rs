@@ -10368,6 +10368,32 @@ impl Vm {
                 "Ljava/lang/Throwable;",
                 "Ljava/lang/Object;",
             ],
+            // java-intermediate-type correctness (cont.8475): these
+            // extend another runtime exception — flattening them
+            // directly under RuntimeException makes catch clauses on
+            // the intermediate type miss (catch(IllegalArgumentException)
+            // around integer parsing is ubiquitous).
+            "Ljava/lang/NumberFormatException;" | "Ljava/nio/file/ProviderMismatchException;" => &[
+                "Ljava/lang/IllegalArgumentException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/util/InputMismatchException;" => &[
+                "Ljava/util/NoSuchElementException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/util/concurrent/CancellationException;" => &[
+                "Ljava/lang/IllegalStateException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
             // Corpus-driven hierarchy completion (cont.8462) — classes
             // real apps reference that had no chain entries at all.
             "Ljava/io/IOError;" => &[
@@ -10518,12 +10544,10 @@ impl Vm {
             | "Ljava/util/ConcurrentModificationException;"
             | "Ljava/util/EmptyStackException;"
             | "Ljava/util/MissingResourceException;"
-            | "Ljava/util/InputMismatchException;"
             | "Ljava/lang/IllegalStateException;"
             | "Ljava/lang/IllegalArgumentException;"
             | "Ljava/lang/IllegalMonitorStateException;"
             | "Ljava/lang/UnsupportedOperationException;"
-            | "Ljava/lang/NumberFormatException;"
             | "Ljava/lang/IllegalCallerException;"
             | "Ljava/lang/SecurityException;"
             | "Ljava/lang/TypeNotPresentException;"
@@ -10535,13 +10559,11 @@ impl Vm {
             | "Ljava/nio/BufferOverflowException;"
             | "Ljava/nio/BufferUnderflowException;"
             | "Ljava/nio/ReadOnlyBufferException;"
-            | "Ljava/nio/file/ProviderMismatchException;"
             | "Ljava/security/ProviderException;"
             | "Ljava/io/UncheckedIOException;"
             | "Ljava/util/regex/PatternSyntaxException;"
             | "Ljava/util/concurrent/RejectedExecutionException;"
             | "Ljava/util/concurrent/CompletionException;"
-            | "Ljava/util/concurrent/CancellationException;"
             | "Ljava/lang/reflect/MalformedParametersException;" => &[
                 "Ljava/lang/RuntimeException;",
                 "Ljava/lang/Exception;",
@@ -28473,6 +28495,11 @@ fn intermediate_type_tests_resolve_for_host_classes() {
         ("Ljava/nio/file/LinkOption;", "Ljava/nio/file/CopyOption;"),
         ("Ljava/nio/file/LinkOption;", "Ljava/nio/file/OpenOption;"),
         ("Ljava/util/Locale$Category;", "Ljava/lang/Enum;"),
+        // intermediate-type correctness (cont.8475)
+        ("Ljava/lang/NumberFormatException;", "Ljava/lang/IllegalArgumentException;"),
+        ("Ljava/util/InputMismatchException;", "Ljava/util/NoSuchElementException;"),
+        ("Ljava/nio/file/ProviderMismatchException;", "Ljava/lang/IllegalArgumentException;"),
+        ("Ljava/util/concurrent/CancellationException;", "Ljava/lang/IllegalStateException;"),
     ];
     for (sub, sup) in cases {
         assert!(

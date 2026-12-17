@@ -55926,3 +55926,10 @@ JSON → parse → list bind → thumbnail decode chain verified — fifth
 social-feed hit. Honest defect: header shows raw "{fa-refresh}"
 (format-placeholder leak, known class). Screenshot:
 docs/app-screenshots/au-com-wallaceit-reddinator-live-reddit-<hash>.png.
+
+cont.8475: intermediate-type correctness for the flat runtime-exception
+arm — NumberFormatException/ProviderMismatchException chain through
+IllegalArgumentException (catch(IAE) around parsing is ubiquitous),
+InputMismatchException through NoSuchElementException,
+CancellationException through IllegalStateException. Audit of the
+remaining flat-arm members confirmed all correctly direct.
