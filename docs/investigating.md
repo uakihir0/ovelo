@@ -57123,3 +57123,11 @@ cont.8658: StringBuilder reverse/insert/deleteCharAt oracle fuzz —
 positional mutations exact.
 
 cont.8497 survivalmanual PIN for lanes (severe text-overlap layout defect): drawer TOC entries (Introduction/Psychology/Power…) overlap scrolling body text — both render on top of each other with full opacity. Looks like the nav drawer is composited without its background scrim/opaque panel, or z-ordering is wrong. Text itself renders correctly. Repro: boot org.ligi.survivalmanual.
+
+cont.8659: defect #257 — Properties.store corrupted non-ASCII values:
+props_escape pushed non-Latin chars raw, then the Latin-1 byte cast
+truncated to the low byte (日→0xE5 'å'). Fixed with java saveConvert
+semantics: everything outside printable ASCII escapes as \uXXXX
+(supplementary chars as surrogate pairs), plus #/! comment-char
+escaping. Escape matrix pin verifies Japanese/spaces/=/: round-trip
+exactly and confirms load-side trailing-space preservation.

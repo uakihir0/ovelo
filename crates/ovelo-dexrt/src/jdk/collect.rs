@@ -5178,11 +5178,24 @@ fn parse_properties_line(line: &str) -> Option<(String, String)> {
 /// leading whitespace plus separators/backslashes anywhere (oracle:
 /// `key space` writes `key\\ space`, `C:\\temp` writes `C:\\\\temp`).
 fn props_escape(text: &str, is_key: bool) -> String {
+    // java saveConvert semantics for store(): everything outside
+    // printable ASCII (0x20-0x7E) goes out as \uXXXX escapes — the
+    // wire is Latin-1 bytes, so raw non-ASCII chars would lose their
+    // high bits on write (defect #257). Supplementary characters are
+    // emitted as UTF-16 surrogate escape pairs, mirroring java's
+    // char-unit encoding of the stream.
     let mut out = String::new();
     for (idx, c) in text.chars().enumerate() {
+        if (c as u32) > 0xFFFF {
+            let cp = c as u32 - 0x10000;
+            let hi = 0xD800 + (cp >> 10);
+            let lo = 0xDC00 + (cp & 0x3FF);
+            out.push_str(&format!("\\u{hi:04X}\\u{lo:04X}"));
+            continue;
+        }
         match c {
             '\\' => out.push_str("\\\\"),
-            '=' | ':' => {
+            '=' | ':' | '#' | '!' => {
                 out.push('\\');
                 out.push(c);
             }
@@ -5191,6 +5204,9 @@ fn props_escape(text: &str, is_key: bool) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\x0c' => out.push_str("\\f"),
+            other if (other as u32) < 0x20 || (other as u32) > 0x7E => {
+                out.push_str(&format!("\\u{:04X}", other as u32));
+            }
             other => out.push(other),
         }
     }

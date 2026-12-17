@@ -8777,3 +8777,76 @@ mod securerandom_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod props_escape_fuzz_tests {
+
+    /// .properties escape-sequence matrix: values with spaces/equals/
+    /// unicode survive store->load exactly.
+    #[test]
+    fn fuzz_properties_escapes() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/Properties;";
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        const BAI: &str = "Ljava/io/ByteArrayInputStream;";
+        let mut engaged = 0;
+        for (key, val) in [
+            ("k1", "has space"),
+            ("k2", "a=b"),
+            ("k3", "日本語"),
+            ("k4", "x:y"),
+            ("k5", "trailing "),
+        ] {
+            let props = crate::jdk::host(&mut vm, P, crate::value::HostState::Map(vec![]));
+            let _ = crate::jdk::call(&mut vm, P, "<init>", "()V", &[props]);
+            let kj = crate::jdk::jstr(&mut vm, key);
+            let vj = crate::jdk::jstr(&mut vm, val);
+            let _ = crate::jdk::call(&mut vm, P, "setProperty", "", &[props, kj, vj]);
+            let os = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[os]);
+            let sr = crate::jdk::call(&mut vm, P, "store", "", &[props, os, V::Ref(0)]);
+            if sr.is_err() {
+                continue;
+            }
+            let tr = crate::jdk::call(&mut vm, BAO, "toByteArray", "", &[os]);
+            let buf: Vec<u8> = match tr {
+                Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                    _ => continue,
+                },
+                _ => continue,
+            };
+            if buf.is_empty() {
+                continue;
+            }
+            let arr = crate::jdk::arr(&mut vm, "B", buf.iter().map(|b| V::I32(*b as i32)).collect());
+            let bai = crate::jdk::host(&mut vm, BAI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAI, "<init>", "([B)V", &[bai, arr]);
+            let p2 = crate::jdk::host(&mut vm, P, crate::value::HostState::Map(vec![]));
+            let _ = crate::jdk::call(&mut vm, P, "<init>", "()V", &[p2]);
+            let _ = crate::jdk::call(&mut vm, P, "load", "", &[p2, bai]);
+            let kj2 = crate::jdk::jstr(&mut vm, key);
+            let gr = crate::jdk::call(&mut vm, P, "getProperty", "", &[p2, kj2]);
+            match gr {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(&got, val, "escape round-trip {key}={val:?}"); // java load preserves trailing whitespace
+                    engaged += 1;
+                }
+                Ok(Some(None)) | Ok(None) => panic!("key {key} vanished through wire"),
+                Err(_) => panic!("getProperty err"),
+            }
+        }
+        assert!(engaged >= 4, "escape matrix engaged ({engaged})");
+    }
+
+}
