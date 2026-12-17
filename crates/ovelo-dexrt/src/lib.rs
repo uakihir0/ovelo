@@ -1172,6 +1172,30 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 return ret;
             }
         }
+        // Fastpath lane (cont.8489 frontier A): a callee that is itself a
+        // pure host fast path must not lane, but routing it through the
+        // typed trampoline + ordinary invoke pays scaffolding the fast
+        // path never needs. fp==1 (`java.lang.Object.<init>()V`) is a
+        // bit-exact no-op — the framework stub body is a lone return-void
+        // and the existing invoke-side fast path already skips the frame
+        // on exactly that proof. The identity check is exact-owner keyed,
+        // so subclass constructor references can never confuse it; a null
+        // receiver still falls to the ordinary dispatcher for the NPE.
+        // Same process-launch kill-switches as the invoke-side block.
+        {
+            static OIC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            let oic = *OIC.get_or_init(|| {
+                std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                    && std::env::var_os("OVELO_NO_FP_OIC").is_none()
+            });
+            if oic && !null_receiver && vm.fastpath_of(callee_midx) == 1 {
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return 0;
+            }
+        }
         #[cfg(test)]
         {
             vm.aot_lane_fallbacks.set(vm.aot_lane_fallbacks.get() + 1);
@@ -2465,6 +2489,7 @@ pub struct Vm {
     /// parallel and global counters make lane-exercise pins vacuous.
     aot_lane_hits: std::cell::Cell<u64>,
     aot_lane_fallbacks: std::cell::Cell<u64>,
+    aot_fp_lane_hits: std::cell::Cell<u64>,
     clinit_fast_hits: std::cell::Cell<u64>,
     /// Permanent negative lane decisions keyed the same way. Only
     /// structural/interception rejects are inserted here; temporary states
@@ -3801,6 +3826,7 @@ impl Vm {
             aot_lane_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             aot_lane_hits: std::cell::Cell::new(0),
             aot_lane_fallbacks: std::cell::Cell::new(0),
+            aot_fp_lane_hits: std::cell::Cell::new(0),
             clinit_fast_hits: std::cell::Cell::new(0),
             aot_lane_neg_cache: std::cell::RefCell::new(hashbrown::HashSet::new()),
             fp_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
@@ -51253,6 +51279,118 @@ mod aot_invoke_tests {
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
         assert!(matches!(got, Ok(Some(V::I32(7)))), "constructor field write: {got:?}");
         assert_eq!(vm.aot_lane_hits.get(), 1, "constructor dispatch must lane");
+    }
+
+    /// Fastpath lane pin (cont.8489 frontier A): a compiled constructor
+    /// chaining to `java.lang.Object.<init>` must route the inner
+    /// invoke-direct through the fastpath lane — bit-exact no-op without
+    /// typed trampoline or invoke machinery — while the constructor body
+    /// itself still executes exactly.
+    #[test]
+    fn aot_fp_lane_object_init_noop() {
+        method_flags("LFpCtor;", "<init>", 0x10002);
+        method_flags("LFpRunner;", "make", 0x9);
+        let ctor = C {
+            ext: false,
+            class: "LFpCtor;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "x")],
+            methods: vec![M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 1,
+                outs: 1,
+                insns: vec![
+                    0x1070, 0xbbbb, 0x0001, // invoke-direct {v1},Object.<init> (patched)
+                    0x7012, // const/4 v0,7
+                    0x1059, 0x0000, // iput v0,v1(this),x (patched)
+                    0x000e,
+                ],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "make",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0,LFpCtor (patched)
+                    0x1070, 0x0000, 0x0000, // invoke-direct {v0},<init> (patched)
+                    0x0152, 0x0000, // iget v1,v0,x (patched)
+                    0x010f,
+                ],
+                tries: vec![],
+            }],
+        };
+        let obj = C {
+            ext: false,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[obj, ctor, runner]);
+        let ty = ix.t("LFpCtor;") as u16;
+        let mi = ix.m("LFpCtor;", "<init>") as u16;
+        let om = ix.m("Ljava/lang/Object;", "<init>") as u16;
+        let fx = ix.f("LFpCtor;", "x") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+                0x1070 => {
+                    // The constructor chain uses placeholder 0xbbbb; the
+                    // runner's constructor invoke uses placeholder 0x0000.
+                    let cur = u16::from_le_bytes([bytes[i + 2], bytes[i + 3]]);
+                    if cur == 0xbbbb {
+                        bytes[i + 2..i + 4].copy_from_slice(&om.to_le_bytes());
+                    } else {
+                        bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
+                    }
+                }
+                0x1059 | 0x0152 => bytes[i + 2..i + 4].copy_from_slice(&fx.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 3, "Object init, constructor and runner must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let got = vm.run("LFpRunner;", "make", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(7)))), "constructor field init must survive: {got:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 1, "Object.<init> chain must hit the fastpath lane");
     }
 
     /// Constructor lane A/B: allocation plus exact dex `<init>` inside a
