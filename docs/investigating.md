@@ -55298,3 +55298,23 @@ three-level navigation (doc→root→child→grand).
 
 cont.8415: DOM setUserData/getUserData — per-node arbitrary key→value
 attachment via a per-node HashMap in pseudo slot 1544.
+
+## cont.8387 — swatchbeatclock verified 125 (passive-time; beat arithmetic exact)
+
+App 125: `eu.mirkodi.swatchbeatclock`. Displays "@234.88" Swatch Internet Time.
+INDEPENDENT CHECK: capture at JST ~13:38 = 04:38 UTC = 05:38 Biel time;
+5h38m13s = 20293s / 86.4s-per-beat = 234.8 beats — matches @234.88 within the
+capture window including centibeats. Timezone-independent time standard computed
+correctly; the decimal digits tick in real time. Screenshots:
+docs/app-screenshots/eu-mirkodi-swatchbeatclock-beat-time-<hash>.png.
+
+## cont.8388 — nztides verified 126 (passive-calc; harmonic tide table + ASCII curve)
+
+App 126: `com.palliser.nztides`. Auckland tide table fully rendered:
+ASCII-art tide curve graph, "Low tide (0.9m) in 2h24m" live countdown, multi-day
+prediction table — 2.90 H 16:55 Wed 16/12/26, 0.90 L 23:01, 2.80 H 05:11 Thu...
+VERIFY: (1) weekday correct — Dec 16 2026 IS a Wednesday; (2) correct semidiurnal
+structure — H/L alternate every ~6h05-6h20, consistent with lunar tidal period;
+(3) heights plausible Auckland range 0.4-3.4m with realistic daily inequality;
+(4) dates roll month correctly. Harmonic tide prediction arithmetic chain live.
+Screenshot: docs/app-screenshots/com-palliser-nztides-auckland-table-<hash>.png.
