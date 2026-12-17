@@ -10467,7 +10467,7 @@ mod iana_dst_probe_tests {
         let summer = crate::jdk::call(&mut vm, TZ, "getOffset", "", &[tz, V::I64(1721073600000)]);
         match summer {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -7 * 3600_000, "summer PDT"),
-            other => panic!("getOffset unresolved"),
+            _other => panic!("getOffset unresolved"),
         }
     }
 

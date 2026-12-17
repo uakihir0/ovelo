@@ -27140,7 +27140,7 @@ mod bulk_ops_fuzz_tests {
             let sz2 = crate::jdk::call(&mut vm, AL, "size", "", &[lc]);
             match sz2 {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as usize, want2len, "retainAll size oracle"),
-                other => panic!("size2 unresolved"),
+                _other => panic!("size2 unresolved"),
             }
         }
     }
@@ -27153,7 +27153,6 @@ mod linkedhashmap_probe_tests {
     /// in insertion order (unlike HashMap); re-put doesn't reorder.
     #[test]
     fn probe_linkedhashmap_insertion_order() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -27208,7 +27207,6 @@ mod treemap_order_probe_tests {
     /// regardless of insertion order; firstKey/lastKey exact.
     #[test]
     fn probe_treemap_sorted_order() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -27274,7 +27272,6 @@ mod priorityqueue_probe_tests {
     /// regardless of insertion order; peek does not remove.
     #[test]
     fn probe_priorityqueue_heap_order() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",

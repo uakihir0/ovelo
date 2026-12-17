@@ -56781,3 +56781,10 @@ exact per the java Formatter spec (widths, flags, case, x/o/c/b).
 
 cont.8590: String.format floating/positional matrix — %f precision
 rounding, %e scientific notation, %2$s positional indexing all exact.
+
+cont.8591: lint hygiene sweep — 22 unused `use crate::V` imports and 9
+unused `other` bindings removed from test pins. Factory-identity audit
+closed: every getInstance/getDefault mint matches java semantics
+(CertificateFactory/SSLContext/NumberFormat/Collator/StackWalker are
+all fresh-per-call in java — the defect family only applies to
+interned types).

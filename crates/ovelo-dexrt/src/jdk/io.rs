@@ -62941,7 +62941,6 @@ mod realpath_probe_tests {
     /// NoSuchFileException per java.
     #[test]
     fn probe_to_real_path() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -63003,7 +63002,6 @@ mod ec_carrier_probe_tests {
     /// (p,q,g) — the generic spec-carrier lane's positional keying.
     #[test]
     fn probe_ec_point_and_dsa_roundtrip() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -63050,7 +63048,6 @@ mod ec_carrier_probe_tests {
     /// carrier keying for the crypto-spec batch.
     #[test]
     fn probe_dh_rc5_spec_roundtrip() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -63111,7 +63108,6 @@ mod files_attr_probe_tests {
     /// unencoded.
     #[test]
     fn fuzz_urlcodec_roundtrip() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -63167,7 +63163,6 @@ mod files_attr_probe_tests {
     /// the parser lanes — errors throw or degrade cleanly.
     #[test]
     fn fuzz_json_adversarial() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -63366,7 +63361,6 @@ mod files_attr_probe_tests {
     /// structure.
     #[test]
     fn probe_json_python_crosscheck() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -64090,7 +64084,7 @@ mod files_attr_probe_tests {
         let rs = crate::jdk::call(&mut vm, DIS, "readShort", "", &[dis]);
         match rs {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as i16, 0x5566i16, "readShort roundtrip"),
-            other => panic!("readShort unresolved"),
+            _other => panic!("readShort unresolved"),
         }
     }
 
@@ -64098,7 +64092,6 @@ mod files_attr_probe_tests {
     /// writes through and flushes to disk.
     #[test]
     fn probe_writer_chain_endtoend() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -64187,7 +64180,6 @@ mod files_attr_probe_tests {
     /// EOF or wrong-mode errors.
     #[test]
     fn probe_closed_channel_throws() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -64320,7 +64312,6 @@ mod files_attr_probe_tests {
     /// FileChannel machinery and the bytes land on disk.
     #[test]
     fn probe_newbytechannel_write_readback() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -64509,7 +64500,6 @@ mod unicode_locale_probe_tests {
     /// parser; degenerate shapes answer null/empty.
     #[test]
     fn probe_unicode_locale_adversarial() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -64537,7 +64527,6 @@ mod unicode_locale_probe_tests {
     /// internationalized apps).
     #[test]
     fn probe_unicode_locale_type() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",

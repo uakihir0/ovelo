@@ -21252,7 +21252,6 @@ mod regex_fuzz_oracle_tests {
     /// backtracking reference implementation.
     #[test]
     fn fuzz_regex_oracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -21516,7 +21515,6 @@ mod regex_evil_probe_tests {
     /// even when they fail to match.
     #[test]
     fn probe_regex_evil_pattern_termination() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -21612,7 +21610,6 @@ mod getclass_probe_tests {
     /// all three paths must answer the SAME object per class.
     #[test]
     fn probe_class_identity_unification() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -21740,28 +21737,28 @@ mod getclass_probe_tests {
         let r2 = crate::jdk::call(&mut vm, S, "startsWith", "", &[base, pj2, V::I32(5)]);
         match r2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "startsWith offset miss"),
-            other => panic!("startsWith2 unresolved"),
+            _other => panic!("startsWith2 unresolved"),
         }
         // endsWith
         let ej = crate::jdk::jstr(&mut vm, "world");
         let r3 = crate::jdk::call(&mut vm, S, "endsWith", "", &[base, ej]);
         match r3 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "endsWith hit"),
-            other => panic!("endsWith unresolved"),
+            _other => panic!("endsWith unresolved"),
         }
         // indexOf with fromIndex — negative fromIndex treated as 0
         let cj = crate::jdk::jstr(&mut vm, "o");
         let r4 = crate::jdk::call(&mut vm, S, "indexOf", "", &[base, cj, V::I32(5)]);
         match r4 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 7, "indexOf from 5 finds second o"),
-            other => panic!("indexOf(from) unresolved"),
+            _other => panic!("indexOf(from) unresolved"),
         }
         // lastIndexOf
         let cj2 = crate::jdk::jstr(&mut vm, "o");
         let r5 = crate::jdk::call(&mut vm, S, "lastIndexOf", "", &[base, cj2]);
         match r5 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 7, "lastIndexOf finds last o"),
-            other => panic!("lastIndexOf unresolved"),
+            _other => panic!("lastIndexOf unresolved"),
         }
     }
 
@@ -21800,7 +21797,7 @@ mod getclass_probe_tests {
         let er2 = crate::jdk::call(&mut vm, D, "equals", "", &[zp, zn]);
         match er2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "+0.0 NOT equal -0.0 in Double.equals"),
-            other => panic!("equals2 unresolved"),
+            _other => panic!("equals2 unresolved"),
         }
         // compare consistency: hashEqual for equal NaNs
         let h1 = crate::jdk::call(&mut vm, D, "hashCode", "", &[nan1]);
@@ -21814,7 +21811,6 @@ mod getclass_probe_tests {
     /// objects must hash equal (the hash-container correctness floor).
     #[test]
     fn probe_hashcode_equals_consistency() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -21932,7 +21928,6 @@ mod getclass_probe_tests {
     /// lane resolves these without the slow dispatch.
     #[test]
     fn probe_getclass_across_kinds() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",

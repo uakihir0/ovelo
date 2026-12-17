@@ -7971,7 +7971,7 @@ mod stream_support_probe_tests {
         let cnt = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[st]);
         match cnt {
             Ok(Some(Some(V::I64(4)))) | Ok(Some(Some(V::I32(4)))) => {}
-            other => panic!("chain must carry 4 elements"),
+            _other => panic!("chain must carry 4 elements"),
         }
     }
 
@@ -8190,7 +8190,6 @@ mod identity_hash_probe_tests {
     /// (two fresh objects MUST differ in any correct implementation).
     #[test]
     fn probe_identity_hashcode_stability() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -8270,7 +8269,6 @@ mod base64_vector_probe_tests {
     /// variant bits) and fromString/toString round-trip exactness.
     #[test]
     fn probe_uuid_wire_format() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",

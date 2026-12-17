@@ -5352,7 +5352,6 @@ mod bidi_run_probe_tests {
     /// formats correctly for a known instant.
     #[test]
     fn probe_simpledateformat_letters() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
