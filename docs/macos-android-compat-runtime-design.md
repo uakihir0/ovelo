@@ -100,20 +100,25 @@ are:
    register their backing store as conservative GC roots; service-free leaves
    skip that scaffolding. Loop headers charge a cooperative quantum so compiled
    loops cannot starve guest suspension, input, or collection.
-3. **Lane-preserving static/direct invoke.** For an exactly resolved compiled
-   callee, the trampoline can pass raw i64 lanes directly without typed `V`
-   reconstruction. This is conservative: constructors, synchronized methods,
-   pending class initialization, host/fast-path interception surfaces,
-   depth-cap pressure, argument-width mismatches, and unresolved or not yet
-   compiled callees all fall back to ordinary dispatch. Permanent negative
-   decisions are cached; temporary states are not. Virtual/interface lane
-   preservation is not yet enabled because receiver-dependent interception
-   surfaces require a receiver-class-keyed proof.
+3. **Lane-preserving invoke.** For an exactly resolved compiled callee, the
+   trampoline can pass raw i64 lanes directly without typed `V`
+   reconstruction. Static and direct calls key the lane decision by method
+   reference and kind; virtual and interface calls additionally key by the
+   receiver's concrete class and resolve through that receiver's virtual
+   table. This is conservative: constructors, synchronized methods, pending
+   class initialization, host/fast-path interception surfaces, dynamic
+   pseudo-marked receivers, depth-cap pressure, argument-width mismatches,
+   non-instance receivers, and unresolved or not yet compiled callees all
+   fall back to ordinary dispatch. Permanent negative decisions are cached;
+   temporary states are not. Pooled callee register files preserve capacity
+   and zero only lanes that must be collection-visible immediately (notably
+   the hidden exception lane), because dex lanes are SSA-defined by the
+   callee prologue and fully spilled before service-visible collection.
 
-Current controlled microbenchmarks place an interpreted simple static invoke
-around 190ns, the ordinary compiled trampoline around 110-160ns, and the
-lane-preserving static leaf around 10ns. These are mechanism measurements,
-not application-level speedup promises.
+Current controlled microbenchmarks place an interpreted simple invoke around
+200ns, the ordinary compiled trampoline around 110-160ns, and
+lane-preserving static or virtual leaves around 8-13ns. These are mechanism
+measurements, not application-level speedup promises.
 
 ## Verification model
 

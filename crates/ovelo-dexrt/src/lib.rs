@@ -1005,8 +1005,8 @@ thread_local! {
     static AOT_LANE_TEST_OVERRIDE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
 }
 
-/// Experimental tier-3 invoke lane. Off by default: it must never bypass a
-/// semantic host interception merely because the callee is compiled.
+/// Conservative tier-3 invoke lane. It must never bypass a semantic host
+/// interception merely because the callee is compiled.
 fn aot_lane_enabled() -> bool {
     match AOT_LANE_TEST_OVERRIDE.with(|c| c.get()) {
         1 => return true,
@@ -1014,7 +1014,7 @@ fn aot_lane_enabled() -> bool {
         _ => {}
     }
     static LANE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    // Validated static/direct lane-preserving invokes are on by default;
+    // Validated lane-preserving invokes are on by default;
     // the env remains as an explicit opt-out for A/B and
     // emergency rollback. Test-local override bits still win.
     *LANE.get_or_init(|| {
@@ -1067,17 +1067,18 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
         unsafe { std::slice::from_raw_parts(args_ptr, nargs as usize) }
     };
 
-    // Tier-3 fast lane: static/direct calls whose resolved callee is itself
-    // compiled can transfer the raw lanes directly into the callee's register
-    // backing store. This skips typed `V` reconstruction and the outer
+    // Tier-3 fast lane: calls whose resolved callee is itself compiled can
+    // transfer the raw lanes directly into the callee's register backing
+    // store. This skips typed `V` reconstruction and the outer
     // dispatch, but only after proving no host/fast-path interception applies.
-    if aot_lane_enabled() && matches!(kind_tag, 2 | 3) {
+    if aot_lane_enabled() && matches!(kind_tag, 0 | 2 | 3 | 4) {
         // Instance invocation semantics throw the null-receiver NPE at the
         // invoke, before frame entry. Leave that case to the ordinary
         // dispatcher rather than reproducing the throw inside the lane.
         let null_receiver = kind_tag != 3 && raw.first().copied().unwrap_or(0) == 0;
         if !null_receiver {
-            if let Some((f, resolved, nregs, ins, needs_rooting)) = vm.compiled_lane_target(callee_midx, kind_tag, nargs) {
+            let receiver_lane = raw.first().copied().unwrap_or(0) as u32;
+            if let Some((f, resolved, nregs, ins, needs_rooting)) = vm.compiled_lane_target(callee_midx, kind_tag, nargs, receiver_lane) {
                 #[cfg(test)]
                 {
                     vm.aot_lane_hits.set(vm.aot_lane_hits.get() + 1);
@@ -2365,20 +2366,22 @@ pub struct Vm {
     /// parse per invoke was pure repeated work; plan is the list of
     /// param descriptors (as Rc<str>) in order, applied per call.
     compact_plan_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, Option<std::rc::Rc<Vec<String>>>>>,
-    /// Positive tier-3 lane decisions keyed by the exact method reference and
-    /// normalized invoke kind. Negative decisions are deliberately not cached:
+    /// Positive tier-3 lane decisions keyed by the exact method reference,
+    /// normalized invoke kind, and receiver class (zero for static/direct).
+    /// Negative decisions are deliberately not cached:
     /// class initialization and lazy compilation are monotonic in the useful
     /// direction, while host registrations explicitly clear this cache.
-    aot_lane_cache: std::cell::RefCell<hashbrown::HashMap<(GIdx, u8), (AotFn, GIdx, u16, u16, bool)>>,
+    aot_lane_cache: std::cell::RefCell<hashbrown::HashMap<(GIdx, u8, u64), (AotFn, GIdx, u16, u16, bool)>>,
     /// Test-only lane path witnesses. Kept per VM because unit tests run in
     /// parallel and global counters make lane-exercise pins vacuous.
     aot_lane_hits: std::cell::Cell<u64>,
     aot_lane_fallbacks: std::cell::Cell<u64>,
-    /// Permanent negative lane decisions. Only structural/interception
-    /// rejects are inserted here; temporary states (pending clinit, not-yet
+    /// Permanent negative lane decisions keyed the same way. Only
+    /// structural/interception rejects are inserted here; temporary states
+    /// (pending clinit, not-yet
     /// compiled callee, resolution failure, near-depth-cap dispatch) remain
     /// uncached so monotonic progress can turn them into lane hits.
-    aot_lane_neg_cache: std::cell::RefCell<hashbrown::HashSet<(GIdx, u8)>>,
+    aot_lane_neg_cache: std::cell::RefCell<hashbrown::HashSet<(GIdx, u8, u64)>>,
     /// cont.8083: consolidated invoke fast-path identity per `midx` —
     /// one hashbrown lookup replaces the nine independent thread-local
     /// SipHash memos every invoke used to consult in sequence (the
@@ -18022,8 +18025,8 @@ impl Vm {
         name_hit
     }
 
-    /// Conservative static/direct callee filter for lane-preserving invoke
-    /// dispatch. The lane is allowed only when the exact
+    /// Conservative callee filter for lane-preserving invoke dispatch.
+    /// The lane is allowed only when the exact
     /// resolved method is compiled and no known host interception,
     /// consolidated fast path, constructor/clinit behavior, synchronized
     /// entry semantics, or pending class initialization can be bypassed.
@@ -18032,8 +18035,9 @@ impl Vm {
         callee_midx: GIdx,
         kind_tag: u64,
         nargs: u64,
+        receiver_lane: u32,
     ) -> Option<(AotFn, GIdx, u16, u16, bool)> {
-        if !matches!(kind_tag, 2 | 3) {
+        if !matches!(kind_tag, 0 | 2 | 3 | 4) {
             return None;
         }
         static DEPTH_CAP: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
@@ -18055,10 +18059,30 @@ impl Vm {
         static SNAPFAST_ENV: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let snapfast_enabled = self.snapfast_on
             || *SNAPFAST_ENV.get_or_init(|| std::env::var_os("OVELO_SNAPFAST").is_some_and(|v| v == "1"));
-        if kind_tag == 2 && snapfast_enabled {
+        if kind_tag != 3 && snapfast_enabled {
             return None;
         }
-        let key = (callee_midx, kind_tag as u8);
+        let receiver_class = if matches!(kind_tag, 0 | 4) {
+            match self.heap.get(receiver_lane) {
+                Some(Obj::Instance { class_idx, fields, .. }) => {
+                    // Dynamic object state can route a call away from its
+                    // declared dex implementation after a positive decision
+                    // was cached. Keep these objects on the ordinary
+                    // dispatcher on every dispatch.
+                    if fields.contains_key(&(jdk::P_PROXY_HANDLER as u64))
+                        || fields.contains_key(&(jdk::view::P_DIALOG_PANEL as u64))
+                        || fields.contains_key(&(jdk::view::P_POPUP_ROOT as u64))
+                    {
+                        return None;
+                    }
+                    *class_idx
+                }
+                _ => return None,
+            }
+        } else {
+            0
+        };
+        let key = (callee_midx, kind_tag as u8, receiver_class);
         if let Some(hit) = self.aot_lane_cache.borrow().get(&key).copied() {
             return Some(hit);
         }
@@ -18074,9 +18098,24 @@ impl Vm {
             }};
         }
         let declared_ms = self.method_sig(callee_midx).ok()?;
-        let loc = self.resolve_defined(callee_midx).ok()?;
+        let loc = if matches!(kind_tag, 0 | 4) {
+            self.resolve_virtual(callee_midx, receiver_class, true).ok()?
+        } else {
+            self.resolve_defined(callee_midx).ok()?
+        };
         let ms = self.method_sig(loc.midx).ok()?;
         if ms.1.starts_with('<') {
+            permanent_miss!();
+        }
+        // Compose owner methods deliberately re-enter framework machinery
+        // through the interpreter's interception/reentrancy paths. Keep them
+        // outside the lane even when an app-side override resolves exactly.
+        if matches!(
+            ms.1.as_str(),
+            "applyChanges" | "measureAndLayout" | "measureOnly"
+        ) || ms.1.starts_with("measureAndLayout-")
+            || ms.1.starts_with("updateRootConstraints")
+        {
             permanent_miss!();
         }
         // ACC_SYNCHRONIZED has monitor-enter/exit semantics at invocation
@@ -25730,6 +25769,105 @@ mod tests {
         let lane = measure(true, true);
         eprintln!(
             "[bench] aot-static-invoke interpreted {interp:.0} ns/invoke vs trampoline {trampoline:.0} vs lane {lane:.0}"
+        );
+    }
+
+
+    #[test]
+    #[ignore = "bench"]
+    fn aot_virtual_invoke_lane_throughput() {
+        // Receiver-class keyed virtual lane A/B: the compiled caller keeps
+        // the receiver as a raw lane while the lane resolves and caches the
+        // concrete implementation for this receiver class.
+        let leaf = M {
+            name: "leafv",
+            ret: "I",
+            params: &[],
+            is_virtual: true,
+            regs: 1,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x1012, 0x000f],
+            tries: vec![],
+            lits: &[],
+        };
+        let loopm = M {
+            name: "loopv",
+            ret: "I",
+            params: &["I"],
+            is_virtual: true,
+            regs: 6,
+            ins: 2,
+            outs: 1,
+            insns: vec![
+                0x0012,
+                0x0112,
+                0x5135, 0x000a,
+                0x106e, 0xeeee, 0x0004, // invoke-virtual {v4}, leafv
+                0x020a,
+                0x20b0,
+                0x01d8, 0x0101,
+                0xf728,
+                0x000f,
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        method_flags("LTAotVLaneBench;", "leafv", 0x1);
+        method_flags("LTAotVLaneBench;", "loopv", 0x1);
+        let cls = C {
+            ext: false,
+            class: "LTAotVLaneBench;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![leaf, loopm],
+        };
+        let (mut bytes, ix) = build(&[cls]);
+        let mi = ix.m("LTAotVLaneBench;", "leafv") as u16;
+        let mut patched = 0;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0xeeee {
+                bytes[i..i + 2].copy_from_slice(&mi.to_le_bytes());
+                patched += 1;
+            }
+        }
+        assert_eq!(patched, 1, "virtual-leaf methodref placeholder");
+        let measure = |aot: bool, lane: bool| {
+            let mut v = Vm::new(DexFile::open(bytes.clone()).unwrap()).unwrap();
+            if aot {
+                assert!(v.enable_aot() >= 2, "virtual leaf and loop must compile");
+            }
+            let h = v
+                .instantiate_with("LTAotVLaneBench;", &[])
+                .or_else(|_| v.instantiate("LTAotVLaneBench;"))
+                .unwrap();
+            assert!(v.call_virtual(h, "loopv", &[V::I32(100)]).unwrap().is_some());
+            let n: i32 = 2_000_000;
+            let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+            AOT_LANE_TEST_OVERRIDE.with(|c| c.set(if lane { 1 } else { 2 }));
+            v.aot_lane_hits.set(0);
+            v.aot_lane_fallbacks.set(0);
+            let t0 = std::time::Instant::now();
+            let r = v.call_virtual(h, "loopv", &[V::I32(n)]).unwrap();
+            let dt = t0.elapsed();
+            AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+            assert!(r.is_some());
+            if lane {
+                assert_eq!(
+                    v.aot_lane_hits.get(),
+                    n as u64,
+                    "virtual lane benchmark must not silently fall back"
+                );
+            }
+            dt.as_nanos() as f64 / n as f64
+        };
+        let interp = measure(false, false);
+        let trampoline = measure(true, false);
+        let lane = measure(true, true);
+        eprintln!(
+            "[bench] aot-virtual-invoke interpreted {interp:.0} ns/invoke vs trampoline {trampoline:.0} vs lane {lane:.0}"
         );
     }
 
@@ -50312,6 +50450,212 @@ mod aot_invoke_tests {
     }
 
 
+    /// Receiver-class keyed virtual lane pin: a positive decision for one
+    /// implementation must not leak into another receiver class, while a
+    /// dynamically pseudo-marked object must keep the exact dispatcher.
+    #[test]
+    fn aot_virtual_lane_receiver_class_dispatch_and_pseudo_fallback() {
+        fn patch_method(bytes: &mut [u8], needle: u16, value: u16) {
+            let mut hits = 0;
+            for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+                if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == needle {
+                    bytes[i..i + 2].copy_from_slice(&value.to_le_bytes());
+                    hits += 1;
+                }
+            }
+            assert_eq!(hits, 1, "method-reference placeholder {needle:#x}");
+        }
+        method_flags("LAotVBase;", "val", 0x1);
+        method_flags("LAotVSub;", "val", 0x1);
+        method_flags("LAotVRunner;", "call", 0x9);
+        let base = C {
+            ext: false,
+            class: "LAotVBase;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "val",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![c4(0, 1), 0x000f],
+                tries: vec![],
+            }],
+        };
+        let sub = C {
+            ext: false,
+            class: "LAotVSub;",
+            sup: Some("LAotVBase;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "val",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![c4(0, 2), 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LAotVRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "call",
+                lits: &[],
+                ret: "I",
+                params: &["LAotVBase;"],
+                is_virtual: false,
+                regs: 2,
+                ins: 1,
+                outs: 1,
+                insns: vec![
+                    0x106e, 0x9999, 0x0001, // invoke-virtual {v1}, LAotVBase;.val
+                    0x000a,
+                    0x000f,
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[base, sub, runner]);
+        patch_method(&mut bytes, 0x9999, ix.m("LAotVBase;", "val") as u16);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 3, "base, override and caller must compile");
+        let subh = vm.alloc_instance_raw("LAotVSub;").unwrap();
+        let baseh = vm.alloc_instance_raw("LAotVBase;").unwrap();
+        let baseh2 = vm.alloc_instance_raw("LAotVBase;").unwrap();
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_lane_hits.set(0);
+        vm.aot_lane_fallbacks.set(0);
+        let got = vm.run("LAotVRunner;", "call", &[V::Ref(subh)]);
+        assert!(matches!(got, Ok(Some(V::I32(2)))), "subclass lane: {got:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 1);
+        let got = vm.run("LAotVRunner;", "call", &[V::Ref(baseh)]);
+        assert!(matches!(got, Ok(Some(V::I32(1)))), "base lane: {got:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 2);
+        jdk::pseudo_set(&mut vm, baseh, jdk::view::P_DIALOG_PANEL, V::I32(1));
+        let got = vm.run("LAotVRunner;", "call", &[V::Ref(baseh)]);
+        assert!(matches!(got, Ok(Some(V::I32(1)))), "pseudo fallback: {got:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 2, "pseudo receiver must not lane");
+        assert_eq!(vm.aot_lane_fallbacks.get(), 1);
+        let got = vm.run("LAotVRunner;", "call", &[V::Ref(baseh2)]);
+        assert!(matches!(got, Ok(Some(V::I32(1)))), "unmarked base: {got:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 3);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+    }
+
+    /// Interface invokes resolve through the receiver's concrete virtual
+    /// table and can use the same receiver-class keyed compiled lane.
+    #[test]
+    fn aot_interface_lane_dispatches_to_implementation() {
+        fn patch_method(bytes: &mut [u8], needle: u16, value: u16) {
+            let mut hits = 0;
+            for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+                if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == needle {
+                    bytes[i..i + 2].copy_from_slice(&value.to_le_bytes());
+                    hits += 1;
+                }
+            }
+            assert_eq!(hits, 1, "method-reference placeholder {needle:#x}");
+        }
+        class_flags("LAotINum;", 0x601); // public interface abstract
+        method_flags("LAotINum;", "num", 0x401);
+        method_flags("LAotIImpl;", "num", 0x1);
+        method_flags("LAotIRunner;", "call", 0x9);
+        let iface = C {
+            ext: false,
+            class: "LAotINum;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "num",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![c4(0, 0), 0x000f],
+                tries: vec![],
+            }],
+        };
+        let imp = C {
+            ext: false,
+            class: "LAotIImpl;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["LAotINum;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "num",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![c4(0, 3), 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LAotIRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "call",
+                lits: &[],
+                ret: "I",
+                params: &["LAotINum;"],
+                is_virtual: false,
+                regs: 2,
+                ins: 1,
+                outs: 1,
+                insns: vec![
+                    0x1072, 0x9999, 0x0001, // invoke-interface {v1}, LAotINum;.num
+                    0x000a,
+                    0x000f,
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[iface, imp, runner]);
+        patch_method(&mut bytes, 0x9999, ix.m("LAotINum;", "num") as u16);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 2, "implementation and caller must compile");
+        let h = vm.alloc_instance_raw("LAotIImpl;").unwrap();
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_lane_hits.set(0);
+        let got = vm.run("LAotIRunner;", "call", &[V::Ref(h)]);
+        assert!(matches!(got, Ok(Some(V::I32(3)))), "interface lane: {got:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 1);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+    }
+
     /// Len-preserving native register-file reuse pin. Dex lanes may
     /// intentionally retain stale bits (they are SSA-defined and fully
     /// spilled before any service-visible collection point); the hidden
@@ -50529,7 +50873,7 @@ mod aot_invoke_tests {
         ]);
         patch_method(&mut bytes, 0xeeee, ix.m("LAotLaneTarget;", "one") as u16);
         let target_midx: GIdx = ix.m("LAotLaneTarget;", "one").into();
-        let lane_key = (target_midx, 3u8); // invoke-static
+        let lane_key = (target_midx, 3u8, 0); // invoke-static
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         assert_eq!(vm.enable_aot(), 2, "caller and callee must compile");
         let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
