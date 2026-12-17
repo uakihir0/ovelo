@@ -132,6 +132,10 @@ struct MemTramps<T> {
 /// Compiled-code cache. Owns the JIT module that backs the code pages.
 pub struct Aot {
     fns: HashMap<u64, AotFn>,
+    /// Static code-item shape for each compiled method. Native dispatch
+    /// needs only these two facts; reparsing the code item (including its
+    /// instruction Vec) on every invocation is pure ABI overhead.
+    meta: HashMap<u64, (u16, u16)>,
     /// Compiled methods whose emission has no runtime-service edge. Such a
     /// frame cannot allocate, suspend, throw through the VM, or be observed
     /// by GC/coroutine scanning, so its backing store need not be rooted.
@@ -294,6 +298,7 @@ impl Aot {
             .clamp(1, 0x3fff);
         Some(Self {
             fns: HashMap::new(),
+            meta: HashMap::new(),
             rootless: hashbrown::HashSet::new(),
             attempted: hashbrown::HashSet::new(),
             heat: HashMap::new(),
@@ -350,6 +355,8 @@ impl Aot {
                     std::mem::transmute::<*const u8, AotFn>(ptr)
                 },
             );
+            self.meta
+                .insert(midx, (code.registers_size, code.ins_size));
             if !needs_rooting {
                 self.rootless.insert(midx);
             }
@@ -410,6 +417,11 @@ impl Aot {
     /// Compiled code for a (resolved) method id, if any.
     pub fn get(&self, midx: u64) -> Option<AotFn> {
         self.fns.get(&midx).copied()
+    }
+
+    /// `(registers_size, ins_size)` captured when the method compiled.
+    pub fn meta(&self, midx: u64) -> Option<(u16, u16)> {
+        self.meta.get(&midx).copied()
     }
 
     /// Whether this compiled frame can reach a runtime-service edge and
@@ -1891,6 +1903,7 @@ mod tests {
         };
         aot.compile(7, &code);
         let f = aot.get(7).expect("whitelisted method compiles");
+        assert_eq!(aot.meta(7), Some((2, 0)), "compiled register metadata");
         let mut regs = [0i64; 2];
         let mut trap = 0u8;
         let got = unsafe { f(regs.as_mut_ptr(), &mut trap) };
