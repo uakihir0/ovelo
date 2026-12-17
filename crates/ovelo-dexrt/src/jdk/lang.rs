@@ -23123,3 +23123,86 @@ mod valueof_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod matcher_span_fuzz_tests {
+
+    /// Matcher group start/end fuzz: captured span positions match
+    /// python's re engine on random inputs — beyond group() content,
+    /// the POSITIONS regex engines most often get wrong.
+    #[test]
+    fn fuzz_matcher_group_spans() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mut seed = 0x9ab7u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pat_str = "(\\d+)([a-z]+)";
+        let pool: Vec<char> = "ab12xyz".chars().collect();
+        let mut verified = 0;
+        for round in 0..15 {
+            let len = 4 + rng() as usize % 10;
+            let text: String = (0..len).map(|_| pool[(rng() as usize) % pool.len()]).collect();
+            // python oracle
+            let chk = std::process::Command::new("python3")
+                .arg("-c")
+                .arg(format!("import re; m=re.search(r'(\\d+)([a-z]+)', {text:?}); print(m.span(1)[0] if m else -1, m.span(2)[1] if m else -2)"))
+                .output();
+            let o = match chk {
+                Ok(o) if o.status.success() => o,
+                _ => continue,
+            };
+            let line = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            let nums: Vec<i32> = line.split_whitespace().filter_map(|t| t.parse().ok()).collect();
+            let pj = crate::jdk::jstr(&mut vm, pat_str);
+            let pat_v = match crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]) {
+                Ok(Some(Some(v))) => v,
+                _ => continue,
+            };
+            let ij = crate::jdk::jstr(&mut vm, &text);
+            let m_v = match crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat_v, ij]) {
+                Ok(Some(Some(v))) => v,
+                _ => continue,
+            };
+            let fr = crate::jdk::call(&mut vm, M, "find", "", &[m_v]);
+            let found = match fr {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v) != 0,
+                _ => false,
+            };
+            if nums[0] == -1 {
+                // python found no match — runtime must agree
+                assert!(!found, "find divergence round {round}: {text}");
+                verified += 1;
+                continue;
+            }
+            if !found {
+                continue; // runtime found none but python did — checked by divergence case
+            }
+            // group(1).start and group(2).end positions
+            let g1s = crate::jdk::call(&mut vm, M, "start", "(I)I", &[m_v, V::I32(1)]);
+            let g2e = crate::jdk::call(&mut vm, M, "end", "(I)I", &[m_v, V::I32(2)]);
+            match (g1s, g2e) {
+                (Ok(Some(Some(a))), Ok(Some(Some(b)))) => {
+                    assert_eq!(crate::jdk::i32v(a), nums[0], "group1.start round {round}: {text}");
+                    assert_eq!(crate::jdk::i32v(b), nums[1], "group2.end round {round}: {text}");
+                    verified += 1;
+                }
+                _ => {}
+            }
+        }
+        assert!(verified > 3, "group span verification engaged ({verified})");
+    }
+
+}

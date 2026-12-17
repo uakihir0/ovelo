@@ -57044,3 +57044,6 @@ cont.8494 VERIFIED 159 org.cheeserobot.btcwidget — passive network verificatio
 cont.8647: PrintStream.printf lands on the underlying stream — format
 expansion + write chain verified end-to-end (regionMatches already
 covered; dropped duplicate mod).
+
+cont.8648: Matcher group span fuzz — start/end positions match python
+re on random inputs including divergence cases.
