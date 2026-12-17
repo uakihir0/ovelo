@@ -12,5 +12,8 @@ testkit = []
 [dependencies]
 ovelo-error = { path = "../ovelo-error" }
 
+[dev-dependencies]
+flate2 = "1"
+
 [lints]
 workspace = true

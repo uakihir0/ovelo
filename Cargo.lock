@@ -2218,6 +2218,7 @@ dependencies = [
 name = "ovelo-dex"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "ovelo-error",
 ]
 

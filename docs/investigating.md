@@ -55474,3 +55474,7 @@ logic correct — this is purely a Typeface.createFromAsset (or equivalent) chai
 defect. HIGH VALUE TARGET: custom font loading affects chess/piece apps, icon-font
 apps (weather icons etc), and CJK-capable apps across the corpus. Screenshot:
 docs/app-screenshots/org-scid-android-font-substitution-defect-<hash>.png.
+
+cont.8435: real-world dex pin — classes.dex from at least 3 sample APKs
+parse with nonempty method tables (>100 methods aggregate) — the exact
+bytes production loads.
