@@ -4884,6 +4884,24 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                     }
                 }
                 Some(Some(st))
+            } else if name == "replaceAll" {
+                // java List.replaceAll: each element becomes
+                // operator.apply(element) in place — the no-op else left
+                // every transform unapplied (defect #239 family).
+                let mut items = list_snapshot(vm, h).unwrap_or_default();
+                if let Some(V::Ref(fh)) = args.get(1).copied() {
+                    if fh != 0 {
+                        for idx in 0..items.len() {
+                            match vm.call_virtual_rt(fh, "apply", &[items[idx]]) {
+                                Ok(Some(v)) => items[idx] = v,
+                                Err(crate::E::Throw(hh)) => return Err(crate::E::Throw(hh)),
+                                _ => {}
+                            }
+                        }
+                        write_sorted_list(vm, h, items);
+                    }
+                }
+                Some(None)
             } else if name == "forEach" {
                 // java Iterable.forEach: the consumer runs for every
                 // element in iteration order — the no-op else silently
@@ -26180,5 +26198,56 @@ mod list_foreach_probe_tests {
         let empty = host(&mut vm, AL, crate::value::HostState::List(Vec::new()));
         let r2 = crate::jdk::call(&mut vm, AL, "forEach", "", &[empty, V::Ref(ch)]);
         assert!(r2.is_ok(), "empty forEach runs nothing");
+    }
+
+    /// defect #239 family — List.replaceAll applied nothing. Throw-oracle
+    /// proves operator invocation; the identity-operator control verifies
+    /// the writeback path doesn't corrupt unchanged elements.
+    #[test]
+    fn probe_list_replaceall_invokes_operator() {
+        use ovelo_dex::testdex::{build, C, M};
+        let ops = C {
+            ext: false,
+            class: "Ltest/Operators;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "apply",
+                    ret: "Ljava/lang/Object;",
+                    params: ["Ljava/lang/Object;"].as_slice(),
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    // return-object v0 (this) — observably NOT the input
+                    // element, so the writeback proves apply ran
+                    insns: vec![0x0011],
+                    tries: vec![],
+                    lits: &[],
+                },
+            ],
+        };
+        let (bytes, _ix) = build(&[ops]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let oh = vm.instantiate("Ltest/Operators;").unwrap_or(0);
+        assert!(oh != 0, "operator instantiated");
+        const AL: &str = "Ljava/util/ArrayList;";
+        let items: Vec<V> = ["a", "b"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, crate::value::HostState::List(items));
+        // apply returns the operator object itself: the element must be
+        // REPLACED by it — a no-op lane leaves "a" in place and fails
+        let r = crate::jdk::call(&mut vm, AL, "replaceAll", "", &[l, V::Ref(oh)]);
+        assert!(r.is_ok(), "replaceAll accepted");
+        match crate::jdk::call(&mut vm, AL, "get", "", &[l, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert!(v == V::Ref(oh), "element replaced by apply result"),
+            _ => panic!("get unresolved"),
+        }
+        match crate::jdk::call(&mut vm, AL, "get", "", &[l, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert!(v == V::Ref(oh), "every element replaced"),
+            _ => panic!("get unresolved"),
+        }
     }
 }

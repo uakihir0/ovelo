@@ -54683,3 +54683,10 @@ and switches because their not-taken/default edge needs a following
 instruction. The regression pin proves a terminal-`athrow` method compiles
 and preserves the exact guest throwable identity across the compiled invoke
 boundary. Full dexrt suite: 2689 passed / 0 failed.
+
+cont.8366 (defect #239 tail): List.replaceAll was the same no-op shape —
+operator never invoked. Now applies per element with writeback and guest
+exception propagation. Bytecode-oracle lesson: dalvik u16 encoding puts
+the OPCODE IN THE LOW BYTE — return-object v0 is 0x0011 while v1 is
+0x0111; the strong invocation pin is an operator returning `this`
+(observably not the input element), which fails on any no-op lane.
