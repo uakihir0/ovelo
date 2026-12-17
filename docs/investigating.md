@@ -56838,3 +56838,6 @@ positions oracle-exact across random texts.
 
 cont.8597: ByteArray stream round-trip fuzz — mixed single-byte/bulk
 write paths byte-exact.
+
+cont.8598: BigInteger arithmetic fuzz — add/subtract/multiply oracle-
+exact against i128 reference arithmetic.

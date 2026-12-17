@@ -3116,3 +3116,61 @@ mod bigdecimal_contract_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod bigint_fuzz_tests {
+
+    /// BigInteger arithmetic fuzz: add/subtract/multiply of small-range
+    /// randoms verified against i128 reference arithmetic.
+    #[test]
+    fn fuzz_bigint_arithmetic() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BI: &str = "Ljava/math/BigInteger;";
+        let mut seed = 0xb16147u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let mint = |vm: &mut crate::Vm, x: i64| -> V {
+            let sj = crate::jdk::jstr(vm, &x.to_string());
+            let bi = crate::jdk::host(vm, BI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, BI, "<init>", "(Ljava/lang/String;)V", &[bi, sj]);
+            bi
+        };
+        for round in 0..30 {
+            let a = (rng() % 2000) as i64 - 1000;
+            let b = (rng() % 2000) as i64 - 1000;
+            let x = mint(&mut vm, a);
+            let y = mint(&mut vm, b);
+            for (op, want) in [
+                ("add", (a as i128 + b as i128) as i64),
+                ("subtract", (a as i128 - b as i128) as i64),
+                ("multiply", (a as i128 * b as i128) as i64),
+            ] {
+                let r = crate::jdk::call(&mut vm, BI, op, "", &[x, y]);
+                match r {
+                    Ok(Some(Some(res))) => {
+                        let tr = crate::jdk::call(&mut vm, BI, "longValue", "", &[res]);
+                        match tr {
+                            Ok(Some(Some(lv))) => {
+                                assert_eq!(crate::jdk::i64v(lv), want, "{op}({a},{b}) round {round}");
+                            }
+                            other => panic!("longValue unresolved round {round}"),
+                        }
+                    }
+                    other => panic!("{op} unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                }
+            }
+        }
+    }
+
+}
