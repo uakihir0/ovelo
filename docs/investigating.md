@@ -57022,3 +57022,6 @@ literal text, replaceFirst-only-first all exact.
 
 cont.8641: HashSet dedup oracle fuzz — add-return-false/size/contains
 all match the Set contract model. HashSet mints HostState::List.
+
+cont.8642: String.valueOf type-matrix — int/long/double/boolean/null
+renders per java spec.

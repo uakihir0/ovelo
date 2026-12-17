@@ -23079,3 +23079,47 @@ mod matcher_repl_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod valueof_probe_tests {
+
+    /// String.valueOf type-matrix: each overload renders per java spec.
+    #[test]
+    fn probe_valueof_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        for (sig, arg, want) in [
+            ("(I)Ljava/lang/String;", V::I32(42), "42"),
+            ("(I)Ljava/lang/String;", V::I32(-7), "-7"),
+            ("(J)Ljava/lang/String;", V::I64(9999999999), "9999999999"),
+            ("(Z)Ljava/lang/String;", V::I32(1), "true"),
+            ("(Z)Ljava/lang/String;", V::I32(0), "false"),
+            ("(D)Ljava/lang/String;", V::F64(3.5), "3.5"),
+        ] {
+            let r = crate::jdk::call(&mut vm, S, "valueOf", sig, &[arg]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, want, "valueOf{sig} {want}");
+                }
+                other => panic!("valueOf{sig} unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+        // null object → "null"
+        let r = crate::jdk::call(&mut vm, S, "valueOf", "(Ljava/lang/Object;)Ljava/lang/String;", &[V::Ref(0)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "null", "valueOf(null)"),
+            other => panic!("valueOf(obj) unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
+}
