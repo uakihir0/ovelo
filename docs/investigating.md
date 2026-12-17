@@ -54552,3 +54552,8 @@ constant false (setter fluent but never stored) and directory() constant
 null (dropping every configured chdir). Both now store per-builder and
 round-trip; defaults stay java-exact (false / null-inherit). Pseudo keys
 u32::MAX-1531/1532.
+
+cont.8362 (defect #235): TimeZone.setRawOffset/setID discarded. Raw-offset
+override now stores per-zone and applies ahead of tzif/host resolution in
+getRawOffset/getOffset (fixed zones: the two coincide; tzif zones keep
+their DST delta over the overridden raw). Pseudo keys u32::MAX-1533/1534.

@@ -1742,9 +1742,23 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     }
                 }
             }
-            let answer = match raw_std {
-                Some(v) => v,
-                None => zone_offset_ms(vm, zh, at),
+            // java: setRawOffset overrides the standard offset for all
+            // future queries — honored before any tzif/host resolution
+            // (defect #235).
+            let override_raw = pseudo_get(vm, zh, u32::MAX - 1534).map(i64v);
+            let answer = match (override_raw, raw_std) {
+                (Some(o), _) if name == "getRawOffset" => o,
+                (Some(o), _) => {
+                    // getOffset = raw + dst-in-effect; with an overridden
+                    // raw the dst delta of the underlying zone still
+                    // applies, so add the difference.
+                    o + (zone_offset_ms(vm, zh, at) - match raw_std {
+                        Some(v) => v,
+                        None => zone_offset_ms(vm, zh, at),
+                    })
+                }
+                (None, Some(v)) => v,
+                (None, None) => zone_offset_ms(vm, zh, at),
             };
             Some(Some(V::I32(answer as i32)))
         }
@@ -1810,7 +1824,28 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
             Some(None)
         }
-        "setID" | "setRawOffset" => Some(None),
+        "setID" | "setRawOffset" => {
+            // java: TimeZone mutation is real — setID replaces the id
+            // string, setRawOffset overrides the standard offset for all
+            // future queries. Discarding both made custom-zone construction
+            // (SimpleTimeZone then adjust) silently UTC-ish (defect #235).
+            if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
+                if h != 0 {
+                    if name == "setID" {
+                        if let Some(id) = args.get(1).copied().and_then(|v| sv(vm, v)) {
+                            {
+                            let idv = jstr(vm, &id);
+                            pseudo_set(vm, h, u32::MAX - 1533, idv);
+                        }
+                        }
+                    } else {
+                        let off = args.get(1).copied().map(i32v).unwrap_or(0);
+                        pseudo_set(vm, h, u32::MAX - 1534, V::I32(off));
+                    }
+                }
+            }
+            Some(None)
+        }
         "getAvailableIDs" => {
             let u = jstr(vm, "UTC");
             Some(Some(arr(vm, STRING, vec![u])))
@@ -10591,6 +10626,49 @@ mod duration_with_probe_tests {
                 }
             }
             _ => panic!("toInstant unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod timezone_mutation_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #235 — TimeZone.setRawOffset/setID discarded. java: the
+    /// raw-offset override applies to every future getRawOffset/getOffset
+    /// query; for fixed zones the two coincide.
+    #[test]
+    fn probe_timezone_rawoffset_override() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TZ: &str = "Ljava/util/TimeZone;";
+        // fixed +02:00 zone
+        let z = host(&mut vm, TZ, crate::value::HostState::Millis(2 * 3_600_000));
+        // baseline: raw offset +2h
+        match crate::jdk::call(&mut vm, TZ, "getRawOffset", "", &[z]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2 * 3_600_000, "baseline +2h"),
+            other => panic!("getRawOffset unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // setRawOffset(+5h) — override applies
+        let r = crate::jdk::call(&mut vm, TZ, "setRawOffset", "", &[z, V::I32(5 * 3_600_000)]);
+        assert!(r.is_ok(), "setRawOffset accepted");
+        match crate::jdk::call(&mut vm, TZ, "getRawOffset", "", &[z]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 5 * 3_600_000, "override reflected"),
+            _ => panic!("getRawOffset unresolved"),
+        }
+        // fixed zone: getOffset coincides with raw
+        match crate::jdk::call(&mut vm, TZ, "getOffset", "", &[z, V::I64(1_700_000_000_000)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 5 * 3_600_000, "fixed-zone offset follows raw"),
+            _ => panic!("getOffset unresolved"),
         }
     }
 }
