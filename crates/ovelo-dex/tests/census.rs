@@ -335,3 +335,132 @@ fn invoke_kind_census() {
         println!("  classes{dex_i}.dex: {:?}", local);
     }
 }
+
+#[test]
+#[ignore]
+fn invoke_owner_shape_census() {
+    let dir = std::env::var("CENSUS_DEX_DIR").unwrap_or_else(|_| "/tmp/feeder-dex".into());
+    let mut dexes = Vec::new();
+    for entry in std::fs::read_dir(&dir).expect("dex dir") {
+        let p = entry.unwrap().path();
+        if p.extension().is_some_and(|e| e == "dex") {
+            dexes.push(DexFile::open(std::fs::read(&p).unwrap()).unwrap());
+        }
+    }
+    assert!(!dexes.is_empty(), "no dex files in {dir}");
+
+    fn family(owner: &str) -> &'static str {
+        if owner.starts_with("Ljava/") || owner.starts_with("Ljavax/") {
+            "java/javax"
+        } else if owner.starts_with("Landroid/") || owner.starts_with("Landroidx/") {
+            "android/androidx"
+        } else if owner.starts_with("Lkotlin/") || owner.starts_with("Lkotlinx/") {
+            "kotlin/kotlinx"
+        } else if owner.starts_with("Lorg/") || owner.starts_with("Lcom/google/") {
+            "org+com.google"
+        } else if owner.starts_with("Lokhttp3/") || owner.starts_with("Lretrofit2/") {
+            "okhttp/retrofit"
+        } else if owner.starts_with("Lio/") || owner.starts_with("Lcom/squareup/") {
+            "io+squareup"
+        } else {
+            "app/other"
+        }
+    }
+    fn filtered(owner: &str) -> bool {
+        owner.starts_with("Ljava/")
+            || owner.starts_with("Ljavax/")
+            || owner.starts_with("Landroid/")
+            || owner.starts_with("Landroidx/")
+            || owner.starts_with("Lkotlin/")
+            || owner.starts_with("Lkotlinx/")
+            || owner.starts_with("Lj$/")
+            || owner.starts_with("Lorg/bouncycastle/")
+            || owner.starts_with("Lorg/koin/")
+            || owner.starts_with("Lio/ktor/")
+            || owner.starts_with("Lorg/json/")
+            || owner.starts_with("Lorg/apache/")
+            || owner.starts_with("Lorg/w3c/")
+            || owner.starts_with("Lorg/xml/")
+            || owner.starts_with("Lorg/xmlpull/")
+            || owner.starts_with("Lorg/chromium/")
+            || owner.starts_with("Lorg/conscrypt/")
+            || owner.starts_with("Ldalvik/")
+            || owner.starts_with("Lsun/")
+            || owner.starts_with("Lokhttp3/")
+            || owner.starts_with("Lokio/")
+            || owner.starts_with("Lgofeedandroid/")
+            || owner.starts_with("Ljunit/")
+            || owner.starts_with("Lcoil3/")
+            || owner.starts_with("Lcom/android/")
+            || owner.starts_with("Lcom/sun/")
+            || owner.starts_with("Lcom/google/android/")
+            || owner.starts_with("Lorg/fdroid/")
+            || owner.starts_with("Lorg/ietf/")
+            || owner.starts_with("Lorg/jsoup/")
+    }
+
+    let kind_names = ["virtual", "super", "direct", "static", "interface"];
+    let mut insn = [0usize; 5];
+    let mut filtered_insn = [0usize; 5];
+    let mut family_insn: std::collections::HashMap<&'static str, [usize; 5]> = Default::default();
+    let mut direct_names: std::collections::HashMap<String, usize> = Default::default();
+    let mut static_names: std::collections::HashMap<String, usize> = Default::default();
+    let mut unique: std::collections::HashMap<(String, String, u8), usize> = Default::default();
+    let mut direct_ctor = [0usize; 2];
+    let mut direct_nonctor = [0usize; 2];
+    for dex in &dexes {
+        for (_cidx, em) in dex.methods().unwrap() {
+            if em.code_off == 0 { continue }
+            let Ok(Some(code)) = dex.code_item(em.code_off) else { continue };
+            let Ok(table) = decode_all(&code.insns) else { continue };
+            for ins in table.iter().filter(|i| !i.is_payload()) {
+                let slot = match ins.opcode {
+                    0x6e | 0x74 => 0,
+                    0x6f | 0x75 => 1,
+                    0x70 | 0x76 => 2,
+                    0x71 | 0x77 => 3,
+                    0x72 | 0x78 => 4,
+                    _ => continue,
+                };
+                let Some(midx) = ins.idx else { continue };
+                let Ok(mid) = dex.method(midx) else { continue };
+                let owner = dex.type_descriptor(mid.class_idx.into()).unwrap_or_default();
+                let name = dex.string(mid.name_idx).unwrap_or_default();
+                insn[slot] += 1;
+                if filtered(&owner) { filtered_insn[slot] += 1; }
+                family_insn.entry(family(&owner)).or_default()[slot] += 1;
+                *unique.entry((owner.clone(), name.clone(), slot as u8)).or_default() += 1;
+                if slot == 2 {
+                    *direct_names.entry(format!("{owner}.{name}")).or_default() += 1;
+                    let fi = usize::from(filtered(&owner));
+                    if name == "<init>" || name == "<clinit>" { direct_ctor[fi] += 1; } else { direct_nonctor[fi] += 1; }
+                }
+                if slot == 3 {
+                    *static_names.entry(format!("{owner}.{name}")).or_default() += 1;
+                }
+            }
+        }
+    }
+    println!("== declared-owner shape census ==");
+    println!("kind: total / owner-filtered / unfiltered");
+    for i in 0..5 {
+        println!("  {:>9}: {} / {} / {}", kind_names[i], insn[i], filtered_insn[i], insn[i] - filtered_insn[i]);
+    }
+    println!("== family x kind matrix (v,super,direct,static,interface) ==");
+    let mut rows: Vec<_> = family_insn.into_iter().collect();
+    rows.sort_by_key(|r| std::cmp::Reverse(r.1.iter().sum::<usize>()));
+    for (fam, row) in rows {
+        println!("  {fam:>16}: {:?}", row);
+    }
+    println!("== top direct refs ==");
+    let mut rows: Vec<_> = direct_names.into_iter().collect();
+    rows.sort_by_key(|r| std::cmp::Reverse(r.1));
+    for (n, c) in rows.iter().take(30) { println!("  {c:>6} {n}"); }
+    println!("== top static refs ==");
+    let mut rows: Vec<_> = static_names.into_iter().collect();
+    rows.sort_by_key(|r| std::cmp::Reverse(r.1));
+    for (n, c) in rows.iter().take(30) { println!("  {c:>6} {n}"); }
+    println!("direct ctor filtered/unfiltered: {}/{:?}", direct_ctor[1], direct_ctor[0]);
+    println!("direct nonctor filtered/unfiltered: {}/{:?}", direct_nonctor[1], direct_nonctor[0]);
+    println!("unique owner/name/kind refs: {}", unique.len());
+}

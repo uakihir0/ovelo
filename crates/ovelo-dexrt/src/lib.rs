@@ -18104,7 +18104,12 @@ impl Vm {
             self.resolve_defined(callee_midx).ok()?
         };
         let ms = self.method_sig(loc.midx).ok()?;
-        if ms.1.starts_with('<') {
+        // Exact dex constructors are lane-eligible on invoke-direct:
+        // the lane bypasses only outer typed dispatch, while the constructor
+        // body itself and every inner invoke still execute exactly. Class
+        // initializers retain the blanket exclusion because they are not a
+        // normal invoke-direct callee shape.
+        if ms.1.starts_with('<') && !(kind_tag == 2 && ms.1 == "<init>") {
             permanent_miss!();
         }
         // Compose owner methods deliberately re-enter framework machinery
@@ -50449,6 +50454,184 @@ mod aot_invoke_tests {
         );
     }
 
+
+    /// Constructor lane pin: a compiled invoke-direct to an exact dex
+    /// `<init>` body may use the raw-lane path because constructor bodies
+    /// still execute exactly and inner invokes re-enter ordinary dispatch.
+    /// The field write proves the constructor ran; the hit counter proves
+    /// the proof did not come from the typed trampoline fallback.
+    #[test]
+    fn aot_constructor_lane_executes_field_init_and_counts_hit() {
+        method_flags("LAotCtor;", "<init>", 0x10002);
+        method_flags("LAotCtorRunner;", "make", 0x9);
+        let ctor = C {
+            ext: false,
+            class: "LAotCtor;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "x")],
+            methods: vec![M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    0x7012, // const/4 v0,7
+                    0x1059, 0x0000, // iput v0,v1(this),x (patched)
+                    0x000e,
+                ],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LAotCtorRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "make",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0,LAotCtor (patched)
+                    0x1070, 0x0000, 0x0000, // invoke-direct {v0},<init> (patched)
+                    0x0152, 0x0000, // iget v1,v0,x (patched)
+                    0x010f,
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[ctor, runner]);
+        let ty = ix.t("LAotCtor;") as u16;
+        let mi = ix.m("LAotCtor;", "<init>") as u16;
+        let fx = ix.f("LAotCtor;", "x") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+                0x1070 => bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes()),
+                0x1059 | 0x0152 => bytes[i + 2..i + 4].copy_from_slice(&fx.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 2, "constructor and runner must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_lane_hits.set(0);
+        let got = vm.run("LAotCtorRunner;", "make", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(7)))), "constructor field write: {got:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 1, "constructor dispatch must lane");
+    }
+
+    /// Constructor lane A/B: allocation plus exact dex `<init>` inside a
+    /// compiled loop, comparing interpreter, typed trampoline and lane.
+    /// Lane hits are counted exactly so fallback cannot masquerade as speed.
+    #[test]
+    #[ignore]
+    fn aot_constructor_lane_throughput() {
+        method_flags("LAotCtorBench;", "<init>", 0x10002);
+        method_flags("LAotCtorBench;", "loop", 0x9);
+        let cls = C {
+            ext: false,
+            class: "LAotCtorBench;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "x")],
+            methods: vec![
+                M {
+                    name: "<init>",
+                    lits: &[],
+                    ret: "V",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![
+                        0x7012,
+                        0x1059, 0x0000,
+                        0x000e,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "loop",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I"],
+                    is_virtual: false,
+                    regs: 6,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x0012,
+                        0x0112,
+                        0x5135, 0x000e,
+                        0x0222, 0x0000,
+                        0x1070, 0x0000, 0x0002,
+                        0x2352, 0x0000,
+                        0x0090, 0x0300,
+                        0x01d8, 0x0101,
+                        0xf328,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[cls]);
+        let ty = ix.t("LAotCtorBench;") as u16;
+        let mi = ix.m("LAotCtorBench;", "<init>") as u16;
+        let fx = ix.f("LAotCtorBench;", "x") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+                0x1070 => bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes()),
+                0x1059 | 0x2352 => bytes[i + 2..i + 4].copy_from_slice(&fx.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let measure = |aot: bool, lane: bool| {
+            let mut v = Vm::new(DexFile::open(bytes.clone()).unwrap()).unwrap();
+            if aot {
+                assert_eq!(v.enable_aot(), 2, "constructor and loop must compile");
+            }
+            let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+            assert!(v.run("LAotCtorBench;", "loop", &[V::I32(100)]).unwrap().is_some());
+            let n: i32 = 200_000;
+            AOT_LANE_TEST_OVERRIDE.with(|c| c.set(if lane { 1 } else { 2 }));
+            v.aot_lane_hits.set(0);
+            let t0 = std::time::Instant::now();
+            let r = v.run("LAotCtorBench;", "loop", &[V::I32(n)]).unwrap();
+            let dt = t0.elapsed();
+            AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+            assert!(matches!(r, Some(V::I32(x)) if x == n * 7), "loop result {r:?}");
+            if lane {
+                assert_eq!(v.aot_lane_hits.get(), n as u64, "constructor lane must not fall back");
+            }
+            dt.as_nanos() as f64 / n as f64
+        };
+        let interp = measure(false, false);
+        let trampoline = measure(true, false);
+        let lane = measure(true, true);
+        eprintln!(
+            "[bench] aot-ctor-invoke interpreted {interp:.0} ns/iter vs trampoline {trampoline:.0} vs lane {lane:.0}"
+        );
+    }
 
     /// Receiver-class keyed virtual lane pin: a positive decision for one
     /// implementation must not leak into another receiver class, while a
