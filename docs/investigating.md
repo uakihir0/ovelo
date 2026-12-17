@@ -54993,3 +54993,15 @@ release measurement after the metadata cache showed no reproducible delta
 at the current 1ns bench resolution (lane 10-12ns in both lanes across 7
 rounds); the change is retained as strictly less unnecessary work rather
 than as a measured win, and remains independently revertible.
+
+cont.8384: compiled-frame shape now carries the immutable rooting bit. The
+separate rootless HashSet was a second hash lookup on every native dispatch
+after the metadata cache landed. Compilation now records
+(registers_size, ins_size, needs_rooting) as one shape tuple; positive lane
+decisions carry that bit end to end, typed dispatch reads it from the same
+metadata lookup, and the defensive fallback conservatively roots. The
+rootless table is gone rather than duplicated. Controlled alternating
+release measurement (9 rounds) moved the static lane mean from about
+10.7ns to 9.7ns/invoke; typed trampoline dispatch was unchanged within
+noise. The gain is small but consistent with removing exactly one hot-path
+table probe, and the metadata regression pin now covers the rooting bit.
