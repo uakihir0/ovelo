@@ -56928,3 +56928,6 @@ cont.8614: Instant arithmetic oracle fuzz — plus/minus seconds exact.
 
 cont.8615: Duration conversion oracle fuzz — millis/nanos/seconds
 cross-conversions exact.
+
+cont.8616: String.format numeric width oracle fuzz — right-aligned
+space-padding exact for random signs/widths.

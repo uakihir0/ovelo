@@ -22444,3 +22444,56 @@ mod parseint_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod format_numeric_fuzz_tests {
+
+    /// String.format numeric oracle fuzz: random integers through %d
+    /// width/precision variants verified against a rust reference
+    /// formatter implementing java semantics.
+    #[test]
+    fn fuzz_format_numeric_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let mut seed = 0xf02u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..30 {
+            let v = (rng() % 100000) as i32;
+            let neg = rng() % 2 == 0;
+            let val = if neg { -v } else { v };
+            let width = 1 + rng() % 10;
+            // java %Nd: right-aligned space-padded; negative keeps sign
+            let fmt = format!("%{width}d");
+            let digits = val.to_string();
+            let want = if digits.len() >= width as usize {
+                digits.clone()
+            } else {
+                format!("{}{}", " ".repeat(width as usize - digits.len()), digits)
+            };
+            let fj = crate::jdk::jstr(&mut vm, &fmt);
+            let bx = super::boxed_integer(&mut vm, val);
+            let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![bx]);
+            let r = crate::jdk::call(&mut vm, S, "format", "", &[fj, arr]);
+            match r {
+                Ok(Some(Some(res))) => {
+                    let got = crate::jdk::sv(&vm, res).unwrap_or_default();
+                    assert_eq!(got, want, "format({fmt},{val}) round {round}");
+                }
+                other => panic!("format unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
+}
