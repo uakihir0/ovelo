@@ -55344,3 +55344,6 @@ one-shot digest (concatenation semantics).
 
 cont.8420: Scanner deep contract pinned — custom regex delimiters ([,;]
 splitting), hasNextInt/nextInt sequence with negatives.
+
+cont.8421: Shift_JIS encoding width oracle — 7 hiragana/kanji encode to
+exactly 14 bytes (double-byte correctness for Japanese content).
