@@ -27201,3 +27201,69 @@ mod linkedhashmap_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod treemap_order_probe_tests {
+
+    /// TreeMap sorted-order contract: keys iterate in natural ordering
+    /// regardless of insertion order; firstKey/lastKey exact.
+    #[test]
+    fn probe_treemap_sorted_order() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TM: &str = "Ljava/util/TreeMap;";
+        let m = crate::jdk::host(&mut vm, TM, crate::value::HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[m]);
+        for (k, x) in [("zebra", 1), ("alpha", 2), ("mike", 3)] {
+            let kj = crate::jdk::jstr(&mut vm, k);
+            let e = super::boxed_integer(&mut vm, x);
+            let _ = crate::jdk::call(&mut vm, TM, "put", "", &[m, kj, e]);
+        }
+        let fk = crate::jdk::call(&mut vm, TM, "firstKey", "", &[m]);
+        match fk {
+            Ok(Some(Some(v))) => {
+                let g = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(g, "alpha", "firstKey natural ordering, got {g}");
+            }
+            other => panic!("firstKey unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        let lk = crate::jdk::call(&mut vm, TM, "lastKey", "", &[m]);
+        match lk {
+            Ok(Some(Some(v))) => {
+                let g = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(g, "zebra", "lastKey natural ordering, got {g}");
+            }
+            other => panic!("lastKey unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // keySet iteration in sorted order
+        let ks = crate::jdk::call(&mut vm, TM, "keySet", "", &[m]);
+        if let Ok(Some(Some(keyset))) = ks {
+            let it_r = crate::jdk::call(&mut vm, "Ljava/util/Set;", "iterator", "", &[keyset]);
+            if let Ok(Some(Some(it))) = it_r {
+                let mut order = Vec::new();
+                for _ in 0..4 {
+                    let hn = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "hasNext", "", &[it]);
+                    match hn {
+                        Ok(Some(Some(v))) if crate::jdk::i32v(v) == 0 => break,
+                        Ok(Some(Some(_))) => {}
+                        _ => break,
+                    }
+                    let nx = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "", &[it]);
+                    if let Ok(Some(Some(v))) = nx {
+                        order.push(crate::jdk::sv(&vm, v).unwrap_or_default());
+                    }
+                }
+                assert_eq!(order, vec!["alpha", "mike", "zebra"], "sorted iteration, got {order:?}");
+            }
+        }
+    }
+
+}

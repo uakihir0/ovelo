@@ -56754,3 +56754,6 @@ cont.8583: bulk collection operations oracle fuzz — removeAll/retainAll
 size+content+order exact across random inputs.
 
 cont.8584: LinkedHashMap insertion-order iteration pinned exactly.
+
+cont.8585: TreeMap sorted-order contract pinned — firstKey/lastKey and
+iteration in natural ordering.
