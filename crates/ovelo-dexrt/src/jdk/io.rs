@@ -66464,3 +66464,51 @@ mod readutf_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod bbview_probe_tests {
+
+    /// ByteBuffer view-sharing semantics: a write through asIntBuffer
+    /// view is visible in the parent ByteBuffer's bytes — same backing.
+    #[test]
+    fn probe_bb_view_sharing() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BB: &str = "Ljava/nio/ByteBuffer;";
+        const IB: &str = "Ljava/nio/IntBuffer;";
+        // allocate 8 bytes
+        let ar = crate::jdk::call(&mut vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(8)]);
+        let bb = match ar {
+            Ok(Some(Some(v))) => v,
+            other => panic!("allocate unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let vr = crate::jdk::call(&mut vm, BB, "asIntBuffer", "", &[bb]);
+        let ib = match vr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("asIntBuffer unresolved"),
+        };
+        // write 0x01020304 through the int view
+        let pr = crate::jdk::call(&mut vm, IB, "put", "(I)Ljava/nio/IntBuffer;", &[ib, V::I32(0x01020304)]);
+        assert!(pr.is_ok(), "intview put");
+        // parent byte 0 should be 0x01 (big-endian default)
+        let gr = crate::jdk::call(&mut vm, BB, "get", "(I)B", &[bb, V::I32(0)]);
+        match gr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) & 0xFF, 0x01, "view write visible in parent (BE)"),
+            other => panic!("parent get unresolved"),
+        }
+        let gr3 = crate::jdk::call(&mut vm, BB, "get", "(I)B", &[bb, V::I32(3)]);
+        match gr3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) & 0xFF, 0x04, "byte 3 = low byte"),
+            other => panic!("parent get3 unresolved"),
+        }
+    }
+
+}

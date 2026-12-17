@@ -57334,3 +57334,6 @@ cont.8505 VERIFIED 167 uk.megalith.lidar — passive network verification (stron
 
 cont.8701: DecimalFormat HALF_EVEN midpoint pin — 2.25 formats 2.2 at
 one decimal (java default rounding exact).
+
+cont.8702: ByteBuffer view-sharing pin — asIntBuffer writes visible in
+parent bytes big-endian.
