@@ -56835,3 +56835,6 @@ hashing exactly.
 
 cont.8596: Matcher find-sequence fuzz — non-overlapping advancing match
 positions oracle-exact across random texts.
+
+cont.8597: ByteArray stream round-trip fuzz — mixed single-byte/bulk
+write paths byte-exact.

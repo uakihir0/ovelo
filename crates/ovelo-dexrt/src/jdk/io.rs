@@ -64637,3 +64637,63 @@ mod matcher_seq_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod bastream_fuzz_tests {
+
+    /// ByteArray stream round-trip fuzz: random byte sequences survive
+    /// write-then-read exactly, including single-byte and bulk paths.
+    #[test]
+    fn fuzz_bastream_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        const BAI: &str = "Ljava/io/ByteArrayInputStream;";
+        let mut seed = 0xba57u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let len = 1 + rng() as usize % 64;
+            let payload: Vec<i32> = (0..len).map(|_| (rng() % 256) as i32).collect();
+            let os = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[os]);
+            // write mixed single bytes and bulk chunks
+            let mut written = 0;
+            while written < payload.len() {
+                if rng() % 2 == 0 || payload.len() - written < 3 {
+                    let _ = crate::jdk::call(&mut vm, BAO, "write", "(I)V", &[os, V::I32(payload[written])]);
+                    written += 1;
+                } else {
+                    let chunk_len = (2 + rng() as usize % 3).min(payload.len() - written);
+                    let chunk: Vec<V> = payload[written..written + chunk_len].iter().map(|b| V::I32(*b)).collect();
+                    let arr = crate::jdk::arr(&mut vm, "B", chunk);
+                    let _ = crate::jdk::call(&mut vm, BAO, "write", "([BII)V", &[os, arr, V::I32(0), V::I32(chunk_len as i32)]);
+                    written += chunk_len;
+                }
+            }
+            // extract bytes
+            let tr = crate::jdk::call(&mut vm, BAO, "toByteArray", "", &[os]);
+            let got: Vec<i32> = match tr {
+                Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v) & 0xff).collect(),
+                    _ => panic!("not array round {round}"),
+                },
+                other => panic!("toByteArray unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let want: Vec<i32> = payload.iter().map(|b| b & 0xff).collect();
+            assert_eq!(got.len(), want.len(), "length round {round}");
+            assert_eq!(got, want, "byte-exact round {round}");
+        }
+    }
+
+}
