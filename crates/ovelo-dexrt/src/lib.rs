@@ -1188,12 +1188,59 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 std::env::var_os("OVELO_NO_SWTFAST").is_none()
                     && std::env::var_os("OVELO_NO_FP_OIC").is_none()
             });
-            if oic && !null_receiver && vm.fastpath_of(callee_midx) == 1 {
+            let fp = vm.fastpath_of(callee_midx);
+            if oic && !null_receiver && fp == 1 {
                 #[cfg(test)]
                 {
                     vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                 }
                 return 0;
+            }
+            // fp==2 — kotlin `Intrinsics.checkNotNullParameter(Object,
+            // String)`: with a non-null value the dex body is observably
+            // empty, so the static invoke is a bit-exact no-op. Null values
+            // fall through to the ordinary dispatcher, which runs the dex
+            // body building the exact NPE. Static method: raw lane zero is
+            // the checked object itself.
+            {
+                static CNLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let cnl = *CNLC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_FP_CNLC").is_none()
+                });
+                if cnl && fp == 2 && raw.first().copied().unwrap_or(0) != 0 {
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return 0;
+                }
+            }
+            // fp==3 — kotlin `mapCapacity(Int)`: pure integer/float
+            // arithmetic on a constant formula, bit-identical to the dex
+            // body for every input (the invoke-side fast path proves the
+            // same arithmetic). Static single-int method: one raw lane.
+            {
+                static MCC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let mcc = *MCC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_FP_MCC").is_none()
+                });
+                if mcc && fp == 3 && nargs == 1 {
+                    let n = raw[0] as i32;
+                    let r = if n < 3 {
+                        n.wrapping_add(1)
+                    } else if n < (1 << 30) {
+                        ((n as f32 / 0.75f32) + 1.0f32) as i32
+                    } else {
+                        i32::MAX
+                    };
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return r as i64;
+                }
             }
         }
         #[cfg(test)]
@@ -51391,6 +51438,151 @@ mod aot_invoke_tests {
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
         assert!(matches!(got, Ok(Some(V::I32(7)))), "constructor field init must survive: {got:?}");
         assert!(vm.aot_fp_lane_hits.get() >= 1, "Object.<init> chain must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_check_not_null_parameter_nonnull() {
+        method_flags("LFp2Runner;", "check", 0x9);
+        let intrinsics = C {
+            ext: false,
+            class: "Lkotlin/jvm/internal/Intrinsics;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "checkNotNullParameter",
+                lits: &[],
+                ret: "V",
+                params: &["Ljava/lang/Object;", "Ljava/lang/String;"],
+                is_virtual: false,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        };
+        let x = C {
+            ext: false,
+            class: "LFp2X;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp2Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "check",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 2,
+                ins: 0,
+                outs: 2,
+                insns: vec![
+                    0x0022, 0x0000, // new-instance v0,LFp2X (patched)
+                    0x2071, 0x0000, 0x0000, // invoke-static {v0,v0},checkNotNullParameter (patched)
+                    0x5112, // const/4 v1,5
+                    0x010f, // return v1
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[intrinsics, x, runner]);
+        let ty = ix.t("LFp2X;") as u16;
+        let cm = ix.m("Lkotlin/jvm/internal/Intrinsics;", "checkNotNullParameter") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x0022 => bytes[i + 2..i + 4].copy_from_slice(&ty.to_le_bytes()),
+                0x2071 => bytes[i + 2..i + 4].copy_from_slice(&cm.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 2, "intrinsics stub and runner must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let got = vm.run("LFp2Runner;", "check", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(5)))), "non-null check must be a no-op: {got:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 1, "checkNotNullParameter must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_map_capacity_arithmetic() {
+        method_flags("LFp3Runner;", "check", 0x9);
+        let maps = C {
+            ext: false,
+            class: "Lkotlin/collections/MapsKt__MapsJVMKt;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "mapCapacity",
+                lits: &[],
+                ret: "I",
+                params: &["I"],
+                is_virtual: false,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp3Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "check",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 1,
+                insns: vec![
+                    0x7012, // const/4 v0,7
+                    0x1071, 0x0000, 0x0000, // invoke-static {v0},mapCapacity (patched)
+                    0x000c, // move-result v0
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[maps, runner]);
+        let mm = ix.m("Lkotlin/collections/MapsKt__MapsJVMKt;", "mapCapacity") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1071 {
+                bytes[i + 2..i + 4].copy_from_slice(&mm.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 2, "mapCapacity stub and runner must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let got = vm.run("LFp3Runner;", "check", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        // mapCapacity(7) = ((7 / 0.75) + 1) truncated = 10
+        assert!(matches!(got, Ok(Some(V::I32(10)))), "fp lane arithmetic must match the dex formula: {got:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 1, "mapCapacity must hit the fastpath lane");
     }
 
     /// Constructor lane A/B: allocation plus exact dex `<init>` inside a
