@@ -108,3 +108,36 @@ mod tests {
         assert!((b as i32 - 50).abs() <= 1);
     }
 }
+
+/// sRGB transfer-function exhaustive pins: all 256 inputs round-trip
+/// and the curve is monotonic.
+#[cfg(test)]
+mod srgb_exhaustive_tests {
+    use super::{linear_to_srgb, srgb_to_linear};
+
+    #[test]
+    fn probe_srgb_roundtrip_exhaustive() {
+        let mut failures = Vec::new();
+        for c in 0..=255u8 {
+            let lin = srgb_to_linear(c);
+            let back = linear_to_srgb(lin);
+            if back != c {
+                failures.push((c, back));
+            }
+        }
+        assert!(failures.is_empty(), "round-trip failures: {failures:?}");
+    }
+
+    #[test]
+    fn probe_srgb_monotonic() {
+        let mut prev = -1.0f32;
+        for c in 0..=255u8 {
+            let lin = srgb_to_linear(c);
+            assert!(lin >= prev, "monotonic at {c}: {lin} < {prev}");
+            prev = lin;
+        }
+        // endpoints
+        assert_eq!(srgb_to_linear(0), 0.0);
+        assert!((srgb_to_linear(255) - 1.0).abs() < 1e-6);
+    }
+}

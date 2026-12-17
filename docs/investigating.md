@@ -57292,3 +57292,6 @@ century boundaries exact.
 
 cont.8693: SharedPreferences XML round-trip fuzz — adversarial keys/
 values with XML-special chars, unicode, emoji exact.
+
+cont.8694: sRGB transfer exhaustive pins — all 256 round-trip exact,
+curve monotonic.
