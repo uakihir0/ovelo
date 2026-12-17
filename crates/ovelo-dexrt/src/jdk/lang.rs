@@ -23353,3 +23353,68 @@ mod indexbound_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod builder_mut_fuzz_tests {
+
+    /// StringBuilder reverse/insert/delete oracle fuzz: positional
+    /// mutations match a rust model exactly.
+    #[test]
+    fn fuzz_builder_mutations() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let mut seed = 0xbd2e7u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let mut engaged = 0;
+        for round in 0..20 {
+            let len = 3 + rng() as usize % 7;
+            let text: String = (0..len).map(|_| (b'a' + (rng() % 26) as u8) as char).collect();
+            let tj = crate::jdk::jstr(&mut vm, &text);
+            let sb = crate::jdk::host(&mut vm, SB, crate::value::HostState::StrBuf(String::new()));
+            let _ = crate::jdk::call(&mut vm, SB, "<init>", "(Ljava/lang/String;)V", &[sb, tj]);
+            let mut model: Vec<char> = text.chars().collect();
+            match rng() % 3 {
+                0 => {
+                    // reverse
+                    let _ = crate::jdk::call(&mut vm, SB, "reverse", "", &[sb]);
+                    model.reverse();
+                }
+                1 => {
+                    // insert(offset, str)
+                    let pos = rng() as usize % (model.len() + 1);
+                    let ins = "Q";
+                    let ij = crate::jdk::jstr(&mut vm, ins);
+                    let _ = crate::jdk::call(&mut vm, SB, "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb, V::I32(pos as i32), ij]);
+                    model.insert(pos, 'Q');
+                }
+                _ => {
+                    // deleteCharAt
+                    let pos = rng() as usize % model.len();
+                    let _ = crate::jdk::call(&mut vm, SB, "deleteCharAt", "(I)Ljava/lang/StringBuilder;", &[sb, V::I32(pos as i32)]);
+                    model.remove(pos);
+                }
+            }
+            let tr = crate::jdk::call(&mut vm, SB, "toString", "", &[sb]);
+            if let Ok(Some(Some(v))) = tr {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                let want: String = model.iter().collect();
+                assert_eq!(got, want, "builder mutation round {round}");
+                engaged += 1;
+            }
+        }
+        assert!(engaged >= 20, "mutation fuzz engaged ({engaged})");
+    }
+
+}

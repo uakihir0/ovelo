@@ -57118,3 +57118,6 @@ removed, and prior segment's dead channel-arm block removed.
 cont.8657: nowrap raw-deflate wire fuzz — python wbits=-15 decodes the
 runtime output and Inflater(true) round-trips it. #256 both formats
 now fuzz-verified.
+
+cont.8658: StringBuilder reverse/insert/deleteCharAt oracle fuzz —
+positional mutations exact.
