@@ -63054,6 +63054,99 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// AES-CBC round-trip fuzz: random keys/ivs/plaintexts encrypt then
+    /// decrypt byte-exact.
+    #[test]
+    fn fuzz_aes_cbc_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljavax/crypto/Cipher;";
+        const KS: &str = "Ljavax/crypto/spec/SecretKeySpec;";
+        const IV: &str = "Ljavax/crypto/spec/IvParameterSpec;";
+        let mut seed = 0xae5u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for _ in 0..15 {
+            let key_bytes: Vec<u8> = (0..16).map(|_| (rng() % 256) as u8).collect();
+            let iv_bytes: Vec<u8> = (0..16).map(|_| (rng() % 256) as u8).collect();
+            let plen = (rng() % 100 + 1) as usize;
+            let plain: Vec<u8> = (0..plen).map(|_| (rng() % 256) as u8).collect();
+            let ka = super::byte_arr(&mut vm, &key_bytes);
+            let key = crate::jdk::host(&mut vm, KS, crate::value::HostState::Empty);
+            let algo = crate::jdk::jstr(&mut vm, "AES");
+            let _ = crate::jdk::call(&mut vm, KS, "<init>", "([BLjava/lang/String;)V", &[key, ka, algo]);
+            let ia = super::byte_arr(&mut vm, &iv_bytes);
+            let iv = crate::jdk::host(&mut vm, IV, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, IV, "<init>", "([B)V", &[iv, ia]);
+            let tj = crate::jdk::jstr(&mut vm, "AES/CBC/PKCS5Padding");
+            // encrypt
+            let c1 = match crate::jdk::call(&mut vm, C, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[tj]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("cipher getInstance unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let _ = crate::jdk::call(&mut vm, C, "init", "", &[c1, V::I32(1), key, iv]);
+            let pa = super::byte_arr(&mut vm, &plain);
+            let er = crate::jdk::call(&mut vm, C, "doFinal", "", &[c1, pa]);
+            let cipher_bytes: Vec<u8> = match er {
+                Ok(Some(Some(v))) => {
+                    if let V::Ref(ah) = v {
+                        match vm.heap.get(ah) {
+                            Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| (crate::jdk::i32v(*x) & 0xff) as u8).collect(),
+                            _ => Vec::new(),
+                        }
+                    } else {
+                        Vec::new()
+                    }
+                }
+                other => panic!("encrypt doFinal unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            assert!(!cipher_bytes.is_empty(), "ciphertext non-empty");
+            assert_ne!(cipher_bytes[..plen.min(cipher_bytes.len())], plain[..], "ciphertext differs from plaintext");
+            // decrypt
+            let tj2 = crate::jdk::jstr(&mut vm, "AES/CBC/PKCS5Padding");
+            let c2 = match crate::jdk::call(&mut vm, C, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[tj2]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("cipher2 unresolved"),
+            };
+            let ka2 = super::byte_arr(&mut vm, &key_bytes);
+            let key2 = crate::jdk::host(&mut vm, KS, crate::value::HostState::Empty);
+            let algo2 = crate::jdk::jstr(&mut vm, "AES");
+            let _ = crate::jdk::call(&mut vm, KS, "<init>", "([BLjava/lang/String;)V", &[key2, ka2, algo2]);
+            let ia2 = super::byte_arr(&mut vm, &iv_bytes);
+            let iv2 = crate::jdk::host(&mut vm, IV, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, IV, "<init>", "([B)V", &[iv2, ia2]);
+            let _ = crate::jdk::call(&mut vm, C, "init", "", &[c2, V::I32(2), key2, iv2]);
+            let ca = super::byte_arr(&mut vm, &cipher_bytes);
+            let dr = crate::jdk::call(&mut vm, C, "doFinal", "", &[c2, ca]);
+            match dr {
+                Ok(Some(Some(v))) => {
+                    let got: Vec<u8> = if let V::Ref(ah) = v {
+                        match vm.heap.get(ah) {
+                            Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| (crate::jdk::i32v(*x) & 0xff) as u8).collect(),
+                            _ => Vec::new(),
+                        }
+                    } else {
+                        Vec::new()
+                    };
+                    assert_eq!(got, plain, "aes round-trip len {plen}");
+                }
+                other => panic!("decrypt doFinal unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
     /// MessageDigest standard test vectors — SHA-256/SHA-1/MD5 against
     /// published reference digests.
     #[test]

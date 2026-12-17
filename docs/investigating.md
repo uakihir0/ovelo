@@ -56497,3 +56497,6 @@ and adversarial orderings, all clean.
 
 cont.8543: MessageDigest standard vectors — SHA-256/SHA-1/MD5 against
 published references including the empty-input edges, all exact.
+
+cont.8544: AES-CBC round-trip fuzz — random keys/ivs/plaintexts with
+PKCS5 padding, byte-exact decryption, ciphertext actually differs.
