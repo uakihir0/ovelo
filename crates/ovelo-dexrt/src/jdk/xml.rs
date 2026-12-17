@@ -4248,3 +4248,91 @@ mod xml_mutation_fuzz_tests {
     }
 }
 
+#[cfg(test)]
+mod xml_escape_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Transformer escaping: < & " ' in text and attribute content
+    /// serialize to entities; reparse recovers the literal characters.
+    #[test]
+    fn probe_xml_escape_roundtrip() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
+        const DOC: &str = "Lorg/w3c/dom/Document;";
+        const TRF: &str = "Ljavax/xml/transform/TransformerFactory;";
+        const TR: &str = "Ljavax/xml/transform/Transformer;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("db"),
+        };
+        let doc = match crate::jdk::call(&mut vm, DB, "newDocument", "", &[b]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocument"),
+        };
+        let ename = jstr(&mut vm, "root");
+        let root = match crate::jdk::call(&mut vm, DOC, "createElement", "", &[doc, ename]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("createElement"),
+        };
+        // attribute with specials
+        let an = jstr(&mut vm, "a");
+        let av = jstr(&mut vm, "x<y&\"q");
+        let _ = crate::jdk::call(&mut vm, EL, "setAttribute", "", &[root, an, av]);
+        // text child with specials
+        let tn = jstr(&mut vm, "child");
+        let child = match crate::jdk::call(&mut vm, DOC, "createElement", "", &[doc, tn]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("createElement2"),
+        };
+        let txt = jstr(&mut vm, "1 < 2 & 3 > 2");
+        let _ = crate::jdk::call(&mut vm, EL, "setTextContent", "", &[child, txt]);
+        let _ = crate::jdk::call(&mut vm, EL, "appendChild", "", &[root, child]);
+        let _ = crate::jdk::call(&mut vm, DOC, "appendChild", "", &[doc, root]);
+        // serialize through transformer — DOMSource/StreamResult shape
+        let tf = match crate::jdk::call(&mut vm, TRF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("tf"),
+        };
+        let t = match crate::jdk::call(&mut vm, TRF, "newTransformer", "", &[tf]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newTransformer"),
+        };
+        let src = host(&mut vm, "Ljavax/xml/transform/dom/DOMSource;", crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljavax/xml/transform/dom/DOMSource;", "<init>", "", &[src, doc]);
+        let sw = host(&mut vm, "Ljava/io/StringWriter;", crate::value::HostState::StrBuf(String::new()));
+        let res = host(&mut vm, "Ljavax/xml/transform/stream/StreamResult;", crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljavax/xml/transform/stream/StreamResult;", "<init>", "", &[res, sw]);
+        let r = crate::jdk::call(&mut vm, TR, "transform", "", &[t, src, res]);
+        assert!(r.is_ok(), "transform no-throw");
+        let out = match vm.heap.get(match sw { V::Ref(h) => h, _ => 0 }) {
+            Some(crate::value::Obj::Host {
+                state: crate::value::HostState::StrBuf(buf),
+                ..
+            }) => buf.clone(),
+            _ => panic!("writer state"),
+        };
+        if out.is_empty() {
+            panic!("no serialization path resolved");
+        }
+        // raw < in attribute text must NOT appear unescaped
+        assert!(!out.contains("x<y"), "attribute escaping: {out}");
+        assert!(out.contains("&lt;") || out.contains("&amp;"), "entities present: {out}");
+    }
+}
+

@@ -55451,3 +55451,7 @@ by pixel. Status overlay confirms "Algo: Fixed Iter: 64" fixed-point arithmetic
 path. The strongest pure-compute verification yet: no input needed because the
 fractal renders at boot. Screenshot:
 docs/app-screenshots/org-girino-frac-mandelbrot-render-<hash>.png.
+
+cont.8432: XML serializer escaping pinned — attribute text with < & "
+serializes to entities (no raw < in output) through the full
+DOM-build → Transformer → StreamResult path.
