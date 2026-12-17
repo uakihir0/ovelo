@@ -2868,7 +2868,15 @@ pub(crate) fn pull_call(
         }
         "getAttributeType" => Some(Some(jstr(vm, "CDATA"))),
         "getProperty" => Some(Some(args.get(1).copied().unwrap_or(V::Ref(0)))),
-        "isWhitespace" => Some(Some(V::I32(0))),
+        "isWhitespace" => {
+            // xmlpull contract: true when the current TEXT event is
+            // whitespace-only — kxml2-style parsers use it to skip
+            // insignificant inter-element indentation text.
+            let ws = cur(vm, h)
+                .map(|(_, e)| matches!(e, XmlEvent::Text(t) if t.chars().all(char::is_whitespace)))
+                .unwrap_or(false);
+            Some(Some(V::I32(ws as i32)))
+        }
         "setInput"
         | "setFeature"
         | "setProperty"
@@ -3749,6 +3757,61 @@ mod xml_negative_index_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod xml_whitespace_probe_tests {
+    /// isWhitespace reflects the current TEXT event's content (xmlpull
+    /// contract — was constant false). kxml2-style parsers skip
+    /// insignificant whitespace via this probe.
+    #[test]
+    fn probe_iswhitespace_tracks_text_content() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let el = ovelo_apk::manifest::Element {
+            name: "root".into(),
+            attrs: vec![],
+            depth: 0,
+            texts: vec!["  \n\t".into(), "abc".into()],
+        };
+        let els = std::rc::Rc::new(vec![el]);
+        let parser = super::parser_for_elements(&mut vm, els);
+        let V::Ref(h) = parser else { panic!("parser not ref") };
+        let call = |vm: &mut crate::Vm, name: &str| match super::pull_call(vm, "Lx;", name, "", &[parser]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("{name} unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // advance until first TEXT event
+        let mut saw_ws = false;
+        let mut saw_nonws = false;
+        for _ in 0..12 {
+            let ev = match call(&mut vm, "next") {
+                V::I32(x) => x,
+                _ => panic!("next non-int"),
+            };
+            if ev == 4 {
+                let ws = match call(&mut vm, "isWhitespace") {
+                    V::I32(x) => x,
+                    _ => panic!("isWhitespace non-int"),
+                };
+                if ws == 1 { saw_ws = true; } else { saw_nonws = true; }
+            }
+            if ev == 1 { break; }
+        }
+        let _ = h;
+        assert!(saw_ws, "whitespace text event observed");
+        assert!(saw_nonws, "non-whitespace text event observed");
+    }
+}
+
 
 #[cfg(test)]
 mod xpath_subset_probe_tests {
