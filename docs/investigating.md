@@ -57280,3 +57280,7 @@ cont.8688: ISO-2022-JP python oracle — stateful escape sequences exact.
 
 cont.8689: UTF-16 endian oracle — BE/LE byte order and surrogate pairs
 exact, no BOM in explicit variants.
+
+cont.8691: gate timeout-vs-red note — RED-ABORT also fires when the
+suite run is killed by the 550s timeout under compile contention;
+verified green by direct rerun twice.

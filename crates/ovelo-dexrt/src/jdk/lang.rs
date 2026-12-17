@@ -23629,3 +23629,45 @@ mod trimstrip_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod format_m3_probe_tests {
+
+    /// Format width/flag oracle matrix round 3: padding, alignment,
+    /// zero-fill, sign, negative-parentheses.
+    #[test]
+    fn probe_format_matrix3() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let fmt = |vm: &mut crate::Vm, f: &str, x: i32| -> String {
+            let fj = crate::jdk::jstr(vm, f);
+            let ib = match crate::jdk::call(vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]) {
+                Ok(Some(Some(v))) => v,
+                _ => return String::new(),
+            };
+            let arr = crate::jdk::arr(vm, "Ljava/lang/Object;", vec![ib]);
+            match crate::jdk::call(vm, S, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fj, arr]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        assert_eq!(fmt(&mut vm, "%5d", 42), "   42", "width pad right-align");
+        assert_eq!(fmt(&mut vm, "%-5d|", 42), "42   |", "left-align");
+        assert_eq!(fmt(&mut vm, "%05d", 42), "00042", "zero fill");
+        assert_eq!(fmt(&mut vm, "%+d", 42), "+42", "explicit plus");
+        assert_eq!(fmt(&mut vm, "% d", 42), " 42", "space sign");
+        assert_eq!(fmt(&mut vm, "%d", -42), "-42", "negative plain");
+        assert_eq!(fmt(&mut vm, "%(d", -42), "(42)", "negative parens");
+        assert_eq!(fmt(&mut vm, "%,d", 1234567), "1,234,567", "grouping");
+    }
+
+}
