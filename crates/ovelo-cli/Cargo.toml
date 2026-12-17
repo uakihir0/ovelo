@@ -19,6 +19,9 @@ ovelo-framework = { path = "../ovelo-framework" }
 ovelo-ui = { path = "../ovelo-ui" }
 ovelo-host = { path = "../ovelo-host" }
 
+[features]
+lanecensus = ["ovelo-dexrt/lanecensus"]
+
 [lints]
 workspace = true
 

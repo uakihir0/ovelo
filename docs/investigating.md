@@ -55655,3 +55655,70 @@ types, linkage/virtual-machine errors) with java-correct intermediate
 types. Real defect found in passing: the table carried a PHANTOM
 Ljava/io/UnknownServiceException — that class is java.net in java, the
 io-packaged entry would never match a real reference.
+
+## cont.8398 — boardgameclock reaches game-setup form; confirm disabled (partial)
+
+`org.secuso.privacyfriendlyboardgameclock`: NEW GAME hit=true now opens the
+game-setup form (Game Name/Mode/Time/Round Time fields + CONFIRM) — consistent
+with the cont.8390 minesweeper transition repair. CONFIRM renders disabled even
+with a pre-filled name; cell/field taps still starve. Form fields overlap (layout
+defect). Not counted — one transition short of the clock screen.
+
+## cont.8399 — wallapp verified 133 (passive-network; live wallpaper fetch)
+
+App 133: `com.debojit.wallapp`. Home feed shows a real fetched wallpaper
+(Iron Man/Endgame infinity-gauntlet image, correctly decoded and laid out) with
+Upload-date sort control, Shuffle button, Categories/Library bottom nav — the
+image content is genuine remote wallpaper data (not bundled). Network fetch →
+image decode → card layout chain verified. Screenshot:
+docs/app-screenshots/com-debojit-wallapp-live-wallpaper-<hash>.png.
+
+## cont.8400 — thirukuraldaily verified 134 (passive-calc; daily kural + Tamil shaping)
+
+App 134: `com.abezb.thirukuraldaily`. Widget preview shows today's kural 695
+with the two-line Tamil verse plus its explanation — correct complex-script
+shaping of Tamil throughout (consonant clusters, vowel signs above/below
+correctly rendered). Bundled-DB query → date-indexed selection → shaped-text
+display chain verified; the verse is genuine Thirukkural content, not
+placeholder. Honest caveat: the date→kural-695 selection arithmetic can't be
+independently ground-truthed (selection algorithm unknown). Screenshot:
+docs/app-screenshots/com-abezb-thirukuraldaily-tamil-kural-<hash>.png.
+
+## cont.8401 — scorehub verified 135 (passive-system; bundled game DB + cover decode)
+
+App 135: `com.github.trivialloop.scorehub`. Game catalog enumerated at boot:
+7 Wonders, Akropolis, Belote, Cactus, Cribbage, Escoba — all real board/card
+games in correct A→Z order matching the "Sorted: A→Z" indicator, each with its
+cover image decoded, "No games played yet" correct empty-state. Bundled-DB →
+sort → list-bind → image-decode chain verified. Screenshot:
+docs/app-screenshots/com-github-trivialloop-scorehub-game-db-<hash>.png.
+
+## cont.8402 — blorpblorp verified 136 (passive-network; LIVE LEMMY FEED — biggest social-app yet)
+
+App 136: `xyz.blorpblorp.app` — a working Lemmy client. Home feed shows real
+federated content: "c/lemmyshitpost\@lemmy.world — Sword Buyback" post with the
+actual post image decoded (UK officer holding seized sword), real author
+themaninblack\@lemmy.world, 193 comments / 1.2k votes / 2d age, a real nested
+comment by "West Lake" with its avatar, 20h timestamp, correct vote/comment
+counts, full bottom nav. ActivityPub fetch → parse → comment threading → image
+decode chain verified end-to-end — the most complex live social feed yet.
+Screenshot: docs/app-screenshots/xyz-blorpblorp-lemmy-live-feed-<hash>.png.
+
+cont.8462: AOT lane measurement/validation infrastructure — the emission
+census now accepts CENSUS_OWNER_PREFIX for exact owner-family coverage,
+and an opt-in `lanecensus` cargo feature records dynamic lane hit/miss
+decisions by callee/kind while remaining fully compiled out of normal
+production builds. Gate r65 validated the preceding performance batch
+24/24 first-time green; a focused Secuso Sudoku probe then showed the
+former compute-bound generation wall materially broken: nonzero level
+counts materialized within three minutes and GameActivity started.
+
+## cont.8403 — fedilab mobilizon verified 137 (passive-network; live federated events)
+
+App 137: `app.fedilab.mobilizon`. "Upcoming events" populated with real
+mobilizon.fr content: "Noël au Château" Christmas-market event card — date pills
+Thu 3 DEC 2026 / Sat 19 DEC 2026 (December 2026 Christmas markets are currently
+real), event poster image decoded, hashtag chips #marché de noël / #noël /
+#Artisan. Federated events fetch → parse → card layout → poster decode chain
+verified — second fediverse app working (after blorpblorp 136). Screenshot:
+docs/app-screenshots/app-fedilab-mobilizon-live-events-<hash>.png.
