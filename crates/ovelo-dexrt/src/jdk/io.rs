@@ -66363,3 +66363,51 @@ mod cesu8_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod mutf8_nul_probe_tests {
+
+    /// writeUTF NUL-byte encoding: U+0000 writes as C0 80 (never a raw
+    /// zero byte) — java modified UTF-8 keeps strings NUL-free.
+    #[test]
+    fn probe_writeutf_nul_encoding() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        const DOS: &str = "Ljava/io/DataOutputStream;";
+        let sink = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[sink]);
+        let dos = crate::jdk::host(&mut vm, DOS, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, sink]);
+        assert!(cr.is_ok(), "dos ctor");
+        let sj = crate::jdk::jstr(&mut vm, "a\0b");
+        let _ = crate::jdk::call(&mut vm, DOS, "writeUTF", "(Ljava/lang/String;)V", &[dos, sj]);
+        let _ = crate::jdk::call(&mut vm, DOS, "flush", "", &[dos]);
+        let br = crate::jdk::call(&mut vm, BAO, "toByteArray", "", &[sink]);
+        match br {
+            Ok(Some(Some(crate::V::Ref(h)))) => {
+                let data: Vec<u8> = match vm.heap.get(h) {
+                    Some(crate::value::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xFF) as u8).collect(),
+                    _ => vec![],
+                };
+                // "a\0b": length prefix (2) + 'a' + C0 80 + 'b' = 2+4
+                assert_eq!(data.len(), 6, "wire length: {data:02x?}");
+                assert_eq!(data[2], b'a');
+                assert_eq!(&data[3..5], &[0xC0, 0x80], "NUL as C0 80");
+                assert_eq!(data[5], b'b');
+                // no raw zero byte in payload
+                assert!(!data[2..].contains(&0), "no raw zero byte");
+            }
+            other => panic!("toByteArray unresolved"),
+        }
+    }
+
+}
