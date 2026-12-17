@@ -55512,3 +55512,14 @@ accidents can no longer pass CI-green locally).
 cont.8441: meta-guard 2 — every probe/fuzz test module in jdk/*.rs
 verified #[cfg(test)]-gated mechanically (the production-compile
 pollution class is now suite-enforced).
+
+cont.8442: latent pseudo-key hazard fixed + pinned — io.rs carried a
+PRIVATE P_DATA2 (MAX-1009) diverging from the canonical (MAX-5096): same
+name, different keys, silent cross-module state misses waiting to happen.
+Unified to the canonical key (object-type disjointness verified: io lane
+uses it for stream/cipher payloads, time lane for zone/clock state — no
+shared carriers). Meta-guard test now enforces both directions of key
+uniqueness mechanically across jdk/*.rs. Process note: the pre-existing
+lib.rs pseudo-key audit pin caught MY OWN regression — the new guard's
+doc comment itself matched the scan pattern (self-scan hazard: audit
+test comments must never contain the literal scanned shape).

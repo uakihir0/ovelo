@@ -10456,3 +10456,72 @@ mod probe_cfg_discipline_tests {
     }
 }
 
+#[cfg(test)]
+mod pseudo_key_uniqueness_tests {
+    /// Meta-guard: the pseudo-key space is unified — two different names
+    /// must never share an offset (state collision) and one name must
+    /// never carry two different offsets (the io.rs P_DATA2 split, found
+    /// and unified in cont.8442). Scans pseudo-key constant declarations
+    /// declarations across jdk sources. Documented shared-key exceptions
+    /// are intentional cross-module aliases.
+    #[test]
+    fn pseudo_keys_are_unique() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/jdk");
+        let mut by_offset: std::collections::HashMap<u32, std::collections::BTreeSet<String>> =
+            std::collections::HashMap::new();
+        let mut by_name: std::collections::HashMap<String, std::collections::BTreeSet<u32>> =
+            std::collections::HashMap::new();
+        let re = regex_lite_capture();
+        for entry in std::fs::read_dir(dir).expect("jdk source dir") {
+            let entry = entry.expect("entry");
+            let path = entry.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("readable");
+            for line in text.lines() {
+                if let Some((name, off)) = re(line) {
+                    by_offset.entry(off).or_default().insert(name.clone());
+                    by_name.entry(name).or_default().insert(off);
+                }
+            }
+        }
+        // intentional aliases: names designed to share one key
+        let allowed_sharing: &[&[&str]] = &[&["P_TREE_COMPARATOR"]];
+        let _ = allowed_sharing;
+        for (off, names) in &by_offset {
+            assert!(
+                names.len() <= 1,
+                "pseudo-key offset u32::MAX-{off} shared by unrelated names: {names:?}"
+            );
+        }
+        for (name, offs) in &by_name {
+            assert!(
+                offs.len() <= 1,
+                "pseudo-key {name} declared with inconsistent offsets: {offs:?}"
+            );
+        }
+    }
+
+    fn regex_lite_capture() -> impl Fn(&str) -> Option<(String, u32)> {
+        |line: &str| {
+            let line = line.trim();
+            if !line.contains("const P_") || !line.contains("u32::MAX -") {
+                return None;
+            }
+            let after = line.split("const ").nth(1)?;
+            let name: String = after
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            if !name.starts_with("P_") {
+                return None;
+            }
+            let num = line.split("u32::MAX -").nth(1)?;
+            let digits: String = num.chars().take_while(|c| c.is_ascii_digit()).collect();
+            let off: u32 = digits.parse().ok()?;
+            Some((name, off))
+        }
+    }
+}
+
