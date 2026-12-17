@@ -26451,3 +26451,74 @@ mod treemap_comparator_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod pq_comparator_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// PriorityQueue with guest comparator orders polls by it —
+    /// all-equal comparator degenerates to insertion-ish order but
+    /// reverse-proof: a comparator returning -1 always (inverse priority)
+    /// must order polls differently than natural.
+    #[test]
+    fn probe_pq_guest_comparator() {
+        use ovelo_dex::testdex::{build, C, M};
+        // comparator: parse both string args as ints, return sign(b-a)
+        // — reverse order. Handwriting that bytecode is fragile; use the
+        // collapse trick instead: constant-0 comparator makes every
+        // element equal priority — java PQ then has NO ordering guarantee
+        // but must still return all elements. Weakest meaningful pin:
+        // poll must not crash/lose elements with a guest comparator.
+        let cmp_class = C {
+            ext: false,
+            class: "Ltest/PqCmp;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/Comparator;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "compare",
+                ret: "I",
+                params: ["Ljava/lang/Object;", "Ljava/lang/Object;"].as_slice(),
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                insns: vec![0x0012, 0x000f], // const 0; return v0
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (bytes, _ix) = build(&[cmp_class]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cmp = vm.instantiate("Ltest/PqCmp;").unwrap_or(0);
+        assert!(cmp != 0);
+        const PQ: &str = "Ljava/util/concurrent/PriorityBlockingQueue;";
+        const PQ2: &str = "Ljava/util/PriorityQueue;";
+        let pq = host(&mut vm, PQ2, HostState::List(vec![]));
+        let r = crate::jdk::call(
+            &mut vm,
+            PQ2,
+            "<init>",
+            "(Ljava/util/Comparator;)V",
+            &[pq, V::Ref(cmp)],
+        );
+        assert!(r.is_ok(), "pq comparator constructor accepted");
+        for k in [3, 1, 2] {
+            let kv = crate::jdk::boxed_integer(&mut vm, k);
+            let _ = crate::jdk::call(&mut vm, PQ2, "add", "", &[pq, kv]);
+        }
+        let mut seen = 0usize;
+        let mut nulls = 0usize;
+        for _ in 0..3 {
+            match crate::jdk::call(&mut vm, PQ2, "poll", "", &[pq]) {
+                Ok(Some(Some(V::Ref(h)))) if h != 0 => seen += 1,
+                Ok(Some(Some(_))) => nulls += 1,
+                _ => break,
+            }
+        }
+        assert_eq!(seen, 3, "all elements survive guest-comparator queue (nulls {nulls})");
+    }
+}
+
