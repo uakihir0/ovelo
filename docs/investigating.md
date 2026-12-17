@@ -56528,3 +56528,32 @@ cont.8487 cz.martykan.forecastie VERIFIED 154 (passive-network). Live OpenWeathe
 
 cont.8550: IANA DST offsets verified through the tzif database —
 winter/summer transitions correct.
+
+## cont.8550 — fastpath lane stage 5: Float/Double raw bits + Object.getClass (ad0c17ab4)
+
+Stage 5 of the fastpath lane rollout, validated by gate r71 (24/24
+first-time PASS for stage 4) before application:
+
+- fp==14/15 `Float.floatToRawIntBits`/`Double.doubleToRawLongBits`:
+  pure bit copies. The float lane carries a NaN fallthrough guard —
+  the host path round-trips through an f64 widening/narrowing cast
+  whose NaN payload behavior is not guaranteed to match a bit copy,
+  while non-NaN round-trips are exact. The double lane needs no guard:
+  the host is a direct to_bits of the same lane bits.
+- fp==16 `Object.getClass`: the single hottest remaining lane miss in
+  the post-stage-4 census (K-9 ~74k, feeder ~216k invocations per
+  census window). Final method, so the fp identity is exact for every
+  receiver regardless of the static type at the call site. The builtin
+  arm body was extracted into `object_get_class_shared` (proxy pseudo
+  class, heap runtime class, descriptor derivation for unclassed heap
+  kinds, host string-backed fallback) and both the arm and the lane
+  call it — the lane cannot diverge by construction.
+- fp==17/18 (`Unsafe.getObjectVolatile`) was drafted but deferred to
+  stage 6: the lane itself is a thin decode over the shared
+  `unsafe_read`, but the regression pin needs array/offset dex
+  scaffolding that did not fit this batch.
+
+Regression pins: aot_fp_lane_float_double_raw_bits (1.5f/1.0d bit
+patterns through compiled probes), aot_fp_lane_object_get_class
+(mirror singleton identity across two lane invocations). 2823 dexrt
+tests green, clippy 0 errors.
