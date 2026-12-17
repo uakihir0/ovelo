@@ -31798,6 +31798,42 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
             let elems: Vec<V> = bits.iter().map(|b| V::I32(*b as i32)).collect();
             Some(Some(crate::jdk::arr(vm, "Z", elems)))
         }
+        (_, "getExtendedKeyUsage") => {
+            // java: List<String> of EKU OIDs, null when the extension
+            // is absent (NOT empty — the null/empty distinction gates
+            // some validation paths).
+            let der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host { state: HostState::Bytes(bytes, _), .. }) => bytes.as_ref().clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let mut oids: Vec<String> = Vec::new();
+            let mut present = false;
+            if let Ok((_, cert)) = x509_parser::certificate::X509Certificate::from_der(&der) {
+                if let Ok(Some(eku)) = cert.extended_key_usage() {
+                    present = true;
+                    let e = &eku.value;
+                    // x509-parser exposes typed booleans; map back to OIDs
+                    if e.server_auth { oids.push("1.3.6.1.5.5.7.3.1".into()); }
+                    if e.client_auth { oids.push("1.3.6.1.5.5.7.3.2".into()); }
+                    if e.code_signing { oids.push("1.3.6.1.5.5.7.3.3".into()); }
+                    if e.email_protection { oids.push("1.3.6.1.5.5.7.3.4".into()); }
+                    if e.time_stamping { oids.push("1.3.6.1.5.5.7.3.8".into()); }
+                    if e.ocsp_signing { oids.push("1.3.6.1.5.5.7.3.9".into()); }
+                    for other in &e.other {
+                        oids.push(other.to_id_string());
+                    }
+                }
+            }
+            if !present {
+                Some(Some(V::Ref(0)))
+            } else {
+                let items: Vec<V> = oids.iter().map(|o| jstr(vm, o)).collect();
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(items))))
+            }
+        }
         (_, "getTBSCertificate") => {
             // java: the raw DER of the TBSCertificate portion — cert
             // pinning/transparency code hashes exactly these bytes.

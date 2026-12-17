@@ -56215,3 +56215,7 @@ routing for fastpath-covered misses (the dominant feeder volume), then
 compose-runtime audit. Obj enum stride measured at 200 bytes vs ~72 needed
 by Instance; per-variant boxing deferred as a memory/GC-win refactor
 behind the CPU-first fastpath lane.
+
+cont.8500: X509Certificate.getExtendedKeyUsage — OID list with the
+java null-when-absent distinction (typed booleans mapped back to
+OIDs plus unknown others preserved).
