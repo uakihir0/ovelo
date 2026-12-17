@@ -27408,3 +27408,86 @@ mod hashmap_index_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod arraylist_mutseq_fuzz_tests {
+
+    /// ArrayList mutation-sequence oracle fuzz: interleaved add/insert/
+    /// remove/set against a rust Vec reference model.
+    #[test]
+    fn fuzz_arraylist_mutation_sequence() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        let mut seed = 0xa11157u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let l = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![]));
+            let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+            let mut model: Vec<i32> = Vec::new();
+            for _op in 0..50 {
+                match rng() % 4 {
+                    0 => {
+                        // append
+                        let x = rng() as i32 % 100;
+                        let e = super::boxed_integer(&mut vm, x);
+                        let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, e]);
+                        model.push(x);
+                    }
+                    1 if !model.is_empty() => {
+                        // positional insert
+                        let pos = rng() as usize % (model.len() + 1);
+                        let x = rng() as i32 % 100;
+                        let e = super::boxed_integer(&mut vm, x);
+                        let _ = crate::jdk::call(&mut vm, AL, "add", "(ILjava/lang/Object;)V", &[l, V::I32(pos as i32), e]);
+                        model.insert(pos, x);
+                    }
+                    2 if !model.is_empty() => {
+                        // positional remove
+                        let pos = rng() as usize % model.len();
+                        let _ = crate::jdk::call(&mut vm, AL, "remove", "(I)Ljava/lang/Object;", &[l, V::I32(pos as i32)]);
+                        model.remove(pos);
+                    }
+                    3 if !model.is_empty() => {
+                        // positional set
+                        let pos = rng() as usize % model.len();
+                        let x = rng() as i32 % 100;
+                        let e = super::boxed_integer(&mut vm, x);
+                        let _ = crate::jdk::call(&mut vm, AL, "set", "(ILjava/lang/Object;)Ljava/lang/Object;", &[l, V::I32(pos as i32), e]);
+                        model[pos] = x;
+                    }
+                    _ => {}
+                }
+            }
+            let sz = crate::jdk::call(&mut vm, AL, "size", "", &[l]);
+            match sz {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as usize, model.len(), "size oracle round {round}"),
+                other => panic!("size unresolved round {round}"),
+            }
+            for (idx, want) in model.iter().enumerate() {
+                let g = crate::jdk::call(&mut vm, AL, "get", "", &[l, V::I32(idx as i32)]);
+                match g {
+                    Ok(Some(Some(elem))) => {
+                        let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[elem]);
+                        if let Ok(Some(Some(x))) = iv {
+                            assert_eq!(crate::jdk::i32v(x), *want, "content oracle [{idx}] round {round}");
+                        }
+                    }
+                    other => panic!("get({idx}) unresolved round {round}"),
+                }
+            }
+        }
+    }
+
+}

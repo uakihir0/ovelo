@@ -56818,3 +56818,10 @@ block scope (now their own BOC gate), and a matches! message argument
 had been placed inside the macro (moved out).
 
 2859 dexrt tests green, clippy 0, 16/16 fp pins.
+
+cont.8593: ArrayList mutation-sequence oracle fuzz — 20 rounds x 50
+interleaved add/insert/remove/set exact. PIN-CRAFT LESSON: jdk::call
+with an empty sig skips overload discrimination — positional-add fell
+through to append-of-index producing a false defect alarm; pins MUST
+pass real java signatures ("(ILjava/lang/Object;)V" etc) like dex
+bytecode does.
