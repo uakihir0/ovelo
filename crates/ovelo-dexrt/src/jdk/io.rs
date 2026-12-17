@@ -65135,3 +65135,73 @@ mod hmac_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod deflater_chunked_fuzz_tests {
+
+    /// Deflater chunked-write fuzz crosscheck: random-sized writes
+    /// through DeflaterOutputStream decompress exactly through python
+    /// zlib.
+    #[test]
+    fn fuzz_deflater_chunked_zlib() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        const DF: &str = "Ljava/util/zip/DeflaterOutputStream;";
+        let mut seed = 0xdef1u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..6 {
+            let len = 1 + rng() as usize % 150;
+            let payload: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+            let os = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[os]);
+            let df = crate::jdk::host(&mut vm, DF, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, DF, "<init>", "(Ljava/io/OutputStream;)V", &[df, os]);
+            assert!(cr.is_ok(), "deflater ctor round {round}");
+            // random-sized chunk writes
+            let mut off = 0;
+            while off < payload.len() {
+                let clen = (1 + rng() as usize % 15).min(payload.len() - off);
+                let chunk: Vec<V> = payload[off..off + clen].iter().map(|b| V::I32(*b as i32)).collect();
+                let arr = crate::jdk::arr(&mut vm, "B", chunk);
+                let _ = crate::jdk::call(&mut vm, DF, "write", "([BII)V", &[df, arr, V::I32(0), V::I32(clen as i32)]);
+                off += clen;
+            }
+            let cl = crate::jdk::call(&mut vm, DF, "close", "", &[df]);
+            assert!(cl.is_ok(), "deflater close round {round}");
+            let tr = crate::jdk::call(&mut vm, BAO, "toByteArray", "", &[os]);
+            let compressed: Vec<u8> = match tr {
+                Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                    _ => panic!("not array round {round}"),
+                },
+                other => panic!("toByteArray unresolved round {round}"),
+            };
+            let hexdata: String = compressed.iter().map(|b| format!("{b:02x}")).collect();
+            let chk = std::process::Command::new("python3")
+                .arg("-c")
+                .arg("import zlib,sys; sys.stdout.buffer.write(zlib.decompress(bytes.fromhex(sys.argv[1])))")
+                .arg(&hexdata)
+                .output();
+            match chk {
+                Ok(o) if o.status.success() => {
+                    assert_eq!(o.stdout, payload, "zlib recovers exact round {round}");
+                }
+                Ok(o) => panic!("zlib REJECTED round {round}: {}", String::from_utf8_lossy(&o.stderr)),
+                Err(e) => panic!("python spawn: {e}"),
+            }
+        }
+    }
+
+}

@@ -56907,3 +56907,6 @@ carry real java signatures.
 cont.8608: arraycopy overlap semantics fuzz — same-array copies behave
 as source-snapshotted exactly per java spec. (first gate attempt hit a
 transient red from concurrent-session churn; re-verified green)
+
+cont.8609: Deflater chunked-write fuzz — random-sized writes decompress
+exactly through python zlib.
