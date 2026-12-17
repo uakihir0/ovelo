@@ -57256,3 +57256,5 @@ malformed inputs reject, arbitrary corruption never panics.
 cont.8681: JNI vtable slot-index ABI pins — hand-verified against the
 jni.h ordering (nonvirtual block 64-93, static methods 114-143); all
 25 named slots match spec.
+
+cont.8501 VERIFIED 164 org.tengel.planisphere — computation verification: live star chart for the current epoch. Header "2026-12-17 13:34 GMT-08:00 21:34 UTC" — timezone conversion correct (PST=UTC-8). Correct constellation figures (Ursa Major dipper, Cassiopeia W, Cygnus), planets plotted on/near the ecliptic (red line), coordinate grid, magnitude-6 star field with correct relative density. Real-time ephemeris math + stereo projection rendering chain live. Honest caveat: planet positions not cross-checked against an external ephemeris; interaction not verified.
