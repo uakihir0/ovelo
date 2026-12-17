@@ -65469,3 +65469,110 @@ mod inflater_reverse_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod zip_reverse_fuzz_tests {
+
+    /// reverse zip wire fuzz: system-created random archives read back
+    /// exactly through the runtime ZipFile.
+    #[test]
+    fn fuzz_zip_reverse_wire() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZF: &str = "Ljava/util/zip/ZipFile;";
+        const ZE: &str = "Ljava/util/zip/ZipEntry;";
+        let mut seed = 0x2197u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..4 {
+            let nentries = 1 + rng() as usize % 3;
+            let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+            let wdir = std::env::temp_dir().join(format!("ovelo-zrfz-w{round}"));
+            let _ = std::fs::remove_dir_all(&wdir);
+            std::fs::create_dir_all(&wdir).unwrap();
+            for e in 0..nentries {
+                let elen = 1 + rng() as usize % 50;
+                let data: Vec<u8> = (0..elen).map(|_| (rng() % 256) as u8).collect();
+                let name = format!("r{e}.bin");
+                std::fs::write(wdir.join(&name), &data).unwrap();
+                entries.push((name, data));
+            }
+            let zpath = std::env::temp_dir().join(format!("ovelo-zrfz-{round}.zip"));
+            let _ = std::fs::remove_file(&zpath);
+            let mk = std::process::Command::new("zip")
+                .arg("-q")
+                .arg("-j")
+                .arg(&zpath)
+                .arg(format!("{}/", wdir.display()))
+                .output()
+                .unwrap();
+            // zip with dir arg may not work — fall back to explicit files
+            if !mk.status.success() || !zpath.exists() {
+                let mut cmd = std::process::Command::new("zip");
+                cmd.arg("-q").arg("-j").arg(&zpath);
+                for (name, _) in &entries {
+                    cmd.arg(wdir.join(name));
+                }
+                let o2 = cmd.output().unwrap();
+                assert!(o2.status.success(), "system zip round {round}");
+            }
+            // copy into guest-visible mapping
+            let guest_path = format!("/ozrfz-{round}.zip");
+            let host_path = super::fspath(&vm, &guest_path);
+            if let Some(parent) = host_path.parent() {
+                std::fs::create_dir_all(parent).unwrap();
+            }
+            std::fs::copy(&zpath, &host_path).unwrap();
+            // open through the runtime
+            let pj = crate::jdk::jstr(&mut vm, &guest_path);
+            let zf = crate::jdk::host(&mut vm, ZF, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, ZF, "<init>", "(Ljava/lang/String;)V", &[zf, pj]);
+            assert!(cr.is_ok(), "zipfile ctor round {round}");
+            let szr = crate::jdk::call(&mut vm, ZF, "size", "", &[zf]);
+            match szr {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as usize, entries.len(), "zip size round {round}"),
+                other => panic!("size unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+            // each entry byte-exact
+            for (name, data) in &entries {
+                let nj = crate::jdk::jstr(&mut vm, name);
+                let gr = crate::jdk::call(&mut vm, ZF, "getEntry", "", &[zf, nj]);
+                let entry = match gr {
+                    Ok(Some(Some(v))) if !matches!(v, V::Ref(0)) => v,
+                    other => panic!("getEntry({name}) missing round {round}"),
+                };
+                let ir = crate::jdk::call(&mut vm, ZF, "getInputStream", "", &[zf, entry]);
+                let ins = match ir {
+                    Ok(Some(Some(v))) => v,
+                    other => panic!("getInputStream unresolved round {round}"),
+                };
+                let mut got: Vec<u8> = Vec::new();
+                for _ in 0..500 {
+                    let rr = crate::jdk::call(&mut vm, "Ljava/io/InputStream;", "read", "()I", &[ins]);
+                    match rr {
+                        Ok(Some(Some(v))) => {
+                            let x = crate::jdk::i32v(v);
+                            if x < 0 { break; }
+                            got.push((x & 0xff) as u8);
+                        }
+                        _ => break,
+                    }
+                    if got.len() > data.len() + 5 { break; }
+                }
+                assert_eq!(got.len(), data.len(), "entry {name} length round {round}");
+                assert_eq!(&got, data, "entry {name} byte-exact round {round}");
+            }
+        }
+    }
+
+}
