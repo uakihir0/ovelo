@@ -1914,11 +1914,29 @@ fn run_on_worker_inner(
     let v = match resumed {
         corosensei::CoroutineResult::Yield(()) => {
             let due = vm.sleep_until.get(&r).copied().unwrap_or(0);
+            let now = crate::jdk::now_ms() as u64;
             if crate::dbg_flag("OVELO_SLEEPCENSUS") {
-                let _now = crate::jdk::now_ms() as u64;
-                eprintln!("[sleepcensus] h{r} dur={}ms at={}", due.saturating_sub(_now), _now);
+                eprintln!("[sleepcensus] h{r} dur={}ms at={}", due.saturating_sub(now), now);
             }
-            vm.coroutine_sleepers.insert(r, due);
+            if due <= now {
+                // Quantum preemption passes `now` as its deadline: it is a
+                // yield, not a timed sleep. Parking that continuation in
+                // `coroutine_sleepers` makes it wait for the next drain pass
+                // (the display tick), so a compute-bound worker receives only
+                // one quantum per frame even when the queue is otherwise idle.
+                // Requeue it as runnable work instead; the scheduler's
+                // main/worker alternation still decides its next slot. Keep
+                // the continuation ahead of duplicate posts of the same
+                // object without jumping unrelated queued work.
+                let at = vm
+                    .pending_runnables
+                    .iter()
+                    .position(|(h, _)| *h == r)
+                    .unwrap_or(vm.pending_runnables.len());
+                vm.pending_runnables.insert(at, (r, false));
+            } else {
+                vm.coroutine_sleepers.insert(r, due);
+            }
             vm.worker_coroutines.insert(r, co);
             Err(crate::err("ovelo.park@mod"))
         }

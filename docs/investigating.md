@@ -57302,3 +57302,17 @@ lazy spans, backtracking exact.
 cont.8696: writeUTF CESU-8 wire pin — supplementary chars encode as two
 3-byte surrogate units (ED A0 BD ED B8 80 for U+1F600), java modified
 UTF-8 exact.
+
+### cont.8678 fp lane stage 14: mutating atomic lanes (CAS/put/ctor write-back)
+fp65 Unsafe.compareAndSwapObject, fp66 Unsafe.putObjectVolatile (both via shared
+unsafe_read_lane/unsafe_write_lane wrappers on the host arms), fp67
+AtomicReference.compareAndSet (nullish-or-identity cas_eq, write-back through
+lane_slot_write mirroring the P_SLOT instance backing), fp68 Integer.<init>(I)V
+(slot write; census 102k misses/window). Regression pins: the atomic/threadid pin
+verifies CAS hit/miss and slot write-back (8 lane hits), plus a compiled-probe pin
+for fp66 writing array element 1 through the count-5 35c encoding (G register in
+unit0 low nibble). fp65 CAS is behaviorally covered by the gate suite (coroutine
+machinery hammers it ~108k/window) sharing fp67 cas_eq semantics. Lane mutations
+are safe: identical heap operations the host arm performs, same vm-lock thread.
+Kill switch OVELO_NO_ATOMIC_WRITE_LANE. 2959 tests green, 22 fp pins, clippy 0.
+
