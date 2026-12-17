@@ -966,7 +966,8 @@ impl Heap {
         // type anywhere. Host-form Class objects are only ever minted with
         // StrBuf state via class_obj, so an Empty one is corruption or a raw
         // allocation site. Catch it at the central funnel with a backtrace.
-        if std::env::var_os("OVELO_HOSTWATCH").is_some() {
+        static HOSTWATCH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *HOSTWATCH.get_or_init(|| std::env::var_os("OVELO_HOSTWATCH").is_some()) {
             let wd = match &o {
                 Obj::Host { desc, state, .. } => {
                     if desc == "Ljava/lang/Class;" && matches!(state, crate::value::HostState::Empty) {
@@ -1037,7 +1038,8 @@ impl Heap {
             // Experiment: OVELO_GC_OLDESTFIRST reuses the oldest freed slot
             // instead of the newest — if type-confusion corruption depends on
             // quick reuse of recently-freed slots, the pattern shifts.
-            let h = if std::env::var_os("OVELO_GC_OLDESTFIRST").is_some() {
+            static OLDESTFIRST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            let h = if *OLDESTFIRST.get_or_init(|| std::env::var_os("OVELO_GC_OLDESTFIRST").is_some()) {
                 if self.free.is_empty() {
                     None
                 } else {
