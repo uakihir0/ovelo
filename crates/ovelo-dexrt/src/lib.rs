@@ -28440,6 +28440,12 @@ fn intermediate_type_tests_resolve_for_host_classes() {
         ("Ljava/nio/channels/DatagramChannel;", "Ljava/nio/channels/ByteChannel;"),
         ("Ljava/nio/channels/ByteChannel;", "Ljava/nio/channels/Channel;"),
         ("Ljava/util/zip/JarEntry;", "Ljava/util/zip/ZipEntry;"),
+        // function-interface + nio-option entries (cont.8469/8470)
+        ("Ljava/util/function/IntFunction;", "Ljava/lang/Object;"),
+        ("Ljava/nio/file/StandardOpenOption;", "Ljava/nio/file/OpenOption;"),
+        ("Ljava/nio/file/LinkOption;", "Ljava/nio/file/CopyOption;"),
+        ("Ljava/nio/file/LinkOption;", "Ljava/nio/file/OpenOption;"),
+        ("Ljava/util/Locale$Category;", "Ljava/lang/Enum;"),
     ];
     for (sub, sup) in cases {
         assert!(

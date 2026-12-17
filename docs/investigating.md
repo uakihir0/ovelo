@@ -55857,3 +55857,8 @@ IntUnaryOperator/ToIntFunction/ToLongFunction/ToDoubleFunction et al,
 7 corpus-referenced + the rest of the family pre-emptively) now carry
 hierarchy entries; lambda metabafungenerated classes casting through
 these interfaces resolve instanceof correctly.
+
+cont.8470: nio.file option enum hierarchies — StandardOpenOption/
+LinkOption/StandardCopyOption/OpenOption/CopyOption entries (java:
+LinkOption implements both OpenOption and CopyOption). Files.* varargs
+carry these constants through every file operation.
