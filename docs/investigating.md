@@ -56567,3 +56567,5 @@ quantifier evil patterns terminate instantly (non-vacuity-engaged).
 cont.8553: Provider.putService/getService — type.algorithm-keyed service
 registration round-trips per provider (BouncyCastle capability probing);
 misses answer null.
+
+cont.8488 monocles.browser VERIFIED 155 (passive-network). WebView renders the real live mojeek.com homepage (wordmark, "No Tracking. Just Search..." box with cursor, community links, Focus/Search API/company cards, Privacy/Terms/Settings footer) — same live content as librelynx 147, independent confirmation. Distinct working APK in the WebView-browser vein. Screenshot app-monocles-browser-live-mojeek.
