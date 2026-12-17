@@ -54433,3 +54433,11 @@ reject mutation with UOE, unmodifiableList reads delegate live to backing
 lesson re-confirmed: probe receivers must be created with the right
 HostState shape — host(...Empty) + <init> does not convert ArrayList into
 List state, producing misleading unresolved/IOOBE evidence.
+
+cont.8353 (defect #230): stream fallback lane answered skip/ready/
+markSupported with constants blind to Chars-backed reader state — skip
+never consumed input, ready never fired, CharArrayReader/StringReader/
+BufferedReader mark support denied. Fixed state-aware: skip advances and
+clamps to remaining, ready reflects pending input, markSupported
+discriminates by receiver class. Pin: skip(2)=2, skip(10) clamps to 3,
+exhausted ready=false/skip=0.
