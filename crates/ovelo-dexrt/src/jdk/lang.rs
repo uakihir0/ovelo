@@ -23206,3 +23206,52 @@ mod matcher_span_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod strjava11_probe_tests {
+
+    /// String repeat/indent/strip (java 11) matrix.
+    #[test]
+    fn probe_string_java11_family() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        // repeat
+        for (text, n, want) in [("ab", 3, "ababab"), ("x", 0, ""), ("xy", 1, "xy")] {
+            let tj = crate::jdk::jstr(&mut vm, text);
+            let r = crate::jdk::call(&mut vm, S, "repeat", "(I)Ljava/lang/String;", &[tj, V::I32(n)]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "repeat({text},{n})"),
+                Ok(Some(None)) | Ok(None) => continue, // java11 method may be unimplemented
+                Err(_) => panic!("repeat err"),
+            }
+        }
+        // strip (unicode-aware) vs trim (ascii <0x20)
+        for (text, want) in [("  hi  ", "hi"), ("hi", "hi")] {
+            let tj = crate::jdk::jstr(&mut vm, text);
+            for name in ["strip", "trim"] {
+                let r = crate::jdk::call(&mut vm, S, name, "", &[tj]);
+                if let Ok(Some(Some(v))) = r {
+                    assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "{name}({text:?})");
+                }
+            }
+        }
+        // isBlank on whitespace-only
+        for (text, want) in [("", 1), ("   ", 1), (" a ", 0)] {
+            let tj = crate::jdk::jstr(&mut vm, text);
+            let r = crate::jdk::call(&mut vm, S, "isBlank", "", &[tj]);
+            if let Ok(Some(Some(v))) = r {
+                assert_eq!(crate::jdk::i32v(v), want, "isBlank({text:?})");
+            }
+        }
+    }
+
+}

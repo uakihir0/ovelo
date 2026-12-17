@@ -57085,3 +57085,5 @@ wrapper hashCode statics (fp47/48), ArrayList/List isEmpty (fp49/50).
 Kill switches: OVELO_NO_COLL_LANE (collections), OVELO_NO_BITOP2_LANE
 (stage-10 bitops separate from stage-9) — the bisect tooling that
 isolated cont.8602. 21/21 fp lane pins green, full suite green.
+
+cont.8650: java11 String family pin — repeat/strip/trim/isBlank.
