@@ -56439,3 +56439,9 @@ cont.8484 slate.launcher VERIFIED 151 (passive-system, ground-truthed). Launcher
 
 cont.8531: multi-limb BigInteger fuzz — 100-bit operands, signed,
 oracle-checked through string round-trips, all clean.
+
+cont.8532: BigDecimal scale-exactness fuzz — 150 rounds verified the
+runtime KEEPS java's significant-scale semantics (trailing zeros in
+multiply results are correct behavior — the first oracle draft
+normalized them away and false-alarmed; oracle corrected, runtime
+was right).

@@ -2374,6 +2374,107 @@ mod biginteger_compare_probe_tests {
 }
 
 #[cfg(test)]
+mod bigdecimal_fuzz_tests {
+
+    /// differential fuzz: BigDecimal add/subtract/multiply on decimal
+    /// values with varying scales — oracle via scaled-integer arithmetic.
+    #[test]
+    fn fuzz_bigdecimal_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        let mk = |vm: &mut crate::Vm, txt: &str| -> V {
+            let sv2 = crate::jdk::jstr(vm, txt);
+            let b = crate::jdk::host(vm, BD, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, BD, "<init>", "(Ljava/lang/String;)V", &[b, sv2]);
+            b
+        };
+        let str_of = |vm: &mut crate::Vm, x: V| -> String {
+            match crate::jdk::call(vm, BD, "toString", "", &[x]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => panic!("toString unresolved"),
+            }
+        };
+        let mut seed = 0xbd1u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as i64
+        };
+        // oracle: exact decimal arithmetic on (mantissa, scale) pairs
+        fn render(m: i128, sc: u32) -> String {
+            // java BigDecimal.toString KEEPS trailing zeros — scale is
+            // significant state, not presentation detail.
+            let neg = m < 0;
+            let digits = m.unsigned_abs().to_string();
+            let mut out = String::new();
+            if neg {
+                out.push('-');
+            }
+            if sc == 0 {
+                out.push_str(&digits);
+            } else if digits.len() > sc as usize {
+                let split = digits.len() - sc as usize;
+                out.push_str(&digits[..split]);
+                out.push('.');
+                out.push_str(&digits[split..]);
+            } else {
+                out.push_str("0.");
+                for _ in 0..(sc as usize - digits.len()) {
+                    out.push('0');
+                }
+                out.push_str(&digits);
+            }
+            out
+        }
+        for _ in 0..150 {
+            let mut ma = (rng() % 2_000_000) as i128 - 1_000_000;
+            let sa = (rng() % 4).max(0) as u32;
+            if ma % 10 == 0 {
+                ma += 1;
+            }
+            let mut mb = (rng() % 20_000) as i128 - 10_000;
+            let sb = (rng() % 4).max(0) as u32;
+            if mb % 10 == 0 {
+                mb += 1;
+            }
+            let ta = render(ma, sa);
+            let tb = render(mb, sb);
+            let xa = mk(&mut vm, &ta);
+            let xb = mk(&mut vm, &tb);
+            // add/subtract oracle at the wider scale
+            let sc = sa.max(sb);
+            let ma2 = ma * 10i128.pow(sc - sa);
+            let mb2 = mb * 10i128.pow(sc - sb);
+            for (mname, em, esc) in [
+                ("add", ma2 + mb2, sc),
+                ("subtract", ma2 - mb2, sc),
+                ("multiply", ma * mb, sa + sb),
+            ] {
+                let r = crate::jdk::call(&mut vm, BD, mname, "", &[xa, xb]);
+                match r {
+                    Ok(Some(Some(v))) => {
+                        let got = str_of(&mut vm, v);
+                        let want = render(em, esc);
+                        assert_eq!(got, want, "{mname}({ta},{tb})");
+                    }
+                    other => panic!("{mname} unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                }
+            }
+        }
+    }
+
+}
+
+#[cfg(test)]
 mod bigdecimal_cmp_probe_tests {
     use crate::jdk::*;
     
