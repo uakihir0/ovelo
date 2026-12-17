@@ -3632,6 +3632,30 @@ pub(crate) fn call(
                 ));
             }
         }
+        // java behavioral application of error actions: a decoder in
+        // REPORT mode throws CharacterCodingException on malformed input
+        // rather than replacing silently. Bounded to utf-8 detection.
+        if name == "decode" || name == "decodeLoop" {
+            const P_CODER_MALFORMED: u32 = u32::MAX - 1537;
+            let report = pseudo_get(vm, h_of(args.first().copied().unwrap_or(V::Ref(0))), P_CODER_MALFORMED)
+                .and_then(|v| sv(vm, v))
+                .map(|t| t == "REPORT")
+                .unwrap_or(false);
+            if report {
+                if let Some(&V::Ref(in_h)) = args.get(1) {
+                    let cs = charset_name(vm, h_of(args.first().copied().unwrap_or(V::Ref(0))));
+                    if cs.to_ascii_uppercase().replace('-', "").starts_with("UTF8") {
+                        let (bytes, _) = bb_bytes(vm, in_h);
+                        if std::str::from_utf8(&bytes).is_err() {
+                            return Err(vm.throw_builtin(
+                                "Ljava/nio/charset/MalformedInputException;",
+                                "malformed utf-8 input under REPORT action",
+                            ));
+                        }
+                    }
+                }
+            }
+        }
         charset_call(vm, class, name, args)
     } else if vm.assignable_desc(class, "Ljava/nio/Buffer;") || class.starts_with("Ljava/nio/") {
         return nio_call(vm, class, name, args);
@@ -59988,6 +60012,52 @@ mod path_sibling_probe_tests {
             }
             _ => panic!("resolveSibling abs unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod charset_report_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// REPORT-mode utf-8 decoder throws on malformed input; default
+    /// REPLACE mode substitutes.
+    #[test]
+    fn probe_charset_report_throws() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DEC: &str = "Ljava/nio/charset/CharsetDecoder;";
+        // malformed utf-8: 0xff continuation start
+        let bad: Vec<V> = vec![0x68, 0xff, 0x69].iter().map(|b| V::I32(*b as i32)).collect();
+        let arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: bad,
+        });
+        let bb = host(&mut vm, "Ljava/nio/ByteBuffer;", HostState::Slot(V::Ref(arr)));
+        // default REPLACE decoder: no throw
+        let d = host(&mut vm, DEC, HostState::Empty);
+        // need a charset association? charset_name defaults UTF8 — proceed
+        let r = crate::jdk::call(&mut vm, DEC, "decode", "", &[d, bb]);
+        assert!(r.is_ok(), "REPLACE mode does not throw");
+        // REPORT mode — fresh buffer (the first decode consumed input).
+        let arr2 = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: vec![0x68, 0xff, 0x69].iter().map(|b| V::I32(*b as i32)).collect(),
+        });
+        let bb2 = host(&mut vm, "Ljava/nio/ByteBuffer;", HostState::Slot(V::Ref(arr2)));
+        let rep = host(&mut vm, "Ljava/nio/charset/CodingErrorAction;", HostState::StrBuf("REPORT".into()));
+        let _ = crate::jdk::call(&mut vm, DEC, "onMalformedInput", "", &[d, rep]);
+        let r2 = crate::jdk::call(&mut vm, DEC, "decode", "", &[d, bb2]);
+        assert!(r2.is_err(), "REPORT mode throws on malformed input");
     }
 }
 

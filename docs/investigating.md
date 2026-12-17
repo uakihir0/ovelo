@@ -54910,3 +54910,10 @@ compressed). zip surface scan otherwise clean.
 cont.8380: Path.resolveSibling implemented — resolves against the parent
 (/a/b/c + x = /a/b/x, absolute sibling wins wholesale). nio surface scan
 clean modulo the documented owner-attribute deferral.
+
+cont.8381 (defect #241 deep lane): REPORT-mode error action now applied
+behaviorally — a decoder in REPORT mode throws MalformedInputException on
+malformed utf-8 input instead of silently substituting (bounded to utf-8
+detection; strict parsers relying on the throw now get it). Pin caught
+its own setup flaw: first decode consumes buffer position, so the REPORT
+probe needs a fresh input buffer.
