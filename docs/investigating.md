@@ -56263,3 +56263,6 @@ cont.8505: X509Extension interface — getExtensionValue (raw extension
 bytes by OID), getCritical/NonCriticalExtensionOIDs sets,
 hasUnsupportedCriticalExtension evaluated against the understood-
 extension allowlist rather than constant-false.
+
+cont.8506: Files.getOwner/setOwner (single-user sandbox consistency)
++ UserPrincipal carrier. Build-prune race lesson banked in AGENTS.md.

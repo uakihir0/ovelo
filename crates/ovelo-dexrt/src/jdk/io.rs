@@ -11430,6 +11430,18 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     HostState::Bytes(std::rc::Rc::new(bytes), 0),
                 ))
             }
+            "getOwner" | "setOwner" => {
+                // single-user sandbox: the host account owns everything
+                // — ownership APIs answer consistently rather than
+                // failing (file-managers read this for display).
+                if name == "getOwner" {
+                    let who = std::env::var("USER").unwrap_or_else(|_| "owner".into());
+                    let principal = host(vm, "Ljava/nio/file/attribute/UserPrincipal;", HostState::StrBuf(who));
+                    Some(principal)
+                } else {
+                    Some(args.first().copied().unwrap_or(V::Ref(0)))
+                }
+            }
             "getAttribute" => {
                 // java: attribute spec is "basic:name" or bare "name" —
                 // the basic subset answers from host metadata.

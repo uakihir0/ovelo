@@ -7532,6 +7532,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljavax/crypto/spec/DHParameterSpec;" => &["Ljava/security/spec/AlgorithmParameterSpec;", OBJ],
         "Ljava/nio/file/SimpleFileVisitor;" => &["Ljava/nio/file/FileVisitor;", OBJ],
         "Ljava/nio/file/FileVisitor;" => &[OBJ],
+        "Ljava/nio/file/attribute/UserPrincipal;" => &[OBJ],
         "Ljava/nio/file/FileVisitResult;" => &["Ljava/lang/Enum;", OBJ],
         "Ljavax/crypto/spec/OAEPParameterSpec;" => &["Ljava/security/spec/AlgorithmParameterSpec;", OBJ],
         "Ljava/security/spec/DSAParameterSpec;" => &["Ljava/security/spec/AlgorithmParameterSpec;", "Ljava/security/interfaces/DSAParams;", OBJ],

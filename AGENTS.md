@@ -32,6 +32,12 @@
   the gate suite — the gates boot their own apps and steal focus, both
   evidence streams corrupt invisibly (an entire feeder e2e run was lost
   this way, cont.7497 era). App probes and gate runs are mutually exclusive.
+- BUILD-GENERATION PRUNE RACE: never prune target/*/build/ovelo-dexrt
+  generations while ANY cargo test/clippy shell is still running — the
+  live build IS one of the newest generations but its out/ objects
+  disappear mid-write and the compile dies with "could not write
+  output … No such file or directory", forcing a full rebuild. Finish
+  or kill compile shells first, then prune.
 - DISK FULL is a recurring environment failure (hit twice: r23, r30):
   debug probes (HOTCALL/DRAINDBG) write 30-70MB logs each into /tmp
   and the suite's later gates then fail with EMPTY failure messages
