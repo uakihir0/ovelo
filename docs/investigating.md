@@ -56514,3 +56514,7 @@ violation edges throw/behave per contract.
 
 cont.8548: URL codec round-trip fuzz — unreserved pass-through +
 multibyte round-trips, all clean.
+
+cont.8486 de.baumann.browser VERIFIED 153 (passive-network, live dynamic content). WebView renders the real live codeberg.org: the current Codeberg Terms-of-Use banner (LLM-content restriction + cryptocurrency-project prohibition — real current site notices), then the FOSS_Browser repo wiki with live forge stats (star/fork/issue counters, "Gaukler_Faun edited this page 2 weeks ago"). Dynamic git-forge HTML — cannot be bundled. Richest WebView live-render yet. Screenshot app-baumann-browser-live-codeberg.
+
+cont.8487 cz.martykan.forecastie VERIFIED 154 (passive-network). Live OpenWeatherMap for London: current conditions header (10°C scattered clouds, wind 6.2 m/s, pressure 1005 hPa, humidity 82%) plus 3-hourly forecast rows for Thu 17.12.2026 (correct date) declining 9.5→8.9→9.0°C with internally consistent wind/pressure/humidity. This fork renders the header legibly (unlike the white-on-white original forecastie 102). Screenshot app-martykan-forecastie-live-weather.
