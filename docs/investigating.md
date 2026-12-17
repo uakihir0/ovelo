@@ -56305,3 +56305,6 @@ cont.8479 sensorssandbox PIN for lanes: SensorManager enumeration WORKS — app 
 
 cont.8511: JUL Formatter base surface — getHead/getTail empty-contract
 + formatMessage raw passthrough for the args-free dominant shape.
+
+cont.8512: reorderVisually adversarial pins — disjoint odd runs reverse
+independently, even-level (2) runs stay put, empty ranges safe.

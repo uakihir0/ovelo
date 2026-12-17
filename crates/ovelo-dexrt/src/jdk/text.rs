@@ -5345,6 +5345,45 @@ mod bidi_run_probe_tests {
         assert_eq!(one(&mut vm, lb, "getRunLevel", &[V::I32(0)]), 1);
     }
 
+
+    /// reorderVisually adversarial cases: multiple disjoint odd runs,
+    /// level-2 (even higher) runs NOT reversed, empty ranges safe.
+    #[test]
+    fn probe_bidi_reorder_adversarial() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B: &str = "Ljava/text/Bidi;";
+        // levels [1,1,0,1,1,2]: two disjoint odd runs at 0..2 and 3..5,
+        // the trailing level-2 must NOT move.
+        let lv = crate::jdk::arr(&mut vm, "B", vec![
+            V::I32(1), V::I32(1), V::I32(0), V::I32(1), V::I32(1), V::I32(2),
+        ]);
+        let objs = {
+            let items: Vec<V> = ["a", "b", "c", "d", "e", "f"].iter().map(|x| crate::jdk::jstr(&mut vm, x)).collect();
+            crate::jdk::arr(&mut vm, "Ljava/lang/Object;", items)
+        };
+        let r = crate::jdk::call(&mut vm, B, "reorderVisually", "", &[lv, V::I32(0), objs, V::I32(0), V::I32(6)]);
+        assert!(r.is_ok(), "reorder resolves");
+        if let V::Ref(ah) = objs {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                let out: Vec<String> = data.iter().map(|v| crate::jdk::sv(&vm, *v).unwrap_or_default()).collect();
+                assert_eq!(out, vec!["b", "a", "c", "e", "d", "f"], "disjoint odd runs reverse independently: {out:?}");
+            }
+        }
+        // empty count: no-op, no panic
+        let r2 = crate::jdk::call(&mut vm, B, "reorderVisually", "", &[lv, V::I32(0), objs, V::I32(0), V::I32(0)]);
+        assert!(r2.is_ok(), "empty range safe");
+    }
+
     /// reorderVisually reverses odd-level runs in the objects array.
     #[test]
     fn probe_bidi_reorder_visually() {
