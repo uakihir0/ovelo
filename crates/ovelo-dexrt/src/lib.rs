@@ -10627,6 +10627,47 @@ impl Vm {
                 "Ljava/lang/Throwable;",
                 "Ljava/lang/Object;",
             ],
+            // java intermediate types in the io/net family (cont.8477):
+            // catch(SocketException) and catch(InterruptedIOException)
+            // are ubiquitous network error-handling shapes.
+            "Ljava/net/ConnectException;"
+            | "Ljava/net/BindException;"
+            | "Ljava/net/NoRouteToHostException;"
+            | "Ljava/net/PortUnreachableException;" => &[
+                "Ljava/net/SocketException;",
+                "Ljava/io/IOException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/net/SocketTimeoutException;" => &[
+                "Ljava/io/InterruptedIOException;",
+                "Ljava/io/IOException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljavax/net/ssl/SSLHandshakeException;" => &[
+                "Ljavax/net/ssl/SSLException;",
+                "Ljava/io/IOException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljavax/net/ssl/SSLPeerUnverifiedException;" => &[
+                "Ljavax/net/ssl/SSLException;",
+                "Ljava/io/IOException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/io/WriteAbortedException;" | "Ljava/io/OptionalDataException;" => &[
+                "Ljava/io/ObjectStreamException;",
+                "Ljava/io/IOException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
             "Ljava/io/IOException;" => &[
                 "Ljava/lang/Exception;",
                 "Ljava/lang/Throwable;",
@@ -10646,27 +10687,18 @@ impl Vm {
             | "Ljava/io/FileNotFoundException;"
             | "Ljava/io/InterruptedIOException;"
             | "Ljava/io/ObjectStreamException;"
-            | "Ljava/io/OptionalDataException;"
             | "Ljava/io/SyncFailedException;"
             | "Ljava/io/CharConversionException;"
             | "Ljava/io/UnsupportedEncodingException;"
             | "Ljava/io/UTFDataFormatException;"
-            | "Ljava/io/WriteAbortedException;"
             | "Ljava/util/zip/ZipException;"
             | "Ljava/net/UnknownServiceException;"
             | "Ljava/net/UnknownHostException;"
             | "Ljava/net/HttpRetryException;"
             | "Ljava/net/SocketException;"
-            | "Ljava/net/ConnectException;"
-            | "Ljava/net/BindException;"
-            | "Ljava/net/NoRouteToHostException;"
-            | "Ljava/net/PortUnreachableException;"
-            | "Ljava/net/SocketTimeoutException;"
             | "Ljava/net/ProtocolException;"
             | "Ljava/net/MalformedURLException;"
-            | "Ljavax/net/ssl/SSLException;"
-            | "Ljavax/net/ssl/SSLHandshakeException;"
-            | "Ljavax/net/ssl/SSLPeerUnverifiedException;" => &[
+            | "Ljavax/net/ssl/SSLException;" => &[
                 "Ljava/io/IOException;",
                 "Ljava/lang/Exception;",
                 "Ljava/lang/Throwable;",
@@ -28500,6 +28532,12 @@ fn intermediate_type_tests_resolve_for_host_classes() {
         ("Ljava/util/InputMismatchException;", "Ljava/util/NoSuchElementException;"),
         ("Ljava/nio/file/ProviderMismatchException;", "Ljava/lang/IllegalArgumentException;"),
         ("Ljava/util/concurrent/CancellationException;", "Ljava/lang/IllegalStateException;"),
+        // io/net intermediates (cont.8477)
+        ("Ljava/net/ConnectException;", "Ljava/net/SocketException;"),
+        ("Ljava/net/BindException;", "Ljava/net/SocketException;"),
+        ("Ljava/net/SocketTimeoutException;", "Ljava/io/InterruptedIOException;"),
+        ("Ljavax/net/ssl/SSLHandshakeException;", "Ljavax/net/ssl/SSLException;"),
+        ("Ljava/io/WriteAbortedException;", "Ljava/io/ObjectStreamException;"),
     ];
     for (sub, sup) in cases {
         assert!(

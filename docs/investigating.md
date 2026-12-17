@@ -55975,3 +55975,11 @@ interface laneish sites, matching the predicted jsoup+kotlinx combined
 delta. Regression pin covers positive kotlinx-io laning and negative fp6
 fallback; coroutines remain deliberately filtered because they are the
 runtime's semantic scheduler/continuation machinery.
+
+cont.8477: io/net intermediate types — ConnectException/BindException/
+NoRouteToHostException/PortUnreachableException chain through
+SocketException (catch(SocketException) is THE network error shape),
+SocketTimeoutException through InterruptedIOException,
+SSLHandshakeException/SSLPeerUnverifiedException through SSLException,
+WriteAbortedException/OptionalDataException through
+ObjectStreamException.
