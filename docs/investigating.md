@@ -54552,3 +54552,30 @@ constant false (setter fluent but never stored) and directory() constant
 null (dropping every configured chdir). Both now store per-builder and
 round-trip; defaults stay java-exact (false / null-inherit). Pseudo keys
 u32::MAX-1531/1532.
+
+## cont.8362 — privacybrowser verified 113 (passive-network webview; mojeek.com live render)
+
+App 113: `com.stoutner.privacybrowser.standard`. Boot chain: native splash cycles
+"Loading EasyPrivacy" → "Loading EasyList" (multi-MB blocklist parse, takes minutes
+under current throughput) → WebView renders the LIVE mojeek.com homepage: mojeek
+logo, "No Tracking. Just Search..." input with cursor, "Building the world's
+alternative search engine" community links (Focus/Search API/Mojeek), footer
+Privacy/Terms/Settings. Network fetch → HTML parse → web render chain is live —
+Privacy Browser ships blank homepage by default, so rendered mojeek content is
+proof of remote fetch. Caveats: passive class (no interaction verified — webview
+input pin cont.8242 still stands); boot-to-render latency is minutes (blocklist
+parse throughput bound); the b77 batch capture IS the positive evidence, reproduce
+confirmed structurally via the blocklist-loading sequence. Screenshot:
+docs/app-screenshots/com-stoutner-privacybrowser-standard-mojeek-render-<hash>.png.
+
+## cont.8363 — mediclog: form navigation + layout defect (not counted)
+
+`org.paladyn.mediclog`: clickview ACCEPT hit=true dismisses the license → full
+entry form renders: live timestamp header, Blood Pressure 130/80/60, Temperature
+36.0, Weight 75.0 with +/- steppers, SAVE/SEND/DELETE. Verification attempt:
+3 taps on the temperature "+" stepper → no change (36.0 constant). Honest negative:
+the layout is BROKEN — minus buttons clip offscreen left, "+" glyphs render inside
+the input fields rather than the grey stepper boxes, so hit targets are ambiguous;
+combined with input intermittency (cont.8270) the null result is inconclusive.
+Recorded for the layout-defect class: stepper/EditText composite layouts misplace
+adornments.
