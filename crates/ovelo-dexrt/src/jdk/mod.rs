@@ -9765,6 +9765,31 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 };
                 Some(v)
             }
+            "getLocalizedName" => {
+                // java: localized level name — identical to getName for
+                // the standard levels in the default locale bundle.
+                let v = match args.first().copied().unwrap_or(V::Ref(0)) {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::Slot(v),
+                            ..
+                        }) => i32v(*v),
+                        _ => 800,
+                    },
+                    _ => 800,
+                };
+                let n = match v {
+                    1000 => "SEVERE",
+                    900 => "WARNING",
+                    700 => "CONFIG",
+                    500 => "FINE",
+                    400 => "FINER",
+                    300 => "FINEST",
+                    i32::MAX => "OFF",
+                    _ => "INFO",
+                };
+                Some(jstr(vm, n))
+            }
             "getName" => {
                 let v = match args.first().copied().unwrap_or(V::Ref(0)) {
                     V::Ref(h) => match vm.heap.get(h) {
