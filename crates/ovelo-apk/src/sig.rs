@@ -1461,3 +1461,40 @@ mod tests {
         assert!(verify_v2(&zip).is_err());
     }
 }
+
+#[cfg(test)]
+mod sigblock_mutation_fuzz_tests {
+    /// Mutation fuzz on the signing-block parsers — security-critical
+    /// parsing of attacker-controlled APK bytes; no panics allowed.
+    #[test]
+    fn fuzz_sigblock_mutation_no_panic() {
+        // minimal shape: some bytes + "APK Sig Block 42" magic trailer
+        let mut doc = vec![0u8; 256];
+        let magic = b"APK Sig Block 42";
+        doc[256 - magic.len()..].copy_from_slice(magic);
+        // size fields before magic
+        let sz = 24u64;
+        doc[256 - magic.len() - 8..256 - magic.len()].copy_from_slice(&sz.to_le_bytes());
+        let mut rng: u64 = 0x99887766;
+        let mut next = move || {
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (rng >> 33) as u32
+        };
+        for round in 0..300 {
+            let mut mutated = doc.clone();
+            for _ in 0..1 + (next() % 3) {
+                let pos = (next() as usize) % mutated.len();
+                mutated[pos] = (next() % 256) as u8;
+            }
+            if next() % 4 == 0 {
+                mutated.truncate((next() as usize) % (mutated.len() + 1));
+            }
+            let res = std::panic::catch_unwind(|| {
+                let _ = super::find_signing_block(&mutated);
+                let _ = super::signing_block_pairs(&mutated);
+            });
+            assert!(res.is_ok(), "round {round}: sig parser panicked");
+        }
+    }
+}
+

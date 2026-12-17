@@ -55111,3 +55111,9 @@ insurance). Coverage expansion into the supporting crates (ovelo-apk had
   dead-input class as predicted by the cont.8278 heuristic.
 - `org.sufficientlysecure.keychain`: onboarding renders (robot artwork, CREATE
   MY KEY/USE SECURITY TOKEN) — crypto key generation untested.
+
+cont.8396: arsc resource-table parser mutation fuzz — 300 rounds incl.
+truncation shapes never panic. apk-support crate fuzz lanes expanding.
+
+cont.8397: APK signing-block parser mutation fuzz — 300 rounds incl.
+truncation never panic (security-critical attacker-controlled parsing).
