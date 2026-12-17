@@ -56022,3 +56022,11 @@ static typed trampoline 85-88ns → 80-84ns/invoke; constructor trampoline
 also trended downward but remained noise-dominated. Regression pin forces
 the lane off and proves a compiled zero-arg leaf still returns exactly
 through the typed trampoline.
+
+cont.8479: typed-trampoline caller-class experiment measured neutral and was
+not landed: moving the `defined` lookup into the invoke-super-only arm is
+logically less work, but alternating static and constructor benchmarks were
+inside noise at the current 76-88ns floor. The useful part is kept as a
+regression gate instead: the existing invoke-super override-bypass pin now
+also executes the same shape compiled, proving the tier-2 trampoline
+preserves super dispatch semantics.

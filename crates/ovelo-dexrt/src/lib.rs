@@ -33760,13 +33760,21 @@ fn invoke_super_bypasses_override() {
             bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
         }
     }
-    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes.clone()).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Sb;", "mk").into();
     let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
         Ok(v) => v,
         Err(_) => panic!("invoke-super invoke must succeed"),
     };
     assert_eq!(r, Some(V::I32(6)), "invoke-super must bypass the override (6 not 4)");
+
+    let mut compiled_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    assert_eq!(compiled_vm.enable_aot(), 3, "super method, override, and caller must compile");
+    let compiled = match compiled_vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("compiled invoke-super invoke must succeed"),
+    };
+    assert_eq!(compiled, Some(V::I32(6)), "compiled invoke-super must bypass the override");
 }
 
 // Double NaN comparison bias pin (cont.2177): cmpl-double must yield
