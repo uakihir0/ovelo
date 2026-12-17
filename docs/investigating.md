@@ -55325,3 +55325,13 @@ the FRONT; empty-queue blocking collapses to the poll approximation).
 
 cont.8417: Transformer.clearParameters — reuse-reset through map_mut
 (the only sound mutation path per the hash-index invariant).
+
+## cont.8389 — suntimescalendars: format-arg leak in STATIC preference summaries (lanes — easy repro)
+
+`com.forrestguice.suntimescalendars` settings screen shows raw substitution
+tokens in preference summaries: "Location %s" and "A period starting %1$s,
+ending %2$s." Unlike the mastermindy case (cont.8251, wedge-symptom), these
+are STATIC preference-screen summaries — no async chain involved. Either the
+summary provider never runs, or getString(id, args) substitution itself fails
+on this path. Clean minimal repro for lanes: boot app, read screen. Screenshot:
+docs/app-screenshots/com-forrestguice-suntimescalendars-format-leak-<hash>.png.
