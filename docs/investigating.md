@@ -54933,3 +54933,16 @@ the existing raw-relock path still republishes the suspended thread when it
 re-acquires. A regression pin nests without_vm_lock with a transient owner
 held across the inner call. reviewer-verify now passes the full
 question+answer chain again (2 webview loads).
+
+## cont.8375 — nextcloud crash stacktrace: coroutine ordering evidence for lanes
+
+`com.nextcloud.client` self-reports a crash with FULL stacktrace visible:
+`kotlin.UninitializedPropertyAccessException: lateinit property accountManager
+has not been initialized` at LauncherActivity, through
+LauncherActivity$scheduleS... → BaseContinuationImpl → DispatchedContinuation →
+CancellableKt → CoroutineScheduler. Direct evidence that a coroutine-scheduled
+block ran BEFORE the activity's synchronous initialization completed — the
+dispatch ORDERING is inverted vs real Android (where main-thread posting after
+onCreate finishes first). This is a mechanical confirmation of the coroutine
+wedge class: continuations fire, but at wrong times relative to lifecycle.
+Screenshot: docs/app-screenshots/com-nextcloud-client-coroutine-crash-<hash>.png.
