@@ -57342,3 +57342,7 @@ cont.8703: ByteBuffer endian-switch pin — LE reinterpretation exact.
 ByteOrder statics are host-minted (endianness in I32 slot).
 
 cont.8506 VERIFIED 168 us.spotco.maps — passive network verification (strongest webview class): live Google Maps rendering of Seattle — neighborhood labels all correctly placed (Ballard, Fremont, Magnolia, West Seattle, Columbia City, Rainier Valley, Delridge, White Center), correct highway shields for the area (I-5, I-90, SR-99, SR-305), real POIs (Space Needle, Museum of Flight) in correct positions, Google Maps attribution, directions panel. Full live tile-service + webview compositing chain. Honest caveat: interaction not verified.
+
+cont.8704: identityHashCode stability pin — same object same code.
+
+cont.8705: error-category code stability pins — all 8 exact CLI codes.

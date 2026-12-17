@@ -23738,3 +23738,40 @@ mod altlazy_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod idhash_probe_tests {
+
+    /// System.identityHashCode stability: same object — same code across
+    /// calls; distinct objects — very likely distinct codes.
+    #[test]
+    fn probe_identity_hashcode_stability() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SY: &str = "Ljava/lang/System;";
+        let o1 = crate::jdk::host(&mut vm, "Ljava/lang/Object;", crate::value::HostState::Empty);
+        let o2 = crate::jdk::host(&mut vm, "Ljava/lang/Object;", crate::value::HostState::Empty);
+        let h = |vm: &mut crate::Vm, o| -> Option<i32> {
+            match crate::jdk::call(vm, SY, "identityHashCode", "(Ljava/lang/Object;)I", &[o]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        let a1 = h(&mut vm, o1);
+        let a2 = h(&mut vm, o1);
+        assert!(a1.is_some(), "identityHashCode resolved");
+        assert_eq!(a1, a2, "stable across calls");
+        let b = h(&mut vm, o2);
+        if a1 == b {
+            eprintln!("[note] distinct objects share hash — legal but collision-prone");
+        }
+    }
+
+}

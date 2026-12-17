@@ -392,3 +392,50 @@ mod tests {
         assert_eq!(units, vec![0xE005, 0xE7FF]);
     }
 }
+
+/// MUTF-8 decoder oracle matrix: multi-byte widths, C0 80 NUL, surrogate
+/// pair combining, truncation rejection.
+#[cfg(test)]
+mod mutf8_oracle_tests {
+    use super::mutf8;
+
+    #[test]
+    fn probe_mutf8_matrix() {
+        // ascii passthrough
+        assert_eq!(mutf8(b"abc").unwrap(), "abc");
+        // C0 80 decodes to NUL
+        assert_eq!(mutf8(&[0xC0, 0x80]).unwrap(), "\0");
+        // 2-byte: é U+00E9 = C3 A9
+        assert_eq!(mutf8(&[0xC3, 0xA9]).unwrap(), "é");
+        // 3-byte: 日 U+65E5 = E6 97 A5
+        assert_eq!(mutf8(&[0xE6, 0x97, 0xA5]).unwrap(), "日");
+        // surrogate pair: U+1F600 = ED A0 BD ED B8 80
+        assert_eq!(
+            mutf8(&[0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80]).unwrap(),
+            "\u{1F600}",
+            "surrogate pair combines"
+        );
+        // truncation rejects
+        assert!(mutf8(&[0xC3]).is_err(), "truncated 2-byte");
+        assert!(mutf8(&[0xE6, 0x97]).is_err(), "truncated 3-byte");
+        // bad continuation rejects
+        assert!(mutf8(&[0xC3, 0x41]).is_err(), "bad continuation");
+        // invalid lead byte (0xF0 — 4-byte UTF-8 is NOT valid mutf8)
+        assert!(mutf8(&[0xF0, 0x9F, 0x98, 0x80]).is_err(), "4-byte form invalid");
+    }
+
+    #[test]
+    fn fuzz_mutf8_mutation_no_panic() {
+        let mut seed = 0xdead1u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for len in [1usize, 3, 7] {
+            for _round in 0..60 {
+                let bytes: Vec<u8> = (0..len).map(|_| rng() as u8).collect();
+                let _ = mutf8(&bytes); // must not panic
+            }
+        }
+    }
+}

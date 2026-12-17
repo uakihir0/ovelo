@@ -151,3 +151,36 @@ impl std::error::Error for OveloError {}
 
 /// Convenience result alias.
 pub type Result<T> = std::result::Result<T, OveloError>;
+
+/// Error-category code stability pins: the codes are user-facing
+/// diagnostics surfaced in CLI output and documentation — drift breaks
+/// tooling that greps them. Also verify Display never panics on
+/// detail-less errors.
+#[cfg(test)]
+mod error_pin_tests {
+    use super::{ErrorCategory, OveloError, Phase};
+
+    #[test]
+    fn probe_category_codes_stable() {
+        // exact codes — CLI/ledger surface, drift breaks tooling
+        assert_eq!(ErrorCategory::PkgSignature.code(), "PKG_SIGNATURE");
+        assert_eq!(ErrorCategory::PkgInvalid.code(), "PKG_INVALID");
+        assert_eq!(ErrorCategory::DexUnsupported.code(), "DEX_UNSUPPORTED");
+        assert_eq!(ErrorCategory::AbiSymbol.code(), "ABI_SYMBOL");
+        assert_eq!(ErrorCategory::GpuFeature.code(), "GPU_FEATURE");
+        assert_eq!(ErrorCategory::ServiceMissing.code(), "SERVICE_MISSING");
+        assert_eq!(ErrorCategory::PolicyDenied.code(), "POLICY_DENIED");
+        assert_eq!(ErrorCategory::HostCrash.code(), "HOST_CRASH");
+    }
+
+    #[test]
+    fn probe_error_construct_display() {
+        let e = OveloError::new(ErrorCategory::PkgInvalid, Phase::Install, "test.cause");
+        let text = format!("{e}");
+        assert!(text.contains("test.cause"), "cause in display: {text}");
+        // detail chains
+        let e2 = e.with_detail("extra");
+        let t2 = format!("{e2}");
+        assert!(t2.contains("extra"), "detail in display: {t2}");
+    }
+}
