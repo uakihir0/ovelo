@@ -1242,6 +1242,208 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     return r as i64;
                 }
             }
+            // fp==5 — desugared `ConcurrentHashMap.k` (tabAt): the dex body
+            // is shift arithmetic feeding a volatile shim whose net effect
+            // is `tab[i]`; interpreter memory is coherent so the lane read
+            // is bit-exact. Null, negative, out-of-range or non-array lanes
+            // fall through to the ordinary dispatcher unchanged.
+            {
+                static TAC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let tac = *TAC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_TABAT").is_none()
+                });
+                if tac && fp == 5 && nargs == 2 {
+                    let h = raw[0] as u32;
+                    let i = raw[1] as i32;
+                    let hit = if h != 0 && i >= 0 {
+                        match vm.heap.get(h) {
+                            Some(Obj::Array { data, .. }) if (i as usize) < data.len() => {
+                                Some(aot_v_bits(data[i as usize]))
+                            }
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    if let Some(bits) = hit {
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return bits;
+                    }
+                }
+            }
+            // fp==4 — kotlin `startsWith(String, String, boolean)` with both
+            // operands ASCII: byte-wise comparison is bit-identical to the
+            // dex body's regionMatches lowering (the invoke-side fast path
+            // proves the same fold). Non-ASCII or non-string operands fall
+            // through to the ordinary dispatcher, where the dex body's edge
+            // semantics (NUL units, surrogates, NPEs) apply unchanged.
+            {
+                static SWTC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let swt = *SWTC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_FP_SWTC").is_none()
+                });
+                if swt && fp == 4 && nargs == 3 {
+                    let strs = (
+                        crate::jdk::sv(vm, V::Ref(raw[0] as u32)),
+                        crate::jdk::sv(vm, V::Ref(raw[1] as u32)),
+                    );
+                    if let (Some(t), Some(n)) = strs {
+                        if t.is_ascii() && n.is_ascii() {
+                            let ic = raw[2] != 0;
+                            let (ab, bb) = (t.as_bytes(), n.as_bytes());
+                            let hit = if bb.len() > ab.len() {
+                                false
+                            } else {
+                                let a = &ab[..bb.len()];
+                                if ic {
+                                    a.iter()
+                                        .map(|u| u.to_ascii_lowercase())
+                                        .eq(bb.iter().map(|u| u.to_ascii_lowercase()))
+                                } else {
+                                    a == bb
+                                }
+                            };
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return hit as i64;
+                        }
+                    }
+                }
+            }
+            // fp==10 — kotlin `Intrinsics.compare(long, long)`: exactly
+            // `a < b ? -1 : (a == b ? 0 : 1)` since kotlin 1.0. Wide params
+            // occupy lane pairs with the value in the LOW slot (high lanes
+            // are dex register-pair padding), so the two longs sit in raw
+            // lanes 0 and 2 of the four.
+            {
+                static CMPC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let cmp = *CMPC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_AEQFAST").is_none()
+                });
+                if cmp && fp == 10 && nargs == 4 {
+                    let (a, b) = (raw[0], raw[2]);
+                    let r: i64 = if a < b {
+                        -1
+                    } else if a == b {
+                        0
+                    } else {
+                        1
+                    };
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return r;
+                }
+            }
+            // fp==9 — kotlin `Intrinsics.areEqual(Object, Object)`: null and
+            // identity cases need no dispatch, and String.equals IS content
+            // comparison so the host byte compare is bit-exact. Operands
+            // needing a real equals dispatch fall through unchanged.
+            {
+                static AEQC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let aeq = *AEQC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_AEQFAST").is_none()
+                });
+                if aeq && fp == 9 && nargs == 2 {
+                    let (x, y) = (raw[0], raw[1]);
+                    if x == 0 {
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return (y == 0) as i64;
+                    }
+                    if y != 0 && x == y {
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return 1;
+                    }
+                    if y != 0 && x != y {
+                        let sa = crate::jdk::sv(vm, V::Ref(x as u32));
+                        let sb = crate::jdk::sv(vm, V::Ref(y as u32));
+                        if let (Some(sa), Some(sb)) = (sa, sb) {
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return (sa == sb) as i64;
+                        }
+                    }
+                }
+            }
+            // fp==11 — compose `Expect_jvmKt.currentThreadId()`: the dex
+            // body is exactly Thread.currentThread().getId(); replicate the
+            // invoke-side resolution bit-for-bit (same helpers, same
+            // fallback order).
+            {
+                static CTIDC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let ctid = *CTIDC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_CTIDFAST").is_none()
+                });
+                if ctid && fp == 11 && nargs == 0 {
+                    let th = if vm.cur_thread != 0 {
+                        vm.cur_thread
+                    } else {
+                        match crate::jdk::main_thread(vm) {
+                            V::Ref(h) => h,
+                            _ => 0,
+                        }
+                    };
+                    let tid = crate::jdk::thread_tid(vm, th);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return tid;
+                }
+            }
+            // fp 24-27 — compose SlotWriter/IntStack leaf fastpaths: the
+            // invoke-side extraction `sf_simple_leaf` reproduces the exact
+            // dex field arithmetic; any shape mismatch returns None and the
+            // ordinary dispatcher runs the dex body unchanged.
+            {
+                static SFLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let sfl = *SFLC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_SF_LANE").is_none()
+                });
+                if sfl && (24..=27).contains(&fp) && !null_receiver {
+                    let h = raw.first().copied().unwrap_or(0) as u32;
+                    let x = if fp == 24 || fp == 25 {
+                        raw.get(1).copied().map(|v| v as i32)
+                    } else {
+                        None
+                    };
+                    if h != 0 {
+                        let leaf = match fp {
+                            24 => sf_simple_leaf(vm, 1, h, x),
+                            25 => sf_simple_leaf(vm, 2, h, x),
+                            26 => sf_simple_leaf(vm, 3, h, x),
+                            _ => sf_simple_leaf(vm, 4, h, x),
+                        };
+                        if let Some(v) = leaf {
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return aot_v_bits(v);
+                        }
+                    }
+                }
+            }
         }
         #[cfg(test)]
         {
@@ -1419,6 +1621,95 @@ fn aot_fail_vm(trap: *mut u8, e: OveloError) -> i64 {
     AOT_VM_ERROR.with(|c| *c.borrow_mut() = Some(e));
     unsafe { *trap = TRAP_VM_ERROR };
     0
+}
+
+/// Shared leaf arithmetic for the compose SlotWriter/IntStack single-
+/// field fastpaths (sfk kinds 4-7, fp 24-27). `kind` here is the compact
+/// lane encoding: 1=SwGroup, 2=SwData, 3=SwCap, 4=IsPop. Returns None on
+/// any shape mismatch — the caller falls through to the exact dex body.
+/// The invoke-side fastpath and the compiled-invoke fastpath lane both
+/// call this so the two paths cannot diverge.
+fn sf_simple_leaf(vm: &mut Vm, kind: u8, h: u32, x: Option<i32>) -> Option<V> {
+    fn int_field(vm: &mut Vm, h: u32, fname: &str) -> Option<i32> {
+        let ci = match vm.heap.get(h) {
+            Some(Obj::Instance { class_idx, .. }) => *class_idx,
+            _ => return None,
+        };
+        let fid = vm.find_field_by_name(ci, fname, false, None)?;
+        match vm.heap.get(h) {
+            Some(Obj::Instance { fields, .. }) => match fields.get(&fid).copied() {
+                Some(V::I32(v)) => Some(v),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+    match kind {
+        1 | 2 => {
+            let (lenf, startf) = if kind == 1 {
+                ("groupGapLen", "groupGapStart")
+            } else {
+                ("slotsGapLen", "slotsGapStart")
+            };
+            let x = x?;
+            let (len, start) = (int_field(vm, h, lenf)?, int_field(vm, h, startf)?);
+            let gap = if x >= start { len } else { 0 };
+            Some(V::I32(x.wrapping_add(gap)))
+        }
+        3 => {
+            let ci = match vm.heap.get(h) {
+                Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                _ => return None,
+            };
+            let fid = vm.find_field_by_name(ci, "groups", false, None)?;
+            let arr = match vm.heap.get(h) {
+                Some(Obj::Instance { fields, .. }) => fields.get(&fid).copied(),
+                _ => None,
+            };
+            if let Some(V::Ref(ah)) = arr {
+                if ah != 0 {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get(ah) {
+                        return Some(V::I32(data.len() as i32 / 5));
+                    }
+                }
+            }
+            None
+        }
+        _ => {
+            let ci = match vm.heap.get(h) {
+                Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                _ => return None,
+            };
+            let tos_fid = vm.find_field_by_name(ci, "tos", false, None);
+            let slots_fid = vm.find_field_by_name(ci, "slots", false, None);
+            if let (Some(tf), Some(sf)) = (tos_fid, slots_fid) {
+                let cur = match vm.heap.get(h) {
+                    Some(Obj::Instance { fields, .. }) => fields.get(&tf).copied(),
+                    _ => None,
+                };
+                let arr = match vm.heap.get(h) {
+                    Some(Obj::Instance { fields, .. }) => fields.get(&sf).copied(),
+                    _ => None,
+                };
+                if let (Some(V::I32(tos)), Some(V::Ref(ah))) = (cur, arr) {
+                    let ntos = tos.wrapping_sub(1);
+                    let elem = if ah != 0 && ntos >= 0 {
+                        match vm.heap.get(ah) {
+                            Some(Obj::Array { data, .. }) => data.get(ntos as usize).copied(),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    if let Some(V::I32(v)) = elem {
+                        vm.write_instance_field(h, tf, V::I32(ntos));
+                        return Some(V::I32(v));
+                    }
+                }
+            }
+            None
+        }
+    }
 }
 
 fn aot_v_bits(v: V) -> i64 {
@@ -17151,127 +17442,27 @@ impl Vm {
                             }
                         }
                         SfKind::SwGroup | SfKind::SwData | SfKind::SwCap | SfKind::IsPop => {
-                            // Shared helper: read a dex instance int field;
-                            // None on any shape mismatch falls through to
-                            // the dex body unchanged.
-                            fn int_field(vm: &mut Vm, h: u32, fname: &str) -> Option<i32> {
-                                let ci = match vm.heap.get(h) {
-                                    Some(Obj::Instance { class_idx, .. }) => *class_idx,
-                                    _ => return None,
-                                };
-                                let fid = vm.find_field_by_name(ci, fname, false, None)?;
-                                match vm.heap.get(h) {
-                                    Some(Obj::Instance { fields, .. }) => {
-                                        match fields.get(&fid).copied() {
-                                            Some(V::I32(v)) => Some(v),
-                                            _ => None,
-                                        }
-                                    }
-                                    _ => None,
-                                }
-                            }
                             if let Some(V::Ref(h)) = args.first().copied() {
                                 if h != 0 {
                                     match kind {
                                         SfKind::SwGroup | SfKind::SwData => {
-                                            let (lenf, startf) = if matches!(kind, SfKind::SwGroup) {
-                                                ("groupGapLen", "groupGapStart")
-                                            } else {
-                                                ("slotsGapLen", "slotsGapStart")
+                                            let k2 = if matches!(kind, SfKind::SwGroup) { 1u8 } else { 2u8 };
+                                            let x = match args.get(1).copied() {
+                                                Some(V::I32(x)) => Some(x),
+                                                _ => None,
                                             };
-                                            if let Some(V::I32(x)) = args.get(1).copied() {
-                                                if let (Some(len), Some(start)) = (
-                                                    int_field(self, h, lenf),
-                                                    int_field(self, h, startf),
-                                                ) {
-                                                    let gap = if x >= start { len } else { 0 };
-                                                    return Ok(void_resolved(Some(V::I32(
-                                                        x.wrapping_add(gap),
-                                                    ))));
-                                                }
+                                            if let Some(v) = sf_simple_leaf(self, k2, h, x) {
+                                                return Ok(void_resolved(Some(v)));
                                             }
                                         }
                                         SfKind::IsPop => {
-                                            // tos -= 1 with write-back, then
-                                            // slots[tos]. Any shape mismatch
-                                            // falls through to the dex body.
-                                            let ci = match self.heap.get(h) {
-                                                Some(Obj::Instance { class_idx, .. }) => *class_idx,
-                                                _ => GIdx::MAX,
-                                            };
-                                            if ci != GIdx::MAX {
-                                                let tos_fid = self.find_field_by_name(ci, "tos", false, None);
-                                                let slots_fid = self.find_field_by_name(ci, "slots", false, None);
-                                                if let (Some(tf), Some(sf)) = (tos_fid, slots_fid) {
-                                                    let cur = match self.heap.get(h) {
-                                                        Some(Obj::Instance { fields, .. }) => {
-                                                            fields.get(&tf).copied()
-                                                        }
-                                                        _ => None,
-                                                    };
-                                                    let arr = match self.heap.get(h) {
-                                                        Some(Obj::Instance { fields, .. }) => {
-                                                            fields.get(&sf).copied()
-                                                        }
-                                                        _ => None,
-                                                    };
-                                                    if let (Some(V::I32(tos)), Some(V::Ref(ah))) = (cur, arr) {
-                                                        let ntos = tos.wrapping_sub(1);
-                                                        let elem = if ah != 0 && ntos >= 0 {
-                                                            match self.heap.get(ah) {
-                                                                Some(Obj::Array { data, .. }) => {
-                                                                    data.get(ntos as usize).copied()
-                                                                }
-                                                                _ => None,
-                                                            }
-                                                        } else {
-                                                            None
-                                                        };
-                                                        if let Some(V::I32(v)) = elem {
-                                                            // write the
-                                                            // decremented tos
-                                                            // back BEFORE
-                                                            // returning — the
-                                                            // dex body does
-                                                            // the iput first.
-                                                            self.write_instance_field(h, tf, V::I32(ntos));
-                                                            return Ok(void_resolved(Some(V::I32(v))));
-                                                        }
-                                                    }
-                                                }
+                                            if let Some(v) = sf_simple_leaf(self, 4, h, None) {
+                                                return Ok(void_resolved(Some(v)));
                                             }
                                         }
                                         SfKind::SwCap => {
-                                            // groups.length / 5 — the array
-                                            // length reads through the same
-                                            // heap array machinery alength uses.
-                                            let ci = match self.heap.get(h) {
-                                                Some(Obj::Instance { class_idx, .. }) => *class_idx,
-                                                _ => GIdx::MAX,
-                                            };
-                                            if ci != GIdx::MAX {
-                                                if let Some(fid) =
-                                                    self.find_field_by_name(ci, "groups", false, None)
-                                                {
-                                                    let arr = match self.heap.get(h) {
-                                                        Some(Obj::Instance { fields, .. }) => {
-                                                            fields.get(&fid).copied()
-                                                        }
-                                                        _ => None,
-                                                    };
-                                                    if let Some(V::Ref(ah)) = arr {
-                                                        if ah != 0 {
-                                                            if let Some(Obj::Array { data, .. }) =
-                                                                self.heap.get(ah)
-                                                            {
-                                                                let n = data.len() as i32;
-                                                                return Ok(void_resolved(Some(
-                                                                    V::I32(n / 5),
-                                                                )));
-                                                            }
-                                                        }
-                                                    }
-                                                }
+                                            if let Some(v) = sf_simple_leaf(self, 3, h, None) {
+                                                return Ok(void_resolved(Some(v)));
                                             }
                                         }
                                         _ => {}
@@ -18698,6 +18889,9 @@ impl Vm {
         let owner_filtered = |owner: &str| {
             if owner.starts_with("Landroidx/collection/") {
                 return owner.starts_with("Landroidx/collection/Sparse");
+            }
+            if owner.starts_with("Landroidx/compose/runtime/") {
+                return owner.starts_with("Landroidx/compose/runtime/collection/");
             }
             owner.starts_with("Ljava/")
                 || owner.starts_with("Ljavax/")
@@ -51585,6 +51779,365 @@ mod aot_invoke_tests {
         assert!(vm.aot_fp_lane_hits.get() >= 1, "mapCapacity must hit the fastpath lane");
     }
 
+    #[test]
+    fn aot_fp_lane_tabat_reads_array_element() {
+        method_flags("LFp5Runner;", "probe", 0x9);
+        let chm = C {
+            ext: false,
+            class: "Lj$/util/concurrent/ConcurrentHashMap;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "k",
+                lits: &[],
+                ret: "Lj$/util/concurrent/l;",
+                params: &["[Lj$/util/concurrent/l;", "I"],
+                is_virtual: false,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp5Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "probe",
+                lits: &[],
+                ret: "Ljava/lang/Object;",
+                params: &["[Lj$/util/concurrent/l;"],
+                is_virtual: false,
+                regs: 2,
+                ins: 1,
+                outs: 2,
+                insns: vec![
+                    0x1012, // const/4 v0,1
+                    0x2071, 0x0000, 0x0001, // invoke-static {v1,v0},k (patched)
+                    0x000c, // move-result-object v0
+                    0x0011, // return-object v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[chm, runner]);
+        let km = ix.m("Lj$/util/concurrent/ConcurrentHashMap;", "k") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x2071 {
+                bytes[i + 2..i + 4].copy_from_slice(&km.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 2, "k stub and runner must compile");
+        let e0 = vm.heap.alloc(Obj::Str("a".into()));
+        let e1 = vm.heap.alloc(Obj::Str("b".into()));
+        let tab = vm.heap.alloc(Obj::Array {
+            elem: "Lj$/util/concurrent/l;".into(),
+            data: vec![V::Ref(e0), V::Ref(e1)],
+        });
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let got = vm.run("LFp5Runner;", "probe", &[V::Ref(tab)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::Ref(h))) if h == e1), "tabAt lane must return tab[1]: {got:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 1, "tabAt must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_starts_with_ascii() {
+        method_flags("LFp4Runner;", "probe", 0x9);
+        let strings = C {
+            ext: false,
+            class: "Lkotlin/text/StringsKt__StringsJVMKt;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "startsWith",
+                lits: &[],
+                ret: "Z",
+                params: &["Ljava/lang/String;", "Ljava/lang/String;", "Z"],
+                is_virtual: false,
+                regs: 3,
+                ins: 3,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp4Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "probe",
+                lits: &[],
+                ret: "Z",
+                params: &["Ljava/lang/String;", "Ljava/lang/String;"],
+                is_virtual: false,
+                regs: 3,
+                ins: 2,
+                outs: 3,
+                insns: vec![
+                    0x0012, // const/4 v0,0
+                    0x3071, 0x0000, 0x0021, // invoke-static {v1,v2,v0},startsWith (patched)
+                    0x000a, // move-result v0
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[strings, runner]);
+        let sm = ix.m("Lkotlin/text/StringsKt__StringsJVMKt;", "startsWith") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x3071 {
+                bytes[i + 2..i + 4].copy_from_slice(&sm.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 2, "startsWith stub and runner must compile");
+        let hello = vm.heap.alloc(Obj::Str("hello".into()));
+        let he = vm.heap.alloc(Obj::Str("he".into()));
+        let lo = vm.heap.alloc(Obj::Str("lo".into()));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let got = vm.run("LFp4Runner;", "probe", &[V::Ref(hello), V::Ref(he)]);
+        assert!(matches!(got, Ok(Some(V::I32(1)))), "hello startsWith he: {got:?}");
+        let got2 = vm.run("LFp4Runner;", "probe", &[V::Ref(hello), V::Ref(lo)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got2, Ok(Some(V::I32(0)))), "hello not startsWith lo: {got2:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 2, "startsWith must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_compare_wide() {
+        method_flags("LFp10Runner;", "probe", 0x9);
+        let intrinsics = C {
+            ext: false,
+            class: "Lkotlin/jvm/internal/Intrinsics;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "compare",
+                lits: &[],
+                ret: "I",
+                params: &["J", "J"],
+                is_virtual: false,
+                regs: 4,
+                ins: 4,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp10Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "probe",
+                lits: &[],
+                ret: "I",
+                params: &["J", "J"],
+                is_virtual: false,
+                regs: 5,
+                ins: 4,
+                outs: 4,
+                insns: vec![
+                    0x4071, 0x0000, 0x4321, // invoke-static {v1,v2,v3,v4},compare (patched)
+                    0x000a, // move-result v0
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[intrinsics, runner]);
+        let cm = ix.m("Lkotlin/jvm/internal/Intrinsics;", "compare") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x4071 {
+                bytes[i + 2..i + 4].copy_from_slice(&cm.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 2, "compare stub and runner must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let got = vm.run("LFp10Runner;", "probe", &[V::I64(5), V::I64(3)]);
+        let got2 = vm.run("LFp10Runner;", "probe", &[V::I64(3), V::I64(5)]);
+        let got3 = vm.run("LFp10Runner;", "probe", &[V::I64(4), V::I64(4)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(1)))), "5 cmp 3: {got:?}");
+        assert!(matches!(got2, Ok(Some(V::I32(-1)))), "3 cmp 5: {got2:?}");
+        assert!(matches!(got3, Ok(Some(V::I32(0)))), "4 cmp 4: {got3:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 3, "compare must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_are_equal() {
+        method_flags("LFp9Runner;", "probe", 0x9);
+        let intrinsics = C {
+            ext: false,
+            class: "Lkotlin/jvm/internal/Intrinsics;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "areEqual",
+                lits: &[],
+                ret: "Z",
+                params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: false,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp9Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "probe",
+                lits: &[],
+                ret: "Z",
+                params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: false,
+                regs: 3,
+                ins: 2,
+                outs: 2,
+                insns: vec![
+                    0x2071, 0x0000, 0x0021, // invoke-static {v1,v2},areEqual (patched)
+                    0x000a, // move-result v0
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[intrinsics, runner]);
+        let am = ix.m("Lkotlin/jvm/internal/Intrinsics;", "areEqual") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x2071 {
+                bytes[i + 2..i + 4].copy_from_slice(&am.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 2, "areEqual stub and runner must compile");
+        let a1 = vm.heap.alloc(Obj::Str("x".into()));
+        let a2 = vm.heap.alloc(Obj::Str("x".into()));
+        let b = vm.heap.alloc(Obj::Str("y".into()));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let id = vm.run("LFp9Runner;", "probe", &[V::Ref(a1), V::Ref(a1)]);
+        let content = vm.run("LFp9Runner;", "probe", &[V::Ref(a1), V::Ref(a2)]);
+        let diff = vm.run("LFp9Runner;", "probe", &[V::Ref(a1), V::Ref(b)]);
+        let nulls = vm.run("LFp9Runner;", "probe", &[V::Ref(0), V::Ref(0)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(id, Ok(Some(V::I32(1)))), "identity: {id:?}");
+        assert!(matches!(content, Ok(Some(V::I32(1)))), "content equal: {content:?}");
+        assert!(matches!(diff, Ok(Some(V::I32(0)))), "different: {diff:?}");
+        assert!(matches!(nulls, Ok(Some(V::I32(1)))), "both null: {nulls:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 4, "areEqual must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_slot_writer_capacity() {
+        method_flags("LFpSwRunner;", "probe", 0x9);
+        let sw = C {
+            ext: false,
+            class: "Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "groupGapLen"), ("I", "groupGapStart"), ("[I", "groups")],
+            methods: vec![M {
+                name: "getCapacity",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpSwRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "probe",
+                lits: &[],
+                ret: "I",
+                params: &["Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;"],
+                is_virtual: false,
+                regs: 2,
+                ins: 1,
+                outs: 1,
+                insns: vec![
+                    0x106e, 0x0000, 0x0001, // invoke-virtual {v1},getCapacity (patched)
+                    0x000a, // move-result v0
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[sw, runner]);
+        let gm = ix.m("Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;", "getCapacity") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x106e {
+                bytes[i + 2..i + 4].copy_from_slice(&gm.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 1, "runner must compile");
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "I".into(),
+            data: vec![V::I32(0); 15],
+        });
+        let w = vm.alloc_instance_raw("Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;").unwrap();
+        let ci = vm.type_index_of("Landroidx/compose/runtime/composer/gapbuffer/SlotWriter;").unwrap();
+        let gf = vm.find_field_by_name(ci, "groups", false, None).unwrap();
+        vm.write_instance_field(w, gf, V::Ref(arr));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let got = vm.run("LFpSwRunner;", "probe", &[V::Ref(w)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(3)))), "groups.len 15 / 5 == 3: {got:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 1, "getCapacity must hit the fastpath lane");
+    }
+
     /// Constructor lane A/B: allocation plus exact dex `<init>` inside a
     /// compiled loop, comparing interpreter, typed trampoline and lane.
     /// Lane hits are counted exactly so fallback cannot masquerade as speed.
@@ -51879,13 +52432,14 @@ mod aot_invoke_tests {
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
         vm.aot_lane_hits.set(0);
         vm.aot_lane_fallbacks.set(0);
+        vm.aot_fp_lane_hits.set(0);
         let eq = vm.run("Lbench/IntrinsicRunner;", "callEq", &[]);
         let cmp = vm.run("Lbench/IntrinsicRunner;", "callCmp", &[]);
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
         assert!(matches!(eq, Ok(Some(V::I32(1)))), "areEqual fastpath result: {eq:?}");
         assert!(matches!(cmp, Ok(Some(V::I32(0)))), "compare fastpath result: {cmp:?}");
-        assert_eq!(vm.aot_lane_hits.get(), 0, "intrinsic fastpaths must not lane");
-        assert_eq!(vm.aot_lane_fallbacks.get(), 2, "both intrinsics must use exact dispatch");
+        assert_eq!(vm.aot_lane_hits.get(), 0, "intrinsic fastpaths must not dex-lane");
+        assert!(vm.aot_fp_lane_hits.get() >= 1, "intrinsics must route through the fastpath lane");
     }
 
     /// jsoup owner-filter pin: the parser is exact dex code and its only
@@ -52356,6 +52910,124 @@ mod aot_invoke_tests {
         assert!(mapped.is_ok(), "ObjectFloatMap exact dispatch: {mapped:?}");
         assert_eq!(vm.aot_lane_hits.get(), 1, "dex-backed collection leaf must lane");
         assert_eq!(vm.aot_lane_fallbacks.get(), 1, "ObjectFloatMap host fallback must not lane");
+    }
+
+    /// compose-runtime carveout pin: dex-backed compose runtime classes may
+    /// lane, while runtime/collection stays filtered with the rest of the
+    /// host-integrated collection surface.
+    #[test]
+    fn aot_lane_compose_runtime_carveout() {
+        method_flags("Landroidx/compose/runtime/SnapshotIdSet;", "leaf", 0x9);
+        method_flags("Landroidx/compose/runtime/collection/MutableVector;", "leaf", 0x9);
+        method_flags("Lbench/ComposeRunner;", "callSnap", 0x9);
+        method_flags("Lbench/ComposeRunner;", "callVec", 0x9);
+        let snap = C {
+            ext: false,
+            class: "Landroidx/compose/runtime/SnapshotIdSet;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "leaf",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x5012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let vec = C {
+            ext: false,
+            class: "Landroidx/compose/runtime/collection/MutableVector;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "leaf",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x5012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "Lbench/ComposeRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "callSnap",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0071, 0xeeee, 0x0000,
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "callVec",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0071, 0xdddd, 0x0000,
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[snap, vec, runner]);
+        let snapm = ix.m("Landroidx/compose/runtime/SnapshotIdSet;", "leaf") as u16;
+        let vecm = ix.m("Landroidx/compose/runtime/collection/MutableVector;", "leaf") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0xeeee => bytes[i..i + 2].copy_from_slice(&snapm.to_le_bytes()),
+                0xdddd => bytes[i..i + 2].copy_from_slice(&vecm.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 4, "both leaves and both runners must compile");
+        assert!(matches!(vm.run("Lbench/ComposeRunner;", "callSnap", &[]), Ok(Some(V::I32(5)))));
+        assert!(matches!(vm.run("Lbench/ComposeRunner;", "callVec", &[]), Ok(Some(V::I32(5)))));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_lane_hits.set(0);
+        vm.aot_lane_fallbacks.set(0);
+        let got = vm.run("Lbench/ComposeRunner;", "callSnap", &[]);
+        let vecgot = vm.run("Lbench/ComposeRunner;", "callVec", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(5)))), "snap leaf: {got:?}");
+        assert!(matches!(vecgot, Ok(Some(V::I32(5)))), "vec leaf: {vecgot:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 1, "compose runtime dex leaf must lane");
+        assert_eq!(vm.aot_lane_fallbacks.get(), 1, "runtime/collection must stay filtered");
     }
 
     /// Receiver-class keyed virtual lane pin: a positive decision for one

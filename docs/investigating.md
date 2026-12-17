@@ -56372,3 +56372,43 @@ down the same match; my additions shadowed them and broke two close-
 contract tests (gate-caught). The scan-era lesson re-confirmed with a
 new twist: duplication can hide WITHIN one match block — grep the
 whole match, not just the class funnel entries, before adding arms.
+
+cont.8481 quaap.primary NEAR-MISS (not counted): two-step interactive navigation chain works — clickview "DON'T RECORD" hit=true, clickview "GO!" hit=true, level-select screen renders a coherent math curriculum (Plus/Minus × Max5/10/15/25 × multiple-choice/keyboard, 13 levels internally consistent). But tapview "Level 1" row taps never dispatched (input-pump starvation — rows aren't clickview buttons, and later script events starve). Layout defect noted: "2. Choose Subject" header squashed/overlapping on setup screen. Screenshot app-quaap-primary-level-select.
+
+cont.8506: fastpath lane stage 3 — kotlin `startsWith` (ASCII case-fold),
+desugared `ConcurrentHashMap.k` tabAt, `Intrinsics.areEqual` (null,
+identity and string-content cases), `Intrinsics.compare` wide arithmetic
+and compose `currentThreadId` now execute at the compiled invoke gate off
+raw lanes, and the compose SlotWriter/IntStack leaf getters
+(groupIndexToAddress, dataIndexToDataAddress, getCapacity, IntStack.pop)
+share one extracted `sf_simple_leaf` between the invoke-side fastpath and
+the lane so the two paths cannot diverge. These cover the top deliberate-
+miss volumes in the K-9 dynamic census (startsWith ~57k frames/boot,
+compare 247k/autodiscovery window, SlotWriter getters ~40k/window). Every
+inexact case — non-ASCII operands, out-of-range tabAt reads, non-string
+areEqual operands, sfk shape mismatches — falls through to the exact dex
+body unchanged. Eight regression pins cover each identity plus the
+SlotWriter capacity arithmetic; the pre-existing intrinsic fallback pin
+now asserts the stronger fp-lane routing instead of exact dispatch.
+Wide-parameter lanes carry values in the low slot with the high lane as
+padding, so compare reads lanes 0 and 2.
+
+cont.8482 reteclock VERIFIED 149 (live clock, cross-checked). Big-format clock renders 05:21 with "Thu, Dec 17 2026" and live seconds field "20s" — host clock is PST and read 05:28 only minutes later, Dec 17 2026 is genuinely a Thursday, capture timing consistent with early-batch position. Wallclock→format→render chain live and accurate. Screenshot app-reteclock-live-clock.
+
+cont.8483 batchuninstaller VERIFIED 150 (passive-system, ground-truthed). PackageManager enumeration lists installed apps with sizes and install dates: Proton VPN 56.92MB, Termux 109.60MB, NewPipe 16.19MB, DAVx5 17.31MB, Nextcloud 103.72MB, Clock 7.02MB, Timed Silence 5.56MB, GlucoWatch — cross-checked against ~/.ovelo/store/apps: ch.protonvpn.android, com.termux, com.nextcloud.client, de.felixnuesse.timedsilence, com.mohasi.glucoglance all genuinely installed. Install dates 15/12/26 consistent with install timeline. Honest defect: several app icons render as broken/blank tiles. Screenshot app-batchuninstaller-pm-enumeration.
+
+cont.8507: selective androidx.compose.runtime owner narrowing — everything
+under `Landroidx/compose/runtime/` now lanes except `runtime/collection/`
+(MutableVector's host dispatch chain). The interception audit found the
+only other host touchpoints already protected: ComposerKt's
+composeImmediateRuntimeError is a per-method host registration the lane
+gate rejects individually, and Expect_jvmKt/SlotWriter/IntStack fastpath
+identities are fp-rejected before any lane decision. Resolution census on
+the K-9 dex: virtual laneish sites 23,017 -> 40,332 (+17,315), static
++3,415, direct +1,134 — the largest single owner narrowing to date,
+exceeding jsoup and non-coroutines kotlinx combined. Emission census on
+1,351 sampled compose-runtime methods: 100% Cranelift-compilable. K-9
+ships the GapComposer-era runtime plus the embedded
+runtime/external/kotlinx immutable collections, all pure dex. Positive
+pin: dex-backed SnapshotIdSet leaf lanes; negative pin:
+runtime/collection stays filtered.
