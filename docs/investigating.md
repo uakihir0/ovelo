@@ -55782,3 +55782,16 @@ toolbar (zoom +/-, my-location, layers, info, share, help). Live tile
 fetch → decode → map composite chain verified — third fediverse-app hit
 (blorpblorp 136, mobilizon 137). Interaction (pan/zoom gestures)
 unverified. Screenshot: docs/app-screenshots/app-fedilab-openmaps-osm-render-<hash>.png.
+
+cont.8466: 0xFFFD pseudo-key space analysis — a uniqueness audit
+immediately surfaced 27 numeric collisions across gfx/text/io/mod
+families, but type-flow review shows they are ALL benign: pseudo keys
+are per-object state and each colliding pair applies to disjoint object
+types (canvas vs paint vs bytebuffer vs decimalformat keys share
+numbers but never an object). Even intra-file gfx collisions
+(PK_STRIKETHRU/PK_CW at FF10) separate cleanly by paint-vs-canvas.
+The u32::MAX-N space IS the unified cross-domain one (its audit
+stands); the 0xFFFD space is effectively (object-type, key) namespaced
+and must stay that way — new cross-domain keys belong in u32::MAX-N.
+No strict uniqueness gate is enforceable without renumbering vast
+gfx lanes for zero behavioral gain; documented instead.
