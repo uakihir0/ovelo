@@ -56067,3 +56067,9 @@ Remote fetch → WebView render verified — fourth live-webview hit
 (slimbook, crossword/Wiktionary, webtube). Cookie-extraction function
 itself unverified. Screenshot:
 docs/app-screenshots/com-cookiesextractor-app-live-example-com-<hash>.png.
+
+cont.8482: DateFormatSymbols.getZoneStrings — rows over the tzdata
+catalog with id-as-name fallback (CLDR localized names documented as
+out-of-scope). The audit test caught a missing Bidi Object parentage
+in the same batch (the materialized-host audit firing exactly as
+designed).

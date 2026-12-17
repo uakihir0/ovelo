@@ -316,6 +316,48 @@ fn dfs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "getShortMonths" => Some(Some(dfs_array(vm, this, P_DFS_SHORT_MONTHS))),
         "getWeekdays" => Some(Some(dfs_array(vm, this, P_DFS_WEEKDAYS))),
         "getShortWeekdays" => Some(Some(dfs_array(vm, this, P_DFS_SHORT_WEEKDAYS))),
+        "getZoneStrings" => {
+            // java: rows of [zoneId, longName, shortName, dstLong,
+            // dstShort]. CLDR-localized display names need the CLDR
+            // dataset (documented simplification — formatters key on
+            // the id column, which is exact); names fall back to the id.
+            use std::sync::OnceLock;
+            static IDS: OnceLock<Vec<String>> = OnceLock::new();
+            let ids = IDS.get_or_init(|| {
+                let mut out = Vec::new();
+                fn walk(dir: &std::path::Path, rel: &str, out: &mut Vec<String>) {
+                    if let Ok(rd) = std::fs::read_dir(dir) {
+                        for e in rd.flatten() {
+                            let name = e.file_name().to_string_lossy().to_string();
+                            if name.starts_with('.') || name == "posix" || name == "right" {
+                                continue;
+                            }
+                            let path = e.path();
+                            let r2 = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
+                            if path.is_dir() {
+                                walk(&path, &r2, out);
+                            } else if name.chars().next().map(|c| c.is_ascii_uppercase()).unwrap_or(false)
+                                && !name.contains('.')
+                            {
+                                out.push(r2);
+                            }
+                        }
+                    }
+                }
+                let root = std::path::Path::new("/usr/share/zoneinfo");
+                walk(root, "", &mut out);
+                out.sort();
+                out
+            });
+            let mut rows = Vec::with_capacity(ids.len());
+            for id in ids.iter() {
+                let j = jstr(vm, id);
+                let row = arr(vm, "Ljava/lang/String;", vec![j, j, j, j, j]);
+                rows.push(row);
+            }
+            Some(Some(arr(vm, "[Ljava/lang/String;", rows)))
+        }
+        "setZoneStrings" => Some(None),
         "getAmPmStrings" => Some(Some(dfs_array(vm, this, P_DFS_AMPM))),
         "getEras" => Some(Some(dfs_array(vm, this, P_DFS_ERAS))),
         "setMonths" | "setShortMonths" | "setWeekdays" | "setShortWeekdays" | "setAmPmStrings"
@@ -5255,5 +5297,51 @@ mod bidi_run_probe_tests {
         assert_eq!(one(&mut vm, lb, "getLength", &[]), 2);
         assert_eq!(one(&mut vm, lb, "getRunCount", &[]), 1);
         assert_eq!(one(&mut vm, lb, "getRunLevel", &[V::I32(0)]), 1);
+    }
+}
+
+#[cfg(test)]
+mod zone_strings_probe_tests {
+    /// DateFormatSymbols.getZoneStrings (corpus scan: 84 refs): rows of
+    /// [id, names...] covering the tzdata catalog — formatters key on
+    /// the id column.
+    #[test]
+    fn probe_zone_strings_rows() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/text/DateFormatSymbols;";
+        let sym = crate::jdk::host(&mut vm, C, crate::value::HostState::Empty);
+        let r = crate::jdk::call(&mut vm, C, "getZoneStrings", "", &[sym]);
+        let arrv = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getZoneStrings unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let rows = match arrv {
+            V::Ref(ah) => match vm.heap.get(ah) {
+                Some(crate::Obj::Array { data, .. }) => data.clone(),
+                _ => panic!("not an array"),
+            },
+            _ => panic!("not a ref"),
+        };
+        assert!(rows.len() > 100, "tzdata catalog is hundreds of zones: {}", rows.len());
+        // first row: 5 strings, first column is the zone id
+        if let V::Ref(r0) = rows[0] {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(r0) {
+                assert_eq!(data.len(), 5, "zone row is 5 columns");
+                let id = crate::jdk::sv(&vm, data[0]).unwrap_or_default();
+                assert!(!id.is_empty(), "row carries a zone id");
+            } else {
+                panic!("row not array");
+            }
+        }
     }
 }
