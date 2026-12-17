@@ -374,6 +374,7 @@ pub(crate) fn call(
         || class == "Ljava/security/cert/CertPath;"
         || class == "Ljava/security/cert/Certificate;"
         || class == "Ljava/security/cert/X509Certificate;"
+        || class == "Ljavax/security/auth/x500/X500Principal;"
     {
         cert_call(vm, class, name, args)
     } else if class == "Ljava/io/RandomAccessFile;" && name == "<init>" {
@@ -31270,7 +31271,43 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
                 HostState::StrBuf(text),
             )))
         }
-        (_, "getName") if class == "Ljava/security/Principal;" => {
+        (_, "getSubjectX500Principal") | (_, "getIssuerX500Principal") => {
+            // java 8+ cert-introspection path — apps inspecting signing
+            // certificates (appsinfo) call these rather than the
+            // deprecated getSubjectDN. The principal carries the same
+            // DER-extracted distinguished name.
+            let der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => Some(bytes.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let text = der
+                .and_then(|der| {
+                    x509_parser::certificate::X509Certificate::from_der(&der)
+                        .ok()
+                        .map(|(_, cert)| {
+                            if name == "getSubjectX500Principal" {
+                                cert.subject().to_string()
+                            } else {
+                                cert.issuer().to_string()
+                            }
+                        })
+                })
+                .unwrap_or_default();
+            Some(Some(host(
+                vm,
+                "Ljavax/security/auth/x500/X500Principal;",
+                HostState::StrBuf(text),
+            )))
+        }
+        (_, "getName") if class == "Ljava/security/Principal;"
+            || class == "Ljavax/security/auth/x500/X500Principal;" =>
+        {
             let text = args
                 .first()
                 .copied()
@@ -59543,6 +59580,48 @@ mod socket_opts_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod x500_probe_tests {
+    /// getSubjectX500Principal/getIssuerX500Principal resolve and the
+    /// principal's getName returns the DER-extracted distinguished name —
+    /// the java 8+ cert-introspection path apps use (was unresolved).
+    #[test]
+    fn probe_x500_principal_roundtrip() {
+        use base64::Engine as _;
+        use crate::V;
+        let der = base64::engine::general_purpose::STANDARD
+            .decode("MIIC3jCCAcagAwIBAgIUJ3CQdIJdCiZ5wqroqCwj46aoo/0wDQYJKoZIhvcNAQELBQAwDzENMAsGA1UEAwwEZnV6ejAeFw0yNjEyMTUxMDAyMTJaFw0yNzEyMTUxMDAyMTJaMA8xDTALBgNVBAMMBGZ1enowggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCPC9NL1eFNb37cZLMqgnHJbtvPvRUkNtZPhbLSQBZsh3b4sTVz6vFc0eP4W3Kyn+O1RMxrNwTyN5qM6pCcFlUYSKdY4JK1p6I7+SIHO9zYLnaN6LgyQxXIdaXQ6nmIFy1XA26f1CJRtRCUDqNVM8Ebgkr7KPNq9PXF5c41QCfgQlTnd7m6eDl3Ufnx/YGYlc77scXyjbLT/j7A5IscRjgB6fCsAzU3JQohytezClgT0ML+0Hhum8HX0BLq/7GxE8/JzQCqsiJPSzimQBhzz/t82MUOuB7ZxX9R9KAYedMP7tmZCEd8eCGxBxwnRfhFbC+9IxxLweLruP/DznX3doc1AgMBAAGjMjAwMB0GA1UdDgQWBBTYbTQBdXddlMjOXxtjdalAUly6ZTAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQAujhSrefc4k9HQeF5PQuAholgH7mWNZ3VN0ZBuN+Df4wcJF+49OsGKeHiXbOmlAbwp2GGFUOv2qoT9r1M9Nu68nObgsO1E7eUluQTbt/Sb8bXZQ5rwXaD1m22colOvsnG0d2PBaNdm3zudph6zeUMOkyCwFkDOtzyOsRApOAbe9tECBEjC1Y3ksotYBbdzaI74wD7GNUE1c190KVVl7YjSJBNmTz0HTuaksgy2QQqweKU88zwFfPqlGNr/FSaqFTxjX4S/6I8df1Ux7uc4B7BXmtVrne5HZcBComZr4fH4kMpQHFhNv/5Ab5YgLp5OlBJkFGzyE1Oyspoujnc9x6Xx")
+            .expect("seed cert decodes");
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cert = V::Ref(vm.alloc_host(
+            "Ljava/security/cert/X509Certificate;",
+            crate::HostState::Bytes(std::rc::Rc::new(der), 0),
+        ));
+        let principal = match super::cert_call(&mut vm, "Ljava/security/cert/X509Certificate;", "getSubjectX500Principal", &[cert]) {
+            Some(Some(v @ V::Ref(_))) => v,
+            other => panic!("getSubjectX500Principal unresolved: {}", matches!(other, Some(None) | None)),
+        };
+        // the principal answers getName through the runtime dispatch —
+        // the funnel must route X500Principal into cert_call (three-
+        // dimensional shadowing gate).
+        let nm = match crate::jdk::call(&mut vm, "Ljavax/security/auth/x500/X500Principal;", "getName", "", &[principal]) {
+            Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+            other => panic!("X500Principal.getName unresolved through dispatch: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        assert!(nm.contains("fuzz"), "subject CN carried, got: {nm:?}");
+    }
+}
+
 
 #[cfg(test)]
 mod char_reader_fallback_probe_tests {

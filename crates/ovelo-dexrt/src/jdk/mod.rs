@@ -9079,6 +9079,8 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljava/lang/ref/SoftReference;"
         | "Ljava/lang/ref/PhantomReference;" => &["Ljava/lang/ref/Reference;", OBJ],
         "Ljava/security/cert/X509Certificate;" => &["Ljava/security/cert/Certificate;", OBJ],
+        "Ljava/security/Principal;" => &[OBJ],
+        "Ljavax/security/auth/x500/X500Principal;" => &["Ljava/security/Principal;", "Ljava/io/Serializable;", OBJ],
         "Ljava/security/cert/Certificate;" | "Ljava/security/cert/CertPath;" => &[OBJ],
         "Ljava/security/CodeSigner;" => &["Ljava/io/Serializable;", OBJ],
         "Ljava/security/DigestException;"
