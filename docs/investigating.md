@@ -55142,3 +55142,25 @@ getEntry+getInputStream on a real file (fspath-resolution fixture
 discipline reconfirmed: guest paths must be written at the RESOLVED
 host location, and string replaces need positional scoping — a generic
 literal replace hit production code again, caught by compile).
+
+## cont.8380 — radar verified 122 (passive-network; live US weather radar composite)
+
+App 122: `com.danhasting.radar`. Full composite: correct base-map geography
+(state boundaries, city positions — Chicago/St.Louis/Dallas/Houston/Atlanta/
+Monterrey/Mexico City all correct, "Gulf of America" current-era label) + LIVE
+radar precipitation overlay — a storm system over Iowa/Missouri/Wisconsin/Illinois
+in correct radar reflectivity coloring. Timestamp "12/16/26 07:25 PM" current,
+frame counter "20/20", dBZ scale -20..70, playback controls. Map tiles + radar
+overlay fetch + composite + timestamp chain verified with internally consistent
+meteorological structure. Screenshot:
+docs/app-screenshots/com-danhasting-radar-live-radar-<hash>.png.
+
+## cont.8381 — webtube verified 123 (passive-webview; real m.youtube.com render)
+
+App 123: `cz.martykan.webtube`. WebView renders the REAL mobile YouTube site:
+YouTube logo, blue "Sign in" pill, and the genuine signed-out empty-feed card
+"Try searching to get started / Start watching videos to help us build a feed
+of videos that you'll love" — that exact copy is YouTube's real signed-out
+homepage content, proof of live remote render. Network → HTML/JS → web render
+chain. Caveats: passive class, webview input pin untested here.
+Screenshot: docs/app-screenshots/cz-martykan-webtube-youtube-render-<hash>.png.
