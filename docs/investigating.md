@@ -56470,3 +56470,6 @@ civil-date oracle, all clean.
 
 cont.8539: zip write→read round-trip fuzz — random multi-entry archives
 byte-exact through ZipOutputStream→ZipFile, all clean.
+
+cont.8540: regex differential fuzz — 200 random patterns over a small
+alphabet against an independent backtracking oracle, all clean.

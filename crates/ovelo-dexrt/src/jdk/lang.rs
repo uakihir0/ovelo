@@ -21219,3 +21219,164 @@ mod string_index_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod regex_fuzz_oracle_tests {
+
+    /// regex differential fuzz: random simple patterns over a small
+    /// alphabet, match results compared against an obviously-correct
+    /// backtracking reference implementation.
+    #[test]
+    fn fuzz_regex_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+
+        // reference: tiny recursive backtracker for the generated subset
+        // tokens: literal chars from {a,b}, '.', '*', '+', '?' on the
+        // PRECEDING atom; anchors ^ $.
+        fn ref_matches(pat: &[char], text: &[char]) -> bool {
+            // anchored search: try all start positions unless ^-anchored
+            if !pat.is_empty() && pat[0] == '^' {
+                return ref_match_at(&pat[1..], text, 0);
+            }
+            for start in 0..=text.len() {
+                if ref_match_at(pat, text, start) {
+                    return true;
+                }
+            }
+            false
+        }
+        fn ref_match_at(pat: &[char], text: &[char], start: usize) -> bool {
+            // try to match pat sequence at start; the sequence must
+            // reach SOME end (partial match ok — java find semantics)
+            match_seq(pat, text, start).is_some()
+        }
+        fn match_seq(pat: &[char], text: &[char], pos: usize) -> Option<usize> {
+            if pat.is_empty() {
+                return Some(pos);
+            }
+            if pat.len() == 1 && pat[0] == '$' {
+                return if pos == text.len() { Some(pos) } else { None };
+            }
+            let (atom, rest) = parse_atom(pat);
+            let (rep, rest) = match rest.first() {
+                Some(c @ ('*' | '+' | '?')) => (Some(*c), &rest[1..]),
+                _ => (None, rest),
+            };
+            match rep {
+                None => {
+                    if let Some(np) = match_atom(atom, text, pos) {
+                        match_seq(rest, text, np)
+                    } else {
+                        None
+                    }
+                }
+                Some('?') => {
+                    if let Some(np) = match_atom(atom, text, pos) {
+                        if let Some(r) = match_seq(rest, text, np) {
+                            return Some(r);
+                        }
+                    }
+                    match_seq(rest, text, pos)
+                }
+                Some('*') | Some('+') => {
+                    // greedy with backtracking
+                    let mut count = 0usize;
+                    let mut p = pos;
+                    let mut positions = vec![p];
+                    while let Some(np) = match_atom(atom, text, p) {
+                        if np == p {
+                            break;
+                        }
+                        positions.push(np);
+                        p = np;
+                        count += 1;
+                        if count > text.len() + 2 {
+                            break;
+                        }
+                    }
+                    let min = if rep == Some('+') { 1 } else { 0 };
+                    for take in (min..positions.len()).rev() {
+                        if let Some(r) = match_seq(rest, text, positions[take]) {
+                            return Some(r);
+                        }
+                    }
+                    if min == 0 {
+                        return match_seq(rest, text, pos);
+                    }
+                    None
+                }
+                _ => None,
+            }
+        }
+        fn parse_atom(pat: &[char]) -> (char, &[char]) {
+            (pat[0], &pat[1..])
+        }
+        fn match_atom(atom: char, text: &[char], pos: usize) -> Option<usize> {
+            if pos >= text.len() {
+                return None;
+            }
+            if atom == '.' || atom == text[pos] {
+                Some(pos + 1)
+            } else {
+                None
+            }
+        }
+
+        let mut seed = 0xbe57u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for _ in 0..200 {
+            // random pattern over the subset
+            let plen = (rng() % 5 + 1) as usize;
+            let mut pat = String::new();
+            for _ in 0..plen {
+                match rng() % 6 {
+                    0 => pat.push('.'),
+                    1 | 2 => pat.push(if rng() % 2 == 0 { 'a' } else { 'b' }),
+                    3 => {
+                        pat.push(if rng() % 2 == 0 { 'a' } else { 'b' });
+                        pat.push(match rng() % 3 {
+                            0 => '*',
+                            1 => '+',
+                            _ => '?',
+                        });
+                    }
+                    _ => pat.push(if rng() % 2 == 0 { 'a' } else { 'b' }),
+                }
+            }
+            let tlen = (rng() % 8) as usize;
+            let text: String = (0..tlen).map(|_| if rng() % 2 == 0 { 'a' } else { 'b' }).collect();
+            // drive: Pattern.compile(pat).matcher(text).find()
+            let pj = crate::jdk::jstr(&mut vm, &pat);
+            let pat_v = match crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let tj = crate::jdk::jstr(&mut vm, &text);
+            let m = match crate::jdk::call(&mut vm, P, "matcher", "", &[pat_v, tj]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("matcher unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let fr = crate::jdk::call(&mut vm, "Ljava/util/regex/Matcher;", "find", "", &[m]);
+            let got = match fr {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v) != 0,
+                other => panic!("find unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let want = ref_matches(&pat.chars().collect::<Vec<_>>(), &text.chars().collect::<Vec<_>>());
+            assert_eq!(got, want, "find /{pat}/ in {text:?}");
+        }
+    }
+
+}
