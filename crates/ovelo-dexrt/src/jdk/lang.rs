@@ -9412,6 +9412,12 @@ pub(crate) fn unsafe_write_lane(vm: &mut Vm, obj: u32, off: i64, v: V) {
     unsafe_write(vm, obj, off, v)
 }
 
+/// Lane-visible width-aware read wrapper — the compiled-invoke lane reads
+/// volatile int/long fields through exactly the host Unsafe arm's logic.
+pub(crate) fn unsafe_read_width_lane(vm: &mut Vm, obj: u32, off: i64, width: usize) -> V {
+    unsafe_read_width(vm, obj, off, width)
+}
+
 fn unsafe_read(vm: &mut Vm, obj: u32, off: i64) -> V {
     // Array-element ops: arrayBaseOffset=0 and the caller-computed
     // offset is index*scale — divide back by the ELEMENT-TYPE scale

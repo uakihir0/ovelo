@@ -119,6 +119,26 @@ Current controlled microbenchmarks place an interpreted simple invoke around
 200ns, the ordinary compiled trampoline around 110-160ns, and
 lane-preserving static or virtual leaves around 8-13ns. These are mechanism
 measurements, not application-level speedup promises.
+4. **Fastpath lanes.** Host-intercepted methods (JDK builtins, atomics,
+   collections, intrinsic pure functions) cannot dex-lane — the lane gate
+   correctly rejects interception surfaces — yet they dominate measured
+   invoke volume in real apps. Fastpath lanes key the exact resolved
+   owner+name+signature to a small integer tag and execute the host arm's
+   exact operation directly on raw lanes inside the trampoline, before the
+   dex-lane audit. Bit-exactness is structural: lanes either share the host
+   arm's implementation verbatim (extracted common helpers) or reproduce
+   observably-equivalent behavior under a proven envelope, falling through
+   to ordinary dispatch outside it. Mutating lanes (atomic CAS/put, map and
+   array fills, constructor slot writes) perform the identical heap
+   operations the host arm does, including index-certified mutation paths.
+   Tags 21-31 are reserved for the compose runtime extraction family; the
+   `aot_fp_lane_tag_space_no_collision` regression pin guards the allocation.
+   Every family carries an `OVELO_NO_*` kill switch, and
+   `OVELO_NO_SWTFAST` disables the whole lane system. Measured effect in
+   the feeder/K-9 census windows: 40-76% of compiled invokes resolve
+   through lanes, with single hot methods (Intrinsics.compare,
+   AtomicInteger.get, Thread.getId) reaching 100k+ lane hits per window.
+
 
 ## Verification model
 
