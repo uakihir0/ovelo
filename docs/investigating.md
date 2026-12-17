@@ -56073,3 +56073,8 @@ catalog with id-as-name fallback (CLDR localized names documented as
 out-of-scope). The audit test caught a missing Bidi Object parentage
 in the same batch (the materialized-host audit firing exactly as
 designed).
+
+cont.8483: PSSParameterSpec/MGF1ParameterSpec value carriers — full
+5-arg constructor stores mdName/mgfName/mgfSpec/saltLen/trailerField,
+1-arg form defaults SHA-256/MGF1 per java, getters round-trip. jwt/
+JOSE RSA-PSS configuration reads through these (corpus scan target).

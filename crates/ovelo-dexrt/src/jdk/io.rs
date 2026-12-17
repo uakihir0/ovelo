@@ -246,6 +246,86 @@ pub(crate) fn call(
         keyspec_call(vm, class, name, args)?
     } else if class == "Ljavax/crypto/spec/GCMParameterSpec;" {
         gcmspec_call(vm, name, args)?
+    } else if class == "Ljava/security/spec/PSSParameterSpec;" {
+        // java value carrier: (mdName, mgfName, mgfSpec, saltLen,
+        // trailerField) — JOSE/jwt libraries configure RSA-PSS through
+        // these reads (corpus scan: ~80 refs across the spec family).
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    // 1-arg form is saltLen-only; 5-arg is the full form.
+                    if args.len() >= 6 {
+                        pseudo_set(vm, h, P_DATA, args[1]);   // mdName
+                        pseudo_set(vm, h, P_DATA2, args[2]);  // mgfName
+                        pseudo_set(vm, h, P_DATA3, args[3]);  // mgfSpec
+                        pseudo_set(vm, h, P_DATA4, args[4]);  // saltLen
+                        pseudo_set(vm, h, P_DATA5, args[5]);  // trailerField
+                    } else if let Some(sl) = args.get(1).copied() {
+                        pseudo_set(vm, h, P_DATA4, sl);
+                        let md = jstr(vm, "SHA-256");
+                        pseudo_set(vm, h, P_DATA, md);
+                        let mgf = jstr(vm, "MGF1");
+                        pseudo_set(vm, h, P_DATA2, mgf);
+                    }
+                }
+                Some(None)
+            }
+            "getDigestAlgorithm" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            "getMGFAlgorithm" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA2),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            "getMGFParameters" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA3),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            "getSaltLength" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA4),
+                    _ => None,
+                }).map(i32v).unwrap_or(0);
+                Some(Some(V::I32(v)))
+            }
+            "getTrailerField" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA5),
+                    _ => None,
+                }).map(i32v).unwrap_or(1);
+                Some(Some(V::I32(v)))
+            }
+            _ => None,
+        }
+    } else if class == "Ljava/security/spec/MGF1ParameterSpec;" {
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    if let Some(md) = args.get(1).copied() {
+                        pseudo_set(vm, h, P_DATA, md);
+                    }
+                }
+                Some(None)
+            }
+            "getDigestAlgorithm" | "toString" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            _ => None,
+        }
     } else if class == "Ljavax/crypto/spec/IvParameterSpec;" {
         iv_spec_call(vm, name, args)?
     } else if class == "Ljavax/crypto/spec/PBEParameterSpec;" {
@@ -61566,6 +61646,42 @@ mod seekable_channel_funnel_probe_tests {
         match p {
             Ok(Some(Some(_))) => {}
             other => panic!("SeekableByteChannel-typed position unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod pss_spec_probe_tests {
+    /// PSSParameterSpec value-carrier contract (corpus scan: ~80 refs in
+    /// jwt/JOSE RSA-PSS configuration): constructor stores, getters
+    /// round-trip.
+    #[test]
+    fn probe_pss_parameter_spec_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/security/spec/PSSParameterSpec;";
+        let spec = crate::jdk::host(&mut vm, C, crate::value::HostState::Empty);
+        let md = crate::jdk::jstr(&mut vm, "SHA-256");
+        let mgf = crate::jdk::jstr(&mut vm, "MGF1");
+        let _ = crate::jdk::call(&mut vm, C, "<init>", "", &[spec, md, mgf, V::Ref(0), V::I32(32), V::I32(1)]);
+        let salt = crate::jdk::call(&mut vm, C, "getSaltLength", "", &[spec]);
+        match salt {
+            Ok(Some(Some(V::I32(32)))) => {}
+            other => panic!("getSaltLength failed round-trip: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_) | Ok(Some(Some(V::I32(_)))))),
+        }
+        let alg = crate::jdk::call(&mut vm, C, "getDigestAlgorithm", "", &[spec]);
+        match alg {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("SHA-256")),
+            other => panic!("getDigestAlgorithm unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
         }
     }
 }
