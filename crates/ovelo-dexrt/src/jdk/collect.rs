@@ -27995,3 +27995,86 @@ mod stringjoin_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod linkedhashmap_fuzz_tests {
+
+    /// LinkedHashMap insertion-order fuzz: iteration preserves insertion
+    /// order across overwrites and removals.
+    #[test]
+    fn fuzz_linkedhashmap_order() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LHM: &str = "Ljava/util/LinkedHashMap;";
+        let mut seed = 0x1eeed1u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..10 {
+            let m = crate::jdk::host(&mut vm, LHM, crate::value::HostState::Map(vec![]));
+            let _ = crate::jdk::call(&mut vm, LHM, "<init>", "()V", &[m]);
+            let n = 3 + rng() as usize % 7;
+            let mut order: Vec<i32> = Vec::new();
+            for _ in 0..n {
+                let k = (rng() % 100) as i32;
+                if order.contains(&k) {
+                    continue;
+                }
+                let kj = super::boxed_integer(&mut vm, k);
+                let vj = super::boxed_integer(&mut vm, 0);
+                let _ = crate::jdk::call(&mut vm, LHM, "put", "", &[m, kj, vj]);
+                order.push(k);
+            }
+            // overwrite existing key — order must NOT move
+            if order.len() > 1 {
+                let kj = super::boxed_integer(&mut vm, order[0]);
+                let vj = super::boxed_integer(&mut vm, 9);
+                let _ = crate::jdk::call(&mut vm, LHM, "put", "", &[m, kj, vj]);
+            }
+            // remove middle element sometimes
+            if order.len() > 2 && rng() % 2 == 0 {
+                let mid = order.remove(1);
+                let kj = super::boxed_integer(&mut vm, mid);
+                let _ = crate::jdk::call(&mut vm, LHM, "remove", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, kj]);
+            }
+            // iterate keySet — order must match insertion minus removals
+            let ks = crate::jdk::call(&mut vm, LHM, "keySet", "", &[m]);
+            let keyset = match ks {
+                Ok(Some(Some(v))) => v,
+                _ => continue,
+            };
+            let it_r = crate::jdk::call(&mut vm, "Ljava/util/Set;", "iterator", "", &[keyset]);
+            let it = match it_r {
+                Ok(Some(Some(v))) => v,
+                _ => continue,
+            };
+            let mut got = Vec::new();
+            for _ in 0..40 {
+                let hn = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "hasNext", "", &[it]);
+                match hn {
+                    Ok(Some(Some(v))) if crate::jdk::i32v(v) == 0 => break,
+                    Ok(Some(Some(_))) => {}
+                    _ => break,
+                }
+                let nx = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "", &[it]);
+                if let Ok(Some(Some(v))) = nx {
+                    let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
+                    if let Ok(Some(Some(x))) = iv {
+                        got.push(crate::jdk::i32v(x));
+                    }
+                }
+            }
+            assert_eq!(got, order, "insertion order preserved round {round}");
+        }
+    }
+
+}

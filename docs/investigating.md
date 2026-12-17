@@ -57090,3 +57090,6 @@ cont.8650: java11 String family pin — repeat/strip/trim/isBlank.
 
 cont.8651: SecureRandom entropy pin — successive draws distinct and
 byte-varied (not constant fill).
+
+cont.8652: LinkedHashMap insertion-order fuzz — order preserved across
+overwrites and removals.
