@@ -55730,3 +55730,13 @@ DestroyFailedException through GeneralSecurityException. javax.mail/
 activation/naming and awt/beans/rmi deliberately skipped: those ship
 inside the apps themselves as dex classes, host entries would be
 phantoms.
+
+cont.8463: jsoup lane-owner narrowing — the blanket `Lorg/jsoup/` filter is
+removed after audit showed StringUtil.borrowBuilder/releaseBuilder are the
+only owner-specific dexrt interceptions and are normal registered host
+surfaces visible to the lane gate. Exact feeder evidence: all 2,609
+signature-eligible jsoup methods emit through Cranelift (100.0%, 845ms JIT
+cost for the whole owner family), with up to 4,417 virtual + 1,080 direct +
+1,223 static newly lane-eligible invoke sites by the resolution-aware upper
+census. Regression pin covers both a positive jsoup leaf lane and the
+negative StringUtil host-interception fallback.

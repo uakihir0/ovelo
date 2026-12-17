@@ -18467,7 +18467,6 @@ impl Vm {
                 || owner.starts_with("Lcom/google/android/")
                 || owner.starts_with("Lorg/fdroid/")
                 || owner.starts_with("Lorg/ietf/")
-                || owner.starts_with("Lorg/jsoup/")
         };
         // Interception is keyed on the declared reference before method
         // resolution as well as on the resolved implementation owner.
@@ -51289,6 +51288,125 @@ mod aot_invoke_tests {
         assert!(matches!(cmp, Ok(Some(V::I32(0)))), "compare fastpath result: {cmp:?}");
         assert_eq!(vm.aot_lane_hits.get(), 0, "intrinsic fastpaths must not lane");
         assert_eq!(vm.aot_lane_fallbacks.get(), 2, "both intrinsics must use exact dispatch");
+    }
+
+    /// jsoup owner-filter pin: the parser is exact dex code and its only
+    /// owner-specific acceleration (StringUtil's builder pool) is a normal
+    /// registered host surface visible to the lane gate, so a plain static
+    /// leaf must use the lane.
+    #[test]
+    fn aot_lane_jsoup_static_leaf_lanes() {
+        method_flags("Lorg/jsoup/TestJsoupLane;", "leaf", 0x9);
+        method_flags("Lbench/JsoupRunner;", "call", 0x9);
+        method_flags("Lorg/jsoup/internal/StringUtil;", "borrowBuilder", 0x9);
+        method_flags("Lbench/JsoupRunner;", "callBorrow", 0x9);
+        let leaf = C {
+            ext: false,
+            class: "Lorg/jsoup/TestJsoupLane;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "leaf",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x5012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let string_util = C {
+            ext: false,
+            class: "Lorg/jsoup/internal/StringUtil;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "borrowBuilder",
+                lits: &[],
+                ret: "Ljava/lang/StringBuilder;",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x0012, 0x0011],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "Lbench/JsoupRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "call",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0071, 0xeeee, 0x0000,
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "callBorrow",
+                    lits: &[],
+                    ret: "Ljava/lang/StringBuilder;",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0071, 0xdddd, 0x0000,
+                        0x000c,
+                        0x0011,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[leaf, string_util, runner]);
+        let leafm = ix.m("Lorg/jsoup/TestJsoupLane;", "leaf") as u16;
+        let borrowm = ix.m("Lorg/jsoup/internal/StringUtil;", "borrowBuilder") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0xeeee => bytes[i..i + 2].copy_from_slice(&leafm.to_le_bytes()),
+                0xdddd => bytes[i..i + 2].copy_from_slice(&borrowm.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 4, "runner methods, leaf, and StringUtil must compile");
+        assert!(matches!(vm.run("Lbench/JsoupRunner;", "call", &[]), Ok(Some(V::I32(5)))));
+        assert!(matches!(vm.run("Lbench/JsoupRunner;", "callBorrow", &[]), Ok(Some(V::Ref(h))) if h != 0), "registered borrowBuilder must answer a host builder");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_lane_hits.set(0);
+        vm.aot_lane_fallbacks.set(0);
+        let got = vm.run("Lbench/JsoupRunner;", "call", &[]);
+        let borrowed = vm.run("Lbench/JsoupRunner;", "callBorrow", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(5)))), "jsoup leaf: {got:?}");
+        assert!(matches!(borrowed, Ok(Some(V::Ref(h))) if h != 0), "borrowBuilder host result: {borrowed:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 1, "jsoup leaf must lane");
+        assert_eq!(vm.aot_lane_fallbacks.get(), 1, "registered StringUtil host method must not lane");
     }
 
     /// Receiver-class keyed virtual lane pin: a positive decision for one
