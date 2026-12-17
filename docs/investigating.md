@@ -57114,3 +57114,7 @@ collapsed nested if-lets into deeper patterns, extracted
 IgetPosCache/AotLaneCache aliases, documented HostState/Vm, cfg(test)
 on lane_census_note, is_none_or, dead serialize_dom_node wrapper
 removed, and prior segment's dead channel-arm block removed.
+
+cont.8657: nowrap raw-deflate wire fuzz — python wbits=-15 decodes the
+runtime output and Inflater(true) round-trips it. #256 both formats
+now fuzz-verified.

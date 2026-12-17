@@ -65788,3 +65788,85 @@ mod printstream_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod nowrap_fuzz_tests {
+
+    /// nowrap round-trip: Deflater(level, true) produces raw deflate
+    /// that python's wbits=-15 decompresses exactly; Inflater(true)
+    /// reads it back too.
+    #[test]
+    fn fuzz_nowrap_wire() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/util/zip/Deflater;";
+        const I: &str = "Ljava/util/zip/Inflater;";
+        let mut seed = 0x9e0a9u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..3 {
+            let len = 20 + rng() as usize % 60;
+            let payload: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+            let d = crate::jdk::host(&mut vm, D, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, D, "<init>", "(IZ)V", &[d, V::I32(6), V::I32(1)]);
+            assert!(cr.is_ok(), "nowrap ctor round {round}");
+            let arr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i32)).collect());
+            let _ = crate::jdk::call(&mut vm, D, "setInput", "([B)V", &[d, arr]);
+            let _ = crate::jdk::call(&mut vm, D, "finish", "", &[d]);
+            let outarr = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 4096]);
+            let dr = crate::jdk::call(&mut vm, D, "deflate", "([B)I", &[d, outarr]);
+            let n = match dr {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v) as usize,
+                _ => panic!("deflate unresolved round {round}"),
+            };
+            let compressed: Vec<u8> = match vm.heap.get(if let V::Ref(h) = outarr { h } else { 0 }) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().take(n).map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                _ => panic!("outarr read"),
+            };
+            assert!(!compressed.is_empty(), "nowrap output round {round}");
+            // raw deflate must NOT start with zlib magic 0x78
+            // python raw decompress: wbits=-15
+            let hexdata: String = compressed.iter().map(|b| format!("{b:02x}")).collect();
+            let chk = std::process::Command::new("python3")
+                .arg("-c")
+                .arg("import zlib,sys; d=zlib.decompressobj(-15); sys.stdout.buffer.write(d.decompress(bytes.fromhex(sys.argv[1])))")
+                .arg(&hexdata)
+                .output();
+            match chk {
+                Ok(o) if o.status.success() => {
+                    assert_eq!(o.stdout, payload, "python raw-deflate round {round}");
+                }
+                Ok(o) => panic!("python rejected raw deflate round {round}: {}", String::from_utf8_lossy(&o.stderr)),
+                Err(e) => panic!("spawn {e}"),
+            }
+            // runtime Inflater(nowrap=true) reads it back
+            let inf = crate::jdk::host(&mut vm, I, crate::value::HostState::Empty);
+            let ic = crate::jdk::call(&mut vm, I, "<init>", "(Z)V", &[inf, V::I32(1)]);
+            assert!(ic.is_ok(), "inflater nowrap ctor round {round}");
+            let carr = crate::jdk::arr(&mut vm, "B", compressed.iter().map(|b| V::I32(*b as i32)).collect());
+            let _ = crate::jdk::call(&mut vm, I, "setInput", "([B)V", &[inf, carr]);
+            let iout = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 8192]);
+            let ir = crate::jdk::call(&mut vm, I, "inflate", "([B)I", &[inf, iout]);
+            let m = match ir {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v) as usize,
+                _ => panic!("inflate unresolved round {round}"),
+            };
+            let got: Vec<u8> = match vm.heap.get(if let V::Ref(h) = iout { h } else { 0 }) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().take(m).map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                _ => panic!("iout read"),
+            };
+            assert_eq!(got, payload, "runtime nowrap round-trip round {round}");
+        }
+    }
+
+}
