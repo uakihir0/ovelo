@@ -57154,3 +57154,5 @@ cont.8667: format conversion matrix round 2 — %x/%X/%o/%c/%b/%n/%s
 exact.
 
 cont.8668: Adler32 zlib crosscheck fuzz — checksums exact.
+
+cont.8669: compat.md refresh — 257 defects / ~2990 tests.
