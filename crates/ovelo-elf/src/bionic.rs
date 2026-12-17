@@ -135,3 +135,63 @@ impl Bionic {
         SHIM_FNS.contains(&name)
     }
 }
+
+/// Bionic memory/string shim oracle pins — memcpy/memmove/memset/
+/// strlen/strcmp exact against C semantics on the guest image.
+#[cfg(test)]
+mod bionic_probe_tests {
+    use super::Bionic;
+    use crate::image::{Image, PagePerm};
+
+    fn img_with(init: &[(u64, &[u8])]) -> Image {
+        let mut img = Image::new();
+        img.map_segment(0x10000, &[], 0x4000, PagePerm::READ | PagePerm::WRITE).unwrap();
+        for (addr, bytes) in init {
+            img.write(*addr, bytes).unwrap();
+        }
+        img
+    }
+
+    #[test]
+    fn probe_memcpy_memset() {
+        let mut b = Bionic::new();
+        let mut img = img_with(&[(0x10100, b"hello world")]);
+        // memcpy 5 bytes from "hello" to 0x10200
+        b.memcpy(&mut img, 0x10200, 0x10100, 5).unwrap();
+        let mut buf = [0u8; 5];
+        img.read(0x10200, &mut buf).unwrap();
+        assert_eq!(&buf, b"hello");
+        // memset 3 bytes of 0x41 at 0x10200
+        b.memset(&mut img, 0x10200, 0x41, 3).unwrap();
+        img.read(0x10200, &mut buf[..3]).unwrap();
+        assert_eq!(&buf[..3], b"AAA");
+        // memcpy returns dst
+        assert_eq!(b.memcpy(&mut img, 0x10300, 0x10100, 2).unwrap(), 0x10300);
+    }
+
+    #[test]
+    fn probe_memmove_overlap() {
+        let mut b = Bionic::new();
+        let mut img = img_with(&[(0x10100, b"abcdefgh")]);
+        // forward overlap: move [0x10100..0x10105] to 0x10102 — must not smear
+        b.memmove(&mut img, 0x10102, 0x10100, 5).unwrap();
+        let mut buf = [0u8; 8];
+        img.read(0x10100, &mut buf).unwrap();
+        assert_eq!(&buf, b"ababcdeh", "overlap-safe: {buf:?}");
+    }
+
+    #[test]
+    fn probe_strlen_strcmp() {
+        let b = Bionic::new();
+        let img = img_with(&[(0x10100, b"abc\0"), (0x10200, b"abd\0")]);
+        assert_eq!(b.strlen(&img, 0x10100).unwrap(), 3);
+        assert_eq!(b.strlen(&img, 0x10103).unwrap(), 0, "at terminator");
+        // strcmp abc vs abd — negative (c < d)
+        let r = b.strcmp(&img, 0x10100, 0x10200).unwrap();
+        assert!(r < 0, "abc < abd: {r}");
+        // equal strings
+        assert_eq!(b.strcmp(&img, 0x10100, 0x10100).unwrap(), 0);
+        // abd vs abc — positive
+        assert!(b.strcmp(&img, 0x10200, 0x10100).unwrap() > 0);
+    }
+}
