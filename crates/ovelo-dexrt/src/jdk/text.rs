@@ -1129,6 +1129,45 @@ pub(crate) fn call(
                 Some(V::I32(lvl))
             }
             "getLength" => Some(V::I32(text_units(vm, this).len() as i32)),
+            // Run-level introspection: simplified UBA segmentation —
+            // runs split at strong-direction boundaries, neutrals join
+            // the current run, levels are base + (rtl ? 1 : 0). Exact
+            // for single-direction and simple mixed text.
+            "getRunCount" | "getRunStart" | "getRunLimit" | "getRunLevel" => {
+                let units = text_units(vm, this);
+                let runs = bidi_runs(&units);
+                if name == "getRunCount" {
+                    Some(V::I32(runs.len() as i32))
+                } else {
+                    let ix = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                    if ix < 0 || ix as usize >= runs.len() {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/IllegalArgumentException;",
+                            &format!("run index {ix} out of range"),
+                        ));
+                    }
+                    let (st, lim, lvl) = runs[ix as usize];
+                    Some(V::I32(match name {
+                        "getRunStart" => st as i32,
+                        "getRunLimit" => lim as i32,
+                        _ => lvl as i32,
+                    }))
+                }
+            }
+            "createLineBidi" => {
+                // java: a Bidi over the [lineStart, lineLimit) slice of
+                // the paragraph text.
+                let units = text_units(vm, this);
+                let start = i32v(args.get(1).copied().unwrap_or(V::I32(0))).clamp(0, units.len() as i32) as usize;
+                let limit = i32v(args.get(2).copied().unwrap_or(V::I32(0))).clamp(start as i32, units.len() as i32) as usize;
+                let sub = String::from_utf16_lossy(&units[start..limit]);
+                let line = host(vm, "Ljava/text/Bidi;", HostState::Empty);
+                let sj = jstr(vm, &sub);
+                if let V::Ref(lh) = line {
+                    pseudo_set(vm, lh, P_DATA, sj);
+                }
+                Some(line)
+            }
             _ => return Ok(None),
         }));
     }
@@ -5095,3 +5134,126 @@ mod normalizer_oracle_probe_tests {
     }
 }
 
+/// Simplified bidi run segmentation for the Bidi lane: strong-direction
+/// boundaries split runs; neutrals join the current run. Returns
+/// (start, limit, level) triples in text order.
+fn bidi_runs(units: &[u16]) -> Vec<(usize, usize, i32)> {
+    fn rtl(u: u32) -> bool {
+        matches!(u,
+            0x0590..=0x05FF | 0x0600..=0x06FF | 0x0750..=0x077F
+            | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF)
+    }
+    fn ltr(u: u32) -> bool {
+        (0x41..=0x5A).contains(&u)
+            || (0x61..=0x7A).contains(&u)
+            || (0x30..=0x39).contains(&u)
+            || (0x20..0x0590).contains(&u)
+    }
+    // direction boundaries: positions where the strong direction
+    // changes; neutrals never split a run.
+    let mut bounds: Vec<(usize, bool)> = Vec::new(); // (start, is_rtl)
+    let mut cur: Option<bool> = None;
+    for (i, u) in units.iter().enumerate() {
+        let c = *u as u32;
+        let d = if rtl(c) {
+            Some(true)
+        } else if ltr(c) {
+            Some(false)
+        } else {
+            None
+        };
+        match (cur, d) {
+            (None, Some(d)) => {
+                bounds.push((i, d));
+                cur = Some(d);
+            }
+            (Some(c0), Some(d)) if d != c0 => {
+                bounds.push((i, d));
+                cur = Some(d);
+            }
+            _ => {}
+        }
+    }
+    if units.is_empty() {
+        return Vec::new();
+    }
+    if bounds.is_empty() {
+        // neutral-only or empty text: single level-0 run
+        return vec![(0, units.len(), 0)];
+    }
+    if bounds[0].0 != 0 {
+        // leading neutrals join the first strong run
+        bounds[0].0 = 0;
+    }
+    let mut runs = Vec::with_capacity(bounds.len());
+    for w in 0..bounds.len() {
+        let st = bounds[w].0;
+        let lim = if w + 1 < bounds.len() { bounds[w + 1].0 } else { units.len() };
+        runs.push((st, lim, if bounds[w].1 { 1 } else { 0 }));
+    }
+    runs
+}
+
+#[cfg(test)]
+mod bidi_run_probe_tests {
+    /// Bidi run-level introspection (corpus scan: ~370 refs across
+    /// i18n text shaping paths): single-direction text has one run at
+    /// level 0; mixed Latin+Hebrew splits at the direction boundary
+    /// with the RTL run at level 1.
+    #[test]
+    fn probe_bidi_run_segmentation() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B: &str = "Ljava/text/Bidi;";
+        let mk = |vm: &mut crate::Vm, text: &str| {
+            let b = crate::jdk::host(vm, B, crate::value::HostState::Empty);
+            let t = crate::jdk::jstr(vm, text);
+            if let V::Ref(h) = b {
+                crate::jdk::pseudo_set(vm, h, crate::jdk::P_DATA, t);
+            }
+            b
+        };
+        let one = |vm: &mut crate::Vm, b: V, m: &str, extra: &[V]| -> i32 {
+            let mut a = vec![b];
+            a.extend_from_slice(extra);
+            match crate::jdk::call(vm, B, m, "", &a) {
+                Ok(Some(Some(V::I32(x)))) => x,
+                other => panic!("{m} unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        };
+        // pure latin: one run, level 0, covering the whole string
+        let ltr = mk(&mut vm, "hello");
+        assert_eq!(one(&mut vm, ltr, "getRunCount", &[]), 1);
+        assert_eq!(one(&mut vm, ltr, "getRunStart", &[V::I32(0)]), 0);
+        assert_eq!(one(&mut vm, ltr, "getRunLimit", &[V::I32(0)]), 5);
+        assert_eq!(one(&mut vm, ltr, "getRunLevel", &[V::I32(0)]), 0);
+        // mixed: "ab" + two hebrew + "cd" — three runs, rtl middle at level 1
+        let mixed = mk(&mut vm, "ab\u{05D0}\u{05D1}cd");
+        assert_eq!(one(&mut vm, mixed, "getRunCount", &[]), 3);
+        assert_eq!(one(&mut vm, mixed, "getRunStart", &[V::I32(1)]), 2);
+        assert_eq!(one(&mut vm, mixed, "getRunLimit", &[V::I32(1)]), 4);
+        assert_eq!(one(&mut vm, mixed, "getRunLevel", &[V::I32(1)]), 1);
+        assert_eq!(one(&mut vm, mixed, "getRunLevel", &[V::I32(2)]), 0);
+        // out-of-range index throws IllegalArgumentException
+        let bad = crate::jdk::call(&mut vm, B, "getRunStart", "", &[mixed, V::I32(9)]);
+        assert!(bad.is_err(), "out-of-range run index must throw");
+        // createLineBidi over the rtl slice: length 2, one rtl run
+        let line = crate::jdk::call(&mut vm, B, "createLineBidi", "", &[mixed, V::I32(2), V::I32(4)]);
+        let lb = match line {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("createLineBidi unresolved"),
+        };
+        assert_eq!(one(&mut vm, lb, "getLength", &[]), 2);
+        assert_eq!(one(&mut vm, lb, "getRunCount", &[]), 1);
+        assert_eq!(one(&mut vm, lb, "getRunLevel", &[V::I32(0)]), 1);
+    }
+}

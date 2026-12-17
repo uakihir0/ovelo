@@ -7519,6 +7519,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         }
         "Ljava/util/concurrent/Semaphore;" => &["Ljava/io/Serializable;", OBJ],
         "Ljava/util/concurrent/TimeUnit;" => &["Ljava/lang/Enum;", OBJ],
+        "Ljava/text/Bidi;" => &[OBJ],
         "Ljava/util/Locale$Category;" => &["Ljava/lang/Enum;", OBJ],
         "Ljava/lang/Thread$State;" => &["Ljava/lang/Enum;", OBJ],
         "Ljava/lang/annotation/RetentionPolicy;" => &["Ljava/lang/Enum;", OBJ],
