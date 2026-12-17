@@ -56263,3 +56263,13 @@ cont.8505: X509Extension interface — getExtensionValue (raw extension
 bytes by OID), getCritical/NonCriticalExtensionOIDs sets,
 hasUnsupportedCriticalExtension evaluated against the understood-
 extension allowlist rather than constant-false.
+
+cont.8500: fastpath lane stage 2 — kotlin `Intrinsics.checkNotNullParameter`
+and `MapsKt__MapsJVMKt.mapCapacity` now route through the compiled invoke
+gate. checkNotNullParameter wraps virtually every Kotlin method boundary
+(the dominant static-invoke shape in K-9's dex); with a non-null value the
+dex body is observably empty so the gate returns directly off the raw lane,
+and null values still fall through to the exact dex-thrown NPE.
+mapCapacity's constant arithmetic is computed bit-identically to the dex
+float ops. Regression pins cover the no-op case, the arithmetic result
+mapCapacity(7)==10, and exact hit counting for both identities.
