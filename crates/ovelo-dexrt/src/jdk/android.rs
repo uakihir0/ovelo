@@ -11146,7 +11146,26 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
-            "requestUserPreapproval" => Some(None),
+            "requestUserPreapproval" => {
+                // AOSP relays the preapproval verdict through the session
+                // status broadcast the caller is already listening for; the
+                // guest suspends on that callback, so a silent no-op here
+                // parks the whole install coroutine forever. This runtime is
+                // the system installer — there is no separate confirmation
+                // UI — and the user already consented by tapping Install, so
+                // approve immediately with STATUS_SUCCESS.
+                let this = args.first().copied().and_then(|v| match v {
+                    V::Ref(h) => Some(h),
+                    _ => None,
+                });
+                let id = this
+                    .and_then(|h| pseudo_get(vm, h, P_FLAGS))
+                    .map(i32v)
+                    .unwrap_or(0);
+                let pkg = vm.install_sessions.get(&id).cloned().unwrap_or_default();
+                send_install_result(vm, id, &pkg, 0, "");
+                Some(None)
+            }
             _ => None,
         }
     } else if class == "Landroid/app/TaskStackBuilder;" {
