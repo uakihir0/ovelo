@@ -339,7 +339,8 @@ pub(crate) fn without_vm_lock<R>(f: impl FnOnce() -> R) -> R {
     // VM_DEPTH is process-global, so if a future caller ever reaches this
     // helper without holding the mutex it must release nothing (the old
     // per-thread map naturally returned zero in that case).
-    let owns = VM_OWNER.load(std::sync::atomic::Ordering::Relaxed) == host_thread_id();
+    let tid = host_thread_id();
+    let owns = VM_OWNER.load(std::sync::atomic::Ordering::Relaxed) == tid;
     let n = if owns {
         VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed)
     } else {
@@ -359,6 +360,22 @@ pub(crate) fn without_vm_lock<R>(f: impl FnOnce() -> R) -> R {
                 std::process::abort();
             }
         }
+    }
+    if n != 0 {
+        // Ownership must reflect the release window as well as the
+        // re-acquisition. Nested without_vm_lock calls occur in the JNI
+        // offload wait shape: the outer helper has already released every
+        // level, while suspend_worker_until invokes this helper again.
+        // Leaving this thread published as owner made the nested call
+        // trust VM_DEPTH — which can then describe a transient JNI
+        // thread's acquisition — and try to unlock a mutex owned by that
+        // thread. Clear only if nobody else won the mutex first.
+        let _ = VM_OWNER.compare_exchange(
+            tid,
+            0,
+            std::sync::atomic::Ordering::Relaxed,
+            std::sync::atomic::Ordering::Relaxed,
+        );
     }
     // RAII relock: if `f` unwinds (panic in guest code or a JNI env
     // callback) or the suspended coroutine is dropped without resuming,
@@ -3097,6 +3114,46 @@ fn without_vm_lock_relock_republishes_owner() {
     );
     drop(outer2);
     drop(outer1);
+    assert_eq!(VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed), base);
+}
+
+#[test]
+fn nested_without_vm_lock_ignores_foreign_owner() {
+    // Regression pin for the AnkiDroid reviewer abort: JNI offload nests
+    // without_vm_lock (the outer wait releases every level, then the
+    // coroutine suspension helper enters it again). While the outer call's
+    // levels are released, VM_OWNER must not still name this thread; if a
+    // transient JNI thread owns the mutex, the nested helper must release
+    // zero levels rather than treating the global depth as its own.
+    let _serialize = jni_test_vm_lock();
+    let base = VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed);
+    let outer = vm_lock();
+    let tid = host_thread_id();
+    without_vm_lock(|| {
+        let (held_tx, held_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let transient = std::thread::spawn(move || {
+            let guard = vm_lock();
+            held_tx.send(()).expect("held notification sends");
+            release_rx.recv().expect("release notification arrives");
+            drop(guard);
+        });
+        held_rx.recv().expect("transient thread acquires the VM lock");
+        assert_ne!(
+            VM_OWNER.load(std::sync::atomic::Ordering::Relaxed),
+            tid,
+            "outer release window must not publish this thread as owner"
+        );
+        without_vm_lock(|| {});
+        release_tx.send(()).expect("release notification sends");
+        transient.join().expect("transient VM-lock thread completes");
+    });
+    assert_eq!(
+        VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed),
+        base + 1,
+        "outer recursion level re-acquired"
+    );
+    drop(outer);
     assert_eq!(VM_DEPTH.load(std::sync::atomic::Ordering::Relaxed), base);
 }
 

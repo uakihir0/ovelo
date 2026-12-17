@@ -54910,3 +54910,19 @@ compressed). zip surface scan otherwise clean.
 cont.8380: Path.resolveSibling implemented — resolves against the parent
 (/a/b/c + x = /a/b/x, absolute sibling wins wholesale). nio surface scan
 clean modulo the documented owner-attribute deferral.
+
+cont.8380: vmlock release-window ownership fixed. The final default-ensemble
+gate (r60) exposed a real reviewer abort behind the harness-looking "boot
+flake" message: JNI offload nests without_vm_lock because the outer wait
+releases every recursion level and suspend_worker_until enters the helper
+again before parking. The outer release subtracted VM_DEPTH and unlocked
+the mutex but left VM_OWNER naming the releasing thread. When a transient
+JNI/env thread won the mutex during that window, the nested helper treated
+the process-global depth as its own recursion count and tried to unlock a
+mutex owned by the transient thread (EPERM, then panic-in-no-unwind abort).
+VM_OWNER is now compare-cleared when the outer helper completes its unlock
+loop, while the compare preserves a racing foreign owner's publication;
+the existing raw-relock path still republishes the suspended thread when it
+re-acquires. A regression pin nests without_vm_lock with a transient owner
+held across the inner call. reviewer-verify now passes the full
+question+answer chain again (2 webview loads).
