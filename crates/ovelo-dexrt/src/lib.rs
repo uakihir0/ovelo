@@ -1337,6 +1337,29 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     }
                 }
             }
+            // fp==16 — `Object.getClass()`: final method, exact identity
+            // for every receiver; the implementation is shared with the
+            // builtin arm so the lane cannot diverge. Null receivers fall
+            // through to the ordinary dispatcher's NPE.
+            {
+                static GCC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let gc = *GCC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_GC_LANE").is_none()
+                });
+                if gc && fp == 16 && nargs == 1 && !null_receiver {
+                    let h = raw.first().copied().unwrap_or(0) as u32;
+                    if h != 0 {
+                        let v = object_get_class_shared(vm, V::Ref(h));
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return aot_v_bits(v);
+                    }
+                }
+            }
             // fp==10 — kotlin `Intrinsics.compare(long, long)`: exactly
             // `a < b ? -1 : (a == b ? 0 : 1)` since kotlin 1.0. Wide params
             // occupy lane pairs with the value in the LOW slot (high lanes
@@ -1519,26 +1542,32 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     return raw[0];
                 }
             }
-            // fp==16 — `Object.getClass()`: final method, exact identity
-            // for every receiver; the implementation is shared with the
-            // builtin arm so the lane cannot diverge. Null receivers fall
-            // through to the ordinary dispatcher's NPE.
+            // fp==17/18 — `Unsafe.getObjectVolatile/getObject`: receiver is
+            // ignored by the implementation; lanes carry obj + wide offset.
+            // The zero-to-null conversion matches the host arm exactly, and
+            // the read itself is the same shared unsafe_read the host uses.
             {
-                static GCC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                let gc = *GCC.get_or_init(|| {
+                static ULC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let ul = *ULC.get_or_init(|| {
                     std::env::var_os("OVELO_NO_SWTFAST").is_none()
-                        && std::env::var_os("OVELO_NO_GC_LANE").is_none()
+                        && std::env::var_os("OVELO_NO_UNSAFE_LANE").is_none()
                 });
-                if gc && fp == 16 && nargs == 1 && !null_receiver {
-                    let h = raw.first().copied().unwrap_or(0) as u32;
-                    if h != 0 {
-                        let v = object_get_class_shared(vm, V::Ref(h));
+                if ul && (fp == 17 || fp == 18) && nargs == 4 && !null_receiver {
+                    let o = raw[1] as u32;
+                    let k = raw[2];
+                    if o != 0 {
+                        let old = crate::jdk::lang::unsafe_read_lane(vm, o, k);
+                        let old = if matches!(old, V::I32(0) | V::I64(0)) {
+                            V::Ref(0)
+                        } else {
+                            old
+                        };
                         fp_note(vm);
                         #[cfg(test)]
                         {
                             vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                         }
-                        return aot_v_bits(v);
+                        return aot_v_bits(old);
                     }
                 }
             }
@@ -12508,6 +12537,14 @@ impl Vm {
         }
         if s.0 == "Ljava/lang/Object;" && s.1 == "getClass" && s.2 == "()Ljava/lang/Class;" {
             return 16;
+        }
+        if s.0 == "Lsun/misc/Unsafe;" && s.2 == "(Ljava/lang/Object;J)Ljava/lang/Object;" {
+            if s.1 == "getObjectVolatile" {
+                return 17;
+            }
+            if s.1 == "getObject" {
+                return 18;
+            }
         }
         // SfKind family (encoded 20+kind) — same order as the original memo.
         let sfk: u8 = if s.1 == "getValue"
@@ -52697,6 +52734,81 @@ mod aot_invoke_tests {
         };
         assert_eq!(h1, h2, "class mirror is a singleton per class");
         assert!(vm.aot_fp_lane_hits.get() >= 2, "getClass must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_unsafe_get_object_volatile() {
+        method_flags("LFpUnsafeRunner;", "probe", 0x9);
+        let unsafe_cls = C {
+            ext: false,
+            class: "Lsun/misc/Unsafe;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "getObjectVolatile",
+                lits: &[],
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/lang/Object;", "J"],
+                is_virtual: true,
+                regs: 4,
+                ins: 4,
+                outs: 0,
+                insns: vec![0x0011],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpUnsafeRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "probe",
+                lits: &[],
+                ret: "Ljava/lang/Object;",
+                params: &["[Ljava/lang/Object;"],
+                is_virtual: false,
+                regs: 5,
+                ins: 1,
+                outs: 4,
+                insns: vec![
+                    0x0216, 0x0004, // const-wide/16 v2, 4 (element-1 offset: scale 4)
+                    0x406e, 0x0000, 0x3244, // invoke-virtual {v4,v4,v2,v3} (patched)
+                    0x000c, // move-result-object v0
+                    0x0011, // return-object v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[unsafe_cls, runner]);
+        let gm = ix.m("Lsun/misc/Unsafe;", "getObjectVolatile") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x406e {
+                bytes[i + 2..i + 4].copy_from_slice(&gm.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 2, "Unsafe stub and runner must compile");
+        let e0 = vm.heap.alloc(Obj::Str("zero".into()));
+        let e1 = vm.heap.alloc(Obj::Str("one".into()));
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "Ljava/lang/Object;".into(),
+            data: vec![V::Ref(e0), V::Ref(e1)],
+        });
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let got = vm.run("LFpUnsafeRunner;", "probe", &[V::Ref(arr)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(
+            matches!(got, Ok(Some(V::Ref(h))) if h == e1),
+            "getObjectVolatile(arr, 4) must read element 1: {got:?}"
+        );
+        assert!(vm.aot_fp_lane_hits.get() >= 1, "getObjectVolatile must hit the fastpath lane");
     }
 
     /// Constructor lane A/B: allocation plus exact dex `<init>` inside a
