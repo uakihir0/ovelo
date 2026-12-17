@@ -1053,6 +1053,7 @@ fn lane_census_recvkind(vm: &Vm, callee_midx: GIdx, recv: u32) {
         || d.contains("Map;.isEmpty")
         || d.contains("Iterator;.hasNext")
         || d.contains("Iterable;.iterator")
+        || d.contains("String;.charAt")
     {
         d
     } else {
@@ -1657,6 +1658,141 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
                 return raw[0].rotate_left(raw[2] as u32);
             }
+            // fp==29/30 — Integer/Long.bitCount: count_ones is exactly the
+            // Java bitCount contract for both widths.
+            if bto && fp == 29 && nargs == 1 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return (raw[0] as u32).count_ones() as i64;
+            }
+            if bto && fp == 30 && nargs == 2 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return (raw[0] as u64).count_ones() as i64;
+            }
+            // fp==31-33 — rotateRight/Integer rotates: same masking contract
+            // as fp23. Wide value in lane 0, distance in lane 2 for the long
+            // shapes; single-lane int value with distance in lane 1 for the
+            // int shapes.
+            if bto && fp == 31 && nargs == 3 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return raw[0].rotate_right(raw[2] as u32);
+            }
+            if bto && fp == 32 && nargs == 2 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return (raw[0] as u32).rotate_left(raw[1] as u32) as i32 as i64;
+            }
+            if bto && fp == 33 && nargs == 2 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return (raw[0] as u32).rotate_right(raw[1] as u32) as i32 as i64;
+            }
+            // fp==34/35 — numberOfLeadingZeros: leading_zeros matches the
+            // Java contract including the zero input (32/64 respectively).
+            if bto && fp == 34 && nargs == 1 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return (raw[0] as u32).leading_zeros() as i64;
+            }
+            if bto && fp == 35 && nargs == 2 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return (raw[0] as u64).leading_zeros() as i64;
+            }
+
+            }
+            // fp==36/37 — List.size/ArrayList.size on host-list receivers:
+            // len is exactly what list_len computes for the same shape.
+            if (fp == 36 || fp == 37) && nargs == 1 && !null_receiver {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(l),
+                    ..
+                }) = vm.heap.get(raw[0] as u32)
+                {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return l.len() as i64;
+                }
+            }
+            // fp==38/39 — ArrayList.get/List.get: in-bounds reads are the
+            // host arm's exact answer; out-of-bounds must throw, which the
+            // lane cannot do — fall through so the host arm raises.
+            if (fp == 38 || fp == 39) && nargs == 2 && !null_receiver {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(l),
+                    ..
+                }) = vm.heap.get(raw[0] as u32)
+                {
+                    let idx = raw[1] as i32;
+                    if idx >= 0 {
+                        if let Some(v) = l.get(idx as usize) {
+                            let v = *v;
+                            fp_note(vm);
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return aot_v_bits(v);
+                        }
+                    }
+                }
+            }
+            // fp==40 — Map.isEmpty on host-map receivers (map_len's exact
+            // host arm); fp==41 — Collection.isEmpty on host-list receivers
+            // (list_len-driven isEmpty is len==0 for the same shape).
+            if fp == 40 && nargs == 1 && !null_receiver {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Map(m),
+                    ..
+                }) = vm.heap.get(raw[0] as u32)
+                {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return m.is_empty() as i64;
+                }
+            }
+            if fp == 41 && nargs == 1 && !null_receiver {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(l),
+                    ..
+                }) = vm.heap.get(raw[0] as u32)
+                {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return l.is_empty() as i64;
+                }
             }
             // fp==17/18 — `Unsafe.getObjectVolatile/getObject`: receiver is
             // ignored by the implementation; lanes carry obj + wide offset.
@@ -12722,6 +12858,62 @@ impl Vm {
         }
         if s.0 == "Ljava/lang/Double;" && s.1 == "longBitsToDouble" && s.2 == "(J)D" {
             return 28;
+        }
+        if s.1 == "bitCount" {
+            if s.0 == "Ljava/lang/Integer;" && s.2 == "(I)I" {
+                return 29;
+            }
+            if s.0 == "Ljava/lang/Long;" && s.2 == "(J)I" {
+                return 30;
+            }
+        }
+        if s.1 == "rotateRight" && s.2 == "(JI)J" && s.0 == "Ljava/lang/Long;" {
+            return 31;
+        }
+        if s.1 == "rotateLeft" && s.2 == "(II)I" && s.0 == "Ljava/lang/Integer;" {
+            return 32;
+        }
+        if s.1 == "rotateRight" && s.2 == "(II)I" && s.0 == "Ljava/lang/Integer;" {
+            return 33;
+        }
+        if s.1 == "numberOfLeadingZeros" {
+            if s.0 == "Ljava/lang/Integer;" && s.2 == "(I)I" {
+                return 34;
+            }
+            if s.0 == "Ljava/lang/Long;" && s.2 == "(J)I" {
+                return 35;
+            }
+        }
+        // Host-collection lanes: exactness here is representation-driven,
+        // not class-driven — the host dispatch itself computes len()/get()
+        // uniformly for every HostState::List/Map receiver regardless of
+        // the declared class, so the lane is exactly the host behavior
+        // for the receivers it fires on (genuine host collections), and
+        // dex implementations instantiate as Obj::Instance and fall
+        // through untouched.
+        if s.1 == "size" && s.2 == "()I" {
+            if s.0 == "Ljava/util/List;" {
+                return 36;
+            }
+            if s.0 == "Ljava/util/ArrayList;" {
+                return 37;
+            }
+        }
+        if s.1 == "get" && s.2 == "(I)Ljava/lang/Object;" {
+            if s.0 == "Ljava/util/ArrayList;" {
+                return 38;
+            }
+            if s.0 == "Ljava/util/List;" {
+                return 39;
+            }
+        }
+        if s.1 == "isEmpty" && s.2 == "()Z" {
+            if s.0 == "Ljava/util/Map;" {
+                return 40;
+            }
+            if s.0 == "Ljava/util/Collection;" {
+                return 41;
+            }
         }
         // SfKind family (encoded 20+kind) — same order as the original memo.
         let sfk: u8 = if s.1 == "getValue"
@@ -53237,6 +53429,322 @@ mod aot_invoke_tests {
         assert!(matches!(rl, Ok(Some(V::I64(16)))), "rotateLeft(1,4): {rl:?}");
         assert!(matches!(ibf, Ok(Some(V::F32(f))) if f == 1.5), "intBitsToFloat: {ibf:?}");
         assert!(vm.aot_fp_lane_hits.get() >= 2, "bitop lanes must hit");
+    }
+
+    #[test]
+    fn aot_fp_lane_bitcount_and_rotateright() {
+        method_flags("LFpBcRunner;", "probeBc", 0x9);
+        method_flags("LFpBcRunner;", "probeRr", 0x9);
+        let integer = C {
+            ext: false,
+            class: "Ljava/lang/Integer;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "bitCount",
+                lits: &[],
+                ret: "I",
+                params: &["I"],
+                is_virtual: false,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let long = C {
+            ext: false,
+            class: "Ljava/lang/Long;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "rotateRight",
+                lits: &[],
+                ret: "J",
+                params: &["J", "I"],
+                is_virtual: false,
+                regs: 3,
+                ins: 3,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpBcRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "probeBc",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x1071, 0x0000, 0x0001, // invoke-static {v1},bitCount (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeRr",
+                    lits: &[],
+                    ret: "J",
+                    params: &["J", "I"],
+                    is_virtual: false,
+                    regs: 5,
+                    ins: 3,
+                    outs: 3,
+                    insns: vec![
+                        0x3071, 0x0000, 0x0432, // invoke-static {v2,v3,v4},rotateRight (patched)
+                        0x000b,
+                        0x0010,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[integer, long, runner]);
+        let bm = ix.m("Ljava/lang/Integer;", "bitCount") as u16;
+        let rm = ix.m("Ljava/lang/Long;", "rotateRight") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x1071 => bytes[i + 2..i + 4].copy_from_slice(&bm.to_le_bytes()),
+                0x3071 => bytes[i + 2..i + 4].copy_from_slice(&rm.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 3, "stubs and runner must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        // bitCount(0b10111) = 4; rotateRight(16, 4) = 1
+        let bc = vm.run("LFpBcRunner;", "probeBc", &[V::I32(0b10111)]);
+        let rr = vm.run("LFpBcRunner;", "probeRr", &[V::I64(16), V::I32(4)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(bc, Ok(Some(V::I32(4)))), "bitCount(0b10111): {bc:?}");
+        assert!(matches!(rr, Ok(Some(V::I64(1)))), "rotateRight(16,4): {rr:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 2, "bitCount/rotateRight must hit the lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_host_collections() {
+        method_flags("LFpCollRunner;", "probeSize", 0x9);
+        method_flags("LFpCollRunner;", "probeGet", 0x9);
+        method_flags("LFpCollRunner;", "probeEmpty", 0x9);
+        method_flags("LFpCollRunner;", "probeMapEmpty", 0x9);
+        let arraylist = C {
+            ext: false,
+            class: "Ljava/util/ArrayList;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "size",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "get",
+                    lits: &[],
+                    ret: "Ljava/lang/Object;",
+                    params: &["I"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x0012, 0x0011],
+                    tries: vec![],
+                },
+            ],
+        };
+        let map = C {
+            ext: false,
+            class: "Ljava/util/Map;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "isEmpty",
+                lits: &[],
+                ret: "Z",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let collection = C {
+            ext: false,
+            class: "Ljava/util/Collection;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "isEmpty",
+                lits: &[],
+                ret: "Z",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpCollRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "probeSize",
+                    lits: &[],
+                    ret: "I",
+                    params: &["Ljava/util/ArrayList;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x106e, 0x0000, 0x0001, // invoke-virtual {v1},size (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeGet",
+                    lits: &[],
+                    ret: "Ljava/lang/Object;",
+                    params: &["Ljava/util/ArrayList;", "I"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x206e, 0x0000, 0x0021, // invoke-virtual {v1,v2},get (patched)
+                        0x000c,
+                        0x0011,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeEmpty",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/util/Collection;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x1072, 0x0000, 0x0001, // invoke-interface {v1},isEmpty (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeMapEmpty",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/util/Map;"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x1072, 0x0000, 0x0002, // invoke-interface {v2},isEmpty (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[arraylist, map, collection, runner]);
+        let sz = ix.m("Ljava/util/ArrayList;", "size") as u16;
+        let gt = ix.m("Ljava/util/ArrayList;", "get") as u16;
+        let cie = ix.m("Ljava/util/Collection;", "isEmpty") as u16;
+        let mie = ix.m("Ljava/util/Map;", "isEmpty") as u16;
+        // probes are laid out in method order; the two interface invokes
+        // share opcode shape — patch the first with Collection, the second
+        // with Map.
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x106e => bytes[i + 2..i + 4].copy_from_slice(&sz.to_le_bytes()),
+                0x206e => bytes[i + 2..i + 4].copy_from_slice(&gt.to_le_bytes()),
+                0x1072 => {
+                    let third = u16::from_le_bytes([bytes[i + 4], bytes[i + 5]]);
+                    let m = if third == 0x0002 { mie } else { cie };
+                    bytes[i + 2..i + 4].copy_from_slice(&m.to_le_bytes());
+                }
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 4, "stubs and runner must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        // java lists hold objects — elements are reference values (the
+        // lane result for get is interpreted by return type).
+        let e0 = crate::jdk::jstr(&mut vm, "alpha");
+        let e1 = crate::jdk::jstr(&mut vm, "beta");
+        let e2 = crate::jdk::jstr(&mut vm, "gamma");
+        let list = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/ArrayList;",
+            crate::value::HostState::List(vec![e0, e1, e2]),
+        );
+        let empty_map = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/HashMap;",
+            crate::value::HostState::Map(vec![]),
+        );
+        let size = vm.run("LFpCollRunner;", "probeSize", &[list]);
+        let got = vm.run("LFpCollRunner;", "probeGet", &[list, V::I32(1)]);
+        let empty = vm.run("LFpCollRunner;", "probeEmpty", &[list]);
+        let map_empty = vm.run("LFpCollRunner;", "probeMapEmpty", &[empty_map]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(size, Ok(Some(V::I32(3)))), "size: {size:?}");
+        assert!(matches!(got, Ok(Some(x)) if x == e1), "get(1) mismatch");
+        assert!(matches!(empty, Ok(Some(V::I32(0)))), "isEmpty on 3-list must be false: {empty:?}");
+        assert!(matches!(map_empty, Ok(Some(V::I32(1)))), "empty map isEmpty: {map_empty:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 4, "collection lanes must hit");
     }
 
     /// Constructor lane A/B: allocation plus exact dex `<init>` inside a

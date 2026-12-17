@@ -56849,3 +56849,33 @@ implementation combined).
 cont.8600: reverse gzip wire fuzz — system-compressed random payloads
 decompress exactly through the runtime. gzip wire-compat now fuzz-
 verified in both directions.
+
+cont.8600 — fp lane stage 10 (bitop family + host collections) and the
+String.equals null-contract fix. Stage 10a lanes the trivial integer
+bit-operation family — Integer/Long.bitCount (fp29/30), Long.rotateRight
+(fp31), Integer rotateLeft/rotateRight (fp32/33), numberOfLeadingZeros
+(fp34/35) — all exact intrinsics where the Rust `count_ones`/`rotate_*`/
+`leading_zeros` semantics are bit-identical to the Java contract
+(including the masking and zero-input corners). Census evidence:
+Integer.bitCount 13.7k/window, Long.rotateRight 13.2k/window in feeder.
+Stage 10b lanes host collections: List.size (fp36), ArrayList.size
+(fp37), ArrayList.get (fp38), List.get (fp39), Map.isEmpty (fp40),
+Collection.isEmpty (fp41). Exactness is REPRESENTATION-driven here: the
+host dispatch itself computes len()/get() uniformly for every
+HostState::List/Map receiver regardless of declared class, so the lane
+is exactly the host behavior for the receivers it fires on; dex
+implementations instantiate as Obj::Instance and fall through untouched.
+ArrayList.get/List.get out-of-bounds must throw, which a lane cannot —
+it falls through so the host arm raises. recvkind census evidence for
+the decision: feeder List.size is 46k host-list/window, ArrayList.get
+16.7k host-list, Map.isEmpty 33k host-map — while Iterator.hasNext
+(23k) and Iterable.iterator (22k) are dex-instance dominated and stay
+unlaneable. The lane pins required register-keyed patch disambiguation
+(the two interface probes share opcode shape; midx patching keyed on
+the third-unit register nibble after the method-order assumption proved
+false) and a count-nibble fix (interface count is receiver-inclusive:
+isEmpty is count 1 = 0x1072, not 0x2072). Independently: String.equals
+on the host path sv-defaulted both sides to "" — making
+"".equals(null) and "".equals(nonString) wrongly true; fixed to answer
+false for null and non-string arguments per the Java contract, with
+two regression pins. 18/18 fp lane pins green; full suite green.

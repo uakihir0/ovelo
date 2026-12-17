@@ -2228,8 +2228,13 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             t.ends_with(&sv(vm, args[1]).unwrap_or_default()) as i32
         )),
         "equals" => {
-            let n = sv(vm, args[1]).unwrap_or_default();
-            Some(V::I32((t == n) as i32))
+            // String.equals is false for null and for arguments that are
+            // not strings at all — sv-defaulting both sides to "" made
+            // "".equals(null) and "".equals(nonString) wrongly true.
+            match sv(vm, args[1]) {
+                Some(n) => Some(V::I32((t == n) as i32)),
+                None => Some(V::I32(0)),
+            }
         }
         "equalsIgnoreCase" => {
             let n = sv(vm, args[1]).unwrap_or_default();
@@ -15217,6 +15222,47 @@ mod string_format_probe_tests {
     }
 }
 
+
+#[cfg(test)]
+mod string_equals_contract_tests {
+    use crate::jdk::*;
+
+    fn strvm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Java contract: x.equals(null) is always false — the empty string
+    /// included (the sv-defaulting bug made "".equals(null) true).
+    #[test]
+    fn string_equals_null_is_false_even_for_empty() {
+        let mut vm = strvm();
+        let empty = jstr(&mut vm, "");
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "equals", "", &[empty, V::Ref(0)]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "equals(null) must be false");
+    }
+
+    /// Non-string arguments are never equal to a string — even the empty one.
+    #[test]
+    fn string_equals_nonstring_is_false() {
+        let mut vm = strvm();
+        let empty = jstr(&mut vm, "");
+        let arr = vm.alloc_array("I", vec![V::I32(1)]);
+        let r = crate::jdk::call(&mut vm, "Ljava/lang/String;", "equals", "", &[empty, arr]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "equals(array) must be false");
+        let content = jstr(&mut vm, "");
+        let r2 = crate::jdk::call(&mut vm, "Ljava/lang/String;", "equals", "", &[empty, content]);
+        assert!(matches!(r2, Ok(Some(Some(V::I32(1))))), "equals empty content must be true");
+    }
+}
 
 #[cfg(test)]
 mod arraycopy_probe_tests {
