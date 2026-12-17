@@ -1799,6 +1799,17 @@ pub(crate) fn call(
                         _ => Some(Some(arr(vm, "Ljava/lang/String;", vec![]))),
                     }
                 }
+                "getLocale" => {
+                    // java: the locale the bundle was resolved for —
+                    // base-name bundles resolve from the default locale.
+                    let tag = crate::jdk::io::current_locale_tag();
+                    let loc = host(vm, "Ljava/util/Locale;", HostState::StrBuf(tag.clone()));
+                    if let V::Ref(hh) = loc {
+                        let tv = jstr(vm, &tag);
+                        pseudo_set(vm, hh, crate::jdk::io::PK_LOCALE_TAG, tv);
+                    }
+                    Some(Some(loc))
+                }
                 "getKeys" | "keySet" | "containsKey" => {
                     // Real key views over the bundle's map — the constant
                     // empty answers made key enumeration invisible

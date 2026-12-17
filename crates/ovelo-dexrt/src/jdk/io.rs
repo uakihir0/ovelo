@@ -3625,6 +3625,45 @@ pub(crate) fn call(
         }
     } else if class == "Ljava/net/URLConnection;" || vm.assignable_desc(class, "Ljava/net/URLConnection;") {
         match name {
+            "guessContentTypeFromName" => {
+                // static mime inference by extension — the table java's
+                // default FileNameMap ships. Offline media/file handling
+                // uses it where the server type is absent.
+                let fname = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+                let ext = fname.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+                let mime = match ext.as_str() {
+                    "html" | "htm" => "text/html",
+                    "txt" | "text" => "text/plain",
+                    "css" => "text/css",
+                    "csv" => "text/csv",
+                    "xml" => "application/xml",
+                    "json" => "application/json",
+                    "js" => "application/javascript",
+                    "pdf" => "application/pdf",
+                    "zip" => "application/zip",
+                    "gz" | "gzip" => "application/gzip",
+                    "png" => "image/png",
+                    "jpg" | "jpeg" | "jpe" => "image/jpeg",
+                    "gif" => "image/gif",
+                    "bmp" => "image/bmp",
+                    "webp" => "image/webp",
+                    "svg" => "image/svg+xml",
+                    "ico" => "image/x-icon",
+                    "mp3" => "audio/mpeg",
+                    "ogg" => "audio/ogg",
+                    "wav" => "audio/wav",
+                    "mp4" | "m4v" => "video/mp4",
+                    "webm" => "video/webm",
+                    "apk" => "application/vnd.android.package-archive",
+                    "jar" => "application/java-archive",
+                    _ => "",
+                };
+                if mime.is_empty() {
+                    Some(Some(V::Ref(0)))
+                } else {
+                    Some(Some(jstr(vm, mime)))
+                }
+            }
             "getRequestMethod" => {
                 // Read-back of the setter, defaulting to GET — the exact
                 // AOSP field contract (method starts null, reads as GET
@@ -22992,7 +23031,7 @@ fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     }
 }
 
-const PK_LOCALE_TAG: u32 = 0xFFFD_FF80;
+pub(crate) const PK_LOCALE_TAG: u32 = 0xFFFD_FF80;
 
 /// Process-wide default locale tag behind `Locale.setDefault` —
 /// starts at en-US, matching the runtime's single-locale modeling.
@@ -31578,6 +31617,19 @@ fn zip_entry_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         let cur = pseudo_get(vm, h_of(args[0]), P_ZIP_EXTRA).unwrap_or(V::Ref(0));
         return Some(Some(cur));
     }
+    // declared-metadata round-trips on constructed entries: STORED-
+    // entry writers must publish size/crc before writing (java requires
+    // them correct for stored entries), and readers verify against
+    // these values.
+    if matches!(name, "setSize" | "setCrc" | "setCompressedSize") {
+        let key = match name {
+            "setSize" => P_DATA2,
+            "setCrc" => P_DATA3,
+            _ => P_DATA4,
+        };
+        pseudo_set(vm, h_of(args[0]), key, args.get(1).copied().unwrap_or(V::I64(0)));
+        return Some(None);
+    }
     let entry = match args.first() {
         Some(V::Ref(h)) => match vm.heap.get(*h) {
             Some(Obj::Host {
@@ -31594,7 +31646,25 @@ fn zip_entry_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         _ => None,
     };
     let Some((bytes, entry, cert_der)) = entry else {
-        return Some(Some(stub_ret(vm, "")));
+        // constructed (not archive-parsed) entries answer declared-
+        // metadata getters from the pseudo slots setSize/setCrc/
+        // setCompressedSize wrote.
+        let h = h_of(args[0]);
+        return match name {
+            "getSize" => {
+                let v = pseudo_get(vm, h, P_DATA2).map(i64v).unwrap_or(-1);
+                Some(Some(V::I64(v)))
+            }
+            "getCrc" => {
+                let v = pseudo_get(vm, h, P_DATA3).map(i64v).unwrap_or(-1);
+                Some(Some(V::I64(v)))
+            }
+            "getCompressedSize" => {
+                let v = pseudo_get(vm, h, P_DATA4).map(i64v).unwrap_or(-1);
+                Some(Some(V::I64(v)))
+            }
+            _ => Some(Some(stub_ret(vm, ""))),
+        };
     };
     match name {
         "getName" => Some(Some(jstr(vm, &entry.name))),

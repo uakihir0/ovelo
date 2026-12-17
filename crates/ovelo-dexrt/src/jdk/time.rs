@@ -3803,6 +3803,31 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             }
             Some(Some(h))
         }
+        ("Ljava/time/temporal/ChronoUnit;", "getDuration") => {
+            // fixed durations per the enum spec; MONTHS+ are estimated
+            // in java itself (Duration estimated flag) — use the same
+            // approximations java documents.
+            let uname = crate::jdk::gfx::enum_name(vm, args.first().copied().unwrap_or(V::I32(0)))
+                .unwrap_or_else(|| "MILLIS".to_string());
+            let ms: i64 = match uname.as_str() {
+                "NANOS" => 0, // sub-ms — Duration carries millis here
+                "MICROS" => 0,
+                "MILLIS" => 1,
+                "SECONDS" => 1_000,
+                "MINUTES" => 60_000,
+                "HOURS" => 3_600_000,
+                "HALF_DAYS" => 43_200_000,
+                "DAYS" => 86_400_000,
+                "WEEKS" => 604_800_000,
+                "MONTHS" => 2_629_746_000,   // java estimate: 365.2425/12 days
+                "YEARS" => 31_556_952_000,   // 365.2425 days
+                "DECADES" => 315_569_520_000,
+                "CENTURIES" => 3_155_695_200_000,
+                "MILLENNIA" => 31_556_952_000_000,
+                _ => i64::MAX, // ERAS/FOREVER
+            };
+            Some(Some(host(vm, "Ljava/time/Duration;", HostState::Millis(ms))))
+        }
         ("Ljava/time/temporal/ChronoUnit;", "between") => {
             // amount = (end - start) in the receiver unit. Host temporals
             // are millisecond-backed, so fixed-duration units convert

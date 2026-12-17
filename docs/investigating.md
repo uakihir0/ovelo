@@ -56276,3 +56276,12 @@ and null values still fall through to the exact dex-thrown NPE.
 mapCapacity's constant arithmetic is computed bit-identically to the dex
 float ops. Regression pins cover the no-op case, the arithmetic result
 mapCapacity(7)==10, and exact hit counting for both identities.
+
+cont.8507: deep-tail batch 2 — ZipEntry declared metadata (setSize/
+setCrc/setCompressedSize round-trip on CONSTRUCTED entries; archive
+entries keep the parsed values — java's -1 default honored),
+ChronoUnit.getDuration (fixed durations, java-documented estimates for
+calendar units), ResourceBundle.getLocale (default-locale resolution),
+Character.isSpace (the deprecated ASCII-only contract, distinct from
+unicode isWhitespace), URLConnection.guessContentTypeFromName mime
+table.

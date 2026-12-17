@@ -4747,6 +4747,7 @@ fn boxed_call(
         | "isLetter"
         | "isLetterOrDigit"
         | "isWhitespace"
+        | "isSpace"
         | "isSpaceChar"
         | "isUpperCase"
         | "isLowerCase"
@@ -4771,6 +4772,11 @@ fn boxed_call(
                 "isLetter" | "isAlphabetic" => c.is_alphabetic(),
                 "isLetterOrDigit" => c.is_alphanumeric(),
                 "isWhitespace" | "isSpaceChar" => c.is_whitespace(),
+                "isSpace" => {
+                    // deprecated java isSpace: ASCII space chars only
+                    // (U+0020, \t, \n, \x0B, \f, \r) — NOT unicode.
+                    matches!(c, ' ' | '\t' | '\n' | '\x0B' | '\x0C' | '\r')
+                }
                 "isUpperCase" => c.is_uppercase(),
                 "isLowerCase" => c.is_lowercase(),
                 "isTitleCase" => c.is_uppercase(),
