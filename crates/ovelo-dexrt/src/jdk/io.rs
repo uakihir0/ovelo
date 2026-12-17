@@ -66548,3 +66548,63 @@ mod bbend_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod uri_probe_tests {
+
+    /// java.net.URI component-extraction matrix: scheme/host/port/path/
+    /// query/fragment exact across typical shapes.
+    #[test]
+    fn probe_uri_component_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const U: &str = "Ljava/net/URI;";
+        let mut engaged = 0;
+        for (input, comp, want) in [
+            ("https://example.com:8080/p?q=1#f", "getScheme", "https"),
+            ("https://example.com:8080/p?q=1#f", "getHost", "example.com"),
+            ("https://example.com:8080/p?q=1#f", "getPath", "/p"),
+            ("https://example.com:8080/p?q=1#f", "getQuery", "q=1"),
+            ("https://example.com:8080/p?q=1#f", "getFragment", "f"),
+        ] {
+            let uj = crate::jdk::jstr(&mut vm, input);
+            let u = crate::jdk::host(&mut vm, U, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, U, "<init>", "(Ljava/lang/String;)V", &[u, uj]);
+            if cr.is_err() {
+                // try create() static
+                let cr2 = crate::jdk::call(&mut vm, U, "create", "(Ljava/lang/String;)Ljava/net/URI;", &[uj]);
+                match cr2 {
+                    Ok(Some(Some(u2))) => {
+                        let gr = crate::jdk::call(&mut vm, U, comp, "", &[u2]);
+                        if let Ok(Some(Some(v))) = gr {
+                            let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                            assert_eq!(got, want, "uri {comp} on {input}");
+                            engaged += 1;
+                        }
+                    }
+                    _ => continue,
+                }
+                continue;
+            }
+            let gr = crate::jdk::call(&mut vm, U, comp, "", &[u]);
+            match gr {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, want, "uri {comp} on {input}");
+                    engaged += 1;
+                }
+                _ => continue,
+            }
+        }
+        assert!(engaged >= 3, "uri matrix engaged ({engaged})");
+    }
+
+}

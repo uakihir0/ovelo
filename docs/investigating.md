@@ -57368,3 +57368,6 @@ cont.8708: unused-import hygiene sweep — 8 warnings removed across fuzz
 lanes (iterative bottom-up line removal keeping indices valid).
 
 cont.8709: regex MULTILINE flag pin — ^ matches after newline.
+
+cont.8710: StringBuilder.reverse surrogate pin — supplementary chars
+reverse as whole units.
