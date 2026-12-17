@@ -56923,3 +56923,5 @@ cont.8612: JSON structural round-trip fuzz — random nested documents
 parse+reserialize to python-equivalent structures.
 
 cont.8613: parseInt oracle fuzz — decimal/hex exact, overflow throws.
+
+cont.8614: Instant arithmetic oracle fuzz — plus/minus seconds exact.

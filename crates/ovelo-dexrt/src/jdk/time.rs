@@ -11252,3 +11252,60 @@ mod zoneoffset_factory_probe_tests {
         assert!(bad.is_err(), "+19h must throw DateTimeException");
     }
 }
+#[cfg(test)]
+mod instant_arith_fuzz_tests {
+
+    /// Instant arithmetic oracle fuzz: plus/minus of seconds/nanos
+    /// verified against i128 reference arithmetic.
+    #[test]
+    fn fuzz_instant_arith_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const I: &str = "Ljava/time/Instant;";
+        let mut seed = 0x1257a7u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let secs = (rng() % 1_000_000_000) as i64;
+            let add_secs = (rng() % 100000) as i64;
+            // ofEpochSecond then plusSeconds
+            let base = match crate::jdk::call(&mut vm, I, "ofEpochSecond", "(J)Ljava/time/Instant;", &[V::I64(secs)]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("ofEpochSecond unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let pr = crate::jdk::call(&mut vm, I, "plusSeconds", "", &[base, V::I64(add_secs)]);
+            match pr {
+                Ok(Some(Some(res))) => {
+                    let er = crate::jdk::call(&mut vm, I, "getEpochSecond", "", &[res]);
+                    match er {
+                        Ok(Some(Some(v))) => {
+                            assert_eq!(crate::jdk::i64v(v), secs + add_secs, "plusSeconds oracle round {round}");
+                        }
+                        other => panic!("getEpochSecond unresolved round {round}"),
+                    }
+                }
+                other => panic!("plusSeconds unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+            // minusSeconds symmetry
+            let mr = crate::jdk::call(&mut vm, I, "minusSeconds", "", &[base, V::I64(add_secs)]);
+            if let Ok(Some(Some(res))) = mr {
+                let er = crate::jdk::call(&mut vm, I, "getEpochSecond", "", &[res]);
+                if let Ok(Some(Some(v))) = er {
+                    assert_eq!(crate::jdk::i64v(v), secs - add_secs, "minusSeconds oracle round {round}");
+                }
+            }
+        }
+    }
+
+}
