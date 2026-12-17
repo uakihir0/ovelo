@@ -56741,3 +56741,11 @@ documents are externally well-formed.
 
 cont.8581: JSON cross-verified through python's reference implementation —
 structural equality with escape handling.
+
+cont.8582: constant-null arm audit (13 arms across the jdk lanes) —
+all deliberate or scope-cut: ThreadLocal.initialValue null is correct
+java semantics, getHardwareAddress sandboxed, socket getOption
+documented benign in the blocking-subset scope (a round-trip patch
+was drafted and deliberately dropped: marginal value in a scope-
+adjacent lane, asymmetric two-lane cost). Static-field coverage scan
+re-verified: zero gaps in the corpus top-100.
