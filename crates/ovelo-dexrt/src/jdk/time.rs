@@ -1824,7 +1824,16 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             let v = pseudo_get(vm, h, P_STZ_DST).map(i64v).unwrap_or(0);
             Some(Some(V::I32(v as i32)))
         }
-        "observeDaylightTime" => Some(Some(V::I32(0))),
+        "observeDaylightTime" => {
+            // java TimeZone.observesDaylightTime legacy spelling — same
+            // contract as useDaylightTime: rules present.
+            let h = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let has_rules = pseudo_get(vm, h, P_STZ_DST).map(i64v).unwrap_or(0) != 0;
+            Some(Some(V::I32(has_rules as i32)))
+        }
         "inDaylightTime" | "useDaylightTime" | "observesDaylightTime" => {
             let h = match args.first() {
                 Some(V::Ref(h)) => *h,

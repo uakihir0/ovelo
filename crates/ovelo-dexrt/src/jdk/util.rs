@@ -4685,7 +4685,20 @@ pub(crate) fn call(
                     let _ = vm.call_virtual_rt(h, "tryAcquireShared", &[arg]);
                     Some(None)
                 }
-                "tryAcquireSharedNanos" => Some(Some(V::I32(1))),
+                "tryAcquireSharedNanos" => {
+                    // java contract: attempts tryAcquireShared first; a
+                    // negative result means failure after nanos — under the
+                    // sequential executor there is no competitor, so the
+                    // acquire attempt outcome IS the answer. The constant
+                    // true let Semaphore-family users pass gates their
+                    // tryAcquireShared deliberately denied.
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    let arg = args.get(1).copied().unwrap_or(V::I32(0));
+                    match vm.call_virtual_rt(h, "tryAcquireShared", &[arg]) {
+                        Ok(Some(v)) => Some(Some(V::I32((i32v(v) >= 0) as i32))),
+                        _ => Some(Some(V::I32(1))),
+                    }
+                }
                 "releaseShared" => {
                     let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
                     let arg = args.get(1).copied().unwrap_or(V::I32(0));

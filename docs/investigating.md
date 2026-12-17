@@ -55547,3 +55547,9 @@ nextGaussian verified already implemented (deferral note was stale).
 cont.8445: ZipEntry setExtra/getExtra implemented — opaque byte round-trip
 on the entry object (deferred zip-extra item cleared for the object
 contract; archive serialization of extras remains a writer concern).
+
+cont.8446: constant-arm audit round 2 — tryAcquireSharedNanos now
+dispatches guest tryAcquireShared instead of constant true (denied gates
+were passing silently); observeDaylightTime legacy spelling reads DST
+rules like useDaylightTime. xml-reader isWhitespace/prefs isUserNode
+constants reviewed as accurate-given-model.
