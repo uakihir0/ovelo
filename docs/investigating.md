@@ -55590,3 +55590,9 @@ unified key space exists to prevent; const-ified as P_COLLATOR_STRENGTH/
 P_COLLATOR_DECOMP at fresh offsets. Meta-guard extended: new inline
 literals colliding with const keys now fail the suite, with the 13
 verified same-purpose cross-site uses allowlisted per offset.
+
+cont.8454: clippy sweep — 19 unused imports in jdk test modules removed
+(strict-workspace hygiene; the wildcard crate::jdk::* re-export made the
+explicit crate::V / HostState imports redundant). Remaining style-class
+warnings in shared production files (lib.rs/aot.rs/value.rs) documented
+as the concurrent session's territory.

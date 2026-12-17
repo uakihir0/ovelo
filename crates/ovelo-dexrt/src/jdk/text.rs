@@ -5063,7 +5063,6 @@ mod decfmt_grouping_probe_tests {
 #[cfg(test)]
 mod normalizer_oracle_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// Normalizer oracle vectors: NFC composes, NFD decomposes.
     #[test]

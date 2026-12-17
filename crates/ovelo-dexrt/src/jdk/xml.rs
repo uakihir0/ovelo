@@ -3743,7 +3743,7 @@ mod xml_negative_index_probe_tests {
         // negative index → null (not first attribute)
         match super::sax_attrs_impl(&mut vm, "getQName", &[attrs, V::I32(-1)]) {
             Some(Some(v)) => assert_eq!(v, V::Ref(0), "negative index is null, not first attr"),
-            other => panic!("getQName lane unresolved"),
+            _ => panic!("getQName lane unresolved"),
         }
         // positive in-range still works
         match super::sax_attrs_impl(&mut vm, "getQName", &[attrs, V::I32(0)]) {
@@ -3816,7 +3816,6 @@ mod xml_whitespace_probe_tests {
 #[cfg(test)]
 mod xpath_subset_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// XPath useful-subset extension: //tagname collects descendant
     /// elements by tag across depth.
@@ -3987,7 +3986,6 @@ mod dom_roundtrip_fuzz_tests {
 #[cfg(test)]
 mod xpath_path_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// XPath //a/b path shape: descendant a then child b.
     #[test]
@@ -4056,7 +4054,6 @@ mod xpath_path_probe_tests {
 #[cfg(test)]
 mod xpath_attr_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// XPath attribute predicates: //tag[@attr] and //tag[@attr='value'].
     #[test]

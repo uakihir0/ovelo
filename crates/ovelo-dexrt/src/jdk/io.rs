@@ -58985,7 +58985,6 @@ mod piped_stream_probe_tests {
 #[cfg(test)]
 mod charset_roundtrip_fuzz_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// Charset encode→decode round-trip invariant: a string encoded in
     /// a charset and decoded back must reproduce it byte-exactly, as
@@ -59254,7 +59253,6 @@ mod raf_readutf_probe_tests {
 #[cfg(test)]
 mod scanner_boolean_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #214 — Scanner.nextBoolean missing; PrintStream.checkError
     /// constant false with no setError/clearError.
@@ -59716,7 +59714,6 @@ mod zip_comment_probe_tests {
 mod files_link_probe_tests {
     use crate::jdk::*;
     use crate::value::HostState;
-    use crate::V;
     use std::sync::atomic::Ordering;
 
     /// Files.createSymbolicLink/createLink/readSymbolicLink/isSymbolicLink —
@@ -59837,7 +59834,6 @@ mod coder_action_probe_tests {
 mod urlconn_props_probe_tests {
     use crate::jdk::*;
     use crate::value::HostState;
-    use crate::V;
 
     /// defect #242 family — setRequestProperty appended instead of
     /// replacing; getRequestProperties missing entirely.
@@ -59970,7 +59966,6 @@ mod zip_roundtrip_fuzz_tests {
 mod inet_linklocal_probe_tests {
     use crate::jdk::*;
     use crate::value::HostState;
-    use crate::V;
 
     /// isLinkLocalAddress: 169.254.x and fe80:: are link-local, others not.
     #[test]
@@ -60241,7 +60236,6 @@ mod deflater_accounting_probe_tests {
 mod path_sibling_probe_tests {
     use crate::jdk::*;
     use crate::value::HostState;
-    use crate::V;
 
     /// Path.resolveSibling resolves against the parent: /a/b/c + x = /a/b/x.
     #[test]
@@ -60334,7 +60328,6 @@ mod charset_report_probe_tests {
 mod inflater_stream_fuzz_tests {
     use crate::jdk::*;
     use crate::value::HostState;
-    use crate::V;
 
     /// InflaterInputStream chunk-boundary fuzz: random payloads compressed
     /// with zlib must read back byte-exact through small read buffers.
@@ -60399,7 +60392,6 @@ mod inflater_stream_fuzz_tests {
 mod deflater_in_probe_tests {
     use crate::jdk::*;
     use crate::value::HostState;
-    use crate::V;
 
     /// DeflaterInputStream compresses; chaining into InflaterInputStream
     /// round-trips byte-exact.
@@ -60465,7 +60457,6 @@ mod deflater_in_probe_tests {
 #[cfg(test)]
 mod regex_lookaround_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// Lookaround support: (?=...), (?!...), (?<=...), (?<!...) —
     /// input-validation regexes in apps use these constantly.
@@ -60516,7 +60507,6 @@ mod regex_lookaround_probe_tests {
 #[cfg(test)]
 mod regex_backref_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// Backreferences and possessive quantifiers — input-validation and
     /// lexer regexes rely on both.
@@ -61034,7 +61024,6 @@ mod digest_streaming_probe_tests {
 mod scanner_deep_probe_tests {
     use crate::jdk::*;
     use crate::value::HostState;
-    use crate::V;
 
     /// Scanner deep contract: custom regex delimiters, radix parsing.
     #[test]
@@ -61208,7 +61197,6 @@ mod regex_named_group_probe_tests {
 #[cfg(test)]
 mod fd_valid_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// defect #246 regression pin: FileDescriptor.valid() must be false
     /// for a default-constructed descriptor (java fd == -1) and true once

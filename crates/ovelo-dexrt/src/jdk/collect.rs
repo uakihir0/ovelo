@@ -24564,12 +24564,12 @@ mod atomic_arr_width_probe_tests {
         // element isolation
         match crate::jdk::call(&mut vm, ALA, "get", "(I)J", &[a, V::I32(1)]) {
             Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "other element unaffected"),
-            _other => panic!("get unresolved"),
+            __ => panic!("get unresolved"),
         }
         // getAndIncrement returns prior
         match crate::jdk::call(&mut vm, ALA, "getAndIncrement", "(I)J", &[a, V::I32(0)]) {
             Ok(Some(Some(v))) => assert_eq!(i64v(v), big, "returns pre-increment value"),
-            _other => panic!("getAndIncrement unresolved"),
+            __ => panic!("getAndIncrement unresolved"),
         }
     }
 
@@ -24594,14 +24594,14 @@ mod atomic_arr_width_probe_tests {
         let obj2 = jstr(&mut vm, "replacement");
         match crate::jdk::call(&mut vm, ARA, "compareAndSet", "(ILjava/lang/Object;Ljava/lang/Object;)Z", &[a, V::I32(1), obj, obj2]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "cas succeeds with correct expect"),
-            _other => panic!("cas unresolved"),
+            __ => panic!("cas unresolved"),
         }
         match crate::jdk::call(&mut vm, ARA, "get", "(I)Ljava/lang/Object;", &[a, V::I32(1)]) {
             Ok(Some(Some(v))) => {
                 let t = v_to_s(&mut vm, v);
                 assert_eq!(t, "replacement", "cas installed the update");
             }
-            _other => panic!("get unresolved"),
+            __ => panic!("get unresolved"),
         }
     }
 }
@@ -26589,7 +26589,6 @@ mod pq_comparator_probe_tests {
 #[cfg(test)]
 mod arrays_sort_cmp_probe_tests {
     use crate::jdk::*;
-    use crate::value::HostState;
     use crate::V;
 
     /// Arrays.sort(Object[], Comparator) dispatches the guest comparator —
@@ -26755,7 +26754,6 @@ mod occurrence_probe_tests {
 #[cfg(test)]
 mod map_compute_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// java.util.Map compute-family: putIfAbsent does not overwrite
     /// present keys and returns the current value; absent keys insert.
@@ -26809,7 +26807,6 @@ mod map_compute_probe_tests {
 #[cfg(test)]
 mod descending_view_probe_tests {
     use crate::jdk::*;
-    use crate::V;
 
     /// NavigableSet descendingSet: iteration order inverts; mutation
     /// through the view is live on the backing set.

@@ -20073,7 +20073,7 @@ mod enum_constant_probe_tests {
         }
         match crate::jdk::call(&mut vm, FLD, "isEnumConstant", "()Z", &[ec]) {
             Ok(Some(Some(V::I32(1)))) => {}
-            _other => panic!("enum-flagged field is enum constant"),
+            __ => panic!("enum-flagged field is enum constant"),
         }
     }
 }
@@ -20120,7 +20120,7 @@ mod holdslock_probe_tests {
             let r3 = crate::jdk::call(&mut vm, THR, "holdsLock", "(Ljava/lang/Object;)Z", &[obj]);
             match r3 {
                 Ok(Some(Some(V::I32(0)))) => {}
-                _other => panic!("released object not held"),
+                __ => panic!("released object not held"),
             }
         }
     }
@@ -20213,9 +20213,9 @@ mod throwable_suppressed_probe_tests {
                     assert_eq!(data.len(), 1, "one suppressed");
                     assert!(matches!((data[0], t2), (V::Ref(x), V::Ref(y)) if x == y), "exact object");
                 }
-                _other => panic!("not an array"),
+                __ => panic!("not an array"),
             },
-            _other => panic!("getSuppressed unresolved"),
+            __ => panic!("getSuppressed unresolved"),
         }
         // self-suppression throws IAE
         let r = crate::jdk::call(&mut vm, TH, "addSuppressed", "(Ljava/lang/Throwable;)V", &[t1, t1]);
@@ -20331,7 +20331,7 @@ mod system_setproperties_probe_tests {
         let got = crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[rk]);
         match got {
             Ok(Some(Some(x))) => assert_eq!(sv(&vm, x).as_deref(), Some("replacement.value"), "replacement visible"),
-            _other => panic!("getProperty unresolved"),
+            __ => panic!("getProperty unresolved"),
         }
         // the seed is gone (table replaced, not merged)
         let sk = jstr(&mut vm, "seed.key");
@@ -20409,7 +20409,7 @@ mod allstacktraces_probe_tests {
                     other => panic!("not a map: {:?}", other.is_some()),
                 }
             }
-            _other => panic!("getAllStackTraces unresolved"),
+            __ => panic!("getAllStackTraces unresolved"),
         }
     }
 }
@@ -20444,13 +20444,13 @@ mod processbuilder_probe_tests {
                 let exit = crate::jdk::call(&mut vm, "Ljava/lang/Process;", "exitValue", "", &[proc_v]);
                 assert!(matches!(exit, Ok(Some(Some(V::I32(127))))), "command-not-found exit");
             }
-            _other => panic!("start unresolved"),
+            __ => panic!("start unresolved"),
         }
         // redirectErrorStream(true) is fluent
         let re = crate::jdk::call(&mut vm, PB, "redirectErrorStream", "", &[pb, V::I32(1)]);
         match re {
             Ok(Some(Some(v))) => assert!(v == pb, "fluent receiver"),
-            _other => panic!("redirectErrorStream unresolved"),
+            __ => panic!("redirectErrorStream unresolved"),
         }
         // defect #234 — the no-arg getter reflects the stored flag
         // (was constant false)
@@ -20686,7 +20686,7 @@ mod math_ceil_fma_probe_tests {
         // 7/2 = 3 (i32)
         match crate::jdk::call(&mut vm, M, "divideExact", "(II)I", &[V::I32(7), V::I32(2)]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 3),
-            other => panic!("divideExact i32 unresolved"),
+            _ => panic!("divideExact i32 unresolved"),
         }
         // -7/2 = -3 (truncating)
         match crate::jdk::call(&mut vm, M, "divideExact", "(II)I", &[V::I32(-7), V::I32(2)]) {
