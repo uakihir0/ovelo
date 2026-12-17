@@ -55561,3 +55561,8 @@ java range validation (0..255, IAE beyond). Discarded-setter scan batch:
 setInstanceFollowRedirects/setSSLSocketFactory/setPerformancePreferences/
 setEncoding/setThreadFactory reviewed — most are static or model-niche;
 setWeekDate stays deferred (week-year semantics).
+
+cont.8448: HttpURLConnection setInstanceFollowRedirects round-trips through
+the sys-props side table — the static getter no longer lies constant true
+after a false write. (Compile-fix lesson: trailing-comma loss on arm
+split — the empty RED-ABORT line was a compile error, not disk full.)
