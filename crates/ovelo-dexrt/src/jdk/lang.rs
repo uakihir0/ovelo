@@ -22025,3 +22025,64 @@ mod format_matrix_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod format_float_probe_tests {
+
+    /// String.format floating conversions oracle: %f precision, %e
+    /// scientific, positional argument indexing.
+    #[test]
+    fn probe_string_format_float_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        // boxed double via the Double constructor lane
+        let bx = |_vm: &mut crate::Vm, x: f64| -> V {
+            V::F64(x)
+        };
+        let mut engaged = 0;
+        for (fmt, x, want) in [
+            ("%.2f", 3.14159, "3.14"),
+            ("%.0f", 3.7, "4"),
+            ("%10.2f|", 3.14159, "      3.14|"),
+            ("%e", 12345.678, "1.234568e+04"),
+        ] {
+            let fj = crate::jdk::jstr(&mut vm, fmt);
+            let bxv = bx(&mut vm, x);
+            let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![bxv]);
+            let r = crate::jdk::call(&mut vm, S, "format", "", &[fj, arr]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, want, "format({fmt}) of {x}");
+                    engaged += 1;
+                }
+                other => panic!("format({fmt}) unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+        // positional indexing %2$s %1$s
+        let fj = crate::jdk::jstr(&mut vm, "%2$s %1$s");
+        let a1 = crate::jdk::jstr(&mut vm, "first");
+        let a2 = crate::jdk::jstr(&mut vm, "second");
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![a1, a2]);
+        let r = crate::jdk::call(&mut vm, S, "format", "", &[fj, arr]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, "second first", "positional indexing");
+                engaged += 1;
+            }
+            other => panic!("positional format unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        assert_eq!(engaged, 5, "all cases engaged");
+    }
+
+}

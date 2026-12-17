@@ -56778,3 +56778,6 @@ ordering-dependent tests.
 
 cont.8589: String.format conversion matrix oracle — 12 conversions
 exact per the java Formatter spec (widths, flags, case, x/o/c/b).
+
+cont.8590: String.format floating/positional matrix — %f precision
+rounding, %e scientific notation, %2$s positional indexing all exact.
