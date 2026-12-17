@@ -55683,3 +55683,14 @@ games in correct A→Z order matching the "Sorted: A→Z" indicator, each with i
 cover image decoded, "No games played yet" correct empty-state. Bundled-DB →
 sort → list-bind → image-decode chain verified. Screenshot:
 docs/app-screenshots/com-github-trivialloop-scorehub-game-db-<hash>.png.
+
+## cont.8402 — blorpblorp verified 136 (passive-network; LIVE LEMMY FEED — biggest social-app yet)
+
+App 136: `xyz.blorpblorp.app` — a working Lemmy client. Home feed shows real
+federated content: "c/lemmyshitpost\@lemmy.world — Sword Buyback" post with the
+actual post image decoded (UK officer holding seized sword), real author
+themaninblack\@lemmy.world, 193 comments / 1.2k votes / 2d age, a real nested
+comment by "West Lake" with its avatar, 20h timestamp, correct vote/comment
+counts, full bottom nav. ActivityPub fetch → parse → comment threading → image
+decode chain verified end-to-end — the most complex live social feed yet.
+Screenshot: docs/app-screenshots/xyz-blorpblorp-lemmy-live-feed-<hash>.png.
