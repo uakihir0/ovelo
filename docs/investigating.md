@@ -55539,3 +55539,7 @@ cleared. Snapshot-copy view (same shape as descendingMap): reverse-ordered
 items with P_NAV_DESC for the nav arms, double-inversion returns ascending.
 Iteration contract pinned d,c,b,a. View-mutation liveness remains a
 documented approximation shared with descendingMap.
+
+cont.8444: URLConnection setAllowUserInteraction/getAllowUserInteraction
+implemented — round-trips with java default false (deferred item cleared).
+nextGaussian verified already implemented (deferral note was stale).

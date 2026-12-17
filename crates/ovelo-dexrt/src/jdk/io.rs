@@ -3310,6 +3310,12 @@ pub(crate) fn call(
                 }
                 Some(None)
             }
+            "setAllowUserInteraction" => {
+                if let Some(V::Ref(h)) = args.first() {
+                    pseudo_set(vm, *h, P_CONN_ALLOWUI, args.get(1).copied().unwrap_or(V::I32(0)));
+                }
+                Some(None)
+            }
             "setConnectTimeout" => {
                 // java contract: negative timeout is IAE; the value is
                 // real readable state (apps re-read it to compose
@@ -3389,6 +3395,18 @@ pub(crate) fn call(
                         _ => 1,
                     },
                     _ => 1,
+                };
+                Some(Some(V::I32(v)))
+            }
+            "getAllowUserInteraction" => {
+                // java default false — the setter must round-trip (deferred
+                // item cleared; browser-ish stacks read it back).
+                let v = match args.first().copied() {
+                    Some(V::Ref(h)) => match pseudo_get(vm, h, P_CONN_ALLOWUI) {
+                        Some(V::I32(x)) => x,
+                        _ => 0,
+                    },
+                    _ => 0,
                 };
                 Some(Some(V::I32(v)))
             }
@@ -31491,6 +31509,7 @@ const P_CONN_READ_TIMEOUT: u32 = u32::MAX - 7015;
 const P_CONN_IFMODSINCE: u32 = u32::MAX - 7016;
 const P_CONN_DOINPUT: u32 = u32::MAX - 7006;
 const P_CONN_USECACHES: u32 = u32::MAX - 7007;
+const P_CONN_ALLOWUI: u32 = u32::MAX - 7046;
 const P_PUSHBACK: u32 = u32::MAX - 6121;
 const P_SOCKET_TLS: u32 = u32::MAX - 921;
 const P_SOCKET_PEER: u32 = u32::MAX - 922;
@@ -61026,6 +61045,41 @@ mod fd_valid_probe_tests {
         match crate::jdk::call(&mut vm, FD, "valid", "", &[carrying]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "attached fd valid"),
             other => panic!("valid2 unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod conn_allowui_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// allowUserInteraction round-trips; java default false.
+    #[test]
+    fn probe_allowui_roundtrip() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const UC: &str = "Ljava/net/URLConnection;";
+        let conn = host(&mut vm, UC, crate::value::HostState::Empty);
+        match crate::jdk::call(&mut vm, UC, "getAllowUserInteraction", "", &[conn]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "java default false"),
+            other => panic!("get unresolved: {}", matches!(other, Ok(Some(None)))),
+        }
+        match crate::jdk::call(&mut vm, UC, "setAllowUserInteraction", "", &[conn, V::I32(1)]) {
+            Ok(_) => {}
+            other => panic!("set err: {}", matches!(other, Err(_))),
+        }
+        match crate::jdk::call(&mut vm, UC, "getAllowUserInteraction", "", &[conn]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "round-trip"),
+            _ => panic!("get2 unresolved"),
         }
     }
 }
