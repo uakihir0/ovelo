@@ -56187,3 +56187,9 @@ hasSameRules via tzif byte comparison (exact for tzdata zones);
 Files.newByteChannel (varargs-array AND Set overload shapes); Files.
 getAttribute/setAttribute basic: subset (size/flags/mtime round-trip
 through the host fs).
+
+cont.8497: Spliterators.spliterator/spliteratorUnknownSize — iterator-
+backed spliterator factories draining eagerly into Iter state (laziness
+simplification documented — exact for every finite source). The full
+interop chain iterator→spliterator→StreamSupport.stream→count is
+oracle-pinned end-to-end.

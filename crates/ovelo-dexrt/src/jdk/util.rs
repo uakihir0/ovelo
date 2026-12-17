@@ -2398,6 +2398,40 @@ pub(crate) fn call(
                 }
                 _ => return Ok(None),
             }
+        } else if class == "Ljava/util/Spliterators;" {
+            match name {
+                "spliterator" | "spliteratorUnknownSize" | "iterator" => {
+                    // iterator-backed spliterator factory. Drained
+                    // EAGERLY into Iter state — laziness is contract-
+                    // visible only for infinite/very large iterators
+                    // (documented simplification); finite iterators
+                    // (every collection adaptation) are exact.
+                    let it = args.first().copied().unwrap_or(V::Ref(0));
+                    let mut items: Vec<V> = Vec::new();
+                    if let V::Ref(ih) = it {
+                        let mut guard = 0u32;
+                        loop {
+                            guard += 1;
+                            if guard > 1_000_000 {
+                                break;
+                            }
+                            let hn = vm.call_virtual_rt(ih, "hasNext", &[]);
+                            let more = matches!(hn, Ok(Some(V::I32(1))));
+                            if !more {
+                                break;
+                            }
+                            if let Ok(Some(v)) = vm.call_virtual_rt(ih, "next", &[]) {
+                                items.push(v);
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    let sp = host(vm, "Ljava/util/Spliterator;", HostState::Iter(std::rc::Rc::new(items), 0));
+                    Some(Some(sp))
+                }
+                _ => None,
+            }
         } else if class == "Ljava/util/ServiceLoader;"
             || class.starts_with("Ljava/util/stream/")
             || class.starts_with("Ljava/util/concurrent/locks/")
@@ -7816,6 +7850,47 @@ mod stream_support_probe_tests {
             }
         } else { 0 };
         assert_eq!(n, 2, "both accepts appended");
+    }
+
+
+    /// spliteratorUnknownSize drains a collection iterator end-to-end
+    /// through StreamSupport into a countable stream (the full
+    /// interop chain libraries use for custom iteration sources).
+    #[test]
+    fn probe_spliterators_unknown_size_chain() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let l = crate::jdk::host(&mut vm, "Ljava/util/ArrayList;", crate::value::HostState::List(Vec::new()));
+        for i in 0..4 {
+            let x = crate::jdk::jstr(&mut vm, &format!("e{i}"));
+            let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "add", "", &[l, x]);
+        }
+        let it = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "iterator", "", &[l]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("iterator unresolved"),
+        };
+        let sp = match crate::jdk::call(&mut vm, "Ljava/util/Spliterators;", "spliteratorUnknownSize", "", &[it, V::I32(0)]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("spliteratorUnknownSize unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let st = match crate::jdk::call(&mut vm, "Ljava/util/stream/StreamSupport;", "stream", "", &[sp, V::I32(0)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("stream unresolved"),
+        };
+        let cnt = crate::jdk::call(&mut vm, "Ljava/util/stream/Stream;", "count", "", &[st]);
+        match cnt {
+            Ok(Some(Some(V::I64(4)))) | Ok(Some(Some(V::I32(4)))) => {}
+            other => panic!("chain must carry 4 elements"),
+        }
     }
 
     /// StreamSupport.stream(spliterator) drains into a list-backed
