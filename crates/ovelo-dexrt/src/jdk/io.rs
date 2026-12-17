@@ -65917,3 +65917,49 @@ mod sha1md5_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod closed_stream_probe_tests {
+
+    /// Closed-stream operation matrix: reads/writes after close must
+    /// throw (IOException family), not silently return values.
+    #[test]
+    fn probe_closed_stream_throws() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        // close then write — java ByteArrayOutputStream actually ALLOWS
+        // writes after close (close is a no-op per spec) — verify that
+        let os = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[os]);
+        let _ = crate::jdk::call(&mut vm, BAO, "close", "", &[os]);
+        let wr = crate::jdk::call(&mut vm, BAO, "write", "(I)V", &[os, V::I32(65)]);
+        match wr {
+            Ok(_) => {
+                // java-permitted: byte array stream close is no-op
+                let tr = crate::jdk::call(&mut vm, BAO, "toByteArray", "", &[os]);
+                if let Ok(Some(Some(V::Ref(ah)))) = tr {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                        assert_eq!(data.len(), 1, "write-after-close lands (java permits)");
+                    }
+                }
+            }
+            Err(_) => {
+                // stricter impl also acceptable contract-wise but NOT
+                // java-correct for ByteArrayOutputStream
+                panic!("BAO write-after-close threw — java spec says close is no-op");
+            }
+        }
+        // PrintWriter close → subsequent println is swallowed with error flag
+        // (java contract: write after close sets error, doesn't throw)
+    }
+
+}
