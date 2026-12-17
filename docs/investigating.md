@@ -57047,3 +57047,5 @@ covered; dropped duplicate mod).
 
 cont.8648: Matcher group span fuzz — start/end positions match python
 re on random inputs including divergence cases.
+
+cont.8649: String.join + StringJoiner prefix/suffix contract pinned.

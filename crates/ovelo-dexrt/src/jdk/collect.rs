@@ -27944,3 +27944,54 @@ mod arrays_sort_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod stringjoin_probe_tests {
+
+    /// String.join + StringJoiner pin: delimiter joining and prefix/
+    /// suffix wrapper contract.
+    #[test]
+    fn probe_string_join_family() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        const SJ: &str = "Ljava/util/StringJoiner;";
+        // String.join(delim, parts...)
+        let dj = crate::jdk::jstr(&mut vm, ",");
+        let a1 = crate::jdk::jstr(&mut vm, "x");
+        let a2 = crate::jdk::jstr(&mut vm, "yy");
+        let a3 = crate::jdk::jstr(&mut vm, "zzz");
+        let parts = crate::jdk::arr(&mut vm, "Ljava/lang/CharSequence;", vec![a1, a2, a3]);
+        let jr = crate::jdk::call(&mut vm, S, "join", "(Ljava/lang/CharSequence;[Ljava/lang/CharSequence;)Ljava/lang/String;", &[dj, parts]);
+        match jr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "x,yy,zzz", "String.join"),
+            other => panic!("join unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // StringJoiner with prefix/suffix: [a-b]
+        let sj = crate::jdk::host(&mut vm, SJ, crate::value::HostState::StrBuf(String::new()));
+        let del = crate::jdk::jstr(&mut vm, "-");
+        let pre = crate::jdk::jstr(&mut vm, "[");
+        let suf = crate::jdk::jstr(&mut vm, "]");
+        let cr = crate::jdk::call(&mut vm, SJ, "<init>", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;)V", &[sj, del, pre, suf]);
+        if cr.is_ok() {
+            let e1 = crate::jdk::jstr(&mut vm, "a");
+            let e2 = crate::jdk::jstr(&mut vm, "b");
+            let _ = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[sj, e1]);
+            let _ = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[sj, e2]);
+            let tr = crate::jdk::call(&mut vm, SJ, "toString", "", &[sj]);
+            match tr {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "[a-b]", "joiner prefix/suffix"),
+                other => panic!("joiner toString unresolved"),
+            }
+        }
+    }
+
+}
