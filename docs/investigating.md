@@ -54612,3 +54612,16 @@ process restart (contrast: spencerpages/weatherusa/recknoningskills onboarding
 flags DID persist — write persistence is app/path-dependent, needs lane
 investigation of apply() vs commit() paths). Screenshot:
 docs/app-screenshots/com.dimtion.shaarlier-checkbox-toggle-<hash>.png.
+
+cont.8365 (defect #239): List.forEach was a silent no-op — the consumer
+never ran (the map lane had the same defect fixed earlier; the list lane
+combined-arm else dropped it). Now iterates in order invoking accept per
+element and propagating guest exceptions per java (host Vm resolution
+faults stay lenient). Pinning lessons banked: (1) the throwing-consumer
+oracle — accept always throws, invocation proven by propagation with an
+empty-list negative control — robust where handwritten arithmetic bytecode
+is fragile; (2) CRITICAL PROCESS DEFECT: python s.replace without a count
+on a generic bytecode literal (`insns: vec![0x000e]`) rewrote EVERY empty
+test method in the file — two unrelated park_drain tests were corrupted
+invisibly and only the full-suite gate caught them. Edits to generic
+literals must be positionally scoped or count-asserted.

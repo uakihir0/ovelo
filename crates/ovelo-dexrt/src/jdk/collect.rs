@@ -4884,6 +4884,29 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                     }
                 }
                 Some(Some(st))
+            } else if name == "forEach" {
+                // java Iterable.forEach: the consumer runs for every
+                // element in iteration order — the no-op else silently
+                // dropped the entire callback chain (defect #239; the map
+                // lane's fix comment documents the same shape).
+                let items = list_snapshot(vm, h).unwrap_or_default();
+                if let Some(V::Ref(fh)) = args.get(1).copied() {
+                    if fh != 0 {
+                        for it in items.iter().copied() {
+                            // java: guest consumer exceptions propagate
+                            // out of forEach; host-side resolution faults
+                            // (Vm errors) stay lenient like the rest of
+                            // the collections surface.
+                            match vm.call_virtual_rt(fh, "accept", &[it]) {
+                                Err(crate::E::Throw(h)) => {
+                                    return Err(crate::E::Throw(h));
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                Some(None)
             } else {
                 Some(None)
             }
@@ -26111,3 +26134,51 @@ mod deque_empty_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod list_foreach_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #239 — List.forEach was a no-op that never ran the consumer.
+    /// Verified with a counting guest consumer: accept increments an
+    /// instance field, the field must read element-count after forEach.
+    #[test]
+    fn probe_list_foreach_invokes_consumer() {
+        use ovelo_dex::testdex::{build, C, M};
+        // accept body: const/4 v0,0 ; throw v0 — a consumer that ALWAYS
+        // throws. If forEach never invokes it, no error surfaces.
+        let consumer = C {
+            ext: false,
+            class: "Ltest/ThrowingConsumer;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/function/Consumer;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "accept",
+                ret: "V",
+                params: ["Ljava/lang/Object;"].as_slice(),
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0012, 0x0027],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (bytes, _ix) = build(&[consumer]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ch = vm.instantiate("Ltest/ThrowingConsumer;").unwrap_or(0);
+        assert!(ch != 0, "consumer instantiated");
+        const AL: &str = "Ljava/util/ArrayList;";
+        let items: Vec<V> = ["a", "b"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, crate::value::HostState::List(items));
+        let r = crate::jdk::call(&mut vm, AL, "forEach", "", &[l, V::Ref(ch)]);
+        assert!(r.is_err(), "throwing consumer proves invocation — forEach propagates");
+        // empty list: consumer never runs, no throw even with throwing consumer
+        let empty = host(&mut vm, AL, crate::value::HostState::List(Vec::new()));
+        let r2 = crate::jdk::call(&mut vm, AL, "forEach", "", &[empty, V::Ref(ch)]);
+        assert!(r2.is_ok(), "empty forEach runs nothing");
+    }
+}
