@@ -20886,3 +20886,47 @@ mod thread_priority_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod exception_path_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Exception contract: parseInt invalid input throws NFE; valid
+    /// negative/boundary values parse.
+    #[test]
+    fn probe_exception_paths() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const INT: &str = "Ljava/lang/Integer;";
+        let bad = jstr(&mut vm, "12x");
+        let r = crate::jdk::call(&mut vm, INT, "parseInt", "", &[bad]);
+        assert!(r.is_err(), "invalid input throws");
+        let good = jstr(&mut vm, "-2147483648");
+        match crate::jdk::call(&mut vm, INT, "parseInt", "", &[good]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), i32::MIN, "MIN_VALUE parses"),
+            _ => panic!("MIN parse unresolved"),
+        }
+        // overflow input throws too
+        let over = jstr(&mut vm, "2147483648");
+        let r2 = crate::jdk::call(&mut vm, INT, "parseInt", "", &[over]);
+        assert!(r2.is_err(), "overflow throws");
+        // empty string throws
+        let empty = jstr(&mut vm, "");
+        assert!(crate::jdk::call(&mut vm, INT, "parseInt", "", &[empty]).is_err(), "empty throws");
+        // valid hex parseInt(x, 16)
+        let hexs = jstr(&mut vm, "ff");
+        match crate::jdk::call(&mut vm, INT, "parseInt", "", &[hexs, V::I32(16)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 255, "radix parse"),
+            _ => panic!("radix parse unresolved"),
+        }
+    }
+}
+

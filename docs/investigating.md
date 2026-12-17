@@ -55352,3 +55352,6 @@ cont.8422: Normalizer oracle vectors verified — é (U+00E9) decomposes
 to e+U+0301 under NFD and recomposes under NFC. The enum-form carrier
 is HostState::StrBuf (probe shape lesson: pseudo-carrying the form name
 silently resolves to ordinal 0/NFC).
+
+cont.8423: exception-path contract pinned — parseInt invalid/overflow/empty
+throw, MIN_VALUE boundary parses, radix-16 parsing.
