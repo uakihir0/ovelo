@@ -55992,3 +55992,14 @@ alongside register shape/rooting. Controlled alternating release binaries
 stayed 9-10ns; constructor-loop trampoline also trended 209-219 → 185-212ns
 against noise. Regression pin asserts compile-time tags and exact int/long/
 float/double/reference/void results.
+
+cont.8478: double-table consistency audit — builtin_supers (lib.rs)
+vs host_supers (mod.rs) chains diverge on 32 overlapping classes, but
+resolution UNIONs them (either match implies assignable), so partial
+complementary chains compose correctly (e.g. Throwable: lib carries
+Object, mod carries Serializable). Benign by union semantics; noted
+that three reader sites consult only host_supers and could
+under-resolve — each has its own fallback, no defect pinned.
+
+cont.8479: periodic full-workspace verification — 23 binaries, 2952
+tests all green after the hierarchy batch (cont.8465-8477).
