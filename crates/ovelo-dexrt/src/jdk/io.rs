@@ -63359,6 +63359,91 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// XML serializer cross-compat: runtime-generated documents must
+    /// parse cleanly through xmllint — well-formedness, escaping and
+    /// structure proven externally.
+    #[test]
+    fn probe_xml_xmllint_crosscheck() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // parse then re-serialize a document with tricky content
+        const DOC: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        let f = match crate::jdk::call(&mut vm, DOC, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("dbf unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let nb = crate::jdk::call(&mut vm, DOC, "newDocumentBuilder", "", &[f]);
+        let builder = match nb {
+            Ok(Some(Some(v))) => v,
+            other => panic!("newDocumentBuilder unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let xml = "<root><item attr=\"a&amp;b\">text &lt;with&gt; entities</item><empty/></root>";
+        let xj = crate::jdk::jstr(&mut vm, xml);
+        // parse through the InputSource/string path
+        const IS: &str = "Lorg/xml/sax/InputSource;";
+        const SR: &str = "Ljava/io/StringReader;";
+        let sr = crate::jdk::host(&mut vm, SR, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SR, "<init>", "(Ljava/lang/String;)V", &[sr, xj]);
+        let is = crate::jdk::host(&mut vm, IS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, IS, "<init>", "(Ljava/io/Reader;)V", &[is, sr]);
+        let pr = crate::jdk::call(&mut vm, "Ljavax/xml/parsers/DocumentBuilder;", "parse", "", &[builder, is]);
+        let doc = match pr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // serialize through Transformer
+        const TF: &str = "Ljavax/xml/transform/TransformerFactory;";
+        let tf = match crate::jdk::call(&mut vm, TF, "newInstance", "()Ljavax/xml/transform/TransformerFactory;", &[]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("tf unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let tr = crate::jdk::call(&mut vm, TF, "newTransformer", "", &[tf]);
+        let transformer = match tr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("newTransformer unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        const DOMS: &str = "Ljavax/xml/transform/dom/DOMSource;";
+        const SRS: &str = "Ljavax/xml/transform/stream/StreamResult;";
+        const SW: &str = "Ljava/io/StringWriter;";
+        let src = crate::jdk::host(&mut vm, DOMS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DOMS, "<init>", "(Lorg/w3c/dom/Node;)V", &[src, doc]);
+        let sw = crate::jdk::host(&mut vm, SW, crate::value::HostState::StrBuf(String::new()));
+        let res = crate::jdk::host(&mut vm, SRS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SRS, "<init>", "(Ljava/io/Writer;)V", &[res, sw]);
+        if let V::Ref(rh) = res {
+            crate::jdk::pseudo_set(&mut vm, rh, crate::jdk::P_DATA, sw);
+        }
+        let xr = crate::jdk::call(&mut vm, "Ljavax/xml/transform/Transformer;", "transform", "", &[transformer, src, res]);
+        assert!(xr.is_ok(), "transform resolves");
+        let sw_h = match sw { V::Ref(h) => h, _ => 0 };
+        let out_xml = match vm.heap.get(sw_h) {
+            Some(crate::Obj::Host { state: crate::value::HostState::StrBuf(b), .. }) => b.clone(),
+            _ => panic!("StringWriter must carry StrBuf state"),
+        };
+        assert!(out_xml.contains("root"), "serialized output produced: {out_xml:?}");
+        let tmp = std::env::temp_dir().join("ovelo-xmlprobe.xml");
+        std::fs::write(&tmp, &out_xml).unwrap();
+        let chk = std::process::Command::new("xmllint")
+            .arg("--noout")
+            .arg(&tmp)
+            .output();
+        match chk {
+            Ok(o) if o.status.success() => {}
+            Ok(o) => panic!("xmllint REJECTED serialized document: {}", String::from_utf8_lossy(&o.stderr)),
+            Err(e) => panic!("xmllint spawn: {e}"),
+        }
+    }
+
     /// zip read-direction wire compat: an archive written by the system
     /// zip tool must read back through the runtime ZipFile exactly.
     #[test]
