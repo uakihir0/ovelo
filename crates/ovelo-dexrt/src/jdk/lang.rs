@@ -20973,4 +20973,41 @@ mod exception_path_probe_tests {
         }
     }
 }
+#[cfg(test)]
+mod exc_subclass_probe_tests {
 
+    /// high-volume verification (corpus scan: 72 refs across exception
+    /// types): getMessage resolves through Throwable-family inheritance
+    /// for subclass-typed receivers.
+    #[test]
+    fn probe_exception_subclass_getmessage() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // throw and catch-shaped extraction: mint the exception through
+        // throw_builtin-shaped seeding
+        const T: &str = "Ljava/lang/IllegalAccessException;";
+        let msg = crate::jdk::jstr(&mut vm, "access denied here");
+        let h = crate::jdk::host(&mut vm, T, crate::value::HostState::Empty);
+        if let V::Ref(hh) = h {
+            crate::jdk::pseudo_set(&mut vm, hh, crate::jdk::P_DATA, msg);
+        }
+        let r = crate::jdk::call(&mut vm, T, "getMessage", "", &[h]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let t = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(t, "access denied here", "getMessage inherits: {t}");
+            }
+            other => panic!("getMessage unresolved on subclass: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
+}

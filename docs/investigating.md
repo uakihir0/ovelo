@@ -56290,3 +56290,9 @@ cont.8508: URLConnection.getHeaderFieldDate (HTTP-date parse with
 default), ThreadPoolExecutor observability (getKeepAliveTime/
 getRejectedExecutionHandler — documented cooperative-model answers),
 Cipher.getMaxAllowedKeyLength (unlimited-policy contract).
+
+cont.8509: verification pin — getMessage resolves through Throwable-
+family inheritance for subclass-typed receivers (the scan's biggest
+residual-volume item, 72 refs across exception types, confirmed false
+positive). Method-scan tail is now exhausted down to frequency-1 items;
+remaining uncovered entries are scoped cuts or dispatch-volume noise.
