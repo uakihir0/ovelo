@@ -55629,3 +55629,9 @@ RetentionPolicy/ElementType enum materialization (needs reflective
 annotation-value lanes, bigger investigation), QName value class
 (javax.xml.xpath subset consumers), ObjectStreamClass (serialization
 scope-cut), swing TreeNode (dead references).
+
+cont.8460: javax.xml.namespace.QName implemented — value-class lane
+(constructor parts, accessors, {uri}local toString brace form, equality
+over (uri, localPart) with the prefix excluded per the java spec) plus
+the android.rs funnel entry and Object parentage. Second corpus-gap
+fix from the classuse analysis (5+ real apps reference it).

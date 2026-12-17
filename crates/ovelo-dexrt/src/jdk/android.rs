@@ -9320,6 +9320,7 @@ pub(crate) fn call(
     } else if class.starts_with("Ljavax/xml/parsers/")
         || class.starts_with("Ljavax/xml/transform/")
         || class.starts_with("Ljavax/xml/xpath/")
+        || class == "Ljavax/xml/namespace/QName;"
         || class.starts_with("Lorg/xml/sax/")
         || class.starts_with("Lorg/w3c/dom/")
     {

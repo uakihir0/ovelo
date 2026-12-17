@@ -2131,6 +2131,76 @@ fn write_string_writer(vm: &mut Vm, writer: V, text: &str) {
 }
 
 pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if class == "Ljavax/xml/namespace/QName;" {
+        // Value class: ns + 0x01 + local + 0x01 + prefix packed in StrBuf.
+        // Equality is (uri, localPart) only — the prefix is explicitly
+        // NOT part of it (java contract).
+        let parts_of = |vm: &Vm, v: V| -> (String, String, String) {
+            sv(vm, v)
+                .map(|s| {
+                    let mut it = s.split('\x01');
+                    (
+                        it.next().unwrap_or("").to_string(),
+                        it.next().unwrap_or("").to_string(),
+                        it.next().unwrap_or("").to_string(),
+                    )
+                })
+                .unwrap_or_default()
+        };
+        return Ok(match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    let uri = args.get(1).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+                    let local = args.get(2).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+                    let prefix = args.get(3).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+                    let packed = format!("{uri}\x01{local}\x01{prefix}");
+                    if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                        *state = HostState::StrBuf(packed);
+                    }
+                }
+                Some(None)
+            }
+            "getNamespaceURI" => {
+                let (u, _, _) = args.first().copied().map(|v| parts_of(vm, v)).unwrap_or_default();
+                Some(Some(jstr(vm, &u)))
+            }
+            "getLocalPart" => {
+                let (_, l, _) = args.first().copied().map(|v| parts_of(vm, v)).unwrap_or_default();
+                Some(Some(jstr(vm, &l)))
+            }
+            "getPrefix" => {
+                let (_, _, p) = args.first().copied().map(|v| parts_of(vm, v)).unwrap_or_default();
+                Some(Some(jstr(vm, &p)))
+            }
+            "toString" => {
+                // java: "{uri}local" when a uri is present, plain
+                // "local" otherwise — the braces are literal.
+                let (u, l, _) = args.first().copied().map(|v| parts_of(vm, v)).unwrap_or_default();
+                let out = if u.is_empty() { l } else { format!("{{{u}}}{l}") };
+                Some(Some(jstr(vm, &out)))
+            }
+            "equals" => {
+                let a = args.first().copied().map(|v| parts_of(vm, v)).unwrap_or_default();
+                let eq = match args.get(1).copied() {
+                    Some(v @ V::Ref(h)) if h != 0 => {
+                        let b = parts_of(vm, v);
+                        a.0 == b.0 && a.1 == b.1
+                    }
+                    _ => false,
+                };
+                Some(Some(V::I32(eq as i32)))
+            }
+            "hashCode" => {
+                let (u, l, _) = args.first().copied().map(|v| parts_of(vm, v)).unwrap_or_default();
+                let mut h: u32 = 0;
+                for b in u.bytes().chain(l.bytes()) {
+                    h = h.wrapping_mul(31).wrapping_add(b as u32);
+                }
+                Some(Some(V::I32(h as i32)))
+            }
+            _ => Some(None),
+        });
+    }
     if class.starts_with("Ljavax/xml/xpath/") {
         return Ok(match (class, name) {
             ("Ljavax/xml/xpath/XPathFactory;", "newInstance") => Some(Some(host(
@@ -4396,3 +4466,49 @@ mod xml_escape_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod qname_probe_tests {
+    /// QName value-class contract: constructor stores parts, accessors
+    /// return them, toString uses the {uri}local brace form, equality is
+    /// (uri, localPart) only — prefix excluded per the java spec.
+    #[test]
+    fn probe_qname_value_semantics() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const QN: &str = "Ljavax/xml/namespace/QName;";
+        let q = crate::jdk::host(&mut vm, QN, crate::HostState::Empty);
+        let uri = crate::jdk::jstr(&mut vm, "http://x");
+        let local = crate::jdk::jstr(&mut vm, "tag");
+        let prefix = crate::jdk::jstr(&mut vm, "p");
+        let r = super::sax_call(&mut vm, QN, "<init>", &[q, uri, local, prefix]);
+        assert!(matches!(r, Ok(Some(None))), "init resolves");
+        let get = |vm: &mut crate::Vm, m: &str| match super::sax_call(vm, QN, m, &[q]) {
+            Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+            _ => panic!("{m} unresolved"),
+        };
+        assert_eq!(get(&mut vm, "getNamespaceURI"), "http://x");
+        assert_eq!(get(&mut vm, "getLocalPart"), "tag");
+        assert_eq!(get(&mut vm, "getPrefix"), "p");
+        assert_eq!(get(&mut vm, "toString"), "{http://x}tag");
+        // equality ignores prefix: same uri+local, different prefix
+        let q2 = crate::jdk::host(&mut vm, QN, crate::HostState::Empty);
+        let uri2 = crate::jdk::jstr(&mut vm, "http://x");
+        let local2 = crate::jdk::jstr(&mut vm, "tag");
+        let prefix2 = crate::jdk::jstr(&mut vm, "q");
+        let _ = super::sax_call(&mut vm, QN, "<init>", &[q2, uri2, local2, prefix2]);
+        let eq = match super::sax_call(&mut vm, QN, "equals", &[q, q2]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            _ => panic!("equals unresolved"),
+        };
+        assert_eq!(eq, 1, "prefix excluded from equality");
+    }
+}
