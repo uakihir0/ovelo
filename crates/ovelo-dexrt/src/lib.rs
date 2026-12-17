@@ -1178,9 +1178,14 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
         }
     }
 
-    let mut args = take_args_vec();
-    args.clear();
-    args.resize(nargs as usize, V::I32(0));
+    let mut args = if nargs == 0 {
+        Vec::new()
+    } else {
+        let mut args = take_args_vec();
+        args.clear();
+        args.resize(nargs as usize, V::I32(0));
+        args
+    };
     let instance = kind_tag != 3;
     if instance {
         if let Some(first) = raw.first() {
@@ -1192,7 +1197,13 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
     // values in the low slot, so high lanes are inert. Object/integer
     // identity cannot be recovered from raw bits, but the callee prototype
     // is the static type contract the verifier already enforced.
-    let plan = {
+    // A zero-parameter invoke has nothing beyond the optional receiver to
+    // reconstruct. Do not pay a compact-plan cache lookup merely to iterate
+    // zero lanes; zero-parameter static leaves are the hottest compiled
+    // trampoline shape.
+    let plan = if usize::from(instance) >= raw.len() {
+        None
+    } else {
         let mut cache = vm.compact_plan_cache.borrow_mut();
         cache
             .entry(callee_midx)
@@ -51719,6 +51730,67 @@ mod aot_invoke_tests {
         assert!(matches!(vm.run("Lbench/RetShapes;", "d", &[]), Ok(Some(V::F64(x))) if x == 1.0));
         assert!(matches!(vm.run("Lbench/RetShapes;", "r", &[]), Ok(Some(V::Ref(0)))));
         assert!(matches!(vm.run("Lbench/RetShapes;", "v", &[]), Ok(None)));
+    }
+
+    /// Zero-argument compiled invokes still marshal through the typed
+    /// trampoline correctly when the lane is forced off; they must not
+    /// require a compact-plan lookup to preserve the result.
+    #[test]
+    fn aot_invoke_trampoline_zero_arg_leaf_without_lane() {
+        method_flags("Lbench/ZeroArgLane;", "leaf", 0x9);
+        method_flags("Lbench/ZeroArgLane;", "call", 0x9);
+        let cls = C {
+            ext: false,
+            class: "Lbench/ZeroArgLane;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "leaf",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![0x7012, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "call",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0071, 0xeeee, 0x0000,
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[cls]);
+        let leafm = ix.m("Lbench/ZeroArgLane;", "leaf") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0xeeee {
+                bytes[i..i + 2].copy_from_slice(&leafm.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 2, "zero-arg leaf and caller must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(2));
+        let got = vm.run("Lbench/ZeroArgLane;", "call", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(7)))), "zero-arg trampoline: {got:?}");
     }
 
     /// Receiver-class keyed virtual lane pin: a positive decision for one

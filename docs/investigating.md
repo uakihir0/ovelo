@@ -56003,3 +56003,22 @@ under-resolve — each has its own fallback, no defect pinned.
 
 cont.8479: periodic full-workspace verification — 23 binaries, 2952
 tests all green after the hierarchy batch (cont.8465-8477).
+
+## cont.8475 — atul.musicplayer verified 145 (passive-system; MediaStore ground truth)
+
+App 145: `com.atul.musicplayer` scans and lists the real track
+"qso-again--2026-12-12--07:10:33" with duration 05m 30s, date 12 Dec
+2026, "<unknown>" artist, Download folder — the file exists at
+shared-storage/emulated/0/Download/ (ground truth). MediaStore scan →
+metadata extraction → list bind verified; playback unverified (input
+not attempted). Screenshot:
+docs/app-screenshots/com-atul-musicplayer-mediastore-scan-<hash>.png.
+
+cont.8478: zero-parameter trampoline slimming — compiled invokes with no
+logical parameters no longer take the thread-local argument pool for a
+zero-lane static call nor consult compact_plan_cache merely to iterate
+nothing. Controlled alternating release binaries (second 7-pair run):
+static typed trampoline 85-88ns → 80-84ns/invoke; constructor trampoline
+also trended downward but remained noise-dominated. Regression pin forces
+the lane off and proves a compiled zero-arg leaf still returns exactly
+through the typed trampoline.
