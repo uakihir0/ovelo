@@ -57121,3 +57121,5 @@ now fuzz-verified.
 
 cont.8658: StringBuilder reverse/insert/deleteCharAt oracle fuzz —
 positional mutations exact.
+
+cont.8497 survivalmanual PIN for lanes (severe text-overlap layout defect): drawer TOC entries (Introduction/Psychology/Power…) overlap scrolling body text — both render on top of each other with full opacity. Looks like the nav drawer is composited without its background scrim/opaque panel, or z-ordering is wrong. Text itself renders correctly. Repro: boot org.ligi.survivalmanual.
