@@ -10488,6 +10488,21 @@ impl Vm {
                 "Ljava/lang/Throwable;",
                 "Ljava/lang/Object;",
             ],
+            "Ljava/nio/InvalidMarkException;" => &[
+                "Ljava/lang/IllegalStateException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/util/IllegalFormatCodePointException;" => &[
+                "Ljava/util/IllegalFormatException;",
+                "Ljava/lang/IllegalArgumentException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
             "Ljava/nio/file/FileSystemNotFoundException;"
             | "Ljava/util/IllformedLocaleException;" => &[
                 "Ljava/lang/RuntimeException;",

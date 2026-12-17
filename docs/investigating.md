@@ -55908,3 +55908,9 @@ java.net/java.util.concurrent); the phantom entries could never match
 a real reference. Duplicate-simple-name scan across the hierarchy
 tables confirms the remaining pairs (the two CertificateExceptions)
 are both genuine java classes.
+
+cont.8474: reverse-direction audit — the 82 distinct exception types the
+runtime itself throws cross-checked against hierarchy coverage: only
+InvalidMarkException and IllegalFormatCodePointException missing
+(java-correct chains added). Guests catching what the runtime throws
+is now table-complete.
