@@ -54906,3 +54906,7 @@ getTotalIn/getTotalOut (input bytes counted at setInput, compressed
 production at first deflate), setLevel feeds the encoder when set before
 first deflate (level 0 verified producing stored-size output vs level-6
 compressed). zip surface scan otherwise clean.
+
+cont.8380: Path.resolveSibling implemented — resolves against the parent
+(/a/b/c + x = /a/b/x, absolute sibling wins wholesale). nio surface scan
+clean modulo the documented owner-attribute deferral.

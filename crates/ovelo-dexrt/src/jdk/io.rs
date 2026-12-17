@@ -9941,6 +9941,33 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
         let this = args.first().copied().unwrap_or(V::Ref(0));
         let path = path_text(vm, this).unwrap_or_default();
         return Ok(Some(match name {
+            "resolveSibling" => {
+                // java: resolve against the PARENT — /a/b/c.resolveSibling(x)
+                // is /a/b/x; root-less paths yield the sibling itself.
+                let other = args.get(1).copied().unwrap_or(V::Ref(0));
+                let tail = path_text(vm, other)
+                    .or_else(|| sv(vm, other))
+                    .unwrap_or_default();
+                let parent = match path.rfind('/') {
+                    Some(idx) if idx > 0 => &path[..idx],
+                    Some(0) => "/",
+                    _ => "",
+                };
+                let joined = if tail.starts_with('/') {
+                    tail
+                } else if parent.is_empty() {
+                    tail
+                } else if parent == "/" {
+                    format!("/{tail}")
+                } else {
+                    format!("{parent}/{tail}")
+                };
+                Some(host(
+                    vm,
+                    "Ljava/nio/file/Path;",
+                    HostState::Path(joined),
+                ))
+            }
             "resolve" => {
                 let other = args.get(1).copied().unwrap_or(V::Ref(0));
                 let tail = path_text(vm, other)
@@ -59913,6 +59940,53 @@ mod deflater_accounting_probe_tests {
                 assert!(n as usize >= payload.len(), "level-0 stored output not compressed: {n}");
             }
             _ => panic!("level-0 written unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod path_sibling_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// Path.resolveSibling resolves against the parent: /a/b/c + x = /a/b/x.
+    #[test]
+    fn probe_path_resolve_sibling() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PT: &str = "Ljava/nio/file/Path;";
+        let base = host(&mut vm, PT, HostState::Path("/a/b/c".into()));
+        let sib = host(&mut vm, PT, HostState::Path("x".into()));
+        match crate::jdk::call(&mut vm, PT, "resolveSibling", "", &[base, sib]) {
+            Ok(Some(Some(v))) => {
+                assert_eq!(
+                    super::path_text(&vm, v).as_deref(),
+                    Some("/a/b/x"),
+                    "sibling joins parent"
+                );
+            }
+            _ => panic!("resolveSibling unresolved"),
+        }
+        // absolute sibling replaces wholesale
+        let abs = host(&mut vm, PT, HostState::Path("/z".into()));
+        match crate::jdk::call(&mut vm, PT, "resolveSibling", "", &[base, abs]) {
+            Ok(Some(Some(v))) => {
+                assert_eq!(
+                    super::path_text(&vm, v).as_deref(),
+                    Some("/z"),
+                    "absolute sibling wins"
+                );
+            }
+            _ => panic!("resolveSibling abs unresolved"),
         }
     }
 }
