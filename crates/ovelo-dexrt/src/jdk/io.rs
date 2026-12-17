@@ -2136,10 +2136,9 @@ pub(crate) fn call(
                 vec![],
             ))),
             "init" | "checkClientTrusted" | "checkServerTrusted" => Some(None),
-            "getSocketFactory" | "getDefault" => Some(Some(host(
+            "getSocketFactory" | "getDefault" => Some(Some(crate::jdk::fw_singleton(
                 vm,
                 "Ljavax/net/ssl/SSLSocketFactory;",
-                HostState::Empty,
             ))),
             "getInstance" => Some(Some(host(vm, class, HostState::Empty))),
             _ => { if crate::hotflags().stubdbg { eprintln!("[stub-arm] {class}.{name}{sig}"); } Some(Some(stub_ret(vm, sig))) }
@@ -34879,7 +34878,10 @@ fn socket_factory_call(
     };
     let tls = class == "Ljavax/net/ssl/SSLSocketFactory;" || recv_tls;
     Ok(match name {
-        "getDefault" => Some(Some(host(vm, class, HostState::Empty))),
+        // java: the default factory is one VM-wide object — identity-
+        // sensitive caching (okhttp connection-spec composition) compares
+        // factories by reference and a fresh object per call breaks hits.
+        "getDefault" => Some(Some(crate::jdk::fw_singleton(vm, class))),
         "createSocket" => {
             let desc = if tls {
                 "Ljavax/net/ssl/SSLSocket;"
@@ -59370,6 +59372,35 @@ mod files_writer_probe_tests {
 mod socket_opts_probe_tests {
     use crate::jdk::*;
     use crate::V;
+
+    /// SSLSocketFactory.getDefault is the same object across calls
+    /// (java VM-wide default — identity-sensitive caching depends on it).
+    #[test]
+    fn probe_ssl_factory_singleton() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SF: &str = "Ljavax/net/ssl/SSLSocketFactory;";
+        let a = match crate::jdk::call(&mut vm, SF, "getDefault", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("getDefault unresolved: {}", matches!(other, Ok(Some(None)))),
+        };
+        let b = match crate::jdk::call(&mut vm, SF, "getDefault", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getDefault2 unresolved"),
+        };
+        match (a, b) {
+            (V::Ref(ha), V::Ref(hb)) => assert_eq!(ha, hb, "default factory is one object"),
+            _ => panic!("non-ref factory"),
+        }
+    }
 
     /// defect regression pin: getBroadcast java-default false (was
     /// constant true), setBroadcast round-trips, traffic class validates

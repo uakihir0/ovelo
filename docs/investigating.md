@@ -55566,3 +55566,9 @@ cont.8448: HttpURLConnection setInstanceFollowRedirects round-trips through
 the sys-props side table — the static getter no longer lies constant true
 after a false write. (Compile-fix lesson: trailing-comma loss on arm
 split — the empty RED-ABORT line was a compile error, not disk full.)
+
+cont.8449: identity-semantics audit — SSLSocketFactory/SocketFactory
+getDefault minted a fresh object per call, breaking reference-identity
+caching (the fw_singleton class of defect). Both sites now singletons;
+identity pinned. CertificateFactory.getInstance freshness reviewed as
+spec-tolerated (no identity contract in java for cert factories).
