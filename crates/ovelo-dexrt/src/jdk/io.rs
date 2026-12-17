@@ -65342,3 +65342,62 @@ mod urlcodec_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod json_structure_fuzz_tests {
+
+    /// JSON structural round-trip fuzz: random nested documents parse
+    /// and re-serialize to python-json-equivalent structures.
+    #[test]
+    fn fuzz_json_structure_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const JO: &str = "Lorg/json/JSONObject;";
+        let mut seed = 0x5017u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        // generate random json docs with python — then parse+reserialize
+        // through the runtime and compare structures in python
+        for round in 0..10 {
+            let gen = std::process::Command::new("python3")
+                .arg("-c")
+                .arg(format!("import json,random; random.seed({}); print(json.dumps({{'k'+str(i): [i, {{'n': random.randint(0,9)}}] for i in range(random.randint(1,4))}}))", rng()))
+                .output();
+            let doc = match gen {
+                Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
+                _ => panic!("python gen failed round {round}"),
+            };
+            let sj = crate::jdk::jstr(&mut vm, &doc);
+            let jo = crate::jdk::host(&mut vm, JO, crate::value::HostState::Map(vec![]));
+            let cr = crate::jdk::call(&mut vm, JO, "<init>", "(Ljava/lang/String;)V", &[jo, sj]);
+            assert!(cr.is_ok(), "json ctor round {round}");
+            let tr = crate::jdk::call(&mut vm, JO, "toString", "", &[jo]);
+            let out = match tr {
+                Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+                other => panic!("json toString unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let chk = std::process::Command::new("python3")
+                .arg("-c")
+                .arg("import json,sys; a=json.loads(sys.argv[1]); b=json.loads(sys.argv[2]); sys.exit(0 if a==b else 1)")
+                .arg(&doc)
+                .arg(&out)
+                .output();
+            match chk {
+                Ok(o) if o.status.success() => {}
+                Ok(_) => panic!("structural mismatch round {round}: doc={doc:?} out={out:?}"),
+                Err(e) => panic!("python spawn: {e}"),
+            }
+        }
+    }
+
+}
