@@ -55663,3 +55663,14 @@ Upload-date sort control, Shuffle button, Categories/Library bottom nav — the
 image content is genuine remote wallpaper data (not bundled). Network fetch →
 image decode → card layout chain verified. Screenshot:
 docs/app-screenshots/com-debojit-wallapp-live-wallpaper-<hash>.png.
+
+## cont.8400 — thirukuraldaily verified 134 (passive-calc; daily kural + Tamil shaping)
+
+App 134: `com.abezb.thirukuraldaily`. Widget preview shows today's kural 695
+with the two-line Tamil verse plus its explanation — correct complex-script
+shaping of Tamil throughout (consonant clusters, vowel signs above/below
+correctly rendered). Bundled-DB query → date-indexed selection → shaped-text
+display chain verified; the verse is genuine Thirukkural content, not
+placeholder. Honest caveat: the date→kural-695 selection arithmetic can't be
+independently ground-truthed (selection algorithm unknown). Screenshot:
+docs/app-screenshots/com-abezb-thirukuraldaily-tamil-kural-<hash>.png.
