@@ -56231,3 +56231,18 @@ virtually).
 cont.8502: DocumentBuilderFactory.setXIncludeAware resolution (was
 fully unresolved — xinclude processing itself remains unimplemented,
 but the configuration call no longer breaks factory setup chains).
+
+cont.8499: fastpath lane stage 1 — `java.lang.Object.<init>()V` now routes
+through the compiled invoke gate as a bit-exact no-op. The dynamic lane
+census showed Object.<init> is the largest deliberate-miss volume in real
+apps (164k decisions per feeder boot window): every dex constructor chains
+to it, and until now each chain paid full typed-trampoline scaffolding plus
+the ordinary invoke machinery just to reach the invoke-side fast path's
+early return. The gate check is exact-identity keyed, null-receiver falls
+to the ordinary NPE path, and the same OVELO_NO_SWTFAST/OVELO_NO_FP_OIC
+kill-switches apply. Regression pin: a compiled constructor chaining to
+Object.<init> hits the fp lane while field initialization still executes
+exactly. Cost model: one memoized fp lookup replaces the entire
+trampoline+invoke round trip for the hottest constructor shape in every
+app; stage 2 candidates (checkNotNullParameter, mapCapacity, startsWith)
+need their slow-case fallthrough preserved and are separate work.
