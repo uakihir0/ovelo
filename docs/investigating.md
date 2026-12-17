@@ -55257,3 +55257,6 @@ cont.8407: XPath subset extended to //a/b/... paths — first segment on the
 descendant axis, subsequent segments child-axis, * wildcards. Pin verifies
 exact-one selection for //lib/book/title with a both-match control for
 //title.
+
+cont.8408: XPath attribute predicates — //tag[@attr] presence and
+//tag[@attr='value'] equality filtering on the subset engine.

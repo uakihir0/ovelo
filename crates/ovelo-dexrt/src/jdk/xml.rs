@@ -2087,6 +2087,30 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                         .filter(|t| !t.is_empty())
                         .map(str::to_string)
                         .collect();
+                    // bounded attribute predicates: tag[@name] /
+                    // tag[@name='value'] — split off before validation.
+                    let mut pred: Option<(String, Option<String>)> = None;
+                    let mut segs_clean: Vec<String> = Vec::new();
+                    for sg in &segs {
+                        if let Some(open) = sg.find('[') {
+                            if sg.ends_with(']') {
+                                let base = sg[..open].to_string();
+                                let inner = &sg[open + 1..sg.len() - 1];
+                                if let Some(rest) = inner.strip_prefix('@') {
+                                    if let Some((an, av)) = rest.split_once('=') {
+                                        let av = av.trim_matches(|c| c == '\'' || c == '"');
+                                        pred = Some((an.to_string(), Some(av.to_string())));
+                                    } else {
+                                        pred = Some((rest.to_string(), None));
+                                    }
+                                    segs_clean.push(base);
+                                    continue;
+                                }
+                            }
+                        }
+                        segs_clean.push(sg.clone());
+                    }
+                    let segs = segs_clean;
                     let valid = !segs.is_empty()
                         && segs.iter().all(|sg| {
                             sg.chars()
@@ -2100,6 +2124,22 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                         if let Some(V::Ref(doc)) = args.get(2).copied() {
                             walk_path_scoped(vm, doc, &segs, &mut found, 0);
                         }
+                    }
+                    if let Some((an, av)) = &pred {
+                        found.retain(|v| {
+                            let V::Ref(h) = v else { return false };
+                            match dom_parts(vm, *h) {
+                                Some((_, _, _, attrs, _, _, _)) => {
+                                    let hit = attrs.iter().find(|a| a.name == *an || a.qname == *an);
+                                    match (hit, av) {
+                                        (Some(a), Some(want)) => a.value == *want,
+                                        (Some(_), None) => true,
+                                        _ => false,
+                                    }
+                                }
+                                _ => false,
+                            }
+                        });
                     }
                 }
                 Some(Some(host(
@@ -3770,6 +3810,72 @@ mod xpath_path_probe_tests {
             }
             _ => panic!("evaluate2 unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod xpath_attr_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// XPath attribute predicates: //tag[@attr] and //tag[@attr='value'].
+    #[test]
+    fn probe_xpath_attr_predicates() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let xstr = "<cfg><server host='a' port='1'/><server host='b'/><client/></cfg>";
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(xstr.as_bytes().to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xpf = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpf unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xpf]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newXPath unresolved"),
+        };
+        const XP: &str = "Ljavax/xml/xpath/XPath;";
+        let count = |vm: &mut crate::Vm, expr_str: &str| -> i32 {
+            let expr = jstr(vm, expr_str);
+            match crate::jdk::call(vm, XP, "evaluate", "", &[xp, expr, doc]) {
+                Ok(Some(Some(nl))) => {
+                    match crate::jdk::call(vm, "Lorg/w3c/dom/NodeList;", "getLength", "", &[nl]) {
+                        Ok(Some(Some(v))) => i32v(v),
+                        _ => -2,
+                    }
+                }
+                _ => -3,
+            }
+        };
+        // //server selects both
+        assert_eq!(count(&mut vm, "//server"), 2, "bare tag both");
+        // //server[@host] — presence predicate: both have host
+        assert_eq!(count(&mut vm, "//server[@host]"), 2, "presence both have host");
+        // //server[@host='a'] — value predicate: exactly one
+        assert_eq!(count(&mut vm, "//server[@host='a']"), 1, "value selects one");
+        // //server[@port] — only the first has port
+        assert_eq!(count(&mut vm, "//server[@port]"), 1, "presence port one");
     }
 }
 
