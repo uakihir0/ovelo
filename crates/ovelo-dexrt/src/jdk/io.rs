@@ -64913,3 +64913,71 @@ mod zip_multientry_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod sha256_fuzz_tests {
+
+    /// SHA-256 cross-implementation fuzz: runtime digests match python
+    /// hashlib for random payloads, including chunked-update sequences.
+    #[test]
+    fn fuzz_sha256_crosscheck() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MD: &str = "Ljava/security/MessageDigest;";
+        let mut seed = 0x5a4256u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..8 {
+            let len = 1 + rng() as usize % 150;
+            let payload: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+            let aj = crate::jdk::jstr(&mut vm, "SHA-256");
+            let md = match crate::jdk::call(&mut vm, MD, "getInstance", "(Ljava/lang/String;)Ljava/security/MessageDigest;", &[aj]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("getInstance unresolved round {round}"),
+            };
+            // feed in random-sized chunks — exercises buffering across
+            // block boundaries
+            let mut off = 0;
+            while off < payload.len() {
+                let clen = (1 + rng() as usize % 20).min(payload.len() - off);
+                let chunk: Vec<V> = payload[off..off + clen].iter().map(|b| V::I32(*b as i32)).collect();
+                let arr = crate::jdk::arr(&mut vm, "B", chunk);
+                let _ = crate::jdk::call(&mut vm, MD, "update", "([B)V", &[md, arr]);
+                off += clen;
+            }
+            let dr = crate::jdk::call(&mut vm, MD, "digest", "", &[md]);
+            let got: Vec<u8> = match dr {
+                Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                    _ => panic!("not array round {round}"),
+                },
+                other => panic!("digest unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let hexpayload: String = payload.iter().map(|b| format!("{b:02x}")).collect();
+            let chk = std::process::Command::new("python3")
+                .arg("-c")
+                .arg("import hashlib,sys; print(hashlib.sha256(bytes.fromhex(sys.argv[1])).hexdigest())")
+                .arg(&hexpayload)
+                .output();
+            match chk {
+                Ok(o) if o.status.success() => {
+                    let want_hex = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                    let got_hex: String = got.iter().map(|b| format!("{b:02x}")).collect();
+                    assert_eq!(got_hex, want_hex, "sha256 oracle round {round}");
+                }
+                _ => panic!("python oracle failed round {round}"),
+            }
+        }
+    }
+
+}

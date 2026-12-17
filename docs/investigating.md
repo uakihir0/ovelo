@@ -56885,3 +56885,7 @@ byte-exact through system unzip.
 
 cont.8602: CRC32 cross-implementation fuzz — matches python zlib.crc32
 across random payloads.
+
+cont.8603: SHA-256 cross-implementation fuzz — chunked random-size
+updates match hashlib exactly (buffering across block boundaries
+exercised).
