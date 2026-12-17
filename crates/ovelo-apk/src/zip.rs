@@ -560,3 +560,58 @@ mod tests {
     }
 
 }
+
+/// Zip central-directory parser mutation fuzz — corrupted inputs must
+/// never panic, only error.
+#[cfg(test)]
+mod zip_mutation_fuzz_tests {
+    /// Build a minimal valid zip in-memory: one STORED entry "x.txt"
+    /// containing "hi".
+    fn minimal_zip() -> Vec<u8> {
+        // use the system zip tool against a temp file for realism
+        let dir = std::env::temp_dir().join(format!("ovelo-zf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fp = dir.join("x.txt");
+        std::fs::write(&fp, b"hi").unwrap();
+        let zp = dir.join("t.zip");
+        let out = std::process::Command::new("zip")
+            .arg("-q")
+            .arg("-j")
+            .arg(&zp)
+            .arg(&fp)
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "zip tool");
+        let bytes = std::fs::read(&zp).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        bytes
+    }
+
+    #[test]
+    fn fuzz_zip_mutation_never_panics() {
+        use super::find_central_directory;
+        let good = minimal_zip();
+        // sanity: parses clean
+        assert!(find_central_directory(&good).is_ok(), "valid zip parses");
+        let mut seed = 0x71a9f00du64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..150 {
+            let mut m = good.clone();
+            // 1-3 random byte corruptions
+            for _ in 0..(1 + rng() % 3) {
+                let pos = (rng() as usize) % m.len();
+                m[pos] = rng() as u8;
+            }
+            // truncation variant on some rounds
+            if round % 5 == 0 {
+                let keep = 1 + (rng() as usize) % m.len().max(1);
+                m.truncate(keep);
+            }
+            let _ = find_central_directory(&m); // must not panic
+        }
+    }
+}

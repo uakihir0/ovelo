@@ -57164,3 +57164,6 @@ cont.8498 VERIFIED 162 org.schabi.jedentageinset — passive network verificatio
 cont.8499 redreader boot-flakiness note: boots fine in batch mode (user-agreement screen renders) but three scripted-probe boots produced no window within 90-120s — input-script env vars may alter boot timing, or boot is highly variable. Worth a lane look at boot determinism.
 
 cont.8671: Locale toLanguageTag pin — bcp47 format.
+
+cont.8672: zip central-directory mutation fuzz — 150 corrupted inputs
+never panic.
