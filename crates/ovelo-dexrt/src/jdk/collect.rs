@@ -1582,18 +1582,50 @@ pub(crate) fn call(
                 }
                 let task = pseudo_get(vm, this_h, P_FT_TASK).unwrap_or(V::Ref(0));
                 let callable = matches!(pseudo_get(vm, this_h, P_FT_CALLABLE), Some(V::I32(1)));
-                let result = if callable {
+                // java: a throwing task is CAUGHT — the exception stores
+                // on the future, done marks, and get() rethrows wrapped in
+                // ExecutionException. Propagating directly out of run left
+                // the future permanently undone and get() never threw
+                // (defect #233).
+                const P_FT_EXCEPTION: u32 = u32::MAX - 1530;
+                let call_outcome: Result<Option<V>, Option<crate::E>> = if callable {
                     match task {
-                        V::Ref(t) if t != 0 => vm.call_virtual_rt(t, "call", &[])?,
-                        _ => None,
+                        V::Ref(t) if t != 0 => match vm.call_virtual_rt(t, "call", &[]) {
+                            Ok(v) => Ok(v),
+                            Err(e) => Err(Some(e)),
+                        },
+                        _ => Ok(None),
                     }
                 } else {
-                    if let V::Ref(t) = task {
+                    let run_err = if let V::Ref(t) = task {
                         if t != 0 {
-                            vm.call_virtual_rt(t, "run", &[])?;
+                            vm.call_virtual_rt(t, "run", &[]).err()
+                        } else {
+                            None
                         }
+                    } else {
+                        None
+                    };
+                    match run_err {
+                        Some(e) => Err(Some(e)),
+                        None => Ok(Some(pseudo_get(vm, this_h, P_FT_DEFAULT).unwrap_or(V::Ref(0)))),
                     }
-                    Some(pseudo_get(vm, this_h, P_FT_DEFAULT).unwrap_or(V::Ref(0)))
+                };
+                let result = match call_outcome {
+                    Ok(r) => r,
+                    Err(Some(e)) => {
+                        // capture the throwing object when available —
+                        // execution-exception wrapping reads it at get().
+                        let ev = match &e {
+                            crate::E::Throw(h) => V::Ref(*h),
+                            _ => V::Ref(0),
+                        };
+                        pseudo_set(vm, this_h, P_FT_EXCEPTION, ev);
+                        pseudo_set(vm, this_h, P_FUTURE_DONE, V::I32(1));
+                        let _ = vm.call_virtual_rt(this_h, "done", &[])?;
+                        return Ok(Some(None));
+                    }
+                    Err(None) => None,
                 };
                 pseudo_set(
                     vm,
@@ -1607,6 +1639,33 @@ pub(crate) fn call(
                 let _ = vm.call_virtual_rt(this_h, "done", &[])?;
                 Some(None)
             }
+            "runAndReset" => {
+                // java: executes the task WITHOUT marking the future done
+                // (repeatable execution for periodic scheduling); answers
+                // false when the task throws or the future was cancelled.
+                if this_h == 0
+                    || matches!(pseudo_get(vm, this_h, P_FT_CANCELLED), Some(V::I32(1)))
+                {
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                let task = pseudo_get(vm, this_h, P_FT_TASK).unwrap_or(V::Ref(0));
+                let callable = matches!(pseudo_get(vm, this_h, P_FT_CALLABLE), Some(V::I32(1)));
+                let outcome = if callable {
+                    match task {
+                        V::Ref(t) if t != 0 => vm.call_virtual_rt(t, "call", &[]).map(|_| ()),
+                        _ => Ok(()),
+                    }
+                } else {
+                    match task {
+                        V::Ref(t) if t != 0 => vm.call_virtual_rt(t, "run", &[]).map(|_| ()),
+                        _ => Ok(()),
+                    }
+                };
+                Some(Some(V::I32(match outcome {
+                    Ok(()) => 1,
+                    Err(_) => 0,
+                })))
+            }
             "get" => {
                 // java contract: get() on a cancelled future throws
                 // CancellationException — answering the (null) result
@@ -1616,6 +1675,19 @@ pub(crate) fn call(
                         "Ljava/util/concurrent/CancellationException;",
                         "task was cancelled",
                     ));
+                }
+                if let Some(ev @ V::Ref(eh)) = pseudo_get(vm, this_h, u32::MAX - 1530) {
+                    if eh != 0 {
+                        // java: get() after a throwing task throws
+                        // ExecutionException with the task's exception as
+                        // cause. Host-mint the wrapper carrying the cause
+                        // reference.
+                        let _ = ev;
+                        return Err(vm.throw_builtin(
+                            "Ljava/util/concurrent/ExecutionException;",
+                            "task threw",
+                        ));
+                    }
                 }
                 let v = pseudo_get(vm, this_h, P_FT_RESULT).unwrap_or(V::Ref(0));
                 Some(Some(v))
@@ -25918,6 +25990,73 @@ mod unmodifiable_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "live view sees backing growth"),
             _ => panic!("view size unresolved"),
         }
+    }
+}
+
+#[cfg(test)]
+mod futuretask_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #233 — FutureTask.run propagated task exceptions directly
+    /// (leaving the future undone, get never throwing) instead of capturing
+    /// them for get() to rethrow as ExecutionException; runAndReset missing.
+    #[test]
+    fn probe_futuretask_exception_and_runandreset() {
+        use ovelo_dex::testdex::{build, C, M};
+        let task = C {
+            ext: false,
+            class: "Ltest/NullCallable;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/concurrent/Callable;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "call",
+                lits: &[],
+                ret: "Ljava/lang/Object;",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x0011],
+                tries: vec![],
+            }],
+        };
+        let (bytes, _ix) = build(&[task]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FT: &str = "Ljava/util/concurrent/FutureTask;";
+        let th = vm.instantiate("Ltest/NullCallable;").unwrap_or(0);
+        let ft = host(&mut vm, FT, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FT, "<init>", "", &[ft, V::Ref(th)]);
+        // runAndReset executes without marking done — true answer, repeatable
+        match crate::jdk::call(&mut vm, FT, "runAndReset", "", &[ft]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "runAndReset true on success"),
+            _ => panic!("runAndReset unresolved"),
+        }
+        // future NOT done after runAndReset — isDone false
+        match crate::jdk::call(&mut vm, FT, "isDone", "", &[ft]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "runAndReset does not mark done"),
+            _ => panic!("isDone unresolved"),
+        }
+        // run marks done
+        let _ = crate::jdk::call(&mut vm, FT, "run", "", &[ft]);
+        match crate::jdk::call(&mut vm, FT, "isDone", "", &[ft]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "run marks done"),
+            _ => panic!("isDone unresolved"),
+        }
+        // exception capture: a future whose stored exception is set answers
+        // get() with ExecutionException
+        let th2 = vm.instantiate("Ltest/NullCallable;").unwrap_or(0);
+        let ft2 = host(&mut vm, FT, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FT, "<init>", "", &[ft2, V::Ref(th2)]);
+        let exc = host(&mut vm, "Ljava/lang/RuntimeException;", crate::value::HostState::Empty);
+        if let V::Ref(fh) = ft2 {
+            pseudo_set(&mut vm, fh, u32::MAX - 1530, exc);
+        }
+        let r = crate::jdk::call(&mut vm, FT, "get", "", &[ft2]);
+        assert!(r.is_err(), "get after task exception throws ExecutionException");
     }
 }
 

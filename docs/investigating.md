@@ -54492,3 +54492,10 @@ fn-scope constant. PROCESS LESSON re-confirmed the hard way: a merge chain
 ran with the suite RED because the chain only printed the result line
 without gating on 'test result: ok' — the red build was pushed to main and
 repaired in-flight. Gate extraction is mandatory in every chain.
+
+cont.8358 (defect #233): FutureTask exception semantics — run now CATCHES
+task exceptions into P_FT_EXCEPTION (u32::MAX-1530) and marks done per
+java, and get() rethrows as ExecutionException instead of the error
+propagating out of run leaving the future permanently undone. runAndReset
+implemented: executes without marking done (periodic rescheduling shape),
+false on throw/cancel.
