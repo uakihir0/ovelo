@@ -55462,3 +55462,15 @@ walk + deflate inflate in the test itself, no new deps).
 
 cont.8434: real-world binary-manifest pin — AndroidManifest.xml from at
 least 3 sample APKs parse through parse_axml with root element "manifest".
+
+## cont.8395 — scid chess: embedded chess font never applied (lanes — font loading pin)
+
+`org.scid.android` renders the chess board grid correctly but pieces appear as
+latin letters ("P R Q O N Q R P" black back rank, "S" pawns, "M" white pawns) —
+the app draws pieces as text runs in a bundled chess typeface where glyphs are
+mapped to letter codepoints; the letter shapes visible mean the custom font asset
+never loaded/applied and the fallback font rendered raw codepoints. Layout/board
+logic correct — this is purely a Typeface.createFromAsset (or equivalent) chain
+defect. HIGH VALUE TARGET: custom font loading affects chess/piece apps, icon-font
+apps (weather icons etc), and CJK-capable apps across the corpus. Screenshot:
+docs/app-screenshots/org-scid-android-font-substitution-defect-<hash>.png.
