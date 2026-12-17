@@ -56110,3 +56110,16 @@ symlink resolution documented as happening at open time. SPI base
 constructors (CipherSpi et al) verified benign-void: unresolved
 super.<init> stubs null which IS correct for empty constructors —
 the scan hit is invocation volume, not a defect.
+
+cont.8482: selective androidx.collection owner-lane narrowing — modern
+dex-backed scatter/list collection classes (MutableScatterMap,
+MutableScatterSet, MutableObjectFloatMap, …) may now lane, while the
+Sparse* family stays filtered because jdk/collect.rs sparse_call intercepts
+that prefix. Evidence: exact emission census 573/573 K-9 collection methods
+compile (100%, 389ms cost); resolution census delta in K-9 is +2,571
+laneish invoke sites (virtual 20,940→23,017, direct 16,004→16,366, static
+26,425→26,557). Pins: positive — a MutableScatterMap leaf lanes; negative —
+ObjectFloatMap.get stays on the host fallback (Navigation3 z-index
+registration) and does not lane. This exhausts the owner-filter loosening
+frontier: everything still filtered is host-canonicalized, deliberately
+coupled (coroutines), or host-integrated framework code.
