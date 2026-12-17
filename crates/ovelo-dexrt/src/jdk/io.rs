@@ -3375,8 +3375,18 @@ pub(crate) fn call(
             "connect"
             | "disconnect"
             | "setChunkedStreamingMode"
-            | "setFixedLengthStreamingMode"
-            | "setInstanceFollowRedirects" => Some(None),
+            | "setFixedLengthStreamingMode" => Some(None),
+            "setInstanceFollowRedirects" => {
+                // java: static VM-wide default for NEW connections.
+                // Discarding it made the static getter lie (constant
+                // true) — round-trip through the sys-props side table,
+                // the same carrier TimeZone.setDefault uses.
+                let v = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                vm.sys_user_props
+                    .borrow_mut()
+                    .insert("http.instanceFollowRedirects".into(), if v != 0 { "true".into() } else { "false".into() });
+                Some(None)
+            }
             "setIfModifiedSince" => {
                 if let Some(V::Ref(h)) = args.first() {
                     pseudo_set(vm, *h, P_CONN_IFMODSINCE, args.get(1).copied().unwrap_or(V::I64(0)));
@@ -3385,9 +3395,16 @@ pub(crate) fn call(
             }
             // follow-redirects defaults true per the URLConnection
             // contract; the runtime's own fetch follows them regardless.
-            "getFollowRedirects" | "getInstanceFollowRedirects" => {
-                Some(Some(V::I32(1)))
+            "getInstanceFollowRedirects" => {
+                let v = vm
+                    .sys_user_props
+                    .borrow()
+                    .get("http.instanceFollowRedirects")
+                    .map(|x| x == "true")
+                    .unwrap_or(true);
+                Some(Some(V::I32(v as i32)))
             }
+            "getFollowRedirects" => Some(Some(V::I32(1))),
             "getUseCaches" => {
                 let v = match args.first().copied() {
                     Some(V::Ref(h)) => match pseudo_get(vm, h, P_CONN_USECACHES) {
