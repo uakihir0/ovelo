@@ -30839,6 +30839,20 @@ fn zip_entry_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             }
         }
     }
+    // extra-field bytes round-trip on the entry object itself — opaque
+    // per java (no parsing); the deferred zip-extra item is cleared for
+    // the entry-object contract (archive serialization of extras is a
+    // separate writer concern).
+    if name == "setExtra" {
+        let bytes = array_bytes(vm, args.get(1).copied().unwrap_or(V::Ref(0)), 0, None);
+        let arr = byte_arr(vm, &bytes);
+        pseudo_set(vm, h_of(args[0]), P_ZIP_EXTRA, arr);
+        return Some(None);
+    }
+    if name == "getExtra" {
+        let cur = pseudo_get(vm, h_of(args[0]), P_ZIP_EXTRA).unwrap_or(V::Ref(0));
+        return Some(Some(cur));
+    }
     let entry = match args.first() {
         Some(V::Ref(h)) => match vm.heap.get(*h) {
             Some(Obj::Host {
@@ -31510,6 +31524,7 @@ const P_CONN_IFMODSINCE: u32 = u32::MAX - 7016;
 const P_CONN_DOINPUT: u32 = u32::MAX - 7006;
 const P_CONN_USECACHES: u32 = u32::MAX - 7007;
 const P_CONN_ALLOWUI: u32 = u32::MAX - 7046;
+const P_ZIP_EXTRA: u32 = u32::MAX - 7047;
 const P_PUSHBACK: u32 = u32::MAX - 6121;
 const P_SOCKET_TLS: u32 = u32::MAX - 921;
 const P_SOCKET_PEER: u32 = u32::MAX - 922;
@@ -61080,6 +61095,56 @@ mod conn_allowui_probe_tests {
         match crate::jdk::call(&mut vm, UC, "getAllowUserInteraction", "", &[conn]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "round-trip"),
             _ => panic!("get2 unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod zip_extra_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+    use super::zip_entry_call;
+
+    /// ZipEntry extra-field bytes round-trip on the entry object.
+    #[test]
+    fn probe_zip_extra_roundtrip() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZE: &str = "Ljava/util/zip/ZipEntry;";
+        let entry = host(&mut vm, ZE, crate::value::HostState::Empty);
+        let ename = jstr(&mut vm, "x.txt");
+        let _ = zip_entry_call(&mut vm, "<init>", &[entry, ename]);
+        // absent extra reads null
+        match zip_entry_call(&mut vm, "getExtra", &[entry]) {
+            Some(Some(v)) => assert!(matches!(v, V::Ref(0) | V::I32(0)), "absent extra null"),
+            other => panic!("getExtra unresolved: {}", matches!(other, Some(Some(_)))),
+        }
+        let payload: Vec<V> = vec![0x55u8, 0x54, 5, 0, 1, 2, 3, 4, 5]
+            .iter()
+            .map(|b| V::I32(*b as i8 as i32))
+            .collect();
+        let arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: payload,
+        });
+        let _ = zip_entry_call(&mut vm, "setExtra", &[entry, V::Ref(arr)]);
+        match zip_entry_call(&mut vm, "getExtra", &[entry]) {
+            Some(Some(V::Ref(h))) => {
+                let len = match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data.len(),
+                    _ => 0,
+                };
+                assert_eq!(len, 9, "extra bytes round-trip");
+            }
+            other => panic!("getExtra2 unresolved: {}", matches!(other, Some(Some(_)))),
         }
     }
 }

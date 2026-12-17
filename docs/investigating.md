@@ -55543,3 +55543,7 @@ documented approximation shared with descendingMap.
 cont.8444: URLConnection setAllowUserInteraction/getAllowUserInteraction
 implemented — round-trips with java default false (deferred item cleared).
 nextGaussian verified already implemented (deferral note was stale).
+
+cont.8445: ZipEntry setExtra/getExtra implemented — opaque byte round-trip
+on the entry object (deferred zip-extra item cleared for the object
+contract; archive serialization of extras remains a writer concern).
