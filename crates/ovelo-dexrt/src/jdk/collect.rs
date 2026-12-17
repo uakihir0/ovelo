@@ -27705,3 +27705,73 @@ mod deque_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod treemap_iter_fuzz_tests {
+
+    /// TreeMap ordering fuzz: random key insertions iterate in sorted
+    /// order through keySet regardless of insertion order.
+    #[test]
+    fn fuzz_treemap_iteration_order() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TM: &str = "Ljava/util/TreeMap;";
+        let mut seed = 0x71ee5u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..15 {
+            let nkeys = 3 + rng() as usize % 8;
+            let mut keys: Vec<i32> = (0..nkeys).map(|_| (rng() % 1000) as i32).collect();
+            keys.dedup();
+            let m = crate::jdk::host(&mut vm, TM, crate::value::HostState::Map(vec![]));
+            let _ = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[m]);
+            for k in &keys {
+                let kj = super::boxed_integer(&mut vm, *k);
+                let vj = super::boxed_integer(&mut vm, 1);
+                let _ = crate::jdk::call(&mut vm, TM, "put", "", &[m, kj, vj]);
+            }
+            // iterate keySet — must be sorted
+            let ks = crate::jdk::call(&mut vm, TM, "keySet", "", &[m]);
+            let keyset = match ks {
+                Ok(Some(Some(v))) => v,
+                other => panic!("keySet unresolved round {round}"),
+            };
+            let it_r = crate::jdk::call(&mut vm, "Ljava/util/Set;", "iterator", "", &[keyset]);
+            let it = match it_r {
+                Ok(Some(Some(v))) => v,
+                other => panic!("iterator unresolved round {round}"),
+            };
+            let mut order = Vec::new();
+            for _ in 0..30 {
+                let hn = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "hasNext", "", &[it]);
+                match hn {
+                    Ok(Some(Some(v))) if crate::jdk::i32v(v) == 0 => break,
+                    Ok(Some(Some(_))) => {}
+                    _ => break,
+                }
+                let nx = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "", &[it]);
+                if let Ok(Some(Some(v))) = nx {
+                    let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
+                    if let Ok(Some(Some(x))) = iv {
+                        order.push(crate::jdk::i32v(x));
+                    }
+                }
+            }
+            let mut want = keys.clone();
+            want.sort();
+            want.dedup();
+            assert_eq!(order, want, "sorted iteration round {round}");
+        }
+    }
+
+}

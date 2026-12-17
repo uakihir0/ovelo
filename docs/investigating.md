@@ -56992,3 +56992,6 @@ confusion scans in the jdk lanes.
 
 cont.8632: Properties store/load wire round-trip fuzz — random key/value
 pairs exact (engagement-proven).
+
+cont.8633: TreeMap iteration-order fuzz — random insertions iterate
+sorted regardless of insertion order.
