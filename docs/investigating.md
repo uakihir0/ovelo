@@ -56296,3 +56296,5 @@ family inheritance for subclass-typed receivers (the scan's biggest
 residual-volume item, 72 refs across exception types, confirmed false
 positive). Method-scan tail is now exhausted down to frequency-1 items;
 remaining uncovered entries are scoped cuts or dispatch-volume noise.
+
+cont.8479 sensorssandbox PIN for lanes: SensorManager enumeration WORKS — app lists "Ovelo motion sensor" as a sensor entry — but every sensor property renders blank (Vendor/Version/Type/MaximumRange/MinimumDelay/Resolution/Power all empty strings/zeros) and Live Data never populates. Repro: boot com.mustafaali.sensorssandbox, first screen. Sensor property getters (getVendor/getVersion/getMaximumRange etc.) are stubbed-empty — fixing them unblocks all sensor-driven apps.
