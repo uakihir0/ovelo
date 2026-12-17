@@ -28247,3 +28247,48 @@ mod collsort_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod bitset_probe_tests {
+
+    /// BitSet cardinality/length oracle matrix: length() is highest-set
+    /// +1 (not capacity), cardinality counts set bits.
+    #[test]
+    fn probe_bitset_length_cardinality() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BS: &str = "Ljava/util/BitSet;";
+        let bs = crate::jdk::host(&mut vm, BS, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, BS, "<init>", "()V", &[bs]);
+        assert!(cr.is_ok(), "bitset ctor");
+        // empty: length 0 cardinality 0
+        let geti = |vm: &mut crate::Vm, name: &str, h| -> i32 {
+            match crate::jdk::call(vm, BS, name, "", &[h]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        assert_eq!(geti(&mut vm, "length", bs), 0, "empty length");
+        assert_eq!(geti(&mut vm, "cardinality", bs), 0, "empty cardinality");
+        // set bit 5 only
+        let _ = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[bs, V::I32(5)]);
+        assert_eq!(geti(&mut vm, "length", bs), 6, "length = highest+1");
+        assert_eq!(geti(&mut vm, "cardinality", bs), 1, "cardinality 1");
+        // set bit 70 — crosses word boundary
+        let _ = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[bs, V::I32(70)]);
+        assert_eq!(geti(&mut vm, "length", bs), 71, "cross-word length");
+        assert_eq!(geti(&mut vm, "cardinality", bs), 2, "cardinality 2");
+        // clear bit 70 — length drops back
+        let _ = crate::jdk::call(&mut vm, BS, "clear", "(I)V", &[bs, V::I32(70)]);
+        assert_eq!(geti(&mut vm, "length", bs), 6, "length drops after clear");
+    }
+
+}

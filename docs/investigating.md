@@ -57411,3 +57411,6 @@ cont.8514 PIN for lanes: RedReader front-page fetch gets a response but JSON par
 cont.8716: regex quantifier bounds matrix — {n} {n,} {n,m} exact.
 
 cont.8717: Pattern.quote literal pin — metachars match literally.
+
+cont.8718: BitSet length/cardinality oracle — cross-word boundaries,
+clear-shrink.
