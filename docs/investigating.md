@@ -57442,3 +57442,6 @@ cont.8726: coordinate translator oracle pins — retina scaling, Y-flip,
 inset compensation exact.
 
 cont.8727: Long edge matrix pin — abs(MIN) wraps, absExact throws.
+
+cont.8728: Double.compare canonical ordering pin — NaN self-equal and
+greatest, -0.0 < +0.0.

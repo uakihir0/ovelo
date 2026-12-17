@@ -24266,3 +24266,45 @@ mod longedge_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod dblcmp_probe_tests {
+
+    /// Double.compare canonical ordering: NaN equal to itself and
+    /// greater than all else; -0.0 less than +0.0 — java's total order
+    /// that sorted containers depend on.
+    #[test]
+    fn probe_double_compare_ordering() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/lang/Double;";
+        let cmp = |vm: &mut crate::Vm, a: f64, b: f64| -> i32 {
+            match crate::jdk::call(vm, D, "compare", "(DD)I", &[V::F64(a), V::F64(b)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -999,
+            }
+        };
+        // NaN equals NaN
+        assert_eq!(cmp(&mut vm, f64::NAN, f64::NAN), 0, "NaN equals NaN");
+        // NaN greater than everything incl. +inf
+        assert!(cmp(&mut vm, f64::NAN, f64::INFINITY) > 0, "NaN > inf");
+        assert!(cmp(&mut vm, f64::NAN, 1.0) > 0, "NaN > 1.0");
+        assert!(cmp(&mut vm, 1.0, f64::NAN) < 0, "1.0 < NaN");
+        // -0.0 < +0.0 in java compare
+        assert!(cmp(&mut vm, -0.0, 0.0) < 0, "-0.0 < +0.0");
+        assert!(cmp(&mut vm, 0.0, -0.0) > 0, "+0.0 > -0.0");
+        // ordinary
+        assert!(cmp(&mut vm, 1.0, 2.0) < 0);
+        assert!(cmp(&mut vm, 2.0, 1.0) > 0);
+        assert_eq!(cmp(&mut vm, 1.5, 1.5), 0);
+    }
+
+}
