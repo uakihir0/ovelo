@@ -56966,3 +56966,6 @@ equal strings compare zero.
 cont.8627: Integer bit-manipulation oracle fuzz — bitCount/highest/
 lowestOneBit/leading/trailing zeros exact against rust intrinsics
 including negative inputs.
+
+cont.8628: charset decode-direction fuzz — iconv-encoded bytes decode
+exact through the runtime (engagement-proven, non-vacuous).

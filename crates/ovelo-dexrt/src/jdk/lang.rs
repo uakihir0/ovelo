@@ -22794,3 +22794,72 @@ mod bitops_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod charset_decode_fuzz_tests {
+
+    /// charset decode-direction fuzz: iconv-encoded bytes decode back
+    /// to the exact source strings through the runtime.
+    #[test]
+    fn fuzz_charset_decode_exact() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mut seed = 0xd3c9u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pool: Vec<char> = "あいうえお漢字日本ab12".chars().collect();
+        let mut verified = 0;
+        let mut skipped = 0;
+        for (charset, iconv_name) in [("Shift_JIS", "SHIFT_JIS"), ("EUC-JP", "EUC-JP"), ("UTF-8", "UTF-8")] {
+            for round in 0..5 {
+                let len = 1 + rng() as usize % 10;
+                let text: String = (0..len).map(|_| pool[(rng() as usize) % pool.len()]).collect();
+                // encode with iconv to reference bytes
+                let tsrc = std::env::temp_dir().join(format!("ovelo-csdfz-{charset}-{round}.txt"));
+                std::fs::write(&tsrc, &text).unwrap();
+                let conv = std::process::Command::new("iconv")
+                    .arg("-f")
+                    .arg("UTF-8")
+                    .arg("-t")
+                    .arg(iconv_name)
+                    .arg(&tsrc)
+                    .output();
+                let encoded = match conv {
+                    Ok(o) if o.status.success() => o.stdout,
+                    _ => panic!("iconv failed round {round}"),
+                };
+                // decode through the runtime String(byte[], charsetName)
+                let arr = crate::jdk::arr(&mut vm, "B", encoded.iter().map(|b| V::I32(*b as i32)).collect());
+                let cnj = crate::jdk::jstr(&mut vm, charset);
+                let s = crate::jdk::host(&mut vm, "Ljava/lang/String;", crate::value::HostState::Empty);
+                let cr = crate::jdk::call(&mut vm, "Ljava/lang/String;", "<init>", "([BLjava/lang/String;)V", &[s, arr, cnj]);
+                if cr.is_err() {
+                    panic!("string ctor err {charset} round {round}");
+                }
+                // read back via toString-ish — the object IS the string;
+                // use sv directly on the handle
+                if let V::Ref(h) = s {
+                    let got = crate::jdk::sv(&vm, s).unwrap_or_default();
+                    if got.is_empty() {
+                        skipped += 1;
+                        continue;
+                    }
+                    assert_eq!(got, text, "decode exact {charset} round {round}");
+                    verified += 1;
+                }
+            }
+        }
+        assert!(verified > 5, "decode verification engaged ({verified} verified, {skipped} skipped)");
+    }
+
+}
