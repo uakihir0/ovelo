@@ -61007,3 +61007,51 @@ mod sjis_roundtrip_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod regex_named_group_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Named capture groups (?<name>...) — group("name") resolution.
+    #[test]
+    fn probe_named_groups() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PAT: &str = "Ljava/util/regex/Pattern;";
+        const MAT: &str = "Ljava/util/regex/Matcher;";
+        let p = jstr(&mut vm, "(?<year>\\d{4})-(?<month>\\d{2})");
+        let pat = match crate::jdk::call(&mut vm, PAT, "compile", "", &[p]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("compile unresolved"),
+        };
+        let input = jstr(&mut vm, "2024-03");
+        let m = match crate::jdk::call(&mut vm, PAT, "matcher", "", &[pat, input]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("matcher unresolved"),
+        };
+        match crate::jdk::call(&mut vm, MAT, "matches", "", &[m]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "matches"),
+            _ => panic!("matches unresolved"),
+        }
+        // positional groups
+        match crate::jdk::call(&mut vm, MAT, "group", "", &[m, V::I32(1)]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("2024"), "group 1 year"),
+            _ => panic!("group unresolved"),
+        }
+        // named groups
+        let gn = jstr(&mut vm, "month");
+        match crate::jdk::call(&mut vm, MAT, "group", "", &[m, gn]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("03"), "named group month"),
+            other => panic!("named group unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+    }
+}
+

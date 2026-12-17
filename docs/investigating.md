@@ -55355,3 +55355,6 @@ silently resolves to ordinal 0/NFC).
 
 cont.8423: exception-path contract pinned — parseInt invalid/overflow/empty
 throw, MIN_VALUE boundary parses, radix-16 parsing.
+
+cont.8424: regex named capture groups verified — (?<year>\d{4}) resolves
+via group("name") and positional indexing alike.
