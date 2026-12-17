@@ -21074,3 +21074,73 @@ mod platform_enum_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod charset_fuzz_tests {
+
+    /// charset round-trip fuzz: random BMP strings encode→decode
+    /// identically through UTF-8/UTF-16/ISO-8859-1 (latin-1-representable
+    /// subset for the latter).
+    #[test]
+    fn fuzz_charset_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let mut seed = 0xc5e64u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for charset in ["UTF-8", "ISO-8859-1", "UTF-16"] {
+            for _ in 0..40 {
+                let len = (rng() % 24 + 1) as usize;
+                let txt: String = (0..len)
+                    .map(|_| {
+                        let c = if charset == "ISO-8859-1" {
+                            char::from_u32(rng() % 256).unwrap_or('a')
+                        } else {
+                            // BMP minus surrogates
+                            loop {
+                                let x = rng() % 0x3000 + 0x20;
+                                if let Some(c) = char::from_u32(x) {
+                                    if !(0xD800..=0xDFFF).contains(&x) {
+                                        break c;
+                                    }
+                                }
+                            }
+                        };
+                        c
+                    })
+                    .collect();
+                let js = crate::jdk::jstr(&mut vm, &txt);
+                let cs = crate::jdk::jstr(&mut vm, charset);
+                let enc = crate::jdk::call(&mut vm, S, "getBytes", "(Ljava/lang/String;)[B", &[js, cs]);
+                let bytes_v = match enc {
+                    Ok(Some(Some(v))) => v,
+                    other => panic!("getBytes unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                };
+                // decode the encoded bytes through the same codec the
+                // String(byte[],charset) constructor uses
+                let raw: Vec<u8> = if let V::Ref(ah) = bytes_v {
+                    match vm.heap.get(ah) {
+                        Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| (crate::jdk::i32v(*x) & 0xff) as u8).collect(),
+                        _ => Vec::new(),
+                    }
+                } else {
+                    Vec::new()
+                };
+                let back = super::charset_decode(&raw, charset);
+                assert_eq!(back, txt, "{charset} round-trip");
+            }
+        }
+    }
+
+}

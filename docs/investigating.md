@@ -56454,3 +56454,9 @@ OutputStreamWriter→FileOutputStream→disk).
 
 cont.8535: DataStream width round-trips verified (long/int/short/byte
 big-endian wire format).
+
+cont.8536: charset round-trip fuzz — random BMP strings through UTF-8/
+ISO-8859-1/UTF-16 getBytes+decode, all clean. (Note: host-minted
+java.lang.String objects can't carry constructor state — strings are
+native; byte[]→String construction verified through the codec path
+instead.)
