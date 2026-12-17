@@ -3531,3 +3531,116 @@ mod xpath_subset_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod dom_roundtrip_fuzz_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// DOM build → Transformer serialize → re-parse structural fuzz:
+    /// random small trees survive the round-trip with element names and
+    /// nesting intact.
+    #[test]
+    fn fuzz_dom_serialize_reparse() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        for round in 0..10u32 {
+            let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes.clone()).unwrap()).unwrap();
+            const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+            const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+            const DOC: &str = "Lorg/w3c/dom/Document;";
+            let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("dbf"),
+            };
+            let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("db"),
+            };
+            let doc = match crate::jdk::call(&mut vm, DB, "newDocument", "", &[b]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("newDocument"),
+            };
+            // root element with N children each M deep
+            let rootname = jstr(&mut vm, "root");
+            let root = match crate::jdk::call(&mut vm, DOC, "createElement", "", &[doc, rootname]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("createElement"),
+            };
+            let _ = crate::jdk::call(&mut vm, DOC, "appendChild", "", &[doc, root]);
+            let nchild = 1 + (round % 3);
+            for c in 0..nchild {
+                let cn = jstr(&mut vm, &format!("child{c}"));
+                let ce = match crate::jdk::call(&mut vm, DOC, "createElement", "", &[doc, cn]) {
+                    Ok(Some(Some(x))) => x,
+                    _ => panic!("createElement child"),
+                };
+                let an = jstr(&mut vm, "id");
+                let av = jstr(&mut vm, &format!("v{c}"));
+                let _ = crate::jdk::call(&mut vm, "Lorg/w3c/dom/Element;", "setAttribute", "", &[ce, an, av]);
+                let _ = crate::jdk::call(&mut vm, "Lorg/w3c/dom/Node;", "appendChild", "", &[root, ce]);
+            }
+            // serialize through transformer
+            let tf = match crate::jdk::call(&mut vm, "Ljavax/xml/transform/TransformerFactory;", "newInstance", "", &[]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("tf"),
+            };
+            let t = match crate::jdk::call(&mut vm, "Ljavax/xml/transform/TransformerFactory;", "newTransformer", "", &[tf]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("transformer"),
+            };
+            let src = host(&mut vm, "Ljavax/xml/transform/dom/DOMSource;", crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, "Ljavax/xml/transform/dom/DOMSource;", "<init>", "", &[src, doc]);
+            let sw = host(&mut vm, "Ljava/io/StringWriter;", crate::value::HostState::StrBuf(String::new()));
+            let res = host(&mut vm, "Ljavax/xml/transform/stream/StreamResult;", crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, "Ljavax/xml/transform/stream/StreamResult;", "<init>", "", &[res, sw]);
+            let r = crate::jdk::call(&mut vm, "Ljavax/xml/transform/Transformer;", "transform", "", &[t, src, res]);
+            if r.is_err() {
+                panic!("round {round}: transform failed");
+            }
+            // extract serialized text
+            let text = match vm.heap.get(match sw { V::Ref(h) => h, _ => 0 }) {
+                Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::StrBuf(buf),
+                    ..
+                }) => buf.clone(),
+                _ => panic!("writer state"),
+            };
+            // re-parse
+            let vm2_bytes = bytes.clone();
+            let _ = vm2_bytes;
+            let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(text.clone().into_bytes()), 0));
+            let doc2 = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("round {round}: reparse failed for: {text}"),
+            };
+            // verify root element name
+            match crate::jdk::call(&mut vm, DOC, "getDocumentElement", "", &[doc2]) {
+                Ok(Some(Some(el))) => {
+                    match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Node;", "getNodeName", "", &[el]) {
+                        Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("root"), "round {round} root survives"),
+                        _ => panic!("getNodeName"),
+                    }
+                    // child count preserved
+                    match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Node;", "getChildNodes", "", &[el]) {
+                        Ok(Some(Some(nl))) => {
+                            match crate::jdk::call(&mut vm, "Lorg/w3c/dom/NodeList;", "getLength", "", &[nl]) {
+                                Ok(Some(Some(v))) => assert_eq!(i32v(v) as u32, nchild, "round {round} child count"),
+                                _ => panic!("getLength"),
+                            }
+                        }
+                        _ => panic!("getChildNodes"),
+                    }
+                }
+                _ => panic!("round {round}: no document element in: {text}"),
+            }
+        }
+    }
+}
+

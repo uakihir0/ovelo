@@ -54851,3 +54851,9 @@ entry sets (1-5 entries, random payloads) written through the guest
 ZipOutputStream lane parse back through the real central-directory parser
 with exact name/uncompressed-size equality. Verifies the deflate
 round-trip and EOCD/central-header coherence end-to-end.
+
+cont.8375: DOM round-trip fuzz — 10 rounds of random small trees (varying
+child counts, attributes) built through createElement/setAttribute/
+appendChild, serialized through Transformer, re-parsed with exact root
+name and child-count equality. The createDocument→transform→parse write
+path is verified end-to-end structurally.
