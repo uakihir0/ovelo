@@ -18492,7 +18492,7 @@ impl Vm {
                 || owner.starts_with("Landroidx/")
                 || owner.starts_with("Lkotlin/coroutines/")
                 || owner.starts_with("Lkotlin/random/")
-                || owner.starts_with("Lkotlinx/")
+                || owner.starts_with("Lkotlinx/coroutines/")
                 || owner.starts_with("Lj$/")
                 || owner.starts_with("Lorg/bouncycastle/")
                 || owner.starts_with("Lorg/koin/")
@@ -51476,6 +51476,129 @@ mod aot_invoke_tests {
         assert!(matches!(borrowed, Ok(Some(V::Ref(h))) if h != 0), "borrowBuilder host result: {borrowed:?}");
         assert_eq!(vm.aot_lane_hits.get(), 1, "jsoup leaf must lane");
         assert_eq!(vm.aot_lane_fallbacks.get(), 1, "registered StringUtil host method must not lane");
+    }
+
+    /// Non-coroutines kotlinx owner-filter pin: kotlinx-io is exact dex
+    /// code (its exact host fastpaths remain gated by method identity),
+    /// so a plain static leaf must use the lane.
+    #[test]
+    fn aot_lane_kotlinx_io_static_leaf_lanes() {
+        method_flags("Lkotlinx/io/TestIoLane;", "leaf", 0x9);
+        method_flags("Lbench/IoRunner;", "call", 0x9);
+        method_flags("Lkotlinx/io/Sink$-CC;", "$default$canLog", 0x9);
+        method_flags("Lbench/IoRunner;", "callCanLog", 0x9);
+        let leaf = C {
+            ext: false,
+            class: "Lkotlinx/io/TestIoLane;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "leaf",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x5012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let sink_cc = C {
+            ext: false,
+            class: "Lkotlinx/io/Sink$-CC;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "$default$canLog",
+                lits: &[],
+                ret: "Z",
+                params: &[
+                    "Lnet/thunderbird/core/logging/LogSink;",
+                    "Lnet/thunderbird/core/logging/LogLevel;",
+                ],
+                is_virtual: false,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0212, 0x020f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "Lbench/IoRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "call",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0071, 0xeeee, 0x0000,
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "callCanLog",
+                    lits: &[],
+                    ret: "Z",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 0,
+                    outs: 2,
+                    insns: vec![
+                        0x0012,
+                        0x0112,
+                        0x2071, 0xdddd, 0x0010,
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[leaf, sink_cc, runner]);
+        let leafm = ix.m("Lkotlinx/io/TestIoLane;", "leaf") as u16;
+        let canlogm = ix.m("Lkotlinx/io/Sink$-CC;", "$default$canLog") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0xeeee => bytes[i..i + 2].copy_from_slice(&leafm.to_le_bytes()),
+                0xdddd => bytes[i..i + 2].copy_from_slice(&canlogm.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 4, "runner methods, leaf, and Sink$-CC must compile");
+        assert!(matches!(vm.run("Lbench/IoRunner;", "call", &[]), Ok(Some(V::I32(5)))));
+        assert!(matches!(vm.run("Lbench/IoRunner;", "callCanLog", &[]), Ok(Some(V::I32(0)))));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_lane_hits.set(0);
+        vm.aot_lane_fallbacks.set(0);
+        let got = vm.run("Lbench/IoRunner;", "call", &[]);
+        let canlog = vm.run("Lbench/IoRunner;", "callCanLog", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(5)))), "kotlinx-io leaf: {got:?}");
+        assert!(matches!(canlog, Ok(Some(V::I32(_)))), "canLog exact dispatch: {canlog:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 1, "non-coroutines kotlinx leaf must lane");
+        assert_eq!(vm.aot_lane_fallbacks.get(), 1, "fp6 canLog fastpath must not lane");
     }
 
     /// Receiver-class keyed virtual lane pin: a positive decision for one

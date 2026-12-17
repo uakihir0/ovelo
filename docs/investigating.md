@@ -55956,3 +55956,16 @@ family (tuxmath/tuxpaint show related symptoms). Screenshot:
 docs/app-screenshots/camp-werewolf-infraarcana-sdl-version-empty-<hash>.png.
 Side note: ca.rmen.nounours draws its teddy image VERTICALLY FLIPPED —
 bitmap orientation defect worth a lane glance.
+
+cont.8476: non-coroutines kotlinx lane-owner narrowing — the blanket
+`Lkotlinx/` filter is reduced to `Lkotlinx/coroutines/` after audit showed
+kotlinx-serialization uses normal registered host surfaces and the hot K-9
+`Lkotlinx/io/Sink$-CC.$default$canLog` acceleration is exact fastpath fp6,
+both visible to the lane gate. Exact K-9 emission evidence: all 2,981
+signature-eligible kotlinx methods compile (100.0%, including coroutines in
+the emission-only measurement). Production-policy resolution census now
+upper-bounds 20,940 virtual + 16,004 direct + 26,425 static + 3,919
+interface laneish sites, matching the predicted jsoup+kotlinx combined
+delta. Regression pin covers positive kotlinx-io laning and negative fp6
+fallback; coroutines remain deliberately filtered because they are the
+runtime's semantic scheduler/continuation machinery.
