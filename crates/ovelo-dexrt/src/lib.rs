@@ -18187,12 +18187,23 @@ impl Vm {
         let _reg_guard = needs_rooting
             .then(|| RegRangeGuard::new_i64(&regs, &self.reg_ranges));
         self.depth += 1;
-        let prev_vm = AOT_VM.with(|c| c.replace(self as *mut Vm as usize));
-        self.stack.push(midx);
+        // A service-free leaf cannot suspend, allocate, throw through the
+        // runtime, invoke, or inspect the Java stack. It therefore needs
+        // neither the coroutine-local VM publish nor a guest-visible stack
+        // frame; depth accounting remains because recursion caps are semantic.
+        let prev_vm = needs_rooting
+            .then(|| AOT_VM.with(|c| c.replace(self as *mut Vm as usize)));
+        if needs_rooting {
+            self.stack.push(midx);
+        }
         let ret = unsafe { f(regs.as_mut_ptr(), trap) };
-        self.stack.pop();
+        if needs_rooting {
+            self.stack.pop();
+        }
         self.depth -= 1;
-        AOT_VM.with(|c| c.set(prev_vm));
+        if let Some(prev_vm) = prev_vm {
+            AOT_VM.with(|c| c.set(prev_vm));
+        }
         if regs.capacity() <= 1024 && self.nreg_pool.len() < 128 {
             regs.clear();
             self.nreg_pool.push(regs);
@@ -18285,13 +18296,20 @@ impl Vm {
         self.depth += 1;
         let mut trap: u8 = 0;
         AOT_VM_ERROR.with(|c| *c.borrow_mut() = None);
-        let prev_vm = AOT_VM.with(|c| c.replace(self as *mut Vm as usize));
-        self.stack.push(midx);
+        let prev_vm = needs_rooting
+            .then(|| AOT_VM.with(|c| c.replace(self as *mut Vm as usize)));
+        if needs_rooting {
+            self.stack.push(midx);
+        }
         #[allow(unsafe_code)]
         let ret = unsafe { f(regs.as_mut_ptr(), &mut trap) };
-        self.stack.pop();
+        if needs_rooting {
+            self.stack.pop();
+        }
         self.depth -= 1;
-        AOT_VM.with(|c| c.set(prev_vm));
+        if let Some(prev_vm) = prev_vm {
+            AOT_VM.with(|c| c.set(prev_vm));
+        }
         if regs.capacity() <= 1024 && self.nreg_pool.len() < 128 {
             regs.clear();
             self.nreg_pool.push(regs);

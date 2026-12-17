@@ -54982,3 +54982,14 @@ cont.8385: guest Comparable.compareTo natural-ordering dispatch pinned
 (constant-0 compareTo collapses a TreeSet of distinct guest objects to
 size 1 — proves dispatch). The comparison-dispatch family audit is now
 closed across Comparator/Comparable/sort/ordered-set/ordered-map lanes.
+
+cont.8383: service-free compiled leaves skip guest-frame scaffolding. The
+conditional-rooting invariant is stronger than GC-root freedom: a compiled
+frame with no runtime-service edge cannot suspend, allocate, invoke, throw
+through the runtime, or inspect the Java stack. Such frames now also skip
+the coroutine-local AOT_VM publish and guest stack push/pop while retaining
+depth accounting (recursion caps remain semantic). Controlled alternating
+release measurement after the metadata cache showed no reproducible delta
+at the current 1ns bench resolution (lane 10-12ns in both lanes across 7
+rounds); the change is retained as strictly less unnecessary work rather
+than as a measured win, and remains independently revertible.
