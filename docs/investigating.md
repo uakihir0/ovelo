@@ -55194,3 +55194,7 @@ fetch → parse → multi-field display chain verified; the EUR/USD cross-rate
 consistency excludes static stubbing. Honest caveats: price-history chart area
 empty (async chart-data wedge), LOW/HIGH fields unpopulated; headline-only
 verification. Screenshot: docs/app-screenshots/dev-steamy-bitcointicker-live-price-<hash>.png.
+
+cont.8401: Clock.fixed implemented — frozen millis/instants for test-time
+injection (libraries taking a Clock now observe frozen time); systemUTC
+control verified reading wall time.

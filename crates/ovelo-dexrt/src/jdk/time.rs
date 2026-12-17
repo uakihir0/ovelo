@@ -4290,17 +4290,53 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 .unwrap_or(V::Ref(0)),
             _ => V::Ref(0),
         })),
+        ("Ljava/time/Clock;", "fixed") => {
+            // Clock.fixed(Instant, ZoneId) — deterministic test-time
+            // injection: libraries taking a Clock must observe the frozen
+            // instant. The instant's millis land in P_DATA; the zone in
+            // P_DATA2 like withZone.
+            let out = host(vm, class, HostState::Empty);
+            if let V::Ref(h) = out {
+                let ms = match args.get(1).copied() {
+                    Some(V::Ref(ih)) => match vm.heap.get(ih) {
+                        Some(crate::value::Obj::Host {
+                            state: crate::value::HostState::Millis(m),
+                            ..
+                        }) => *m,
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                crate::jdk::pseudo_set(vm, h, crate::jdk::P_DATA, V::I64(ms));
+                if let Some(z) = args.get(2).copied() {
+                    crate::jdk::pseudo_set(vm, h, crate::jdk::P_DATA2, z);
+                }
+            }
+            Some(Some(out))
+        }
         ("Ljava/time/Clock;", "millis") => Some(Some(V::I64(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis() as i64)
-                .unwrap_or(0),
+            match args.first() {
+                Some(V::Ref(h)) => match crate::jdk::pseudo_get(vm, *h, crate::jdk::P_DATA) {
+                    Some(V::I64(m)) => m,
+                    _ => std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(0),
+                },
+                _ => 0,
+            },
         ))),
         ("Ljava/time/Clock;", "instant") => {
-            let ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis() as i64)
-                .unwrap_or(0);
+            let ms = match args.first() {
+                Some(V::Ref(h)) => match crate::jdk::pseudo_get(vm, *h, crate::jdk::P_DATA) {
+                    Some(V::I64(m)) => m,
+                    _ => std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(0),
+                },
+                _ => 0,
+            };
             Some(Some(host(vm, "Ljava/time/Instant;", HostState::Millis(ms))))
         }
         // Chrono interface descriptors route to the implementations —
@@ -10751,6 +10787,61 @@ mod calendar_limits_probe_tests {
         assert_eq!(q(&mut vm, "getMaximum", 11), 23, "hod max");
         // MILLISECOND(14): 0..999
         assert_eq!(q(&mut vm, "getMaximum", 14), 999, "ms max");
+    }
+}
+
+#[cfg(test)]
+mod clock_fixed_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// Clock.fixed freezes time — test-time injection: millis() and
+    /// instant() answer the frozen instant, not wall time.
+    #[test]
+    fn probe_clock_fixed() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CK: &str = "Ljava/time/Clock;";
+        let inst = host(&mut vm, "Ljava/time/Instant;", HostState::Millis(1700000000000));
+        let z = host(&mut vm, "Ljava/time/ZoneId;", HostState::Empty);
+        let ck = match crate::jdk::call(&mut vm, CK, "fixed", "", &[V::Ref(0), inst, z]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("clock.fixed unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, CK, "millis", "", &[ck]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 1700000000000, "frozen millis"),
+            _ => panic!("millis unresolved"),
+        }
+        match crate::jdk::call(&mut vm, CK, "instant", "", &[ck]) {
+            Ok(Some(Some(v))) => {
+                match vm.heap.get(match v { V::Ref(h) => h, _ => 0 }) {
+                    Some(crate::value::Obj::Host {
+                        state: HostState::Millis(m),
+                        ..
+                    }) => assert_eq!(*m, 1700000000000, "frozen instant"),
+                    _ => panic!("instant state"),
+                }
+            }
+            _ => panic!("instant unresolved"),
+        }
+        // systemUTC control: wall time, not frozen
+        let sys = match crate::jdk::call(&mut vm, CK, "systemUTC", "", &[V::Ref(0)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("systemUTC unresolved"),
+        };
+        match crate::jdk::call(&mut vm, CK, "millis", "", &[sys]) {
+            Ok(Some(Some(v))) => assert!(i64v(v) != 1700000000000, "systemUTC reads wall time"),
+            _ => panic!("sys millis unresolved"),
+        }
     }
 }
 
