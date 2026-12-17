@@ -56362,3 +56362,6 @@ CryptoPrimitive. UnicodeScript skipped deliberately (ordinal correctness
 requires the full 150+ constant ordering; partial tables lie). Static
 field scan cross-check is otherwise clean — remaining hits are wildcard-
 arm false positives.
+
+cont.8521: clippy sweep for the era (collapsible if-let in the
+newByteChannel option extraction).

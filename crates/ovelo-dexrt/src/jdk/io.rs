@@ -11578,8 +11578,8 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 // option sources: varargs array OR the Set overload —
                 // both carry enum constants whose names drive the mode.
                 let mut elems: Vec<V> = Vec::new();
-                if let Some(av) = args.get(1).copied() {
-                    if let V::Ref(ah) = av {
+                if let Some(V::Ref(ah)) = args.get(1).copied() {
+                    {
                         match vm.heap.get(ah) {
                             Some(Obj::Array { data, .. }) => elems.extend(data.iter().copied()),
                             Some(Obj::Host { state: HostState::List(items), .. }) => elems.extend(items.iter().copied()),
