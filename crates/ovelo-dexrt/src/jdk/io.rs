@@ -65665,3 +65665,74 @@ mod deflate_levels_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod datastream_fuzz_tests {
+
+    /// DataInputStream width/endianness oracle fuzz: random ints/longs
+    /// written big-endian through DataOutputStream read back exactly —
+    /// catches width truncation and endianness confusion.
+    #[test]
+    fn fuzz_datastream_width_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        const BAI: &str = "Ljava/io/ByteArrayInputStream;";
+        const DO: &str = "Ljava/io/DataOutputStream;";
+        const DI: &str = "Ljava/io/DataInputStream;";
+        let mut seed = 0xda7au64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..15 {
+            let iv = rng() as i32;
+            let lv = (rng() as i64) << 32 | rng() as i64;
+            let os = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[os]);
+            let dos = crate::jdk::host(&mut vm, DO, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, DO, "<init>", "(Ljava/io/OutputStream;)V", &[dos, os]);
+            assert!(cr.is_ok(), "dos ctor round {round}");
+            let _ = crate::jdk::call(&mut vm, DO, "writeInt", "(I)V", &[dos, V::I32(iv)]);
+            let _ = crate::jdk::call(&mut vm, DO, "writeLong", "(J)V", &[dos, V::I64(lv)]);
+            // extract bytes and feed back
+            let tr = crate::jdk::call(&mut vm, BAO, "toByteArray", "", &[os]);
+            let buf: Vec<u8> = match tr {
+                Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                    _ => panic!("not array round {round}"),
+                },
+                other => panic!("toByteArray unresolved round {round}"),
+            };
+            assert_eq!(buf.len(), 12, "4+8 bytes round {round}");
+            // java is big-endian — verify layout directly
+            let want_be: Vec<u8> = iv.to_be_bytes().iter().chain(lv.to_be_bytes().iter()).copied().collect();
+            assert_eq!(buf, want_be, "big-endian wire layout round {round}");
+            // read back through DataInputStream
+            let arr = crate::jdk::arr(&mut vm, "B", buf.iter().map(|b| V::I32(*b as i32)).collect());
+            let bai = crate::jdk::host(&mut vm, BAI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAI, "<init>", "([B)V", &[bai, arr]);
+            let dis = crate::jdk::host(&mut vm, DI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, DI, "<init>", "(Ljava/io/InputStream;)V", &[dis, bai]);
+            let ri = crate::jdk::call(&mut vm, DI, "readInt", "", &[dis]);
+            match ri {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), iv, "readInt oracle round {round}"),
+                other => panic!("readInt unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+            let rl = crate::jdk::call(&mut vm, DI, "readLong", "", &[dis]);
+            match rl {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), lv, "readLong oracle round {round}"),
+                other => panic!("readLong unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
+}

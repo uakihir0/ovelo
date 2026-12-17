@@ -56981,3 +56981,7 @@ raw stored-block (01 53 00) instead of zlib magic (78 xx). Fixed by
 discriminating ctor overloads on arg count; level now stored for the
 deflate lane too. Compression-level matrix fuzz (1/6/9) decompresses
 exactly through python zlib.
+
+cont.8630: DataStream width/endianness oracle fuzz — big-endian wire
+layout byte-exact, int/long round-trips exact. Inflater ctor audited
+for the #256 shape: clean (single boolean arg).
