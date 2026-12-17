@@ -1086,7 +1086,7 @@ fn lane_census_recvkind(vm: &Vm, callee_midx: GIdx, recv: u32) {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "lanecensus")]
 fn lane_census_note(vm: &Vm, callee_midx: GIdx, kind_tag: u64, hit: bool) {
     use std::sync::{LazyLock, Mutex};
     static TABLE: LazyLock<Mutex<hashbrown::HashMap<(GIdx, u8, bool), u64>>> =
@@ -1165,6 +1165,23 @@ fn dense_layout_enabled() -> bool {
 /// through `sv()`'s P_DATA walk, so this single hop is precisely the
 /// host-visible content for the dominant shape; deeper chains and
 /// non-string receivers fall through to the host path untouched.
+/// Lane-visible mirror of `slot_of` for the shapes the slot lanes can
+/// hit: HostState::Slot on host objects, the P_SLOT pseudo-field on dex
+/// instances and slotless host objects. The BigDecimal StrBuf case is
+/// unreachable for the wrapper/atomic receiver classes these lanes key.
+fn lane_slot_read(vm: &Vm, h: u32) -> Option<V> {
+    match vm.heap.get(h) {
+        Some(crate::value::Obj::Host {
+            state: crate::value::HostState::Slot(v),
+            ..
+        }) => Some(*v),
+        Some(Obj::Instance { fields, .. }) | Some(crate::value::Obj::Host { fields, .. }) => {
+            fields.get(&crate::jdk::P_SLOT).copied()
+        }
+        _ => None,
+    }
+}
+
 fn lane_str_handle(vm: &Vm, h: u32) -> u32 {
     if matches!(vm.heap.get(h), Some(Obj::Instance { .. })) {
         if let Some(V::Ref(bh)) = jdk::pseudo_get(vm, h, jdk::P_DATA) {
@@ -1851,12 +1868,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
             // fp==44/45 — Boolean/Integer unboxing on host slot receivers.
             if fp == 44 && nargs == 1 && !null_receiver {
-                if let Some(crate::value::Obj::Host {
-                    state: crate::value::HostState::Slot(V::I32(x)),
-                    ..
-                }) = vm.heap.get(raw[0] as u32)
-                {
-                    let x = *x;
+                if let Some(V::I32(x)) = lane_slot_read(vm, raw[0] as u32) {
                     fp_note(vm);
                     #[cfg(test)]
                     {
@@ -1866,12 +1878,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
             }
             if fp == 45 && nargs == 1 && !null_receiver {
-                if let Some(crate::value::Obj::Host {
-                    state: crate::value::HostState::Slot(V::I32(x)),
-                    ..
-                }) = vm.heap.get(raw[0] as u32)
-                {
-                    let x = *x;
+                if let Some(V::I32(x)) = lane_slot_read(vm, raw[0] as u32) {
                     fp_note(vm);
                     #[cfg(test)]
                     {
@@ -1916,20 +1923,25 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // fp==61 — AtomicInteger.get: same host-slot read shape as
             // fp45 intValue; non-slot or non-I32 receivers fall through.
             if fp == 61 && nargs == 1 && !null_receiver {
-                let unboxed = match vm.heap.get(raw[0] as u32) {
-                    Some(crate::value::Obj::Host {
-                        state: crate::value::HostState::Slot(V::I32(x)),
-                        ..
-                    }) => Some(*x),
-                    _ => None,
-                };
-                if let Some(x) = unboxed {
+                if let Some(V::I32(x)) = lane_slot_read(vm, raw[0] as u32) {
                     fp_note(vm);
                     #[cfg(test)]
                     {
                         vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                     }
                     return x as i64;
+                }
+            }
+            // fp==64 — AtomicReference.get: the same slot read, untyped —
+            // aot_v_bits encodes refs and zero exactly as the typed path.
+            if fp == 64 && nargs == 1 && !null_receiver {
+                if let Some(v) = lane_slot_read(vm, raw[0] as u32) {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return aot_v_bits(v);
                 }
             }
             // fp==62 — Thread.getId: the host mints the tid lazily into
@@ -13135,6 +13147,11 @@ impl Vm {
         // is a width_coerce-identity read of the I32 slot.
         if s.0 == "Ljava/util/concurrent/atomic/AtomicInteger;" && s.1 == "get" && s.2 == "()I" {
             return 61;
+        }
+        // AtomicReference.get: same slot-read shape as AtomicInteger —
+        // host-only class, the value is the slot verbatim.
+        if s.0 == "Ljava/util/concurrent/atomic/AtomicReference;" && s.1 == "get" && s.2 == "()Ljava/lang/Object;" {
+            return 64;
         }
         // Thread.getId: pure read once the tid is minted; the lane
         // falls through on the minting first call.
@@ -54012,6 +54029,7 @@ mod aot_invoke_tests {
         method_flags("LFpAtRunner;", "probeAiGet", 0x9);
         method_flags("LFpAtRunner;", "probeTid", 0x9);
         method_flags("LFpAtRunner;", "probeAlInit", 0x9);
+        method_flags("LFpAtRunner;", "probeArGet", 0x9);
         let atomic = C {
             ext: false,
             class: "Ljava/util/concurrent/atomic/AtomicInteger;",
@@ -54023,6 +54041,26 @@ mod aot_invoke_tests {
                 name: "get",
                 lits: &[],
                 ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let atomicref = C {
+            ext: false,
+            class: "Ljava/util/concurrent/atomic/AtomicReference;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "get",
+                lits: &[],
+                ret: "Ljava/lang/Object;",
                 params: &[],
                 is_virtual: true,
                 regs: 1,
@@ -54097,6 +54135,22 @@ mod aot_invoke_tests {
                     tries: vec![],
                 },
                 M {
+                    name: "probeArGet",
+                    lits: &[],
+                    ret: "Ljava/lang/Object;",
+                    params: &["Ljava/util/concurrent/atomic/AtomicReference;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x106e, 0x0000, 0x0001, // invoke-virtual {v1},get (patched)
+                        0x000c,
+                        0x0011,
+                    ],
+                    tries: vec![],
+                },
+                M {
                     name: "probeAlInit",
                     lits: &[],
                     ret: "V",
@@ -54129,7 +54183,7 @@ mod aot_invoke_tests {
                 },
             ],
         };
-        let (mut bytes, ix) = build(&[atomic, arraylist, thread, runner]);
+        let (mut bytes, ix) = build(&[atomic, atomicref, arraylist, thread, runner]);
         let aim = ix.m("Ljava/util/concurrent/atomic/AtomicInteger;", "get") as u16;
         let tidm = ix.m("Ljava/lang/Thread;", "getId") as u16;
         // the two probes share the {v1} virtual shape — patch
@@ -54139,7 +54193,12 @@ mod aot_invoke_tests {
         for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
             if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x106e {
                 seen += 1;
-                let m = if seen == 1 { aim } else { tidm };
+                let arm = ix.m("Ljava/util/concurrent/atomic/AtomicReference;", "get") as u16;
+                let m = match seen {
+                    1 => aim,
+                    2 => arm,
+                    _ => tidm,
+                };
                 bytes[i + 2..i + 4].copy_from_slice(&m.to_le_bytes());
             }
             if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1070 {
@@ -54164,6 +54223,18 @@ mod aot_invoke_tests {
         let pre = crate::jdk::call(&mut vm, "Ljava/lang/Thread;", "getId", "()J", &[V::Ref(th)]);
         assert!(matches!(pre, Ok(Some(Some(V::I64(1))))), "main thread mints tid 1: {:?}", matches!(pre, Ok(Some(Some(_)))));
         let al = vm.instantiate("Ljava/util/ArrayList;").expect("arraylist instance");
+        // instance-backed AtomicInteger — the dominant real-world shape:
+        // the value lives in the fields map under P_SLOT, not HostState::Slot.
+        let aii = vm.instantiate("Ljava/util/concurrent/atomic/AtomicInteger;").expect("ai instance");
+        jdk::pseudo_set(&mut vm, aii, jdk::P_SLOT, V::I32(88));
+        let strv = crate::jdk::jstr(&mut vm, "refval");
+        let ar = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/concurrent/atomic/AtomicReference;",
+            crate::value::HostState::Slot(strv),
+        );
+        let air2 = vm.run("LFpAtRunner;", "probeAiGet", &[V::Ref(aii)]);
+        let arr = vm.run("LFpAtRunner;", "probeArGet", &[ar]);
         let air = vm.run("LFpAtRunner;", "probeAiGet", &[ai]);
         let tidr = vm.run("LFpAtRunner;", "probeTid", &[V::Ref(th)]);
         let alir = vm.run("LFpAtRunner;", "probeAlInit", &[V::Ref(al)]);
@@ -54171,7 +54242,12 @@ mod aot_invoke_tests {
         assert!(matches!(air, Ok(Some(V::I32(77)))), "AtomicInteger.get slot read: {air:?}");
         assert!(matches!(tidr, Ok(Some(V::I64(1)))), "Thread.getId minted read: {tidr:?}");
         assert!(alir.is_ok(), "arraylist ctor probe completes: {alir:?}");
-        assert!(vm.aot_fp_lane_hits.get() >= 3, "atomic/threadid/alinit lanes must hit");
+        assert!(matches!(air2, Ok(Some(V::I32(88)))), "instance-backed AtomicInteger.get via P_SLOT: {air2:?}");
+        assert!(
+            matches!(arr, Ok(Some(V::Ref(_)))),
+            "AtomicReference.get returns the stored ref: {arr:?}"
+        );
+        assert!(vm.aot_fp_lane_hits.get() >= 5, "atomic/threadid/alinit lanes must hit");
     }
 
     fn aot_fp_tag_space_no_collision() {

@@ -57207,3 +57207,33 @@ exact across 17 entries.
 
 cont.8677: trim/strip semantics pin — trim leaves NBSP per java
 contract (<= U+0020 only).
+
+cont.8651 — post-stage-12 lanecensus (feature build repaired: upstream
+clippy pass had cfg(test)-gated lane_census_note, breaking the
+lanecensus feature build — correct gate is the feature itself).
+K-9 boot 163k decisions 53% lane-hit; feeder boot+sync 10.78M decisions
+**76.5% lane-hit**. Validation: fp62 Thread.getId fired 108,444 times
+exactly paired with fp currentThread (108,445 — the
+currentThread().getId() chain as predicted); fp63 ArrayList.<init>
+fires fp-direct in K-9 boot. fp hit leaders feeder: getClass 629k,
+Object.<init> 267k, getObjectVolatile 193k, intBitsToFloat 77k,
+String.equals 63k, List.size 61k, Integer.hashCode 57k.
+
+cont.8652 — fp lane stage 13: P_SLOT instance-backed slot reads.
+fp61 was a 108k/window MISS in feeder — root cause: dex-instantiated
+atomics/wrappers are Obj::Instance whose value lives in the fields map
+under P_SLOT, not HostState::Slot; slot_of falls back to exactly that
+pseudo read, and the lane arms only matched the host-slot shape.
+Extracted lane_slot_read (HostState::Slot + Instance/Host fields P_SLOT,
+mirroring slot_of for the receiver classes these lanes key), rewrote
+fp44/45/61 through it, added fp64 AtomicReference.get (28k/window
+feeder, same shape untyped). Pin extended: instance-backed
+AtomicInteger via pseudo-seeded P_SLOT + host-backed AtomicReference
+ref round-trip. 2955 tests green, clippy 0. Frontier notes from the
+same census (feeder misses, per window): compareAndSwapObject 68k,
+getIntVolatile 34k, AtomicReferenceArray get/length, putObjectVolatile
+3.1k K-9 — the mutating/width-variant unsafe family is the next
+atomics batch; StringBuilder family ~9k K-9; Object.hashCode/equals
+remain dead ends (virtual resolution). charAt still 76k feeder misses
+— instance-backed non-ascii or index-out-of-ascii-range shapes need
+separate analysis.
