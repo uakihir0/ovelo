@@ -56385,3 +56385,7 @@ SlotWriter capacity arithmetic; the pre-existing intrinsic fallback pin
 now asserts the stronger fp-lane routing instead of exact dispatch.
 Wide-parameter lanes carry values in the low slot with the high lane as
 padding, so compare reads lanes 0 and 2.
+
+cont.8482 reteclock VERIFIED 149 (live clock, cross-checked). Big-format clock renders 05:21 with "Thu, Dec 17 2026" and live seconds field "20s" — host clock is PST and read 05:28 only minutes later, Dec 17 2026 is genuinely a Thursday, capture timing consistent with early-batch position. Wallclock→format→render chain live and accurate. Screenshot app-reteclock-live-clock.
+
+cont.8483 batchuninstaller VERIFIED 150 (passive-system, ground-truthed). PackageManager enumeration lists installed apps with sizes and install dates: Proton VPN 56.92MB, Termux 109.60MB, NewPipe 16.19MB, DAVx5 17.31MB, Nextcloud 103.72MB, Clock 7.02MB, Timed Silence 5.56MB, GlucoWatch — cross-checked against ~/.ovelo/store/apps: ch.protonvpn.android, com.termux, com.nextcloud.client, de.felixnuesse.timedsilence, com.mohasi.glucoglance all genuinely installed. Install dates 15/12/26 consistent with install timeline. Honest defect: several app icons render as broken/blank tiles. Screenshot app-batchuninstaller-pm-enumeration.
