@@ -56959,3 +56959,6 @@ reads/writes exact.
 cont.8625: reverse zip wire fuzz — system-created random archives with
 deflated entries read byte-exact through the runtime. zip wire-compat
 fuzz-verified in both directions.
+
+cont.8626: String.compareTo oracle fuzz — lexicographic sign exact,
+equal strings compare zero.

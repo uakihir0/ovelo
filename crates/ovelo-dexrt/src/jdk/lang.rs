@@ -22696,3 +22696,57 @@ mod builder_charops_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod compareto_fuzz_tests {
+
+    /// String.compareTo oracle fuzz: lexicographic sign conventions
+    /// match java semantics exactly (sign matters, magnitude is
+    /// implementation-defined but commonly the char difference).
+    #[test]
+    fn fuzz_compareto_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let mut seed = 0xc09a7u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pool: Vec<char> = "abcx".chars().collect();
+        for round in 0..25 {
+            let la = 1 + rng() as usize % 5;
+            let lb = 1 + rng() as usize % 5;
+            let a: String = (0..la).map(|_| pool[(rng() as usize) % pool.len()]).collect();
+            let b: String = (0..lb).map(|_| pool[(rng() as usize) % pool.len()]).collect();
+            let aj = crate::jdk::jstr(&mut vm, &a);
+            let bj = crate::jdk::jstr(&mut vm, &b);
+            let r = crate::jdk::call(&mut vm, S, "compareTo", "", &[aj, bj]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::i32v(v);
+                    let want_sign = match a.cmp(&b) {
+                        std::cmp::Ordering::Less => -1,
+                        std::cmp::Ordering::Equal => 0,
+                        std::cmp::Ordering::Greater => 1,
+                    };
+                    let got_sign = got.signum();
+                    assert_eq!(got_sign, want_sign, "compareTo({a:?},{b:?}) sign round {round}");
+                    if a == b {
+                        assert_eq!(got, 0, "equal strings compare zero round {round}");
+                    }
+                }
+                other => panic!("compareTo unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
+}
