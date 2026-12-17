@@ -9198,7 +9198,23 @@ impl Vm {
                             if let Some(next) = next {
                                 self.executor_active.insert(ex, next);
                                 self.runnable_executor.insert(next, ex);
-                                self.pending_runnables.push_back((next, false));
+                                // Executor continuity: a real single-thread
+                                // executor runs its queued tasks back-to-back
+                                // on its own thread — nothing submitted
+                                // elsewhere can interleave between the
+                                // finishing task and its queued follower.
+                                // Appending here broke that atomicity: Room's
+                                // transaction executor schedules endTransaction
+                                // as the follower of the transaction block,
+                                // and unrelated coroutine continuations queued
+                                // in between ran first — callers observed
+                                // update() "returned" with the transaction
+                                // still open (the wal_checkpoint SQLITE_LOCKED
+                                // inversion). Front-splicing is the faithful
+                                // emulation; cross-executor ordering has no
+                                // real-world meaning anyway since the tasks
+                                // race on real threads.
+                                self.pending_runnables.push_front((next, false));
                             } else {
                                 self.executor_active.remove(&ex);
                                 self.executor_queues.remove(&ex);
