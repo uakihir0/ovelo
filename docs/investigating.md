@@ -56258,3 +56258,8 @@ subclassing shapes covered (custom permission types in security-aware
 libraries).
 
 cont.8478 librelynx.lite VERIFIED 147 (passive-network). WebView renders the real live mojeek.com homepage: mojeek wordmark, "No Tracking. Just Search..." box with cursor, "Building the world's alternative search engine" community links, Focus/Search API/Mojeek cards — identical live content to privacybrowser/cookiesextractor veins. Browser chrome (URL bar, GO button, menu) intact. Screenshot app-librelynx-live-mojeek.
+
+cont.8505: X509Extension interface — getExtensionValue (raw extension
+bytes by OID), getCritical/NonCriticalExtensionOIDs sets,
+hasUnsupportedCriticalExtension evaluated against the understood-
+extension allowlist rather than constant-false.

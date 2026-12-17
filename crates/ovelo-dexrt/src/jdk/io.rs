@@ -31928,6 +31928,67 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
             let elems: Vec<V> = bits.iter().map(|b| V::I32(*b as i32)).collect();
             Some(Some(crate::jdk::arr(vm, "Z", elems)))
         }
+        (_, "getExtensionValue") | (_, "getCriticalExtensionOIDs") | (_, "getNonCriticalExtensionOIDs") | (_, "hasUnsupportedCriticalExtension") => {
+            // X509Extension interface — extension introspection over
+            // the cert's DER (pinning/custom-validation code paths).
+            let der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host { state: HostState::Bytes(bytes, _), .. }) => bytes.as_ref().clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            // extract extension data eagerly (the parsed cert borrows
+            // the DER — collect owned facts before the match)
+            let mut exts: Vec<(String, bool, Vec<u8>)> = Vec::new();
+            if let Ok((_, cert)) = x509_parser::certificate::X509Certificate::from_der(&der) {
+                for e in cert.extensions() {
+                    exts.push((e.oid.to_id_string(), e.critical, e.value.to_vec()));
+                }
+            }
+            match name {
+                "getExtensionValue" => {
+                    let oid = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                    let val = exts.iter().find(|(o, _, _)| *o == oid).map(|(_, _, v)| v.clone()).unwrap_or_default();
+                    let elems: Vec<V> = val.iter().map(|b| V::I32(*b as i32)).collect();
+                    if elems.is_empty() {
+                        Some(Some(V::Ref(0)))
+                    } else {
+                        Some(Some(crate::jdk::arr(vm, "B", elems)))
+                    }
+                }
+                "hasUnsupportedCriticalExtension" => {
+                    // java: true when a critical extension the runtime
+                    // can't process is present — evaluate against the
+                    // extension set this implementation understands.
+                    let known = [
+                        "2.5.29.15", // KeyUsage
+                        "2.5.29.17", // SubjectAlternativeName
+                        "2.5.29.19", // BasicConstraints
+                        "2.5.29.37", // ExtendedKeyUsage
+                        "2.5.29.14", // SubjectKeyIdentifier
+                        "2.5.29.35", // AuthorityKeyIdentifier
+                        "2.5.29.32", // CertificatePolicies
+                        "2.5.29.31", // CRLDistributionPoints
+                        "1.3.6.1.5.5.7.1.1", // AuthorityInfoAccess
+                    ];
+                    let unsupported = exts.iter().any(|(o, c, _)| {
+                        *c && !known.contains(&o.as_str())
+                    });
+                    Some(Some(V::I32(unsupported as i32)))
+                }
+                _ => {
+                    let want_critical = name == "getCriticalExtensionOIDs";
+                    let mut items: Vec<V> = Vec::new();
+                    for (o, c, _) in &exts {
+                        if *c == want_critical {
+                            items.push(jstr(vm, o));
+                        }
+                    }
+                    Some(Some(host(vm, "Ljava/util/HashSet;", HostState::List(items))))
+                }
+            }
+        }
         (_, "getExtendedKeyUsage") => {
             // java: List<String> of EKU OIDs, null when the extension
             // is absent (NOT empty — the null/empty distinction gates
