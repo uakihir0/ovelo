@@ -54800,3 +54800,48 @@ cont.8373: CompletableFuture.toCompletableFuture implemented with java 8
 identity semantics (answers THIS, not a copy) — distinct from copy/
 minimalCompletionStage's snapshot semantics. Inventory scans: atomic
 surface clean, regex clean modulo java 20+/25 additions, CF clean.
+
+## cont.8370 — negative cluster: nasaimages/mhworlddatabase/2048/hebrewcal/justchess/flym
+
+Sweep results (honest negatives, not counted):
+- `atm.nasaimages`: chrome renders (action bar, download/share/next controls)
+  but image area empty — async image-fetch wedge class.
+- `com.gatheringhallstudios.mhworlddatabase`: Monsters title + Large/Small tabs
+  render, monster list empty — Room/async DB wedge class.
+- `org.secuso.privacyfriendly2048`: NEW GAME hit=true → board renders as CORRECT
+  4x4 grid (contrast memory's broken column, cont.8366) with initial tiles.
+  Pre/post swipe captures identical — swipe input never reaches the game surface
+  (custom-view input pin again); even a no-merge swipe should spawn a tile.
+- `com.hebrewcal`: black window, no render.
+- `com.alaskalinuxuser.justchess`: menu nav chain works (tap Two Player →
+  transition screen with NEW GAME) but clickview NEW GAME hit=false across boots —
+  input intermittency; chess itself unverified.
+- `org.decsync.flym`: ViewPager swipe navigation WORKS (captured mid-transition,
+  welcome page sliding out, DecSync directory page sliding in) — but completing
+  onboarding needs the SAF directory picker (known-blocked chain).
+
+## cont.8371 — skytube verified 117 (passive-network + drill-down; YouTube trending live)
+
+App 117: `free.rm.skytube.legacy.oss`. STRONG evidence, two captures:
+(1) boot: Trending (US) tab populated with REAL current YouTube videos —
+"LA CASA DE ALOFOKE 3 (DIA 24)" with decoded thumbnail, "YoTyan Arena 20.299
+views" (European-format view count), "LIVE | ABIOTIC FACTOR | FIRST TIME
+PLAYING" — network fetch → API parse → list bind → thumbnail decode chain live.
+(2) after clickview OK dismissed the privacy dialog, a tap landed on a video and
+the app drilled INTO the Alofokeradioshow CHANNEL page: banner image decoded,
+channel logo, "9,710,000 subscribers" (consistent with the real channel's scale),
+Videos/Playlists/About tabs. Deep navigation chain verified incidentally.
+Honest caveats: video PLAYBACK untested (the critical path for this app — likely
+hits codec/mediacodec surface); the dev-announcement dialog ("Google has
+announced... 2026/2027") is genuine SkyTube content rendering correctly.
+Screenshots: docs/app-screenshots/free-rm-skytube-legacy-oss-trending-<hash>.png,
+free-rm-skytube-legacy-oss-channel-drilldown-<hash>.png.
+
+## cont.8372 — negative: weather/radio passive trio stuck; house.of.cards inconclusive
+
+- tinyweatherforecastgermany / ukweather / radiodroid2: 4+ minute boots never
+  filled async content (splash/empty rows/empty list) — compute-commit wedge class.
+- house.of.cards: input chain alive (taps navigate — reached How-to-play twice)
+  but coordinate aiming confounded by activity-state restoration across reboots
+  (app resumes Help screen — evidence task-stack state IS preserved, interesting
+  counterpoint to the prefs-write pin). Gameplay unverified.
