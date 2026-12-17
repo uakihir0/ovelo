@@ -55275,3 +55275,10 @@ game state — fifth independent persistence-positive data point (spencerpages,
 weatherusa, recknoningskills, solitaire first-start). The "Number of dice: 56"
 label overlap defect also reproduces exactly (rendering fidelity consistent).
 Screenshot: docs/app-screenshots/org-secuso-privacyfriendlydicer-state-restore-<hash>.png.
+
+cont.8410: XPath evaluate STRING variant corrected — evaluate(expr, item)
+answers the first node's concatenated descendant text per java (the lane
+previously answered NodeList for every shape, type-confusing string-
+expecting callers). Probes updated to pass QName-shaped 4th args where
+nodeset counting is the assertion — mirroring-defect lesson recurring:
+the pins had been written against the wrong shape.

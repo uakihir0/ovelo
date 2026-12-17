@@ -1978,6 +1978,24 @@ fn collect_whitespace_text_nodes(vm: &Vm, h: u32, out: &mut Vec<V>, depth: usize
     }
 }
 
+/// java string-value semantics: concatenation of all descendant text
+/// nodes in document order.
+fn collect_text_content(vm: &Vm, h: u32, acc: &mut String, depth: usize) {
+    if depth > 256 {
+        return;
+    }
+    if let Some((ty, _, text, _, children, _, _)) = dom_parts(vm, h) {
+        if ty == 3 || ty == 4 {
+            acc.push_str(&text);
+        }
+        for child in children {
+            if let V::Ref(ch) = child {
+                collect_text_content(vm, ch, acc, depth + 1);
+            }
+        }
+    }
+}
+
 fn walk_elements_scoped(vm: &Vm, h: u32, want: &str, found: &mut Vec<V>, depth: usize) {
     if depth > 256 {
         return;
@@ -2182,6 +2200,22 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             }
                         });
                     }
+                }
+                // java has two evaluate shapes: evaluate(expr, item)
+                // answers the STRING value of the first node; the QName
+                // variant answers typed results (NODESET → the NodeList).
+                if args.len() <= 3 {
+                    // string variant — concatenate descendant text of the
+                    // first matched node (java's string-value semantics).
+                    let text = match found.first() {
+                        Some(V::Ref(h)) => {
+                            let mut acc = String::new();
+                            collect_text_content(vm, *h, &mut acc, 0);
+                            acc
+                        }
+                        _ => String::new(),
+                    };
+                    return Ok(Some(Some(jstr(vm, &text))));
                 }
                 Some(Some(host(
                     vm,
@@ -3660,7 +3694,7 @@ mod xpath_subset_probe_tests {
             _ => panic!("xpath factory unresolved"),
         };
         let expr = jstr(&mut vm, "//item");
-        match crate::jdk::call(&mut vm, XP, "evaluate", "", &[xp, expr, doc]) {
+        match crate::jdk::call(&mut vm, XP, "evaluate", "", &[xp, expr, doc, expr]) {
             Ok(Some(Some(nl))) => {
                 match crate::jdk::call(&mut vm, "Lorg/w3c/dom/NodeList;", "getLength", "", &[nl]) {
                     Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "three item elements across depth"),
@@ -3831,7 +3865,7 @@ mod xpath_path_probe_tests {
         // //lib/book/title should find exactly the t1 title element —
         // t2 sits under other, not lib/book.
         let expr = jstr(&mut vm, "//lib/book/title");
-        match crate::jdk::call(&mut vm, XP, "evaluate", "", &[xp, expr, doc]) {
+        match crate::jdk::call(&mut vm, XP, "evaluate", "", &[xp, expr, doc, expr]) {
             Ok(Some(Some(nl))) => {
                 match crate::jdk::call(&mut vm, "Lorg/w3c/dom/NodeList;", "getLength", "", &[nl]) {
                     Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "path selects exactly one node"),
@@ -3842,7 +3876,7 @@ mod xpath_path_probe_tests {
         }
         // control: //title alone selects both
         let expr2 = jstr(&mut vm, "//title");
-        match crate::jdk::call(&mut vm, XP, "evaluate", "", &[xp, expr2, doc]) {
+        match crate::jdk::call(&mut vm, XP, "evaluate", "", &[xp, expr2, doc, expr2]) {
             Ok(Some(Some(nl))) => {
                 match crate::jdk::call(&mut vm, "Lorg/w3c/dom/NodeList;", "getLength", "", &[nl]) {
                     Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "bare descendant axis selects both"),
@@ -3899,7 +3933,7 @@ mod xpath_attr_probe_tests {
         const XP: &str = "Ljavax/xml/xpath/XPath;";
         let count = |vm: &mut crate::Vm, expr_str: &str| -> i32 {
             let expr = jstr(vm, expr_str);
-            match crate::jdk::call(vm, XP, "evaluate", "", &[xp, expr, doc]) {
+            match crate::jdk::call(vm, XP, "evaluate", "", &[xp, expr, doc, expr]) {
                 Ok(Some(Some(nl))) => {
                     match crate::jdk::call(vm, "Lorg/w3c/dom/NodeList;", "getLength", "", &[nl]) {
                         Ok(Some(Some(v))) => i32v(v),
@@ -3925,6 +3959,24 @@ mod xpath_attr_probe_tests {
         assert_eq!(count(&mut vm, "/wrong/server"), 0, "wrong root empty");
         // deep absolute /cfg/server[@host='b'] — predicates compose
         assert_eq!(count(&mut vm, "/cfg/client"), 1, "absolute client");
+        // STRING variant (no QName arg): java answers the string-value
+        // of the first node — text content, not a NodeList.
+        {
+            let xstr2 = "<r><a>hello<b> world</b></a></r>";
+            let is2 = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(xstr2.as_bytes().to_vec()), 0));
+            let doc2 = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is2]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("parse2 unresolved"),
+            };
+            let expr3 = jstr(&mut vm, "//a");
+            match crate::jdk::call(&mut vm, XP, "evaluate", "", &[xp, expr3, doc2]) {
+                Ok(Some(Some(v))) => {
+                    let out = sv(&vm, v).unwrap_or_default();
+                    assert_eq!(out, "hello world", "string variant concatenates descendant text");
+                }
+                _ => panic!("string evaluate unresolved"),
+            }
+        }
     }
 }
 
