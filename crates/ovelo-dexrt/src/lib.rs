@@ -4946,8 +4946,9 @@ impl Vm {
             else {
                 continue;
             };
+            let ret_tag = self.aot_return_tag(midx);
             if let Some(aot) = self.aot.as_mut() {
-                aot.compile(midx, &code);
+                aot.compile_with_ret(midx, &code, ret_tag);
             }
         }
         self.aot.as_ref().map_or(0, |a| a.len()) - before
@@ -4956,6 +4957,28 @@ impl Vm {
     /// How many methods were AOT-compiled (`enable_aot` return).
     pub fn aot_len(&self) -> usize {
         self.aot.as_ref().map_or(0, |a| a.len())
+    }
+
+    /// Immutable return-shape tag for compiled dispatch. This avoids a
+    /// dex method/proto/type-descriptor reparse on every native return.
+    fn aot_return_tag(&self, midx: GIdx) -> u8 {
+        let desc = self
+            .dex_of(midx)
+            .and_then(|d| {
+                d.method(gl(midx))
+                    .ok()
+                    .and_then(|m| d.proto(m.proto_idx as u32).ok().map(|p| p.return_type_idx))
+                    .and_then(|t| d.type_descriptor(t).ok())
+            })
+            .unwrap_or_else(|| "V".into());
+        match desc.as_str() {
+            "V" => crate::aot::AOT_RET_VOID,
+            "J" => crate::aot::AOT_RET_I64,
+            "F" => crate::aot::AOT_RET_F32,
+            "D" => crate::aot::AOT_RET_F64,
+            d if d.starts_with('L') || d.starts_with('[') => crate::aot::AOT_RET_REF,
+            _ => crate::aot::AOT_RET_I32,
+        }
     }
 
     /// Signature gate for AOT: every param and the return must be
@@ -17218,8 +17241,9 @@ impl Vm {
                             .dex_of(loc.midx)
                             .and_then(|d| d.code_item(loc.em.code_off).ok().flatten());
                         if let Some(code) = code {
+                            let ret_tag = self.aot_return_tag(loc.midx);
                             if let Some(aot) = self.aot.as_mut() {
-                                aot.compile(loc.midx, &code);
+                                aot.compile_with_ret(loc.midx, &code, ret_tag);
                             }
                         } else if let Some(aot) = self.aot.as_mut() {
                             // Abstract/native methods have no code item;
@@ -18570,7 +18594,7 @@ impl Vm {
         }
         let aot = self.aot.as_ref()?;
         let f = aot.get(loc.midx)?;
-        let Some((nregs, ins, needs_rooting)) = aot.meta(loc.midx) else {
+        let Some((nregs, ins, needs_rooting, _)) = aot.meta(loc.midx) else {
             permanent_miss!();
         };
         if ins as u64 != nargs {
@@ -18662,8 +18686,8 @@ impl Vm {
     /// materialized inside the compiled frame so guest catch handlers can
     /// receive them; the legacy trap-code path below remains defensive.
     fn run_native(&mut self, f: AotFn, midx: GIdx, code_off: u32, args: Vec<V>) -> Rt<Option<V>> {
-        let (nregs, ins, needs_rooting) = if let Some((r, i, needs_rooting)) = self.aot.as_ref().and_then(|a| a.meta(midx)) {
-            (r as usize, i as usize, needs_rooting)
+        let (nregs, ins, needs_rooting, ret_tag) = if let Some((r, i, needs_rooting, ret_tag)) = self.aot.as_ref().and_then(|a| a.meta(midx)) {
+            (r as usize, i as usize, needs_rooting, ret_tag)
         } else {
             // Defensive fallback for a function value without compile-time
             // metadata. Current compile insertion is atomic, so this should
@@ -18674,7 +18698,7 @@ impl Vm {
                 .code_item(code_off)
                 .map_err(E::Vm)?
                 .ok_or_else(|| E::Vm(err("dexrt.method.no_code")))?;
-            (code.registers_size as usize, code.ins_size as usize, true)
+            (code.registers_size as usize, code.ins_size as usize, true, crate::aot::AOT_RET_UNKNOWN)
         };
         let start = nregs.saturating_sub(ins);
         // Pooled i64 register file — a fresh vec![0; nregs] per native
@@ -18782,21 +18806,31 @@ impl Vm {
             }
             _ => {}
         }
-        let ret_desc = self
-            .dex_of(midx)
-            .and_then(|d| {
-                d.method(gl(midx))
-                    .ok()
-                    .and_then(|m| d.proto(m.proto_idx as u32).ok().map(|p| p.return_type_idx))
-                    .and_then(|t| d.type_descriptor(t).ok())
-            })
-            .unwrap_or_else(|| "V".into());
-        Ok(match ret_desc.as_str() {
-            "V" => None,
-            "J" => Some(V::I64(ret)),
-            "F" => Some(V::F32(f32::from_bits(ret as u32))),
-            "D" => Some(V::F64(f64::from_bits(ret as u64))),
-            d if d.starts_with('L') || d.starts_with('[') => Some(V::Ref(ret as u32)),
+        if ret_tag == crate::aot::AOT_RET_UNKNOWN {
+            let ret_desc = self
+                .dex_of(midx)
+                .and_then(|d| {
+                    d.method(gl(midx))
+                        .ok()
+                        .and_then(|m| d.proto(m.proto_idx as u32).ok().map(|p| p.return_type_idx))
+                        .and_then(|t| d.type_descriptor(t).ok())
+                })
+                .unwrap_or_else(|| "V".into());
+            return Ok(match ret_desc.as_str() {
+                "V" => None,
+                "J" => Some(V::I64(ret)),
+                "F" => Some(V::F32(f32::from_bits(ret as u32))),
+                "D" => Some(V::F64(f64::from_bits(ret as u64))),
+                d if d.starts_with('L') || d.starts_with('[') => Some(V::Ref(ret as u32)),
+                _ => Some(V::I32(ret as i32)),
+            });
+        }
+        Ok(match ret_tag {
+            crate::aot::AOT_RET_VOID => None,
+            crate::aot::AOT_RET_I64 => Some(V::I64(ret)),
+            crate::aot::AOT_RET_F32 => Some(V::F32(f32::from_bits(ret as u32))),
+            crate::aot::AOT_RET_F64 => Some(V::F64(f64::from_bits(ret as u64))),
+            crate::aot::AOT_RET_REF => Some(V::Ref(ret as u32)),
             _ => Some(V::I32(ret as i32)),
         })
     }
@@ -26424,8 +26458,9 @@ mod tests {
             };
             attempted += 1;
             let before = v.aot.as_ref().map_or(0, |a| a.len());
+            let ret_tag = v.aot_return_tag(midx);
             if let Some(aot) = v.aot.as_mut() {
-                aot.compile(midx, &code);
+                aot.compile_with_ret(midx, &code, ret_tag);
             }
             let after = v.aot.as_ref().map_or(0, |a| a.len());
             if after > before {
@@ -51637,6 +51672,53 @@ mod aot_invoke_tests {
         assert!(matches!(canlog, Ok(Some(V::I32(_)))), "canLog exact dispatch: {canlog:?}");
         assert_eq!(vm.aot_lane_hits.get(), 1, "non-coroutines kotlinx leaf must lane");
         assert_eq!(vm.aot_lane_fallbacks.get(), 1, "fp6 canLog fastpath must not lane");
+    }
+
+    /// Compiled return reconstruction must preserve every ABI value shape
+    /// while reading the immutable return tag from compile-time metadata.
+    #[test]
+    fn aot_return_metadata_preserves_value_shapes() {
+        for name in ["i", "j", "f", "d", "r", "v"] {
+            method_flags("Lbench/RetShapes;", name, 0x9);
+        }
+        let runner = C {
+            ext: false,
+            class: "Lbench/RetShapes;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M { name: "i", lits: &[], ret: "I", params: &[], is_virtual: false, regs: 1, ins: 0, outs: 0, insns: vec![0x5012, 0x000f], tries: vec![] },
+                M { name: "j", lits: &[], ret: "J", params: &[], is_virtual: false, regs: 2, ins: 0, outs: 0, insns: vec![0x0016, 0x0007, 0x0010], tries: vec![] },
+                M { name: "f", lits: &[], ret: "F", params: &[], is_virtual: false, regs: 1, ins: 0, outs: 0, insns: vec![0x0015, 0x3f80, 0x000f], tries: vec![] },
+                M { name: "d", lits: &[], ret: "D", params: &[], is_virtual: false, regs: 2, ins: 0, outs: 0, insns: vec![0x0019, 0x3ff0, 0x0010], tries: vec![] },
+                M { name: "r", lits: &[], ret: "Ljava/lang/Object;", params: &[], is_virtual: false, regs: 1, ins: 0, outs: 0, insns: vec![0x0012, 0x0011], tries: vec![] },
+                M { name: "v", lits: &[], ret: "V", params: &[], is_virtual: false, regs: 1, ins: 0, outs: 0, insns: vec![0x000e], tries: vec![] },
+            ],
+        };
+        let (bytes, ix) = build(&[runner]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 6, "all return-shape methods must compile");
+        let im: GIdx = ix.m("Lbench/RetShapes;", "i").into();
+        let jm: GIdx = ix.m("Lbench/RetShapes;", "j").into();
+        let fm: GIdx = ix.m("Lbench/RetShapes;", "f").into();
+        let dm: GIdx = ix.m("Lbench/RetShapes;", "d").into();
+        let rm: GIdx = ix.m("Lbench/RetShapes;", "r").into();
+        let vmid: GIdx = ix.m("Lbench/RetShapes;", "v").into();
+        let aot = vm.aot.as_ref().unwrap();
+        assert_eq!(aot.meta(im).unwrap().3, crate::aot::AOT_RET_I32);
+        assert_eq!(aot.meta(jm).unwrap().3, crate::aot::AOT_RET_I64);
+        assert_eq!(aot.meta(fm).unwrap().3, crate::aot::AOT_RET_F32);
+        assert_eq!(aot.meta(dm).unwrap().3, crate::aot::AOT_RET_F64);
+        assert_eq!(aot.meta(rm).unwrap().3, crate::aot::AOT_RET_REF);
+        assert_eq!(aot.meta(vmid).unwrap().3, crate::aot::AOT_RET_VOID);
+        assert!(matches!(vm.run("Lbench/RetShapes;", "i", &[]), Ok(Some(V::I32(5)))));
+        assert!(matches!(vm.run("Lbench/RetShapes;", "j", &[]), Ok(Some(V::I64(7)))));
+        assert!(matches!(vm.run("Lbench/RetShapes;", "f", &[]), Ok(Some(V::F32(x))) if x == 1.0));
+        assert!(matches!(vm.run("Lbench/RetShapes;", "d", &[]), Ok(Some(V::F64(x))) if x == 1.0));
+        assert!(matches!(vm.run("Lbench/RetShapes;", "r", &[]), Ok(Some(V::Ref(0)))));
+        assert!(matches!(vm.run("Lbench/RetShapes;", "v", &[]), Ok(None)));
     }
 
     /// Receiver-class keyed virtual lane pin: a positive decision for one

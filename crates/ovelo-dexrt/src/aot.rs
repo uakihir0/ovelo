@@ -129,14 +129,29 @@ struct MemTramps<T> {
     quantum: T,
 }
 
+/// Void return shape.
+pub(crate) const AOT_RET_VOID: u8 = 0;
+/// Single-lane integer-like return shape.
+pub(crate) const AOT_RET_I32: u8 = 1;
+/// Wide integer return shape.
+pub(crate) const AOT_RET_I64: u8 = 2;
+/// Single-precision float return shape.
+pub(crate) const AOT_RET_F32: u8 = 3;
+/// Double-precision float return shape.
+pub(crate) const AOT_RET_F64: u8 = 4;
+/// Reference or array return shape.
+pub(crate) const AOT_RET_REF: u8 = 5;
+/// Shape unavailable (internal compiler tests or defensive fallback).
+pub(crate) const AOT_RET_UNKNOWN: u8 = 255;
+
 /// Compiled-code cache. Owns the JIT module that backs the code pages.
 pub struct Aot {
     fns: HashMap<u64, AotFn>,
     /// Static compiled-frame shape: `(registers_size, ins_size,
-    /// needs_rooting)`. Native dispatch needs only these facts; reparsing
-    /// the code item (including its instruction Vec) or re-querying a
-    /// second rootlessness table on every invocation is pure ABI overhead.
-    meta: HashMap<u64, (u16, u16, bool)>,
+    /// needs_rooting, return-shape tag)`. Native dispatch needs only these
+    /// facts; reparsing the code item or prototype on every invocation is
+    /// pure ABI overhead.
+    meta: HashMap<u64, (u16, u16, bool, u8)>,
     /// Methods compilation was already attempted for — success OR
     /// failure — so lazy compilation never re-attempts a reject.
     attempted: hashbrown::HashSet<u64>,
@@ -362,7 +377,7 @@ impl Aot {
             );
             self.meta.insert(
                 midx,
-                (code.registers_size, code.ins_size, needs_rooting),
+                (code.registers_size, code.ins_size, needs_rooting, AOT_RET_UNKNOWN),
             );
         }
     }
@@ -423,9 +438,21 @@ impl Aot {
         self.fns.get(&midx).copied()
     }
 
-    /// `(registers_size, ins_size, needs_rooting)` captured when the method compiled.
-    pub fn meta(&self, midx: u64) -> Option<(u16, u16, bool)> {
+    /// `(registers_size, ins_size, needs_rooting, return-shape tag)` captured
+    /// when the method compiled. Internal compiler unit tests use
+    /// `compile` directly and keep the unknown tag; VM production paths use
+    /// `compile_with_ret` so dispatch never reparses the dex prototype.
+    pub fn meta(&self, midx: u64) -> Option<(u16, u16, bool, u8)> {
         self.meta.get(&midx).copied()
+    }
+
+    /// Compile through the normal path, then attach immutable return-shape
+    /// metadata when compilation succeeded.
+    pub fn compile_with_ret(&mut self, midx: u64, code: &CodeItem, ret_tag: u8) {
+        self.compile(midx, code);
+        if let Some(meta) = self.meta.get_mut(&midx) {
+            meta.3 = ret_tag;
+        }
     }
 
     /// Whether this compiled frame can reach a runtime-service edge and
@@ -1929,7 +1956,7 @@ mod tests {
         let f = aot.get(7).expect("whitelisted method compiles");
         assert_eq!(
             aot.meta(7),
-            Some((2, 0, false)),
+            Some((2, 0, false, super::AOT_RET_UNKNOWN)),
             "compiled register shape and service-free rooting bit"
         );
         let mut regs = [0i64; 2];
