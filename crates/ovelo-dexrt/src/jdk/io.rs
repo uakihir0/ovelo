@@ -66411,3 +66411,56 @@ mod mutf8_nul_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod readutf_probe_tests {
+
+    /// readUTF reverse-direction round-trip: supplementary chars and
+    /// NUL survive write→read exactly (decode combines surrogate units).
+    #[test]
+    fn probe_readutf_reverse_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        const DOS: &str = "Ljava/io/DataOutputStream;";
+        const BAI: &str = "Ljava/io/ByteArrayInputStream;";
+        const DIS: &str = "Ljava/io/DataInputStream;";
+        for inp in ["plain", "\u{1F600}x", "a\0b"] {
+            let sink = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[sink]);
+            let dos = crate::jdk::host(&mut vm, DOS, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, sink]);
+            assert!(cr.is_ok(), "dos ctor");
+            let sj = crate::jdk::jstr(&mut vm, inp);
+            let _ = crate::jdk::call(&mut vm, DOS, "writeUTF", "(Ljava/lang/String;)V", &[dos, sj]);
+            let _ = crate::jdk::call(&mut vm, DOS, "flush", "", &[dos]);
+            let barr = match crate::jdk::call(&mut vm, BAO, "toByteArray", "", &[sink]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("toByteArray"),
+            };
+            let bai = crate::jdk::host(&mut vm, BAI, crate::value::HostState::Empty);
+            let cr2 = crate::jdk::call(&mut vm, BAI, "<init>", "([B)V", &[bai, barr]);
+            assert!(cr2.is_ok(), "bai ctor");
+            let dis = crate::jdk::host(&mut vm, DIS, crate::value::HostState::Empty);
+            let cr3 = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bai]);
+            assert!(cr3.is_ok(), "dis ctor");
+            let rr = crate::jdk::call(&mut vm, DIS, "readUTF", "", &[dis]);
+            match rr {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, inp, "readUTF reverse round-trip: {inp:?}");
+                }
+                other => panic!("readUTF unresolved: {inp:?}"),
+            }
+        }
+    }
+
+}
