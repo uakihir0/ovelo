@@ -55869,3 +55869,26 @@ logic on getCause() and a null cause misroutes it. New
 throw_builtin_with_cause API seeds P_TARGET at mint time (plus
 P_CAUSE_INIT so initCause overwrite correctly throws ISE). Pinned
 end-to-end through the Throwable getCause lane.
+
+## cont.8470 — stoicreading2 verified 142 (interactive; 3-level drill-down)
+
+App 142: `app.reading.stoic.stoicreading2` — authors list (Marcus
+Aurelius, Epictetus, Seneca, Zeno of Citium… alphabetical) → clickview
+EPICTETUS hit=true → works list shows DISCOURSES + THE ENCHIRIDION
+(Epictetus's real works) → clickview ENCHIRIDION hit=true → chapter
+groups "CH. 1–21. WHAT IS UP TO US AND NOT, AND HOW TO DEAL WITH
+EXTERNAL THINGS." — the real opening theme of the Enchiridion — through
+"CH. 48–53. CONCLUSIONS ON THE PRACTICE OF PRECEPTS." (the Enchiridion
+has 53 chapters — grouping correct). Three levels of tap→navigation→
+data chain verified. Minor defect: "DARK MODE" toggle text overlaps the
+author list. Screenshots:
+docs/app-screenshots/app-reading-stoic-stoicreading2-*-<hash>.png.
+
+## cont.8471 — voyager verified 143 (passive-network; live Lemmy feed)
+
+App 143: `app.vger.voyager` (Voyager Lemmy client) renders a live
+lemmy.world feed: post "has this hit yet...?" with decoded meme image,
+community badge lemmyshitpost@lemmy.world, real metrics (↑1.2K 💬399
+18h), second post "Become ungovernable", bottom nav Posts/Inbox/
+lemmy.zip/Search/Settings. ActivityPub fetch → parse → list bind →
+image decode chain verified — fourth fediverse hit (136-138).
