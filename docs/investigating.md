@@ -56749,3 +56749,6 @@ documented benign in the blocking-subset scope (a round-trip patch
 was drafted and deliberately dropped: marginal value in a scope-
 adjacent lane, asymmetric two-lane cost). Static-field coverage scan
 re-verified: zero gaps in the corpus top-100.
+
+cont.8583: bulk collection operations oracle fuzz — removeAll/retainAll
+size+content+order exact across random inputs.

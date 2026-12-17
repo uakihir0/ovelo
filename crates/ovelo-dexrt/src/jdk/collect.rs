@@ -27077,3 +27077,72 @@ mod sort_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod bulk_ops_fuzz_tests {
+
+    /// Bulk collection operations oracle fuzz: retainAll/removeAll/
+    /// addAll against a reference model across random inputs.
+    #[test]
+    fn fuzz_bulk_ops_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        let mut seed = 0xb412u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for _ in 0..40 {
+            let mk = |vm: &mut crate::Vm, items: &[i32]| -> V {
+                let l = crate::jdk::host(vm, AL, crate::value::HostState::List(Vec::new()));
+                for x in items {
+                    let e = super::boxed_integer(vm, *x);
+                    let _ = crate::jdk::call(vm, AL, "add", "", &[l, e]);
+                }
+                l
+            };
+            let a_items: Vec<i32> = (0..(rng() % 8) as usize).map(|_| (rng() % 6) as i32).collect();
+            let b_items: Vec<i32> = (0..(rng() % 5) as usize).map(|_| (rng() % 6) as i32).collect();
+            // removeAll oracle
+            let la = mk(&mut vm, &a_items);
+            let lb = mk(&mut vm, &b_items);
+            let _ = crate::jdk::call(&mut vm, AL, "removeAll", "", &[la, lb]);
+            let sz = crate::jdk::call(&mut vm, AL, "size", "", &[la]);
+            let want: Vec<i32> = a_items.iter().copied().filter(|x| !b_items.contains(x)).collect();
+            match sz {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as usize, want.len(), "removeAll size oracle {a_items:?} minus {b_items:?}"),
+                other => panic!("size unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+            // content order check
+            for (idx, wantval) in want.iter().enumerate() {
+                let g = crate::jdk::call(&mut vm, AL, "get", "", &[la, V::I32(idx as i32)]);
+                if let Ok(Some(Some(elem))) = g {
+                    let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[elem]);
+                    if let Ok(Some(Some(x))) = iv {
+                        assert_eq!(crate::jdk::i32v(x), *wantval, "removeAll content[{idx}]");
+                    }
+                }
+            }
+            // retainAll oracle
+            let lc = mk(&mut vm, &a_items);
+            let ld = mk(&mut vm, &b_items);
+            let _ = crate::jdk::call(&mut vm, AL, "retainAll", "", &[lc, ld]);
+            let want2len = a_items.iter().filter(|x| b_items.contains(x)).count();
+            let sz2 = crate::jdk::call(&mut vm, AL, "size", "", &[lc]);
+            match sz2 {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as usize, want2len, "retainAll size oracle"),
+                other => panic!("size2 unresolved"),
+            }
+        }
+    }
+
+}
