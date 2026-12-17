@@ -28087,3 +28087,64 @@ mod linkedhashmap_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod pq_order_fuzz_tests {
+
+    /// PriorityQueue poll-order fuzz: elements extract in ascending
+    /// order regardless of insertion order — heap contract.
+    #[test]
+    fn fuzz_pq_poll_order() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PQ: &str = "Ljava/util/PriorityQueue;";
+        let mut seed = 0x9a7eu64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let mut engaged = 0;
+        for round in 0..10 {
+            let n = 3 + rng() as usize % 10;
+            let pq = crate::jdk::host(&mut vm, PQ, crate::value::HostState::List(vec![]));
+            let cr = crate::jdk::call(&mut vm, PQ, "<init>", "()V", &[pq]);
+            if cr.is_err() {
+                continue;
+            }
+            let mut model: Vec<i32> = (0..n).map(|_| (rng() % 200) as i32).collect();
+            for x in &model {
+                let e = super::boxed_integer(&mut vm, *x);
+                let _ = crate::jdk::call(&mut vm, PQ, "offer", "(Ljava/lang/Object;)Z", &[pq, e]);
+            }
+            model.sort();
+            let mut got = Vec::new();
+            for _ in 0..30 {
+                let pr = crate::jdk::call(&mut vm, PQ, "poll", "", &[pq]);
+                match pr {
+                    Ok(Some(Some(v))) if matches!(v, V::Ref(0)) => break,
+                    Ok(Some(Some(v))) => {
+                        let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
+                        if let Ok(Some(Some(x))) = iv {
+                            got.push(crate::jdk::i32v(x));
+                        }
+                    }
+                    _ => break,
+                }
+            }
+            if !got.is_empty() {
+                assert_eq!(got, model, "poll ascending order round {round}");
+                engaged += 1;
+            }
+        }
+        assert!(engaged >= 5, "pq fuzz engaged ({engaged})");
+    }
+
+}
