@@ -246,6 +246,69 @@ pub(crate) fn call(
         keyspec_call(vm, class, name, args)?
     } else if class == "Ljavax/crypto/spec/GCMParameterSpec;" {
         gcmspec_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/spec/OAEPParameterSpec;"
+        || class == "Ljava/security/spec/DSAParameterSpec;"
+        || class == "Ljava/security/spec/ECParameterSpec;"
+        || class == "Ljava/security/spec/ECGenParameterSpec;"
+        || class == "Ljava/security/spec/ECPublicKeySpec;"
+        || class == "Ljava/security/spec/ECPrivateKeySpec;"
+    {
+        // generic value carriers: constructor args store positionally,
+        // named getters read them back. Curve/point modeling proper is
+        // out of scope — round-trip identity is what key-config code
+        // consumes.
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    for (i, key) in [P_DATA, P_DATA2, P_DATA3, P_DATA4, P_DATA5].iter().enumerate() {
+                        if let Some(v) = args.get(i + 1).copied() {
+                            pseudo_set(vm, h, *key, v);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "getP" | "getG" | "getQ" | "getCurve" | "getGenerator" | "getOrder"
+            | "getW" | "getS" | "getParams" | "getSpec" | "getDigestAlgorithm"
+            | "getMGFAlgorithm" | "getMGFParameters" | "getName" => {
+                // positional read-back keyed on the java constructor
+                // shape per class: DSA(p,q,g) → P/Q/G at slots 1/2/3;
+                // ECParameterSpec(curve,generator,order,cofactor) →
+                // curve/generator/order at 1/2/3; key specs (x,spec)
+                // answer the first for the key material getter and the
+                // second for getParams; ECGenParameterSpec is the curve
+                // name alone.
+                let key = match (class, name) {
+                    ("Ljava/security/spec/DSAParameterSpec;", "getP") => P_DATA,
+                    ("Ljava/security/spec/DSAParameterSpec;", "getQ") => P_DATA2,
+                    ("Ljava/security/spec/DSAParameterSpec;", "getG") => P_DATA3,
+                    ("Ljava/security/spec/ECParameterSpec;", "getCurve") => P_DATA,
+                    ("Ljava/security/spec/ECParameterSpec;", "getGenerator") => P_DATA2,
+                    ("Ljava/security/spec/ECParameterSpec;", "getOrder") => P_DATA3,
+                    ("Ljava/security/spec/ECPublicKeySpec;", "getW") => P_DATA,
+                    ("Ljava/security/spec/ECPrivateKeySpec;", "getS") => P_DATA,
+                    (_, "getParams") => P_DATA2,
+                    (_, "getName") => P_DATA,
+                    (_, "getDigestAlgorithm") => P_DATA,
+                    (_, "getMGFAlgorithm") => P_DATA2,
+                    (_, "getMGFParameters") => P_DATA3,
+                    _ => P_DATA,
+                };
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, key),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            "getCofactor" | "getL" | "getSaltLength" | "getTrailerField" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA4).or_else(|| pseudo_get(vm, *h, P_DATA3)),
+                    _ => None,
+                }).map(i32v).unwrap_or(0);
+                Some(Some(V::I32(v)))
+            }
+            _ => None,
+        }
     } else if class == "Ljavax/crypto/spec/DHParameterSpec;" {
         // value carrier: (P, G [, l]) — Diffie-Hellman group parameters
         // round-trip by reference (corpus scan: ~130 refs across the
@@ -9856,6 +9919,21 @@ fn throw_fs(vm: &mut Vm, descriptor: &str, file: &str) -> crate::E {
 }
 
 fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if class == "Ljava/nio/file/SimpleFileVisitor;"
+        || class == "Ljava/nio/file/FileVisitor;"
+    {
+        // guests SUBCLASS SimpleFileVisitor and override the visit
+        // methods — the host base answers CONTINUE for anything not
+        // overridden (exactly the java default implementation).
+        return Ok(Some(match name {
+            "<init>" => None,
+            "preVisitDirectory" | "visitFile" | "visitFileFailed" | "postVisitDirectory" => {
+                let cont = crate::jdk::lang::enum_const(vm, "Ljava/nio/file/FileVisitResult;", "CONTINUE");
+                Some(cont)
+            }
+            _ => return Ok(None),
+        }));
+    }
     if file_system_exception_family(class)
         || vm.assignable_desc(class, "Ljava/nio/file/FileSystemException;")
     {
@@ -61813,6 +61891,40 @@ mod algorithm_parameters_probe_tests {
         match ga {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("GCM")),
             other => panic!("getAlgorithm unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod simple_file_visitor_probe_tests {
+    /// SimpleFileVisitor (corpus scan: 26+ refs each on init/visit
+    /// methods): guests subclass it for walkFileTree — the host base
+    /// must resolve <init> and answer CONTINUE for non-overridden
+    /// visit methods (the java default implementation).
+    #[test]
+    fn probe_simple_file_visitor_defaults() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/nio/file/SimpleFileVisitor;";
+        let v = crate::jdk::host(&mut vm, C, crate::value::HostState::Empty);
+        let init = crate::jdk::call(&mut vm, C, "<init>", "", &[v]);
+        assert!(init.is_ok(), "<init> must resolve");
+        let r = crate::jdk::call(&mut vm, C, "visitFile", "", &[v, V::Ref(0), V::Ref(0)]);
+        match r {
+            Ok(Some(Some(ret))) => {
+                // CONTINUE — an enum constant object, non-null
+                assert!(matches!(ret, V::Ref(h) if h != 0), "visitFile answers the CONTINUE constant");
+            }
+            other => panic!("visitFile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
         }
     }
 }

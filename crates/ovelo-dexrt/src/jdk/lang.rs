@@ -7997,6 +7997,15 @@ fn throwable_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
             };
             Some(Some(jstr(vm, &text)))
         }
+        "getTargetException" => {
+            // legacy accessor on InvocationTargetException — the exact
+            // same object getCause answers (java implements it as such).
+            Some(Some(
+                pseudo_get(vm, h, P_TARGET)
+                    .or_else(|| field_get(vm, h, THROWABLE, "cause"))
+                    .unwrap_or(V::Ref(0)),
+            ))
+        }
         "getCause" => Some(Some(
             pseudo_get(vm, h, P_TARGET)
                 .or_else(|| field_get(vm, h, THROWABLE, "cause"))

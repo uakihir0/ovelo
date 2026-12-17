@@ -56088,3 +56088,12 @@ cont.8485: DHParameterSpec value carrier — (P, G, l) round-trip by
 reference. The scan-driven crypto-spec batch continues; RSAKey/
 ECKey/DSA key introspection requires actual key-material modeling and
 stays scoped out.
+
+cont.8486: scan-driven batch — SimpleFileVisitor host base (init +
+CONTINUE default answers for non-overridden visit methods; guests
+subclass it for walkFileTree and an unresolved super.<init> broke the
+whole visitor pattern), InvocationTargetException.getTargetException
+legacy accessor, EC/DSA/OAEP spec value carriers with positional
+read-back keyed on each class's constructor shape. Funnel lesson
+reapplied: java/nio/file/ classes route through nio_file_call FIRST —
+the outer-chain lane never fires (pin caught it red).
