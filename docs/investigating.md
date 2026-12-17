@@ -57453,3 +57453,6 @@ cont.8516 — VERIFIED 172 acr.browser.lightning (interactive end-to-end): full 
 cont.8730: case conversion unicode pin — é↔É fold exact.
 
 cont.8731: PriorityBlockingQueue drain-order fuzz — ascending exact.
+
+cont.8732: StringBuilder insert/delete matrix — boundary positions,
+out-of-range throws.
