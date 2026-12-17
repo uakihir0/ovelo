@@ -63355,6 +63355,80 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// AES-GCM tamper detection: a flipped ciphertext or tag byte MUST
+    /// throw on decrypt — returning plaintext would silently defeat
+    /// authenticated encryption.
+    #[test]
+    fn probe_aes_gcm_tamper_throws() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljavax/crypto/Cipher;";
+        const KS: &str = "Ljavax/crypto/spec/SecretKeySpec;";
+        const IV: &str = "Ljavax/crypto/spec/IvParameterSpec;";
+        let key_bytes = vec![0x42u8; 16];
+        let iv_bytes = vec![0x24u8; 12];
+        let plain = b"authenticated plaintext";
+        let ka = super::byte_arr(&mut vm, &key_bytes);
+        let key = crate::jdk::host(&mut vm, KS, crate::value::HostState::Empty);
+        let algo = crate::jdk::jstr(&mut vm, "AES");
+        let _ = crate::jdk::call(&mut vm, KS, "<init>", "([BLjava/lang/String;)V", &[key, ka, algo]);
+        let ia = super::byte_arr(&mut vm, &iv_bytes);
+        let iv = crate::jdk::host(&mut vm, IV, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, IV, "<init>", "([B)V", &[iv, ia]);
+        let tj = crate::jdk::jstr(&mut vm, "AES/GCM/NoPadding");
+        let c1 = match crate::jdk::call(&mut vm, C, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[tj]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("cipher unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // GCM init may need GCMParameterSpec; try plain key+iv first
+        let ir = crate::jdk::call(&mut vm, C, "init", "", &[c1, V::I32(1), key, iv]);
+        assert!(ir.is_ok(), "GCM init must accept key+iv — graceful skip would vacuate the tamper assertion");
+        let pa = super::byte_arr(&mut vm, plain);
+        let er = crate::jdk::call(&mut vm, C, "doFinal", "", &[c1, pa]);
+        let mut ct: Vec<u8> = match er {
+            Ok(Some(Some(v))) => {
+                if let V::Ref(ah) = v {
+                    match vm.heap.get(ah) {
+                        Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| (crate::jdk::i32v(*x) & 0xff) as u8).collect(),
+                        _ => Vec::new(),
+                    }
+                } else {
+                    Vec::new()
+                }
+            }
+            other => panic!("encrypt unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        assert!(!ct.is_empty(), "ciphertext non-empty");
+        // tamper one byte
+        ct[0] ^= 0x01;
+        let ka2 = super::byte_arr(&mut vm, &key_bytes);
+        let key2 = crate::jdk::host(&mut vm, KS, crate::value::HostState::Empty);
+        let algo2 = crate::jdk::jstr(&mut vm, "AES");
+        let _ = crate::jdk::call(&mut vm, KS, "<init>", "([BLjava/lang/String;)V", &[key2, ka2, algo2]);
+        let ia2 = super::byte_arr(&mut vm, &iv_bytes);
+        let iv2 = crate::jdk::host(&mut vm, IV, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, IV, "<init>", "([B)V", &[iv2, ia2]);
+        let tj2 = crate::jdk::jstr(&mut vm, "AES/GCM/NoPadding");
+        let c2 = match crate::jdk::call(&mut vm, C, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[tj2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("cipher2 unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, C, "init", "", &[c2, V::I32(2), key2, iv2]);
+        let ca = super::byte_arr(&mut vm, &ct);
+        let dr = crate::jdk::call(&mut vm, C, "doFinal", "", &[c2, ca]);
+        assert!(dr.is_err(), "tampered GCM ciphertext MUST throw, got {:?}", matches!(dr, Ok(_)));
+    }
+
     /// AES-128 ECB FIPS-197 known-answer: the round-trip fuzz can't
     /// catch a systematically nonstandard cipher; the NIST vector can.
     #[test]

@@ -56676,3 +56676,7 @@ cont.8571: Base64 RFC 4648 vectors exact including the padding edges.
 
 cont.8572: UUID wire format pinned — group shapes, version-4 and variant
 bits, fromString round-trip.
+
+cont.8573: AES-GCM tamper detection pinned — flipped ciphertext bytes
+throw on decrypt (non-vacuity asserted: encryption engaged, init
+accepted).
