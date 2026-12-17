@@ -55238,3 +55238,17 @@ inconclusive probe this week traces back to it.
 cont.8405: executor/ForkJoinPool observability getters — honest sequential
 answers with width-correct returns (int counts vs long counts matter for
 move-result-wide dispatch).
+
+cont.8406 (saturation consolidation): corrected-methodology inventory
+scans (tuple-keyed arms included) now show COMPLETE coverage across:
+String deep, collections (List/Map/Set/Deque), Optional, java.time
+core+format, java.nio buffers/channels/files, zip read+write, crypto
+(CBC/GCM round-trips verified), regex (lookaround/backref/possessive),
+charset legacy encodings, concurrent atomics/locks/conditions/executors,
+io streams/readers/writers, net/URL/URI/http beans, math exact family,
+reflection, BigInteger/BigDecimal. Deliberate scope-cuts documented:
+VarHandle bitwise getAnd*, Calendar week-year, Locale unicode keys,
+HttpURLConnection allowUserInteraction, descendingSet view, zip extra
+fields — niche beans where unverified implementation is worse than the
+documented gap. Unit surface is saturated; continuing rotation is
+verification/robustness lanes plus the big deferred machinery.
