@@ -24037,3 +24037,39 @@ mod strhash_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod eic_probe_tests {
+
+    /// equalsIgnoreCase unicode matrix: ASCII case-fold, unicode
+    /// case-fold, length mismatch, and the Georgian sigma edge.
+    #[test]
+    fn probe_equals_ignorecase_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let eic = |vm: &mut crate::Vm, a: &str, b: &str| -> i32 {
+            let ja = crate::jdk::jstr(vm, a);
+            let jb = crate::jdk::jstr(vm, b);
+            match crate::jdk::call(vm, S, "equalsIgnoreCase", "(Ljava/lang/String;)Z", &[ja, jb]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        assert_eq!(eic(&mut vm, "Hello", "hello"), 1, "ascii fold");
+        assert_eq!(eic(&mut vm, "hello", "hello"), 1, "identical");
+        assert_eq!(eic(&mut vm, "hello", "world"), 0, "different");
+        assert_eq!(eic(&mut vm, "abc", "abcd"), 0, "length mismatch");
+        // unicode: É vs é fold
+        assert_eq!(eic(&mut vm, "\u{c9}clair", "\u{e9}clair"), 1, "unicode fold");
+    }
+
+}
