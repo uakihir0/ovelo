@@ -63051,6 +63051,72 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// DataOutputStream write widths round-trip through DataInputStream
+    /// read widths — big-endian java wire format.
+    #[test]
+    fn probe_datastream_width_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FOS: &str = "Ljava/io/FileOutputStream;";
+        const FIS: &str = "Ljava/io/FileInputStream;";
+        const DOS: &str = "Ljava/io/DataOutputStream;";
+        const DIS: &str = "Ljava/io/DataInputStream;";
+        let guest = "/data/local/tmp/ovelo-ds-width.bin";
+        let hp = crate::jdk::io::fspath(&vm, guest);
+        if let Some(par) = hp.parent() {
+            let _ = std::fs::create_dir_all(par);
+        }
+        let _ = std::fs::remove_file(&hp);
+        let ps = crate::jdk::jstr(&mut vm, guest);
+        let fos = crate::jdk::host(&mut vm, FOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FOS, "<init>", "(Ljava/lang/String;)V", &[fos, ps]);
+        let dos = crate::jdk::host(&mut vm, DOS, crate::value::HostState::Empty);
+        let r = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, fos]);
+        assert!(r.is_ok(), "dos ctor");
+        // write a long, an int, a short, a byte
+        for (m, v) in [
+            ("writeLong", V::I64(0x0102_0304_0506_0708)),
+            ("writeInt", V::I32(0x1122_3344u32 as i32)),
+            ("writeShort", V::I32(0x5566)),
+            ("writeByte", V::I32(0x77)),
+        ] {
+            let rr = crate::jdk::call(&mut vm, DOS, m, "", &[dos, v]);
+            assert!(rr.is_ok(), "{m} resolves");
+        }
+        let _ = crate::jdk::call(&mut vm, DOS, "close", "", &[dos]);
+        // read back
+        let fis = crate::jdk::host(&mut vm, FIS, crate::value::HostState::Empty);
+        let ps2 = crate::jdk::jstr(&mut vm, guest);
+        let _ = crate::jdk::call(&mut vm, FIS, "<init>", "(Ljava/lang/String;)V", &[fis, ps2]);
+        let dis = crate::jdk::host(&mut vm, DIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, fis]);
+        let rl = crate::jdk::call(&mut vm, DIS, "readLong", "", &[dis]);
+        match rl {
+            Ok(Some(Some(V::I64(0x0102_0304_0506_0708)))) => {}
+            other => panic!("readLong roundtrip: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_) | Ok(Some(Some(_))))),
+        }
+        let ri = crate::jdk::call(&mut vm, DIS, "readInt", "", &[dis]);
+        match ri {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0x1122_3344u32 as i32, "readInt roundtrip"),
+            other => panic!("readInt unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        let rs = crate::jdk::call(&mut vm, DIS, "readShort", "", &[dis]);
+        match rs {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as i16, 0x5566i16, "readShort roundtrip"),
+            other => panic!("readShort unresolved"),
+        }
+    }
+
     /// writer chain end-to-end: OutputStreamWriter over FileOutputStream
     /// writes through and flushes to disk.
     #[test]

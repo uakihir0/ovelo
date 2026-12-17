@@ -56451,3 +56451,6 @@ verified across 100 rounds.
 
 cont.8534: writer chain end-to-end verified (multibyte utf8 through
 OutputStreamWriter→FileOutputStream→disk).
+
+cont.8535: DataStream width round-trips verified (long/int/short/byte
+big-endian wire format).
