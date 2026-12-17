@@ -55747,3 +55747,16 @@ minted with the plain Future descriptor, so instanceof ScheduledFuture
 and getDelay on the returned shell don't resolve — needs a richer
 scheduled-future host object (deferred, moderate impact: polling apps
 rarely introspect the type).
+
+## cont.8404 — VLC reaches full media-library UI (unverified); nitter borderline
+
+`org.videolan.vlc` boots to its complete UI: cone logo, ARTISTS/ALBUMS/
+TRACKS/GENRES/PLAYLISTS tab strip, Video/Audio/Browse/Playlists/More bottom
+nav — but the library lists stay empty after 3+ min while fossify's MediaStore
+scan (cont.8375) populated correctly. VLC's own medialibrary indexer likely
+stalls on an async/permission path; NOT counted, canary for a future fix.
+`com.plexer0.nitter` renders its bundled "UPDATE Oct 10th" status page
+(text about X Corp. C&D letters, Aug/Sep 2026 dates — plausible but
+indistinguishable bundled-vs-live, not counted). `miccah.mpvremote` draws a
+real remote-control UI (seekbar, LIBRARY, subtitle toggle, ytsearch field)
+but needs a network mpv host — unverifiable here.
