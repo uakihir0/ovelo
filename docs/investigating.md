@@ -57191,3 +57191,6 @@ aot_fp_lane_atomic_and_threadid exercises all three with a hit counter;
 full suite green, clippy 0. Pin authoring note: vm.main_thread_h is 0 in
 a fresh test VM — the main thread object materializes lazily through
 jdk::main_thread().
+
+cont.8673: split-name classification matrix pin — density/abi/locale
+forms exact.

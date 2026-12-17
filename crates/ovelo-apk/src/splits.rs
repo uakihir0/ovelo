@@ -506,3 +506,30 @@ mod tests {
         assert!(names.contains(&"config.universal"));
     }
 }
+
+/// Split-name classification pins — android bundletool semantics for
+/// config split names.
+#[cfg(test)]
+mod split_kind_probe_tests {
+    use super::{split_kind, SplitKind};
+
+    #[test]
+    fn probe_split_kind_matrix() {
+        // base
+        assert!(matches!(split_kind(None), SplitKind::Base));
+        // feature splits carry no config prefix
+        assert!(matches!(split_kind(Some("videos")), SplitKind::Feature(_)));
+        // density buckets, named and numeric
+        assert!(matches!(split_kind(Some("config.xhdpi")), SplitKind::Density(320)));
+        assert!(matches!(split_kind(Some("config.xxhdpi")), SplitKind::Density(480)));
+        assert!(matches!(split_kind(Some("config.420dpi")), SplitKind::Density(420)));
+        // abi, hyphen and underscore forms
+        assert!(matches!(split_kind(Some("config.arm64-v8a")), SplitKind::Abi(_)));
+        assert!(matches!(split_kind(Some("config.arm64_v8a")), SplitKind::Abi(_)));
+        assert!(matches!(split_kind(Some("config.x86_64")), SplitKind::Abi(_)));
+        // locales
+        assert!(matches!(split_kind(Some("config.en")), SplitKind::Locale(_)));
+        assert!(matches!(split_kind(Some("config.en_US")), SplitKind::Locale(_)));
+        assert!(matches!(split_kind(Some("config.ja")), SplitKind::Locale(_)));
+    }
+}
