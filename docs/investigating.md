@@ -56002,3 +56002,12 @@ shared-storage/emulated/0/Download/ (ground truth). MediaStore scan →
 metadata extraction → list bind verified; playback unverified (input
 not attempted). Screenshot:
 docs/app-screenshots/com-atul-musicplayer-mediastore-scan-<hash>.png.
+
+cont.8478: zero-parameter trampoline slimming — compiled invokes with no
+logical parameters no longer take the thread-local argument pool for a
+zero-lane static call nor consult compact_plan_cache merely to iterate
+nothing. Controlled alternating release binaries (second 7-pair run):
+static typed trampoline 85-88ns → 80-84ns/invoke; constructor trampoline
+also trended downward but remained noise-dominated. Regression pin forces
+the lane off and proves a compiled zero-arg leaf still returns exactly
+through the typed trampoline.
