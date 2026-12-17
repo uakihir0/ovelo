@@ -57394,3 +57394,7 @@ exact, integral .0 suffix.
 
 cont.8713: String.hashCode java-formula oracle — 31-mult UTF-16 units
 exact incl. multibyte.
+
+cont.8511 VERIFIED 170 org.videolan.vlc — INTERACTIVE verification (top-downloaded app breakthrough): scripted semantic input drove VLC through its ENTIRE onboarding wizard — NEXT hit=true ×2-3 advanced through Welcome/permissions/theme pages, DONE hit=true fired, and the real main interface rendered: VLC header + cone, search action, VIDEOS/PLAYLISTS tabs, bottom navigation (Video/Audio/Browse/Playlists/More). Full onboarding → main-app navigation chain verified end-to-end. Honest caveats: media playback untested (the core value); video list empty (media permission flow untested); onboarding state does NOT persist across reboots (consistent with the SharedPreferences-write pin — reonboards every boot). Input-pump starvation still bites multi-event scripts (later events in a long script never fire — interleave target events early).
+
+cont.8512 INPUT METHOD STATUS: semantic clickview input works NOW (VLC, bullseye verified) — the earlier "input-script boot regression" was invocation error (missing run subcommand), corrected in cont.8508. Both input paths work: OVELO_INPUT_SCRIPT clickview for semantic targets (probabilistic, starves in long scripts) and host-side click.py CGEvent injection (reliable delivery, imprecise coordinates).
