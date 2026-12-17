@@ -30083,6 +30083,44 @@ fn zip_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
         );
         return Ok(Some(None));
     }
+    if name == "getComment" {
+        // EOCD scan: the end-of-central-directory record sits within the
+        // last 64K+22 bytes; its trailing variable-length comment is the
+        // archive comment ZipOutputStream.setComment wrote (java zip
+        // comments are raw bytes read as UTF-8 here).
+        if let Some(Obj::Host {
+            state: HostState::ZipArchive { bytes, .. },
+            ..
+        }) = vm.heap.get(h_of(args[0]))
+        {
+            let b = bytes;
+            let sig = 0x06054b50u32.to_le_bytes();
+            let lo = b.len().saturating_sub(22 + 0xFFFF);
+            let mut found: Option<String> = None;
+            let mut pos = b.len().saturating_sub(22);
+            loop {
+                if pos + 22 <= b.len() && b[pos..pos + 4] == sig {
+                    let clen = u16::from_le_bytes([b[pos + 20], b[pos + 21]]) as usize;
+                    if pos + 22 + clen == b.len() {
+                        found = Some(
+                            String::from_utf8_lossy(&b[pos + 22..pos + 22 + clen]).into_owned(),
+                        );
+                        break;
+                    }
+                }
+                if pos == lo || pos == 0 {
+                    break;
+                }
+                pos -= 1;
+            }
+            if let Some(c) = found {
+                if !c.is_empty() {
+                    return Ok(Some(Some(jstr(vm, &c))));
+                }
+            }
+        }
+        return Ok(Some(Some(V::Ref(0))));
+    }
     let archive = match args.first() {
         Some(V::Ref(h)) => match vm.heap.get(*h) {
             Some(Obj::Host {
@@ -30265,6 +30303,16 @@ fn zip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             }
             None
         }
+        "setComment" => {
+            // Archive-level comment written into the EOCD record at
+            // finish — java caps at 0xFFFF bytes (ZipFile.getComment
+            // reads it back; defect #232 family).
+            const P_ZIPOUT_COMMENT: u32 = u32::MAX - 1529;
+            let c = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let cv = jstr(vm, &c);
+            pseudo_set(vm, this, P_ZIPOUT_COMMENT, cv);
+            None
+        }
         "putNextEntry" => {
             // Read the entry name/method off the guest-constructed
             // ZipEntry; default DEFLATE matches the JDK when unset.
@@ -30433,7 +30481,14 @@ fn zip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                 push16(&mut archive, entries.len() as u16);
                 push32(&mut archive, central.len() as u32);
                 push32(&mut archive, cd_off);
-                push16(&mut archive, 0);
+                const P_ZIPOUT_COMMENT2: u32 = u32::MAX - 1529;
+                let comment = pseudo_get(vm, this, P_ZIPOUT_COMMENT2)
+                    .and_then(|v| sv(vm, v))
+                    .unwrap_or_default();
+                let cb = comment.as_bytes();
+                let clen = cb.len().min(0xFFFF) as u16;
+                push16(&mut archive, clen);
+                archive.extend_from_slice(&comment.as_bytes()[..clen as usize]);
                 stream_write_bytes(vm, out, &archive);
                 if name == "close" {
                     stream_forward0(vm, out, "close");
@@ -58977,6 +59032,99 @@ mod char_reader_fallback_probe_tests {
         match crate::jdk::call(&mut vm, CAR, "skip", "", &[r, V::I64(1)]) {
             Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "exhausted skip 0"),
             _ => panic!("skip unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod zip_comment_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// ZipOutputStream.setComment writes the EOCD comment; ZipFile
+    /// .getComment scans it back — the round-trip androids use for
+    /// archive metadata (defect #232 family).
+    #[test]
+    fn probe_zip_comment_roundtrip() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // write a zip with a comment into a ByteArrayOutputStream
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        let baos = host(&mut vm, BAOS, HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        const ZOS: &str = "Ljava/util/zip/ZipOutputStream;";
+        let zos = host(&mut vm, ZOS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ZOS, "<init>", "", &[zos, baos]);
+        let c = jstr(&mut vm, "test-archive-comment");
+        let r = crate::jdk::call(&mut vm, ZOS, "setComment", "", &[zos, c]);
+        assert!(r.is_ok(), "setComment accepted");
+        let _ = crate::jdk::call(&mut vm, ZOS, "finish", "", &[zos]);
+        // harvest the written bytes — try toByteArray first, then raw state
+        let written: Vec<u8> = match vm.heap.get(match baos { V::Ref(h) => h, _ => 0 }) {
+            Some(crate::value::Obj::Host {
+                state: HostState::Bytes(b, _),
+                ..
+            }) => b.as_ref().clone(),
+            other => panic!("baos state: {}", matches!(other, Some(_))),
+        };
+        assert!(!written.is_empty(), "zip bytes written");
+        // EOCD scan finds the comment in the raw bytes
+        let sig = 0x06054b50u32.to_le_bytes();
+        let pos = written
+            .windows(4)
+            .rposition(|w| w == sig)
+            .expect("eocd present");
+        let clen = u16::from_le_bytes([written[pos + 20], written[pos + 21]]) as usize;
+        assert_eq!(clen, 20, "comment length in eocd");
+        assert_eq!(
+            &written[pos + 22..pos + 22 + clen],
+            b"test-archive-comment",
+            "comment bytes in eocd"
+        );
+        // getComment on a ZipArchive carrying those bytes reads it back
+        let zf = host(
+            &mut vm,
+            "Ljava/util/zip/ZipFile;",
+            HostState::ZipArchive {
+                bytes: std::rc::Rc::new(written.clone()),
+                entries: std::rc::Rc::new(Vec::new()),
+                cert_der: None,
+            },
+        );
+        match crate::jdk::call(&mut vm, "Ljava/util/zip/ZipFile;", "getComment", "", &[zf]) {
+            Ok(Some(Some(v))) => assert_eq!(
+                sv(&vm, v).as_deref(),
+                Some("test-archive-comment"),
+                "round-trip comment"
+            ),
+            _ => panic!("getComment unresolved"),
+        }
+        // no-comment archive answers null
+        let mut bare = written.clone();
+        // truncate nothing — craft commentless by zeroing len field
+        bare[pos + 20] = 0;
+        bare[pos + 21] = 0;
+        bare.truncate(pos + 22);
+        let zf2 = host(
+            &mut vm,
+            "Ljava/util/zip/ZipFile;",
+            HostState::ZipArchive {
+                bytes: std::rc::Rc::new(bare),
+                entries: std::rc::Rc::new(Vec::new()),
+                cert_der: None,
+            },
+        );
+        match crate::jdk::call(&mut vm, "Ljava/util/zip/ZipFile;", "getComment", "", &[zf2]) {
+            Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "commentless null"),
+            _ => panic!("getComment unresolved"),
         }
     }
 }

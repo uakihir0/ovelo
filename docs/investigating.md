@@ -54464,3 +54464,10 @@ constant 5; setDaemon discarded + isDaemon constant false. java-exact
 fix: priority stores per-thread and round-trips, out-of-range throws
 IllegalArgumentException (never clamps), boundary 1/10 legal, daemon
 flag round-trips. Pseudo keys u32::MAX-1527/1528.
+
+cont.8356 (defect #232 family): zip archive comment round-trip —
+ZipOutputStream.setComment stores (0xFFFF-capped) and the EOCD writer
+emits len+bytes; ZipFile.getComment scans the EOCD tail (backwards over
+the last 64K+22) validating exact-end positioning, empty/absent answers
+null. Pinned end-to-end: write with comment, raw EOCD byte check,
+getComment round-trip, commentless null. Pseudo key u32::MAX-1529.
