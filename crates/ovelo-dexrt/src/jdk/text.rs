@@ -713,15 +713,46 @@ fn decfmt_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Optio
             }
             Some(None)
         }
-        "setRoundingMode" | "setCurrency" => Some(None),
+        "setRoundingMode" => {
+            // Round-trip the mode object — formatting application is the
+            // deeper lane, but dropping the value broke every audit that
+            // reads the configuration back (defect #236).
+            const P_DF_RM: u32 = u32::MAX - 1536;
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, P_DF_RM, v);
+            }
+            Some(None)
+        }
+        "getRoundingMode" => {
+            const P_DF_RM: u32 = u32::MAX - 1536;
+            Some(Some(pseudo_get(vm, this, P_DF_RM).unwrap_or(V::Ref(0))))
+        }
+        "setCurrency" => {
+            // java: the format's currency is configurable per-instance;
+            // the constant-USD answer misrendered every non-dollar
+            // currency format (defect #236).
+            const P_DF_CUR: u32 = u32::MAX - 1535;
+            if let Some(v) = args.get(1).copied() {
+                pseudo_set(vm, this, P_DF_CUR, v);
+            }
+            Some(None)
+        }
         // The format's currency is the default locale's — the same
         // region logic Currency.getInstance(Locale) applies; callers
         // render `getSymbol` off it.
-        "getCurrency" => Some(Some(host(
-            vm,
-            "Ljava/util/Currency;",
-            HostState::StrBuf("USD".into()),
-        ))),
+        "getCurrency" => {
+            const P_DF_CUR: u32 = u32::MAX - 1535;
+            if let Some(v @ V::Ref(h)) = pseudo_get(vm, this, P_DF_CUR) {
+                if h != 0 {
+                    return Some(Some(v));
+                }
+            }
+            Some(Some(host(
+                vm,
+                "Ljava/util/Currency;",
+                HostState::StrBuf("USD".into()),
+            )))
+        }
         "getMinimumFractionDigits" => Some(Some(V::I32(
             pseudo_get(vm, this, P_DF_MINFRAC).map(i64v).unwrap_or(0) as i32,
         ))),
@@ -4938,6 +4969,53 @@ mod df_digits_probe_tests {
         match crate::jdk::call(&mut vm, DF, "isParseBigDecimal", "", &[df2]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "default false"),
             _ => panic!("isParseBigDecimal unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod df_currency_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// defect #236 — DecimalFormat.setCurrency discarded with getCurrency
+    /// constant USD; setRoundingMode discarded with no getter at all.
+    #[test]
+    fn probe_df_currency_rounding_roundtrips() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DF: &str = "Ljava/text/DecimalFormat;";
+        let df = host(&mut vm, DF, HostState::Empty);
+        let pat = jstr(&mut vm, "#,##0.00");
+        let _ = crate::jdk::call(&mut vm, DF, "<init>", "", &[df, pat]);
+        // default currency USD-ish object
+        match crate::jdk::call(&mut vm, DF, "getCurrency", "", &[df]) {
+            Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(h) if h != 0), "default currency nonnull"),
+            _ => panic!("getCurrency unresolved"),
+        }
+        // setCurrency(EUR object) round-trips
+        let eur = host(&mut vm, "Ljava/util/Currency;", HostState::StrBuf("EUR".into()));
+        let r = crate::jdk::call(&mut vm, DF, "setCurrency", "", &[df, eur]);
+        assert!(r.is_ok(), "setCurrency accepted");
+        match crate::jdk::call(&mut vm, DF, "getCurrency", "", &[df]) {
+            Ok(Some(Some(v))) => assert!(v == eur, "currency round-trips"),
+            _ => panic!("getCurrency unresolved"),
+        }
+        // rounding mode round-trips
+        let rm = host(&mut vm, "Ljava/math/RoundingMode;", HostState::StrBuf("HALF_UP".into()));
+        let r = crate::jdk::call(&mut vm, DF, "setRoundingMode", "", &[df, rm]);
+        assert!(r.is_ok(), "setRoundingMode accepted");
+        match crate::jdk::call(&mut vm, DF, "getRoundingMode", "", &[df]) {
+            Ok(Some(Some(v))) => assert!(v == rm, "rounding mode round-trips"),
+            _ => panic!("getRoundingMode unresolved"),
         }
     }
 }

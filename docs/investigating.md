@@ -54584,3 +54584,9 @@ the input fields rather than the grey stepper boxes, so hit targets are ambiguou
 combined with input intermittency (cont.8270) the null result is inconclusive.
 Recorded for the layout-defect class: stepper/EditText composite layouts misplace
 adornments.
+
+cont.8363 (defect #236): DecimalFormat.setCurrency discarded with
+getCurrency constant USD (non-dollar currency formats misconfigured);
+setRoundingMode discarded with no getter. Both round-trip per-instance;
+application of rounding/currency to format output documented as the
+deeper lane. Pseudo keys u32::MAX-1535/1536.
