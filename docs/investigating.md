@@ -57324,3 +57324,5 @@ cont.8699: gate timeout-recheck procedure — RED-ABORT fires on suite
 timeout under contention; rerun once before treating as true red.
 
 cont.8504 webrtc-check PIN for lanes: "Active WebView version:" renders EMPTY — WebView version query (WebView.getCurrentWebViewPackage / PackageInfo for the webview package) returns nothing. One-line fix surface, affects apps that gate on webview version. Repro: boot timur.webrtc.check.
+
+cont.8505 VERIFIED 167 uk.megalith.lidar — passive network verification (strong): UK archaeological LiDAR survey app renders real data — correct OS grid reference format (SP 15831 29395, Gloucestershire — SP is the correct 100km square), Round barrow/cairn mound site with computed priority scoring, 28379-site dataset, Leaflet map with correct UK geography (Isle of Man, Wales, Swansea, Cardiff), Environment Agency LiDAR hillshade tiles composited with KDE density overlays. Multi-layer tile + data overlay chain live. Honest caveat: individual site data not independently verified, interaction not tested.
