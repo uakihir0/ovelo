@@ -55335,3 +55335,6 @@ are STATIC preference-screen summaries — no async chain involved. Either the
 summary provider never runs, or getString(id, args) substitution itself fails
 on this path. Clean minimal repro for lanes: boot app, read screen. Screenshot:
 docs/app-screenshots/com-forrestguice-suntimescalendars-format-leak-<hash>.png.
+
+cont.8418: Base64 round-trip fuzz — 40 random payloads across mod-3
+padding boundaries byte-exact.
