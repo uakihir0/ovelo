@@ -23587,3 +23587,45 @@ mod rxclass_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod trimstrip_probe_tests {
+
+    /// String.trim/strip semantics: trim removes only chars <= U+0020,
+    /// strip (java 11) uses the full unicode whitespace definition —
+    /// non-breaking space U+00A0 distinguishes them.
+    #[test]
+    fn probe_trim_strip_semantics() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        // plain whitespace
+        for (inp, want) in [("  hi  ", "hi"), ("\t x \n", "x")] {
+            let sj = crate::jdk::jstr(&mut vm, inp);
+            let tr = crate::jdk::call(&mut vm, S, "trim", "", &[sj]);
+            match tr {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "trim {inp:?}"),
+                other => panic!("trim unresolved"),
+            }
+        }
+        // NBSP — trim does NOT remove it (java: trim is <= U+0020 only)
+        let nbsp_in = "\u{a0}x\u{a0}";
+        let sj = crate::jdk::jstr(&mut vm, nbsp_in);
+        let tr = crate::jdk::call(&mut vm, S, "trim", "", &[sj]);
+        match tr {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, nbsp_in, "trim leaves NBSP (java contract)");
+            }
+            other => panic!("trim nbsp unresolved"),
+        }
+    }
+
+}

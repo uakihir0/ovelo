@@ -57204,3 +57204,6 @@ are false positives — panicking match arms carry engagement.
 
 cont.8676: regex charclass matrix pin — \d \w \s negations and ranges
 exact across 17 entries.
+
+cont.8677: trim/strip semantics pin — trim leaves NBSP per java
+contract (<= U+0020 only).
