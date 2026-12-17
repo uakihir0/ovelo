@@ -55596,3 +55596,14 @@ cont.8454: clippy sweep — 19 unused imports in jdk test modules removed
 explicit crate::V / HostState imports redundant). Remaining style-class
 warnings in shared production files (lib.rs/aot.rs/value.rs) documented
 as the concurrent session's territory.
+
+cont.8455: full-corpus real-APK scan — the sample corpus is 102 APKs but
+the real-APK pins capped at take(4..8); new corpus probe parses manifest
++ arsc across ALL of them: 99/102 parse clean (the 3 misses are failed
+downloads — HTML error pages saved with .apk extensions, corpus noise,
+not parser defects). The naive local-header zip walker was the real gap:
+entries written with data descriptors (GP flag bit 3) desync it;
+rewritten as a central-directory walk, also 10x faster (1.4s vs 13.8s).
+dex-side pin extended likewise: 98/102 APKs, 2,498,971 methods parsed
+with a 90%-of-corpus floor assertion — parser regressions now surface
+against the full real-world corpus instead of a 4-file sample.

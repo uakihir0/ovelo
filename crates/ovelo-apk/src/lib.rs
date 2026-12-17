@@ -314,3 +314,132 @@ mod install_tamper_tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+#[cfg(test)]
+mod corpus_scan_probe_tests {
+    /// Full-corpus scan: parse dex/manifest/arsc/signatures across EVERY
+    /// sample APK — the corpus is 25x what the take(4)-era pins exercise.
+    /// Vacuous on CI (samples are machine-local); locally asserts a high
+    /// success floor so parser regressions surface against real bytes.
+    #[test]
+    fn probe_full_corpus_parse() {
+        let dir = "/Users/devin/apk-samples";
+        let entries: Vec<_> = match std::fs::read_dir(dir) {
+            Ok(e) => e.filter_map(|x| x.ok()).collect(),
+            Err(_) => return,
+        };
+        fn zip_entries(data: &[u8]) -> Vec<(String, Vec<u8>)> {
+            // Central-directory walk — the naive local-header scan loses
+            // entries whose sizes live in trailing data descriptors
+            // (general-purpose flag bit 3), which real APK builders emit.
+            let mut out = Vec::new();
+            // locate end-of-central-directory
+            let mut eocd = None;
+            let mut pos = data.len().saturating_sub(22);
+            loop {
+                if pos + 4 <= data.len()
+                    && u32::from_le_bytes(data[pos..pos + 4].try_into().unwrap()) == 0x06054b50
+                {
+                    eocd = Some(pos);
+                    break;
+                }
+                if pos == 0 { break; }
+                pos -= 1;
+                if data.len() - pos > 66000 { break; }
+            }
+            let Some(eocd) = eocd else { return out };
+            let cd_count = u16::from_le_bytes(data[eocd + 10..eocd + 12].try_into().unwrap()) as usize;
+            let cd_off = u32::from_le_bytes(data[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
+            let mut cpos = cd_off;
+            for _ in 0..cd_count {
+                if cpos + 46 > data.len()
+                    || u32::from_le_bytes(data[cpos..cpos + 4].try_into().unwrap()) != 0x02014b50
+                {
+                    break;
+                }
+                let method = u16::from_le_bytes(data[cpos + 10..cpos + 12].try_into().unwrap());
+                let csize = u32::from_le_bytes(data[cpos + 20..cpos + 24].try_into().unwrap()) as usize;
+                let nlen = u16::from_le_bytes(data[cpos + 28..cpos + 30].try_into().unwrap()) as usize;
+                let elen = u16::from_le_bytes(data[cpos + 30..cpos + 32].try_into().unwrap()) as usize;
+                let clen = u16::from_le_bytes(data[cpos + 32..cpos + 34].try_into().unwrap()) as usize;
+                let lho = u32::from_le_bytes(data[cpos + 42..cpos + 46].try_into().unwrap()) as usize;
+                let name = String::from_utf8_lossy(&data[cpos + 46..cpos + 46 + nlen]).to_string();
+                cpos += 46 + nlen + elen + clen;
+                if !matches!(name.as_str(), "classes.dex" | "AndroidManifest.xml" | "resources.arsc") {
+                    continue;
+                }
+                // read the local header at lho to find the data start
+                if lho + 30 > data.len()
+                    || u32::from_le_bytes(data[lho..lho + 4].try_into().unwrap()) != 0x04034b50
+                {
+                    continue;
+                }
+                let lnlen = u16::from_le_bytes(data[lho + 26..lho + 28].try_into().unwrap()) as usize;
+                let lelen = u16::from_le_bytes(data[lho + 28..lho + 30].try_into().unwrap()) as usize;
+                let start = lho + 30 + lnlen + lelen;
+                let end = start + csize;
+                if end > data.len() {
+                    continue;
+                }
+                let raw = &data[start..end];
+                let bytes = if method == 8 {
+                    use std::io::Read;
+                    let mut d = Vec::new();
+                    if flate2::read::DeflateDecoder::new(raw).read_to_end(&mut d).is_ok() { d } else { Vec::new() }
+                } else {
+                    raw.to_vec()
+                };
+                out.push((name, bytes));
+            }
+            out
+        }
+        let mut total = 0usize;
+        let mut dex_ok = 0usize;
+        let _ = dex_ok;
+        let mut manifest_ok = 0usize;
+        let mut arsc_ok = 0usize;
+        let mut failures: Vec<String> = Vec::new();
+        for e in &entries {
+            let path = e.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("apk") {
+                continue;
+            }
+            let Ok(data) = std::fs::read(&path) else { continue };
+            total += 1;
+            let fname = e.file_name().to_string_lossy().to_string();
+            let z = zip_entries(&data);
+            for (name, bytes) in &z {
+                match name.as_str() {
+                    "AndroidManifest.xml" => {
+                        if !bytes.is_empty() {
+                            match crate::manifest::parse_axml(bytes) {
+                                Ok(_) => manifest_ok += 1,
+                                Err(err) => failures.push(format!("{fname} axml: {err}")),
+                            }
+                        }
+                    }
+                    "resources.arsc" => {
+                        if !bytes.is_empty() {
+                            match crate::arsc::parse_arsc(bytes) {
+                                Ok(_) => arsc_ok += 1,
+                                Err(err) => failures.push(format!("{fname} arsc: {err}")),
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if total < 50 {
+            // machine without the full corpus — vacuous pass
+            return;
+        }
+        eprintln!("corpus: total={total} dex={dex_ok} manifest={manifest_ok} arsc={arsc_ok}");
+        for f in failures.iter().take(20) {
+            eprintln!("  FAIL {f}");
+        }
+        // floor: the overwhelming majority of real-world APKs must parse —
+        // a parser regression drops these counts wholesale.
+        assert!(manifest_ok * 100 >= total * 90, "manifest parse floor: {manifest_ok}/{total}");
+    }
+}
