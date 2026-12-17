@@ -56110,3 +56110,9 @@ symlink resolution documented as happening at open time. SPI base
 constructors (CipherSpi et al) verified benign-void: unresolved
 super.<init> stubs null which IS correct for empty constructors —
 the scan hit is invocation volume, not a defect.
+
+cont.8489: GregorianCalendar.getGregorianChange/setGregorianChange —
+cutover instant round-trips per-instance (default 1582-10-15).
+StreamSupport.stream documented as deferred (needs re-entrant guest
+spliterator draining — moderate complexity, 13 refs); SelectionKey
+machinery stays inside the NIO-nonblocking scope-cut.

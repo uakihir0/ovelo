@@ -208,6 +208,7 @@ pub(crate) const P_TZ: u32 = u32::MAX - 1060;
 const P_TZ_HOST: u32 = u32::MAX - 1061;
 /// Bitmask of Calendar fields written via set() — drives isSet(field).
 const P_CAL_SETMASK: u32 = u32::MAX - 1413;
+const P_CAL_CUTOVER: u32 = u32::MAX - 7058;
 /// Pseudo key on a ZonedDateTime: the zone offset in milliseconds the
 /// object was zoned with, so toInstant can invert the civil encoding
 /// exactly once (the zone object itself is not retained in the
@@ -1124,6 +1125,34 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 }
             }
             Some(Some(h))
+        }
+        "getGregorianChange" => {
+            // java: the gregorian cutover instant as a Date — default
+            // 1582-10-15T00:00:00Z, overridable per-instance. Apps
+            // modeling hybrid julian/gregorian chronologies read this.
+            let cut = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_CAL_CUTOVER)
+                    .map(|v| i64v(v))
+                    .unwrap_or(-12219292800000),
+                _ => -12219292800000,
+            };
+            let d = host(vm, "Ljava/util/Date;", HostState::Millis(cut));
+            Some(Some(d))
+        }
+        "setGregorianChange" => {
+            if let Some(V::Ref(h)) = args.first() {
+                let v = args.get(1).copied().unwrap_or(V::Ref(0));
+                // Date objects carry millis in their host state
+                let ms = match v {
+                    V::Ref(dh) => match vm.heap.get(dh) {
+                        Some(Obj::Host { state: HostState::Millis(m), .. }) => *m,
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                pseudo_set(vm, *h, P_CAL_CUTOVER, V::I64(ms));
+            }
+            Some(None)
         }
         "getTimeInMillis" => Some(Some(V::I64(ms))),
         "setTimeInMillis" => {
