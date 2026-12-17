@@ -56231,3 +56231,9 @@ virtually).
 cont.8502: DocumentBuilderFactory.setXIncludeAware resolution (was
 fully unresolved — xinclude processing itself remains unimplemented,
 but the configuration call no longer breaks factory setup chains).
+
+cont.8503: crypto key-spec carrier batch — DH public/private (y|x,p,g),
+DSA key specs (y|x,p,q,g), RC2/RC5 parameter shapes, DES key bytes,
+PSource$PSpecified value, RSAKeyGenParameterSpec — all positional
+round-trips keyed on each constructor shape, oracle-pinned for the
+positional distinctness.

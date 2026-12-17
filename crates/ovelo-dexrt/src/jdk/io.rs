@@ -254,6 +254,16 @@ pub(crate) fn call(
         || class == "Ljava/security/spec/ECPrivateKeySpec;"
         || class == "Ljava/security/spec/ECPoint;"
         || class == "Ljava/security/spec/EllipticCurve;"
+        || class == "Ljava/security/spec/ECFieldFp;"
+        || class == "Ljava/security/spec/RSAKeyGenParameterSpec;"
+        || class == "Ljava/security/spec/DSAPublicKeySpec;"
+        || class == "Ljava/security/spec/DSAPrivateKeySpec;"
+        || class == "Ljavax/crypto/spec/DHPublicKeySpec;"
+        || class == "Ljavax/crypto/spec/DHPrivateKeySpec;"
+        || class == "Ljavax/crypto/spec/DESKeySpec;"
+        || class == "Ljavax/crypto/spec/RC2ParameterSpec;"
+        || class == "Ljavax/crypto/spec/RC5ParameterSpec;"
+        || class == "Ljavax/crypto/spec/PSource$PSpecified;"
     {
         // generic value carriers: constructor args store positionally,
         // named getters read them back. Curve/point modeling proper is
@@ -273,6 +283,10 @@ pub(crate) fn call(
             "getP" | "getG" | "getQ" | "getCurve" | "getGenerator" | "getOrder"
             | "getW" | "getS" | "getParams" | "getSpec" | "getDigestAlgorithm"
             | "getAffineX" | "getAffineY" | "getA" | "getB" | "getField" | "getSeed"
+            | "getFieldSize" | "getValue" | "getEffectiveKeyBits" | "getWordSize"
+            | "getRounds" | "getVersion" | "getIterationCount" | "getIV"
+            | "getX" | "getY" | "getPSource" | "getKeySpec"
+            | "getKeysize" | "getPublicExponent" | "getKey"
             | "getMGFAlgorithm" | "getMGFParameters" | "getName" => {
                 // positional read-back keyed on the java constructor
                 // shape per class: DSA(p,q,g) → P/Q/G at slots 1/2/3;
@@ -296,6 +310,28 @@ pub(crate) fn call(
                     (_, "getB") => P_DATA3,
                     (_, "getField") => P_DATA,
                     (_, "getSeed") => P_DATA4,
+                    ("Ljava/security/spec/RSAKeyGenParameterSpec;", "getKeysize") => P_DATA,
+                    ("Ljava/security/spec/RSAKeyGenParameterSpec;", "getPublicExponent") => P_DATA2,
+                    (_, "getKey") => P_DATA,
+                    (_, "getValue") => P_DATA,
+                    // DH key specs: (y|x, p, g)
+                    ("Ljavax/crypto/spec/DHPublicKeySpec;", "getY") => P_DATA,
+                    ("Ljavax/crypto/spec/DHPrivateKeySpec;", "getX") => P_DATA,
+                    ("Ljavax/crypto/spec/DHPublicKeySpec;", "getP") | ("Ljavax/crypto/spec/DHPrivateKeySpec;", "getP") => P_DATA2,
+                    ("Ljavax/crypto/spec/DHPublicKeySpec;", "getG") | ("Ljavax/crypto/spec/DHPrivateKeySpec;", "getG") => P_DATA3,
+                    // DSA key specs: (y|x, p, q, g)
+                    ("Ljava/security/spec/DSAPublicKeySpec;", "getY") => P_DATA,
+                    ("Ljava/security/spec/DSAPrivateKeySpec;", "getX") => P_DATA,
+                    ("Ljava/security/spec/DSAPublicKeySpec;", "getP") | ("Ljava/security/spec/DSAPrivateKeySpec;", "getP") => P_DATA2,
+                    ("Ljava/security/spec/DSAPublicKeySpec;", "getQ") | ("Ljava/security/spec/DSAPrivateKeySpec;", "getQ") => P_DATA3,
+                    ("Ljava/security/spec/DSAPublicKeySpec;", "getG") | ("Ljava/security/spec/DSAPrivateKeySpec;", "getG") => P_DATA4,
+                    // RC2/RC5 shapes
+                    ("Ljavax/crypto/spec/RC2ParameterSpec;", "getEffectiveKeyBits") => P_DATA,
+                    ("Ljavax/crypto/spec/RC2ParameterSpec;", "getIV") => P_DATA2,
+                    ("Ljavax/crypto/spec/RC5ParameterSpec;", "getVersion") => P_DATA,
+                    ("Ljavax/crypto/spec/RC5ParameterSpec;", "getRounds") => P_DATA2,
+                    ("Ljavax/crypto/spec/RC5ParameterSpec;", "getWordSize") => P_DATA3,
+                    ("Ljavax/crypto/spec/RC5ParameterSpec;", "getIV") => P_DATA4,
                     (_, "getName") => P_DATA,
                     (_, "getDigestAlgorithm") => P_DATA,
                     (_, "getMGFAlgorithm") => P_DATA2,
@@ -62422,6 +62458,51 @@ mod ec_carrier_probe_tests {
             match r {
                 Ok(Some(Some(v))) => assert_eq!(v, expect, "{m} positional"),
                 other => panic!("{m} unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
+    /// DH/RC5 key-spec positional round-trips — the extended generic
+    /// carrier keying for the crypto-spec batch.
+    #[test]
+    fn probe_dh_rc5_spec_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DH: &str = "Ljavax/crypto/spec/DHPublicKeySpec;";
+        let spec = crate::jdk::host(&mut vm, DH, crate::value::HostState::Empty);
+        let y = crate::jdk::jstr(&mut vm, "Y");
+        let pv = crate::jdk::jstr(&mut vm, "P");
+        let gv = crate::jdk::jstr(&mut vm, "G");
+        let _ = crate::jdk::call(&mut vm, DH, "<init>", "", &[spec, y, pv, gv]);
+        for (m, expect) in [("getY", y), ("getP", pv), ("getG", gv)] {
+            let r = crate::jdk::call(&mut vm, DH, m, "", &[spec]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(v, expect, "{m} positional"),
+                other => panic!("{m} unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+        // RC5ParameterSpec(version, rounds, wordSize, iv) distinctness
+        const RC5: &str = "Ljavax/crypto/spec/RC5ParameterSpec;";
+        let rc5 = crate::jdk::host(&mut vm, RC5, crate::value::HostState::Empty);
+        let ver = crate::jdk::jstr(&mut vm, "V");
+        let rnd = crate::jdk::jstr(&mut vm, "R");
+        let ws = crate::jdk::jstr(&mut vm, "W");
+        let iv = crate::jdk::jstr(&mut vm, "I");
+        let _ = crate::jdk::call(&mut vm, RC5, "<init>", "", &[rc5, ver, rnd, ws, iv]);
+        for (m, expect) in [("getVersion", ver), ("getRounds", rnd), ("getWordSize", ws), ("getIV", iv)] {
+            let r = crate::jdk::call(&mut vm, RC5, m, "", &[rc5]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(v, expect, "{m} positional"),
+                other => panic!("rc5 {m} unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
             }
         }
     }
