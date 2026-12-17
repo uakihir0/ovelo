@@ -56931,3 +56931,6 @@ cross-conversions exact.
 
 cont.8616: String.format numeric width oracle fuzz — right-aligned
 space-padding exact for random signs/widths.
+
+cont.8617: String.hashCode formula fuzz — 31x+c with i32 overflow
+semantics exact across random strings.
