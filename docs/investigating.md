@@ -55975,3 +55975,12 @@ interface laneish sites, matching the predicted jsoup+kotlinx combined
 delta. Regression pin covers positive kotlinx-io laning and negative fp6
 fallback; coroutines remain deliberately filtered because they are the
 runtime's semantic scheduler/continuation machinery.
+
+cont.8477: compiled-return metadata — `run_native` no longer reparses the
+owning dex method/proto/type descriptor on every dispatch just to rebuild
+the return `V`; the immutable return-shape tag travels in AOT metadata
+alongside register shape/rooting. Controlled alternating release binaries
+(7 pairs): static typed trampoline 107-110ns → 82-86ns/invoke while lane
+stayed 9-10ns; constructor-loop trampoline also trended 209-219 → 185-212ns
+against noise. Regression pin asserts compile-time tags and exact int/long/
+float/double/reference/void results.
