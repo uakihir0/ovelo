@@ -56514,3 +56514,10 @@ violation edges throw/behave per contract.
 
 cont.8548: URL codec round-trip fuzz — unreserved pass-through +
 multibyte round-trips, all clean.
+
+cont.8549: default-zone investigation CLOSED as correct — the VM's
+/etc/localtime is genuinely US/Pacific (GMT-08:00 in winter); the
+session-clock JST display is harness-side. TimeZone.getDefault was
+correctly answering the host zone all along; the letter pin was fixed
+to explicit UTC, which is the right pattern for zone-sensitive
+assertions.

@@ -5346,6 +5346,62 @@ mod bidi_run_probe_tests {
     }
 
 
+
+
+    /// SimpleDateFormat pattern-letter depth: the common letter set
+    /// formats correctly for a known instant.
+    #[test]
+    fn probe_simpledateformat_letters() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        const D: &str = "Ljava/util/Date;";
+        // 2024-03-15T14:30:45.123 UTC-ish
+        let ms: i64 = 1710513045123;
+        let date = crate::jdk::host(&mut vm, D, crate::value::HostState::Millis(ms));
+        for (pat, must_contain) in [
+            ("yyyy", vec!["2024"]),
+            ("MM", vec!["03"]),
+            ("dd", vec!["15"]),
+            ("HH", vec!["14"]),
+            ("mm", vec!["30"]),
+            ("ss", vec!["45"]),
+            ("yyyy-MM-dd", vec!["2024-03-15"]),
+            ("HH:mm:ss", vec!["14:30:45"]),
+            ("SSS", vec!["123"]),
+        ] {
+            let pj = crate::jdk::jstr(&mut vm, pat);
+            let sdf = crate::jdk::host(&mut vm, SDF, crate::value::HostState::Empty);
+            let r = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[sdf, pj]);
+            assert!(r.is_ok(), "sdf ctor {pat}");
+            // pin in UTC — zone-dependent fields otherwise track the
+            // host zone
+            let utcj = crate::jdk::jstr(&mut vm, "UTC");
+            if let Ok(Some(Some(tz))) = crate::jdk::call(&mut vm, "Ljava/util/TimeZone;", "getTimeZone", "", &[utcj]) {
+                let _ = crate::jdk::call(&mut vm, SDF, "setTimeZone", "", &[sdf, tz]);
+            }
+            let fr = crate::jdk::call(&mut vm, SDF, "format", "", &[sdf, date]);
+            match fr {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    for mc in &must_contain {
+                        assert!(got.contains(mc), "pattern {pat} → {got:?} missing {mc}");
+                    }
+                }
+                other => panic!("format unresolved for {pat}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
     /// reorderVisually adversarial cases: multiple disjoint odd runs,
     /// level-2 (even higher) runs NOT reversed, empty ranges safe.
     #[test]
