@@ -1148,41 +1148,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
         // invoke, before frame entry. Leave that case to the ordinary
         // dispatcher rather than reproducing the throw inside the lane.
         let null_receiver = kind_tag != 3 && raw.first().copied().unwrap_or(0) == 0;
-        if !null_receiver {
-            let receiver_lane = raw.first().copied().unwrap_or(0) as u32;
-            let lane_target = vm.compiled_lane_target(callee_midx, kind_tag, nargs, receiver_lane);
-            #[cfg(feature = "lanecensus")]
-            lane_census_note(vm, callee_midx, kind_tag, lane_target.is_some());
-            if let Some((f, resolved, nregs, ins, needs_rooting)) = lane_target {
-                #[cfg(test)]
-                {
-                    vm.aot_lane_hits.set(vm.aot_lane_hits.get() + 1);
-                }
-                #[allow(unsafe_code)]
-                let ret = unsafe { vm.run_native_lane(f, resolved, nregs, ins, needs_rooting, raw, trap) };
-                // The ordinary interpreter/trampoline boundary annotates an
-                // escaping throwable or VM error with the invoking frame.
-                // The lane intentionally shares the raw trap byte, but it
-                // must not skip that guest-visible boundary attribution.
-                let status = unsafe { *trap };
-                if status == TRAP_GUEST_THROW {
-                    let caller = vm.describe_method(caller_midx);
-                    if let Some(Obj::Throwable { detail, .. }) = vm.heap.get_mut(ret as u32) {
-                        *detail = format!("{} in {}", detail, caller);
-                    }
-                } else if status == TRAP_VM_ERROR {
-                    let caller = vm.describe_method(caller_midx);
-                    AOT_VM_ERROR.with(|c| {
-                        let mut slot = c.borrow_mut();
-                        if let Some(e) = slot.take() {
-                            let detail = format!("{e} in {caller}");
-                            *slot = Some(e.with_detail(detail));
-                        }
-                    });
-                }
-                return ret;
-            }
-        }
+        let fp = vm.fastpath_of(callee_midx);
         // Fastpath lane (cont.8489 frontier A): a callee that is itself a
         // pure host fast path must not lane, but routing it through the
         // typed trampoline + ordinary invoke pays scaffolding the fast
@@ -1199,7 +1165,6 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 std::env::var_os("OVELO_NO_SWTFAST").is_none()
                     && std::env::var_os("OVELO_NO_FP_OIC").is_none()
             });
-            let fp = vm.fastpath_of(callee_midx);
             #[cfg(feature = "lanecensus")]
             let fp_note = |vm: &Vm| lane_census_note(vm, callee_midx, kind_tag + 8, true);
             #[cfg(not(feature = "lanecensus"))]
@@ -1357,6 +1322,69 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                             vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                         }
                         return aot_v_bits(v);
+                    }
+                }
+            }
+            // fp==19 — `String.charAt(I)`: String is final so the exact
+            // identity covers every receiver; the lane fires only for
+            // Obj::Str receivers whose content is ASCII, where the host
+            // implementation is a pure bounds-checked byte read. Non-ASCII
+            // content, non-Str string representations and out-of-range
+            // indexes all fall through to the exact host path.
+            {
+                static CAC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let cac = *CAC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_CHARAT_LANE").is_none()
+                });
+                if cac && fp == 19 && nargs == 2 && !null_receiver {
+                    let h = raw[0] as u32;
+                    let idx = raw[1] as i32;
+                    if let Some(Obj::Str(t)) = vm.heap.get(h) {
+                        if t.is_ascii() {
+                            let len = t.len();
+                            if idx >= 0 && (idx as usize) < len {
+                                let r = t.as_bytes()[idx as usize] as i32;
+                                fp_note(vm);
+                                #[cfg(test)]
+                                {
+                                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                                }
+                                return r as i64;
+                            }
+                        }
+                    }
+                }
+            }
+            // fp==20 — `String.equals(Object)`: final class, exact
+            // identity. The lane fires only when both operands are
+            // Obj::Str, where the host implementation is exactly the
+            // content comparison; every other shape (including non-Str
+            // string representations and non-string arguments) falls
+            // through — note the host path's sv-defaulting makes even
+            // the argument type significant, so no loosening here.
+            {
+                static SEQC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let seq = *SEQC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_STREQ_LANE").is_none()
+                });
+                if seq && fp == 20 && nargs == 2 && !null_receiver {
+                    let h1 = raw[0] as u32;
+                    let h2 = raw[1] as u32;
+                    if h2 != 0 {
+                        let both = match (vm.heap.get(h1), vm.heap.get(h2)) {
+                            (Some(Obj::Str(a)), Some(Obj::Str(b))) => Some(a == b),
+                            _ => None,
+                        };
+                        if let Some(eq) = both {
+                            fp_note(vm);
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return eq as i64;
+                        }
                     }
                 }
             }
@@ -1628,6 +1656,49 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                         }
                     }
                 }
+            }
+        }
+        // A fp-tagged callee that fell through its lane arms is a
+        // permanent dex-lane miss by construction (the audit keys
+        // permanent_miss on fastpath_of != 0); skip the audit cost
+        // but preserve census visibility of the fallthrough.
+        #[cfg(feature = "lanecensus")]
+        if fp != 0 {
+            lane_census_note(vm, callee_midx, kind_tag, false);
+        }
+        if !null_receiver && fp == 0 {
+            let receiver_lane = raw.first().copied().unwrap_or(0) as u32;
+            let lane_target = vm.compiled_lane_target(callee_midx, kind_tag, nargs, receiver_lane);
+            #[cfg(feature = "lanecensus")]
+            lane_census_note(vm, callee_midx, kind_tag, lane_target.is_some());
+            if let Some((f, resolved, nregs, ins, needs_rooting)) = lane_target {
+                #[cfg(test)]
+                {
+                    vm.aot_lane_hits.set(vm.aot_lane_hits.get() + 1);
+                }
+                #[allow(unsafe_code)]
+                let ret = unsafe { vm.run_native_lane(f, resolved, nregs, ins, needs_rooting, raw, trap) };
+                // The ordinary interpreter/trampoline boundary annotates an
+                // escaping throwable or VM error with the invoking frame.
+                // The lane intentionally shares the raw trap byte, but it
+                // must not skip that guest-visible boundary attribution.
+                let status = unsafe { *trap };
+                if status == TRAP_GUEST_THROW {
+                    let caller = vm.describe_method(caller_midx);
+                    if let Some(Obj::Throwable { detail, .. }) = vm.heap.get_mut(ret as u32) {
+                        *detail = format!("{} in {}", detail, caller);
+                    }
+                } else if status == TRAP_VM_ERROR {
+                    let caller = vm.describe_method(caller_midx);
+                    AOT_VM_ERROR.with(|c| {
+                        let mut slot = c.borrow_mut();
+                        if let Some(e) = slot.take() {
+                            let detail = format!("{e} in {caller}");
+                            *slot = Some(e.with_detail(detail));
+                        }
+                    });
+                }
+                return ret;
             }
         }
         #[cfg(test)]
@@ -12545,6 +12616,12 @@ impl Vm {
             if s.1 == "getObject" {
                 return 18;
             }
+        }
+        if s.0 == "Ljava/lang/String;" && s.1 == "charAt" && s.2 == "(I)C" {
+            return 19;
+        }
+        if s.0 == "Ljava/lang/String;" && s.1 == "equals" && s.2 == "(Ljava/lang/Object;)Z" {
+            return 20;
         }
         // SfKind family (encoded 20+kind) — same order as the original memo.
         let sfk: u8 = if s.1 == "getValue"
@@ -52809,6 +52886,147 @@ mod aot_invoke_tests {
             "getObjectVolatile(arr, 4) must read element 1: {got:?}"
         );
         assert!(vm.aot_fp_lane_hits.get() >= 1, "getObjectVolatile must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_string_char_at() {
+        method_flags("LFpCaRunner;", "probe", 0x9);
+        let string = C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "charAt",
+                lits: &[],
+                ret: "C",
+                params: &["I"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpCaRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "probe",
+                lits: &[],
+                ret: "C",
+                params: &["Ljava/lang/String;"],
+                is_virtual: false,
+                regs: 2,
+                ins: 1,
+                outs: 2,
+                insns: vec![
+                    0x1012, // const/4 v0, +1 (the charAt index)
+                    0x206e, 0x0000, 0x0001, // invoke-virtual {v1,v0},charAt (patched)
+                    0x000a, // move-result v0
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[string, runner]);
+        let cm = ix.m("Ljava/lang/String;", "charAt") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x206e {
+                bytes[i + 2..i + 4].copy_from_slice(&cm.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 2, "String stub and runner must compile");
+        let s = vm.heap.alloc(Obj::Str("hello".into()));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let got = vm.run("LFpCaRunner;", "probe", &[V::Ref(s)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(
+            matches!(got, Ok(Some(V::I32(101)))),
+            "charAt('hello', 1) must be 'e' (101): {got:?}"
+        );
+        assert!(vm.aot_fp_lane_hits.get() >= 1, "charAt must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_string_equals() {
+        method_flags("LFpSeqRunner;", "probe", 0x9);
+        // augment the dex-defined String with equals next to charAt
+        let string = C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "equals",
+                lits: &[],
+                ret: "Z",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpSeqRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "probe",
+                lits: &[],
+                ret: "Z",
+                params: &["Ljava/lang/String;", "Ljava/lang/String;"],
+                is_virtual: false,
+                regs: 3,
+                ins: 2,
+                outs: 2,
+                insns: vec![
+                    0x206e, 0x0000, 0x0021, // invoke-virtual {v1,v2},equals (patched)
+                    0x000a, // move-result v0
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[string, runner]);
+        let em = ix.m("Ljava/lang/String;", "equals") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x206e {
+                bytes[i + 2..i + 4].copy_from_slice(&em.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 2, "String stub and runner must compile");
+        let a = vm.heap.alloc(Obj::Str("same".into()));
+        let b = vm.heap.alloc(Obj::Str("same".into()));
+        let c = vm.heap.alloc(Obj::Str("diff".into()));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|cc| cc.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let eq = vm.run("LFpSeqRunner;", "probe", &[V::Ref(a), V::Ref(b)]);
+        let ne = vm.run("LFpSeqRunner;", "probe", &[V::Ref(a), V::Ref(c)]);
+        AOT_LANE_TEST_OVERRIDE.with(|cc| cc.set(0));
+        assert!(matches!(eq, Ok(Some(V::I32(1)))), "equal content: {eq:?}");
+        assert!(matches!(ne, Ok(Some(V::I32(0)))), "different content: {ne:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 2, "equals must hit the fastpath lane");
     }
 
     /// Constructor lane A/B: allocation plus exact dex `<init>` inside a

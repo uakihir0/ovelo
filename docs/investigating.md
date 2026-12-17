@@ -56689,3 +56689,37 @@ cross-implementation, not just self-round-trip.
 
 cont.8576: zip wire compatibility proven against system unzip — nested
 entries, binary content, exact recovery.
+
+## cont.8576 — fp-first reorder + String.charAt/equals lanes; gate r73 validates stage 6 (61ed57f4a)
+
+Gate r73: 24/24 PASS (primtypeof retry-passed a Kodein timing flake).
+Stages 7+8 landed together:
+
+- Stage 7 fp-first reordering: fp lane block now runs before the
+  dex-lane audit. fp-tagged callees are permanent audit misses by
+  construction (compiled_lane_target permanent-misses fastpath_of != 0
+  — verified at lib.rs:19100), so skipping the audit for them is
+  behavior-neutral and removes hash lookups from the highest-volume
+  path in the runtime. The sfk-tag worry (dex-lane-eligible compose
+  classes losing their lane chance) turned out not to exist: fp!=0 is
+  itself a permanent-miss condition, so fp tags and dex lanes are
+  mutually exclusive BY DESIGN, for all tags uniformly. Fallen-through
+  fp calls keep their census miss visibility via an explicit note.
+- Stage 8 fp==19/20: String.charAt (81k/window feeder — the largest
+  remaining single-method miss after getClass) and String.equals
+  (20k/window). String is final: exact identity covers all receivers.
+  Narrow exactness envelopes: charAt lanes only ASCII Obj::Str in
+  range; equals only Str/Str pairs. Everything else falls through.
+- Discovered but deferred: the host String.equals implementation
+  sv-defaults a non-string argument to "" — meaning "".equals(x) for a
+  non-string x that sv cannot resolve would wrongly return true. Needs
+  a dedicated correctness probe; filed for the correctness queue.
+- Stage 9 design documented (host-collection interface lanes):
+  HostState::List receivers can never be dex subclasses overriding the
+  method, so receiver-type-keyed lanes are resolution-exact for
+  List.size/get, Map.isEmpty etc — combined ~200k/window in feeder.
+  Requires receiver-kind census confirmation first: if the volume is
+  kotlin dex collections rather than host lists the lane underperforms.
+
+2839 dexrt tests green, clippy 0. 15/15 fp lane pins including the two
+new string lanes first-try.
