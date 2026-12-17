@@ -56845,3 +56845,7 @@ exact against i128 reference arithmetic.
 cont.8599: gzip wire fuzz — random payloads compressed through the
 runtime decompress exactly through system gunzip (fuzz + cross-
 implementation combined).
+
+cont.8600: reverse gzip wire fuzz — system-compressed random payloads
+decompress exactly through the runtime. gzip wire-compat now fuzz-
+verified in both directions.

@@ -64761,3 +64761,69 @@ mod gzip_wire_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod gzip_readwire_fuzz_tests {
+
+    /// reverse gzip wire fuzz: system-gzip-compressed random data
+    /// decompresses exactly through the runtime GZIPInputStream.
+    #[test]
+    fn fuzz_gzip_read_wire_random() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAI: &str = "Ljava/io/ByteArrayInputStream;";
+        const GZI: &str = "Ljava/util/zip/GZIPInputStream;";
+        let mut seed = 0x9eadu64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..8 {
+            let len = 1 + rng() as usize % 200;
+            let payload: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+            // compress with system gzip
+            let src = std::env::temp_dir().join(format!("ovelo-gzraw-{round}.bin"));
+            std::fs::write(&src, &payload).unwrap();
+            let gzout = std::process::Command::new("gzip")
+                .arg("-c")
+                .arg(&src)
+                .output();
+            let compressed = match gzout {
+                Ok(o) if o.status.success() => o.stdout,
+                _ => panic!("system gzip failed round {round}"),
+            };
+            // decompress through the runtime
+            let arr = crate::jdk::arr(&mut vm, "B", compressed.iter().map(|b| V::I32(*b as i32)).collect());
+            let bai = crate::jdk::host(&mut vm, BAI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAI, "<init>", "([B)V", &[bai, arr]);
+            let gzi = crate::jdk::host(&mut vm, GZI, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, GZI, "<init>", "(Ljava/io/InputStream;)V", &[gzi, bai]);
+            assert!(cr.is_ok(), "gzi ctor round {round}");
+            // drain
+            let mut got: Vec<u8> = Vec::new();
+            for _ in 0..1000 {
+                let rr = crate::jdk::call(&mut vm, GZI, "read", "()I", &[gzi]);
+                match rr {
+                    Ok(Some(Some(v))) => {
+                        let x = crate::jdk::i32v(v);
+                        if x < 0 { break; }
+                        got.push((x & 0xff) as u8);
+                    }
+                    other => panic!("read unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                }
+                if got.len() > len + 10 { panic!("overrun round {round}"); }
+            }
+            assert_eq!(got.len(), payload.len(), "length round {round}");
+            assert_eq!(got, payload, "reverse wire byte-exact round {round}");
+        }
+    }
+
+}
