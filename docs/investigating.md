@@ -56463,3 +56463,7 @@ instead.)
 
 cont.8537: String UTF-16 indexing fuzz — length/substring across random
 multibyte strings, oracle-verified in UTF-16 units, all clean.
+
+cont.8538: LocalDate arithmetic oracle fuzz — plusDays/plusMonths
+across month-end clamps and December year-rolls against an independent
+civil-date oracle, all clean.

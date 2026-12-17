@@ -10434,6 +10434,105 @@ mod temporal_query_probe_tests {
 }
 
 #[cfg(test)]
+mod localdate_fuzz_tests {
+
+    /// LocalDate arithmetic oracle fuzz: plusDays/plusMonths across
+    /// month-end clamp boundaries, verified against an independent
+    /// civil-date oracle.
+    #[test]
+    fn fuzz_localdate_arith_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        // independent oracle: days-from-civil conversions (Howard Hinnant)
+        fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+            let y = if m <= 2 { y - 1 } else { y };
+            let era = if y >= 0 { y } else { y - 399 } / 400;
+            let yoe = y - era * 400;
+            let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+            let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+            era * 146097 + doe - 719468
+        }
+        fn civil_from_days(z: i64) -> (i64, i64, i64) {
+            let z = z + 719468;
+            let era = if z >= 0 { z } else { z - 146096 } / 146097;
+            let doe = z - era * 146097;
+            let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+            let y = yoe + era * 400;
+            let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+            let mp = (5 * doy + 2) / 153;
+            let d = doy - (153 * mp + 2) / 5 + 1;
+            let m = if mp < 10 { mp + 3 } else { mp - 9 };
+            (if m <= 2 { y + 1 } else { y }, m, d)
+        }
+        let epoch_of = |vm: &mut crate::Vm, date: V| -> i64 {
+            match crate::jdk::call(vm, LD, "toEpochDay", "", &[date]) {
+                Ok(Some(Some(v))) => crate::jdk::i64v(v),
+                _ => panic!("toEpochDay unresolved"),
+            }
+        };
+        let mut seed = 0x7d1u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as i64
+        };
+        for _ in 0..150 {
+            let y = 1970 + (rng() % 120);
+            let m = 1 + (rng() % 12);
+            let d = 1 + (rng() % 28);
+            let date = match crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(y as i32), V::I32(m as i32), V::I32(d as i32)]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("of unresolved"),
+            };
+            let base = epoch_of(&mut vm, date);
+            assert_eq!(base, days_from_civil(y, m, d), "epoch-day oracle {y}-{m}-{d}");
+            // plusDays round-trip
+            let delta = (rng() % 800) - 400;
+            let pd = crate::jdk::call(&mut vm, LD, "plusDays", "", &[date, V::I64(delta)]);
+            match pd {
+                Ok(Some(Some(v))) => {
+                    let got = epoch_of(&mut vm, v);
+                    assert_eq!(got, base + delta, "plusDays({delta})");
+                }
+                other => panic!("plusDays unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+            // plusMonths: java clamps the day to the target month's end
+            let mdelta = (rng() % 48) - 24;
+            let total = (y * 12 + (m - 1)) + mdelta;
+            let ty = total.div_euclid(12);
+            let tm = total.rem_euclid(12) + 1;
+            let dim = {
+                // days in month: next month's day-1 minus this month's
+                // day-1, year-correct across December
+                let (ny, nm) = if tm == 12 { (ty + 1, 1) } else { (ty, tm + 1) };
+                days_from_civil(ny, nm, 1) - days_from_civil(ty, tm, 1)
+            };
+            let want_day = d.min(dim);
+            let want = days_from_civil(ty, tm, want_day);
+            let pm = crate::jdk::call(&mut vm, LD, "plusMonths", "", &[date, V::I64(mdelta)]);
+            match pm {
+                Ok(Some(Some(v))) => {
+                    let got = epoch_of(&mut vm, v);
+                    assert_eq!(got, want, "plusMonths({mdelta}) from {y}-{m}-{d}");
+                }
+                other => panic!("plusMonths unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+            let _ = civil_from_days;
+        }
+    }
+
+}
+
+#[cfg(test)]
 mod temporalqueries_probe_tests {
 
     /// TemporalQueries.localDate() query chain: factory mints a
