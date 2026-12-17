@@ -22340,3 +22340,56 @@ mod string_ops_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod arraycopy_fuzz_tests {
+
+    /// System.arraycopy overlap semantics fuzz: overlapping copies
+    /// must behave as if the source were snapshotted first (java
+    /// spec) — verified against a rust reference.
+    #[test]
+    fn fuzz_arraycopy_overlap() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SYS: &str = "Ljava/lang/System;";
+        let mut seed = 0xa22917u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..25 {
+            let len = 6 + rng() as usize % 8;
+            let src: Vec<i32> = (0..len).map(|_| (rng() % 100) as i32).collect();
+            // overlapping copy within the SAME array
+            let spos = rng() as usize % 3;
+            let dpos = rng() as usize % 3;
+            let count = 1 + rng() as usize % 3;
+            let count = count.min(len - spos.max(dpos)).max(1);
+            let arr = crate::jdk::arr(&mut vm, "I", src.iter().map(|x| V::I32(*x)).collect());
+            let r = crate::jdk::call(&mut vm, SYS, "arraycopy", "", &[arr, V::I32(spos as i32), arr, V::I32(dpos as i32), V::I32(count as i32)]);
+            assert!(r.is_ok(), "arraycopy round {round}");
+            // reference: snapshot then copy
+            let mut want = src.clone();
+            let snap: Vec<i32> = src[spos..spos + count].to_vec();
+            for (i, v) in snap.iter().enumerate() {
+                want[dpos + i] = *v;
+            }
+            // read back
+            if let V::Ref(ah) = arr {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                    let got: Vec<i32> = data.iter().map(|v| crate::jdk::i32v(*v)).collect();
+                    assert_eq!(got, want, "overlap oracle round {round} spos={spos} dpos={dpos} count={count}");
+                }
+            }
+        }
+    }
+
+}

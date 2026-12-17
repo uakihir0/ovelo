@@ -56903,3 +56903,7 @@ cont.8607: String ops oracle fuzz — replace/substring/trim exact.
 Empty-sig artifact struck again (replace CharSequence overload) —
 the lesson is now repetitive enough to confirm pins must always
 carry real java signatures.
+
+cont.8608: arraycopy overlap semantics fuzz — same-array copies behave
+as source-snapshotted exactly per java spec. (first gate attempt hit a
+transient red from concurrent-session churn; re-verified green)
