@@ -56494,3 +56494,6 @@ padding edges across lengths 0-39, all clean.
 
 cont.8542: sort invariant fuzz — permutation+sortedness across lengths
 and adversarial orderings, all clean.
+
+cont.8543: MessageDigest standard vectors — SHA-256/SHA-1/MD5 against
+published references including the empty-input edges, all exact.

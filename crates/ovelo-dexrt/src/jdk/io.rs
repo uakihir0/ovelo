@@ -63053,6 +63053,55 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// MessageDigest standard test vectors — SHA-256/SHA-1/MD5 against
+    /// published reference digests.
+    #[test]
+    fn probe_digest_vectors() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MD: &str = "Ljava/security/MessageDigest;";
+        for (algo, input, want_hex) in [
+            ("SHA-256", "abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+            ("SHA-256", "", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+            ("SHA-1", "abc", "a9993e364706816aba3e25717850c26c9cd0d89d"),
+            ("MD5", "abc", "900150983cd24fb0d6963f7d28e17f72"),
+            ("MD5", "", "d41d8cd98f00b204e9800998ecf8427e"),
+        ] {
+            let aj = crate::jdk::jstr(&mut vm, algo);
+            let md = match crate::jdk::call(&mut vm, MD, "getInstance", "(Ljava/lang/String;)Ljava/security/MessageDigest;", &[aj]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("{algo} getInstance unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let arr = super::byte_arr(&mut vm, input.as_bytes());
+            let _ = crate::jdk::call(&mut vm, MD, "update", "", &[md, arr]);
+            let dr = crate::jdk::call(&mut vm, MD, "digest", "", &[md]);
+            match dr {
+                Ok(Some(Some(v))) => {
+                    let hex: String = if let V::Ref(ah) = v {
+                        match vm.heap.get(ah) {
+                            Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| format!("{:02x}", crate::jdk::i32v(*x) & 0xff)).collect(),
+                            _ => String::new(),
+                        }
+                    } else {
+                        String::new()
+                    };
+                    assert_eq!(hex, want_hex, "{algo}({input:?})");
+                }
+                other => panic!("digest unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
     /// zip write→read round-trip fuzz: random multi-entry archives
     /// byte-compared through the read path.
     #[test]
