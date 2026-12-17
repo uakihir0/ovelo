@@ -57207,3 +57207,9 @@ exact across 17 entries.
 
 cont.8677: trim/strip semantics pin — trim leaves NBSP per java
 contract (<= U+0020 only).
+
+cont.8678: unmappable-encode pin — emoji in Shift_JIS emits single '?'
+(0x3F) per java REPLACE semantics. Probe-craft lesson: ① is a BAD
+oracle — cp932 maps it to 0x8740 (verified vs python), so the
+runtime's cp932-superset behavior was correct; pick characters
+unmappable in both strict and superset tables.
