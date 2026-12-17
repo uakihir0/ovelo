@@ -56569,3 +56569,9 @@ registration round-trips per provider (BouncyCastle capability probing);
 misses answer null.
 
 cont.8488 monocles.browser VERIFIED 155 (passive-network). WebView renders the real live mojeek.com homepage (wordmark, "No Tracking. Just Search..." box with cursor, community links, Focus/Search API/company cards, Privacy/Terms/Settings footer) — same live content as librelynx 147, independent confirmation. Distinct working APK in the WebView-browser vein. Screenshot app-monocles-browser-live-mojeek.
+
+cont.8554: housekeeping — compat.md test-count refresh; disk healthy
+(11Gi free, build generations modest); saturation note: consecutive
+probe attempts (properties/split/format/dtf) all collided with existing
+coverage — the verification lattice is dense enough that blind probe
+selection duplicates more often than it adds.
