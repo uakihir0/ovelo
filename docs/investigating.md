@@ -55804,3 +55804,15 @@ QUERY fires hit=true; status row flips to "query sent 0:0:0:0:0:0:1 0 0"
 answer row ever renders (~30s wait, second QUERY also fired). Clean repro
 for DatagramSocket receive / async response-display. Screenshot:
 docs/app-screenshots/androdns-query-sent-no-answer-<hash>.png.
+
+## cont.8467 — octalsuntime verified 139 (arithmetic; octal sun-time clock)
+
+App 139: `at.manuelbichler.octalsuntime` displays a 3-digit octal
+sun-time "253" for Greenwich. Independent check: host capture at
+00:00:10 PST = 08:00:10 UTC; day-fraction 0.3334 × 512 = 170.7 → octal
+253 (253₈ = 171 → 08:00:56 UTC, within one ~2.8-min octal tick of the
+host clock). Two consecutive boots read 253 at 08:00–08:02 UTC, so the
+clock→fraction→octal-format chain is live, not a static stub. Layout is
+sparse (bare number + "Greenwich" footer) but faithful to the app's
+minimal design. Screenshot:
+docs/app-screenshots/at-manuelbichler-octalsuntime-octal-clock-<hash>.png.
