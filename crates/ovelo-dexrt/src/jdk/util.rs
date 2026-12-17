@@ -8074,3 +8074,56 @@ mod base64_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod atomic_probe_tests {
+
+    /// AtomicInteger CAS contract: success swaps+true, failure
+    /// preserves+false; getAndSet answers the OLD value.
+    #[test]
+    fn probe_atomic_cas_contract() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AI: &str = "Ljava/util/concurrent/atomic/AtomicInteger;";
+        let ai = crate::jdk::host(&mut vm, AI, crate::value::HostState::Empty);
+        let r = crate::jdk::call(&mut vm, AI, "<init>", "(I)V", &[ai, V::I32(10)]);
+        assert!(r.is_ok(), "ctor");
+        // successful CAS
+        let c1 = crate::jdk::call(&mut vm, AI, "compareAndSet", "", &[ai, V::I32(10), V::I32(20)]);
+        match c1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "cas success true"),
+            other => panic!("cas unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        let g1 = crate::jdk::call(&mut vm, AI, "get", "", &[ai]);
+        match g1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 20, "value swapped"),
+            _ => panic!("get unresolved"),
+        }
+        // failing CAS — wrong expect
+        let c2 = crate::jdk::call(&mut vm, AI, "compareAndSet", "", &[ai, V::I32(10), V::I32(99)]);
+        match c2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "cas failure false"),
+            _ => panic!("cas2 unresolved"),
+        }
+        let g2 = crate::jdk::call(&mut vm, AI, "get", "", &[ai]);
+        match g2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 20, "value preserved on failure"),
+            _ => panic!("get2 unresolved"),
+        }
+        // getAndSet answers the OLD value
+        let gs = crate::jdk::call(&mut vm, AI, "getAndSet", "", &[ai, V::I32(77)]);
+        match gs {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 20, "getAndSet old value"),
+            _ => panic!("getAndSet unresolved"),
+        }
+    }
+
+}

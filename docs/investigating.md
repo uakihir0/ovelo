@@ -56621,3 +56621,6 @@ Gate r72 validated stage 5 (24/24 first-time PASS). Stage 6:
 Pin: aot_fp_lane_unsafe_get_object_volatile (array element readback
 through a compiled probe passing the array as receiver+object).
 2833 dexrt tests green, clippy 0.
+
+cont.8557: AtomicInteger CAS contract pinned — success/failure swap
+discipline plus getAndSet old-value semantics.
