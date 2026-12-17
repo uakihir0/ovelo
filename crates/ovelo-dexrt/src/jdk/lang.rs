@@ -9375,6 +9375,12 @@ fn unsafe_elem_scale(elem: &str) -> i64 {
     }
 }
 
+/// Lane-visible wrapper: the compiled-invoke fastpath lane reads object
+/// fields through exactly the same logic as the host Unsafe arm.
+pub(crate) fn unsafe_read_lane(vm: &mut Vm, obj: u32, off: i64) -> V {
+    unsafe_read(vm, obj, off)
+}
+
 fn unsafe_read(vm: &mut Vm, obj: u32, off: i64) -> V {
     // Array-element ops: arrayBaseOffset=0 and the caller-computed
     // offset is index*scale — divide back by the ELEMENT-TYPE scale

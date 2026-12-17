@@ -56594,3 +56594,30 @@ cont.8556: NaN bit semantics pinned — doubleToRawLongBits preserves
 non-canonical NaN payloads, doubleToLongBits canonicalizes,
 longBitsToDouble round-trips exact bits. Directly guards the
 fastpath lane the perf work targets.
+
+## cont.8556 — fastpath lane stage 6: Unsafe.getObjectVolatile + fp-chain hoist (0cabc9b39)
+
+Gate r72 validated stage 5 (24/24 first-time PASS). Stage 6:
+
+- fp==17/18 `sun.misc.Unsafe.getObjectVolatile/getObject`: lanes carry
+  target object + wide offset; read goes through `unsafe_read_lane`, a
+  pub(crate) wrapper over the identical unsafe_read the host arm uses —
+  zero logic duplication. Zero-to-null conversion replicated exactly;
+  null receivers fall through for the dispatcher NPE. Census volume
+  ~24k/window in K-9 (atomicfu/coroutine machinery reads).
+- fp==16 getClass hoisted to the front of the fp arm chain: highest
+  volume fp hit in both apps (~290k/window combined) was paying ~12-15
+  comparisons at the chain tail. Arms are independent early-returns —
+  reordering is semantics-neutral.
+- System.arraycopy analysis: NOT laneable in the current architecture —
+  it throws (NPE/IOOBE/ArrayStoreException with partial-completion
+  semantics) and fp lanes are total functions with no error channel.
+  A partial fast-case lane is theoretically possible but the type
+  checking is most of the body cost; documented as declined.
+- ChmGet (ConcurrentHashMap.get) likewise declined: body cost (hash
+  spread, virtual hashCode dispatch, chain walk) dominates the
+  scaffolding saving.
+
+Pin: aot_fp_lane_unsafe_get_object_volatile (array element readback
+through a compiled probe passing the array as receiver+object).
+2833 dexrt tests green, clippy 0.
