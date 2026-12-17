@@ -31820,6 +31820,28 @@ fn inflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             Some(Some(V::I32(produced as i32)))
         }
+        "getBytesRead" | "getBytesWritten" | "getTotalIn" | "getTotalOut" => {
+            // java accounting: engine cumulative counters reset along with
+            // the decompressor at reset(); getTotal* are the legacy int
+            // views of the same counters. (getAdler has its own later arm —
+            // do NOT shadow it here.)
+            let v = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Inflater(st),
+                    ..
+                }) => match name {
+                    "getBytesRead" | "getTotalIn" => st.engine.total_in(),
+                    "getBytesWritten" | "getTotalOut" => st.engine.total_out(),
+                    _ => st.adler as u64,
+                },
+                _ => 0,
+            };
+            Some(Some(if name == "getTotalIn" || name == "getTotalOut" {
+                V::I32(v as i32)
+            } else {
+                V::I64(v as i64)
+            }))
+        }
         "needsInput" => {
             let r = match vm.heap.get(this) {
                 Some(Obj::Host {
@@ -59599,6 +59621,78 @@ mod inet_linklocal_probe_tests {
         assert_eq!(check(&mut vm, "192.168.1.1"), 0, "private but not link-local");
         assert_eq!(check(&mut vm, "8.8.8.8"), 0, "public not link-local");
         assert_eq!(check(&mut vm, "fe80::1"), 1, "ipv6 link-local");
+    }
+}
+
+#[cfg(test)]
+mod inflater_accounting_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// Inflater accounting getters: bytes-in/out track engine counters,
+    /// adler accumulates the checksum of produced output.
+    #[test]
+    fn probe_inflater_accounting() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const INF: &str = "Ljava/util/zip/Inflater;";
+        let inf = host(&mut vm, INF, HostState::Empty);
+        // nowrap inflate of a raw deflate stream of "hello world"
+        let payload = b"hello world";
+        let mut comp = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
+        use std::io::Write as _;
+        comp.write_all(payload).unwrap();
+        let compressed = comp.finish().unwrap();
+        let _ = crate::jdk::call(&mut vm, INF, "<init>", "", &[inf, V::I32(1)]);
+        // feed compressed input — need byte array; use Bytes-backed stream? inflater_bytes
+        // extracts from arrays or byte-backed objects; mint a byte array host object.
+        let data: Vec<V> = compressed.iter().map(|b| V::I32(*b as i8 as i32)).collect();
+        let arr = vm.heap.alloc(crate::value::Obj::Array {
+            elem: "B".to_string(),
+            data,
+        });
+        let _ = crate::jdk::call(&mut vm, INF, "setInput", "", &[inf, V::Ref(arr)]);
+        // output array 64 bytes
+        let outdata: Vec<V> = vec![V::I32(0); 64];
+        let outarr = vm.heap.alloc(crate::value::Obj::Array {
+            elem: "B".to_string(),
+            data: outdata,
+        });
+        let produced = match crate::jdk::call(&mut vm, INF, "inflate", "", &[inf, V::Ref(outarr)]) {
+            Ok(Some(Some(v))) => i32v(v),
+            other => panic!("inflate unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        assert_eq!(produced as usize, payload.len(), "full payload inflated");
+        // accounting: bytes read = compressed len, written = payload len
+        match crate::jdk::call(&mut vm, INF, "getBytesRead", "", &[inf]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v) as usize, compressed.len(), "bytes read"),
+            _ => panic!("getBytesRead unresolved"),
+        }
+        match crate::jdk::call(&mut vm, INF, "getBytesWritten", "", &[inf]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v) as usize, payload.len(), "bytes written"),
+            _ => panic!("getBytesWritten unresolved"),
+        }
+        // adler32 of "hello world" — oracle value
+        let mut a: u32 = 1;
+        let mut b: u32 = 0;
+        for byte in payload {
+            a = (a + *byte as u32) % 65521;
+            b = (b + a) % 65521;
+        }
+        let want = ((b << 16) | a) as i32;
+        match crate::jdk::call(&mut vm, INF, "getAdler", "", &[inf]) {
+            Ok(Some(Some(V::I64(a)))) => assert_eq!(a as i32, want, "adler checksum"),
+            other => panic!("getAdler unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
     }
 }
 

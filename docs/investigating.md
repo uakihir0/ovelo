@@ -54862,3 +54862,11 @@ cont.8376: InetAddress.isLinkLocalAddress implemented (169.254.0.0/16,
 fe80::/10 — zero-config networking range) closing the java.net scan
 residue; the JDK inventory scans are now comprehensively clean across
 String/StringBuilder/UUID/Objects/regex/atomic/CF/net/io/time/math.
+
+cont.8377: Inflater accounting getters — getBytesRead/getBytesWritten
+(long engine counters), getTotalIn/getTotalOut (legacy int views).
+getAdler ALREADY existed as a later arm answering I64 — the first merged
+version shadowed it with a conflicting I32 arm and the suite gate caught
+it: inventory scans must grep the whole enclosing lane, not just arm-key
+shape, before declaring a method missing (the coverage-scan discipline
+rule recurring in a new shape).
