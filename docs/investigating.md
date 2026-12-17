@@ -55485,3 +55485,14 @@ release APKs parse into well-formed pairs.
 cont.8437: end-to-end inspect_apk pin on real APKs — package name, dex
 entries, sha256 all verified across at least 3 samples; lib.rs previously
 had zero direct tests.
+
+## cont.8396 — chmupocasi verified 131 (passive-network; CHMÚ multi-day forecast)
+
+App 131: `cz.jirkovsky.lukas.chmupocasi`. Czech weather service forecast fully
+populated: "Předpověď na noc / na čtvrtek / na noc / na pátek" — detailed Czech
+text with night temps +3 až 0°C, daytime 3 až 6°C (plausible December central-
+European values), wind directions and speeds, precipitation amounts 0-1mm. Days
+in correct order: čtvrtek (Thursday) follows today, and Dec 17 2026 IS a Thursday.
+Network fetch → parse → multi-section display chain verified. Honest caveat:
+floating pill overlays partially occlude text (layout defect). Screenshot:
+docs/app-screenshots/cz-jirkovsky-lukas-chmupocasi-czech-forecast-<hash>.png.
