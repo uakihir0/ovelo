@@ -4175,3 +4175,76 @@ mod dom_owner_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod xml_mutation_fuzz_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    fn xorshift(state: &mut u64) -> u64 {
+        let mut x = *state;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        *state = x;
+        x
+    }
+
+    /// XML parser adversarial fuzz — mutated/truncated documents must
+    /// never panic the runtime; errors are acceptable.
+    #[test]
+    fn fuzz_xml_no_panic() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let base: &str = "<root a='1'><child>text</child><other x='y'/><nested><deep>z</deep></nested></root>";
+        let mut rng = 0x5eed_u64;
+        for round in 0..200u32 {
+            let mut doc: Vec<u8> = base.as_bytes().to_vec();
+            let nmut = (xorshift(&mut rng) % 4) + 1;
+            for _ in 0..nmut {
+                if doc.is_empty() {
+                    break;
+                }
+                let pos = (xorshift(&mut rng) as usize) % doc.len();
+                let byte = (xorshift(&mut rng) % 256) as u8;
+                match xorshift(&mut rng) % 3 {
+                    0 => doc[pos] = byte,
+                    1 => {
+                        doc.insert(pos, byte);
+                    }
+                    _ => {
+                        doc.remove(pos);
+                    }
+                }
+            }
+            // occasional truncation
+            if round % 5 == 0 && doc.len() > 4 {
+                doc.truncate(doc.len() / 2);
+            }
+            let input = String::from_utf8_lossy(&doc).to_string();
+            // mint a StringReader-shaped host object carrying the mutated
+            // text — Chars(data, pos, mark) is what read_reader_text reads.
+            let reader = host(
+                &mut vm,
+                "Ljava/io/StringReader;",
+                crate::value::HostState::Chars(std::rc::Rc::new(input.chars().map(|c| c as u16).collect()), 0, 0),
+            );
+            // the key property: no panic across arbitrary mutations.
+            let _ = crate::jdk::call(
+                &mut vm,
+                "Ljavax/xml/parsers/DocumentBuilder;",
+                "parse",
+                "",
+                &[V::Ref(0), reader],
+            );
+        }
+    }
+}
+

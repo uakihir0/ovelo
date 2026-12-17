@@ -55400,3 +55400,7 @@ naming convention. HONEST CAVEAT: year shows MMXXV (2025) for input 2026 — an
 off-by-one somewhere (era convention or app/runtime bug, undetermined); the
 day-count verification stands independently. Screenshot:
 docs/app-screenshots/com-dev-xavier-tempusromanum-roman-date-<hash>.png.
+
+cont.8427: XML parser adversarial fuzz — 200 rounds of mutated/truncated
+documents through DocumentBuilder.parse, no panics. read_reader_text
+consumes HostState::Chars(Rc<Vec<u16>>, pos, mark) — u16 units not bytes.
