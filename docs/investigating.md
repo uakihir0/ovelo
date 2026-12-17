@@ -56166,3 +56166,10 @@ unnecessary cast, recursion-only param).
 
 cont.8494: ECPoint/EllipticCurve value carriers — positional round-trip
 keyed on each constructor shape (ECPoint(x,y) vs curve(field,a,b,seed)).
+
+## cont.8477 — materialistic HN fetch wedge pin
+
+`com.growse.android.io.github.hidroh.materialistic` (Hacker News
+client) shows the Top Stories chrome but the list never populates even
+after 120s — Algolia HN API fetch never commits to UI. Clean repro for
+the async-populate family (simple https JSON API, no auth).
