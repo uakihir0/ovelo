@@ -25661,6 +25661,83 @@ mod tests {
 
 
     #[test]
+    #[ignore = "census"]
+    fn aot_emission_census_feeder() {
+        // Opcode whitelisting is only a static upper bound: payload layout,
+        // malformed catch handlers, terminal fallthrough and Cranelift
+        // structure can still reject emission. Eagerly compiling an entire
+        // app dex would pay minutes of JIT cost and large memory for code the
+        // census does not execute, so measure a deterministic evenly-spaced
+        // sample of int-typed coded methods. CENSUS_COMPILE_LIMIT controls the
+        // sample size; the scan itself always covers the whole dex set.
+        let dir = std::env::var("CENSUS_DEX_DIR").unwrap_or_else(|_| "/tmp/feeder-dex".into());
+        let limit = std::env::var("CENSUS_COMPILE_LIMIT")
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+            .unwrap_or(2_000);
+        let mut paths = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "dex"))
+            .collect::<Vec<_>>();
+        paths.sort();
+        assert!(!paths.is_empty(), "no dex files in {dir}");
+        let mut v = Vm::new(DexFile::open(std::fs::read(&paths[0]).unwrap()).unwrap()).unwrap();
+        for p in paths.iter().skip(1) {
+            v.add_dex(DexFile::open(std::fs::read(p).unwrap()).unwrap())
+                .unwrap();
+        }
+        let mut coded = 0usize;
+        let mut lane_mids = Vec::new();
+        for (midx, (_, em)) in v.defined.iter() {
+            if em.code_off == 0 {
+                continue;
+            }
+            coded += 1;
+            if v.sig_int_typed(*midx) {
+                lane_mids.push(*midx);
+            }
+        }
+        lane_mids.sort_unstable();
+        v.enable_aot_lazy();
+        let target = limit.min(lane_mids.len());
+        let stride = lane_mids.len() as f64 / target.max(1) as f64;
+        let mut attempted = 0usize;
+        let mut compiled = 0usize;
+        let t0 = std::time::Instant::now();
+        for i in 0..target {
+            let midx = lane_mids[(i as f64 * stride) as usize];
+            let Some((_, em)) = v.defined.get(&midx) else {
+                continue;
+            };
+            let code = v
+                .dex_of(midx)
+                .and_then(|d| d.code_item(em.code_off).ok().flatten());
+            let Some(code) = code else {
+                continue;
+            };
+            attempted += 1;
+            let before = v.aot.as_ref().map_or(0, |a| a.len());
+            if let Some(aot) = v.aot.as_mut() {
+                aot.compile(midx, &code);
+            }
+            let after = v.aot.as_ref().map_or(0, |a| a.len());
+            if after > before {
+                compiled += 1;
+            }
+        }
+        let rejected = attempted.saturating_sub(compiled);
+        eprintln!(
+            "[aot-census] coded={coded} lane_typed={} sample={attempted} compiled={compiled} rejected={rejected} sample_emission={:.1}% cost_ms={}",
+            lane_mids.len(),
+            compiled as f64 / attempted.max(1) as f64 * 100.0,
+            t0.elapsed().as_millis()
+        );
+        assert!(compiled <= attempted);
+    }
+
+
+    #[test]
     #[ignore = "bench"]
     fn interp_invoke_frame_lane_throughput() {
         // Interpreted-frame invoke lane: the leaf touches a field, which
@@ -50143,6 +50220,47 @@ mod aot_invoke_tests {
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
     }
 
+
+
+    #[test]
+    fn aot_terminal_athrow_compiles_and_preserves_throw_identity() {
+        // Throwing helper methods often end in athrow rather than return.
+        // That is a valid terminal dex shape: the instruction cannot fall
+        // through, so emission must not reject the method for lacking a
+        // trailing return opcode.
+        method_flags("LATerminal;", "boom", 0x9);
+        let (bytes, ix) = build(&[C {
+            ext: false,
+            class: "LATerminal;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "boom",
+                lits: &[],
+                ret: "V",
+                params: &["Ljava/lang/RuntimeException;"],
+                is_virtual: false,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0027], // athrow v0
+                tries: vec![],
+            }],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 1, "terminal athrow method must compile");
+        let h = match vm.throw_builtin("Ljava/lang/RuntimeException;", "terminal") {
+            E::Throw(h) => h,
+            E::Vm(e) => panic!("fixture throw allocation failed: {e}"),
+        };
+        let midx: GIdx = ix.m("LATerminal;", "boom").into();
+        match vm.invoke(midx, vec![V::Ref(h)], InvokeKind::Static) {
+            Err(E::Throw(got)) => assert_eq!(got, h, "throw identity must be exact"),
+            _ => panic!("terminal athrow must propagate the guest throw"),
+        }
+    }
 
     /// Production-shape regression pin: `enable_aot_lazy` performs no
     /// whole-dex warmup and compiles only after the hotness threshold.

@@ -54650,3 +54650,23 @@ into "12.520.001" — new evidence for the selection/cursor pin (cont.8254): eve
 plain numeric field misplaces insertion, so the defect is NOT mask-specific;
 (2) the recompute happened on the mangled value — chain verified, target value not.
 Screenshot: docs/app-screenshots/de-cryptobitch-muelli-vouchercalc-live-recompute-<hash>.png.
+
+## cont.8368 — terminal throw/loop emission census closure
+
+Cranelift emission coverage is now measured rather than inferred from opcode
+whitelisting: a deterministic evenly-spaced sample of 2,000 feeder coded
+methods (61,526 lane-typed coded methods across the dex set) compiled 1,852
+methods (92.6%, 148 rejects) before terminal relaxation and 1,953 methods
+(97.7%, 47 rejects) after it, at roughly 3 seconds of sampled JIT cost. The
+census lives as an ignored regression test with `CENSUS_COMPILE_LIMIT` and
+`CENSUS_DEX_DIR` controls so later lattice work has a stable before/after
+instrument rather than another one-off probe.
+
+The dominant avoidable reject shape was terminal control flow: valid methods
+may end in `athrow` or an unconditional backward/self goto rather than a
+return opcode. Neither shape can fall through, so terminal validation now
+accepts those opcodes while still rejecting terminal conditional branches
+and switches because their not-taken/default edge needs a following
+instruction. The regression pin proves a terminal-`athrow` method compiles
+and preserves the exact guest throwable identity across the compiled invoke
+boundary. Full dexrt suite: 2689 passed / 0 failed.
