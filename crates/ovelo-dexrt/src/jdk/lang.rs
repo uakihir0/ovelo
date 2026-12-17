@@ -23921,3 +23921,41 @@ mod sbrev_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod parsews_probe_tests {
+
+    /// parseInt/parseLong whitespace rejection: java parseX rejects
+    /// leading/trailing whitespace (unlike many runtimes) — Integer
+    /// decode paths that apps use for lenient input handle it in
+    /// Integer.decode instead.
+    #[test]
+    fn probe_parsex_whitespace_rejection() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const I: &str = "Ljava/lang/Integer;";
+        // leading space must throw NumberFormatException in java
+        let sj = crate::jdk::jstr(&mut vm, " 42");
+        let r = crate::jdk::call(&mut vm, I, "parseInt", "(Ljava/lang/String;)I", &[sj]);
+        assert!(r.is_err(), "leading-space parseInt throws in java");
+        let sj2 = crate::jdk::jstr(&mut vm, "42 ");
+        let r2 = crate::jdk::call(&mut vm, I, "parseInt", "(Ljava/lang/String;)I", &[sj2]);
+        assert!(r2.is_err(), "trailing-space parseInt throws in java");
+        // plus sign is ACCEPTED in java
+        let sj3 = crate::jdk::jstr(&mut vm, "+42");
+        let r3 = crate::jdk::call(&mut vm, I, "parseInt", "(Ljava/lang/String;)I", &[sj3]);
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 42, "plus sign accepted"),
+            other => panic!("plus parseInt unresolved"),
+        }
+    }
+
+}

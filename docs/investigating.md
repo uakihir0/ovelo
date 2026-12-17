@@ -57385,3 +57385,6 @@ declare regs covering their own params or dexload rejects reg_idx — the stage-
 pin initially shipped regs:0 stubs). Kill switches OVELO_NO_ARRAYS_FILL_LANE /
 OVELO_NO_MAP_PUT_LANE. 2973 tests green, 23 fp pins, clippy 0.
 
+
+cont.8711: parseX whitespace rejection pin — java throws on leading/
+trailing whitespace, accepts plus sign.
