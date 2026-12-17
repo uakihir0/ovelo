@@ -55646,3 +55646,12 @@ these constantly for API-level probing — previously the catch clauses
 never matched. InvalidObjectException/InvalidClassException chain
 through ObjectStreamException. Pinned including the negative control:
 errors must NOT catch as Exception.
+
+cont.8462: corpus-wide exception-hierarchy audit — scanned every corpus
+dex for java/javax exception/error references: 175 distinct, of which
+68 had NO hierarchy entry. Batch-completed the meaningful families
+(nio channels/charset/file, security cert/store/spec chains, io error
+types, linkage/virtual-machine errors) with java-correct intermediate
+types. Real defect found in passing: the table carried a PHANTOM
+Ljava/io/UnknownServiceException — that class is java.net in java, the
+io-packaged entry would never match a real reference.

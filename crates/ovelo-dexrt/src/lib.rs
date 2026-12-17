@@ -10275,6 +10275,133 @@ impl Vm {
                 "Ljava/lang/Throwable;",
                 "Ljava/lang/Object;",
             ],
+            // Corpus-driven hierarchy completion (cont.8462) — classes
+            // real apps reference that had no chain entries at all.
+            "Ljava/io/IOError;" => &[
+                "Ljava/lang/Error;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/lang/VirtualMachineError;" => &[
+                "Ljava/lang/Error;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/lang/UnsatisfiedLinkError;" => &[
+                "Ljava/lang/LinkageError;",
+                "Ljava/lang/Error;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/nio/channels/ClosedChannelException;" => &[
+                "Ljava/io/IOException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/nio/channels/AsynchronousCloseException;" => &[
+                "Ljava/nio/channels/ClosedChannelException;",
+                "Ljava/io/IOException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/nio/channels/ClosedByInterruptException;" => &[
+                "Ljava/nio/channels/AsynchronousCloseException;",
+                "Ljava/nio/channels/ClosedChannelException;",
+                "Ljava/io/IOException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/nio/channels/InterruptedByTimeoutException;" => &[
+                "Ljava/io/IOException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/nio/channels/CancelledKeyException;"
+            | "Ljava/nio/channels/ClosedSelectorException;"
+            | "Ljava/nio/channels/NonReadableChannelException;"
+            | "Ljava/nio/channels/NonWritableChannelException;" => &[
+                "Ljava/lang/IllegalStateException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/nio/charset/IllegalCharsetNameException;" => &[
+                "Ljava/lang/IllegalArgumentException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/nio/charset/UnsupportedCharsetException;" => &[
+                "Ljava/lang/UnsupportedOperationException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/nio/file/InvalidPathException;" => &[
+                "Ljava/lang/IllegalArgumentException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/security/AccessControlException;" => &[
+                "Ljava/lang/SecurityException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/security/InvalidParameterException;" => &[
+                "Ljava/lang/IllegalArgumentException;",
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/security/KeyStoreException;"
+            | "Ljava/security/KeyManagementException;"
+            | "Ljava/security/UnrecoverableEntryException;"
+            | "Ljava/security/UnrecoverableKeyException;"
+            | "Ljava/security/cert/CRLException;"
+            | "Ljava/security/cert/CertPathBuilderException;"
+            | "Ljava/security/cert/CertPathValidatorException;"
+            | "Ljava/security/cert/CertStoreException;"
+            | "Ljava/security/spec/InvalidKeySpecException;"
+            | "Ljava/security/spec/InvalidParameterSpecException;" => &[
+                "Ljava/security/GeneralSecurityException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/security/cert/CertificateEncodingException;"
+            | "Ljava/security/cert/CertificateExpiredException;"
+            | "Ljava/security/cert/CertificateNotYetValidException;"
+            | "Ljava/security/cert/CertificateParsingException;" => &[
+                "Ljava/security/cert/CertificateException;",
+                "Ljava/security/GeneralSecurityException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/security/PrivilegedActionException;" => &[
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/nio/file/FileSystemNotFoundException;"
+            | "Ljava/util/IllformedLocaleException;" => &[
+                "Ljava/lang/RuntimeException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
             "Ljava/lang/NullPointerException;"
             | "Ljava/lang/ArithmeticException;"
             | "Ljava/lang/ClassCastException;"
@@ -10376,7 +10503,10 @@ impl Vm {
                 "Ljava/lang/Throwable;",
                 "Ljava/lang/Object;",
             ],
-            "Ljava/io/InvalidObjectException;" | "Ljava/io/InvalidClassException;" => &[
+            "Ljava/io/InvalidObjectException;"
+            | "Ljava/io/InvalidClassException;"
+            | "Ljava/io/NotSerializableException;"
+            | "Ljava/io/StreamCorruptedException;" => &[
                 "Ljava/io/ObjectStreamException;",
                 "Ljava/io/IOException;",
                 "Ljava/lang/Exception;",
@@ -10391,11 +10521,12 @@ impl Vm {
             | "Ljava/io/OptionalDataException;"
             | "Ljava/io/ProtocolException;"
             | "Ljava/io/SyncFailedException;"
-            | "Ljava/io/UnknownServiceException;"
+            | "Ljava/io/CharConversionException;"
             | "Ljava/io/UnsupportedEncodingException;"
             | "Ljava/io/UTFDataFormatException;"
             | "Ljava/io/WriteAbortedException;"
             | "Ljava/util/zip/ZipException;"
+            | "Ljava/net/UnknownServiceException;"
             | "Ljava/net/UnknownHostException;"
             | "Ljava/net/HttpRetryException;"
             | "Ljava/net/SocketException;"
@@ -28190,6 +28321,18 @@ fn intermediate_type_tests_resolve_for_host_classes() {
         ("Ljava/lang/VerifyError;", "Ljava/lang/LinkageError;"),
         ("Ljava/util/ServiceConfigurationError;", "Ljava/lang/Error;"),
         ("Ljava/io/InvalidObjectException;", "Ljava/io/ObjectStreamException;"),
+        // corpus-driven completion (cont.8462)
+        ("Ljava/nio/channels/ClosedByInterruptException;", "Ljava/nio/channels/ClosedChannelException;"),
+        ("Ljava/nio/channels/ClosedByInterruptException;", "Ljava/io/IOException;"),
+        ("Ljava/nio/channels/CancelledKeyException;", "Ljava/lang/IllegalStateException;"),
+        ("Ljava/nio/charset/IllegalCharsetNameException;", "Ljava/lang/IllegalArgumentException;"),
+        ("Ljava/security/cert/CertificateExpiredException;", "Ljava/security/cert/CertificateException;"),
+        ("Ljava/security/cert/CertificateExpiredException;", "Ljava/security/GeneralSecurityException;"),
+        ("Ljava/security/AccessControlException;", "Ljava/lang/SecurityException;"),
+        ("Ljava/security/spec/InvalidKeySpecException;", "Ljava/security/GeneralSecurityException;"),
+        ("Ljava/io/IOError;", "Ljava/lang/Error;"),
+        ("Ljava/net/UnknownServiceException;", "Ljava/io/IOException;"),
+        ("Ljava/io/NotSerializableException;", "Ljava/io/ObjectStreamException;"),
     ];
     for (sub, sup) in cases {
         assert!(
