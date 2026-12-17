@@ -56633,3 +56633,6 @@ and identity-keyed class caches never hit — the identity-semantics
 defect family again. Fixed by interning host-form class objects per
 descriptor. Found by the fastpath-guard pin probing getClass identity
 across instances.
+
+cont.8559: Class identity unification pinned — forName and getClass
+answer the same object.

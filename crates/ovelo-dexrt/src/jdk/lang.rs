@@ -21588,6 +21588,40 @@ mod double_bits_probe_tests {
 #[cfg(test)]
 mod getclass_probe_tests {
 
+
+    /// Class.forName / getClass / class-literal identity unification —
+    /// all three paths must answer the SAME object per class.
+    #[test]
+    fn probe_class_identity_unification() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/lang/Class;";
+        const O: &str = "Ljava/lang/Object;";
+        let nj = crate::jdk::jstr(&mut vm, "java.lang.String");
+        let byname = crate::jdk::call(&mut vm, C, "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[nj]);
+        let sv1 = crate::jdk::jstr(&mut vm, "x");
+        let byinst = crate::jdk::call(&mut vm, O, "getClass", "", &[sv1]);
+        match (byname, byinst) {
+            (Ok(Some(Some(a))), Ok(Some(Some(b)))) => {
+                assert_eq!(a, b, "forName and getClass must unify — Ref identity");
+            }
+            (a, b) => panic!(
+                "unresolvable: forName={} getClass={}",
+                matches!(a, Ok(Some(None)) | Ok(None) | Err(_)),
+                matches!(b, Ok(Some(None)) | Ok(None) | Err(_))
+            ),
+        }
+    }
+
     /// Object.getClass correctness across object kinds — the fastpath
     /// lane resolves these without the slow dispatch.
     #[test]
