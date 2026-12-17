@@ -56913,3 +56913,5 @@ exactly through python zlib.
 
 cont.8610: regex cross-implementation fuzz — literal/class/quantifier
 pattern shapes match python re spans exactly.
+
+cont.8490 unicodepad PIN for lanes (new format-leak variant): font spinner renders "l$b@460a" — a raw object reference (class-hash identity string) instead of the font's display name. Not a missing format call: an object's toString fallback is leaking through a text binding where a string field (font name) should be extracted. Same family as the {fa-refresh} token leak but object-identity rather than template-token. Repro: boot jp.ddo.hotmist.unicodepad, font spinner row.
