@@ -4507,6 +4507,12 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             }
             Some(None)
         }
+        ("Ljava/time/format/DateTimeFormatter;", "parseCaseInsensitive" | "parseCaseSensitive") => {
+            // java: NEW formatter with the case-sensitivity flipped —
+            // same pattern carry, lenient parsing either way here.
+            let pat = formatter_pattern(vm, args[0]);
+            Some(Some(host(vm, class, HostState::StrBuf(pat))))
+        }
         ("Ljava/time/format/DateTimeFormatter;", "withResolverStyle") => {
             // fluent immutable-builder shape: java mints a NEW formatter
             // carrying the same pattern plus the adjustment — the runtime

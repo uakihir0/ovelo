@@ -55206,3 +55206,8 @@ withChronology/withDecimalStyle were ALREADY implemented in a tuple-keyed
 arm my inventory scan can't see — the duplicate-shadowing trap recurring;
 the scan must account for ("class", "method") tuple arms, not just
 "method" => shapes.
+
+cont.8403: DateTimeFormatter parseCaseInsensitive/parseCaseSensitive
+fluent shapes. Corrected-scan audit (tuple-keyed arms included) confirms
+Instant/Year/MonthDay inventories complete; remaining gaps are the
+documented niche lanes.
