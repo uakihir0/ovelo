@@ -1916,20 +1916,20 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // fp==61 — AtomicInteger.get: same host-slot read shape as
             // fp45 intValue; non-slot or non-I32 receivers fall through.
             if fp == 61 && nargs == 1 && !null_receiver {
-                if let Some(crate::value::Obj::Host {
-                    state: crate::value::HostState::Slot(v),
-                    ..
-                }) = vm.heap.get(raw[0] as u32)
-                {
-                    if let V::I32(x) = v {
-                        let x = *x;
-                        fp_note(vm);
-                        #[cfg(test)]
-                        {
-                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
-                        }
-                        return x as i64;
+                let unboxed = match vm.heap.get(raw[0] as u32) {
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::Slot(V::I32(x)),
+                        ..
+                    }) => Some(*x),
+                    _ => None,
+                };
+                if let Some(x) = unboxed {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                     }
+                    return x as i64;
                 }
             }
             // fp==62 — Thread.getId: the host mints the tid lazily into

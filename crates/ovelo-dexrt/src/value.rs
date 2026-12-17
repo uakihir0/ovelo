@@ -248,6 +248,9 @@ pub struct Pipe {
     pub connected: bool,
 }
 
+/// Payload carried by host-minted framework objects (builders, channels,
+/// collections, sockets). Variants double as the object protocol: dispatch
+/// matches on the variant to select behavior.
 #[derive(Debug)]
 /// Per-class payload carried by host objects: the backing state the
 /// jdk lanes read and mutate while emulating the framework type.
