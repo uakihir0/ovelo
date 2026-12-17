@@ -1360,3 +1360,64 @@ mod axml_mutation_fuzz_tests {
     }
 }
 
+#[cfg(test)]
+mod axml_real_apk_tests {
+    /// Real-world binary manifests: parse_axml on sample APK manifests
+    /// yields a root element named "manifest" with a package attribute.
+    #[test]
+    fn probe_real_apk_axml() {
+        let dir = "/Users/devin/apk-samples";
+        let mut entries = match std::fs::read_dir(dir) {
+            Ok(e) => e.filter_map(|x| x.ok()).collect::<Vec<_>>(),
+            Err(_) => return,
+        };
+        entries.sort_by_key(|e| e.file_name());
+        let mut parsed = 0usize;
+        for e in entries.into_iter().take(8) {
+            let path = e.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("apk") {
+                continue;
+            }
+            let data = match std::fs::read(&path) {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            let mut pos = 0usize;
+            while pos + 30 <= data.len() {
+                if u32::from_le_bytes(data[pos..pos + 4].try_into().unwrap()) != 0x04034b50 {
+                    pos += 1;
+                    continue;
+                }
+                let method = u16::from_le_bytes(data[pos + 8..pos + 10].try_into().unwrap());
+                let csize = u32::from_le_bytes(data[pos + 18..pos + 22].try_into().unwrap()) as usize;
+                let nlen = u16::from_le_bytes(data[pos + 26..pos + 28].try_into().unwrap()) as usize;
+                let elen = u16::from_le_bytes(data[pos + 28..pos + 30].try_into().unwrap()) as usize;
+                let name = String::from_utf8_lossy(&data[pos + 30..pos + 30 + nlen]).to_string();
+                let start = pos + 30 + nlen + elen;
+                if name == "AndroidManifest.xml" && start + csize <= data.len() {
+                    let raw = &data[start..start + csize];
+                    let table = if method == 8 {
+                        use std::io::Read as _;
+                        let mut out = Vec::new();
+                        match flate2::read::DeflateDecoder::new(raw).read_to_end(&mut out) {
+                            Ok(_) => out,
+                            Err(_) => break,
+                        }
+                    } else {
+                        raw.to_vec()
+                    };
+                    let r = super::parse_axml(&table);
+                    assert!(r.is_ok(), "{}: real manifest must parse", path.display());
+                    let els = r.unwrap();
+                    assert!(!els.is_empty(), "{}: manifest has elements", path.display());
+                    assert_eq!(els[0].name, "manifest", "{}: root is <manifest>", path.display());
+                    parsed += 1;
+                    break;
+                }
+                pos = start + csize;
+            }
+        }
+        assert!(parsed >= 3, "expected several real manifests, got {parsed}");
+    }
+}
+

@@ -55459,3 +55459,6 @@ DOM-build → Transformer → StreamResult path.
 cont.8433: real-world integration pin — resources.arsc tables from at
 least 3 sample APKs parse cleanly through parse_arsc (local-header zip
 walk + deflate inflate in the test itself, no new deps).
+
+cont.8434: real-world binary-manifest pin — AndroidManifest.xml from at
+least 3 sample APKs parse through parse_axml with root element "manifest".
