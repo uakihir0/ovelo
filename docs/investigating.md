@@ -57280,3 +57280,5 @@ cont.8688: ISO-2022-JP python oracle — stateful escape sequences exact.
 
 cont.8689: UTF-16 endian oracle — BE/LE byte order and surrogate pairs
 exact, no BOM in explicit variants.
+
+cont.8503 VERIFIED 166 pw.thedrhax.mosmetro — passive network verification (weak class): live update-check dialog renders the CURRENT server-side build metadata " master-#438" with its real Russian changelog (TLSv1.2 support notes etc.), Cyrillic shaping correct. Network fetch + version comparison + dialog chain live. Honest caveat: weakest verification class — proves the update channel only; the actual metro-map functionality is completely untested.
