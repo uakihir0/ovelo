@@ -55404,3 +55404,6 @@ docs/app-screenshots/com-dev-xavier-tempusromanum-roman-date-<hash>.png.
 cont.8427: XML parser adversarial fuzz — 200 rounds of mutated/truncated
 documents through DocumentBuilder.parse, no panics. read_reader_text
 consumes HostState::Chars(Rc<Vec<u16>>, pos, mark) — u16 units not bytes.
+
+cont.8428: compat.md refreshed — 245 defects / ~2776 tests (was stale at
+244/~2732).
