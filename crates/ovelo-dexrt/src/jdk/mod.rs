@@ -9487,6 +9487,19 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             _ => 0,
         };
         match name {
+            "getHead" | "getTail" => {
+                // java Formatter: header/footer wrappers around a batch
+                // of records — the base implementations answer empty;
+                // guest formatters override virtually.
+                return Some(Some(jstr(vm, "")));
+            }
+            "formatMessage" => {
+                // java Formatter helper: java.text.MessageFormat-style
+                // {0} substitution plus localization — the no-args case
+                // (the dominant shape) is the raw message.
+                let raw = args.get(1).and_then(|v| crate::jdk::sv(vm, *v)).unwrap_or_default();
+                return Some(Some(jstr(vm, &raw)));
+            }
             "setFormatter" => {
                 if let Some(v) = args.get(1).copied() {
                     pseudo_set(vm, h, u32::MAX - 5261, v);

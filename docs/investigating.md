@@ -56302,3 +56302,6 @@ truncated/adversarial-length inputs never panic (indefinite-length
 and truncated-long-form cases pinned explicitly).
 
 cont.8479 sensorssandbox PIN for lanes: SensorManager enumeration WORKS — app lists "Ovelo motion sensor" as a sensor entry — but every sensor property renders blank (Vendor/Version/Type/MaximumRange/MinimumDelay/Resolution/Power all empty strings/zeros) and Live Data never populates. Repro: boot com.mustafaali.sensorssandbox, first screen. Sensor property getters (getVendor/getVersion/getMaximumRange etc.) are stubbed-empty — fixing them unblocks all sensor-driven apps.
+
+cont.8511: JUL Formatter base surface — getHead/getTail empty-contract
++ formatMessage raw passthrough for the args-free dominant shape.
