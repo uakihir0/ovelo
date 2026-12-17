@@ -55862,3 +55862,10 @@ cont.8470: nio.file option enum hierarchies — StandardOpenOption/
 LinkOption/StandardCopyOption/OpenOption/CopyOption entries (java:
 LinkOption implements both OpenOption and CopyOption). Files.* varargs
 carry these constants through every file operation.
+
+cont.8471: defect #251 — Future.get() after a throwing task threw an
+ExecutionException with NO cause attached; guests dispatch recovery
+logic on getCause() and a null cause misroutes it. New
+throw_builtin_with_cause API seeds P_TARGET at mint time (plus
+P_CAUSE_INIT so initCause overwrite correctly throws ISE). Pinned
+end-to-end through the Throwable getCause lane.

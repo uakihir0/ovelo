@@ -11385,6 +11385,21 @@ impl Vm {
         self.throw_builtin_impl(descriptor, detail, None)
     }
 
+    /// throw_builtin + a seeded cause: java wrapper exceptions
+    /// (ExecutionException, InvocationTargetException) carry the
+    /// underlying failure — guests dispatch error handling on
+    /// getCause(), and a null cause silently misroutes recovery logic.
+    pub(crate) fn throw_builtin_with_cause(&mut self, descriptor: &str, detail: &str, cause: V) -> E {
+        let e = self.throw_builtin_impl(descriptor, detail, None);
+        if let E::Throw(h) = e {
+            jdk::pseudo_set(self, h, jdk::P_TARGET, cause);
+            // mark cause-established so initCause overwrites throw ISE
+            // per the java contract.
+            jdk::pseudo_set(self, h, jdk::P_CAUSE_INIT, V::I32(1));
+        }
+        e
+    }
+
     pub(crate) fn throw_file_exception(
         &mut self,
         descriptor: &str,

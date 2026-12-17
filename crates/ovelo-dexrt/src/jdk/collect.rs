@@ -1683,12 +1683,12 @@ pub(crate) fn call(
                     if eh != 0 {
                         // java: get() after a throwing task throws
                         // ExecutionException with the task's exception as
-                        // cause. Host-mint the wrapper carrying the cause
-                        // reference.
-                        let _ = ev;
-                        return Err(vm.throw_builtin(
+                        // cause — guests dispatch recovery logic on
+                        // getCause(), a null cause misroutes it.
+                        return Err(vm.throw_builtin_with_cause(
                             "Ljava/util/concurrent/ExecutionException;",
                             "task threw",
+                            ev,
                         ));
                     }
                 }
@@ -26943,7 +26943,7 @@ mod scheduled_future_probe_tests {
         );
         match r {
             Ok(Some(Some(V::I64(v)))) => assert_eq!(v, 5_000_000_000, "5000ms reads as 5e9ns under ordinal-0 unit: {v}"),
-            other => panic!("getDelay unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            other => panic!("getDelay unresolved: {}", !matches!(other, Ok(Some(Some(V::Ref(_)))))),
         }
         let p = crate::jdk::call(
             &mut vm,
@@ -26954,7 +26954,58 @@ mod scheduled_future_probe_tests {
         );
         match p {
             Ok(Some(Some(V::I32(x)))) => assert_eq!(x, 0, "one-shot shell is not periodic"),
-            other => panic!("isPeriodic unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            other => panic!("isPeriodic unresolved: {}", !matches!(other, Ok(Some(Some(V::Ref(_)))))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod execution_exception_cause_probe_tests {
+    /// java: Future.get() after a throwing task throws ExecutionException
+    /// whose CAUSE is the task's exception — error-recovery dispatch in
+    /// executor consumers keys on it. Pinned end-to-end: the cause chain
+    /// reads back through the Throwable getCause lane.
+    #[test]
+    fn probe_execution_exception_carries_cause() {
+        use crate::jdk::*;
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let fut = host(&mut vm, "Ljava/util/concurrent/FutureTask;", crate::HostState::Empty);
+        // seed a task failure: the recorded exception object
+        let task_exc = vm.heap.alloc(crate::Obj::Throwable {
+            descriptor: "Ljava/lang/RuntimeException;".to_string(),
+            detail: "boom".to_string(),
+            fields: Default::default(),
+        });
+        if let V::Ref(fh) = fut {
+            crate::jdk::pseudo_set(&mut vm, fh, u32::MAX - 1530, V::Ref(task_exc));
+        }
+        let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/FutureTask;", "get", "", &[fut]);
+        let th = match r {
+            Err(crate::E::Throw(h)) => h,
+            other => panic!("get must throw ExecutionException: {}", matches!(other, Ok(_))),
+        };
+        // the throwable is ExecutionException and its cause reads back
+        // as the task's RuntimeException through the getCause lane
+        let cause = crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Throwable;",
+            "getCause",
+            "",
+            &[V::Ref(th)],
+        );
+        match cause {
+            Ok(Some(Some(V::Ref(ch)))) => assert_eq!(ch, task_exc, "cause is the task exception"),
+            other => panic!("getCause unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
         }
     }
 }
