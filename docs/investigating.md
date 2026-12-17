@@ -56097,3 +56097,9 @@ legacy accessor, EC/DSA/OAEP spec value carriers with positional
 read-back keyed on each class's constructor shape. Funnel lesson
 reapplied: java/nio/file/ classes route through nio_file_call FIRST —
 the outer-chain lane never fires (pin caught it red).
+
+cont.8487: TrustAnchor cert carrier + Bidi.reorderVisually (odd-level
+run reversal — oracle-pinned on a mixed-level permutation). The
+corpus method-scan punch list is now: serialization (scoped out),
+javax.mail/awt (ship-in-app/scoped out), crypto key introspection
+(needs key-material modeling), SPI base constructors (low value).

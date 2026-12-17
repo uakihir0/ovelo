@@ -1196,6 +1196,52 @@ pub(crate) fn call(
                     }))
                 }
             }
+            "reorderVisually" => {
+                // static: (byte[] levels, int start, Object[] objects,
+                // int objectStart, int count) — reverse each maximal
+                // run of odd-level objects in place (exact for
+                // single-level-per-run mixes, the dominant shape).
+                let levels: Vec<i32> = match args.first() {
+                    Some(V::Ref(a)) => match vm.heap.get(*a) {
+                        Some(Obj::Array { data, .. }) => data.iter().map(|v| i32v(*v)).collect(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                let start = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                let objh = match args.get(2) {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let ostart = i32v(args.get(3).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                let count = i32v(args.get(4).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                // collect runs of odd levels within [start, start+count)
+                let mut runs: Vec<(usize, usize)> = Vec::new();
+                let mut i = 0usize;
+                while i < count {
+                    let lv = levels.get(start + i).copied().unwrap_or(0);
+                    if lv % 2 == 1 {
+                        let st = i;
+                        while i < count {
+                            let l2 = levels.get(start + i).copied().unwrap_or(0);
+                            if l2 % 2 == 1 { i += 1; } else { break; }
+                        }
+                        runs.push((st, i));
+                    } else {
+                        i += 1;
+                    }
+                }
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(objh) {
+                    for (st, en) in runs {
+                        let a = ostart + st;
+                        let b = ostart + en;
+                        if a < data.len() && b <= data.len() {
+                            data[a..b].reverse();
+                        }
+                    }
+                }
+                None
+            }
             "createLineBidi" => {
                 // java: a Bidi over the [lineStart, lineLimit) slice of
                 // the paragraph text.
@@ -5297,6 +5343,40 @@ mod bidi_run_probe_tests {
         assert_eq!(one(&mut vm, lb, "getLength", &[]), 2);
         assert_eq!(one(&mut vm, lb, "getRunCount", &[]), 1);
         assert_eq!(one(&mut vm, lb, "getRunLevel", &[V::I32(0)]), 1);
+    }
+
+    /// reorderVisually reverses odd-level runs in the objects array.
+    #[test]
+    fn probe_bidi_reorder_visually() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B: &str = "Ljava/text/Bidi;";
+        // levels [0,1,1,0] objects [a,b,c,d] → reverse positions 1..3 → [a,c,b,d]
+        let lv = crate::jdk::arr(&mut vm, "B", vec![V::I32(0), V::I32(1), V::I32(1), V::I32(0)]);
+        let sa = crate::jdk::jstr(&mut vm, "a");
+        let sb = crate::jdk::jstr(&mut vm, "b");
+        let sc = crate::jdk::jstr(&mut vm, "c");
+        let sd = crate::jdk::jstr(&mut vm, "d");
+        let objs = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![sa, sb, sc, sd]);
+        let r = crate::jdk::call(&mut vm, B, "reorderVisually", "", &[lv, V::I32(0), objs, V::I32(0), V::I32(4)]);
+        assert!(r.is_ok(), "reorderVisually resolves");
+        if let V::Ref(ah) = objs {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                let out: Vec<String> = data.iter().map(|v| crate::jdk::sv(&vm, *v).unwrap_or_default()).collect();
+                assert_eq!(out, vec!["a", "c", "b", "d"], "odd run reversed: {out:?}");
+            } else {
+                panic!("objects not array");
+            }
+        }
     }
 }
 

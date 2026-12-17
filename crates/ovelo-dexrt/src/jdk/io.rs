@@ -345,6 +345,59 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Ljava/security/cert/TrustAnchor;" {
+        // value carrier: (cert | caName+pubkey, nameConstraints) —
+        // trust-store construction in TLS-validation code round-trips
+        // these reads (corpus scan: 30 refs).
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    // 2-arg form: (cert, nc); 3-arg: (name|principal, key, nc)
+                    if args.len() >= 4 {
+                        pseudo_set(vm, h, P_DATA2, args[1]); // ca name/principal
+                        pseudo_set(vm, h, P_DATA3, args[2]); // public key
+                        pseudo_set(vm, h, P_DATA4, args[3]); // constraints
+                    } else {
+                        if let Some(cert) = args.get(1).copied() {
+                            pseudo_set(vm, h, P_DATA, cert);
+                        }
+                        if let Some(nc) = args.get(2).copied() {
+                            pseudo_set(vm, h, P_DATA4, nc);
+                        }
+                    }
+                }
+                Some(None)
+            }
+            "getTrustedCert" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            "getCA" | "getCAName" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA2),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            "getCAPublicKey" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA3),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            "getNameConstraints" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA4),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            _ => None,
+        }
     } else if class == "Ljava/security/AlgorithmParameters;" {
         // java carrier: getInstance(alg) mints, init(spec|bytes) stores,
         // getParameterSpec reads the spec back, getEncoded returns the
