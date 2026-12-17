@@ -7433,6 +7433,8 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         // channel exception hierarchy — ClosedChannelException is an
         // IOException subclass (apps catch it in their IO handler), the
         // state exceptions are IllegalStateException family.
+        "Ljava/nio/channels/NonWritableChannelException;" => &["Ljava/lang/IllegalStateException;", "Ljava/lang/RuntimeException;", OBJ],
+        "Ljava/nio/channels/NonReadableChannelException;" => &["Ljava/lang/IllegalStateException;", "Ljava/lang/RuntimeException;", OBJ],
         "Ljava/nio/channels/ClosedChannelException;" => &["Ljava/io/IOException;", "Ljava/lang/Exception;", OBJ],
         // charset coder exceptions — strict decode error handling catches
         // these through CharacterCodingException / IOException.

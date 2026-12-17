@@ -56415,3 +56415,8 @@ runtime/collection stays filtered.
 
 cont.8525: FileChannel read round-trip oracle — byte counts, position
 advancement, EOF -1 all verified end-to-end.
+
+cont.8526: channel mode-enforcement contracts — write on unwritable
+channels throws NonWritableChannelException instead of silently
+dropping bytes; read symmetric (hierarchy java-exact: IllegalState
+family, not IOException).

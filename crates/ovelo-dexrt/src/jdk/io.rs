@@ -1567,24 +1567,38 @@ pub(crate) fn call(
                 }
                 use std::io::Read as _;
                 let mut scratch = vec![0u8; 8192];
+                let mut read_failed = false;
                 let n = match vm.heap.get_mut(this) {
                     Some(Obj::Host {
                         state: HostState::File(f),
                         ..
                     }) => {
-                        if let Some(p) = positional {
+                        let res = if let Some(p) = positional {
                             use std::io::Seek as _;
                             let cur = f.stream_position().unwrap_or(0);
                             let _ = f.seek(std::io::SeekFrom::Start(p as u64));
-                            let got = f.read(&mut scratch).unwrap_or(0);
+                            let got = f.read(&mut scratch);
                             let _ = f.seek(std::io::SeekFrom::Start(cur));
                             got
                         } else {
-                            f.read(&mut scratch).unwrap_or(0)
+                            f.read(&mut scratch)
+                        };
+                        match res {
+                            Ok(got) => got,
+                            Err(_) => {
+                                read_failed = true;
+                                0
+                            }
                         }
                     }
                     _ => 0,
                 };
+                if read_failed {
+                    return Err(vm.throw_builtin(
+                        "Ljava/nio/channels/NonReadableChannelException;",
+                        "channel not open for reading",
+                    ));
+                }
                 if n == 0 {
                     // EOF or empty — distinguishing exactly: metadata
                     // position vs length. Simplified: -1 when zero
@@ -1634,24 +1648,45 @@ pub(crate) fn call(
                     _ => (Vec::new(), 0),
                 };
                 use std::io::Write as _;
+                let mut write_failed = false;
                 let n = match vm.heap.get_mut(this) {
                     Some(Obj::Host {
                         state: HostState::File(f),
                         ..
                     }) => {
-                        if let Some(p) = positional {
+                        let res = if let Some(p) = positional {
                             use std::io::Seek as _;
                             let cur = f.stream_position().unwrap_or(0);
                             let _ = f.seek(std::io::SeekFrom::Start(p as u64));
-                            let got = f.write(&bytes).unwrap_or(0);
+                            let got = f.write(&bytes);
                             let _ = f.seek(std::io::SeekFrom::Start(cur));
                             got
                         } else {
-                            f.write(&bytes).unwrap_or(0)
+                            f.write(&bytes)
+                        };
+                        match res {
+                            Ok(got) => got,
+                            Err(_) => {
+                                write_failed = true;
+                                0
+                            }
                         }
                     }
-                    _ => 0,
+                    _ => {
+                        write_failed = true;
+                        0
+                    }
                 };
+                if write_failed {
+                    // java: write on a channel not opened for writing
+                    // throws NonWritableChannelException — silently
+                    // dropping zero bytes corrupts copies (the very
+                    // defect class this machinery exists to fix).
+                    return Err(vm.throw_builtin(
+                        "Ljava/nio/channels/NonWritableChannelException;",
+                        "channel not open for writing",
+                    ));
+                }
                 // advance the buffer cursor per java
                 if let Some(Obj::Host {
                     state: HostState::Bytes(b, pos),
