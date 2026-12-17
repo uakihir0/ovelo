@@ -4083,7 +4083,26 @@ fn boxed_call(
                     _ => Err(()),
                 };
                 match parsed {
-                    Ok(v) => Some(Some(host(vm, class, HostState::Slot(v)))),
+                    // Route through the identity caches exactly like the
+                    // primitive-path overloads — the real JDK implements
+                    // valueOf(String) as valueOf(parse*(s)), so the
+                    // cached-range singletons unify across both paths
+                    // (defect #255: the string path minted fresh objects).
+                    Ok(v) => {
+                        let out = match class {
+                            "Ljava/lang/Boolean;" => super::boxed_boolean(vm, i32v(v) != 0),
+                            "Ljava/lang/Integer;" => super::boxed_integer(vm, i32v(v)),
+                            "Ljava/lang/Byte;" => super::boxed_byte(vm, i32v(v)),
+                            "Ljava/lang/Short;" => super::boxed_short(vm, i32v(v)),
+                            "Ljava/lang/Long;" => super::boxed_long(vm, match v {
+                                V::I64(x) => x,
+                                V::I32(x) => x as i64,
+                                _ => 0,
+                            }),
+                            _ => host(vm, class, HostState::Slot(v)),
+                        };
+                        Some(Some(out))
+                    }
                     Err(()) => {
                         let e = vm.throw_builtin(
                             "Ljava/lang/NumberFormatException;",
@@ -21622,6 +21641,43 @@ mod getclass_probe_tests {
         }
     }
 
+
+
+    /// Boolean TRUE/FALSE singleton identity — valueOf/parse paths
+    /// must answer the canonical two objects.
+    #[test]
+    fn probe_boolean_singleton_identity() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B: &str = "Ljava/lang/Boolean;";
+        let vof = |vm: &mut crate::Vm, x: bool| -> Option<V> {
+            match crate::jdk::call(vm, B, "valueOf", "(Z)Ljava/lang/Boolean;", &[V::I32(x as i32)]) {
+                Ok(Some(Some(v))) => Some(v),
+                _ => None,
+            }
+        };
+        let t1 = vof(&mut vm, true).expect("valueOf true");
+        let t2 = vof(&mut vm, true).expect("valueOf true 2");
+        assert_eq!(t1, t2, "Boolean.TRUE singleton identity");
+        let f1 = vof(&mut vm, false).expect("valueOf false");
+        assert_ne!(t1, f1, "TRUE and FALSE are distinct");
+        // string valueOf path unifies too
+        let sj = crate::jdk::jstr(&mut vm, "true");
+        let t3 = match crate::jdk::call(&mut vm, B, "valueOf", "(Ljava/lang/String;)Ljava/lang/Boolean;", &[sj]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("string valueOf unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        assert_eq!(t1, t3, "string-path valueOf unifies with the singleton");
+    }
 
     /// Integer.valueOf cache contract: small integers (-128..127)
     /// must be identity-equal across calls; large ones must NOT be.

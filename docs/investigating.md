@@ -56643,3 +56643,9 @@ unify to one object per constant, TimeUnit ordinals java-correct.
 
 cont.8561: Integer cache identity pinned — small-range boxing
 identity-equal, out-of-range values equal by value.
+
+cont.8562: DEFECT #255 — string-path valueOf minted fresh boxed objects
+while the primitive path interned, so Boolean.valueOf("true") !=
+Boolean.valueOf(true) and the cached integer range broke the same way.
+The JDK implements valueOf(String) as valueOf(parse*(s)) — both paths
+now route through the identity caches.
