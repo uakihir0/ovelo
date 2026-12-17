@@ -55892,3 +55892,11 @@ community badge lemmyshitpost@lemmy.world, real metrics (↑1.2K 💬399
 18h), second post "Become ungovernable", bottom nav Posts/Inbox/
 lemmy.zip/Search/Settings. ActivityPub fetch → parse → list bind →
 image decode chain verified — fourth fediverse hit (136-138).
+
+cont.8472: reflective-invoke InvocationTargetException cause attachment
+attempted and deferred — the invoke error channel at that layer is
+OveloError-shaped (a struct without a throwable-handle variant), not
+the internal E, so no cause reference is available to attach. Proper
+fix needs error-type plumbing through the invoke layers (core VM
+territory). The ExecutionException fix (cont.8471) stands: its throw
+site already had the internal handle.

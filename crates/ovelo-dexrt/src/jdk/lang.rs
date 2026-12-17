@@ -993,6 +993,10 @@ pub(crate) fn call(
                             Err(e) => {
                                 // Mirror Method.invoke: surface the
                                 // failure as an InvocationTargetException.
+                                // (cause attachment is blocked at this
+                                // layer — the invoke error channel is
+                                // OveloError-shaped, not the internal E;
+                                // deferred, cont.8471.)
                                 let t = vm.throw_builtin(
                                     "Ljava/lang/reflect/InvocationTargetException;",
                                     &format!("methodhandle invoke: {e}"),
