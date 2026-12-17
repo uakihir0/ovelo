@@ -1047,11 +1047,16 @@ fn lane_census_recvkind(vm: &Vm, callee_midx: GIdx, recv: u32) {
     static RK: LazyLock<Mutex<hashbrown::HashMap<(String, &'static str), u64>>> =
         LazyLock::new(|| Mutex::new(hashbrown::HashMap::new()));
     static DUMPED: LazyLock<Mutex<u64>> = LazyLock::new(|| Mutex::new(0));
-    let interesting = match vm.describe_method(callee_midx).as_str() {
-        d if d.contains("List;.size") || d.contains("List;.get")
-            || d.contains("Map;.isEmpty") || d.contains("Iterator;.hasNext")
-            || d.contains("Iterable;.iterator") => d,
-        _ => return,
+    let d = vm.describe_method(callee_midx);
+    let interesting = if d.contains("List;.size")
+        || d.contains("List;.get")
+        || d.contains("Map;.isEmpty")
+        || d.contains("Iterator;.hasNext")
+        || d.contains("Iterable;.iterator")
+    {
+        d
+    } else {
+        return;
     };
     let kind: &'static str = match vm.heap.get(recv) {
         Some(Obj::Host { state: HostState::List(_), .. }) => "host-list",
@@ -1065,7 +1070,7 @@ fn lane_census_recvkind(vm: &Vm, callee_midx: GIdx, recv: u32) {
     };
     {
         let mut t = RK.lock().unwrap_or_else(|p| p.into_inner());
-        *t.entry((interesting.clone(), kind)).or_insert(0) += 1;
+        *t.entry((interesting.to_string(), kind)).or_insert(0) += 1;
         let total: u64 = t.values().sum();
         if total % 200_000 < 20 {
             let mut d = DUMPED.lock().unwrap_or_else(|p| p.into_inner());
