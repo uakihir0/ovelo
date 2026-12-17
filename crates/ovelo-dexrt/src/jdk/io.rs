@@ -1013,20 +1013,18 @@ pub(crate) fn call(
                         b'\n' => break,
                         b'\r' => {
                             // consume a following LF if present
-                            match vm.heap.get_mut(this) {
-                                Some(Obj::Host {
-                                    state: HostState::File(f),
-                                    ..
-                                }) => {
-                                    use std::io::{Read as _, Seek as _};
-                                    let pos = f.stream_position().unwrap_or(0);
-                                    let mut nb = [0u8; 1];
-                                    let n2 = f.read(&mut nb).unwrap_or(0);
-                                    if n2 == 1 && nb[0] != b'\n' {
-                                        let _ = f.seek(std::io::SeekFrom::Start(pos));
-                                    }
+                            if let Some(Obj::Host {
+                                state: HostState::File(f),
+                                ..
+                            }) = vm.heap.get_mut(this)
+                            {
+                                use std::io::{Read as _, Seek as _};
+                                let pos = f.stream_position().unwrap_or(0);
+                                let mut nb = [0u8; 1];
+                                let n2 = f.read(&mut nb).unwrap_or(0);
+                                if n2 == 1 && nb[0] != b'\n' {
+                                    let _ = f.seek(std::io::SeekFrom::Start(pos));
                                 }
-                                _ => {}
                             }
                             break;
                         }
@@ -1722,12 +1720,12 @@ pub(crate) fn call(
                 // extract the buffer contents: HostState::Bytes with a
                 // position cursor is the dominant shape — honor the
                 // position pseudo when present.
-                let (bytes, pos) = match vm.heap.get(bufh) {
+                let bytes = match vm.heap.get(bufh) {
                     Some(Obj::Host {
                         state: HostState::Bytes(b, pos),
                         ..
-                    }) => (b.as_ref()[(*pos).min(b.len())..].to_vec(), *pos),
-                    _ => (Vec::new(), 0),
+                    }) => b.as_ref()[(*pos).min(b.len())..].to_vec(),
+                    _ => Vec::new(),
                 };
                 use std::io::Write as _;
                 let mut write_failed = false;
@@ -1983,222 +1981,6 @@ pub(crate) fn call(
                     pseudo_set(vm, h, P_BBUF_ALIGN_BASE, V::I64(pos as i64));
                 }
                 Some(Some(mb))
-            }
-            "read" => {
-                // read(ByteBuffer) at the channel's current position —
-                // fills the buffer's remaining bytes and advances both.
-                let this = match args.first() {
-                    Some(V::Ref(h)) => *h,
-                    _ => 0,
-                };
-                let buf_h = match args.get(1) {
-                    Some(V::Ref(h)) => *h,
-                    _ => return Ok(Some(Some(V::I32(0)))),
-                };
-                let (back, base, pos, lim) = match vm.heap.get(buf_h) {
-                    Some(Obj::Host {
-                        state: HostState::Slot(V::Ref(b)),
-                        ..
-                    }) => (
-                        Some(*b),
-                        i32v(pseudo_get(vm, buf_h, P_BBUF_BASE).unwrap_or(V::I32(0))).max(0) as usize,
-                        i32v(pseudo_get(vm, buf_h, P_BBUF_POS).unwrap_or(V::I32(0))).max(0) as usize,
-                        pseudo_get(vm, buf_h, P_BBUF_LIM)
-                            .map(|v| i32v(v).max(0) as usize)
-                            .unwrap_or(usize::MAX),
-                    ),
-                    Some(Obj::Array { .. }) => (Some(buf_h), 0, 0, usize::MAX),
-                    _ => (None, 0, 0, 0),
-                };
-                let Some(back) = back else {
-                    return Ok(Some(Some(V::I32(0))));
-                };
-                let cap = match vm.heap.get(back) {
-                    Some(Obj::Array { data, .. }) => lim.min(data.len()).saturating_sub(base + pos),
-                    _ => 0,
-                };
-                if cap == 0 {
-                    return Ok(Some(Some(V::I32(0))));
-                }
-                let mut tmp = vec![0u8; cap];
-                use std::io::{Read as _, Seek as _, SeekFrom};
-                let positional = args.len() > 2;
-                let n = match vm.heap.get_mut(this) {
-                    Some(Obj::Host {
-                        state: HostState::File(f),
-                        ..
-                    }) => {
-                        if positional {
-                            // read(ByteBuffer, long): positioned read must
-                            // not move the channel cursor — save/restore.
-                            let raw_at = i64v(args.get(2).copied().unwrap_or(V::I64(0)));
-                            // JDK: negative position is IAE, not a clamp
-                            // to file start (defect #52 family).
-                            if raw_at < 0 {
-                                return Err(vm.throw_builtin(
-                                    "Ljava/lang/IllegalArgumentException;",
-                                    &format!("read position {raw_at}"),
-                                ));
-                            }
-                            let at = raw_at as u64;
-                            let cur = f.stream_position().unwrap_or(0);
-                            let _ = f.seek(SeekFrom::Start(at));
-                            let n = f.read(&mut tmp).unwrap_or(0);
-                            let _ = f.seek(SeekFrom::Start(cur));
-                            n
-                        } else {
-                            f.read(&mut tmp).unwrap_or(0)
-                        }
-                    }
-                    _ => 0,
-                };
-                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(back) {
-                    for (i, b) in tmp.iter().take(n).enumerate() {
-                        if base + pos + i < data.len() {
-                            data[base + pos + i] = V::I32(*b as i8 as i32);
-                        }
-                    }
-                }
-                pseudo_set(vm, buf_h, P_BBUF_POS, V::I32((pos + n) as i32));
-                Some(Some(if n == 0 { V::I32(-1) } else { V::I32(n as i32) }))
-            }
-            "write" => {
-                // write(ByteBuffer): flush the buffer's remaining bytes to
-                // the host file at the channel position, advancing both.
-                let this = match args.first() {
-                    Some(V::Ref(h)) => *h,
-                    _ => 0,
-                };
-                let buf_h = match args.get(1) {
-                    Some(V::Ref(h)) => *h,
-                    _ => return Ok(Some(Some(V::I32(0)))),
-                };
-                let (bytes, pos) = bb_bytes(vm, buf_h);
-                if bytes.is_empty() {
-                    return Ok(Some(Some(V::I32(0))));
-                }
-                use std::io::{Seek as _, SeekFrom, Write as _};
-                let positional = args.len() > 2;
-                let n = match vm.heap.get_mut(this) {
-                    Some(Obj::Host {
-                        state: HostState::File(f),
-                        ..
-                    }) => {
-                        if positional {
-                            // java: a negative position is
-                            // IllegalArgumentException — clamping to zero
-                            // silently overwrote the file START (defect
-                            // #117, positional-write twin of #52).
-                            let raw_at = i64v(args.get(2).copied().unwrap_or(V::I64(0)));
-                            if raw_at < 0 {
-                                return Err(vm.throw_builtin(
-                                    "Ljava/lang/IllegalArgumentException;",
-                                    &format!("negative position: {raw_at}"),
-                                ));
-                            }
-                            let at = raw_at as u64;
-                            let cur = f.stream_position().unwrap_or(0);
-                            let _ = f.seek(SeekFrom::Start(at));
-                            let ok = f.write_all(&bytes).is_ok();
-                            let _ = f.seek(SeekFrom::Start(cur));
-                            if ok { bytes.len() } else { 0 }
-                        } else if f.write_all(&bytes).is_ok() {
-                            bytes.len()
-                        } else {
-                            0
-                        }
-                    }
-                    _ => 0,
-                };
-                pseudo_set(vm, buf_h, P_BBUF_POS, V::I32((pos + n) as i32));
-                Some(Some(V::I32(n as i32)))
-            }
-            "size" => {
-                let this = match args.first() {
-                    Some(V::Ref(h)) => *h,
-                    _ => 0,
-                };
-                let n = match vm.heap.get(this) {
-                    Some(Obj::Host {
-                        state: HostState::File(f),
-                        ..
-                    }) => f.metadata().map(|m| m.len()).unwrap_or(0),
-                    _ => 0,
-                };
-                Some(Some(V::I64(n as i64)))
-            }
-            "truncate" => {
-                // java contract: negative size is IAE; size beyond the
-                // current length is a no-op (never extends); the file
-                // cursor clamps down to the new length.
-                let this = match args.first() {
-                    Some(V::Ref(h)) => *h,
-                    _ => 0,
-                };
-                let raw = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
-                if raw < 0 {
-                    return Err(vm.throw_builtin(
-                        "Ljava/lang/IllegalArgumentException;",
-                        &format!("negative truncate size {raw}"),
-                    ));
-                }
-                if let Some(Obj::Host {
-                    state: HostState::File(f),
-                    ..
-                }) = vm.heap.get_mut(this)
-                {
-                    use std::io::{Seek, SeekFrom};
-                    let cur_len = f.metadata().map(|m| m.len()).unwrap_or(0);
-                    let target = (raw as u64).min(cur_len);
-                    if target < cur_len {
-                        let _ = f.set_len(target);
-                    }
-                    // cursor beyond the new end clamps down (java)
-                    if let Ok(pos) = f.stream_position() {
-                        if pos > target {
-                            let _ = f.seek(SeekFrom::Start(target));
-                        }
-                    }
-                }
-                return Ok(Some(Some(args[0])));
-            }
-            "position" => {
-                let this = match args.first() {
-                    Some(V::Ref(h)) => *h,
-                    _ => 0,
-                };
-                if args.len() > 1 {
-                    use std::io::{Seek, SeekFrom};
-                    // java contract: a negative new position is
-                    // IllegalArgumentException — clamping to zero
-                    // rewound the channel silently, corrupting every
-                    // subsequent read/write offset (defect #72).
-                    let raw_np = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
-                    if raw_np < 0 {
-                        return Err(vm.throw_builtin(
-                            "Ljava/lang/IllegalArgumentException;",
-                            &format!("negative channel position {raw_np}"),
-                        ));
-                    }
-                    let np = raw_np as u64;
-                    if let Some(Obj::Host {
-                        state: HostState::File(f),
-                        ..
-                    }) = vm.heap.get_mut(this)
-                    {
-                        let _ = f.seek(SeekFrom::Start(np));
-                    }
-                    return Ok(Some(Some(args[0])));
-                }
-                use std::io::Seek as _;
-                let p = match vm.heap.get_mut(this) {
-                    Some(Obj::Host {
-                        state: HostState::File(f),
-                        ..
-                    }) => f.stream_position().unwrap_or(0),
-                    _ => 0,
-                };
-                Some(Some(V::I64(p as i64)))
             }
             "isOpen" => {
                 // java: open until close() — the close arm clears the
@@ -33204,7 +32986,7 @@ fn deflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 false
             };
             pseudo_set(vm, this, P_DATA, V::I32(nowrap as i32));
-            if level >= 0 && level <= 9 {
+            if (0..=9).contains(&level) {
                 pseudo_set(vm, this, u32::MAX - 1543, V::I32(level));
             }
             let empty = byte_arr(vm, &[]);

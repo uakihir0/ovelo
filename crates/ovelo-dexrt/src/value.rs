@@ -248,6 +248,9 @@ pub struct Pipe {
     pub connected: bool,
 }
 
+/// Payload carried by host-minted framework objects (builders, channels,
+/// collections, sockets). Variants double as the object protocol: dispatch
+/// matches on the variant to select behavior.
 #[derive(Debug)]
 pub enum HostState {
     /// No payload (Intent, managers, stub services).

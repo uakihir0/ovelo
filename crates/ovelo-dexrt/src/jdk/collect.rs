@@ -6014,9 +6014,8 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                         if name == "forEach" {
                             // java: guest consumer exceptions propagate
                             // (host resolution faults stay lenient).
-                            match vm.call_virtual_rt(fh, "accept", &[k, v]) {
-                                Err(crate::E::Throw(hh)) => return Err(crate::E::Throw(hh)),
-                                _ => {}
+                            if let Err(crate::E::Throw(hh)) = vm.call_virtual_rt(fh, "accept", &[k, v]) {
+                                return Err(crate::E::Throw(hh));
                             }
                         } else {
                             // replaceAll: BiFunction.apply(k, v) replaces
