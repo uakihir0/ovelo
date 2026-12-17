@@ -55512,3 +55512,13 @@ accidents can no longer pass CI-green locally).
 cont.8441: meta-guard 2 — every probe/fuzz test module in jdk/*.rs
 verified #[cfg(test)]-gated mechanically (the production-compile
 pollution class is now suite-enforced).
+
+## cont.8397 — blitzortung verified 132 (passive-network; live lightning strike map)
+
+App 132: `org.blitzortung.android.app`. Even behind the intro dialog: correct
+OpenStreetMap basemap of Europe/Africa with accurate geography, age-binned
+strike legend (<10min..>50min), live counter "1457 strikes/60 minutes", grid
+progress 38/60, strike-rate sparkline "34.8/min" bottom-right, 2000km scale bar,
+OSM attribution. Real-time lightning-network data fetch → parse → map overlay
+chain verified through multiple independent fields. Screenshot:
+docs/app-screenshots/org-blitzortung-live-lightning-map-<hash>.png.
