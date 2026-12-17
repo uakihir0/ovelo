@@ -56047,3 +56047,23 @@ A/B was modest but repeatable in the second seven-pair run: lane mostly
 95-106ns → 91-94ns/iter, trampoline roughly 184-201 → 179-199ns/iter with
 noise. The existing captureless-lambda interning pin remains the semantic
 guard.
+
+cont.8481: clinit success bitset — completed class initialization is
+permanent under JVM semantics, so ensure_init now caches state-2 in dense
+per-dex bitsets and skips the hot `classes` hash lookup on repeat
+allocations. Fail/in-progress states are never cached, `add_dex` clears the
+bits, and the state-2 slow path repopulates them. Regression pin proves
+first init executes, second init takes the bitset, and dex addition
+invalidates/repopulates. Constructor-loop A/B is small but directionally
+consistent: lane mostly 90-103ns → 88-98ns/iter with noise.
+
+## cont.8476 — cookiesextractor verified 146 (passive-network; live WebView fetch)
+
+App 146: `com.cookiesextractor.app` WebView renders the real
+example.com content live: "This domain is for use in documentation
+examples without needing permission…" in EN/AR/ZH/FR/RU — the actual
+IANA page, multi-script shaping correct (Arabic RTL, CJK, Cyrillic).
+Remote fetch → WebView render verified — fourth live-webview hit
+(slimbook, crossword/Wiktionary, webtube). Cookie-extraction function
+itself unverified. Screenshot:
+docs/app-screenshots/com-cookiesextractor-app-live-example-com-<hash>.png.
