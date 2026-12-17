@@ -3068,4 +3068,51 @@ mod bd_scale_probe_tests {
         }
     }
 }
+#[cfg(test)]
+mod bigdecimal_contract_probe_tests {
 
+    /// BigDecimal compareTo/equals deliberate asymmetry: 1.0 and 1.00
+    /// compareTo == 0 but equals == false (scale participates in equals
+    /// but not comparison) — TreeSet/TreeMap behavior depends on this.
+    #[test]
+    fn probe_bigdecimal_compare_equals_asymmetry() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        let mk = |vm: &mut crate::Vm, txt: &str| -> V {
+            let bd = crate::jdk::host(vm, BD, crate::value::HostState::Empty);
+            let tj = crate::jdk::jstr(vm, txt);
+            let r = crate::jdk::call(vm, BD, "<init>", "(Ljava/lang/String;)V", &[bd, tj]);
+            assert!(r.is_ok(), "ctor {txt}");
+            bd
+        };
+        let a = mk(&mut vm, "1.0");
+        let b = mk(&mut vm, "1.00");
+        let cr = crate::jdk::call(&mut vm, BD, "compareTo", "", &[a, b]);
+        match cr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "1.0 compareTo 1.00 == 0"),
+            other => panic!("compareTo unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        let er = crate::jdk::call(&mut vm, BD, "equals", "", &[a, b]);
+        match er {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "1.0 equals 1.00 must be FALSE (scale differs)"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // hashCode must agree with equals — different scales, different hashes
+        let ha = crate::jdk::call(&mut vm, BD, "hashCode", "", &[a]);
+        let hb = crate::jdk::call(&mut vm, BD, "hashCode", "", &[b]);
+        if let (Ok(Some(Some(x))), Ok(Some(Some(y)))) = (ha, hb) {
+            assert_ne!(crate::jdk::i32v(x), crate::jdk::i32v(y), "scale-distinct decimals hash distinct");
+        }
+    }
+
+}

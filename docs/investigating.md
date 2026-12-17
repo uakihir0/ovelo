@@ -56655,3 +56655,6 @@ cont.8563: hashCode/equals consistency pinned — including the documented
 
 cont.8564: identityHashCode stability pinned — stable per object,
 distinct across objects.
+
+cont.8565: BigDecimal compareTo/equals asymmetry pinned — scale-free
+comparison, scale-sensitive equality, hash consistency.
