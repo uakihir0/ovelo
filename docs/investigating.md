@@ -55607,3 +55607,12 @@ rewritten as a central-directory walk, also 10x faster (1.4s vs 13.8s).
 dex-side pin extended likewise: 98/102 APKs, 2,498,971 methods parsed
 with a 90%-of-corpus floor assertion — parser regressions now surface
 against the full real-world corpus instead of a 4-file sample.
+
+cont.8456: chessclock.apk's dex was invisible to the byte-scan walker —
+it is written with GP flag bit 3 (sizes in the trailing data descriptor,
+local csize zero), the same shape the production zip reader handles via
+the central directory. dex test walker now central-directory driven:
+99/102 = EVERY valid APK in the corpus parses (the 3 misses are the
+HTML-noise files), 2,499,140 methods. Runtime zip reading was never
+affected — the gap was test-only, but the corpus now covers the
+data-descriptor builder shape.

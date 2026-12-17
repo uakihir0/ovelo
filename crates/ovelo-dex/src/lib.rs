@@ -1655,9 +1655,90 @@ mod dex_real_apk_tests {
                 Ok(d) => d,
                 Err(_) => continue,
             };
-            // collect (name, bytes) for every classes*.dex local entry
+            // collect (name, bytes) for every classes*.dex entry via the
+            // central directory — entries written with data descriptors
+            // (GP flag bit 3, e.g. chessclock.apk) carry zero sizes in
+            // their local headers and byte-scan walkers lose them.
+            let mut cd_entries: Vec<(usize, usize)> = Vec::new(); // (lho, csize)
+            let mut names: Vec<String> = Vec::new();
+            let mut methods: Vec<u16> = Vec::new();
+            if data.len() >= 22 {
+                let mut eocd = None;
+                let mut scan = data.len() - 22;
+                loop {
+                    if u32::from_le_bytes(data[scan..scan + 4].try_into().unwrap()) == 0x06054b50 {
+                        eocd = Some(scan);
+                        break;
+                    }
+                    if scan == 0 { break; }
+                    scan -= 1;
+                    if data.len() - scan > 66000 { break; }
+                }
+                if let Some(eocd) = eocd {
+                    let count = u16::from_le_bytes(data[eocd + 10..eocd + 12].try_into().unwrap()) as usize;
+                    let mut cpos = u32::from_le_bytes(data[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
+                    for _ in 0..count {
+                        if cpos + 46 > data.len()
+                            || u32::from_le_bytes(data[cpos..cpos + 4].try_into().unwrap()) != 0x02014b50
+                        {
+                            break;
+                        }
+                        let method = u16::from_le_bytes(data[cpos + 10..cpos + 12].try_into().unwrap());
+                        let csize = u32::from_le_bytes(data[cpos + 20..cpos + 24].try_into().unwrap()) as usize;
+                        let nlen = u16::from_le_bytes(data[cpos + 28..cpos + 30].try_into().unwrap()) as usize;
+                        let elen = u16::from_le_bytes(data[cpos + 30..cpos + 32].try_into().unwrap()) as usize;
+                        let clen = u16::from_le_bytes(data[cpos + 32..cpos + 34].try_into().unwrap()) as usize;
+                        let lho = u32::from_le_bytes(data[cpos + 42..cpos + 46].try_into().unwrap()) as usize;
+                        let nm = String::from_utf8_lossy(&data[cpos + 46..cpos + 46 + nlen]).to_string();
+                        cpos += 46 + nlen + elen + clen;
+                        if nm.starts_with("classes") && nm.ends_with(".dex") {
+                            cd_entries.push((lho, csize));
+                            names.push(nm);
+                            methods.push(method);
+                        }
+                    }
+                }
+            }
             let mut pos = 0usize;
+            let mut cd_iter = cd_entries.iter().zip(names.iter().zip(methods.iter())).peekable();
+            let mut use_cd = !cd_entries.is_empty();
             while pos + 30 <= data.len() {
+                if use_cd {
+                    // central-directory driven iteration replaces the scan
+                    if let Some((&(lho, csize), (nm, &method))) = cd_iter.next() {
+                        if lho + 30 > data.len() { use_cd = false; pos = 0; continue; }
+                        let lnlen = u16::from_le_bytes(data[lho + 26..lho + 28].try_into().unwrap()) as usize;
+                        let lelen = u16::from_le_bytes(data[lho + 28..lho + 30].try_into().unwrap()) as usize;
+                        let start = lho + 30 + lnlen + lelen;
+                        if start + csize > data.len() { continue; }
+                        let raw = &data[start..start + csize];
+                        let dexbytes = if method == 8 {
+                            use std::io::Read as _;
+                            let mut out = Vec::new();
+                            match flate2::read::DeflateDecoder::new(raw).read_to_end(&mut out) {
+                                Ok(_) => out,
+                                Err(_) => continue,
+                            }
+                        } else {
+                            raw.to_vec()
+                        };
+                        if dexbytes.len() < 8 || &dexbytes[..3] != b"dex" { continue; }
+                        let _ = nm;
+                        let r = crate::DexFile::open(dexbytes);
+                        match r {
+                            Ok(dex) if dex.method_ids_len() > 0 => {
+                                total_classes += dex.method_ids_len();
+                                parsed += 1;
+                                break; // one dex per apk is enough for the pin
+                            }
+                            Ok(_) => failures.push(format!("{}: empty method table", path.display())),
+                            Err(err) => failures.push(format!("{}: {err}", path.display())),
+                        }
+                        continue;
+                    } else {
+                        break;
+                    }
+                }
                 if u32::from_le_bytes(data[pos..pos + 4].try_into().unwrap()) != 0x04034b50 {
                     pos += 1;
                     continue;
