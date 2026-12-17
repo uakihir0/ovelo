@@ -55455,3 +55455,7 @@ docs/app-screenshots/org-girino-frac-mandelbrot-render-<hash>.png.
 cont.8432: XML serializer escaping pinned — attribute text with < & "
 serializes to entities (no raw < in output) through the full
 DOM-build → Transformer → StreamResult path.
+
+cont.8433: real-world integration pin — resources.arsc tables from at
+least 3 sample APKs parse cleanly through parse_arsc (local-header zip
+walk + deflate inflate in the test itself, no new deps).
