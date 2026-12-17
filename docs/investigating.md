@@ -54500,7 +54500,7 @@ propagating out of run leaving the future permanently undone. runAndReset
 implemented: executes without marking done (periodic rescheduling shape),
 false on throw/cancel.
 
-## cont.8356 — static/direct compiled invokes preserve native lanes
+## cont.8360 — static/direct compiled invokes preserve native lanes
 
 The tier-2 invoke trampoline proved exactness but still reconstructed typed
 `V` arguments and re-entered the whole `Vm::invoke` dispatch for every call.
