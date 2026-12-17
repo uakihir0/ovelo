@@ -2432,6 +2432,63 @@ mod bigdecimal_cmp_probe_tests {
 }
 
 #[cfg(test)]
+mod bigint_fuzz_oracle_tests {
+    /// differential fuzz: BigInteger add/subtract/multiply against
+    /// oracle arithmetic on bounded inputs.
+    #[test]
+    fn fuzz_bigint_arithmetic_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BI: &str = "Ljava/math/BigInteger;";
+        let mut seed2 = 0xb17u64;
+        let mut rng2 = move || {
+            seed2 = seed2.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed2 >> 33) as i64
+        };
+        for _ in 0..200 {
+            let a = (rng2() % 200_000) - 100_000;
+            let mut b = (rng2() % 2000) - 1000;
+            if b == 0 {
+                b = 7;
+            }
+            let xa = match crate::jdk::call(&mut vm, BI, "valueOf", "", &[V::I64(a)]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("valueOf unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let xb = match crate::jdk::call(&mut vm, BI, "valueOf", "", &[V::I64(b)]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("valueOf unresolved"),
+            };
+            for (mname, expect) in [
+                ("add", a + b),
+                ("subtract", a - b),
+                ("multiply", a.wrapping_mul(b)),
+            ] {
+                let r = crate::jdk::call(&mut vm, BI, mname, "", &[xa, xb]);
+                if let Ok(Some(Some(v))) = r {
+                    let ls = crate::jdk::call(&mut vm, BI, "longValue", "", &[v]);
+                    if let Ok(Some(Some(lv))) = ls {
+                        let got = crate::jdk::i64v(lv);
+                        assert_eq!(got, expect, "{mname}({a},{b})");
+                    }
+                } else {
+                    panic!("{mname} unresolved");
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod bigint_arith_probe_tests {
     use crate::jdk::*;
 

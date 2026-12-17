@@ -56431,3 +56431,6 @@ now; the pin updated to assert the throw itself as proof of dispatch
 (stronger evidence than the original resolution-only check).
 
 cont.8529: transferTo oracle-verified end-to-end channel→channel.
+
+cont.8530: BigInteger arithmetic differential fuzz — 200 rounds of
+oracle-checked add/subtract/multiply across signs, all clean.
