@@ -57445,3 +57445,5 @@ cont.8727: Long edge matrix pin — abs(MIN) wraps, absExact throws.
 
 cont.8728: Double.compare canonical ordering pin — NaN self-equal and
 greatest, -0.0 < +0.0.
+
+cont.8729: replaceAll group-reference oracle — $1/$2 substitution exact.
