@@ -4107,6 +4107,22 @@ pub(crate) fn call(
                     .unwrap_or(0);
                 Some(Some(V::I64(ms)))
             }
+            "getHeaderFieldDate" => {
+                // java: parse the named header as an HTTP-date into
+                // millis; missing/malformed answers the default.
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let hdr = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let default = args.get(2).map(|v| i64v(*v)).unwrap_or(0);
+                let values = urlconn_header_values(vm, this, &hdr.to_lowercase());
+                let ms = values
+                    .first()
+                    .and_then(|v| parse_http_date(v))
+                    .unwrap_or(default);
+                Some(Some(V::I64(ms)))
+            }
             "getHeaderFieldInt" | "getHeaderFieldLong" => {
                 // java: parse the named header's first value; missing or
                 // malformed answers the caller's default (arg order:
@@ -28250,6 +28266,12 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
         println!("[cryptodbg] cipher_call {} nargs={}", name, args.len());
     }
     Ok(Some(match name {
+        "getMaxAllowedKeyLength" => {
+            // java: unlimited-jurisdiction policy (the modern default)
+            // answers Integer.MAX_VALUE for every transform.
+            Some(V::I32(i32::MAX))
+        }
+        "getMaxAllowedParameterSpec" => Some(V::Ref(0)),
         "getInstance" => {
             // getInstance is STATIC — the transformation string is
             // args[0]; reading args[1] always yielded an empty

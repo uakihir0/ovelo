@@ -1909,6 +1909,16 @@ pub(crate) fn call(
                 // no hidden worker pool — honest sequential answers.
                 Some(Some(V::I32(1)))
             }
+            "getKeepAliveTime" => {
+                // java: convert to the requested unit — the cooperative
+                // model's threads never idle-timeout (0).
+                Some(Some(V::I64(0)))
+            }
+            "getRejectedExecutionHandler" => {
+                // java default: AbortPolicy — the inline executor never
+                // rejects, so the handler is configuration surface only.
+                Some(Some(host(vm, "Ljava/util/concurrent/ThreadPoolExecutor$AbortPolicy;", HostState::Empty)))
+            }
             "getActiveCount" | "getActiveThreadCount" | "getRunningThreadCount" | "getQueuedTaskCount" => {
                 // int-width counts (java signatures) — width matters for
                 // move-result vs move-result-wide dispatch.

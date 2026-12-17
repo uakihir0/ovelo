@@ -7543,6 +7543,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/security/spec/ECPrivateKeySpec;" => &["Ljava/security/spec/KeySpec;", OBJ],
         "Ljava/security/spec/KeySpec;" => &[OBJ],
         "Ljava/security/spec/ECPoint;" => &[OBJ],
+        "Ljava/util/concurrent/ThreadPoolExecutor$AbortPolicy;" => &[OBJ],
         "Ljava/security/spec/ECFieldFp;" => &[OBJ],
         "Ljava/security/spec/RSAKeyGenParameterSpec;" => &[OBJ],
         "Ljava/security/spec/DSAPublicKeySpec;" => &[OBJ],

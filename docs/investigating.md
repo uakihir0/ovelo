@@ -56285,3 +56285,8 @@ calendar units), ResourceBundle.getLocale (default-locale resolution),
 Character.isSpace (the deprecated ASCII-only contract, distinct from
 unicode isWhitespace), URLConnection.guessContentTypeFromName mime
 table.
+
+cont.8508: URLConnection.getHeaderFieldDate (HTTP-date parse with
+default), ThreadPoolExecutor observability (getKeepAliveTime/
+getRejectedExecutionHandler — documented cooperative-model answers),
+Cipher.getMaxAllowedKeyLength (unlimited-policy contract).
