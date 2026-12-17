@@ -22913,3 +22913,65 @@ mod long_bitops_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod double_str_fuzz_tests {
+
+    /// Double.toString semantics: special values render per java spec
+    /// (NaN/Infinity) and ordinary values round-trip-parse exactly.
+    #[test]
+    fn fuzz_double_tostring_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/lang/Double;";
+        // special values per java spec
+        for (v, want) in [
+            (f64::NAN, "NaN"),
+            (f64::INFINITY, "Infinity"),
+            (f64::NEG_INFINITY, "-Infinity"),
+            (0.0, "0.0"),
+            (1.0, "1.0"),
+        ] {
+            let r = crate::jdk::call(&mut vm, D, "toString", "(D)Ljava/lang/String;", &[V::F64(v)]);
+            match r {
+                Ok(Some(Some(x))) => {
+                    let got = crate::jdk::sv(&vm, x).unwrap_or_default();
+                    assert_eq!(got, want, "toString({v})");
+                }
+                other => panic!("toString({v}) unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+        // round-trip oracle: toString output re-parses to the same double
+        let mut seed = 0xd0b1u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let v = (rng() as f64 / 1000.0) * (rng() % 100) as f64 / 7.0;
+            let r = crate::jdk::call(&mut vm, D, "toString", "(D)Ljava/lang/String;", &[V::F64(v)]);
+            let rep = match r {
+                Ok(Some(Some(x))) => crate::jdk::sv(&vm, x).unwrap_or_default(),
+                _ => continue,
+            };
+            let sj = crate::jdk::jstr(&mut vm, &rep);
+            let pr = crate::jdk::call(&mut vm, D, "parseDouble", "(Ljava/lang/String;)D", &[sj]);
+            match pr {
+                Ok(Some(Some(V::F64(back)))) => {
+                    assert_eq!(back.to_bits(), v.to_bits(), "round-trip exact round {round}: {v} -> {rep:?}");
+                }
+                Ok(Some(Some(_))) => panic!("parseDouble wrong type round {round}"),
+                other => panic!("parseDouble({rep}) unresolved round {round}"),
+            }
+        }
+    }
+
+}

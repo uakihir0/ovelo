@@ -57003,3 +57003,6 @@ three digest algorithms now fuzz-verified externally.
 
 cont.8636: Long bit-manipulation oracle fuzz — 64-bit ops exact
 including negative inputs.
+
+cont.8637: Double.toString oracle — NaN/Infinity literals per java spec,
+toString->parseDouble round-trip bit-exact.
