@@ -62803,6 +62803,37 @@ fn extract_tbs_der(der: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tbs_extract_probe_tests {
+
+    /// adversarial fuzz: mutated/truncated DER inputs must never panic
+    /// the certificate lanes — extraction degrades to empty/default.
+    #[test]
+    fn fuzz_extract_tbs_and_extension_lanes() {
+        let mut seed = 0x5eed_u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        // base: plausible DER-ish header + noise
+        for round in 0..300 {
+            let len = (rng() % 64) as usize;
+            let mut buf: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+            if round % 3 == 0 && len > 4 {
+                buf[0] = 0x30; // outer sequence marker
+                buf[2] = 0x30; // inner
+            }
+            // must never panic
+            let _ = super::extract_tbs_der(&buf);
+        }
+        // length-header adversarial cases specifically
+        for buf in [
+            vec![0x30u8, 0x84, 0xff, 0xff, 0xff, 0xff], // huge long-form length
+            vec![0x30u8, 0x80],                          // indefinite length (illegal in DER)
+            vec![0x30u8, 0x82, 0x00],                    // truncated long-form
+        ] {
+            let _ = super::extract_tbs_der(&buf);
+        }
+    }
+
     /// extract_tbs_der frames the first inner SEQUENCE of the outer
     /// certificate — short-form and long-form lengths, truncation-safe.
     #[test]

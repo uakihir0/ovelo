@@ -56296,3 +56296,7 @@ family inheritance for subclass-typed receivers (the scan's biggest
 residual-volume item, 72 refs across exception types, confirmed false
 positive). Method-scan tail is now exhausted down to frequency-1 items;
 remaining uncovered entries are scoped cuts or dispatch-volume noise.
+
+cont.8510: adversarial fuzz lane for the DER extraction — mutated/
+truncated/adversarial-length inputs never panic (indefinite-length
+and truncated-long-form cases pinned explicitly).
