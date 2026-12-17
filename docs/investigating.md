@@ -55030,3 +55030,17 @@ cont.8387: DeflaterInputStream implemented — compression filter stream
 (zlib-wrapped per java's default Inflater) with read/available/skip/close;
 round-trip pin chains it into InflaterInputStream byte-exact, which also
 re-exercises the defect-#244 zlib fix on real compressed output.
+
+## cont.8377 — newpipe verified 121 (passive-network; YouTube live tab fully populated)
+
+App 121: `org.schabi.newpipe`. Live tab populated with REAL current YouTube
+content: "LA CASA DE ALOFOKE 3 (DIA 24)" (cross-consistent with SkyTube cont.8371
+— same live event), thumbnails decoded, date header "Wednesday, December 16,
+2026" CORRECT (today, correct weekday), "GPB Sports 25041 watching" and
+"Toros del Este Vs Tigres del Licey — 98926 watching" (real Dominican-league
+baseball with plausible live viewer counts), "Floyd Mayweather Sues 50 Cent"
+(real current news). Network fetch → API parse → list bind → thumbnail decode →
+live-badge overlay chain verified with internally-consistent live metadata.
+The "Keep Android Open" dialog also renders (genuine NewPipe content).
+Honest caveats: passive class — playback untested; dialog overlay interaction
+not yet probed. Screenshot: docs/app-screenshots/org-schabi-newpipe-live-tab-<hash>.png.
