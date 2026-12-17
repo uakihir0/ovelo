@@ -133,3 +133,54 @@ impl NativeRegistry {
         self.map.is_empty()
     }
 }
+
+/// JNI signature-parser matrix pins + mutation fuzz.
+#[cfg(test)]
+mod sig_probe_tests {
+    use super::parse_sig;
+
+    #[test]
+    fn probe_sig_matrix() {
+        // valid signatures parse with exact arg/ret structure
+        let s = parse_sig("(ILjava/lang/String;)V").unwrap();
+        assert_eq!(s.args, vec!["I".to_string(), "Ljava/lang/String;".to_string()]);
+        assert_eq!(s.ret, "V");
+        // arrays nest
+        let s = parse_sig("([I[[Ljava/lang/Object;)J").unwrap();
+        assert_eq!(s.args.len(), 2);
+        assert_eq!(s.args[0], "[I");
+        assert_eq!(s.args[1], "[[Ljava/lang/Object;");
+        assert_eq!(s.ret, "J");
+        // empty args
+        let s = parse_sig("()Z").unwrap();
+        assert!(s.args.is_empty());
+        // malformed inputs reject, never panic
+        for bad in ["", "I", "(I", "()", "(X)V", "(L;)V", "(V)V", "(I)Vx", "([)V"] {
+            assert!(parse_sig(bad).is_err(), "rejects {bad:?}");
+        }
+        // V as argument is illegal even nested in arrays
+        assert!(parse_sig("([V)I").is_err(), "array of void rejects");
+    }
+
+    #[test]
+    fn fuzz_sig_mutation_no_panic() {
+        let mut seed = 0x51a9u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let base = "(ILjava/lang/String;[B)V";
+        for _round in 0..200 {
+            let mut m: Vec<u8> = base.as_bytes().to_vec();
+            for _ in 0..(1 + rng() % 3) {
+                let pos = (rng() as usize) % m.len();
+                m[pos] = rng() as u8;
+            }
+            if rng() % 4 == 0 {
+                m.truncate(1 + (rng() as usize) % m.len().max(1));
+            }
+            let text = String::from_utf8_lossy(&m).into_owned();
+            let _ = parse_sig(&text); // must not panic
+        }
+    }
+}

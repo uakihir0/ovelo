@@ -57249,3 +57249,6 @@ cont.8500 VERIFIED 163 org.strawberryforum.argentum — passive network verifica
 cont.8679: JNI handle-table oracle fuzz — new/global/frame-pop/null
 flows exact. Oracle lesson: reading a frame-popped local is
 use-after-free in JNI — the slot recycle is legitimate, not a defect.
+
+cont.8680: JNI signature-parser matrix + mutation fuzz — arrays nest,
+malformed inputs reject, arbitrary corruption never panics.
