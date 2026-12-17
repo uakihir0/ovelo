@@ -215,3 +215,102 @@ mod inspect_real_apk_tests {
         assert!(inspected >= 3, "expected several real apks, got {inspected}");
     }
 }
+
+#[cfg(test)]
+mod install_real_apk_tests {
+    /// Real signed APK install round-trip: signature verification, content
+    /// addressing, commit record, idempotent reinstall.
+    #[test]
+    fn probe_real_apk_install() {
+        let dir = "/Users/devin/apk-samples";
+        let mut entries = match std::fs::read_dir(dir) {
+            Ok(e) => e.filter_map(|x| x.ok()).collect::<Vec<_>>(),
+            Err(_) => return,
+        };
+        entries.sort_by_key(|e| e.file_name());
+        let root = std::env::temp_dir().join(format!("ovelo-install-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = crate::InstallStore::open(&root).expect("store opens");
+        let mut installed_count = 0usize;
+        for e in entries.into_iter().take(4) {
+            let path = e.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("apk") {
+                continue;
+            }
+            let data = match std::fs::read(&path) {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            let rec = crate::install_apk(&store, &data);
+            assert!(rec.is_ok(), "{}: install ({:?})", path.display(), rec.err().map(|x| x.cause().to_string()));
+            let rec = rec.unwrap();
+            assert!(!rec.app.package.is_empty(), "package present");
+            // content-addressed blob exists
+            assert!(
+                root.join("apks").join(&rec.apk_sha256).exists(),
+                "content-addressed blob stored"
+            );
+            // idempotent reinstall — same record
+            let rec2 = crate::install_apk(&store, &data).expect("reinstall ok");
+            assert_eq!(rec2.apk_sha256, rec.apk_sha256, "reinstall idempotent");
+            installed_count += 1;
+        }
+        assert!(installed_count >= 2, "expected several installs, got {installed_count}");
+        // installed() enumeration sees them all
+        assert!(
+            store.installed().len() >= installed_count,
+            "installed enumeration complete"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod install_tamper_tests {
+    /// Negative path: a tampered APK must be REJECTED — flipping bytes
+    /// inside the signed content invalidates the v2/v1 signature chain.
+    #[test]
+    fn probe_tampered_apk_rejected() {
+        let dir = "/Users/devin/apk-samples";
+        let mut entries = match std::fs::read_dir(dir) {
+            Ok(e) => e.filter_map(|x| x.ok()).collect::<Vec<_>>(),
+            Err(_) => return,
+        };
+        entries.sort_by_key(|e| e.file_name());
+        let root = std::env::temp_dir().join(format!("ovelo-tamper-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = crate::InstallStore::open(&root).expect("store opens");
+        let mut checked = 0usize;
+        for e in entries.into_iter().take(4) {
+            let path = e.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("apk") {
+                continue;
+            }
+            let data = match std::fs::read(&path) {
+                Ok(d) => d,
+                Err(_) => continue,
+            };
+            // baseline must install (else this apk is useless for the pin)
+            if crate::install_apk(&store, &data).is_err() {
+                continue;
+            }
+            // tamper: flip a byte well inside the archive body (dex region)
+            let mut bad = data.clone();
+            let mid = bad.len() / 3;
+            if mid < 64 {
+                continue;
+            }
+            bad[mid] ^= 0xFF;
+            bad[mid + 1] ^= 0xFF;
+            let r = crate::install_apk(&store, &bad);
+            assert!(
+                r.is_err(),
+                "{}: tampered apk must be rejected",
+                path.display()
+            );
+            checked += 1;
+        }
+        assert!(checked >= 2, "expected several tamper checks, got {checked}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

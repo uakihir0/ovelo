@@ -55485,3 +55485,7 @@ release APKs parse into well-formed pairs.
 cont.8437: end-to-end inspect_apk pin on real APKs — package name, dex
 entries, sha256 all verified across at least 3 samples; lib.rs previously
 had zero direct tests.
+
+cont.8438: real-APK install round-trip pin — signature verification,
+content-addressed blob storage, commit record, idempotent reinstall,
+installed() enumeration across at least 2 signed samples.
