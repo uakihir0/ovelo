@@ -335,3 +335,34 @@ mod tests {
         assert_eq!(s.scroll, (6.0, -4.0));
     }
 }
+
+/// Android keycode ABI pins: the keycode VALUES are the android input
+/// contract apps switch on — verified against android.view.KeyEvent
+/// constants (KEYCODE_A=29, KEYCODE_0=7, dpad 19-22, BACK=4 etc).
+#[cfg(test)]
+mod keycode_abi_tests {
+    use super::android_keycode;
+    use winit::keyboard::{Key, NamedKey};
+
+    #[test]
+    fn probe_keycode_abi_matrix() {
+        // letters: A=29 .. Z=54 consecutive
+        assert_eq!(android_keycode(&Key::Character("a".into())), 29, "KEYCODE_A");
+        assert_eq!(android_keycode(&Key::Character("z".into())), 54, "KEYCODE_Z");
+        // digits: 0=7 .. 9=16
+        assert_eq!(android_keycode(&Key::Character("0".into())), 7, "KEYCODE_0");
+        assert_eq!(android_keycode(&Key::Character("9".into())), 16, "KEYCODE_9");
+        // named keys — android constants
+        assert_eq!(android_keycode(&Key::Named(NamedKey::Space)), 62, "SPACE");
+        assert_eq!(android_keycode(&Key::Named(NamedKey::Enter)), 66, "ENTER");
+        assert_eq!(android_keycode(&Key::Named(NamedKey::Backspace)), 67, "DEL");
+        assert_eq!(android_keycode(&Key::Named(NamedKey::Delete)), 112, "FORWARD_DEL");
+        assert_eq!(android_keycode(&Key::Named(NamedKey::Tab)), 61, "TAB");
+        assert_eq!(android_keycode(&Key::Named(NamedKey::ArrowUp)), 19, "DPAD_UP");
+        assert_eq!(android_keycode(&Key::Named(NamedKey::ArrowDown)), 20, "DPAD_DOWN");
+        assert_eq!(android_keycode(&Key::Named(NamedKey::ArrowLeft)), 21, "DPAD_LEFT");
+        assert_eq!(android_keycode(&Key::Named(NamedKey::ArrowRight)), 22, "DPAD_RIGHT");
+        // escape-as-back is the documented android-emulator convention
+        assert_eq!(android_keycode(&Key::Named(NamedKey::Escape)), 4, "BACK");
+    }
+}

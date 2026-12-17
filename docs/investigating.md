@@ -57431,3 +57431,6 @@ cont.8515 — deadhash input-chain works end-to-end; compute-commit wedge reprod
 
 cont.8723: MessageQueue ordering oracle fuzz — time-ordered drain,
 due-gating exact.
+
+cont.8724: Activity lifecycle oracle pins — launch/pause/resume/finish
+sequences and invalid transitions exact.
