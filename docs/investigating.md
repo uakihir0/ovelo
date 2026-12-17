@@ -56503,3 +56503,5 @@ PKCS5 padding, byte-exact decryption, ciphertext actually differs.
 
 cont.8545: JSON adversarial fuzz — mutation/truncation/injection/deep-
 nesting inputs never panic the parser.
+
+cont.8485 bhagavadgita VERIFIED 152 (passive bundled-DB + complex shaping, same class as thirukuraldaily 134). Verse-of-day header renders BG 1.31 in Devanagari (निमित्तानि च पश्यामि विपरीतानि केशव।) with correct conjunct shaping over a Krishna illustration, and the chapter list shows all-correct metadata: Chapter 1 = 47 verses अर्जुनविषादयोग Arjuna's Dilemma, Ch2 = 72 सांख्ययोग, Ch3 = 43 कर्मयोग, Ch4 = 42 ज्ञानकर्मसंन्यासयोग — verse counts and Sanskrit titles match the real Bhagavad Gita exactly. Bundled-DB → selection → complex-script shaping chain. Screenshot app-bhagavadgita-devanagari-chapters.
