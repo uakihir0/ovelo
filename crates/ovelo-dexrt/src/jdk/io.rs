@@ -1591,9 +1591,28 @@ pub(crate) fn call(
                             }
                         }
                     }
-                    _ => 0,
+                    _ => {
+                        read_failed = true;
+                        0
+                    }
                 };
                 if read_failed {
+                    // distinguish: closed channel (state released) →
+                    // ClosedChannelException; open-but-unreadable →
+                    // NonReadableChannelException.
+                    let closed = matches!(
+                        vm.heap.get(this),
+                        Some(Obj::Host {
+                            state: HostState::Empty,
+                            ..
+                        })
+                    ) || !matches!(vm.heap.get(this), Some(Obj::Host { state: HostState::File(_), .. }));
+                    if closed {
+                        return Err(vm.throw_builtin(
+                            "Ljava/nio/channels/ClosedChannelException;",
+                            "channel is closed",
+                        ));
+                    }
                     return Err(vm.throw_builtin(
                         "Ljava/nio/channels/NonReadableChannelException;",
                         "channel not open for reading",
@@ -1678,6 +1697,19 @@ pub(crate) fn call(
                     }
                 };
                 if write_failed {
+                    let closed = matches!(
+                        vm.heap.get(this),
+                        Some(Obj::Host {
+                            state: HostState::Empty,
+                            ..
+                        })
+                    ) || !matches!(vm.heap.get(this), Some(Obj::Host { state: HostState::File(_), .. }));
+                    if closed {
+                        return Err(vm.throw_builtin(
+                            "Ljava/nio/channels/ClosedChannelException;",
+                            "channel is closed",
+                        ));
+                    }
                     // java: write on a channel not opened for writing
                     // throws NonWritableChannelException — silently
                     // dropping zero bytes corrupts copies (the very
@@ -63000,6 +63032,42 @@ mod ec_carrier_probe_tests {
 mod files_attr_probe_tests {
 
 
+
+
+    /// closed channel: read/write throw ClosedChannelException, not
+    /// EOF or wrong-mode errors.
+    #[test]
+    fn probe_closed_channel_throws() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const F: &str = "Ljava/nio/file/Files;";
+        const FC: &str = "Ljava/nio/channels/FileChannel;";
+        let guest = "/data/local/tmp/ovelo-fc-closed.bin";
+        let hp = crate::jdk::io::fspath(&vm, guest);
+        if let Some(par) = hp.parent() {
+            let _ = std::fs::create_dir_all(par);
+        }
+        std::fs::write(&hp, b"closed-test").unwrap();
+        let path = crate::jdk::host(&mut vm, "Ljava/nio/file/Path;", crate::value::HostState::Path(guest.into()));
+        let opts = crate::jdk::arr(&mut vm, "Ljava/nio/file/OpenOption;", vec![]);
+        let ch = match crate::jdk::call(&mut vm, F, "newByteChannel", "", &[path, opts]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("channel unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, FC, "close", "", &[ch]);
+        let buf = crate::jdk::host(&mut vm, "Ljava/nio/ByteBuffer;", crate::value::HostState::Bytes(std::rc::Rc::new(vec![0u8; 8]), 0));
+        let r = crate::jdk::call(&mut vm, FC, "read", "", &[ch, buf]);
+        assert!(r.is_err(), "read on closed channel throws");
+    }
 
     /// read path end-to-end: write bytes, reopen, read them back
     /// through the channel machinery.

@@ -56420,3 +56420,7 @@ cont.8526: channel mode-enforcement contracts — write on unwritable
 channels throws NonWritableChannelException instead of silently
 dropping bytes; read symmetric (hierarchy java-exact: IllegalState
 family, not IOException).
+
+cont.8527: closed-channel contracts — read/write on closed channels
+throw ClosedChannelException (pin-caught: reads silently answered
+EOF/-1 because the non-File fallthrough never counted as failure).
