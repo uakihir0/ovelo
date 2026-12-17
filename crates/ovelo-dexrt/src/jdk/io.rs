@@ -38304,7 +38304,10 @@ mod regex_matcher_tests {
         let addr = vm.alloc_host("Ljava/net/InetSocketAddress;", HostState::Empty);
         inet_socket_address_call(&mut vm, "<init>", &[V::Ref(addr), V::I32(port)]);
         let r = server_socket_channel_call(&mut vm, "bind", &[ch, V::Ref(addr)]);
-        assert!(r.is_ok(), "channel bind must succeed");
+        assert!(r.is_ok(), "channel bind must succeed: {:?}", r.err().map(|e| match e {
+            crate::E::Vm(oe) => format!("vm: {oe}"),
+            crate::E::Throw(h) => vm.describe_throw(h),
+        }));
         // host peer connects; accept must produce a SocketChannel
         let mut peer = std::net::TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
         let accepted = server_socket_channel_call(&mut vm, "accept", &[ch]);
@@ -63488,6 +63491,12 @@ mod files_attr_probe_tests {
         match chk {
             Ok(o) if o.status.success() => {}
             Ok(o) => panic!("xmllint REJECTED serialized document: {}", String::from_utf8_lossy(&o.stderr)),
+            // xmllint is an oracle convenience, not a product dependency —
+            // CI runners without it still validate everything up to the
+            // serialization assertions above.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                eprintln!("xmllint absent — skipping oracle crosscheck");
+            }
             Err(e) => panic!("xmllint spawn: {e}"),
         }
     }
