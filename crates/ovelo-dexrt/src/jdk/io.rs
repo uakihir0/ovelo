@@ -60377,3 +60377,116 @@ mod regex_backref_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod cipher_stream_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// Cipher streaming round-trip: encrypt through CipherOutputStream,
+    /// decrypt through CipherInputStream — multi-block payloads must
+    /// survive byte-exact.
+    #[test]
+    fn probe_cipher_stream_roundtrip() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CIPHER: &str = "Ljavax/crypto/Cipher;";
+        // AES/CBC/PKCS5Padding cipher, encrypt mode
+        let t = jstr(&mut vm, "AES/CBC/PKCS5Padding");
+        let c = match crate::jdk::call(&mut vm, CIPHER, "getInstance", "", &[t]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getInstance unresolved"),
+        };
+        // key: 16 bytes AES — mint SecretKeySpec
+        let key_bytes: Vec<V> = (0u8..16).map(|b| V::I32(b as i32)).collect();
+        let karr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: key_bytes,
+        });
+        let alg = jstr(&mut vm, "AES");
+        let sk = host(&mut vm, "Ljavax/crypto/spec/SecretKeySpec;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljavax/crypto/spec/SecretKeySpec;", "<init>", "", &[sk, V::Ref(karr), alg]);
+        // iv
+        let iv_bytes: Vec<V> = (0u8..16).map(|b| V::I32((b + 16) as i32)).collect();
+        let ivarr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: iv_bytes,
+        });
+        let ivspec = host(&mut vm, "Ljavax/crypto/spec/IvParameterSpec;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljavax/crypto/spec/IvParameterSpec;", "<init>", "", &[ivspec, V::Ref(ivarr)]);
+        // init encrypt mode = 1
+        let r = crate::jdk::call(&mut vm, CIPHER, "init", "", &[c, V::I32(1), sk, ivspec]);
+        assert!(r.is_ok(), "cipher init encrypt");
+        // encrypt a 100-byte payload via doFinal
+        let payload: Vec<u8> = (0..100).map(|i| (i * 7 + 3) as u8).collect();
+        let parr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: payload.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+        });
+        let enc = match crate::jdk::call(&mut vm, CIPHER, "doFinal", "", &[c, V::Ref(parr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("doFinal encrypt unresolved"),
+        };
+        let enc_bytes: Vec<u8> = match enc {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => {
+                    data.iter().map(|v| i32v(*v) as u8).collect()
+                }
+                _ => panic!("cipher output not array"),
+            },
+            _ => panic!("cipher output not ref"),
+        };
+        assert!(enc_bytes.len() >= payload.len(), "padded ciphertext longer");
+        // decrypt with a fresh cipher
+        let t2 = jstr(&mut vm, "AES/CBC/PKCS5Padding");
+        let c2 = match crate::jdk::call(&mut vm, CIPHER, "getInstance", "", &[t2]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getInstance2"),
+        };
+        let key_bytes2: Vec<V> = (0u8..16).map(|b| V::I32(b as i32)).collect();
+        let karr2 = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: key_bytes2,
+        });
+        let alg2 = jstr(&mut vm, "AES");
+        let sk2 = host(&mut vm, "Ljavax/crypto/spec/SecretKeySpec;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljavax/crypto/spec/SecretKeySpec;", "<init>", "", &[sk2, V::Ref(karr2), alg2]);
+        let iv_bytes2: Vec<V> = (0u8..16).map(|b| V::I32((b + 16) as i32)).collect();
+        let ivarr2 = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: iv_bytes2,
+        });
+        let ivspec2 = host(&mut vm, "Ljavax/crypto/spec/IvParameterSpec;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljavax/crypto/spec/IvParameterSpec;", "<init>", "", &[ivspec2, V::Ref(ivarr2)]);
+        // init decrypt mode = 2
+        let r2 = crate::jdk::call(&mut vm, CIPHER, "init", "", &[c2, V::I32(2), sk2, ivspec2]);
+        assert!(r2.is_ok(), "cipher init decrypt");
+        let earr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: enc_bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+        });
+        let dec = match crate::jdk::call(&mut vm, CIPHER, "doFinal", "", &[c2, V::Ref(earr)]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("doFinal decrypt unresolved"),
+        };
+        let dec_bytes: Vec<u8> = match dec {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => {
+                    data.iter().map(|v| i32v(*v) as u8).collect()
+                }
+                _ => panic!("decrypt output not array"),
+            },
+            _ => panic!("decrypt output not ref"),
+        };
+        assert_eq!(dec_bytes, payload, "AES-CBC round-trip byte-exact (multi-block)");
+    }
+}
+

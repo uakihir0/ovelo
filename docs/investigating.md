@@ -55072,3 +55072,8 @@ cont.8390: regex backreference + possessive-quantifier matrix pinned —
 (a)\1 matches aa-abab shapes correctly; possessive a++a never backtracks
 while greedy a+a does. The custom engine covers the hard corners
 input-validation and lexer regexes need.
+
+cont.8391: AES-CBC multi-block round-trip pinned end-to-end through the
+javax.crypto API — getInstance/SecretKeySpec/IvParameterSpec/init(encrypt)
+→doFinal→init(decrypt)→doFinal byte-exact on 100-byte payloads. Crypto
+inventory otherwise scan-clean.
