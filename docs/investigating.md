@@ -55900,3 +55900,11 @@ the internal E, so no cause reference is available to attach. Proper
 fix needs error-type plumbing through the invoke layers (core VM
 territory). The ExecutionException fix (cont.8471) stands: its throw
 site already had the internal handle.
+
+cont.8473: phantom-package exception entries swept — java.io.
+MalformedURLException, java.io.ProtocolException, java.util.
+CompletionException don't exist in java (the real classes are
+java.net/java.util.concurrent); the phantom entries could never match
+a real reference. Duplicate-simple-name scan across the hierarchy
+tables confirms the remaining pairs (the two CertificateExceptions)
+are both genuine java classes.
