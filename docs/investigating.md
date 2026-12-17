@@ -57019,3 +57019,6 @@ cont.8493 anothermonitor PIN for lanes (proc filesystem emulation incomplete): p
 
 cont.8640: Matcher replacement-reference semantics — $N group splices,
 literal text, replaceFirst-only-first all exact.
+
+cont.8641: HashSet dedup oracle fuzz — add-return-false/size/contains
+all match the Set contract model. HashSet mints HostState::List.

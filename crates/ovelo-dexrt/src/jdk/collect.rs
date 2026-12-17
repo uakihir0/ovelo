@@ -27831,3 +27831,59 @@ mod failfast_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod hashset_fuzz_tests {
+
+    /// HashSet deduplication oracle fuzz: duplicate adds collapse,
+    /// add() returns false for existing, size stays unique — the
+    /// Set contract.
+    #[test]
+    fn fuzz_hashset_dedup_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HS: &str = "Ljava/util/HashSet;";
+        let mut seed = 0x5e7u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..10 {
+            let s = crate::jdk::host(&mut vm, HS, crate::value::HostState::List(vec![]));
+            let _ = crate::jdk::call(&mut vm, HS, "<init>", "()V", &[s]);
+            let mut model = std::collections::HashSet::new();
+            for _op in 0..20 {
+                let x = (rng() % 15) as i32; // small domain forces collisions
+                let e = super::boxed_integer(&mut vm, x);
+                let r = crate::jdk::call(&mut vm, HS, "add", "(Ljava/lang/Object;)Z", &[s, e]);
+                let want = model.insert(x);
+                match r {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) != 0, want, "add return oracle round {round}"),
+                    other => panic!("add unresolved round {round}"),
+                }
+            }
+            let szr = crate::jdk::call(&mut vm, HS, "size", "", &[s]);
+            match szr {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as usize, model.len(), "dedup size round {round}"),
+                other => panic!("size unresolved round {round}"),
+            }
+            for x in 0..15i32 {
+                let e = super::boxed_integer(&mut vm, x);
+                let cr = crate::jdk::call(&mut vm, HS, "contains", "(Ljava/lang/Object;)Z", &[s, e]);
+                match cr {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) != 0, model.contains(&x), "contains oracle round {round}"),
+                    other => panic!("contains unresolved round {round}"),
+                }
+            }
+        }
+    }
+
+}
