@@ -1499,14 +1499,21 @@ pub(crate) fn call(
                     Some(V::Ref(h)) => *h,
                     _ => 0,
                 };
-                let n = match vm.heap.get(this) {
+                match vm.heap.get(this) {
                     Some(Obj::Host {
                         state: HostState::File(f),
                         ..
-                    }) => f.metadata().map(|m| m.len() as i64).unwrap_or(0),
-                    _ => 0,
-                };
-                Some(Some(V::I64(n)))
+                    }) => {
+                        let n = f.metadata().map(|m| m.len() as i64).unwrap_or(0);
+                        Some(Some(V::I64(n)))
+                    }
+                    _ => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/nio/channels/ClosedChannelException;",
+                            "channel is closed",
+                        ));
+                    }
+                }
             }
             "position" => {
                 let this = match args.first() {
@@ -1533,14 +1540,21 @@ pub(crate) fn call(
                     Some(Some(args[0]))
                 } else {
                     use std::io::Seek as _;
-                    let pos = match vm.heap.get_mut(this) {
+                    match vm.heap.get_mut(this) {
                         Some(Obj::Host {
                             state: HostState::File(f),
                             ..
-                        }) => f.stream_position().unwrap_or(0) as i64,
-                        _ => 0,
-                    };
-                    Some(Some(V::I64(pos)))
+                        }) => {
+                            let pos = f.stream_position().unwrap_or(0) as i64;
+                            Some(Some(V::I64(pos)))
+                        }
+                        _ => {
+                            return Err(vm.throw_builtin(
+                                "Ljava/nio/channels/ClosedChannelException;",
+                                "channel is closed",
+                            ));
+                        }
+                    }
                 }
             }
             "read" => {
@@ -62751,11 +62765,12 @@ mod seekable_channel_funnel_probe_tests {
             Ok(Some(Some(V::I32(_)))) => {}
             other => panic!("SeekableByteChannel-typed isOpen unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
         }
+        // an Empty-state channel is CLOSED (cont.8527 contract) —
+        // position must throw ClosedChannelException through the
+        // interface descriptor too, which still proves dispatch reaches
+        // the lane (unresolved dispatch returns Ok(None), not Err).
         let p = crate::jdk::call(&mut vm, SBC, "position", "", &[ch]);
-        match p {
-            Ok(Some(Some(_))) => {}
-            other => panic!("SeekableByteChannel-typed position unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
-        }
+        assert!(p.is_err(), "closed-channel position throws through interface dispatch");
     }
 }
 

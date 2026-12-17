@@ -56424,3 +56424,8 @@ family, not IOException).
 cont.8527: closed-channel contracts — read/write on closed channels
 throw ClosedChannelException (pin-caught: reads silently answered
 EOF/-1 because the non-File fallthrough never counted as failure).
+
+cont.8528b: the closed-channel semantic rippled into the earlier
+interface-dispatch pin — Empty-state channels are closed by contract
+now; the pin updated to assert the throw itself as proof of dispatch
+(stronger evidence than the original resolution-only check).
