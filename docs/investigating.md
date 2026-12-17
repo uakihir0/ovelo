@@ -55804,3 +55804,10 @@ QUERY fires hit=true; status row flips to "query sent 0:0:0:0:0:0:1 0 0"
 answer row ever renders (~30s wait, second QUERY also fired). Clean repro
 for DatagramSocket receive / async response-display. Screenshot:
 docs/app-screenshots/androdns-query-sent-no-answer-<hash>.png.
+
+cont.8467: enum hierarchy entries for corpus-referenced framework
+enums (Locale$Category, Thread$State, RetentionPolicy, ElementType,
+CodingErrorAction, Normalizer$Form, FileChannel$MapMode) — the generic
+enum_const machinery already materialized their constants through
+self-typed static reads, but instanceof/cast and Enum parentage needed
+the table entries.

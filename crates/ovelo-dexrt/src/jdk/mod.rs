@@ -7478,6 +7478,13 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         }
         "Ljava/util/concurrent/Semaphore;" => &["Ljava/io/Serializable;", OBJ],
         "Ljava/util/concurrent/TimeUnit;" => &["Ljava/lang/Enum;", OBJ],
+        "Ljava/util/Locale$Category;" => &["Ljava/lang/Enum;", OBJ],
+        "Ljava/lang/Thread$State;" => &["Ljava/lang/Enum;", OBJ],
+        "Ljava/lang/annotation/RetentionPolicy;" => &["Ljava/lang/Enum;", OBJ],
+        "Ljava/lang/annotation/ElementType;" => &["Ljava/lang/Enum;", OBJ],
+        "Ljava/nio/charset/CodingErrorAction;" => &["Ljava/lang/Enum;", OBJ],
+        "Ljava/text/Normalizer$Form;" => &["Ljava/lang/Enum;", OBJ],
+        "Ljava/nio/channels/FileChannel$MapMode;" => &["Ljava/lang/Enum;", OBJ],
         // cont.7439 hierarchy completions — the materialized-host-class
         // audit pin found these gaps: intermediate instanceof/casts
         // (SecretKey, Runnable-adjacent types, stream Closeable) failed
