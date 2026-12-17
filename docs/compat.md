@@ -177,7 +177,7 @@ corpus or requiring redesign.
 | NetTools | `xyz.pisoj.og.nettools` | 🟡 | Preferences controls render, but window layering overlaps the main UI. |
 | Gurgle (billthefarmer) | `org.billthefarmer.gurgle` | 🟢 | Wordle-style grid and keyboard render correctly. |
 | Diary (billthefarmer) | `org.billthefarmer.diary` | 🟡 | Toolbar chrome renders; fresh empty content is plausible but real entry behavior is unverified. |
-| PF Sudoku | `org.secuso.privacyfriendlysudoku` | 🟢 | Onboarding SKIP click navigates to MainActivity (cont.908); first-run level generation verifiably RUNS and produces puzzles (93+ Easy, 43+ Moderate logged in one probe) — the zero-count log lines are interim reports while generation is in progress, not a defect. The leaf is generation throughput: heavy compute-bound dex under interpretation, hours for a full complement. |
+| PF Sudoku | `org.secuso.privacyfriendlysudoku` | 🟢 | Onboarding SKIP click navigates to MainActivity (cont.908); first-run level generation verifiably RUNS and produces puzzles (93+ Easy, 43+ Moderate logged in one probe) — the zero-count log lines are interim reports while generation is in progress, not a defect. On the post-AOT runtime the full 20-complement generation (6x6 Easy through 16x16 Challenge) completes and GameActivity starts within a 180s probe using only ~16s CPU; gameplay interaction remains unmeasured. |
 | PF Tape Measure | `org.secuso.privacyfriendlytapemeasure` | 🟢 | Welcome screen renders fully. |
 | FreeOTP | `org.fedorahosted.freeotp` | 🟢 | Welcome onboarding renders after the ViewPager2 path fix. |
 | Little Music Player | `com.martinmimigames.littlemusicplayer` | 🟢 | Setup screen renders correctly. |

@@ -56203,3 +56203,15 @@ contract), getKeyUsage (boolean[9] bit mapping), getTBSCertificate
 (raw DER extraction with hand-rolled length framing since x509-parser
 keeps the slice crate-private — framing oracle-pinned short/long form).
 PrivilegedActionException.getException legacy accessor.
+
+cont.8489: Secuso Sudoku full-complement generation milestone — the former
+compute-bound wall is definitively broken: all 20 level types (6x6 Easy
+through 16x16 Challenge) generate and GameActivity starts within a 180s
+probe on the post-AOT runtime, using only ~16s of CPU. compat.md updated
+to match. Dynamic lanecensus (zero-cost feature) validated the androidx
+collection narrowing in production shape — MutableScatterMap.get is the
+hottest lane hit in K-9 — and ranked the remaining frontier: fastpath-lane
+routing for fastpath-covered misses (the dominant feeder volume), then
+compose-runtime audit. Obj enum stride measured at 200 bytes vs ~72 needed
+by Instance; per-variant boxing deferred as a memory/GC-win refactor
+behind the CPU-first fastpath lane.
