@@ -57346,3 +57346,5 @@ cont.8506 VERIFIED 168 us.spotco.maps — passive network verification (stronges
 cont.8704: identityHashCode stability pin — same object same code.
 
 cont.8705: error-category code stability pins — all 8 exact CLI codes.
+
+cont.8507 input-script boot regression CONFIRMED: bullseye scripted probe — no window within 75s, same as redreader/recknoningskills. Pattern: OVELO_INPUT_SCRIPT boots now fail to produce a window almost deterministically, while batch (non-input) boots of the same apps succeed in 30s. This regressed since the numberguesser verification (cont.8480 era). Top-priority lane item: scripted-input boot path is currently dead, blocking all interactive verification.
