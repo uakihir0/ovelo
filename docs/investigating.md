@@ -57038,3 +57038,5 @@ a no-op per java spec; writes after close still land.
 
 cont.8646: ByteBuffer position-tracking fuzz — put advances position,
 remaining shrinks, flip yields limit=written.
+
+cont.8494 VERIFIED 159 org.cheeserobot.btcwidget — passive network verification: live BTC prices $45,844 / €42,751 rendered. Cross-check: internally consistent EUR/USD ratio 1.0723 vs bitcointicker's 1.0680 fetched ~24h earlier — ratio drift consistent with real fx movement, prices plausible for the period. Network fetch + JSON parse + format chain live. Honest caveat: the widget update path itself (30-min refresh on home screen) untested; this is the config screen's price fetch.
