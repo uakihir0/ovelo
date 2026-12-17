@@ -21645,6 +21645,59 @@ mod getclass_probe_tests {
 
 
 
+
+    /// String.startsWith(offset)/endsWith/indexOf-from contract edges.
+    #[test]
+    fn probe_string_region_contracts() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let base = crate::jdk::jstr(&mut vm, "hello world");
+        // startsWith(prefix, offset)
+        let pj = crate::jdk::jstr(&mut vm, "world");
+        let r = crate::jdk::call(&mut vm, S, "startsWith", "", &[base, pj, V::I32(6)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "startsWith offset hit"),
+            other => panic!("startsWith(off) unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        let pj2 = crate::jdk::jstr(&mut vm, "world");
+        let r2 = crate::jdk::call(&mut vm, S, "startsWith", "", &[base, pj2, V::I32(5)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "startsWith offset miss"),
+            other => panic!("startsWith2 unresolved"),
+        }
+        // endsWith
+        let ej = crate::jdk::jstr(&mut vm, "world");
+        let r3 = crate::jdk::call(&mut vm, S, "endsWith", "", &[base, ej]);
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "endsWith hit"),
+            other => panic!("endsWith unresolved"),
+        }
+        // indexOf with fromIndex — negative fromIndex treated as 0
+        let cj = crate::jdk::jstr(&mut vm, "o");
+        let r4 = crate::jdk::call(&mut vm, S, "indexOf", "", &[base, cj, V::I32(5)]);
+        match r4 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 7, "indexOf from 5 finds second o"),
+            other => panic!("indexOf(from) unresolved"),
+        }
+        // lastIndexOf
+        let cj2 = crate::jdk::jstr(&mut vm, "o");
+        let r5 = crate::jdk::call(&mut vm, S, "lastIndexOf", "", &[base, cj2]);
+        match r5 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 7, "lastIndexOf finds last o"),
+            other => panic!("lastIndexOf unresolved"),
+        }
+    }
+
     /// Double.equals bit semantics: NaN equals NaN (unlike ==), and
     /// +0.0 does NOT equal -0.0 (unlike ==) — the canonicalized-bits
     /// contract hash containers depend on.

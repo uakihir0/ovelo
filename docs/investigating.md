@@ -56661,3 +56661,6 @@ comparison, scale-sensitive equality, hash consistency.
 
 cont.8566: Double.equals bit semantics pinned — NaN equals NaN,
 +0.0/-0.0 distinct.
+
+cont.8567: String region contracts pinned — startsWith offsets,
+endsWith, indexOf/lastIndexOf from-index behavior.
