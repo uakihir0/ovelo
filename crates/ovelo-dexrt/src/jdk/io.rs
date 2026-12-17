@@ -60809,3 +60809,74 @@ mod base64_fuzz_tests {
     }
 }
 
+#[cfg(test)]
+mod digest_streaming_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// MessageDigest chunked updates equal one-shot: update(a)+update(b)
+    /// must hash the concatenation.
+    #[test]
+    fn probe_digest_chunked_equals_oneshot() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MD: &str = "Ljava/security/MessageDigest;";
+        let hex = |vm: &mut crate::Vm, digest_bytes: V| -> String {
+            match digest_bytes {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => data
+                        .iter()
+                        .map(|v| format!("{:02x}", i32v(*v) as u8))
+                        .collect(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            }
+        };
+        let payload: Vec<u8> = b"streaming digest verification payload".to_vec();
+        // one-shot
+        let alg1 = jstr(&mut vm, "SHA-256");
+        let md1 = match crate::jdk::call(&mut vm, MD, "getInstance", "", &[alg1]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getInstance unresolved"),
+        };
+        let arr1 = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: payload.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+        });
+        let d1 = match crate::jdk::call(&mut vm, MD, "digest", "", &[md1, V::Ref(arr1)]) {
+            Ok(Some(Some(v))) => hex(&mut vm, v),
+            _ => panic!("digest unresolved"),
+        };
+        // chunked in two updates
+        let alg2 = jstr(&mut vm, "SHA-256");
+        let md2 = match crate::jdk::call(&mut vm, MD, "getInstance", "", &[alg2]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getInstance2 unresolved"),
+        };
+        let half = payload.len() / 2;
+        for part in [&payload[..half], &payload[half..]] {
+            let arr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: part.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+            });
+            let r = crate::jdk::call(&mut vm, MD, "update", "", &[md2, V::Ref(arr)]);
+            assert!(r.is_ok(), "update accepted");
+        }
+        let d2 = match crate::jdk::call(&mut vm, MD, "digest", "", &[md2]) {
+            Ok(Some(Some(v))) => hex(&mut vm, v),
+            _ => panic!("final digest unresolved"),
+        };
+        assert!(!d1.is_empty(), "digest produced");
+        assert_eq!(d1, d2, "chunked equals one-shot");
+    }
+}
+

@@ -55338,3 +55338,6 @@ docs/app-screenshots/com-forrestguice-suntimescalendars-format-leak-<hash>.png.
 
 cont.8418: Base64 round-trip fuzz — 40 random payloads across mod-3
 padding boundaries byte-exact.
+
+cont.8419: MessageDigest streaming verified — chunked updates equal
+one-shot digest (concatenation semantics).
