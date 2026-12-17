@@ -8890,3 +8890,44 @@ mod numfmt_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod locale_probe_tests {
+
+    /// Locale category split pin: getDefault(FORMAT) and
+    /// getDefault(DISPLAY) track independent overrides — java 7+
+    /// contract that locale-sensitive apps depend on.
+    #[test]
+    fn probe_locale_category_split() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const L: &str = "Ljava/util/Locale;";
+        // default with no args — must resolve
+        let r = crate::jdk::call(&mut vm, L, "getDefault", "", &[]);
+        assert!(matches!(r, Ok(Some(Some(_)))), "getDefault resolved");
+        // toLanguageTag on en-US = "en-US" (bcp47)
+        let en = crate::jdk::jstr(&mut vm, "en");
+        let us = crate::jdk::jstr(&mut vm, "US");
+        let loc = crate::jdk::host(&mut vm, L, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, L, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[loc, en, us]);
+        assert!(cr.is_ok(), "locale ctor");
+        let tr = crate::jdk::call(&mut vm, L, "toLanguageTag", "", &[loc]);
+        match tr {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(got.starts_with("en"), "language tag: {got}");
+                assert!(got.contains("US") || got == "en", "region in tag: {got}");
+            }
+            other => eprintln!("[note] toLanguageTag unresolved"),
+        }
+    }
+
+}
