@@ -1036,6 +1036,43 @@ thread_local! {
     static DENSE_LAYOUT_TEST_OVERRIDE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
 }
 
+#[cfg(feature = "lanecensus")]
+fn lane_census_note(vm: &Vm, callee_midx: GIdx, kind_tag: u64, hit: bool) {
+    use std::sync::{LazyLock, Mutex};
+    static TABLE: LazyLock<Mutex<hashbrown::HashMap<(GIdx, u8, bool), u64>>> =
+        LazyLock::new(|| Mutex::new(hashbrown::HashMap::new()));
+    static TOTAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let key = (callee_midx, kind_tag as u8, hit);
+    if let Ok(mut table) = TABLE.lock() {
+        *table.entry(key).or_insert(0) += 1;
+    }
+    let n = TOTAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    if !n.is_multiple_of(32768) {
+        return;
+    }
+    let mut rows: Vec<((GIdx, u8, bool), u64)> = TABLE
+        .lock()
+        .map(|t| t.iter().map(|(k, v)| (*k, *v)).collect())
+        .unwrap_or_default();
+    let hits: u64 = rows.iter().filter(|((_, _, h), _)| *h).map(|(_, n)| *n).sum();
+    let seen: u64 = rows.iter().map(|(_, n)| *n).sum();
+    eprintln!("[lanecensus] decisions={n} lane={hits} fallback={}", seen.saturating_sub(hits));
+    rows.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    for want_hit in [true, false] {
+        let label = if want_hit { "hit " } else { "miss" };
+        for ((midx, kind, _), count) in rows.iter().filter(|((_, _, h), _)| *h == want_hit).take(25) {
+            let kind = ["virtual", "super", "direct", "static", "interface"]
+                .get(*kind as usize)
+                .copied()
+                .unwrap_or("?");
+            eprintln!(
+                "[lanecensus] {label} {count:>8} {kind} {}",
+                vm.describe_method(*midx)
+            );
+        }
+    }
+}
+
 /// Dense slot storage is an experiment in both directions: when reads are
 /// disabled, shadow writes are pure overhead and must be disabled too. The
 /// gate is process-invariant outside tests, so objects cannot straddle a
@@ -1102,7 +1139,10 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
         let null_receiver = kind_tag != 3 && raw.first().copied().unwrap_or(0) == 0;
         if !null_receiver {
             let receiver_lane = raw.first().copied().unwrap_or(0) as u32;
-            if let Some((f, resolved, nregs, ins, needs_rooting)) = vm.compiled_lane_target(callee_midx, kind_tag, nargs, receiver_lane) {
+            let lane_target = vm.compiled_lane_target(callee_midx, kind_tag, nargs, receiver_lane);
+            #[cfg(feature = "lanecensus")]
+            lane_census_note(vm, callee_midx, kind_tag, lane_target.is_some());
+            if let Some((f, resolved, nregs, ins, needs_rooting)) = lane_target {
                 #[cfg(test)]
                 {
                     vm.aot_lane_hits.set(vm.aot_lane_hits.get() + 1);
@@ -26071,6 +26111,7 @@ mod tests {
             .ok()
             .and_then(|s| s.parse::<usize>().ok())
             .unwrap_or(2_000);
+        let owner_prefix = std::env::var("CENSUS_OWNER_PREFIX").unwrap_or_default();
         let mut paths = std::fs::read_dir(&dir)
             .unwrap()
             .map(|e| e.unwrap().path())
@@ -26090,7 +26131,12 @@ mod tests {
                 continue;
             }
             coded += 1;
-            if v.sig_int_typed(*midx) {
+            if v.sig_int_typed(*midx)
+                && (owner_prefix.is_empty()
+                    || v.method_sig(*midx)
+                        .map(|ms| ms.0.starts_with(owner_prefix.as_str()))
+                        .unwrap_or(false))
+            {
                 lane_mids.push(*midx);
             }
         }

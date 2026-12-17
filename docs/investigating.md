@@ -55694,3 +55694,12 @@ comment by "West Lake" with its avatar, 20h timestamp, correct vote/comment
 counts, full bottom nav. ActivityPub fetch → parse → comment threading → image
 decode chain verified end-to-end — the most complex live social feed yet.
 Screenshot: docs/app-screenshots/xyz-blorpblorp-lemmy-live-feed-<hash>.png.
+
+cont.8462: AOT lane measurement/validation infrastructure — the emission
+census now accepts CENSUS_OWNER_PREFIX for exact owner-family coverage,
+and an opt-in `lanecensus` cargo feature records dynamic lane hit/miss
+decisions by callee/kind while remaining fully compiled out of normal
+production builds. Gate r65 validated the preceding performance batch
+24/24 first-time green; a focused Secuso Sudoku probe then showed the
+former compute-bound generation wall materially broken: nonzero level
+counts materialized within three minutes and GameActivity started.
