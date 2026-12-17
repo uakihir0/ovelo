@@ -7526,6 +7526,8 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/security/spec/MGF1ParameterSpec;" => &["Ljava/security/spec/AlgorithmParameterSpec;", OBJ],
         "Ljava/security/spec/AlgorithmParameterSpec;" => &[OBJ],
         "Ljava/security/AlgorithmParameters;" => &[OBJ],
+        "Ljava/security/BasicPermission;" => &[OBJ],
+        "Ljava/security/Permission;" => &[OBJ],
         "Ljava/security/cert/TrustAnchor;" => &[OBJ],
         "Ljavax/crypto/spec/DHParameterSpec;" => &["Ljava/security/spec/AlgorithmParameterSpec;", OBJ],
         "Ljava/nio/file/SimpleFileVisitor;" => &["Ljava/nio/file/FileVisitor;", OBJ],

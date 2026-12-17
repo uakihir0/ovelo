@@ -389,6 +389,40 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Ljava/security/BasicPermission;"
+        || class == "Ljava/security/Permission;"
+        || desc_is_a(class, "Ljava/security/BasicPermission;")
+    {
+        // name carrier — security-check code paths (custom permission
+        // types subclass BasicPermission) round-trip name+actions.
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    if let Some(nm) = args.get(1).copied() {
+                        pseudo_set(vm, h, P_DATA, nm);
+                    }
+                    if let Some(acts) = args.get(2).copied() {
+                        pseudo_set(vm, h, P_DATA2, acts);
+                    }
+                }
+                Some(None)
+            }
+            "getName" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            "getActions" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA2),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            _ => None,
+        }
     } else if class == "Ljava/security/cert/TrustAnchor;" {
         // value carrier: (cert | caName+pubkey, nameConstraints) —
         // trust-store construction in TLS-validation code round-trips

@@ -56252,3 +56252,7 @@ exactly. Cost model: one memoized fp lookup replaces the entire
 trampoline+invoke round trip for the hottest constructor shape in every
 app; stage 2 candidates (checkNotNullParameter, mapCapacity, startsWith)
 need their slow-case fallthrough preserved and are separate work.
+
+cont.8504: BasicPermission/Permission name+actions carriers —
+subclassing shapes covered (custom permission types in security-aware
+libraries).
