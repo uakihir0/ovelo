@@ -57354,3 +57354,6 @@ C0 80 NUL, surrogate combining, truncation rejection exact.
 
 cont.8706: LEB128 oracle matrix — canonical encodings, overflow,
 signed negatives.
+
+cont.8707: String.intern canonicalization pin — distinct-but-equal
+strings intern to the same object.

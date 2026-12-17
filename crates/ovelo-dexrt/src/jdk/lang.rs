@@ -23822,3 +23822,43 @@ mod intern_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod repeat_probe_tests {
+
+    /// String repeat/java 11 matrix: repeat(n) concatenation exact,
+    /// negative throws, zero gives empty.
+    #[test]
+    fn probe_string_repeat_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let sj = crate::jdk::jstr(&mut vm, "ab");
+        // repeat(3) = "ababab"
+        let r = crate::jdk::call(&mut vm, S, "repeat", "(I)Ljava/lang/String;", &[sj, V::I32(3)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "ababab", "repeat 3"),
+            other => panic!("repeat unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // repeat(0) = ""
+        let sj2 = crate::jdk::jstr(&mut vm, "ab");
+        let r0 = crate::jdk::call(&mut vm, S, "repeat", "(I)Ljava/lang/String;", &[sj2, V::I32(0)]);
+        match r0 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "", "repeat 0 empty"),
+            _ => panic!("repeat0"),
+        }
+        // negative throws IllegalArgumentException
+        let sj3 = crate::jdk::jstr(&mut vm, "ab");
+        let rn = crate::jdk::call(&mut vm, S, "repeat", "(I)Ljava/lang/String;", &[sj3, V::I32(-1)]);
+        assert!(rn.is_err(), "negative repeat throws");
+    }
+
+}
