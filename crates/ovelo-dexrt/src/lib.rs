@@ -18174,7 +18174,12 @@ impl Vm {
         regs.clear();
         regs.resize(nregs + 1, 0i64);
         regs[start..start + ins].copy_from_slice(raw);
-        let _reg_guard = RegRangeGuard::new_i64(&regs, &self.reg_ranges);
+        let needs_rooting = self
+            .aot
+            .as_ref()
+            .is_none_or(|a| a.needs_rooting(midx));
+        let _reg_guard = needs_rooting
+            .then(|| RegRangeGuard::new_i64(&regs, &self.reg_ranges));
         self.depth += 1;
         let prev_vm = AOT_VM.with(|c| c.replace(self as *mut Vm as usize));
         self.stack.push(midx);
@@ -18211,7 +18216,12 @@ impl Vm {
         // backing store before every runtime-service call; registering the
         // range makes those spilled references GC-visible exactly like an
         // interpreted frame's Vec<V> registers.
-        let _reg_guard = RegRangeGuard::new_i64(&regs, &self.reg_ranges);
+        let needs_rooting = self
+            .aot
+            .as_ref()
+            .is_none_or(|a| a.needs_rooting(midx));
+        let _reg_guard = needs_rooting
+            .then(|| RegRangeGuard::new_i64(&regs, &self.reg_ranges));
         let write = |regs: &mut Vec<i64>, i: usize, a: &V| {
             if i < regs.len() {
                 regs[i] = match a {
@@ -50111,6 +50121,17 @@ mod aot_invoke_tests {
         patch_method(&mut bytes, 0xbbbb, ix.m("LAotLane;", "leafDirect") as u16);
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         assert_eq!(vm.enable_aot(), 8, "callers and callees must compile");
+        let add_midx: GIdx = ix.m("LAotLane;", "addOne").into();
+        let call_midx: GIdx = ix.m("LAotLane;", "callAdd").into();
+        let aot = vm.aot.as_ref().expect("aot enabled");
+        assert!(
+            !aot.needs_rooting(add_midx),
+            "pure arithmetic leaf must be service-free"
+        );
+        assert!(
+            aot.needs_rooting(call_midx),
+            "an invoke-containing caller reaches runtime services"
+        );
         let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
         AOT_LANE_HITS.store(0, std::sync::atomic::Ordering::Relaxed);

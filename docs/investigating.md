@@ -54726,3 +54726,25 @@ cont.8368: map forEach guest-exception propagation aligned with java
 (Throw propagates, host Vm faults lenient) — the final non-test
 call_virtual swallow site in the collections surface; swallow-site audit
 now clean. BiConsumer (k,v) throwing oracle pins the two-arg accept shape.
+
+## cont.8370 — service-free compiled frames skip register-root registration
+
+Tier-2 emission now records whether a compiled method contains any
+spill-before-runtime-service edge. A method without such an edge cannot
+allocate, suspend, invoke, throw through the runtime, or enter a service that
+can observe the Java stack; its i64 backing store therefore does not need to
+be registered as a coroutine/GC root range. Loop-shaped methods still root
+because quantum charging is itself a service edge, as do division-error,
+memory/type/allocation, monitor, throw, and invoke shapes. The metadata pin
+proves a pure arithmetic leaf is service-free while its invoke-containing
+caller is not.
+
+Controlled release A/B used two binaries differing only in conditional versus
+always-on root registration, alternating seven runs of the static-leaf lane
+benchmark. Conditional rooting measured lane dispatch at 35.9ns/invoke versus
+38.0ns always-rooted (mean; individual lanes 35-37 vs 37-39), with the typed
+trampoline arm moving 153.9ns versus 159.6ns because ordinary compiled leaf
+dispatch also skips the registration. The win is small but real and compounds
+with the lane scaffold; the larger semantic benefit is reducing conservative
+root-range churn and false-pinning surface for straight-line compiled leaves.
+Full dexrt suite and strict clippy are green.

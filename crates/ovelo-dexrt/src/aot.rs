@@ -132,6 +132,10 @@ struct MemTramps<T> {
 /// Compiled-code cache. Owns the JIT module that backs the code pages.
 pub struct Aot {
     fns: HashMap<u64, AotFn>,
+    /// Compiled methods whose emission has no runtime-service edge. Such a
+    /// frame cannot allocate, suspend, throw through the VM, or be observed
+    /// by GC/coroutine scanning, so its backing store need not be rooted.
+    rootless: hashbrown::HashSet<u64>,
     /// Methods compilation was already attempted for — success OR
     /// failure — so lazy compilation never re-attempts a reject.
     attempted: hashbrown::HashSet<u64>,
@@ -290,6 +294,7 @@ impl Aot {
             .clamp(1, 0x3fff);
         Some(Self {
             fns: HashMap::new(),
+            rootless: hashbrown::HashSet::new(),
             attempted: hashbrown::HashSet::new(),
             heat: HashMap::new(),
             hotness,
@@ -312,7 +317,9 @@ impl Aot {
         let mut fbcx = FunctionBuilderContext::new();
         let tramp = self.invoke_tramp;
         let mem_tramps = self.mem_tramps;
-        let Some(func) = build_function(midx, code, &mut fbcx, cfg, module, tramp, mem_tramps) else {
+        let Some((func, needs_rooting)) =
+            build_function(midx, code, &mut fbcx, cfg, module, tramp, mem_tramps)
+        else {
             return;
         };
         let Ok(fid) =
@@ -343,6 +350,9 @@ impl Aot {
                     std::mem::transmute::<*const u8, AotFn>(ptr)
                 },
             );
+            if !needs_rooting {
+                self.rootless.insert(midx);
+            }
         }
     }
 
@@ -402,6 +412,12 @@ impl Aot {
         self.fns.get(&midx).copied()
     }
 
+    /// Whether this compiled frame can reach a runtime-service edge and
+    /// therefore must have its backing store registered as a root range.
+    pub fn needs_rooting(&self, midx: u64) -> bool {
+        !self.rootless.contains(&midx)
+    }
+
     /// How many methods were compiled.
     pub fn len(&self) -> usize {
         self.fns.len()
@@ -442,7 +458,7 @@ fn build_function(
     module: &mut JITModule,
     invoke_tramp: FuncId,
     mem_tramps: MemTramps<FuncId>,
-) -> Option<Function> {
+) -> Option<(Function, bool)> {
     let table = match decode_all(&code.insns) {
         Ok(t) => t,
         Err(_) => {
@@ -555,6 +571,9 @@ fn build_function(
         .ins()
         .iconst(types::I64, crate::AOT_QUANTUM_TICKS);
     b.def_var(quantum_var, quantum_start);
+    // Compile-time emission truth: any spill-before-service edge means the
+    // frame can cross into the runtime and needs GC/coroutine rooting.
+    let needs_rooting = std::cell::Cell::new(false);
     let first_insn_block = blocks[&table[0].offset];
     b.ins().jump(first_insn_block, &[]);
 
@@ -632,6 +651,7 @@ fn build_function(
                 mem_refs.quantum,
                 weight,
                 quantum_var,
+                &needs_rooting,
             );
         }
         let next = execs.get(i + 1).map(|t| blocks[&t.offset]);
@@ -651,6 +671,7 @@ fn build_function(
             exc_var,
             mem_refs.find_handler,
             &handler_addrs,
+            &needs_rooting,
         ) {
             return None;
         }
@@ -667,7 +688,7 @@ fn build_function(
         b.seal_block(*blk);
     }
     b.finalize(cfg);
-    Some(func)
+    Some((func, needs_rooting.get()))
 }
 
 /// Decode a switch payload's `(key, relative-target)` pairs. Payloads are
@@ -728,7 +749,13 @@ fn is_terminator(ins: &Insn) -> bool {
 /// The scan is already conservative, so spilling integer lanes too is
 /// safe (it can over-pin, never under-root) and far cheaper than a full
 /// dex type-inference pass.
-fn spill_regs_for_service(b: &mut FunctionBuilder, regs_ptr: Value, vars: &[Variable]) {
+fn spill_regs_for_service(
+    b: &mut FunctionBuilder,
+    regs_ptr: Value,
+    vars: &[Variable],
+    needs_rooting: &std::cell::Cell<bool>,
+) {
+    needs_rooting.set(true);
     for (i, var) in vars.iter().enumerate() {
         let v = b.use_var(*var);
         b.ins()
@@ -751,6 +778,7 @@ fn emit_quantum_check(
     quantum_ref: FuncRef,
     weight: u32,
     quantum_var: Variable,
+    needs_rooting: &std::cell::Cell<bool>,
 ) {
     let cnt = b.use_var(quantum_var);
     let dec = b.ins().iadd_imm_s(cnt, -(weight.max(1) as i64));
@@ -763,7 +791,7 @@ fn emit_quantum_check(
 
     b.switch_to_block(do_call);
     b.seal_block(do_call);
-    spill_regs_for_service(b, regs_ptr, vars);
+    spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
     let caller = b.ins().iconst(types::I64, caller_midx as i64);
     let reset = b
         .ins()
@@ -808,6 +836,7 @@ struct DivEmit<'a> {
     regs_ptr: Value,
     caller_midx: u64,
     arith_throw: FuncRef,
+    needs_rooting: &'a std::cell::Cell<bool>,
 }
 
 /// Branch out of compiled code when a tier-2 runtime service trapped.
@@ -983,6 +1012,7 @@ fn emit(
     exc_var: Variable,
     find_handler_ref: FuncRef,
     handler_addrs: &[u32],
+    needs_rooting: &std::cell::Cell<bool>,
 ) -> bool {
     let op = ins.opcode;
     let r = |b: &mut FunctionBuilder, i: usize| b.use_var(vars[i]);
@@ -1008,6 +1038,7 @@ fn emit(
         regs_ptr,
         caller_midx: midx,
         arith_throw: mem_refs.arith_throw,
+        needs_rooting,
     };
     macro_rules! service_trap {
         ($rv:expr) => {{
@@ -1077,7 +1108,7 @@ fn emit(
             let idx_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
             let idx = b.ins().iconst(types::I64, idx_bits as i64);
             let kind = b.ins().iconst(types::I64, if op == 0x1c { 1 } else { 0 });
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.const_ref, &[caller, idx, kind, flag_ptr]);
@@ -1091,7 +1122,7 @@ fn emit(
             let caller = b.ins().iconst(types::I64, midx as i64);
             let ty_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
             let ty = b.ins().iconst(types::I64, ty_bits as i64);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.checkcast, &[caller, obj, ty, flag_ptr]);
@@ -1104,7 +1135,7 @@ fn emit(
             let caller = b.ins().iconst(types::I64, midx as i64);
             let ty_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
             let ty = b.ins().iconst(types::I64, ty_bits as i64);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.instanceof, &[caller, obj, ty, flag_ptr]);
@@ -1117,7 +1148,7 @@ fn emit(
             let obj = r(b, ins.regs[0] as usize);
             let caller = b.ins().iconst(types::I64, midx as i64);
             let kind = b.ins().iconst(types::I64, if op == 0x1d { 0 } else { 1 });
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.monitor, &[caller, obj, kind, flag_ptr]);
@@ -1131,7 +1162,7 @@ fn emit(
             let ty = b.ins().iconst(types::I64, ty_bits as i64);
             let kind = b.ins().iconst(types::I64, 0);
             let zero = b.ins().iconst(types::I64, 0);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.alloc, &[caller, ty, kind, zero, flag_ptr]);
@@ -1146,7 +1177,7 @@ fn emit(
             let ty_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
             let ty = b.ins().iconst(types::I64, ty_bits as i64);
             let kind = b.ins().iconst(types::I64, 1);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.alloc, &[caller, ty, kind, len, flag_ptr]);
@@ -1186,7 +1217,7 @@ fn emit(
             let ty_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
             let ty = b.ins().iconst(types::I64, ty_bits as i64);
             let nargs = b.ins().iconst(types::I64, regidxs.len() as i64);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.filledarr, &[caller, ty, args_ptr, nargs, flag_ptr]);
@@ -1202,7 +1233,7 @@ fn emit(
             let caller = b.ins().iconst(types::I64, midx as i64);
             let Some(payload_off) = ins.target else { return false };
             let payload = b.ins().iconst(types::I64, payload_off as i64);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.fillarr, &[caller, arr, payload, flag_ptr]);
@@ -1214,7 +1245,7 @@ fn emit(
             // Cranelift convenience and is dynamically unreachable.
             let obj = r(b, ins.regs[0] as usize);
             let caller = b.ins().iconst(types::I64, midx as i64);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.athrow, &[caller, obj, flag_ptr]);
@@ -1226,7 +1257,7 @@ fn emit(
             // array-length
             let arr = r(b, ins.regs[1] as usize);
             let caller = b.ins().iconst(types::I64, midx as i64);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b.ins().call(mem_refs.alen, &[caller, arr, flag_ptr]);
             let rv = b.inst_results(call)[0];
             service_trap!(rv);
@@ -1238,7 +1269,7 @@ fn emit(
             let idx = r(b, ins.regs[2] as usize);
             let caller = b.ins().iconst(types::I64, midx as i64);
             let opv = b.ins().iconst(types::I64, op as i64);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.aget, &[caller, arr, idx, opv, flag_ptr]);
@@ -1253,7 +1284,7 @@ fn emit(
             let idx = r(b, ins.regs[2] as usize);
             let caller = b.ins().iconst(types::I64, midx as i64);
             let opv = b.ins().iconst(types::I64, op as i64);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.aput, &[caller, arr, idx, val, opv, flag_ptr]);
@@ -1267,7 +1298,7 @@ fn emit(
             let field_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
             let field = b.ins().iconst(types::I64, field_bits as i64);
             let opv = b.ins().iconst(types::I64, op as i64);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.iget, &[caller, obj, field, opv, flag_ptr]);
@@ -1283,7 +1314,7 @@ fn emit(
             let field_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
             let field = b.ins().iconst(types::I64, field_bits as i64);
             let opv = b.ins().iconst(types::I64, op as i64);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.iput, &[caller, obj, field, val, opv, flag_ptr]);
@@ -1296,7 +1327,7 @@ fn emit(
             let field_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
             let field = b.ins().iconst(types::I64, field_bits as i64);
             let opv = b.ins().iconst(types::I64, op as i64);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.sget, &[caller, field, opv, flag_ptr]);
@@ -1311,7 +1342,7 @@ fn emit(
             let field_bits = crate::gx(crate::gd(midx), ins.idx.unwrap_or(0));
             let field = b.ins().iconst(types::I64, field_bits as i64);
             let opv = b.ins().iconst(types::I64, op as i64);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(mem_refs.sput, &[caller, field, val, opv, flag_ptr]);
@@ -1356,7 +1387,7 @@ fn emit(
             let callee = b.ins().iconst(types::I64, callee_bits as i64);
             let kindv = b.ins().iconst(types::I64, kind);
             let nargs = b.ins().iconst(types::I64, regidxs.len() as i64);
-            spill_regs_for_service(b, regs_ptr, vars);
+            spill_regs_for_service(b, regs_ptr, vars, needs_rooting);
             let call = b
                 .ins()
                 .call(invoke_ref, &[caller, callee, kindv, args_ptr, nargs, flag_ptr]);
@@ -1640,7 +1671,7 @@ fn zero_guard(
     b.switch_to_block(trap);
     // Division is inline, so unlike the memory/invoke services this edge
     // must spill live references itself before calling back into the VM.
-    spill_regs_for_service(b, div.regs_ptr, div.vars);
+    spill_regs_for_service(b, div.regs_ptr, div.vars, div.needs_rooting);
     let guest = b.ins().iconst(types::I64, TRAP_GUEST_THROW as i64);
     b.ins().istore8(MemFlagsData::trusted(), guest, flag_ptr, 0);
     let caller = b.ins().iconst(types::I64, div.caller_midx as i64);
