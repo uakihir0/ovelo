@@ -56491,3 +56491,6 @@ value/sentinel collapse pair.
 
 cont.8541: base64 oracle fuzz — canonical RFC 4648 form including
 padding edges across lengths 0-39, all clean.
+
+cont.8542: sort invariant fuzz — permutation+sortedness across lengths
+and adversarial orderings, all clean.

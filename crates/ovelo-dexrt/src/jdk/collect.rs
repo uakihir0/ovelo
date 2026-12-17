@@ -27026,3 +27026,54 @@ mod execution_exception_cause_probe_tests {
         }
     }
 }
+#[cfg(test)]
+mod sort_fuzz_tests {
+
+    /// sort invariant fuzz: random int arrays through Arrays.sort —
+    /// output must be sorted and a permutation of the input.
+    #[test]
+    fn fuzz_arrays_sort_invariants() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const A: &str = "Ljava/util/Arrays;";
+        let mut seed = 0x5087u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as i32
+        };
+        for len in [0usize, 1, 2, 3, 7, 16, 33, 100] {
+            let vals: Vec<i32> = (0..len).map(|_| rng() % 50).collect(); // small range forces duplicates
+            let arr = crate::jdk::arr(&mut vm, "I", vals.iter().map(|x| V::I32(*x)).collect());
+            let r = crate::jdk::call(&mut vm, A, "sort", "", &[arr]);
+            assert!(r.is_ok(), "sort resolves");
+            if let V::Ref(ah) = arr {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                    let got: Vec<i32> = data.iter().map(|v| crate::jdk::i32v(*v)).collect();
+                    let mut want = vals.clone();
+                    want.sort();
+                    assert_eq!(got, want, "sort len {len}");
+                }
+            }
+        }
+        // descending input (adversarial for insertion-optimized sorts)
+        let vals: Vec<i32> = (0..64).rev().collect();
+        let arr = crate::jdk::arr(&mut vm, "I", vals.iter().map(|x| V::I32(*x)).collect());
+        let _ = crate::jdk::call(&mut vm, A, "sort", "", &[arr]);
+        if let V::Ref(ah) = arr {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                let got: Vec<i32> = data.iter().map(|v| crate::jdk::i32v(*v)).collect();
+                assert_eq!(got, (0..64).collect::<Vec<i32>>(), "reverse-sorted input");
+            }
+        }
+    }
+
+}
