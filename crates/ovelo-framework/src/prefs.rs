@@ -478,3 +478,55 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 }
+
+/// SharedPreferences XML round-trip fuzz: adversarial keys/values with
+/// XML-special chars and unicode survive write→parse exactly.
+#[cfg(test)]
+mod prefs_roundtrip_fuzz_tests {
+    use super::{parse_map, write_map, PrefValue};
+    use std::collections::HashMap;
+
+    #[test]
+    fn fuzz_prefs_xml_roundtrip() {
+        let mut seed = 0x71ef5u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pool: Vec<char> = "ab<>&\"' \u{65e5}\u{672c}\u{1F600}&amp;".chars().collect();
+        for round in 0..30 {
+            let mut map = HashMap::new();
+            let nkeys = 1 + rng() as usize % 5;
+            for k in 0..nkeys {
+                let klen = 1 + rng() as usize % 6;
+                let key: String = (0..klen).map(|_| pool[(rng() as usize) % pool.len()]).collect();
+                if key.trim().is_empty() {
+                    continue;
+                }
+                let vlen = rng() as usize % 8;
+                let val: String = (0..vlen).map(|_| pool[(rng() as usize) % pool.len()]).collect();
+                match rng() % 4 {
+                    0 => { map.insert(key, PrefValue::Str(val)); }
+                    1 => { map.insert(key, PrefValue::Int((rng() % 1000) as i32)); }
+                    2 => { map.insert(key, PrefValue::Bool(rng() % 2 == 0)); }
+                    _ => { map.insert(key, PrefValue::Long((rng() % 100000) as i64)); }
+                }
+            }
+            if map.is_empty() {
+                continue;
+            }
+            let doc = write_map(&map);
+            let back = parse_map(&doc);
+            assert_eq!(back.len(), map.len(), "round-trip key count round {round}");
+            for (k, v) in &map {
+                match (back.get(k), v) {
+                    (Some(PrefValue::Str(a)), PrefValue::Str(b)) => assert_eq!(a, b, "str round {round} key {k:?}"),
+                    (Some(PrefValue::Int(a)), PrefValue::Int(b)) => assert_eq!(a, b, "int round {round}"),
+                    (Some(PrefValue::Bool(a)), PrefValue::Bool(b)) => assert_eq!(a, b, "bool round {round}"),
+                    (Some(PrefValue::Long(a)), PrefValue::Long(b)) => assert_eq!(a, b, "long round {round}"),
+                    (got, want) => panic!("round {round} key {k:?}: got {got:?} want {want:?}"),
+                }
+            }
+        }
+    }
+}

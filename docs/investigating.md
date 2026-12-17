@@ -57289,3 +57289,6 @@ cont.8503 VERIFIED 166 pw.thedrhax.mosmetro — passive network verification (we
 
 cont.8692: MonthDay leap-validity matrix — feb29 across leap/non-leap/
 century boundaries exact.
+
+cont.8693: SharedPreferences XML round-trip fuzz — adversarial keys/
+values with XML-special chars, unicode, emoji exact.
