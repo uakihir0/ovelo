@@ -879,6 +879,10 @@ pub(crate) fn call(
         || class == "Ljava/nio/channels/Selector;"
     {
         match name {
+            // java's standard construction path: Selector.open() delegates
+            // to the system-wide default provider. Model as a direct mint —
+            // the selector is unbound to channels in this runtime anyway.
+            "open" => Some(Some(host(vm, "Ljava/nio/channels/Selector;", HostState::Empty))),
             // No registered channels ever become ready — the zero event
             // count is correct — but blocking select must still WAIT:
             // the JDK contract parks the caller until a key is ready,
@@ -976,7 +980,15 @@ pub(crate) fn call(
                 "Ljava/util/HashSet;",
                 HostState::List(Vec::new()),
             ))),
-            "isOpen" => Some(Some(V::I32(1))),
+            "isOpen" => {
+                let closed = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => pseudo_get(vm, *h, P_SEL_CLOSED)
+                        .map(|v| matches!(v, V::I32(x) if x != 0))
+                        .unwrap_or(false),
+                    _ => false,
+                };
+                Some(Some(V::I32((!closed) as i32)))
+            },
             "wakeup" => {
                 const P_SEL_LATCH: u32 = u32::MAX - 1210;
                 const P_SEL_PARKED: u32 = u32::MAX - 1211;
@@ -992,7 +1004,15 @@ pub(crate) fn call(
                 }
                 Some(Some(args[0]))
             }
-            "close" | "<init>" => Some(None),
+            "close" => {
+                if let Some(V::Ref(this)) = args.first().copied() {
+                    if this != 0 {
+                        pseudo_set(vm, this, P_SEL_CLOSED, V::I32(1));
+                    }
+                }
+                Some(None)
+            }
+            "<init>" => Some(None),
             "provider" => Some(Some(host(
                 vm,
                 "Ljava/nio/channels/spi/SelectorProvider;",
@@ -31543,6 +31563,7 @@ const P_CONN_ALLOWUI: u32 = u32::MAX - 7046;
 const P_ZIP_EXTRA: u32 = u32::MAX - 7047;
 const P_SOCK_BROADCAST: u32 = u32::MAX - 7048;
 const P_SOCK_TRAFFIC: u32 = u32::MAX - 7049;
+const P_SEL_CLOSED: u32 = u32::MAX - 7050;
 const P_PUSHBACK: u32 = u32::MAX - 6121;
 const P_SOCKET_TLS: u32 = u32::MAX - 921;
 const P_SOCKET_PEER: u32 = u32::MAX - 922;
@@ -59372,6 +59393,40 @@ mod files_writer_probe_tests {
 mod socket_opts_probe_tests {
     use crate::jdk::*;
     use crate::V;
+
+
+    /// Selector.isOpen flips false after close (java Selector contract).
+    #[test]
+    fn probe_selector_close_flips_isopen() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Selector.open() — resolves through SelectorProvider.
+        let sel = match crate::jdk::call(&mut vm, "Ljava/nio/channels/Selector;", "open", "", &[]) {
+            Ok(Some(Some(x @ V::Ref(_)))) => x,
+            other => panic!("Selector.open unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None))),
+        };
+        let is_open = |vm: &mut crate::Vm| match crate::jdk::call(
+            vm,
+            "Ljava/nio/channels/Selector;",
+            "isOpen",
+            "",
+            &[sel],
+        ) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            _ => panic!("isOpen unresolved"),
+        };
+        assert_eq!(is_open(&mut vm), 1, "fresh selector is open");
+        let _ = crate::jdk::call(&mut vm, "Ljava/nio/channels/Selector;", "close", "", &[sel]);
+        assert_eq!(is_open(&mut vm), 0, "closed selector reports isOpen false");
+    }
 
     /// SSLSocketFactory.getDefault is the same object across calls
     /// (java VM-wide default — identity-sensitive caching depends on it).

@@ -7432,6 +7432,10 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/nio/channels/NotYetBoundException;" | "Ljava/nio/channels/NotYetConnectedException;" | "Ljava/nio/channels/AlreadyConnectedException;" | "Ljava/nio/channels/ConnectionPendingException;" => &["Ljava/lang/IllegalStateException;", "Ljava/lang/RuntimeException;", "Ljava/lang/Exception;", OBJ],
         "Ljava/nio/channels/NetworkChannel;" => &["Ljava/nio/channels/Channel;", OBJ],
         "Ljava/nio/channels/spi/AbstractInterruptibleChannel;" => &["Ljava/nio/channels/Channel;", "Ljava/nio/channels/InterruptibleChannel;", OBJ],
+        // java: Selector extends AbstractSelector implements Closeable;
+        // flat transitive closure per desc_is_a semantics.
+        "Ljava/nio/channels/Selector;" => &["Ljava/io/Closeable;", OBJ],
+        "Ljava/nio/channels/spi/AbstractSelector;" => &["Ljava/nio/channels/Selector;", "Ljava/io/Closeable;", OBJ],
         "Ljava/nio/channels/SelectableChannel;" => &["Ljava/nio/channels/spi/AbstractInterruptibleChannel;", "Ljava/nio/channels/Channel;", OBJ],
         "Ljava/nio/channels/spi/AbstractSelectableChannel;" => &["Ljava/nio/channels/SelectableChannel;", "Ljava/nio/channels/spi/AbstractInterruptibleChannel;", "Ljava/nio/channels/Channel;", OBJ],
         "Ljava/nio/channels/ServerSocketChannel;" => &["Ljava/nio/channels/spi/AbstractSelectableChannel;", "Ljava/nio/channels/SelectableChannel;", "Ljava/nio/channels/NetworkChannel;", "Ljava/nio/channels/Channel;", OBJ],
