@@ -22591,3 +22591,51 @@ mod parselong_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod casemap_probe_tests {
+
+    /// Case mapping oracle: ASCII fast paths plus non-ASCII cases
+    /// (umlauts, accented latin) map per java's locale-independent
+    /// default.
+    #[test]
+    fn probe_case_mapping_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        for (input, up_want, low_want) in [
+            ("hello", "HELLO", "hello"),
+            ("HeLLo123", "HELLO123", "hello123"),
+            ("über", "ÜBER", "über"),
+            ("ÄÖÜ", "ÄÖÜ", "äöü"),
+            ("café", "CAFÉ", "café"),
+        ] {
+            let tj = crate::jdk::jstr(&mut vm, input);
+            let ur = crate::jdk::call(&mut vm, S, "toUpperCase", "", &[tj]);
+            match ur {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, up_want, "toUpperCase({input})");
+                }
+                other => panic!("toUpperCase({input}) unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+            let lr = crate::jdk::call(&mut vm, S, "toLowerCase", "", &[tj]);
+            match lr {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, low_want, "toLowerCase({input})");
+                }
+                other => panic!("toLowerCase({input}) unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
+}

@@ -56946,3 +56946,6 @@ cont.8620: Collections reverse/swap oracle fuzz exact.
 
 cont.8621: LinkedList deque oracle fuzz — offer/poll at both ends exact
 against VecDeque model.
+
+cont.8622: unicode case mapping oracle — accented latin upper/lower
+exact per java locale-independent default.
