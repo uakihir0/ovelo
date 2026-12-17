@@ -187,7 +187,7 @@ mod inspect_real_apk_tests {
         };
         entries.sort_by_key(|e| e.file_name());
         let mut inspected = 0usize;
-        for e in entries.into_iter().take(6) {
+        for e in entries.into_iter().take(12) {
             let path = e.path();
             if path.extension().and_then(|x| x.to_str()) != Some("apk") {
                 continue;
@@ -232,7 +232,7 @@ mod install_real_apk_tests {
         let _ = std::fs::remove_dir_all(&root);
         let store = crate::InstallStore::open(&root).expect("store opens");
         let mut installed_count = 0usize;
-        for e in entries.into_iter().take(4) {
+        for e in entries.into_iter().take(12) {
             let path = e.path();
             if path.extension().and_then(|x| x.to_str()) != Some("apk") {
                 continue;
@@ -281,7 +281,7 @@ mod install_tamper_tests {
         let _ = std::fs::remove_dir_all(&root);
         let store = crate::InstallStore::open(&root).expect("store opens");
         let mut checked = 0usize;
-        for e in entries.into_iter().take(4) {
+        for e in entries.into_iter().take(12) {
             let path = e.path();
             if path.extension().and_then(|x| x.to_str()) != Some("apk") {
                 continue;

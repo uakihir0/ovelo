@@ -55616,3 +55616,8 @@ the central directory. dex test walker now central-directory driven:
 HTML-noise files), 2,499,140 methods. Runtime zip reading was never
 affected — the gap was test-only, but the corpus now covers the
 data-descriptor builder shape.
+
+cont.8457: real-APK install/sig/inspect pins widened take(4..6) -> 12 —
+same-first-four sampling exercised a fixed tiny slice; the wider cap
+rotates more of the corpus through the install/signature paths per run
+at acceptable cost.
