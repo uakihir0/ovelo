@@ -56962,3 +56962,7 @@ fuzz-verified in both directions.
 
 cont.8626: String.compareTo oracle fuzz — lexicographic sign exact,
 equal strings compare zero.
+
+cont.8627: Integer bit-manipulation oracle fuzz — bitCount/highest/
+lowestOneBit/leading/trailing zeros exact against rust intrinsics
+including negative inputs.

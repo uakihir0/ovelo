@@ -22750,3 +22750,47 @@ mod compareto_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod bitops_fuzz_tests {
+
+    /// Integer bit-manipulation oracle fuzz: bitCount/highestOneBit/
+    /// lowestOneBit/numberOfLeadingZeros/numberOfTrailingZeros exact
+    /// against rust intrinsics.
+    #[test]
+    fn fuzz_bitops_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const I: &str = "Ljava/lang/Integer;";
+        let mut seed = 0xb17u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let v = rng() as i32;
+            for (name, want) in [
+                ("bitCount", v.count_ones() as i32),
+                ("highestOneBit", if v == 0 { 0 } else { 1i32 << (31 - v.leading_zeros()) }),
+                ("lowestOneBit", if v == 0 { 0 } else { v & v.wrapping_neg() }),
+                ("numberOfLeadingZeros", v.leading_zeros() as i32),
+                ("numberOfTrailingZeros", v.trailing_zeros() as i32),
+            ] {
+                let r = crate::jdk::call(&mut vm, I, name, "(I)I", &[V::I32(v)]);
+                match r {
+                    Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), want, "{name}({v:#x}) round {round}"),
+                    other => panic!("{name} unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                }
+            }
+        }
+    }
+
+}
