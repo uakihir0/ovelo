@@ -386,6 +386,8 @@ pub(crate) const P_ALARM_INTERVAL: u64 = 0xFFFD_FE23;
 /// Pseudo-runnable payload for scheduled-executor tasks: the executor
 /// the task belongs to, the guest runnable, and the re-arm period.
 pub(crate) const P_SCHED_EXEC: u64 = 0xFFFD_FF3E;
+pub(crate) const P_SCHED_DELAY_MS: u32 = u32::MAX - 7053;
+pub(crate) const P_SCHED_PERIODIC: u32 = u32::MAX - 7054;
 pub(crate) const P_SCHED_TASK: u64 = 0xFFFD_FF3F;
 pub(crate) const P_SCHED_PERIOD: u64 = 0xFFFD_FF40;
 pub(crate) const P_NETCB_NETWORK: u64 = 0xFFFD_FF39;

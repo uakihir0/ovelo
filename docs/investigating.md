@@ -55747,3 +55747,14 @@ minted with the plain Future descriptor, so instanceof ScheduledFuture
 and getDelay on the returned shell don't resolve — needs a richer
 scheduled-future host object (deferred, moderate impact: polling apps
 rarely introspect the type).
+
+cont.8465: ScheduledFuture shell upgrade — schedule() mints now carry
+the RunnableScheduledFuture descriptor (instanceof/casts resolve) plus
+the initial delay and periodic flag as pseudo metadata; getDelay(unit)
+converts through the TimeUnit table (pinned: 5000ms reads as 5e9 under
+the nanosecond ordinal) and isPeriodic distinguishes. Funnel entries
+for ScheduledFuture/RunnableScheduledFuture/Delayed added so
+interface-typed calls reach the lane. Key-space lesson: the 0xFFFD_FFxx
+u64 pseudo-key space is crowded (180+ keys) — new keys belong in the
+audit-scanned u32::MAX-N space (the first allocation collided with
+P_SCHED_TASK/P_SCHED_PERIOD within minutes).
