@@ -55265,3 +55265,13 @@ cont.8409: XPath absolute paths /a/b/... — root-match then child-axis
 steps. Structural lesson: else-if chains on strip_prefix cannot
 overlap-match — `/` matches `//` too, so the descendant arm was shadowed
 until the condition moved to explicit starts_with discrimination.
+
+## cont.8386 — dicer regression PASS + persistence positive #5 (game state restored)
+
+Regression boot of `org.secuso.privacyfriendlydicer`: renders identically to the
+cont.8269 verification baseline — including the SAME dice values 1+3+6+3+6=19.
+A fresh boot rolling the identical sum is vanishingly unlikely: this is restored
+game state — fifth independent persistence-positive data point (spencerpages,
+weatherusa, recknoningskills, solitaire first-start). The "Number of dice: 56"
+label overlap defect also reproduces exactly (rendering fidelity consistent).
+Screenshot: docs/app-screenshots/org-secuso-privacyfriendlydicer-state-restore-<hash>.png.
