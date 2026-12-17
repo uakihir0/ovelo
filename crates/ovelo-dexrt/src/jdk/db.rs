@@ -283,8 +283,18 @@ fn is_wal_checkpoint(sql: &str) -> bool {
     }
     let kw = it.next().unwrap_or_default();
     let kw = kw.rsplit('.').next().unwrap_or(kw);
-    kw.len() >= "wal_checkpoint".len()
-        && kw[.. "wal_checkpoint".len()].eq_ignore_ascii_case("wal_checkpoint")
+    // Byte-level prefix compare: str slicing panics when the boundary
+    // lands inside a multibyte UTF-8 char (quoted non-ASCII identifiers
+    // in PRAGMA arguments reach this scanner too). The byte after the
+    // prefix must not extend the identifier (`wal_checkpointx` is not
+    // the pragma; `wal_checkpoint(TRUNCATE)` is).
+    let b = kw.as_bytes();
+    b.get(..b"wal_checkpoint".len())
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"wal_checkpoint"))
+        && !matches!(
+            b.get(b"wal_checkpoint".len()),
+            Some(b'a'..=b'z') | Some(b'A'..=b'Z') | Some(b'0'..=b'9') | Some(b'_')
+        )
 }
 
 /// End the outermost transaction level. A failed COMMIT (deferred
@@ -3717,6 +3727,10 @@ mod tests {
         let root = std::env::temp_dir().join(format!("ovelo-ckpt-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         vm.external_root = root.clone();
+        // The sqlite layer resolves database files under guest_root, not
+        // external_root — without this the test reuses a fixed default
+        // location and every rerun fails on the persisted table.
+        vm.guest_root = root.clone();
         let db = match open_or_create(&mut vm, "ckpttest") {
             Ok(V::Ref(h)) => h,
             _ => panic!("no db object"),
@@ -3750,6 +3764,11 @@ mod tests {
         assert!(!is_wal_checkpoint("select wal_checkpoint from t"));
         assert!(!is_wal_checkpoint("pragma journal_mode=WAL"));
         assert!(!is_wal_checkpoint("pragma user_version"));
+        // Byte 13 of this keyword lands inside the multibyte `é` —
+        // str slicing at the prefix length would panic; the byte-level
+        // compare must simply answer false.
+        assert!(!is_wal_checkpoint("pragma table_info(`éx`)"));
+        assert!(!is_wal_checkpoint("pragma wal_checkpoint2"));
     }
 
     // Failing-first regression: media-store scan durations for m4a/mp4
