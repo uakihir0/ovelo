@@ -8361,7 +8361,14 @@ pub(crate) fn platform_enum_consts(class: &str) -> Option<&'static [&'static str
             "READ_ONLY", "READ_WRITE", "PRIVATE",
         ],
         "Ljava/nio/ByteOrder;" => &["BIG_ENDIAN", "LITTLE_ENDIAN"],
-        "Ljava/util/Locale$Category;" => &["DISPLAY", "FORMAT"],
+        "Ljava/util/Locale$Category;" => &["DISPLAY", "FORMAT"],        "Ljava/time/format/FormatStyle;" => &["FULL", "LONG", "MEDIUM", "SHORT"],
+        "Ljava/net/Authenticator$RequestorType;" => &["SERVER", "PROXY"],
+        "Ljava/security/CryptoPrimitive;" => &[
+            "BLOCK_CIPHER", "STREAM_CIPHER", "MAC", "MESSAGE_DIGEST",
+            "PUBLIC_KEY_ENCRYPTION", "KEY_ENCAPSULATION", "SIGNATURE",
+            "KEY_AGREEMENT", "KEY_WRAP", "SECURE_RANDOM",
+        ],
+
 
         "Landroid/text/TextUtils$TruncateAt;" => {
             &["START", "MIDDLE", "END", "MARQUEE", "END_SMALL"]

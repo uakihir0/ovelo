@@ -56356,3 +56356,9 @@ LinkOption/FileVisitResult/FileVisitOption/Thread$State/MapMode/
 ByteOrder/Locale$Category (ordinals java-exact, oracle-pinned) +
 Proxy.NO_PROXY singleton. Most apparent gaps were false positives of
 the literal-match heuristic (wildcard arms like StandardCharsets).
+
+cont.8520: platform-enum additions — FormatStyle/RequestorType/
+CryptoPrimitive. UnicodeScript skipped deliberately (ordinal correctness
+requires the full 150+ constant ordering; partial tables lie). Static
+field scan cross-check is otherwise clean — remaining hits are wildcard-
+arm false positives.
