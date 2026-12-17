@@ -55260,3 +55260,8 @@ exact-one selection for //lib/book/title with a both-match control for
 
 cont.8408: XPath attribute predicates — //tag[@attr] presence and
 //tag[@attr='value'] equality filtering on the subset engine.
+
+cont.8409: XPath absolute paths /a/b/... — root-match then child-axis
+steps. Structural lesson: else-if chains on strip_prefix cannot
+overlap-match — `/` matches `//` too, so the descendant arm was shadowed
+until the condition moved to explicit starts_with discrimination.

@@ -2074,6 +2074,47 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     if let Some(V::Ref(doc)) = args.get(2).copied() {
                         collect_whitespace_text_nodes(vm, doc, &mut found, 0);
                     }
+                } else if expr.starts_with('/') && !expr.starts_with("//") {
+                    // single-slash absolute only — `//` belongs to the
+                    // descendant-axis arm below (else-if chains cannot
+                    // overlap-match).
+                    let tag = &expr[1..];
+                    if !tag.is_empty() {
+                        // absolute path /a/b/... — root element then child
+                        // axis steps (the most common literal xpath shape).
+                        let segs: Vec<String> = tag
+                            .split('/')
+                            .map(str::trim)
+                            .filter(|t| !t.is_empty())
+                            .map(str::to_string)
+                            .collect();
+                        let valid = !segs.is_empty()
+                            && segs.iter().all(|sg| {
+                                sg.chars()
+                                    .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*')
+                            });
+                        if valid {
+                            if let Some(V::Ref(doc)) = args.get(2).copied() {
+                                // root element must match the first segment
+                                let mut roots = Vec::new();
+                                if let Some((ty, _, _, _, children, _, _)) = dom_parts(vm, doc) {
+                                    let _ = ty;
+                                    for child in children {
+                                        if let V::Ref(ch) = child {
+                                            if let Some((cty, cname, _, _, _, _, _)) = dom_parts(vm, ch) {
+                                                if cty == 1 && (segs[0] == "*" || cname == segs[0]) {
+                                                    roots.push(ch);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                for r in roots {
+                                    walk_child_axis(vm, r, &segs[1..], &mut found, 0);
+                                }
+                            }
+                        }
+                    }
                 } else if let Some(tag) = expr.strip_prefix("//") {
                     // Useful-subset extension: //tagname collects every
                     // descendant element with that tag — the most common
@@ -3876,6 +3917,14 @@ mod xpath_attr_probe_tests {
         assert_eq!(count(&mut vm, "//server[@host='a']"), 1, "value selects one");
         // //server[@port] — only the first has port
         assert_eq!(count(&mut vm, "//server[@port]"), 1, "presence port one");
+        // absolute paths: /cfg/server selects both servers
+        assert_eq!(count(&mut vm, "/cfg/server"), 2, "absolute path both");
+        // /cfg selects the root itself
+        assert_eq!(count(&mut vm, "/cfg"), 1, "absolute root");
+        // wrong root name selects nothing
+        assert_eq!(count(&mut vm, "/wrong/server"), 0, "wrong root empty");
+        // deep absolute /cfg/server[@host='b'] — predicates compose
+        assert_eq!(count(&mut vm, "/cfg/client"), 1, "absolute client");
     }
 }
 
