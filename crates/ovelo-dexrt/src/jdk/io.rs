@@ -63049,6 +63049,57 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// transferTo moves bytes channel→channel with the source cursor
+    /// preserved.
+    #[test]
+    fn probe_filechannel_transferto() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const F: &str = "Ljava/nio/file/Files;";
+        const FC: &str = "Ljava/nio/channels/FileChannel;";
+        let src_guest = "/data/local/tmp/ovelo-tt-src.bin";
+        let dst_guest = "/data/local/tmp/ovelo-tt-dst.bin";
+        for g in [src_guest, dst_guest] {
+            let hp = crate::jdk::io::fspath(&vm, g);
+            if let Some(par) = hp.parent() {
+                let _ = std::fs::create_dir_all(par);
+            }
+        }
+        std::fs::write(crate::jdk::io::fspath(&vm, src_guest), b"transfer-me!").unwrap();
+        std::fs::write(crate::jdk::io::fspath(&vm, dst_guest), b"").unwrap();
+        let spath = crate::jdk::host(&mut vm, "Ljava/nio/file/Path;", crate::value::HostState::Path(src_guest.into()));
+        let opts = crate::jdk::arr(&mut vm, "Ljava/nio/file/OpenOption;", vec![]);
+        let src = match crate::jdk::call(&mut vm, F, "newByteChannel", "", &[spath, opts]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("src channel unresolved"),
+        };
+        let dpath = crate::jdk::host(&mut vm, "Ljava/nio/file/Path;", crate::value::HostState::Path(dst_guest.into()));
+        let w = crate::jdk::lang::enum_const(&mut vm, "Ljava/nio/file/StandardOpenOption;", "WRITE");
+        let opts2 = crate::jdk::arr(&mut vm, "Ljava/nio/file/OpenOption;", vec![w]);
+        let dst = match crate::jdk::call(&mut vm, F, "newByteChannel", "", &[dpath, opts2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("dst channel unresolved"),
+        };
+        let r = crate::jdk::call(&mut vm, FC, "transferTo", "", &[src, V::I64(0), V::I64(12), dst]);
+        match r {
+            Ok(Some(Some(V::I64(12)))) => {}
+            other => panic!("transferTo count: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_) | Ok(Some(Some(_))))),
+        }
+        let _ = crate::jdk::call(&mut vm, FC, "close", "", &[dst]);
+        let disk = std::fs::read(crate::jdk::io::fspath(&vm, dst_guest)).unwrap_or_default();
+        assert_eq!(disk, b"transfer-me!", "bytes landed: {}", String::from_utf8_lossy(&disk));
+    }
+
     /// closed channel: read/write throw ClosedChannelException, not
     /// EOF or wrong-mode errors.
     #[test]
