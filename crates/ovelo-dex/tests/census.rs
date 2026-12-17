@@ -397,7 +397,6 @@ fn invoke_owner_shape_census() {
             || owner.starts_with("Lcom/google/android/")
             || owner.starts_with("Lorg/fdroid/")
             || owner.starts_with("Lorg/ietf/")
-            || owner.starts_with("Lorg/jsoup/")
     }
 
     let kind_names = ["virtual", "super", "direct", "static", "interface"];
@@ -512,7 +511,6 @@ fn resolution_lane_upper_census() {
             || owner.starts_with("Lcom/google/android/")
             || owner.starts_with("Lorg/fdroid/")
             || owner.starts_with("Lorg/ietf/")
-            || owner.starts_with("Lorg/jsoup/")
     }
     // Family-specific hypothetical loosening: CENSUS_UNFILTER=Lkotlinx/
     // (or another prefix) treats that owner family as unfiltered in BOTH the
