@@ -56995,3 +56995,5 @@ pairs exact (engagement-proven).
 
 cont.8633: TreeMap iteration-order fuzz — random insertions iterate
 sorted regardless of insertion order.
+
+cont.8634: Buffered stream layering fuzz — flush-through byte-exact.
