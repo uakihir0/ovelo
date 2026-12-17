@@ -54942,3 +54942,29 @@ map_key_pos now short-circuits comparator-carrying maps into a linear
 compare()==0 scan, bypassing the hash-index machinery (semantically
 invalid: comparator-equal keys need not share hashes). Probe proof:
 all-equal comparator collapses 3 puts to size 1; natural control keeps 3.
+
+## cont.8375 — nextcloud crash stacktrace: coroutine ordering evidence for lanes
+
+`com.nextcloud.client` self-reports a crash with FULL stacktrace visible:
+`kotlin.UninitializedPropertyAccessException: lateinit property accountManager
+has not been initialized` at LauncherActivity, through
+LauncherActivity$scheduleS... → BaseContinuationImpl → DispatchedContinuation →
+CancellableKt → CoroutineScheduler. Direct evidence that a coroutine-scheduled
+block ran BEFORE the activity's synchronous initialization completed — the
+dispatch ORDERING is inverted vs real Android (where main-thread posting after
+onCreate finishes first). This is a mechanical confirmation of the coroutine
+wedge class: continuations fire, but at wrong times relative to lifecycle.
+Screenshot: docs/app-screenshots/com-nextcloud-client-coroutine-crash-<hash>.png.
+
+cont.8382: AOT native-dispatch metadata cache. Native dispatch no longer
+reparses the dex code item — including allocating its instruction Vec — just
+to recover registers_size/ins_size on every call. Successful compilation now
+captures those two facts in Aot, positive lane decisions carry them, and the
+typed native prologue uses the same metadata with only a defensive parse
+fallback. Controlled alternating release measurement (7 rounds, same fixture):
+static lane 35.0 -> 10.7ns/invoke and ordinary trampoline dispatch
+150 -> 114ns/invoke, while interpreted dispatch stayed 178-187ns. The lane
+benchmarks also reset their per-VM witnesses after warmup; default-on lane
+warmup hits otherwise made the exact hit-count assertions fail before any
+measurement. This closes the code-item half of the native-lane fat item first
+isolated in cont.8261; malloc/memset pooling had already landed separately.

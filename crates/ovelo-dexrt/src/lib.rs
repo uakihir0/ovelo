@@ -1077,13 +1077,13 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
         // dispatcher rather than reproducing the throw inside the lane.
         let null_receiver = kind_tag != 3 && raw.first().copied().unwrap_or(0) == 0;
         if !null_receiver {
-            if let Some((f, resolved, code_off)) = vm.compiled_lane_target(callee_midx, kind_tag, nargs) {
+            if let Some((f, resolved, nregs, ins)) = vm.compiled_lane_target(callee_midx, kind_tag, nargs) {
                 #[cfg(test)]
                 {
                     vm.aot_lane_hits.set(vm.aot_lane_hits.get() + 1);
                 }
                 #[allow(unsafe_code)]
-                let ret = unsafe { vm.run_native_lane(f, resolved, code_off, raw, trap) };
+                let ret = unsafe { vm.run_native_lane(f, resolved, nregs, ins, raw, trap) };
                 // The ordinary interpreter/trampoline boundary annotates an
                 // escaping throwable or VM error with the invoking frame.
                 // The lane intentionally shares the raw trap byte, but it
@@ -2369,7 +2369,7 @@ pub struct Vm {
     /// normalized invoke kind. Negative decisions are deliberately not cached:
     /// class initialization and lazy compilation are monotonic in the useful
     /// direction, while host registrations explicitly clear this cache.
-    aot_lane_cache: std::cell::RefCell<hashbrown::HashMap<(GIdx, u8), (AotFn, GIdx, u32)>>,
+    aot_lane_cache: std::cell::RefCell<hashbrown::HashMap<(GIdx, u8), (AotFn, GIdx, u16, u16)>>,
     /// Test-only lane path witnesses. Kept per VM because unit tests run in
     /// parallel and global counters make lane-exercise pins vacuous.
     aot_lane_hits: std::cell::Cell<u64>,
@@ -18022,11 +18022,6 @@ impl Vm {
         name_hit
     }
 
-    /// Run a compiled method under the shared register/ABI contract
-    /// (see `aot` module docs). Division-by-zero exceptions are normally
-    /// materialized inside the compiled frame so guest catch handlers can
-    /// receive them; the legacy trap-code path below remains defensive.
-
     /// Conservative static/direct callee filter for lane-preserving invoke
     /// dispatch. The lane is allowed only when the exact
     /// resolved method is compiled and no known host interception,
@@ -18037,7 +18032,7 @@ impl Vm {
         callee_midx: GIdx,
         kind_tag: u64,
         nargs: u64,
-    ) -> Option<(AotFn, GIdx, u32)> {
+    ) -> Option<(AotFn, GIdx, u16, u16)> {
         if !matches!(kind_tag, 2 | 3) {
             return None;
         }
@@ -18141,17 +18136,15 @@ impl Vm {
         if !self.class_initialized(loc.class_idx) {
             return None;
         }
-        let f = self.aot.as_ref()?.get(loc.midx)?;
-        let Some(code) = self
-            .dex_of(loc.midx)
-            .and_then(|d| d.code_item(loc.em.code_off).ok().flatten())
-        else {
+        let aot = self.aot.as_ref()?;
+        let f = aot.get(loc.midx)?;
+        let Some((nregs, ins)) = aot.meta(loc.midx) else {
             permanent_miss!();
         };
-        if code.ins_size as u64 != nargs {
+        if ins as u64 != nargs {
             permanent_miss!();
         }
-        let out = (f, loc.midx, loc.em.code_off);
+        let out = (f, loc.midx, nregs, ins);
         if let Ok(mut cache) = self.aot_lane_cache.try_borrow_mut() {
             cache.insert(key, out);
         }
@@ -18167,7 +18160,8 @@ impl Vm {
         &mut self,
         f: AotFn,
         midx: GIdx,
-        code_off: u32,
+        nregs_u16: u16,
+        ins_u16: u16,
         raw: &[i64],
         trap: *mut u8,
     ) -> i64 {
@@ -18176,14 +18170,8 @@ impl Vm {
             unsafe { *trap = TRAP_VM_ERROR };
             0
         };
-        let Some(d) = self.dex_of(midx) else {
-            return fail_vm(trap, err("dexrt.aot.lane.dex"));
-        };
-        let Ok(Some(code)) = d.code_item(code_off) else {
-            return fail_vm(trap, err("dexrt.aot.lane.no_code"));
-        };
-        let nregs = code.registers_size as usize;
-        let ins = code.ins_size as usize;
+        let nregs = nregs_u16 as usize;
+        let ins = ins_u16 as usize;
         if raw.len() != ins {
             return fail_vm(trap, err("dexrt.aot.lane.arg_width"));
         }
@@ -18212,15 +18200,25 @@ impl Vm {
         ret
     }
 
+    /// Run a compiled method under the shared register/ABI contract
+    /// (see `aot` module docs). Division-by-zero exceptions are normally
+    /// materialized inside the compiled frame so guest catch handlers can
+    /// receive them; the legacy trap-code path below remains defensive.
     fn run_native(&mut self, f: AotFn, midx: GIdx, code_off: u32, args: Vec<V>) -> Rt<Option<V>> {
-        let code = self
-            .dex_of(midx)
-            .ok_or_else(|| E::Vm(err("dexrt.dex.idx")))?
-            .code_item(code_off)
-            .map_err(E::Vm)?
-            .ok_or_else(|| E::Vm(err("dexrt.method.no_code")))?;
-        let nregs = code.registers_size as usize;
-        let ins = code.ins_size as usize;
+        let (nregs, ins) = if let Some((r, i)) = self.aot.as_ref().and_then(|a| a.meta(midx)) {
+            (r as usize, i as usize)
+        } else {
+            // Defensive fallback for a function value without compile-time
+            // metadata. Current compile insertion is atomic, so this should
+            // never run; keeping it avoids making the ABI depend on a panic.
+            let code = self
+                .dex_of(midx)
+                .ok_or_else(|| E::Vm(err("dexrt.dex.idx")))?
+                .code_item(code_off)
+                .map_err(E::Vm)?
+                .ok_or_else(|| E::Vm(err("dexrt.method.no_code")))?;
+            (code.registers_size as usize, code.ins_size as usize)
+        };
         let start = nregs.saturating_sub(ins);
         // Pooled i64 register file — a fresh vec![0; nregs] per native
         // dispatch was a malloc+memset per invoke (cont.8265 follow-up).
@@ -25681,6 +25679,10 @@ mod tests {
             let n: i32 = 2_000_000;
             let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
             AOT_LANE_TEST_OVERRIDE.with(|c| c.set(if lane { 1 } else { 2 }));
+            // Warmup itself may lane now that the lane is the process
+            // default; the exact witness belongs only to the measured loop.
+            v.aot_lane_hits.set(0);
+            v.aot_lane_fallbacks.set(0);
             let t0 = std::time::Instant::now();
             let r = v.call_virtual(h, "loop", &[V::I32(n)]).unwrap();
             let dt = t0.elapsed();
@@ -50483,6 +50485,10 @@ mod aot_invoke_tests {
             let n: i32 = 2_000_000;
             let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
             AOT_LANE_TEST_OVERRIDE.with(|c| c.set(if lane { 1 } else { 2 }));
+            // Warmup itself may lane now that the lane is the process
+            // default; the exact witness belongs only to the measured loop.
+            v.aot_lane_hits.set(0);
+            v.aot_lane_fallbacks.set(0);
             let t0 = std::time::Instant::now();
             let r = v.call_virtual(h, "loop", &[V::I32(n)]).unwrap();
             let dt = t0.elapsed();
