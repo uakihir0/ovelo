@@ -56436,3 +56436,6 @@ cont.8530: BigInteger arithmetic differential fuzz — 200 rounds of
 oracle-checked add/subtract/multiply across signs, all clean.
 
 cont.8484 slate.launcher VERIFIED 151 (passive-system, ground-truthed). Launcher renders the full installed-app drawer alphabetically: 0x54ask, 10-bit Clock Widget, 12345 - Learn Counting, 1List, 1toX, 2026 Football Fixtures Widget, 2048, Aard 2, AAT, ABCore, AndrOBD, AndroDNS, AndroidPermissions — all real corpus apps present in ~/.ovelo/store/apps (2157 installed), alphabetical ordering correct including digits-before-letters collation. PackageManager query → label resolution → sort → render chain live. Honest defect: no app icons rendered (text-only rows). Screenshot app-slate-launcher-app-enumeration.
+
+cont.8531: multi-limb BigInteger fuzz — 100-bit operands, signed,
+oracle-checked through string round-trips, all clean.

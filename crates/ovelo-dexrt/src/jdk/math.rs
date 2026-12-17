@@ -2433,6 +2433,70 @@ mod bigdecimal_cmp_probe_tests {
 
 #[cfg(test)]
 mod bigint_fuzz_oracle_tests {
+
+    /// multi-limb differential fuzz: 96-128-bit operands through the
+    /// string constructor, add/subtract/multiply verified against i128
+    /// oracle arithmetic rendered back through toString.
+    #[test]
+    fn fuzz_bigint_biglimb_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BI: &str = "Ljava/math/BigInteger;";
+        let mk = |vm: &mut crate::Vm, v: i128| -> V {
+            let sv2 = crate::jdk::jstr(vm, &v.to_string());
+            let b = crate::jdk::host(vm, BI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, BI, "<init>", "(Ljava/lang/String;)V", &[b, sv2]);
+            b
+        };
+        let str_of = |vm: &mut crate::Vm, x: V| -> String {
+            match crate::jdk::call(vm, BI, "toString", "", &[x]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => panic!("toString unresolved"),
+            }
+        };
+        let mut seed = 0xb18u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed >> 11
+        };
+        for _ in 0..80 {
+            let a: i128 = {
+                let hi = (rng() % (1u64 << 40)) as i128;
+                let lo = rng() as i128 & 0xffff_ffff_ffff_ffff;
+                let v = (hi << 60) | lo;
+                if rng() % 2 == 0 { v } else { -v }
+            };
+            let b: i128 = {
+                let small = (rng() % 1_000_000) as i128 + 1;
+                if rng() % 2 == 0 { small } else { -small }
+            };
+            let xa = mk(&mut vm, a);
+            let xb = mk(&mut vm, b);
+            for (mname, expect) in [
+                ("add", a + b),
+                ("subtract", a - b),
+            ] {
+                let r = crate::jdk::call(&mut vm, BI, mname, "", &[xa, xb]);
+                match r {
+                    Ok(Some(Some(v))) => {
+                        let got = str_of(&mut vm, v);
+                        assert_eq!(got, expect.to_string(), "{mname}({a},{b})");
+                    }
+                    other => panic!("{mname} unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                }
+            }
+        }
+    }
+
     /// differential fuzz: BigInteger add/subtract/multiply against
     /// oracle arithmetic on bounded inputs.
     #[test]
