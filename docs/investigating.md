@@ -55635,3 +55635,14 @@ cont.8460: javax.xml.namespace.QName implemented — value-class lane
 over (uri, localPart) with the prefix excluded per the java spec) plus
 the android.rs funnel entry and Object parentage. Second corpus-gap
 fix from the classuse analysis (5+ real apps reference it).
+
+cont.8461: linkage-error family completion — NoSuchFieldError,
+NoSuchMethodError, AbstractMethodError, IllegalAccessError,
+InstantiationError now chain through IncompatibleClassChangeError (the
+java intermediate type), UnsupportedClassVersionError through
+ClassFormatError, VerifyError direct to LinkageError,
+ServiceConfigurationError direct to Error. AndroidX compat shims catch
+these constantly for API-level probing — previously the catch clauses
+never matched. InvalidObjectException/InvalidClassException chain
+through ObjectStreamException. Pinned including the negative control:
+errors must NOT catch as Exception.

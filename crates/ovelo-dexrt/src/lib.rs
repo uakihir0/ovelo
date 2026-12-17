@@ -10376,6 +10376,13 @@ impl Vm {
                 "Ljava/lang/Throwable;",
                 "Ljava/lang/Object;",
             ],
+            "Ljava/io/InvalidObjectException;" | "Ljava/io/InvalidClassException;" => &[
+                "Ljava/io/ObjectStreamException;",
+                "Ljava/io/IOException;",
+                "Ljava/lang/Exception;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
             "Ljava/io/EOFException;"
             | "Ljava/io/FileNotFoundException;"
             | "Ljava/io/InterruptedIOException;"
@@ -10412,7 +10419,50 @@ impl Vm {
                 "Ljava/lang/Error;",
                 "Ljava/lang/Throwable;",
                 "Ljava/lang/Object;",
+            ],            // java: these extend IncompatibleClassChangeError —
+            // AndroidX compat shims catch them (sometimes by the
+            // intermediate type) constantly; a missing entry means the
+            // catch never matches and the fallback path is never taken.
+            "Ljava/lang/NoSuchFieldError;"
+            | "Ljava/lang/NoSuchMethodError;"
+            | "Ljava/lang/AbstractMethodError;"
+            | "Ljava/lang/IllegalAccessError;"
+            | "Ljava/lang/InstantiationError;" => &[
+                "Ljava/lang/IncompatibleClassChangeError;",
+                "Ljava/lang/LinkageError;",
+                "Ljava/lang/Error;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
             ],
+            "Ljava/lang/IncompatibleClassChangeError;" => &[
+                "Ljava/lang/LinkageError;",
+                "Ljava/lang/Error;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            // VerifyError and UnsupportedClassVersionError (through
+            // ClassFormatError) extend LinkageError directly.
+            "Ljava/lang/UnsupportedClassVersionError;" => &[
+                "Ljava/lang/ClassFormatError;",
+                "Ljava/lang/LinkageError;",
+                "Ljava/lang/Error;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            "Ljava/lang/ClassFormatError;" | "Ljava/lang/VerifyError;" => &[
+                "Ljava/lang/LinkageError;",
+                "Ljava/lang/Error;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+            // java.util.ServiceConfigurationError extends Error directly
+            // (not through LinkageError) — ServiceLoader failure paths.
+            "Ljava/util/ServiceConfigurationError;" => &[
+                "Ljava/lang/Error;",
+                "Ljava/lang/Throwable;",
+                "Ljava/lang/Object;",
+            ],
+
             "Ljava/lang/ExceptionInInitializerError;" => &[
                 "Ljava/lang/LinkageError;",
                 "Ljava/lang/Error;",
@@ -28130,6 +28180,16 @@ fn intermediate_type_tests_resolve_for_host_classes() {
         ("Ljava/nio/file/Path;", "Ljava/lang/Comparable;"),
         ("Ljava/nio/file/attribute/FileTime;", "Ljava/io/Serializable;"),
         ("Ljava/util/jar/Manifest;", "Ljava/lang/Cloneable;"),
+        // linkage-error family (cont.8461): AndroidX compat shims catch
+        // these by the intermediate type too.
+        ("Ljava/lang/NoSuchMethodError;", "Ljava/lang/IncompatibleClassChangeError;"),
+        ("Ljava/lang/NoSuchMethodError;", "Ljava/lang/LinkageError;"),
+        ("Ljava/lang/NoSuchMethodError;", "Ljava/lang/Error;"),
+        ("Ljava/lang/NoSuchFieldError;", "Ljava/lang/IncompatibleClassChangeError;"),
+        ("Ljava/lang/UnsupportedClassVersionError;", "Ljava/lang/ClassFormatError;"),
+        ("Ljava/lang/VerifyError;", "Ljava/lang/LinkageError;"),
+        ("Ljava/util/ServiceConfigurationError;", "Ljava/lang/Error;"),
+        ("Ljava/io/InvalidObjectException;", "Ljava/io/ObjectStreamException;"),
     ];
     for (sub, sup) in cases {
         assert!(
@@ -28139,6 +28199,8 @@ fn intermediate_type_tests_resolve_for_host_classes() {
     }
     // negative controls: no false positives across unrelated types
     assert!(!vm.assignable_desc("Ljavax/crypto/SecretKeySpec;", "Ljava/lang/Cloneable;"));
+    assert!(!vm.assignable_desc("Ljava/lang/NoSuchMethodError;", "Ljava/lang/Exception;"),
+        "errors are not exceptions — catch(Exception) must not catch them");
     assert!(!vm.assignable_desc("Ljava/nio/file/Path;", "Ljava/io/Closeable;"));
 }
 
