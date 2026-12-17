@@ -5020,3 +5020,38 @@ mod df_currency_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod decfmt_grouping_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// DecimalFormat grouping: #,##0.00 shapes thousands separators.
+    #[test]
+    fn probe_decfmt_grouping() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DF: &str = "Ljava/text/DecimalFormat;";
+        let pat = jstr(&mut vm, "#,##0.00");
+        let fmt = host(&mut vm, DF, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DF, "<init>", "", &[fmt, pat]);
+        // format 1234567.5
+        let num = crate::jdk::host(&mut vm, "Ljava/lang/Double;", HostState::Slot(V::F64(1234567.5)));
+        match crate::jdk::call(&mut vm, DF, "format", "", &[fmt, num]) {
+            Ok(Some(Some(v))) => {
+                let out = sv(&vm, v).unwrap_or_default();
+                assert_eq!(out, "1,234,567.50", "grouped output");
+            }
+            _ => panic!("format unresolved"),
+        }
+    }
+}
+

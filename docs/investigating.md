@@ -55164,3 +55164,7 @@ of videos that you'll love" — that exact copy is YouTube's real signed-out
 homepage content, proof of live remote render. Network → HTML/JS → web render
 chain. Caveats: passive class, webview input pin untested here.
 Screenshot: docs/app-screenshots/cz-martykan-webtube-youtube-render-<hash>.png.
+
+cont.8400: DecimalFormat grouping output pinned (#,##0.00 → 1,234,567.50).
+VarHandle bitwise getAnd* recorded as deliberate scope-cut (java 9
+concurrent-bitset niche, four atomic lanes would need parallel edits).
