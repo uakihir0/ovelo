@@ -56308,3 +56308,27 @@ cont.8511: JUL Formatter base surface — getHead/getTail empty-contract
 
 cont.8512: reorderVisually adversarial pins — disjoint odd runs reverse
 independently, even-level (2) runs stay put, empty ranges safe.
+
+cont.8513: DECISIVE EVIDENCE on the nested-virtual-accept investigation
+(cont.8492 followup). Controlled experiment: the SAME spliterator
+object, the SAME consumer, the SAME lane — direct-lane tryAdvance
+(depth-1) collects through the nested virtual accept (prints
+appended=true); virtual-dispatched tryAdvance (depth-2) reaches the
+lane with IDENTICAL argument layout (nargs=2, consumer present, inner
+accept returns Ok) but the accept never reaches the Consumer lane arm.
+Depth-1 virtual accept on the same host consumer works. The variable
+is purely whether the enclosing dispatch entered through
+call_virtual_rt — the loss is in virtual-dispatch state across nested
+virtual boundaries for host-typed receivers, not in arg layout, lane
+resolution, or the consumer arm. Affects: host-minted callbacks
+(consumers/runnables classed as framework interfaces) invoked from
+inside virtually-dispatched framework machinery. Realistic blast
+radius is small (guest lambdas dominate and resolve through dex), and
+the StreamSupport fast path sidesteps it — but any future host-callback
+design must account for it. Evidence test:
+probe_tryadvance_direct_depth (kept as living documentation).
+
+cont.8514: TemporalQueries standard query objects — tagged host queries
+recognized in the query arm (host objects can't implement queryFrom
+virtually, same constraint class as the StreamSupport consumer);
+localDate oracle-pinned end-to-end.

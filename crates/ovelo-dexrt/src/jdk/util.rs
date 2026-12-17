@@ -7864,6 +7864,63 @@ mod stream_support_probe_tests {
     }
 
 
+
+    /// decisive experiment for the nested-virtual-accept investigation:
+    /// direct-lane tryAdvance (depth-1) delivering into the collecting
+    /// consumer — isolates whether depth-2 virtual dispatch is the
+    /// lossy path.
+    #[test]
+    fn probe_tryadvance_direct_depth() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let l = crate::jdk::host(&mut vm, "Ljava/util/ArrayList;", crate::value::HostState::List(Vec::new()));
+        for i in 0..3 {
+            let x = crate::jdk::jstr(&mut vm, &format!("d{i}"));
+            let _ = crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "add", "", &[l, x]);
+        }
+        let sp = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "spliterator", "", &[l]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("spliterator unresolved"),
+        };
+        let c = crate::jdk::host(&mut vm, "Ljava/util/function/Consumer;", crate::value::HostState::List(Vec::new()));
+        // DEPTH-1: direct lane call — the tryAdvance lane runs without
+        // any enclosing virtual frame
+        let r = crate::jdk::call(&mut vm, "Ljava/util/Spliterator;", "tryAdvance", "", &[sp, c]);
+        assert!(matches!(r, Ok(Some(Some(V::I32(1))))), "tryAdvance fires");
+        let n = if let V::Ref(h) = c {
+            match vm.heap.get(h) {
+                Some(crate::Obj::Host { state: crate::value::HostState::List(items), .. }) => items.len(),
+                _ => 0,
+            }
+        } else { 0 };
+        eprintln!("[diag] depth-1 direct tryAdvance collected: {n}");
+        // DEPTH-2: virtual tryAdvance — the drain-loop shape
+        let sp2 = match crate::jdk::call(&mut vm, "Ljava/util/ArrayList;", "spliterator", "", &[l]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("spliterator2"),
+        };
+        let c2 = crate::jdk::host(&mut vm, "Ljava/util/function/Consumer;", crate::value::HostState::List(Vec::new()));
+        let sh = if let V::Ref(h) = sp2 { h } else { panic!("noref") };
+        let r2 = vm.call_virtual_rt(sh, "tryAdvance", &[c2]);
+        assert!(matches!(r2, Ok(Some(V::I32(1)))), "virtual tryAdvance fires");
+        let n2 = if let V::Ref(h) = c2 {
+            match vm.heap.get(h) {
+                Some(crate::Obj::Host { state: crate::value::HostState::List(items), .. }) => items.len(),
+                _ => 0,
+            }
+        } else { 0 };
+        eprintln!("[diag] depth-2 virtual tryAdvance collected: {n2}");
+    }
+
     /// spliteratorUnknownSize drains a collection iterator end-to-end
     /// through StreamSupport into a countable stream (the full
     /// interop chain libraries use for custom iteration sources).

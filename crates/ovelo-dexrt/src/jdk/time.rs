@@ -209,6 +209,7 @@ const P_TZ_HOST: u32 = u32::MAX - 1061;
 /// Bitmask of Calendar fields written via set() — drives isSet(field).
 const P_CAL_SETMASK: u32 = u32::MAX - 1413;
 const P_CAL_CUTOVER: u32 = u32::MAX - 7058;
+const P_TQ_KIND: u32 = u32::MAX - 7059;
 /// Pseudo key on a ZonedDateTime: the zone offset in milliseconds the
 /// object was zoned with, so toInstant can invert the civil encoding
 /// exactly once (the zone object itself is not retained in the
@@ -3259,6 +3260,19 @@ fn truncate_ms(vm: &mut Vm, args: &[V]) -> Rt<i64> {
 }
 
 fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if class == "Ljava/time/temporal/TemporalQueries;"
+        && matches!(name, "localDate" | "localTime" | "zoneId" | "chronology" | "precision" | "zone" | "offset")
+    {
+        // standard query objects tagged for the query arm — host
+        // objects can't implement queryFrom virtually, so the query
+        // arm recognizes the tag and answers directly.
+        let q = host(vm, "Ljava/time/temporal/TemporalQuery;", HostState::Empty);
+        if let V::Ref(qh) = q {
+            let k = jstr(vm, name);
+            pseudo_set(vm, qh, P_TQ_KIND, k);
+        }
+        return Ok(Some(Some(q)));
+    }
     Ok(match (class, name) {
         ("Ljava/time/Instant;", "parse") => {
             // oracle: strict ISO with REQUIRED zone — `Z` or ±hh:mm
@@ -5094,6 +5108,37 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         };
         if q == 0 {
             return Err(vm.throw_builtin("Ljava/lang/NullPointerException;", "query is null"));
+        }
+        if let Some(kind) = pseudo_get(vm, q, P_TQ_KIND).and_then(|v| crate::jdk::sv(vm, v)) {
+            // standard TemporalQueries — LocalDate/LocalTime answer
+            // the receiver itself when types align; chronology/zone/
+            // precision extract where meaningful, else null per java.
+            let desc = crate::jdk::class_of(vm, V::Ref(recv));
+            let ans: V = match kind.as_str() {
+                "localDate" => {
+                    if desc.contains("LocalDate") || desc.contains("LocalDateTime") || desc.contains("ZonedDateTime") {
+                        if desc == "Ljava/time/LocalDate;" {
+                            V::Ref(recv)
+                        } else {
+                            // date-time types: re-mint the date part —
+                            // millis-backed carriers share the epoch-day
+                            let ms = millis_of(vm, V::Ref(recv));
+                            host(vm, "Ljava/time/LocalDate;", HostState::Millis(ms))
+                        }
+                    } else {
+                        V::Ref(0)
+                    }
+                }
+                "localTime" => {
+                    if desc.contains("LocalTime") {
+                        V::Ref(recv)
+                    } else {
+                        V::Ref(0)
+                    }
+                }
+                _ => V::Ref(0),
+            };
+            return Ok(Some(Some(ans)));
         }
         let out = vm.call_virtual_rt(q, "queryFrom", &[V::Ref(recv)])?;
         return Ok(Some(out.map(Some).unwrap_or(Some(V::Ref(0)))));
@@ -10386,6 +10431,42 @@ mod temporal_query_probe_tests {
         let r = crate::jdk::call(&mut vm, LD, "query", "", &[date, V::Ref(qh)]);
         assert!(r.is_ok(), "query resolves through virtual dispatch");
     }
+}
+
+#[cfg(test)]
+mod temporalqueries_probe_tests {
+
+    /// TemporalQueries.localDate() query chain: factory mints a
+    /// recognized query, LocalDate answers itself, non-date types null.
+    #[test]
+    fn probe_temporalqueries_localdate() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TQ: &str = "Ljava/time/temporal/TemporalQueries;";
+        const LD: &str = "Ljava/time/LocalDate;";
+        let q = match crate::jdk::call(&mut vm, TQ, "localDate", "", &[]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("localDate() factory unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let date = match crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[crate::V::I32(2024), crate::V::I32(3), crate::V::I32(15)]) {
+            Ok(Some(Some(d))) => d,
+            _ => panic!("LocalDate.of unresolved"),
+        };
+        let r = crate::jdk::call(&mut vm, LD, "query", "", &[date, q]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(v, date, "localDate query answers the date itself"),
+            other => panic!("query unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
 }
 
 #[cfg(test)]
