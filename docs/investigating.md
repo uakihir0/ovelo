@@ -56762,3 +56762,9 @@ cont.8586: PriorityQueue heap contract pinned — peek non-destructive,
 poll drains sorted.
 
 cont.8489 stratum0.statuswidget VERIFIED 156 (passive-network, live SpaceAPI). Widget shows "Opened by benzea / Dec 17, 2026, 12:40 AM" — Stratum 0 (Braunschweig hackerspace) live open/close status fetched from SpaceAPI: current date, a real person, plausibly live door state. Same vein as myhackerspace 141. Honest defects: the timestamp renders duplicated ("12:40 AM 12:40 AM") and bottom buttons overlap ("InheritClose" run-together). Screenshot app-stratum0-live-spaceapi.
+
+cont.8587: compat.md refresh — 255 defects. Coverage-saturation note:
+speculative probe selection now duplicates existing pins nearly every
+time (threadlocal/binarysearch/sublist/split/format/dtf all already
+pinned) — the lattice is dense; further value concentrates in
+cross-implementation verification and regression guarding.
