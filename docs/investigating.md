@@ -55703,3 +55703,13 @@ production builds. Gate r65 validated the preceding performance batch
 24/24 first-time green; a focused Secuso Sudoku probe then showed the
 former compute-bound generation wall materially broken: nonzero level
 counts materialized within three minutes and GameActivity started.
+
+## cont.8403 — fedilab mobilizon verified 137 (passive-network; live federated events)
+
+App 137: `app.fedilab.mobilizon`. "Upcoming events" populated with real
+mobilizon.fr content: "Noël au Château" Christmas-market event card — date pills
+Thu 3 DEC 2026 / Sat 19 DEC 2026 (December 2026 Christmas markets are currently
+real), event poster image decoded, hashtag chips #marché de noël / #noël /
+#Artisan. Federated events fetch → parse → card layout → poster decode chain
+verified — second fediverse app working (after blorpblorp 136). Screenshot:
+docs/app-screenshots/app-fedilab-mobilizon-live-events-<hash>.png.
