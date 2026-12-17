@@ -57451,3 +57451,5 @@ cont.8729: replaceAll group-reference oracle — $1/$2 substitution exact.
 cont.8516 — VERIFIED 172 acr.browser.lightning (interactive end-to-end): full user-driven chain in one scripted run — raw tap on URL bar focused the field, type https://example.com landed accurately, key enter navigated, and the WebView rendered the ACTUAL live example.com: the current 5-language IANA body (English, Arabic correctly RTL/right-aligned, Chinese, French, Russian) in correct typography. Interactive input + network fetch + WebView rendering all exercised. Note: clickview "Search" hit=false — hint text inside the URL EditText is NOT indexed for clickview/tapview; raw coordinate taps are required for hint-only fields. Screenshot: docs/app-screenshots/app-lightning-example-com-live-<hash>.png.
 
 cont.8730: case conversion unicode pin — é↔É fold exact.
+
+cont.8731: PriorityBlockingQueue drain-order fuzz — ascending exact.
