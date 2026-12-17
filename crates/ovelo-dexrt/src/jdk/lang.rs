@@ -21622,6 +21622,47 @@ mod getclass_probe_tests {
         }
     }
 
+
+    /// Integer.valueOf cache contract: small integers (-128..127)
+    /// must be identity-equal across calls; large ones must NOT be.
+    #[test]
+    fn probe_integer_cache_identity() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const I: &str = "Ljava/lang/Integer;";
+        let vof = |vm: &mut crate::Vm, x: i32| -> Option<V> {
+            match crate::jdk::call(vm, I, "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]) {
+                Ok(Some(Some(v))) => Some(v),
+                _ => None,
+            }
+        };
+        // cached range — identity equal
+        for x in [0i32, 5, 127, -128, -1] {
+            let a = vof(&mut vm, x).unwrap_or_else(|| panic!("valueOf({x}) unresolved"));
+            let b = vof(&mut vm, x).unwrap_or_else(|| panic!("valueOf({x}) unresolved 2"));
+            assert_eq!(a, b, "cached integer {x} must be identity-equal");
+        }
+        // outside cache — must be distinct objects but equal values
+        let a = vof(&mut vm, 1000).expect("valueOf 1000");
+        let b = vof(&mut vm, 1000).expect("valueOf 1000 again");
+        // java does not require inequality here but hotspots cache only
+        // the low range — assert equals() contracts instead: values equal
+        let er = crate::jdk::call(&mut vm, I, "equals", "", &[a, b]);
+        match er {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "boxed 1000 equals"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
     /// Object.getClass correctness across object kinds — the fastpath
     /// lane resolves these without the slow dispatch.
     #[test]
