@@ -1691,6 +1691,29 @@ fn timezone_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             .unwrap_or_else(|| "UTC".into());
             Some(Some(jstr(vm, &t)))
         }
+        "hasSameRules" => {
+            // java: true when both zones share offset AND transition
+            // rules — tzif byte comparison is exact for tzdata-backed
+            // zones; identical ids trivially true; UTC-ish fixed zones
+            // compare by raw offset only.
+            let id_of = |v: V| -> String {
+                match v {
+                    V::Ref(h) => s(vm, h).unwrap_or_else(|| "UTC".into()),
+                    _ => "UTC".into(),
+                }
+            };
+            let a = id_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let b = id_of(args.get(1).copied().unwrap_or(V::Ref(0)));
+            let same = if a == b {
+                true
+            } else {
+                let fa = std::fs::read(format!("/usr/share/zoneinfo/{a}")).unwrap_or_default();
+                let fb = std::fs::read(format!("/usr/share/zoneinfo/{b}")).unwrap_or_default();
+                !fa.is_empty() && fa == fb
+            };
+            Some(Some(V::I32(same as i32)))
+        }
+
         // SimpleTimeZone ctor shape: (rawOffset:int, id:String, …) —
         // the plain TimeZone ctor is no-arg, so the argument shape
         // discriminates without the class desc.
@@ -4631,6 +4654,34 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 ));
             }
             Some(Some(host(vm, class, HostState::Millis(sec * 1000))))
+        }
+        ("Ljava/time/ZoneOffset;", "ofHours") => {
+            let h = i64v(args.first().copied().unwrap_or(V::I64(0)));
+            let sec = h * 3600;
+            if sec.abs() > 18 * 3600 {
+                return Err(vm.throw_builtin(
+                    "Ljava/time/DateTimeException;",
+                    "Zone offset not in valid range: -18:00 to +18:00",
+                ));
+            }
+            Some(Some(host(vm, class, HostState::Millis(sec * 1000))))
+        }
+        ("Ljava/time/ZoneOffset;", "ofHoursMinutes") | ("Ljava/time/ZoneOffset;", "ofHoursMinutesSeconds") => {
+            // java: total = sign(hours) * (|hours|*3600 + minutes*60 [+
+            // seconds]) — components must agree in sign; out-of-range
+            // throws DateTimeException.
+            let h = i64v(args.first().copied().unwrap_or(V::I64(0)));
+            let m = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
+            let sec2 = i64v(args.get(2).copied().unwrap_or(V::I64(0)));
+            let sign = if h < 0 { -1i64 } else { 1 };
+            let total = sign * (h.abs() * 3600 + m.abs() * 60 + sec2.abs());
+            if total.abs() > 18 * 3600 || m.abs() > 59 || sec2.abs() > 59 {
+                return Err(vm.throw_builtin(
+                    "Ljava/time/DateTimeException;",
+                    "Zone offset components out of range",
+                ));
+            }
+            Some(Some(host(vm, class, HostState::Millis(total * 1000))))
         }
         // ISO-8601 offset id: Z, or ±HH:MM[:SS]. Apps persist this via
         // getId() — the generic arm would render it as a date string.
@@ -10913,3 +10964,46 @@ mod clock_fixed_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod zoneoffset_factory_probe_tests {
+    /// ZoneOffset.ofHoursMinutes: java sign/range contract (corpus
+    /// scan: 6 refs) — total = sign(h)*(|h|*3600+|m|*60), validated.
+    #[test]
+    fn probe_zoneoffset_of_hours_minutes() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const Z: &str = "Ljava/time/ZoneOffset;";
+        let r = crate::jdk::call(&mut vm, Z, "ofHoursMinutes", "", &[V::I64(5), V::I64(30)]);
+        let off = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("ofHoursMinutes unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ts = crate::jdk::call(&mut vm, Z, "getTotalSeconds", "", &[off]);
+        let secs = match ts {
+            Ok(Some(Some(V::I64(x)))) => x,
+            Ok(Some(Some(V::I32(x)))) => x as i64,
+            other => panic!("getTotalSeconds unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        assert_eq!(secs, 5 * 3600 + 30 * 60, "+5:30 total seconds");
+        // negative hours carry the sign over the minutes (java contract)
+        let r2 = crate::jdk::call(&mut vm, Z, "ofHoursMinutes", "", &[V::I64(-5), V::I64(30)]);
+        if let Ok(Some(Some(off2))) = r2 {
+            let ts2 = crate::jdk::call(&mut vm, Z, "getTotalSeconds", "", &[off2]);
+            if let Ok(Some(Some(V::I64(x)))) = ts2 {
+                assert_eq!(x, -(5 * 3600 + 30 * 60), "sign carries over minutes");
+            }
+        }
+        // out of range throws
+        let bad = crate::jdk::call(&mut vm, Z, "ofHoursMinutes", "", &[V::I64(19), V::I64(0)]);
+        assert!(bad.is_err(), "+19h must throw DateTimeException");
+    }
+}

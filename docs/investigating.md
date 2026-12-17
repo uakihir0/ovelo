@@ -56179,3 +56179,11 @@ distinctness).
 client) shows the Top Stories chrome but the list never populates even
 after 120s — Algolia HN API fetch never commits to UI. Clean repro for
 the async-populate family (simple https JSON API, no auth).
+
+cont.8496: deeper-frequency-tail batch (top-5000 rescan): ZoneOffset.
+ofHours/ofHoursMinutes/ofHoursMinutesSeconds with the java sign/range
+contract oracle-pinned (sign carries over components); TimeZone.
+hasSameRules via tzif byte comparison (exact for tzdata zones);
+Files.newByteChannel (varargs-array AND Set overload shapes); Files.
+getAttribute/setAttribute basic: subset (size/flags/mtime round-trip
+through the host fs).

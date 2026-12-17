@@ -11360,6 +11360,100 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     HostState::Bytes(std::rc::Rc::new(bytes), 0),
                 ))
             }
+            "getAttribute" => {
+                // java: attribute spec is "basic:name" or bare "name" —
+                // the basic subset answers from host metadata.
+                let p = path_at(0).unwrap_or_default();
+                let spec = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let attr = spec.rsplit(':').next().unwrap_or("").to_string();
+                let hp = fspath(vm, &p);
+                let meta = std::fs::symlink_metadata(&hp).ok();
+                match (meta, attr.as_str()) {
+                    (Some(m), "size") => Some(V::I64(m.len() as i64)),
+                    (Some(m), "isDirectory") => Some(V::I32(m.is_dir() as i32)),
+                    (Some(m), "isRegularFile") => Some(V::I32(m.is_file() as i32)),
+                    (Some(m), "isSymbolicLink") => Some(V::I32(m.file_type().is_symlink() as i32)),
+                    (Some(m), "lastModifiedTime" | "creationTime" | "lastAccessTime") => {
+                        let millis = m
+                            .modified()
+                            .ok()
+                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                            .map(|d| d.as_millis() as i64)
+                            .unwrap_or(0);
+                        Some(host(vm, "Ljava/nio/file/attribute/FileTime;", HostState::Millis(millis)))
+                    }
+                    _ => Some(V::Ref(0)),
+                }
+            }
+            "setAttribute" => {
+                // lastModifiedTime is the meaningful writable basic
+                // attribute; platform-optional attributes are accepted
+                // silently per the java extension model.
+                let p = path_at(0).unwrap_or_default();
+                let spec = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                if spec.ends_with("lastModifiedTime") {
+                    let target_ms = match args.get(2) {
+                        Some(V::Ref(fh)) => match vm.heap.get(*fh) {
+                            Some(Obj::Host { state: HostState::Millis(ms), .. }) => *ms,
+                            _ => 0,
+                        },
+                        Some(v) => i64v(*v),
+                        None => 0,
+                    };
+                    let hp = fspath(vm, &p);
+                    if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&hp) {
+                        let _ = f.set_modified(
+                            std::time::SystemTime::UNIX_EPOCH
+                                + std::time::Duration::from_millis(target_ms as u64),
+                        );
+                    }
+                }
+                Some(args.first().copied().unwrap_or(V::Ref(0)))
+            }
+            "newByteChannel" => {
+                // java: opens/creates a SeekableByteChannel over the
+                // path — options drive read/write/create exactly like
+                // FileChannel.open (same varargs array shape).
+                let p = path_at(0).unwrap_or_default();
+                let mut write = false;
+                let mut create = false;
+                // option sources: varargs array OR the Set overload —
+                // both carry enum constants whose names drive the mode.
+                let mut elems: Vec<V> = Vec::new();
+                if let Some(av) = args.get(1).copied() {
+                    if let V::Ref(ah) = av {
+                        match vm.heap.get(ah) {
+                            Some(Obj::Array { data, .. }) => elems.extend(data.iter().copied()),
+                            Some(Obj::Host { state: HostState::List(items), .. }) => elems.extend(items.iter().copied()),
+                            _ => {}
+                        }
+                    }
+                }
+                for e in elems {
+                    let nm = sv(vm, e).unwrap_or_default();
+                    if matches!(nm.as_str(), "WRITE" | "APPEND" | "READ_WRITE") {
+                        write = true;
+                    }
+                    if nm == "CREATE" || nm == "CREATE_NEW" {
+                        create = true;
+                    }
+                }
+                let hp = fspath(vm, &p);
+                let mut oo = std::fs::OpenOptions::new();
+                oo.read(true);
+                if write {
+                    oo.write(true);
+                }
+                if create {
+                    oo.create(true);
+                }
+                match oo.open(&hp) {
+                    Ok(f) => Some(host(vm, "Ljava/nio/channels/FileChannel;", HostState::File(f))),
+                    Err(_) => {
+                        return Err(throw_fs(vm, "Ljava/nio/file/NoSuchFileException;", &p));
+                    }
+                }
+            }
             "newOutputStream" => {
                 let file = path_at(0).and_then(|p| {
                     let p = fspath(vm, &p);
@@ -62146,6 +62240,58 @@ mod ec_carrier_probe_tests {
                 Ok(Some(Some(v))) => assert_eq!(v, expect, "{m} positional"),
                 other => panic!("{m} unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod files_attr_probe_tests {
+    /// Files.getAttribute/setAttribute basic: subset (corpus scan:
+    /// 12-13 refs each) — size/mtime round-trip through the host fs.
+    #[test]
+    fn probe_files_get_set_attribute() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const F: &str = "Ljava/nio/file/Files;";
+        let guest = "/data/local/tmp/ovelo-attr-test.bin";
+        let hp = crate::jdk::io::fspath(&vm, guest);
+        if let Some(par) = hp.parent() {
+            let _ = std::fs::create_dir_all(par);
+        }
+        std::fs::write(&hp, b"12345").unwrap();
+        let path = crate::jdk::host(&mut vm, "Ljava/nio/file/Path;", crate::value::HostState::Path(guest.into()));
+        let spec = crate::jdk::jstr(&mut vm, "basic:size");
+        let r = crate::jdk::call(&mut vm, F, "getAttribute", "", &[path, spec]);
+        match r {
+            Ok(Some(Some(V::I64(5)))) => {}
+            other => panic!("basic:size must answer 5: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // setAttribute lastModifiedTime then read it back
+        let spec2 = crate::jdk::jstr(&mut vm, "basic:lastModifiedTime");
+        let ft = crate::jdk::host(&mut vm, "Ljava/nio/file/attribute/FileTime;", crate::value::HostState::Millis(1_000_000_000));
+        let _ = crate::jdk::call(&mut vm, F, "setAttribute", "", &[path, spec2, ft]);
+        let r2 = crate::jdk::call(&mut vm, F, "getAttribute", "", &[path, spec2]);
+        match r2 {
+            Ok(Some(Some(v))) => {
+                if let V::Ref(h) = v {
+                    match vm.heap.get(h) {
+                        Some(crate::Obj::Host { state: crate::value::HostState::Millis(ms), .. }) => {
+                            assert_eq!(*ms, 1_000_000_000, "mtime round-trips");
+                        }
+                        _ => panic!("not a millis filetime"),
+                    }
+                }
+            }
+            other => panic!("mtime readback unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
         }
     }
 }
