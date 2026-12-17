@@ -56337,3 +56337,8 @@ cont.8480 numberguesser VERIFIED 148 (interactive game loop). type "50" landed i
 
 cont.8515: Level.getLocalizedName (standard-level name parity in the
 default locale).
+
+cont.8516: CollectionCertStoreParameters carrier + width-discipline
+audit — the long-returning surface (File.length/lastModified/time
+mills) verified I64-width throughout; int-width lengths
+(String/collection/JSON) correctly narrow.

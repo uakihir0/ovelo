@@ -389,6 +389,27 @@ pub(crate) fn call(
             }
             _ => None,
         }
+    } else if class == "Ljava/security/cert/CollectionCertStoreParameters;" {
+        // value carrier for CertStore configuration — getCollection
+        // round-trips the constructor's collection argument.
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    if let Some(coll) = args.get(1).copied() {
+                        pseudo_set(vm, h, P_DATA, coll);
+                    }
+                }
+                Some(None)
+            }
+            "getCollection" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            _ => None,
+        }
     } else if class == "Ljava/security/BasicPermission;"
         || class == "Ljava/security/Permission;"
         || desc_is_a(class, "Ljava/security/BasicPermission;")
