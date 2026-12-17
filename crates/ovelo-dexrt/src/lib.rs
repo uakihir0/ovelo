@@ -1157,6 +1157,24 @@ fn dense_layout_enabled() -> bool {
 ///
 /// ABI (all args I64 lanes): caller midx, callee midx, normalized invoke
 /// kind (0 virtual, 1 super, 2 direct, 3 static, 4 interface), pointer to
+/// Resolve the one-hop string backing of a handle for the string fast
+/// lanes: dex-constructed strings are `Obj::Instance` objects whose
+/// `P_DATA` pseudo holds a `jdynstr`-allocated `Obj::Str` copy (the jdk
+/// `<init>` arm stores exactly that). The host string arms extract text
+/// through `sv()`'s P_DATA walk, so this single hop is precisely the
+/// host-visible content for the dominant shape; deeper chains and
+/// non-string receivers fall through to the host path untouched.
+fn lane_str_handle(vm: &Vm, h: u32) -> u32 {
+    if matches!(vm.heap.get(h), Some(Obj::Instance { .. })) {
+        if let Some(V::Ref(bh)) = jdk::pseudo_get(vm, h, jdk::P_DATA) {
+            if matches!(vm.heap.get(bh), Some(Obj::Str(_))) {
+                return bh;
+            }
+        }
+    }
+    h
+}
+
 /// raw argument lanes, argument lane count, trap byte pointer.
 #[allow(unsafe_code)]
 pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
@@ -1387,7 +1405,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                         && std::env::var_os("OVELO_NO_CHARAT_LANE").is_none()
                 });
                 if cac && fp == 19 && nargs == 2 && !null_receiver {
-                    let h = raw[0] as u32;
+                    let h = lane_str_handle(vm, raw[0] as u32);
                     let idx = raw[1] as i32;
                     if let Some(Obj::Str(t)) = vm.heap.get(h) {
                         if t.is_ascii() {
@@ -1419,21 +1437,31 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                         && std::env::var_os("OVELO_NO_STREQ_LANE").is_none()
                 });
                 if seq && fp == 20 && nargs == 2 && !null_receiver {
-                    let h1 = raw[0] as u32;
-                    let h2 = raw[1] as u32;
-                    if h2 != 0 {
-                        let both = match (vm.heap.get(h1), vm.heap.get(h2)) {
-                            (Some(Obj::Str(a)), Some(Obj::Str(b))) => Some(a == b),
-                            _ => None,
-                        };
-                        if let Some(eq) = both {
-                            fp_note(vm);
-                            #[cfg(test)]
-                            {
-                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
-                            }
-                            return eq as i64;
+                    let h1 = lane_str_handle(vm, raw[0] as u32);
+                    let h2 = lane_str_handle(vm, raw[1] as u32);
+                    // A null argument is false by the Java contract (the
+                    // host arm answers false for anything that is not
+                    // string content at all) — the lane can answer that
+                    // shape directly regardless of the receiver's text.
+                    if raw[1] as u32 == 0 {
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                         }
+                        return 0;
+                    }
+                    let both = match (vm.heap.get(h1), vm.heap.get(h2)) {
+                        (Some(Obj::Str(a)), Some(Obj::Str(b))) => Some(a == b),
+                        _ => None,
+                    };
+                    if let Some(eq) = both {
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return eq as i64;
                     }
                 }
             }
@@ -1625,11 +1653,16 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     std::env::var_os("OVELO_NO_SWTFAST").is_none()
                         && std::env::var_os("OVELO_NO_BITOP_LANE").is_none()
                 });
-            // fp==22 — `Float.intBitsToFloat`: the host is a pure
+                static BOC2: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let bt2 = *BOC2.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_BITOP2_LANE").is_none()
+                });
+            // fp==51 — `Float.intBitsToFloat`: the host is a pure
             // f32::from_bits of the same bits — bit-exact for every input
             // including NaN, no guard needed. Lane form of an F32 value is
             // exactly those bits.
-            if bto && fp == 22 && nargs == 1 {
+            if bto && fp == 51 && nargs == 1 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1637,8 +1670,8 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
                 return raw[0];
             }
-            // fp==28 — `Double.longBitsToDouble`: same pure bit-copy shape.
-            if bto && fp == 28 && nargs == 2 {
+            // fp==53 — `Double.longBitsToDouble`: same pure bit-copy shape.
+            if bto && fp == 53 && nargs == 2 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1650,7 +1683,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // distance modulo the bit width exactly as the Java spec
             // requires, and the host arm is the same intrinsic. Wide value
             // in lane 0, int distance in lane 2.
-            if bto && fp == 23 && nargs == 3 {
+            if bto && fp == 52 && nargs == 3 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1658,9 +1691,9 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
                 return raw[0].rotate_left(raw[2] as u32);
             }
-            // fp==29/30 — Integer/Long.bitCount: count_ones is exactly the
+            // fp==54/55 — Integer/Long.bitCount: count_ones is exactly the
             // Java bitCount contract for both widths.
-            if bto && fp == 29 && nargs == 1 {
+            if bt2 && fp == 54 && nargs == 1 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1668,7 +1701,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
                 return (raw[0] as u32).count_ones() as i64;
             }
-            if bto && fp == 30 && nargs == 2 {
+            if bt2 && fp == 55 && nargs == 2 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1676,11 +1709,11 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
                 return (raw[0] as u64).count_ones() as i64;
             }
-            // fp==31-33 — rotateRight/Integer rotates: same masking contract
+            // fp==56-58 — rotateRight/Integer rotates: same masking contract
             // as fp23. Wide value in lane 0, distance in lane 2 for the long
             // shapes; single-lane int value with distance in lane 1 for the
             // int shapes.
-            if bto && fp == 31 && nargs == 3 {
+            if bt2 && fp == 56 && nargs == 3 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1688,7 +1721,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
                 return raw[0].rotate_right(raw[2] as u32);
             }
-            if bto && fp == 32 && nargs == 2 {
+            if bt2 && fp == 57 && nargs == 2 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1696,7 +1729,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
                 return (raw[0] as u32).rotate_left(raw[1] as u32) as i32 as i64;
             }
-            if bto && fp == 33 && nargs == 2 {
+            if bt2 && fp == 58 && nargs == 2 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1704,9 +1737,9 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
                 return (raw[0] as u32).rotate_right(raw[1] as u32) as i32 as i64;
             }
-            // fp==34/35 — numberOfLeadingZeros: leading_zeros matches the
+            // fp==59/60 — numberOfLeadingZeros: leading_zeros matches the
             // Java contract including the zero input (32/64 respectively).
-            if bto && fp == 34 && nargs == 1 {
+            if bt2 && fp == 59 && nargs == 1 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1714,7 +1747,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
                 return (raw[0] as u32).leading_zeros() as i64;
             }
-            if bto && fp == 35 && nargs == 2 {
+            if bt2 && fp == 60 && nargs == 2 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1724,9 +1757,12 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
 
             }
+            {
+                static CLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let clc = *CLC.get_or_init(|| std::env::var_os("OVELO_NO_COLL_LANE").is_none());
             // fp==36/37 — List.size/ArrayList.size on host-list receivers:
             // len is exactly what list_len computes for the same shape.
-            if (fp == 36 || fp == 37) && nargs == 1 && !null_receiver {
+            if clc && (fp == 36 || fp == 37) && nargs == 1 && !null_receiver {
                 if let Some(crate::value::Obj::Host {
                     state: crate::value::HostState::List(l),
                     ..
@@ -1743,7 +1779,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // fp==38/39 — ArrayList.get/List.get: in-bounds reads are the
             // host arm's exact answer; out-of-bounds must throw, which the
             // lane cannot do — fall through so the host arm raises.
-            if (fp == 38 || fp == 39) && nargs == 2 && !null_receiver {
+            if clc && (fp == 38 || fp == 39) && nargs == 2 && !null_receiver {
                 if let Some(crate::value::Obj::Host {
                     state: crate::value::HostState::List(l),
                     ..
@@ -1766,7 +1802,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // fp==40 — Map.isEmpty on host-map receivers (map_len's exact
             // host arm); fp==41 — Collection.isEmpty on host-list receivers
             // (list_len-driven isEmpty is len==0 for the same shape).
-            if fp == 40 && nargs == 1 && !null_receiver {
+            if clc && fp == 40 && nargs == 1 && !null_receiver {
                 if let Some(crate::value::Obj::Host {
                     state: crate::value::HostState::Map(m),
                     ..
@@ -1780,7 +1816,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     return m.is_empty() as i64;
                 }
             }
-            if fp == 41 && nargs == 1 && !null_receiver {
+            if clc && (fp == 41 || fp == 49 || fp == 50) && nargs == 1 && !null_receiver {
                 if let Some(crate::value::Obj::Host {
                     state: crate::value::HostState::List(l),
                     ..
@@ -1793,6 +1829,92 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     }
                     return l.is_empty() as i64;
                 }
+            }
+            }
+            // fp==42/43 — Math/StrictMath min/max int forms.
+            if fp == 42 && nargs == 2 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return (raw[0] as i32).min(raw[1] as i32) as i64;
+            }
+            if fp == 43 && nargs == 2 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return (raw[0] as i32).max(raw[1] as i32) as i64;
+            }
+            // fp==44/45 — Boolean/Integer unboxing on host slot receivers.
+            if fp == 44 && nargs == 1 && !null_receiver {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Slot(v),
+                    ..
+                }) = vm.heap.get(raw[0] as u32)
+                {
+                    if let V::I32(x) = v {
+                        let x = *x;
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return (x != 0) as i64;
+                    }
+                }
+            }
+            if fp == 45 && nargs == 1 && !null_receiver {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Slot(v),
+                    ..
+                }) = vm.heap.get(raw[0] as u32)
+                {
+                    if let V::I32(x) = v {
+                        let x = *x;
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return x as i64;
+                    }
+                }
+            }
+            // fp==46 — String.length ascii fast case, same backing chase
+            // as fp19: byte length is the exact UTF-16 unit count for
+            // ascii; non-ascii falls through to the host utf16 count.
+            if fp == 46 && nargs == 1 && !null_receiver {
+                let h = lane_str_handle(vm, raw[0] as u32);
+                if let Some(Obj::Str(t)) = vm.heap.get(h) {
+                    if t.is_ascii() {
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return t.len() as i64;
+                    }
+                }
+            }
+            // fp==47/48 — wrapper hashCode statics.
+            if fp == 47 && nargs == 1 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return raw[0] as i32 as i64;
+            }
+            if fp == 48 && nargs == 2 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return ((raw[0] ^ (raw[0] >> 32)) as i32) as i64;
             }
             // fp==17/18 — `Unsafe.getObjectVolatile/getObject`: receiver is
             // ignored by the implementation; lanes carry obj + wide offset.
@@ -12851,37 +12973,37 @@ impl Vm {
             return 20;
         }
         if s.0 == "Ljava/lang/Float;" && s.1 == "intBitsToFloat" && s.2 == "(I)F" {
-            return 22;
+            return 51;
         }
         if s.0 == "Ljava/lang/Long;" && s.1 == "rotateLeft" && s.2 == "(JI)J" {
-            return 23;
+            return 52;
         }
         if s.0 == "Ljava/lang/Double;" && s.1 == "longBitsToDouble" && s.2 == "(J)D" {
-            return 28;
+            return 53;
         }
         if s.1 == "bitCount" {
             if s.0 == "Ljava/lang/Integer;" && s.2 == "(I)I" {
-                return 29;
+                return 54;
             }
             if s.0 == "Ljava/lang/Long;" && s.2 == "(J)I" {
-                return 30;
+                return 55;
             }
         }
         if s.1 == "rotateRight" && s.2 == "(JI)J" && s.0 == "Ljava/lang/Long;" {
-            return 31;
+            return 56;
         }
         if s.1 == "rotateLeft" && s.2 == "(II)I" && s.0 == "Ljava/lang/Integer;" {
-            return 32;
+            return 57;
         }
         if s.1 == "rotateRight" && s.2 == "(II)I" && s.0 == "Ljava/lang/Integer;" {
-            return 33;
+            return 58;
         }
         if s.1 == "numberOfLeadingZeros" {
             if s.0 == "Ljava/lang/Integer;" && s.2 == "(I)I" {
-                return 34;
+                return 59;
             }
             if s.0 == "Ljava/lang/Long;" && s.2 == "(J)I" {
-                return 35;
+                return 60;
             }
         }
         // Host-collection lanes: exactness here is representation-driven,
@@ -12914,8 +13036,52 @@ impl Vm {
             if s.0 == "Ljava/util/Collection;" {
                 return 41;
             }
+            // Same representation-driven exactness as the size lanes —
+            // direct ArrayList/List-typed isEmpty refs are common in
+            // practice (K-9: ArrayList.isEmpty 5.9k/window).
+            if s.0 == "Ljava/util/ArrayList;" {
+                return 49;
+            }
+            if s.0 == "Ljava/util/List;" {
+                return 50;
+            }
+        }
+        // Math.min/max int forms: the host arm's int branch is exactly
+        // i32 min/max (the NaN/zero-tie dance is float-only).
+        if (s.0 == "Ljava/lang/Math;" || s.0 == "Ljava/lang/StrictMath;") && s.2 == "(II)I" {
+            if s.1 == "min" {
+                return 42;
+            }
+            if s.1 == "max" {
+                return 43;
+            }
+        }
+        // Unbox lanes: final wrapper classes backed by host slots —
+        // prim() reads exactly the slot for this shape.
+        if s.0 == "Ljava/lang/Boolean;" && s.1 == "booleanValue" && s.2 == "()Z" {
+            return 44;
+        }
+        if s.0 == "Ljava/lang/Integer;" && s.1 == "intValue" && s.2 == "()I" {
+            return 45;
+        }
+        // String.length: ascii byte-length is the host arm's fast case.
+        if s.0 == "Ljava/lang/String;" && s.1 == "length" && s.2 == "()I" {
+            return 46;
+        }
+        // Wrapper hashCode statics: int is identity, long is the
+        // documented xor-fold — both pure.
+        if s.0 == "Ljava/lang/Integer;" && s.1 == "hashCode" && s.2 == "(I)I" {
+            return 47;
+        }
+        if s.0 == "Ljava/lang/Long;" && s.1 == "hashCode" && s.2 == "(J)I" {
+            return 48;
         }
         // SfKind family (encoded 20+kind) — same order as the original memo.
+        // TAG SPACE RESERVATION: fp 21..=31 belong to this family
+        // (20+kind for kind 1..=11). NEVER allocate a non-sfk fastpath tag
+        // in that range — the stage-9/10 collision (intBitsToFloat et al
+        // sharing tags with getLevel/getContext/Module.equals) corrupted
+        // compose, coroutines and koin simultaneously (cont.8602).
         let sfk: u8 = if s.1 == "getValue"
             && s.0 == "Lkotlinx/coroutines/flow/StateFlowImpl;"
             && s.2 == "()Ljava/lang/Object;"
@@ -53319,6 +53485,528 @@ mod aot_invoke_tests {
         assert!(matches!(eq, Ok(Some(V::I32(1)))), "equal content: {eq:?}");
         assert!(matches!(ne, Ok(Some(V::I32(0)))), "different content: {ne:?}");
         assert!(vm.aot_fp_lane_hits.get() >= 2, "equals must hit the fastpath lane");
+    }
+
+    /// Instance-backed strings (the shape every dex `new String(...)`
+    /// produces: `Obj::Instance` with a one-hop `P_DATA` Obj::Str
+    /// backing) must hit the same lanes — this is the dominant shape in
+    /// lexers reading constructed document strings.
+    #[test]
+    fn aot_fp_lane_string_instance_backed() {
+        method_flags("LFpIbRunner;", "probeAt", 0x9);
+        method_flags("LFpIbRunner;", "probeEq", 0x9);
+        let string = C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "charAt",
+                    lits: &[],
+                    ret: "C",
+                    params: &["I"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "equals",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+            ],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpIbRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "probeAt",
+                    lits: &[],
+                    ret: "C",
+                    params: &["Ljava/lang/String;", "I"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x206e, 0x0000, 0x0021, // invoke-virtual {v1,v2},charAt (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeEq",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/String;", "Ljava/lang/Object;"],
+                    is_virtual: false,
+                    regs: 4,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x206e, 0x0000, 0x0032, // invoke-virtual {v2,v3},equals (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[string, runner]);
+        let cm = ix.m("Ljava/lang/String;", "charAt") as u16;
+        let em = ix.m("Ljava/lang/String;", "equals") as u16;
+        // register-keyed patching: probeAt passes {v1,v2} (0x0021),
+        // probeEq passes {v2,v3} (0x0032).
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x206e {
+                let third = u16::from_le_bytes([bytes[i + 4], bytes[i + 5]]);
+                let m = if third == 0x0032 { em } else { cm };
+                bytes[i + 2..i + 4].copy_from_slice(&m.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 2, "stubs and runner must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        // the exact shape the jdk `<init>` arm produces: instance with a
+        // one-hop jdynstr copy in P_DATA
+        let backing = crate::jdk::jdynstr(&mut vm, "hex");
+        let inst = vm.instantiate("Ljava/lang/String;").expect("string instance");
+        jdk::pseudo_set(&mut vm, inst, jdk::P_DATA, backing);
+        let instv = V::Ref(inst);
+        let at = vm.run("LFpIbRunner;", "probeAt", &[instv, V::I32(1)]);
+        let eq = vm.run("LFpIbRunner;", "probeEq", &[instv, backing]);
+        let nul = vm.run("LFpIbRunner;", "probeEq", &[instv, V::Ref(0)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(at, Ok(Some(V::I32(101)))), "instance-backed charAt(1)='e': {at:?}");
+        assert!(matches!(eq, Ok(Some(V::I32(1)))), "instance-backed equals(backing): {eq:?}");
+        assert!(matches!(nul, Ok(Some(V::I32(0)))), "equals(null) must be false: {nul:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 3, "instance-backed lanes must hit");
+    }
+
+    #[test]
+    fn aot_fp_lane_math_and_unbox() {
+        method_flags("LFpMuRunner;", "probeMin", 0x9);
+        method_flags("LFpMuRunner;", "probeMax", 0x9);
+        method_flags("LFpMuRunner;", "probeBv", 0x9);
+        method_flags("LFpMuRunner;", "probeIv", 0x9);
+        method_flags("LFpMuRunner;", "probeLen", 0x9);
+        method_flags("LFpMuRunner;", "probeIh", 0x9);
+        method_flags("LFpMuRunner;", "probeLh", 0x9);
+        let math = C {
+            ext: false,
+            class: "Ljava/lang/Math;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "min",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I", "I"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "max",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I", "I"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+            ],
+        };
+        let boolean = C {
+            ext: false,
+            class: "Ljava/lang/Boolean;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "booleanValue",
+                lits: &[],
+                ret: "Z",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let integer = C {
+            ext: false,
+            class: "Ljava/lang/Integer;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "intValue",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "hashCode",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I"],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+            ],
+        };
+        let long = C {
+            ext: false,
+            class: "Ljava/lang/Long;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "hashCode",
+                lits: &[],
+                ret: "I",
+                params: &["J"],
+                is_virtual: false,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let string = C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "length",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpMuRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "probeMin",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I", "I"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x2071, 0x0000, 0x0021, // invoke-static {v1,v2},min (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeMax",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I", "I"],
+                    is_virtual: false,
+                    regs: 4,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x2071, 0x0000, 0x0032, // invoke-static {v2,v3},max (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeBv",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/Boolean;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x106e, 0x0000, 0x0001, // invoke-virtual {v1},booleanValue (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeIv",
+                    lits: &[],
+                    ret: "I",
+                    params: &["Ljava/lang/Integer;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x106e, 0x0000, 0x0001, // invoke-virtual {v1},intValue (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeLen",
+                    lits: &[],
+                    ret: "I",
+                    params: &["Ljava/lang/String;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x106e, 0x0000, 0x0001, // invoke-virtual {v1},length (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeIh",
+                    lits: &[],
+                    ret: "I",
+                    params: &["I"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x1071, 0x0000, 0x0001, // invoke-static {v1},hashCode (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeLh",
+                    lits: &[],
+                    ret: "I",
+                    params: &["J"],
+                    is_virtual: false,
+                    regs: 5,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x2071, 0x0000, 0x0043, // invoke-static {v3,v4},hashCode (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[math, boolean, integer, long, string, runner]);
+        let minm = ix.m("Ljava/lang/Math;", "min") as u16;
+        let maxm = ix.m("Ljava/lang/Math;", "max") as u16;
+        let bvm = ix.m("Ljava/lang/Boolean;", "booleanValue") as u16;
+        let ivm = ix.m("Ljava/lang/Integer;", "intValue") as u16;
+        let ihm = ix.m("Ljava/lang/Integer;", "hashCode") as u16;
+        let lhm = ix.m("Ljava/lang/Long;", "hashCode") as u16;
+        let lenm = ix.m("Ljava/lang/String;", "length") as u16;
+        // probeBv/probeIv/probeLen share the {v1} virtual shape — patch
+        // them positionally in declaration order (verified behaviorally:
+        // a swap mismatches the assertion values).
+        let mut seen_v = 0u32;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x2071 => {
+                    let third = u16::from_le_bytes([bytes[i + 4], bytes[i + 5]]);
+                    let m = match third {
+                        0x0032 => maxm,
+                        0x0043 => lhm,
+                        _ => minm,
+                    };
+                    bytes[i + 2..i + 4].copy_from_slice(&m.to_le_bytes());
+                }
+                0x1071 => bytes[i + 2..i + 4].copy_from_slice(&ihm.to_le_bytes()),
+                0x106e => {
+                    seen_v += 1;
+                    let m = match seen_v {
+                        1 => bvm,
+                        2 => ivm,
+                        _ => lenm,
+                    };
+                    bytes[i + 2..i + 4].copy_from_slice(&m.to_le_bytes());
+                }
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 7, "stubs and runner must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let truth = crate::jdk::host(&mut vm, "Ljava/lang/Boolean;", crate::value::HostState::Slot(V::I32(1)));
+        let forty_two = crate::jdk::host(&mut vm, "Ljava/lang/Integer;", crate::value::HostState::Slot(V::I32(42)));
+        let backing = crate::jdk::jdynstr(&mut vm, "seven!");
+        let inst = vm.instantiate("Ljava/lang/String;").expect("string instance");
+        jdk::pseudo_set(&mut vm, inst, jdk::P_DATA, backing);
+        let minr = vm.run("LFpMuRunner;", "probeMin", &[V::I32(7), V::I32(3)]);
+        let maxr = vm.run("LFpMuRunner;", "probeMax", &[V::I32(7), V::I32(3)]);
+        let bvr = vm.run("LFpMuRunner;", "probeBv", &[truth]);
+        let ivr = vm.run("LFpMuRunner;", "probeIv", &[forty_two]);
+        let lenr = vm.run("LFpMuRunner;", "probeLen", &[V::Ref(inst)]);
+        let ihr = vm.run("LFpMuRunner;", "probeIh", &[V::I32(-99)]);
+        let lhr = vm.run("LFpMuRunner;", "probeLh", &[V::I64(0x1234_5678_9abc_def0u64 as i64)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(minr, Ok(Some(V::I32(3)))), "min: {minr:?}");
+        assert!(matches!(maxr, Ok(Some(V::I32(7)))), "max: {maxr:?}");
+        assert!(matches!(bvr, Ok(Some(V::I32(1)))), "booleanValue: {bvr:?}");
+        assert!(matches!(ivr, Ok(Some(V::I32(42)))), "intValue: {ivr:?}");
+        assert!(matches!(lenr, Ok(Some(V::I32(6)))), "length of seven!: {lenr:?}");
+        assert!(matches!(ihr, Ok(Some(V::I32(-99)))), "Integer.hashCode identity: {ihr:?}");
+        let expect_lh = ((0x1234_5678_9abc_def0u64 ^ (0x1234_5678_9abc_def0u64 >> 32)) as u32) as i32;
+        assert!(matches!(lhr, Ok(Some(V::I32(x))) if x == expect_lh), "Long.hashCode fold mismatch");
+        assert!(vm.aot_fp_lane_hits.get() >= 7, "math/unbox lanes must hit");
+    }
+
+    /// Tag-space regression pin (cont.8602): the sfk family occupies fp
+    /// 21..=31 (20+kind) — no other fastpath may collide. The stage-9/10
+    /// collision (bitops sharing tags with getLevel/getContext/
+    /// Module.equals) corrupted compose, coroutines and koin at once.
+    /// Assert the historically colliding pairs are now distinct, and that
+    /// both sides still carry nonzero tags.
+    #[test]
+    fn aot_fp_tag_space_no_collision() {
+        let tuples: [(&str, &str, &str, &[&str], bool); 10] = [
+            ("Lkotlinx/coroutines/flow/StateFlowImpl;", "getValue", "Ljava/lang/Object;", &[], true),
+            ("Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;", "getLevel", "Lnet/thunderbird/core/logging/LogLevel;", &[], true),
+            ("Lnet/thunderbird/core/logging/composite/DefaultCompositeLogSink;", "getLevel", "Lnet/thunderbird/core/logging/LogLevel;", &[], true),
+            ("Lorg/koin/core/module/Module;", "equals", "Z", &["Ljava/lang/Object;"], true),
+            ("Lkotlin/coroutines/jvm/internal/ContinuationImpl;", "getContext", "Lkotlin/coroutines/CoroutineContext;", &[], true),
+            ("Lkotlin/jvm/internal/ClassReference;", "hashCode", "I", &[], true),
+            ("Ljava/lang/Float;", "intBitsToFloat", "F", &["I"], false),
+            ("Ljava/lang/Long;", "rotateLeft", "J", &["J", "I"], false),
+            ("Ljava/lang/Double;", "longBitsToDouble", "D", &["J"], false),
+            ("Ljava/lang/Integer;", "bitCount", "I", &["I"], false),
+        ];
+        let classes: Vec<C> = tuples
+        .into_iter()
+        .map(|(class, name, ret, params, is_virtual)| {
+            let plen = params.len() + if is_virtual { 1 } else { 0 } + 1;
+            C {
+                ext: false,
+                class,
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name,
+                    lits: &[],
+                    ret,
+                    params,
+                    is_virtual,
+                    regs: plen as u16,
+                    ins: plen as u16,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                }],
+            }
+        })
+        .collect();
+        let (bytes, ix) = build(&classes);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let tag = |c: &str, n: &str| {
+            let m = ix.m(c, n);
+            vm.fastpath_of(crate::gx(0, m))
+        };
+        // historically colliding pairs must now be distinct
+        let pairs = [
+            ("Lkotlinx/coroutines/flow/StateFlowImpl;", "getValue"),
+            ("Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;", "getLevel"),
+        ];
+        let _ = pairs;
+        let ibf = tag("Ljava/lang/Float;", "intBitsToFloat");
+        let rl = tag("Ljava/lang/Long;", "rotateLeft");
+        let lbd = tag("Ljava/lang/Double;", "longBitsToDouble");
+        let bc = tag("Ljava/lang/Integer;", "bitCount");
+        let gl2 = tag("Lnet/thunderbird/core/logging/console/AndroidConsoleLogSink;", "getLevel");
+        let gl3 = tag("Lnet/thunderbird/core/logging/composite/DefaultCompositeLogSink;", "getLevel");
+        let keq = tag("Lorg/koin/core/module/Module;", "equals");
+        let gctx = tag("Lkotlin/coroutines/jvm/internal/ContinuationImpl;", "getContext");
+        assert!(ibf != 0 && rl != 0 && lbd != 0 && bc != 0, "bitop tags must be nonzero");
+        assert!(
+            gl2 != 0 && gl3 != 0 && keq != 0 && gctx != 0,
+            "sfk tags must be nonzero or the distinctness assertions are vacuous: {gl2} {gl3} {keq} {gctx}"
+        );
+        for (a, an, b, bn) in [
+            (ibf, "intBitsToFloat", gl2, "sink getLevel"),
+            (rl, "rotateLeft", gl3, "composite getLevel"),
+            (lbd, "longBitsToDouble", keq, "koin module equals"),
+            (bc, "bitCount", gctx, "continuation getContext"),
+        ] {
+            assert!(a != b, "tag collision: {an} vs {bn} both fp{a}");
+        }
     }
 
     #[test]
