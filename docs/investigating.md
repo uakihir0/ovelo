@@ -56841,3 +56841,7 @@ write paths byte-exact.
 
 cont.8598: BigInteger arithmetic fuzz — add/subtract/multiply oracle-
 exact against i128 reference arithmetic.
+
+cont.8599: gzip wire fuzz — random payloads compressed through the
+runtime decompress exactly through system gunzip (fuzz + cross-
+implementation combined).

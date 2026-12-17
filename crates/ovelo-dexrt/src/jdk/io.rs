@@ -64697,3 +64697,67 @@ mod bastream_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod gzip_wire_fuzz_tests {
+
+    /// gzip wire fuzz: random payloads compressed through the runtime
+    /// must decompress exactly through the system gunzip.
+    #[test]
+    fn fuzz_gzip_wire_random() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        const GZ: &str = "Ljava/util/zip/GZIPOutputStream;";
+        let mut seed = 0x6219u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..8 {
+            let len = 1 + rng() as usize % 200;
+            let payload: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+            let os = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[os]);
+            let gz = crate::jdk::host(&mut vm, GZ, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, GZ, "<init>", "(Ljava/io/OutputStream;)V", &[gz, os]);
+            assert!(cr.is_ok(), "gzip ctor round {round}");
+            let arr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i32)).collect());
+            let alen = payload.len() as i32;
+            let wr = crate::jdk::call(&mut vm, GZ, "write", "([BII)V", &[gz, arr, V::I32(0), V::I32(alen)]);
+            assert!(wr.is_ok(), "gzip write round {round}");
+            let cl = crate::jdk::call(&mut vm, GZ, "close", "", &[gz]);
+            assert!(cl.is_ok(), "gzip close round {round}");
+            let tr = crate::jdk::call(&mut vm, BAO, "toByteArray", "", &[os]);
+            let compressed: Vec<u8> = match tr {
+                Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                    _ => panic!("not array round {round}"),
+                },
+                other => panic!("toByteArray unresolved round {round}"),
+            };
+            let tmp = std::env::temp_dir().join(format!("ovelo-gzfuzz-{round}.gz"));
+            std::fs::write(&tmp, &compressed).unwrap();
+            let out = std::process::Command::new("gunzip")
+                .arg("-c")
+                .arg(&tmp)
+                .output();
+            match out {
+                Ok(o) if o.status.success() => {
+                    assert_eq!(o.stdout, payload, "gunzip recovers exact payload round {round}");
+                }
+                Ok(o) => panic!("gunzip REJECTED round {round}: {}", String::from_utf8_lossy(&o.stderr)),
+                Err(e) => panic!("gunzip spawn: {e}"),
+            }
+        }
+    }
+
+}
