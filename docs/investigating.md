@@ -55850,3 +55850,10 @@ space is / Last change: Nov 25, 2026" live status timestamp, location
 46.53237 (Renens, matches FIXME's real coordinates), postal "Chemin du
 Closel 3, 1020 Renens" (real address), contact/sensor sections.
 SpaceAPI directory → JSON fetch → field binding chain verified.
+
+cont.8469: java.util.function interface completion — the primitive-
+specialized functional interfaces (IntFunction/IntPredicate/
+IntUnaryOperator/ToIntFunction/ToLongFunction/ToDoubleFunction et al,
+7 corpus-referenced + the rest of the family pre-emptively) now carry
+hierarchy entries; lambda metabafungenerated classes casting through
+these interfaces resolve instanceof correctly.

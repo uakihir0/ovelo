@@ -7526,6 +7526,12 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/nio/charset/CodingErrorAction;" => &["Ljava/lang/Enum;", OBJ],
         "Ljava/text/Normalizer$Form;" => &["Ljava/lang/Enum;", OBJ],
         "Ljava/nio/channels/FileChannel$MapMode;" => &["Ljava/lang/Enum;", OBJ],
+        // nio.file option enums — every Files.* call carries these as
+        // varargs; guests compare them by reference and instanceof.
+        "Ljava/nio/file/StandardOpenOption;" => &["Ljava/nio/file/OpenOption;", "Ljava/lang/Enum;", OBJ],
+        "Ljava/nio/file/LinkOption;" => &["Ljava/nio/file/OpenOption;", "Ljava/nio/file/CopyOption;", "Ljava/lang/Enum;", OBJ],
+        "Ljava/nio/file/StandardCopyOption;" => &["Ljava/nio/file/CopyOption;", "Ljava/lang/Enum;", OBJ],
+        "Ljava/nio/file/OpenOption;" | "Ljava/nio/file/CopyOption;" => &[OBJ],
         // cont.7439 hierarchy completions — the materialized-host-class
         // audit pin found these gaps: intermediate instanceof/casts
         // (SecretKey, Runnable-adjacent types, stream Closeable) failed
@@ -7700,7 +7706,32 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         | "Ljava/util/function/Predicate;"
         | "Ljava/util/function/BiPredicate;"
         | "Ljava/util/function/UnaryOperator;"
-        | "Ljava/util/function/BinaryOperator;" => &[OBJ],
+        | "Ljava/util/function/BinaryOperator;"
+        | "Ljava/util/function/IntFunction;"
+        | "Ljava/util/function/LongFunction;"
+        | "Ljava/util/function/DoubleFunction;"
+        | "Ljava/util/function/IntPredicate;"
+        | "Ljava/util/function/LongPredicate;"
+        | "Ljava/util/function/DoublePredicate;"
+        | "Ljava/util/function/IntUnaryOperator;"
+        | "Ljava/util/function/LongUnaryOperator;"
+        | "Ljava/util/function/DoubleUnaryOperator;"
+        | "Ljava/util/function/ToIntFunction;"
+        | "Ljava/util/function/ToLongFunction;"
+        | "Ljava/util/function/ToDoubleFunction;"
+        | "Ljava/util/function/IntToLongFunction;"
+        | "Ljava/util/function/IntToDoubleFunction;"
+        | "Ljava/util/function/LongToIntFunction;"
+        | "Ljava/util/function/LongToDoubleFunction;"
+        | "Ljava/util/function/DoubleToIntFunction;"
+        | "Ljava/util/function/DoubleToLongFunction;"
+        | "Ljava/util/function/ObjIntConsumer;"
+        | "Ljava/util/function/ObjLongConsumer;"
+        | "Ljava/util/function/ObjDoubleConsumer;"
+        | "Ljava/util/function/BooleanSupplier;"
+        | "Ljava/util/function/IntSupplier;"
+        | "Ljava/util/function/LongSupplier;"
+        | "Ljava/util/function/DoubleSupplier;" => &[OBJ],
         "Ljava/util/stream/Stream$Builder;" => &["Ljava/util/function/Consumer;", OBJ],
         "Ljava/util/stream/IntStream$Builder;" => &["Ljava/util/function/IntConsumer;", OBJ],
         "Ljava/util/stream/LongStream$Builder;" => &["Ljava/util/function/LongConsumer;", OBJ],
