@@ -56832,3 +56832,6 @@ interleaved append/insert/delete/replace exact against reference model.
 cont.8595: HashMap string-key invariant fuzz — collision-heavy re-put
 workload with freshly-minted lookup keys exercises content-equality
 hashing exactly.
+
+cont.8596: Matcher find-sequence fuzz — non-overlapping advancing match
+positions oracle-exact across random texts.

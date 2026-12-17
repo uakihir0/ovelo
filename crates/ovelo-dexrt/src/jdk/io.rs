@@ -64561,3 +64561,79 @@ mod unicode_locale_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod matcher_seq_fuzz_tests {
+
+    /// Regex Matcher sequence fuzz: repeated find() over random texts
+    /// must produce non-overlapping, monotonically advancing match
+    /// positions consistent with a rust-side reference scan.
+    #[test]
+    fn fuzz_matcher_find_sequence() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mut seed = 0xde9e7u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let alphabet = ['a', 'b', 'x'];
+        let mut engaged = 0;
+        for round in 0..30 {
+            // pattern: one or two literal chars — keeps reference scan trivial
+            let pat_str = if rng() % 2 == 0 { "ab" } else { "x" };
+            let len = 4 + rng() as usize % 8;
+            let text: String = (0..len).map(|_| alphabet[(rng() % 3) as usize]).collect();
+            let pj = crate::jdk::jstr(&mut vm, pat_str);
+            let p = match crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("compile unresolved round {round}"),
+            };
+            let tj = crate::jdk::jstr(&mut vm, &text);
+            let mr = crate::jdk::call(&mut vm, P, "matcher", "", &[p, tj]);
+            let m = match mr {
+                Ok(Some(Some(v))) => v,
+                other => panic!("matcher unresolved round {round}"),
+            };
+            // reference scan: non-overlapping literal matches
+            let mut want_positions = Vec::new();
+            let mut scan = 0;
+            while scan + pat_str.len() <= text.len() {
+                if text[scan..].starts_with(pat_str) {
+                    want_positions.push(scan);
+                    scan += pat_str.len();
+                } else {
+                    scan += 1;
+                }
+            }
+            // drain via find/start/end
+            let mut got_positions = Vec::new();
+            for _ in 0..16 {
+                let fr = crate::jdk::call(&mut vm, M, "find", "", &[m]);
+                match fr {
+                    Ok(Some(Some(v))) if crate::jdk::i32v(v) == 0 => break,
+                    Ok(Some(Some(_))) => {}
+                    other => panic!("find unresolved round {round}"),
+                }
+                let sr = crate::jdk::call(&mut vm, M, "start", "", &[m]);
+                if let Ok(Some(Some(v))) = sr {
+                    got_positions.push(crate::jdk::i32v(v) as usize);
+                }
+                engaged += 1;
+            }
+            assert_eq!(got_positions, want_positions, "find sequence round {round} text={text:?} pat={pat_str:?}");
+        }
+        assert!(engaged > 10, "matches engaged");
+    }
+
+}
