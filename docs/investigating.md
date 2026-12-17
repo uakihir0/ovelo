@@ -56882,3 +56882,6 @@ two regression pins. 18/18 fp lane pins green; full suite green.
 
 cont.8601: zip multi-entry wire fuzz — random entry sets extract
 byte-exact through system unzip.
+
+cont.8602: CRC32 cross-implementation fuzz — matches python zlib.crc32
+across random payloads.

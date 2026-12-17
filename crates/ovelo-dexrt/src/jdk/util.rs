@@ -8409,3 +8409,59 @@ mod base64_crosscheck_tests {
     }
 
 }
+#[cfg(test)]
+mod crc32_fuzz_tests {
+
+    /// CRC32 cross-implementation fuzz: runtime-computed checksums
+    /// match python's zlib.crc32 for random payloads.
+    #[test]
+    fn fuzz_crc32_crosscheck() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/util/zip/CRC32;";
+        let mut seed = 0xc2c32u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..10 {
+            let len = 1 + rng() as usize % 100;
+            let payload: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+            let c = crate::jdk::host(&mut vm, C, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, C, "<init>", "()V", &[c]);
+            let arr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i32)).collect());
+            let plen = payload.len() as i32;
+            let ur = crate::jdk::call(&mut vm, C, "update", "([BII)V", &[c, arr, V::I32(0), V::I32(plen)]);
+            assert!(ur.is_ok(), "crc update round {round}");
+            let vr = crate::jdk::call(&mut vm, C, "getValue", "", &[c]);
+            let got = match vr {
+                Ok(Some(Some(v))) => crate::jdk::i64v(v) as u32,
+                other => panic!("getValue unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            // python zlib.crc32 oracle
+            let hexpayload: String = payload.iter().map(|b| format!("{b:02x}")).collect();
+            let chk = std::process::Command::new("python3")
+                .arg("-c")
+                .arg("import zlib,sys; print(zlib.crc32(bytes.fromhex(sys.argv[1])))")
+                .arg(&hexpayload)
+                .output();
+            match chk {
+                Ok(o) if o.status.success() => {
+                    let want: u32 = String::from_utf8_lossy(&o.stdout).trim().parse().unwrap_or(0);
+                    assert_eq!(got, want, "crc32 oracle round {round}");
+                }
+                _ => panic!("python oracle failed round {round}"),
+            }
+        }
+    }
+
+}
