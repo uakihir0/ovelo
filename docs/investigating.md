@@ -56445,3 +56445,6 @@ runtime KEEPS java's significant-scale semantics (trailing zeros in
 multiply results are correct behavior — the first oracle draft
 normalized them away and false-alarmed; oracle corrected, runtime
 was right).
+
+cont.8533: BigDecimal divide oracle fuzz — scale-exact HALF_UP division
+verified across 100 rounds.

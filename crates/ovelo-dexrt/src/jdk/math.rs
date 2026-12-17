@@ -2472,6 +2472,80 @@ mod bigdecimal_fuzz_tests {
         }
     }
 
+
+    /// divide oracle fuzz: scale-exact division with explicit result
+    /// scale + HALF_UP — the dominant financial-arithmetic shape.
+    #[test]
+    fn fuzz_bigdecimal_divide_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        let mk = |vm: &mut crate::Vm, txt: &str| -> V {
+            let sv2 = crate::jdk::jstr(vm, txt);
+            let b = crate::jdk::host(vm, BD, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, BD, "<init>", "(Ljava/lang/String;)V", &[b, sv2]);
+            b
+        };
+        let str_of = |vm: &mut crate::Vm, x: V| -> String {
+            match crate::jdk::call(vm, BD, "toString", "", &[x]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => panic!("toString unresolved"),
+            }
+        };
+        let mut seed = 0xbd2u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as i64
+        };
+        for _ in 0..100 {
+            let num = (rng() % 900_000) as i128 + 1000;
+            let mut den = (rng() % 900) as i128 + 1;
+            if den == 0 {
+                den = 3;
+            }
+            let scale = (rng() % 3) as u32;
+            // oracle: num/den at `scale` digits, half-up rounding
+            // mantissa = round(num * 10^scale / den)
+            let scaled = num * 10i128.pow(scale);
+            let q = scaled / den;
+            let rem = scaled % den;
+            let rounded = if rem * 2 >= den { q + 1 } else { q };
+            // render with trailing zeros kept
+            let digits = rounded.unsigned_abs().to_string();
+            let want = if scale == 0 {
+                digits
+            } else if digits.len() > scale as usize {
+                let split = digits.len() - scale as usize;
+                format!("{}.{}", &digits[..split], &digits[split..])
+            } else {
+                format!("0.{}{}", "0".repeat(scale as usize - digits.len()), digits)
+            };
+            let ta = num.to_string();
+            let tb = den.to_string();
+            let xa = mk(&mut vm, &ta);
+            let xb = mk(&mut vm, &tb);
+            // divide(divisor, scale, RoundingMode) — HALF_UP is ordinal 4
+            let rm = crate::jdk::lang::enum_const(&mut vm, "Ljava/math/RoundingMode;", "HALF_UP");
+            let r = crate::jdk::call(&mut vm, BD, "divide", "", &[xa, xb, V::I32(scale as i32), rm]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = str_of(&mut vm, v);
+                    assert_eq!(got, want, "divide({num},{den},scale={scale})");
+                }
+                other => panic!("divide unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
 }
 
 #[cfg(test)]
