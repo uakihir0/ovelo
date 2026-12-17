@@ -55025,3 +55025,8 @@ wall — ticks are delayed, not wall-accurate (consistent with mainloop
 congestion delaying timer callbacks, contrast simplestopwatch's 1:1 rate).
 Chain: drag input → tap input → state machine → periodic tick → redraw.
 Screenshot: docs/app-screenshots/com-alaskalinuxuser-hourglass-countdown-<hash>.png.
+
+cont.8387: DeflaterInputStream implemented — compression filter stream
+(zlib-wrapped per java's default Inflater) with read/available/skip/close;
+round-trip pin chains it into InflaterInputStream byte-exact, which also
+re-exercises the defect-#244 zlib fix on real compressed output.
