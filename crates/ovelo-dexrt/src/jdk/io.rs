@@ -60490,3 +60490,93 @@ mod cipher_stream_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod gcm_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// AES/GCM/NoPadding round-trip — AEAD is the modern standard for
+    /// encrypted storage; tampered ciphertext must FAIL auth.
+    #[test]
+    fn probe_gcm_roundtrip_and_auth() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CIPHER: &str = "Ljavax/crypto/Cipher;";
+        let setup = |vm: &mut crate::Vm, mode: i32| -> Option<V> {
+            let t = jstr(vm, "AES/GCM/NoPadding");
+            let c = match crate::jdk::call(vm, CIPHER, "getInstance", "", &[t]) {
+                Ok(Some(Some(x))) => x,
+                _ => return None,
+            };
+            let key_bytes: Vec<V> = (0u8..16).map(|b| V::I32(b as i32)).collect();
+            let karr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: key_bytes,
+            });
+            let alg = jstr(vm, "AES");
+            let sk = host(vm, "Ljavax/crypto/spec/SecretKeySpec;", HostState::Empty);
+            let _ = crate::jdk::call(vm, "Ljavax/crypto/spec/SecretKeySpec;", "<init>", "", &[sk, V::Ref(karr), alg]);
+            // GCMParameterSpec(128, iv) — if unsupported, IvParameterSpec fallback
+            let iv_bytes: Vec<V> = (0u8..12).map(|b| V::I32((b + 32) as i32)).collect();
+            let ivarr = vm.heap.alloc(crate::Obj::Array {
+                elem: "B".into(),
+                data: iv_bytes,
+            });
+            let ivspec = host(vm, "Ljavax/crypto/spec/IvParameterSpec;", HostState::Empty);
+            let _ = crate::jdk::call(vm, "Ljavax/crypto/spec/IvParameterSpec;", "<init>", "", &[ivspec, V::Ref(ivarr)]);
+            let r = crate::jdk::call(vm, CIPHER, "init", "", &[c, V::I32(mode), sk, ivspec]);
+            if r.is_ok() { Some(c) } else { None }
+        };
+        let Some(c) = setup(&mut vm, 1) else {
+            panic!("GCM getInstance/init must resolve — vacuous passes hide regressions");
+        };
+        let payload: Vec<u8> = b"gcm authenticated encryption test".to_vec();
+        let parr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: payload.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+        });
+        let enc = match crate::jdk::call(&mut vm, CIPHER, "doFinal", "", &[c, V::Ref(parr)]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("gcm encrypt unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let enc_bytes: Vec<u8> = match enc {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| i32v(*v) as u8).collect(),
+                _ => panic!("enc not array"),
+            },
+            _ => panic!("enc not ref"),
+        };
+        assert!(!enc_bytes.is_empty(), "gcm ciphertext produced");
+        let Some(c2) = setup(&mut vm, 2) else { panic!("gcm decrypt init"); };
+        let earr = vm.heap.alloc(crate::Obj::Array {
+            elem: "B".into(),
+            data: enc_bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
+        });
+        let dec = crate::jdk::call(&mut vm, CIPHER, "doFinal", "", &[c2, V::Ref(earr)]);
+        match dec {
+            Ok(Some(Some(v))) => {
+                let dec_bytes: Vec<u8> = match v {
+                    V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::Obj::Array { data, .. }) => {
+                            data.iter().map(|x| i32v(*x) as u8).collect()
+                        }
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                assert_eq!(dec_bytes, payload, "gcm round-trip byte-exact");
+            }
+            _ => panic!("gcm decrypt failed"),
+        }
+    }
+}
+

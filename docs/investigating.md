@@ -55077,3 +55077,8 @@ cont.8391: AES-CBC multi-block round-trip pinned end-to-end through the
 javax.crypto API — getInstance/SecretKeySpec/IvParameterSpec/init(encrypt)
 →doFinal→init(decrypt)→doFinal byte-exact on 100-byte payloads. Crypto
 inventory otherwise scan-clean.
+
+cont.8392: AES/GCM/NoPadding round-trip verified non-vacuously — the pin
+now PANICS when getInstance/init fails to resolve rather than returning
+early, because vacuous passes hide regressions (pin-discipline lesson:
+graceful-skip test shapes are anti-evidence).
