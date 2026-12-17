@@ -56768,3 +56768,10 @@ speculative probe selection now duplicates existing pins nearly every
 time (threadlocal/binarysearch/sublist/split/format/dtf all already
 pinned) — the lattice is dense; further value concentrates in
 cross-implementation verification and regression guarding.
+
+cont.8588: constant-I32 accessor audit (25 arms) — all deliberate or
+truthful: isDirect=1 is the documented behaves-direct semantic choice,
+canAccess=1 the no-security-manager simplification, isBlocking=1 the
+blocking-only subset truth, getMaxPriority=10 java-correct. Suite
+double-run flake check: two consecutive full passes green, no
+ordering-dependent tests.
