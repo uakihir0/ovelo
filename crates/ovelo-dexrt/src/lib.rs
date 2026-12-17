@@ -18623,6 +18623,9 @@ impl Vm {
             permanent_miss!();
         }
         let owner_filtered = |owner: &str| {
+            if owner.starts_with("Landroidx/collection/") {
+                return owner.starts_with("Landroidx/collection/Sparse");
+            }
             owner.starts_with("Ljava/")
                 || owner.starts_with("Ljavax/")
                 || owner.starts_with("Landroid/")
@@ -51903,6 +51906,126 @@ mod aot_invoke_tests {
         let got = vm.run("Lbench/ZeroArgLane;", "call", &[]);
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
         assert!(matches!(got, Ok(Some(V::I32(7)))), "zero-arg trampoline: {got:?}");
+    }
+
+    /// androidx.collection subfamily pin: modern dex-backed collection
+    /// classes may lane, while the ObjectFloatMap host fallback remains
+    /// visible to the lane gate. Sparse* stays outside the subfamily filter.
+    #[test]
+    fn aot_lane_androidx_collection_scatter_lanes_objectfloat_fallback() {
+        method_flags("Landroidx/collection/MutableScatterMap;", "leaf", 0x9);
+        method_flags("Lbench/CollectionRunner;", "callLeaf", 0x9);
+        method_flags("Landroidx/collection/ObjectFloatMap;", "get", 0x1);
+        method_flags("Lbench/CollectionRunner;", "callMap", 0x9);
+        let scatter = C {
+            ext: false,
+            class: "Landroidx/collection/MutableScatterMap;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "leaf",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x5012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let objectfloat = C {
+            ext: false,
+            class: "Landroidx/collection/ObjectFloatMap;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "get",
+                lits: &[],
+                ret: "F",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "Lbench/CollectionRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "callLeaf",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0071, 0xeeee, 0x0000,
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "callMap",
+                    lits: &[],
+                    ret: "F",
+                    params: &["Landroidx/collection/ObjectFloatMap;"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 1,
+                    outs: 2,
+                    insns: vec![
+                        0x0012,
+                        0x206e, 0xdddd, 0x0002,
+                        0x010a,
+                        0x010f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[scatter, objectfloat, runner]);
+        let leafm = ix.m("Landroidx/collection/MutableScatterMap;", "leaf") as u16;
+        let getm = ix.m("Landroidx/collection/ObjectFloatMap;", "get") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0xeeee => bytes[i..i + 2].copy_from_slice(&leafm.to_le_bytes()),
+                0xdddd => bytes[i..i + 2].copy_from_slice(&getm.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 4, "runner methods, scatter leaf, and ObjectFloatMap.get must compile");
+        assert!(matches!(vm.run("Lbench/CollectionRunner;", "callLeaf", &[]), Ok(Some(V::I32(5)))));
+        let maph = vm.alloc_instance_raw("Landroidx/collection/ObjectFloatMap;").unwrap();
+        assert!(vm.run("Lbench/CollectionRunner;", "callMap", &[V::Ref(maph)]).is_ok());
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_lane_hits.set(0);
+        vm.aot_lane_fallbacks.set(0);
+        let got = vm.run("Lbench/CollectionRunner;", "callLeaf", &[]);
+        let mapped = vm.run("Lbench/CollectionRunner;", "callMap", &[V::Ref(maph)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(5)))), "scatter leaf: {got:?}");
+        assert!(mapped.is_ok(), "ObjectFloatMap exact dispatch: {mapped:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 1, "dex-backed collection leaf must lane");
+        assert_eq!(vm.aot_lane_fallbacks.get(), 1, "ObjectFloatMap host fallback must not lane");
     }
 
     /// Receiver-class keyed virtual lane pin: a positive decision for one
