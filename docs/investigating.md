@@ -56197,3 +56197,9 @@ oracle-pinned end-to-end.
 cont.8498: ClassLoader.getSystemResources (enumeration of the singular
 APK hit or empty) + X509Certificate.getSigAlgOID (unmapped OID string
 through the same x509_parser path as getSigAlgName).
+
+cont.8499: X509 introspection batch — getBasicConstraints (path-len/-1
+contract), getKeyUsage (boolean[9] bit mapping), getTBSCertificate
+(raw DER extraction with hand-rolled length framing since x509-parser
+keeps the slice crate-private — framing oracle-pinned short/long form).
+PrivilegedActionException.getException legacy accessor.

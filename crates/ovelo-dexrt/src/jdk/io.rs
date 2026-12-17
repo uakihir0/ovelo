@@ -31747,6 +31747,74 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
                 .unwrap_or("unknown");
             Some(Some(jstr(vm, alg)))
         }
+        (_, "getBasicConstraints") => {
+            // java: path-len constraint for CA certs, -1 for end-entity.
+            let der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host { state: HostState::Bytes(bytes, _), .. }) => bytes.as_ref().clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let v = x509_parser::certificate::X509Certificate::from_der(&der)
+                .ok()
+                .and_then(|(_, cert)| {
+                    cert.basic_constraints().ok().flatten().map(|bc| {
+                        if bc.value.ca {
+                            bc.value.path_len_constraint.map(|p| p as i32).unwrap_or(i32::MAX)
+                        } else {
+                            -1
+                        }
+                    })
+                })
+                .unwrap_or(-1);
+            Some(Some(V::I32(v)))
+        }
+        (_, "getKeyUsage") => {
+            // java: boolean[9] key-usage bits — digitalSignature(0) …
+            // decipherOnly(8), absent bits false.
+            let der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host { state: HostState::Bytes(bytes, _), .. }) => bytes.as_ref().clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let mut bits = [false; 9];
+            if let Ok((_, cert)) = x509_parser::certificate::X509Certificate::from_der(&der) {
+                if let Ok(Some(ku)) = cert.key_usage() {
+                    let k = &ku.value;
+                    bits[0] = k.digital_signature();
+                    bits[1] = k.non_repudiation();
+                    bits[2] = k.key_encipherment();
+                    bits[3] = k.data_encipherment();
+                    bits[4] = k.key_agreement();
+                    bits[5] = k.key_cert_sign();
+                    bits[6] = k.crl_sign();
+                    bits[7] = k.encipher_only();
+                    bits[8] = k.decipher_only();
+                }
+            }
+            let elems: Vec<V> = bits.iter().map(|b| V::I32(*b as i32)).collect();
+            Some(Some(crate::jdk::arr(vm, "Z", elems)))
+        }
+        (_, "getTBSCertificate") => {
+            // java: the raw DER of the TBSCertificate portion — cert
+            // pinning/transparency code hashes exactly these bytes.
+            let der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host { state: HostState::Bytes(bytes, _), .. }) => bytes.as_ref().clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            // the TBS certificate is the first element of the outer
+            // certificate SEQUENCE — extract it with raw DER length
+            // framing (x509-parser keeps the raw slice crate-private).
+            let tbs = extract_tbs_der(&der);
+            let elems: Vec<V> = tbs.iter().map(|b| V::I32(*b as i32)).collect();
+            Some(Some(crate::jdk::arr(vm, "B", elems)))
+        }
         (_, "getSubjectAlternativeNames") => {
             let der = match args.first() {
                 Some(V::Ref(h)) => match vm.heap.get(*h) {
@@ -62312,5 +62380,68 @@ mod files_attr_probe_tests {
             }
             other => panic!("mtime readback unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
         }
+    }
+}
+
+/// Extract the raw DER bytes of the TBSCertificate — the first
+/// element of the outer certificate SEQUENCE, length-framed.
+fn extract_tbs_der(der: &[u8]) -> Vec<u8> {
+    fn read_len(buf: &[u8], pos: usize) -> Option<(usize, usize)> {
+        let b = *buf.get(pos)?;
+        if b & 0x80 == 0 {
+            Some((b as usize, pos + 1))
+        } else {
+            let n = (b & 0x7f) as usize;
+            if n == 0 || n > 4 {
+                return None;
+            }
+            let mut len = 0usize;
+            for i in 0..n {
+                len = (len << 8) | (*buf.get(pos + 1 + i)? as usize);
+            }
+            Some((len, pos + 1 + n))
+        }
+    }
+    // outer SEQUENCE
+    if der.first().copied() != Some(0x30) {
+        return Vec::new();
+    }
+    let (_, tbs_start) = match read_len(der, 1) {
+        Some(x) => x,
+        None => return Vec::new(),
+    };
+    // first inner element must itself be a SEQUENCE
+    if der.get(tbs_start).copied() != Some(0x30) {
+        return Vec::new();
+    }
+    let (tbs_len, content_start) = match read_len(der, tbs_start + 1) {
+        Some(x) => x,
+        None => return Vec::new(),
+    };
+    let total = content_start + tbs_len - tbs_start;
+    if tbs_start + total > der.len() {
+        return Vec::new();
+    }
+    der[tbs_start..tbs_start + total].to_vec()
+}
+
+#[cfg(test)]
+mod tbs_extract_probe_tests {
+    /// extract_tbs_der frames the first inner SEQUENCE of the outer
+    /// certificate — short-form and long-form lengths, truncation-safe.
+    #[test]
+    fn probe_extract_tbs_der() {
+        // outer SEQ(len) { inner SEQ(3){a b c} rest }
+        // inner header at offset 2: 30 03 aa bb cc, then trailing bytes
+        let der = [0x30u8, 0x08, 0x30, 0x03, 0xaa, 0xbb, 0xcc, 0x02, 0x01, 0x00];
+        let out = super::extract_tbs_der(&der);
+        assert_eq!(out, vec![0x30, 0x03, 0xaa, 0xbb, 0xcc], "short-form framing");
+        // long-form outer length: 0x81
+        let der2 = [0x30u8, 0x81, 0x08, 0x30, 0x03, 0xaa, 0xbb, 0xcc, 0x02, 0x01, 0x00];
+        let out2 = super::extract_tbs_der(&der2);
+        assert_eq!(out2, vec![0x30, 0x03, 0xaa, 0xbb, 0xcc], "long-form outer length");
+        // truncated → empty
+        assert!(super::extract_tbs_der(&[0x30]).is_empty());
+        assert!(super::extract_tbs_der(&[]).is_empty());
     }
 }
