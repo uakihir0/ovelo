@@ -1994,6 +1994,51 @@ fn walk_elements_scoped(vm: &Vm, h: u32, want: &str, found: &mut Vec<V>, depth: 
     }
 }
 
+/// `//a/b/...` path shape: descendants matching the first segment, then
+/// per-descendant CHILD elements matching each subsequent segment.
+fn walk_path_scoped(vm: &Vm, h: u32, segs: &[String], found: &mut Vec<V>, depth: usize) {
+    if depth > 256 || segs.is_empty() {
+        return;
+    }
+    if segs.len() == 1 {
+        walk_elements_scoped(vm, h, &segs[0], found, depth);
+        return;
+    }
+    // collect descendants matching the first segment, then require
+    // child-axis steps from each.
+    let mut firsts = Vec::new();
+    walk_elements_scoped(vm, h, &segs[0], &mut firsts, depth);
+    for f in firsts {
+        if let V::Ref(fh) = f {
+            walk_child_axis(vm, fh, &segs[1..], found, depth);
+        }
+    }
+}
+
+fn walk_child_axis(vm: &Vm, h: u32, segs: &[String], found: &mut Vec<V>, depth: usize) {
+    if depth > 256 {
+        return;
+    }
+    if segs.is_empty() {
+        found.push(V::Ref(h));
+        return;
+    }
+    if let Some((ty, _, _, _, children, _, _)) = dom_parts(vm, h) {
+        if ty != 1 && ty != 9 {
+            return;
+        }
+        for child in children {
+            if let V::Ref(ch) = child {
+                if let Some((cty, cname, _, _, _, _, _)) = dom_parts(vm, ch) {
+                    if cty == 1 && (segs[0] == "*" || cname == segs[0]) {
+                        walk_child_axis(vm, ch, &segs[1..], found, depth + 1);
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn write_string_writer(vm: &mut Vm, writer: V, text: &str) {
     let V::Ref(h) = writer else { return };
     if let Some(Obj::Host {
@@ -2033,12 +2078,27 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     // Useful-subset extension: //tagname collects every
                     // descendant element with that tag — the most common
                     // real-world xpath shape in config/manifest processing.
+                    // Extended: //a/b/... walks the first axis as descendant
+                    // then subsequent segments along the child axis.
                     let tag = tag.trim();
-                    if !tag.is_empty()
-                        && tag.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':')
-                    {
+                    let segs: Vec<String> = tag
+                        .split('/')
+                        .map(str::trim)
+                        .filter(|t| !t.is_empty())
+                        .map(str::to_string)
+                        .collect();
+                    let valid = !segs.is_empty()
+                        && segs.iter().all(|sg| {
+                            sg.chars()
+                                .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*')
+                        });
+                    if valid && segs.len() == 1 {
                         if let Some(V::Ref(doc)) = args.get(2).copied() {
-                            walk_elements_scoped(vm, doc, tag, &mut found, 0);
+                            walk_elements_scoped(vm, doc, &segs[0], &mut found, 0);
+                        }
+                    } else if valid {
+                        if let Some(V::Ref(doc)) = args.get(2).copied() {
+                            walk_path_scoped(vm, doc, &segs, &mut found, 0);
                         }
                     }
                 }
@@ -3640,6 +3700,75 @@ mod dom_roundtrip_fuzz_tests {
                 }
                 _ => panic!("round {round}: no document element in: {text}"),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod xpath_path_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// XPath //a/b path shape: descendant a then child b.
+    #[test]
+    fn probe_xpath_path_subset() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let xstr = "<root><lib><book><title>t1</title></book></lib><other><title>t2</title></other></root>";
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(xstr.as_bytes().to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xpf = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpf unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xpf]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newXPath unresolved"),
+        };
+        const XP: &str = "Ljavax/xml/xpath/XPath;";
+        // //lib/book/title should find exactly the t1 title element —
+        // t2 sits under other, not lib/book.
+        let expr = jstr(&mut vm, "//lib/book/title");
+        match crate::jdk::call(&mut vm, XP, "evaluate", "", &[xp, expr, doc]) {
+            Ok(Some(Some(nl))) => {
+                match crate::jdk::call(&mut vm, "Lorg/w3c/dom/NodeList;", "getLength", "", &[nl]) {
+                    Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "path selects exactly one node"),
+                    _ => panic!("getLength unresolved"),
+                }
+            }
+            other => panic!("evaluate unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // control: //title alone selects both
+        let expr2 = jstr(&mut vm, "//title");
+        match crate::jdk::call(&mut vm, XP, "evaluate", "", &[xp, expr2, doc]) {
+            Ok(Some(Some(nl))) => {
+                match crate::jdk::call(&mut vm, "Lorg/w3c/dom/NodeList;", "getLength", "", &[nl]) {
+                    Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "bare descendant axis selects both"),
+                    _ => panic!("getLength2 unresolved"),
+                }
+            }
+            _ => panic!("evaluate2 unresolved"),
         }
     }
 }

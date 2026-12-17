@@ -55252,3 +55252,8 @@ HttpURLConnection allowUserInteraction, descendingSet view, zip extra
 fields — niche beans where unverified implementation is worse than the
 documented gap. Unit surface is saturated; continuing rotation is
 verification/robustness lanes plus the big deferred machinery.
+
+cont.8407: XPath subset extended to //a/b/... paths — first segment on the
+descendant axis, subsequent segments child-axis, * wildcards. Pin verifies
+exact-one selection for //lib/book/title with a both-match control for
+//title.
