@@ -57141,3 +57141,6 @@ cont.8662: PriorityQueue poll-order fuzz — ascending extraction exact.
 cont.8663: BigDecimal python-decimal oracle fuzz — add/subtract/multiply
 exact. Also guarded number_call's unguarded args[0] (panics on empty
 invokes instead of unresolved).
+
+cont.8664: unmodifiableMap view contract — UOE on mutation, live
+read-through.

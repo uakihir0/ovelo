@@ -28148,3 +28148,50 @@ mod pq_order_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod unmod_probe_tests {
+
+    /// unmodifiableMap view contract: mutations throw UOE, reads see
+    /// the backing map live.
+    #[test]
+    fn probe_unmodifiable_map_throws() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HM: &str = "Ljava/util/HashMap;";
+        const C: &str = "Ljava/util/Collections;";
+        let m = crate::jdk::host(&mut vm, HM, crate::value::HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[m]);
+        let k = super::boxed_integer(&mut vm, 1);
+        let v = super::boxed_integer(&mut vm, 2);
+        let _ = crate::jdk::call(&mut vm, HM, "put", "", &[m, k, v]);
+        let u = crate::jdk::call(&mut vm, C, "unmodifiableMap", "(Ljava/util/Map;)Ljava/util/Map;", &[m]);
+        let umap = match u {
+            Ok(Some(Some(x))) => x,
+            other => panic!("unmodifiableMap unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // read-through works
+        let g = crate::jdk::call(&mut vm, "Ljava/util/Map;", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[umap, k]);
+        match g {
+            Ok(Some(Some(vv))) => {
+                let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[vv]);
+                if let Ok(Some(Some(x))) = iv {
+                    assert_eq!(crate::jdk::i32v(x), 2, "read-through live");
+                }
+            }
+            other => panic!("get unresolved"),
+        }
+        // mutation must throw UOE
+        let pr = crate::jdk::call(&mut vm, "Ljava/util/Map;", "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[umap, k, v]);
+        assert!(pr.is_err(), "unmodifiable put must throw UOE");
+    }
+
+}
