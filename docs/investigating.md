@@ -55005,3 +55005,15 @@ release measurement (9 rounds) moved the static lane mean from about
 10.7ns to 9.7ns/invoke; typed trampoline dispatch was unchanged within
 noise. The gain is small but consistent with removing exactly one hot-path
 table probe, and the metadata regression pin now covers the rooting bit.
+
+## cont.8376 — hourglass verified 120 (interactive realtime; seekbar drag + countdown)
+
+App 120: `com.alaskalinuxuser.hourglass`. Full input chain verified:
+(1) swipe on the seekbar DRAGGED the thumb — timer set from 00:00 to ~59min
+(seekbar drag input works, consistent with PR#132); (2) tap on the hourglass
+STARTED the countdown; (3) two captures 40s wall apart show 58:48 → 58:32 —
+live monotonic countdown. HONEST RATE CAVEAT: 16s of countdown over 40s of
+wall — ticks are delayed, not wall-accurate (consistent with mainloop
+congestion delaying timer callbacks, contrast simplestopwatch's 1:1 rate).
+Chain: drag input → tap input → state machine → periodic tick → redraw.
+Screenshot: docs/app-screenshots/com-alaskalinuxuser-hourglass-countdown-<hash>.png.
