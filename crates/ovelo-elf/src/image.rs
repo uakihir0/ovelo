@@ -187,3 +187,56 @@ impl Image {
         self.pages.len() * PAGE_SIZE
     }
 }
+
+/// Guest-memory Image oracle fuzz: write/read round-trips across page
+/// boundaries exact, permission violations reject, BSS zero-fill.
+#[cfg(test)]
+mod image_fuzz_tests {
+    use super::{Image, PagePerm};
+
+    #[test]
+    fn fuzz_image_readwrite_oracle() {
+        let mut seed = 0x1aa9e5u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let mut img = Image::new();
+        // map a 3-page rw region
+        img.map_segment(0x10000, &[], 0x3000, PagePerm::READ | PagePerm::WRITE).unwrap();
+        let mut model = vec![0u8; 0x3000];
+        for round in 0..120 {
+            // write at a random offset, possibly crossing pages
+            let off = (rng() as usize) % (0x3000 - 64);
+            let len = 1 + (rng() as usize) % 64;
+            let payload: Vec<u8> = (0..len).map(|_| rng() as u8).collect();
+            img.write(0x10000 + off as u64, &payload).unwrap();
+            model[off..off + len].copy_from_slice(&payload);
+            // read back a shifted window
+            let roff = (rng() as usize) % (0x3000 - 32);
+            let rlen = 1 + (rng() as usize) % 32;
+            let mut buf = vec![0u8; rlen];
+            img.read(0x10000 + roff as u64, &mut buf).unwrap();
+            assert_eq!(buf, model[roff..roff + rlen], "oracle round {round}");
+        }
+    }
+
+    #[test]
+    fn probe_image_permissions() {
+        let mut img = Image::new();
+        img.map_segment(0x20000, &[], 0x1000, PagePerm::READ).unwrap();
+        // write to read-only rejects
+        assert!(img.write(0x20000, &[1]).is_err(), "write to R-only rejects");
+        // read works
+        let mut b = [0u8; 1];
+        assert!(img.read(0x20000, &mut b).is_ok(), "read ok");
+        // unmapped access rejects
+        assert!(img.read(0x99000, &mut b).is_err(), "unmapped read rejects");
+        // overlapping map rejects
+        assert!(img.map_segment(0x20000, &[], 0x1000, PagePerm::READ).is_err(), "overlap rejects");
+        // BSS zero-fill
+        let mut zeros = [1u8; 16];
+        img.read(0x20000, &mut zeros).unwrap();
+        assert!(zeros.iter().all(|&x| x == 0), "BSS zero-filled");
+    }
+}

@@ -57256,3 +57256,6 @@ malformed inputs reject, arbitrary corruption never panics.
 cont.8681: JNI vtable slot-index ABI pins — hand-verified against the
 jni.h ordering (nonvirtual block 64-93, static methods 114-143); all
 25 named slots match spec.
+
+cont.8683: gate flake note — one RED-ABORT was compile-interference
+(concurrent session), rerun green.
