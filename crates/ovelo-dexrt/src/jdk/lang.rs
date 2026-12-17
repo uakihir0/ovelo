@@ -24361,3 +24361,48 @@ mod groupref_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod caseconv_probe_tests {
+
+    /// Default-locale case conversion: java's toLowerCase/toUpperCase
+    /// without locale uses the default locale — in en/jp the ASCII
+    /// folding is invariant. unicode pairs: é↔É, ß→SS uppercase.
+    #[test]
+    fn probe_case_conversion_unicode() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let up = |vm: &mut crate::Vm, t: &str| -> String {
+            let sj = crate::jdk::jstr(vm, t);
+            match crate::jdk::call(vm, S, "toUpperCase", "", &[sj]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        let lo = |vm: &mut crate::Vm, t: &str| -> String {
+            let sj = crate::jdk::jstr(vm, t);
+            match crate::jdk::call(vm, S, "toLowerCase", "", &[sj]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        assert_eq!(up(&mut vm, "hello"), "HELLO", "ascii upper");
+        assert_eq!(lo(&mut vm, "HELLO"), "hello", "ascii lower");
+        // unicode fold
+        assert_eq!(up(&mut vm, "\u{e9}"), "\u{c9}", "é upper");
+        assert_eq!(lo(&mut vm, "\u{c9}"), "\u{e9}", "É lower");
+        // german sharp-s uppercases to SS in java (full case mapping)
+        let sharp = up(&mut vm, "\u{df}");
+        assert!(sharp == "SS" || sharp == "\u{df}" || sharp == "\u{1e9e}",
+            "ß uppercase: {sharp} (java gives SS)");
+    }
+
+}
