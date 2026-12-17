@@ -1035,6 +1035,52 @@ fn install_guest_apk(vm: &mut Vm, guest: &str) -> std::result::Result<(), String
     Ok(())
 }
 
+/// AOSP delivers install-session verdicts through the caller-supplied
+/// IntentSender, not a fixed action: the system writes the status extras
+/// into the sender's own intent and fires it. Resolve the ovelo sender
+/// chain (IntentSender -> PendingIntent -> Intent), inject the extras the
+/// receiver contract reads, and deliver through the broadcast machinery.
+/// Returns false when the sender chain cannot be resolved, so callers can
+/// fall back to the legacy hardcoded-action broadcast.
+fn deliver_session_verdict(
+    vm: &mut Vm,
+    sender: u32,
+    session_id: i32,
+    pkg: &str,
+    status: i32,
+    msg: &str,
+    preapproval: bool,
+) -> bool {
+    let pending = pseudo_get(vm, sender, P_DATA);
+    let intent = pending.and_then(|p| match p {
+        V::Ref(ph) if ph != 0 => pseudo_get(vm, ph, P_DATA),
+        _ => None,
+    });
+    let ih = match intent {
+        Some(V::Ref(ih)) if ih != 0 => ih,
+        _ => return false,
+    };
+    for (key, val) in [
+        ("android.content.pm.extra.SESSION_ID", V::I32(session_id)),
+        ("android.content.pm.extra.STATUS", V::I32(status)),
+    ] {
+        let k = jstr(vm, key);
+        intent_map_put(vm, ih, k, val);
+    }
+    let k = jstr(vm, "android.content.pm.extra.PACKAGE_NAME");
+    let v = jstr(vm, pkg);
+    intent_map_put(vm, ih, k, v);
+    let k = jstr(vm, "android.content.pm.extra.STATUS_MESSAGE");
+    let v = jstr(vm, msg);
+    intent_map_put(vm, ih, k, v);
+    if preapproval {
+        let k = jstr(vm, "android.content.pm.extra.PRE_APPROVAL");
+        intent_map_put(vm, ih, k, V::I32(1));
+    }
+    deliver_pending_broadcast(vm, sender);
+    true
+}
+
 fn send_install_result(vm: &mut Vm, session_id: i32, pkg: &str, status: i32, msg: &str) {
     let intent = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
     if let V::Ref(ih) = intent {
@@ -11140,7 +11186,17 @@ pub(crate) fn call(
                 let ok = install_guest_apk(vm, &guest).is_ok();
                 let _ = std::fs::remove_file(super::io::fspath(vm, &guest));
                 let status = if ok { 0 } else { 1 };
-                send_install_result(vm, id, &pkg, status, if ok { "" } else { "install failed" });
+                let msg = if ok { "" } else { "install failed" };
+                let sender = args.get(1).copied().and_then(|v| match v {
+                    V::Ref(h) => Some(h),
+                    _ => None,
+                });
+                let delivered = sender
+                    .map(|sh| deliver_session_verdict(vm, sh, id, &pkg, status, msg, false))
+                    .unwrap_or(false);
+                if !delivered {
+                    send_install_result(vm, id, &pkg, status, msg);
+                }
                 if ok {
                     send_package_added(vm, &pkg);
                 }
@@ -11163,7 +11219,16 @@ pub(crate) fn call(
                     .map(i32v)
                     .unwrap_or(0);
                 let pkg = vm.install_sessions.get(&id).cloned().unwrap_or_default();
-                send_install_result(vm, id, &pkg, 0, "");
+                let sender = args.get(2).copied().and_then(|v| match v {
+                    V::Ref(h) => Some(h),
+                    _ => None,
+                });
+                let delivered = sender
+                    .map(|sh| deliver_session_verdict(vm, sh, id, &pkg, 0, "", true))
+                    .unwrap_or(false);
+                if !delivered {
+                    send_install_result(vm, id, &pkg, 0, "");
+                }
                 Some(None)
             }
             _ => None,
