@@ -63354,6 +63354,57 @@ mod files_attr_probe_tests {
     }
 
 
+
+    /// AES-128 ECB FIPS-197 known-answer: the round-trip fuzz can't
+    /// catch a systematically nonstandard cipher; the NIST vector can.
+    #[test]
+    fn probe_aes_fips197_kat() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljavax/crypto/Cipher;";
+        const KS: &str = "Ljavax/crypto/spec/SecretKeySpec;";
+        // FIPS-197 appendix B vector
+        let key_bytes: Vec<u8> = vec![0x2b, 0x7e, 0x15, 0x16, 0x28, 0xae, 0xd2, 0xa6, 0xab, 0xf7, 0x15, 0x88, 0x09, 0xcf, 0x4f, 0x3c];
+        let plain: Vec<u8> = vec![0x32, 0x43, 0xf6, 0xa8, 0x88, 0x5a, 0x30, 0x8d, 0x31, 0x31, 0x98, 0xa2, 0xe0, 0x37, 0x07, 0x34];
+        let want = "3925841d02dc09fbdc118597196a0b32";
+        let ka = super::byte_arr(&mut vm, &key_bytes);
+        let key = crate::jdk::host(&mut vm, KS, crate::value::HostState::Empty);
+        let algo = crate::jdk::jstr(&mut vm, "AES");
+        let _ = crate::jdk::call(&mut vm, KS, "<init>", "([BLjava/lang/String;)V", &[key, ka, algo]);
+        // ECB no padding for the raw block vector
+        let tj = crate::jdk::jstr(&mut vm, "AES/ECB/NoPadding");
+        let c = match crate::jdk::call(&mut vm, C, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[tj]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("cipher unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let _ = crate::jdk::call(&mut vm, C, "init", "", &[c, V::I32(1), key]);
+        let pa = super::byte_arr(&mut vm, &plain);
+        let er = crate::jdk::call(&mut vm, C, "doFinal", "", &[c, pa]);
+        match er {
+            Ok(Some(Some(v))) => {
+                let hex: String = if let V::Ref(ah) = v {
+                    match vm.heap.get(ah) {
+                        Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| format!("{:02x}", crate::jdk::i32v(*x) & 0xff)).collect(),
+                        _ => String::new(),
+                    }
+                } else {
+                    String::new()
+                };
+                assert_eq!(hex, want, "FIPS-197 AES-128 KAT");
+            }
+            other => panic!("doFinal unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
     /// HmacSHA256 against the RFC 4231 test vector — wire-critical
     /// authentication correctness.
     #[test]
