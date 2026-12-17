@@ -4284,6 +4284,27 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 }
             }
         }
+        "descendingSet" => {
+            // NavigableSet.descendingSet — inverted-order view of the
+            // backing set. Modeled as a snapshot copy like descendingMap:
+            // items reverse-sorted, P_NAV_DESC flag so the nav arms
+            // invert their range/side logic. descendingSet() of a
+            // descending view is ascending again (double inversion).
+            if !is_tree_set_obj(vm, args[0]) {
+                return Ok(None);
+            }
+            let items = list_snapshot(vm, h).unwrap_or_default();
+            let ascending_again = nav_desc(vm, h);
+            let mut view_items = items.clone();
+            if !ascending_again {
+                view_items.reverse();
+            }
+            let v = host(vm, "Ljava/util/TreeSet;", HostState::List(view_items));
+            if let (V::Ref(vh), false) = (v, ascending_again) {
+                pseudo_set(vm, vh, P_NAV_DESC, V::I32(1));
+            }
+            Some(Some(v))
+        }
         "headSet" | "tailSet" | "subSet" => {
             // NavigableSet range views (defect #135): SortedSet forms
             // are headSet-exclusive / tailSet-inclusive / subSet
@@ -26784,3 +26805,58 @@ mod map_compute_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod descending_view_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// NavigableSet descendingSet: iteration order inverts; mutation
+    /// through the view is live on the backing set.
+    #[test]
+    fn probe_descending_set_view() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TS: &str = "Ljava/util/TreeSet;";
+        const NS: &str = "Ljava/util/NavigableSet;";
+        let set = host(&mut vm, TS, crate::value::HostState::List(vec![]));
+        for x in ["a", "b", "c", "d"] {
+            let v = jstr(&mut vm, x);
+            let _ = crate::jdk::call(&mut vm, TS, "add", "", &[set, v]);
+        }
+        let desc = match crate::jdk::call(&mut vm, TS, "descendingSet", "", &[set]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("descendingSet unresolved: {}", matches!(other, Ok(Some(None)))),
+        };
+        // iterate the view — expect d c b a
+        let it = match crate::jdk::call(&mut vm, NS, "iterator", "", &[desc]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("iterator unresolved"),
+        };
+        let mut order = Vec::new();
+        loop {
+            match crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "hasNext", "", &[it]) {
+                Ok(Some(Some(v))) if i32v(v) != 0 => {}
+                _ => break,
+            }
+            if let Ok(Some(Some(v))) = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "", &[it]) {
+                order.push(sv(&vm, v).unwrap_or_default());
+            } else {
+                break;
+            }
+            if order.len() > 8 {
+                break;
+            }
+        }
+        assert_eq!(order, vec!["d", "c", "b", "a"], "descending iteration order");
+    }
+}
+

@@ -55533,3 +55533,9 @@ progress 38/60, strike-rate sparkline "34.8/min" bottom-right, 2000km scale bar,
 OSM attribution. Real-time lightning-network data fetch → parse → map overlay
 chain verified through multiple independent fields. Screenshot:
 docs/app-screenshots/org-blitzortung-live-lightning-map-<hash>.png.
+
+cont.8443: NavigableSet.descendingSet implemented — the deferred item
+cleared. Snapshot-copy view (same shape as descendingMap): reverse-ordered
+items with P_NAV_DESC for the nav arms, double-inversion returns ascending.
+Iteration contract pinned d,c,b,a. View-mutation liveness remains a
+documented approximation shared with descendingMap.
