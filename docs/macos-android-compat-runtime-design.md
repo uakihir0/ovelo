@@ -83,6 +83,38 @@ verification must not activate a partial install.
 | Native libraries | active loader and JNI bridge in `ovelo-dexrt`; `ovelo-elf`/`ovelo-jni` are unwired workspace prototypes |
 | CLI/orchestration | `ovelo-cli`: inspect/install/run/diagnose/gate/disas and probe scripting |
 
+## Dex execution and JIT architecture
+
+The interpreter remains the semantic authority. Cranelift compilation is lazy
+and hotness-gated in app runs; compiled code is an optimization over the same
+runtime services rather than a separate execution semantics. The current tiers
+are:
+
+1. **Exact-service compiled lattice.** Integer/control-flow dex plus field,
+   array, allocation, string-constant, cast, monitor, invoke, and exception
+   operations are emitted only when their runtime-service boundaries preserve
+   interpreter behavior. Switch payload padding and other data-shaped dex
+   bytes are excluded from executable emission.
+2. **Coroutine/GC-safe native frames.** Compiled frames spill all dex register
+   lanes before every runtime-service edge. Frames that can reach a service
+   register their backing store as conservative GC roots; service-free leaves
+   skip that scaffolding. Loop headers charge a cooperative quantum so compiled
+   loops cannot starve guest suspension, input, or collection.
+3. **Lane-preserving static/direct invoke.** For an exactly resolved compiled
+   callee, the trampoline can pass raw i64 lanes directly without typed `V`
+   reconstruction. This is conservative: constructors, synchronized methods,
+   pending class initialization, host/fast-path interception surfaces,
+   depth-cap pressure, argument-width mismatches, and unresolved or not yet
+   compiled callees all fall back to ordinary dispatch. Permanent negative
+   decisions are cached; temporary states are not. Virtual/interface lane
+   preservation is not yet enabled because receiver-dependent interception
+   surfaces require a receiver-class-keyed proof.
+
+Current controlled microbenchmarks place an interpreted simple static invoke
+around 190ns, the ordinary compiled trampoline around 110-160ns, and the
+lane-preserving static leaf around 10ns. These are mechanism measurements,
+not application-level speedup promises.
+
 ## Verification model
 
 The repository uses three evidence tiers:
