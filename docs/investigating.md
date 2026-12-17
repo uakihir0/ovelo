@@ -57158,3 +57158,7 @@ cont.8668: Adler32 zlib crosscheck fuzz — checksums exact.
 cont.8669: compat.md refresh — 257 defects / ~2990 tests.
 
 cont.8670: CRC32C/CRC32 known-answer pins — canonical test vectors exact.
+
+cont.8498 VERIFIED 162 org.schabi.jedentageinset — passive network verification: "Jeden Tag ein Set" electronic-music blog rendered with live entries #5198 (Mira — 49 Katzen) and #5197 (Ouhana — Bahnwärter), correct German umlauts, sequential numbering, photos fully decoded. Network fetch + parse + list + image-decode chain live. Honest caveat: playback not verified.
+
+cont.8499 redreader boot-flakiness note: boots fine in batch mode (user-agreement screen renders) but three scripted-probe boots produced no window within 90-120s — input-script env vars may alter boot timing, or boot is highly variable. Worth a lane look at boot determinism.
