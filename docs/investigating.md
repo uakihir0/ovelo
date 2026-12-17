@@ -54683,3 +54683,27 @@ and switches because their not-taken/default edge needs a following
 instruction. The regression pin proves a terminal-`athrow` method compiles
 and preserves the exact guest throwable identity across the compiled invoke
 boundary. Full dexrt suite: 2689 passed / 0 failed.
+
+## cont.8369 — permanent negative lane decisions stop repeat fallback audits
+
+The static/direct lane's negative decisions are now split by lifetime.
+Structural/interception rejects (constructors, synchronized methods,
+owner-filtered compatibility surfaces, host/fastpath interception, missing
+code, argument-width mismatch) are permanent for a method-ref+kind key and
+are cached. Temporary states remain uncached: pending class initialization,
+not-yet-compiled callees, resolution failure, and near-depth-cap dispatch can
+all become lane-eligible through monotonic runtime progress. Host
+registration still clears positive decisions because registration mutates
+the interception surface; negative entries need no invalidation because each
+cached negative is independently permanent.
+
+The regression pin uses a compiled caller whose static callee starts
+uninitialized: the first invoke must fall back through the ordinary
+dispatcher so clinit runs, while the second invoke must lane-hit. Controlled
+release measurement on a synchronized-callee fallback loop (the lookup-disabled
+negative-cache variant still paid the insertion-side hash, making it a
+conservative before shape) was trampoline 156ns/invoke vs lane-filter 189ns;
+with negative lookup enabled, trampoline 159ns vs lane-filter 162ns. The
+permanent ineligible fallback therefore falls from roughly 33ns of repeated
+audit overhead to noise-level overhead over the exact trampoline. Full dexrt
+suite after rebase: 2695 passed / 0 failed.

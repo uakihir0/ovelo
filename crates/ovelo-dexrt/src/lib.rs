@@ -2358,6 +2358,11 @@ pub struct Vm {
     /// class initialization and lazy compilation are monotonic in the useful
     /// direction, while host registrations explicitly clear this cache.
     aot_lane_cache: std::cell::RefCell<hashbrown::HashMap<(GIdx, u8), (AotFn, GIdx, u32)>>,
+    /// Permanent negative lane decisions. Only structural/interception
+    /// rejects are inserted here; temporary states (pending clinit, not-yet
+    /// compiled callee, resolution failure, near-depth-cap dispatch) remain
+    /// uncached so monotonic progress can turn them into lane hits.
+    aot_lane_neg_cache: std::cell::RefCell<hashbrown::HashSet<(GIdx, u8)>>,
     /// cont.8083: consolidated invoke fast-path identity per `midx` —
     /// one hashbrown lookup replaces the nine independent thread-local
     /// SipHash memos every invoke used to consult in sequence (the
@@ -3679,6 +3684,7 @@ impl Vm {
             json_put_zparams_cache: std::cell::RefCell::new(HashMap::new()),
             compact_plan_cache: std::cell::RefCell::new(HashMap::new()),
             aot_lane_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
+            aot_lane_neg_cache: std::cell::RefCell::new(hashbrown::HashSet::new()),
             fp_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             main_getter_cache: std::cell::RefCell::new(HashMap::new()),
             resolve_cache: std::cell::RefCell::new(HashMap::new()),
@@ -18043,17 +18049,28 @@ impl Vm {
         if let Some(hit) = self.aot_lane_cache.borrow().get(&key).copied() {
             return Some(hit);
         }
+        if self.aot_lane_neg_cache.borrow().contains(&key) {
+            return None;
+        }
+        macro_rules! permanent_miss {
+            () => {{
+                if let Ok(mut cache) = self.aot_lane_neg_cache.try_borrow_mut() {
+                    cache.insert(key);
+                }
+                return None;
+            }};
+        }
         let declared_ms = self.method_sig(callee_midx).ok()?;
         let loc = self.resolve_defined(callee_midx).ok()?;
         let ms = self.method_sig(loc.midx).ok()?;
         if ms.1.starts_with('<') {
-            return None;
+            permanent_miss!();
         }
         // ACC_SYNCHRONIZED has monitor-enter/exit semantics at invocation
         // boundaries. The interpreter's handling is deliberately left as the
         // authority; never lane-skip it.
         if loc.em.access_flags & 0x20 != 0 {
-            return None;
+            permanent_miss!();
         }
         let owner_filtered = |owner: &str| {
             owner.starts_with("Ljava/")
@@ -18092,7 +18109,7 @@ impl Vm {
         // ART-visible subclass references to framework implementations
         // must therefore be filtered through both names.
         if owner_filtered(declared_ms.0.as_str()) || owner_filtered(ms.0.as_str()) {
-            return None;
+            permanent_miss!();
         }
         if self.hosts.contains_key(&callee_midx)
             || self.hosts.contains_key(&loc.midx)
@@ -18101,19 +18118,20 @@ impl Vm {
             || self.fastpath_of(callee_midx) != 0
             || self.fastpath_of(loc.midx) != 0
         {
-            return None;
+            permanent_miss!();
         }
         if !self.class_initialized(loc.class_idx) {
             return None;
         }
         let f = self.aot.as_ref()?.get(loc.midx)?;
-        let code = self
-            .dex_of(loc.midx)?
-            .code_item(loc.em.code_off)
-            .ok()
-            .flatten()?;
+        let Some(code) = self
+            .dex_of(loc.midx)
+            .and_then(|d| d.code_item(loc.em.code_off).ok().flatten())
+        else {
+            permanent_miss!();
+        };
         if code.ins_size as u64 != nargs {
-            return None;
+            permanent_miss!();
         }
         let out = (f, loc.midx, loc.em.code_off);
         if let Ok(mut cache) = self.aot_lane_cache.try_borrow_mut() {
@@ -50260,6 +50278,194 @@ mod aot_invoke_tests {
             Err(E::Throw(got)) => assert_eq!(got, h, "throw identity must be exact"),
             _ => panic!("terminal athrow must propagate the guest throw"),
         }
+    }
+
+    #[test]
+    fn aot_lane_negative_cache_preserves_late_clinit_progress() {
+        // Pending class initialization is a temporary negative lane state:
+        // the first compiled invoke must fall back so the ordinary
+        // dispatcher performs clinit, but the next invoke of the same method
+        // ref must be eligible for the lane. This pin fails if temporary
+        // negatives are ever inserted into the permanent negative cache.
+        fn patch_method(bytes: &mut [u8], needle: u16, value: u16) {
+            let mut hits = 0;
+            for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+                if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == needle {
+                    bytes[i..i + 2].copy_from_slice(&value.to_le_bytes());
+                    hits += 1;
+                }
+            }
+            assert_eq!(hits, 1, "method-reference placeholder {needle:#x}");
+        }
+        method_flags("LAotLaneTarget;", "one", 0x9);
+        method_flags("LAotLaneInitCaller;", "call", 0x9);
+        let (mut bytes, ix) = build(&[
+            C {
+                ext: false,
+                class: "LAotLaneTarget;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "one",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![c4(0, 1), 0x000f],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: false,
+                class: "LAotLaneInitCaller;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "call",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0071, 0xeeee, 0x0000, // invoke-static {}, LAotLaneTarget.one
+                        0x000a,                  // move-result v0
+                        0x000f,                  // return v0
+                    ],
+                    tries: vec![],
+                }],
+            },
+        ]);
+        patch_method(&mut bytes, 0xeeee, ix.m("LAotLaneTarget;", "one") as u16);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 2, "caller and callee must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        AOT_LANE_HITS.store(0, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(
+            vm.run("LAotLaneInitCaller;", "call", &[]).unwrap(),
+            Some(V::I32(1))
+        );
+        assert_eq!(
+            AOT_LANE_HITS.load(std::sync::atomic::Ordering::Relaxed),
+            0,
+            "first invoke must initialize through the ordinary dispatcher"
+        );
+        assert_eq!(
+            vm.run("LAotLaneInitCaller;", "call", &[]).unwrap(),
+            Some(V::I32(1))
+        );
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert_eq!(
+            AOT_LANE_HITS.load(std::sync::atomic::Ordering::Relaxed),
+            1,
+            "second invoke must reuse the now-initialized compiled callee through the lane"
+        );
+    }
+
+    #[test]
+    #[ignore = "bench"]
+    fn aot_static_invoke_lane_fallback_throughput() {
+        // Negative-decision economics: a synchronized callee is compiled but
+        // permanently ineligible for the lane. The lane-enabled arm must not
+        // repeatedly pay resolution/intersection audit cost on every invoke;
+        // permanent negative caching should bring it close to the plain
+        // trampoline arm.
+        let leaf = M {
+            name: "leafSync",
+            ret: "I",
+            params: &[],
+            is_virtual: false,
+            regs: 1,
+            ins: 0,
+            outs: 0,
+            insns: vec![0x1012, 0x000f],
+            tries: vec![],
+            lits: &[],
+        };
+        let loopm = M {
+            name: "loop",
+            ret: "I",
+            params: &["I"],
+            is_virtual: true,
+            regs: 6,
+            ins: 2,
+            outs: 0,
+            insns: vec![
+                0x0012,
+                0x0112,
+                0x5135, 0x000a,
+                0x0071, 0xeeee, 0x0000, // invoke-static {}, leafSync
+                0x020a,
+                0x20b0,
+                0x01d8, 0x0101,
+                0xf728,
+                0x000f,
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        method_flags("LTNegLaneBench;", "leafSync", 0x29); // public static synchronized
+        method_flags("LTNegLaneBench;", "loop", 0x1);
+        let cls = C {
+            ext: false,
+            class: "LTNegLaneBench;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![leaf, loopm],
+        };
+        let (mut bytes, ix) = build(&[cls]);
+        let mi = ix.m("LTNegLaneBench;", "leafSync") as u16;
+        let mut patched = 0;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0xeeee {
+                bytes[i..i + 2].copy_from_slice(&mi.to_le_bytes());
+                patched += 1;
+            }
+        }
+        assert_eq!(patched, 1, "sync-leaf methodref placeholder");
+        let measure = |lane: bool| {
+            let mut v = Vm::new(DexFile::open(bytes.clone()).unwrap()).unwrap();
+            assert!(v.enable_aot() >= 2, "sync leaf and loop must compile");
+            let h = v
+                .instantiate_with("LTNegLaneBench;", &[])
+                .or_else(|_| v.instantiate("LTNegLaneBench;"))
+                .unwrap();
+            assert!(v.call_virtual(h, "loop", &[V::I32(100)]).unwrap().is_some());
+            let n: i32 = 2_000_000;
+            AOT_LANE_FALLBACKS.store(0, std::sync::atomic::Ordering::Relaxed);
+            let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+            AOT_LANE_TEST_OVERRIDE.with(|c| c.set(if lane { 1 } else { 2 }));
+            let t0 = std::time::Instant::now();
+            let r = v.call_virtual(h, "loop", &[V::I32(n)]).unwrap();
+            let dt = t0.elapsed();
+            AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+            assert!(r.is_some());
+            if lane {
+                assert_eq!(
+                    AOT_LANE_FALLBACKS.load(std::sync::atomic::Ordering::Relaxed),
+                    n as u64,
+                    "synchronized callee must always fall back"
+                );
+            }
+            dt.as_nanos() as f64 / n as f64
+        };
+        let trampoline = measure(false);
+        let lane_fallback = measure(true);
+        eprintln!(
+            "[bench] aot-static-invoke fallback trampoline {trampoline:.0} ns/invoke vs lane-filter {lane_fallback:.0}"
+        );
     }
 
     /// Production-shape regression pin: `enable_aot_lazy` performs no
