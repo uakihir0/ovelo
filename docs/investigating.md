@@ -56172,3 +56172,10 @@ non-scoped gaps remain through the top-2000 after re-diffing with all
 of the era's lanes in place. Oracle pins added for the generic
 spec-carrier positional keying (ECPoint x/y, DSAParameterSpec p/q/g
 distinctness).
+
+## cont.8477 — materialistic HN fetch wedge pin
+
+`com.growse.android.io.github.hidroh.materialistic` (Hacker News
+client) shows the Top Stories chrome but the list never populates even
+after 120s — Algolia HN API fetch never commits to UI. Clean repro for
+the async-populate family (simple https JSON API, no auth).
