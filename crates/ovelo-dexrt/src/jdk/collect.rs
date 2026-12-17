@@ -26522,3 +26522,62 @@ mod pq_comparator_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod arrays_sort_cmp_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// Arrays.sort(Object[], Comparator) dispatches the guest comparator —
+    /// the constant-0 oracle keeps original order (stability) which
+    /// natural ordering would NOT (it would reorder).
+    #[test]
+    fn probe_arrays_sort_guest_comparator() {
+        use ovelo_dex::testdex::{build, C, M};
+        let cmp_class = C {
+            ext: false,
+            class: "Ltest/ArrCmp;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/Comparator;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "compare",
+                ret: "I",
+                params: ["Ljava/lang/Object;", "Ljava/lang/Object;"].as_slice(),
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (bytes, _ix) = build(&[cmp_class]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cmp = vm.instantiate("Ltest/ArrCmp;").unwrap_or(0);
+        assert!(cmp != 0);
+        const ARR: &str = "Ljava/util/Arrays;";
+        // string array [c,a,b]
+        let items: Vec<V> = ["c", "a", "b"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let arr = vm.heap.alloc(crate::Obj::Array {
+            elem: "Ljava/lang/String;".into(),
+            data: items,
+        });
+        let r = crate::jdk::call(
+            &mut vm,
+            ARR,
+            "sort",
+            "([Ljava/lang/Object;Ljava/util/Comparator;)V",
+            &[V::Ref(arr), V::Ref(cmp)],
+        );
+        assert!(r.is_ok(), "arrays.sort comparator accepted");
+        // constant-0 comparator: stable sort keeps c,a,b order; natural would reorder
+        if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(arr) {
+            let texts: Vec<String> = data.iter().map(|v| sv(&vm, *v).unwrap_or_default()).collect();
+            assert_eq!(texts, vec!["c", "a", "b"], "stable order preserved — comparator dispatched");
+        }
+    }
+}
+

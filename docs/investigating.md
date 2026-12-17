@@ -54972,3 +54972,8 @@ isolated in cont.8261; malloc/memset pooling had already landed separately.
 cont.8383: PriorityQueue guest-comparator constructor + element survival
 pinned; TreeSet collapse contract already correct via tree_cmp dispatch
 (the comparator family audit: TreeMap dedup was the lone violation).
+
+cont.8384: Arrays.sort(Object[], Comparator) verified comparator-dispatched
+(constant-0 oracle: stable order preserved where natural ordering would
+reorder). Comparator-family audit closed: sort paths, TreeMap dedup,
+TreeSet ordering, PQ survival all correct.
