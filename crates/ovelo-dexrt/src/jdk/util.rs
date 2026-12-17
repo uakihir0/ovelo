@@ -4845,6 +4845,20 @@ pub(crate) fn call(
                         _ => Some(Some(V::I32(1))),
                     }
                 }
+                "setExclusiveOwnerThread" | "getExclusiveOwnerThread" => {
+                    // AbstractOwnableSynchronizer owner round-trip —
+                    // custom synchronizers inspect ownership for
+                    // reentrancy bookkeeping.
+                    let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
+                    if name.starts_with("set") {
+                        if let Some(t) = args.get(1).copied() {
+                            pseudo_set(vm, h, crate::jdk::P_DATA5, t);
+                        }
+                        Some(None)
+                    } else {
+                        Some(Some(pseudo_get(vm, h, crate::jdk::P_DATA5).unwrap_or(V::Ref(0))))
+                    }
+                }
                 "releaseShared" => {
                     let h = match args.first() { Some(V::Ref(h)) => *h, _ => 0 };
                     let arg = args.get(1).copied().unwrap_or(V::I32(0));

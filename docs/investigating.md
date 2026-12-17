@@ -56342,3 +56342,6 @@ cont.8516: CollectionCertStoreParameters carrier + width-discipline
 audit — the long-returning surface (File.length/lastModified/time
 mills) verified I64-width throughout; int-width lengths
 (String/collection/JSON) correctly narrow.
+
+cont.8517: AbstractOwnableSynchronizer owner round-trip — custom
+synchronizers' reentrancy bookkeeping.
