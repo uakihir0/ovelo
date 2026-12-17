@@ -57329,3 +57329,5 @@ cont.8700: AtomicReference CAS identity pin — equal-but-distinct object
 fails compareAndSet (java == semantics). Note: Integer.valueOf caches
 WIDE in this runtime (beyond -128..127) — spec-permitted but pinning
 identity tests requires non-interned objects.
+
+cont.8505 VERIFIED 167 uk.megalith.lidar — passive network verification (strong): UK archaeological LiDAR survey app renders real data — correct OS grid reference format (SP 15831 29395, Gloucestershire — SP is the correct 100km square), Round barrow/cairn mound site with computed priority scoring, 28379-site dataset, Leaflet map with correct UK geography (Isle of Man, Wales, Swansea, Cardiff), Environment Agency LiDAR hillshade tiles composited with KDE density overlays. Multi-layer tile + data overlay chain live. Honest caveat: individual site data not independently verified, interaction not tested.
