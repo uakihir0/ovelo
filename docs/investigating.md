@@ -54754,3 +54754,8 @@ onMalformedInput/onUnmappableCharacter were fluent-only discards with
 getters constant REPLACE. Round-trips now per-coder with independent keys
 (u32::MAX-1537/1538); behavioral application of REPORT/REPLACE/IGNORE in
 decode loops remains the documented deeper lane.
+
+cont.8370: XPath useful-subset extended — //tagname expressions collect
+descendant elements by tag (walk_elements_scoped, depth-capped) alongside
+the existing whitespace-strip special case; verified end-to-end through
+DocumentBuilder.parse with a nested 3-item document.

@@ -1978,6 +1978,22 @@ fn collect_whitespace_text_nodes(vm: &Vm, h: u32, out: &mut Vec<V>, depth: usize
     }
 }
 
+fn walk_elements_scoped(vm: &Vm, h: u32, want: &str, found: &mut Vec<V>, depth: usize) {
+    if depth > 256 {
+        return;
+    }
+    if let Some((ty, name, _, _, children, _, _)) = dom_parts(vm, h) {
+        if ty == 1 && (want == "*" || name == want) {
+            found.push(V::Ref(h));
+        }
+        for child in children {
+            if let V::Ref(ch) = child {
+                walk_elements_scoped(vm, ch, want, found, depth + 1);
+            }
+        }
+    }
+}
+
 fn write_string_writer(vm: &mut Vm, writer: V, text: &str) {
     let V::Ref(h) = writer else { return };
     if let Some(Obj::Host {
@@ -2012,6 +2028,18 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 if expr.contains("text()") && expr.contains("normalize-space") {
                     if let Some(V::Ref(doc)) = args.get(2).copied() {
                         collect_whitespace_text_nodes(vm, doc, &mut found, 0);
+                    }
+                } else if let Some(tag) = expr.strip_prefix("//") {
+                    // Useful-subset extension: //tagname collects every
+                    // descendant element with that tag — the most common
+                    // real-world xpath shape in config/manifest processing.
+                    let tag = tag.trim();
+                    if !tag.is_empty()
+                        && tag.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':')
+                    {
+                        if let Some(V::Ref(doc)) = args.get(2).copied() {
+                            walk_elements_scoped(vm, doc, tag, &mut found, 0);
+                        }
                     }
                 }
                 Some(Some(host(
@@ -3441,6 +3469,64 @@ mod xml_negative_index_probe_tests {
         match super::sax_attrs_impl(&mut vm, "getQName", &[attrs, V::I32(5)]) {
             Some(Some(v)) => assert_eq!(v, V::Ref(0), "positive OOB null"),
             _ => panic!("unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod xpath_subset_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// XPath useful-subset extension: //tagname collects descendant
+    /// elements by tag across depth.
+    #[test]
+    fn probe_xpath_tag_subset() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // build a small dom: <root><a><item/></a><item/><b><a><item/></a></b></root>
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let _xml = jstr(&mut vm, "<root><a><item/></a><item/><b><a><item/></a></b></root>");
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"<root><a><item/></a><item/><b><a><item/></a></b></root>".to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        // xpath //item
+        const XP: &str = "Ljavax/xml/xpath/XPath;";
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(fx))) => match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[fx]) {
+                Ok(Some(Some(x))) => x,
+                _ => panic!("newXPath unresolved"),
+            },
+            _ => panic!("xpath factory unresolved"),
+        };
+        let expr = jstr(&mut vm, "//item");
+        match crate::jdk::call(&mut vm, XP, "evaluate", "", &[xp, expr, doc]) {
+            Ok(Some(Some(nl))) => {
+                match crate::jdk::call(&mut vm, "Lorg/w3c/dom/NodeList;", "getLength", "", &[nl]) {
+                    Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "three item elements across depth"),
+                    _ => panic!("getLength unresolved"),
+                }
+            }
+            _ => panic!("xpath evaluate unresolved"),
         }
     }
 }
