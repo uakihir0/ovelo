@@ -850,3 +850,41 @@ mod tests {
         assert_eq!(e.value.as_ref().unwrap().string.as_deref(), Some("Hello"));
     }
 }
+
+#[cfg(test)]
+mod arsc_mutation_fuzz_tests {
+    /// Mutation fuzz on the resource-table parser: random byte flips in
+    /// a minimal valid table must never panic.
+    #[test]
+    fn fuzz_arsc_mutation_no_panic() {
+        // minimal RES_TABLE header: type 0x0002, header 12, then size
+        let mut doc = Vec::new();
+        doc.extend(0x0002u16.to_le_bytes());
+        doc.extend(12u16.to_le_bytes());
+        doc.extend(20u32.to_le_bytes()); // total size
+        doc.extend(1u32.to_le_bytes()); // package count
+        doc.extend(0u64.to_le_bytes()); // padding payload
+        let mut rng: u64 = 0x1234abcd;
+        let mut next = move || {
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (rng >> 33) as u32
+        };
+        for round in 0..300 {
+            let mut mutated = doc.clone();
+            // random length extension sometimes — truncation shapes too
+            if next() % 3 == 0 {
+                mutated.truncate((next() as usize) % (mutated.len() + 1));
+            } else {
+                let pos = (next() as usize) % mutated.len().max(1);
+                if pos < mutated.len() {
+                    mutated[pos] = (next() % 256) as u8;
+                }
+            }
+            let res = std::panic::catch_unwind(|| {
+                let _ = super::parse_arsc(&mutated);
+            });
+            assert!(res.is_ok(), "round {round}: arsc parser panicked");
+        }
+    }
+}
+
