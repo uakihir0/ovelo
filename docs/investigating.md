@@ -56022,3 +56022,11 @@ static typed trampoline 85-88ns → 80-84ns/invoke; constructor trampoline
 also trended downward but remained noise-dominated. Regression pin forces
 the lane off and proves a compiled zero-arg leaf still returns exactly
 through the typed trampoline.
+
+cont.8480: method-level corpus coverage scan lands (ovelo-dex example
+methoduse — proper instruction decoding, 99 dex files, 2.5M+ invoke
+references ranked). First yield: SeekableByteChannel-typed dispatch
+missed the channel lane entirely (funnel listed concrete classes
+only) — funnel now covers the full byte-channel interface family,
+isOpen arm added (was missing), and FileChannel.open(path, opts)
+implemented with varargs-array expansion and CREATE/WRITE honoring.

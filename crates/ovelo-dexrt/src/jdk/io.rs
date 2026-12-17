@@ -1047,8 +1047,62 @@ pub(crate) fn call(
         || class == "Ljava/nio/channels/Channel;"
         || class == "Ljava/nio/channels/ReadableByteChannel;"
         || class == "Ljava/nio/channels/WritableByteChannel;"
+        || class == "Ljava/nio/channels/SeekableByteChannel;"
+        || class == "Ljava/nio/channels/ByteChannel;"
+        || class == "Ljava/nio/channels/ScatteringByteChannel;"
+        || class == "Ljava/nio/channels/GatheringByteChannel;"
+        || class == "Ljava/nio/channels/InterruptibleChannel;"
     {
         match name {
+            "open" => {
+                // java 7 NIO.2 direct static: FileChannel.open(path, opts).
+                // WRITE/APPEND-capable when any write-ish option is
+                // present; CREATE honored. READ-only otherwise.
+                let p = args.first().copied().unwrap_or(V::Ref(0));
+                let path = path_text(vm, p).or_else(|| sv(vm, p)).unwrap_or_default();
+                let mut write = false;
+                let mut create = false;
+                // varargs arrive as a single array reference (the dex
+                // calling shape) — expand it; bare arguments are also
+                // accepted for direct-lane calls.
+                let mut vals: Vec<V> = Vec::new();
+                for a in args.iter().skip(1) {
+                    let mut expanded = false;
+                    if let V::Ref(ah) = a {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get(*ah) {
+                            vals.extend(data.iter().copied());
+                            expanded = true;
+                        }
+                    }
+                    if !expanded {
+                        vals.push(*a);
+                    }
+                }
+                for a in vals {
+                    let nm = sv(vm, a).unwrap_or_default();
+                    if matches!(nm.as_str(), "WRITE" | "APPEND" | "READ_WRITE") {
+                        write = true;
+                    }
+                    if nm == "CREATE" || nm == "CREATE_NEW" {
+                        create = true;
+                    }
+                }
+                let hp = fspath(vm, &path);
+                let mut oo = std::fs::OpenOptions::new();
+                oo.read(true);
+                if write {
+                    oo.write(true);
+                }
+                if create {
+                    oo.create(true);
+                }
+                match oo.open(&hp) {
+                    Ok(f) => return Ok(Some(Some(host(vm, "Ljava/nio/channels/FileChannel;", HostState::File(f))))),
+                    Err(_) => {
+                        return Err(throw_fs(vm, "Ljava/nio/file/NoSuchFileException;", &path));
+                    }
+                }
+            }
             // transferFrom(ReadableByteChannel src, long position, long count)
             // — honest copy when the source is a host file-backed channel
             // or a Channels.newChannel wrapper around a host File stream:
@@ -1397,6 +1451,21 @@ pub(crate) fn call(
                     _ => 0,
                 };
                 Some(Some(V::I64(p as i64)))
+            }
+            "isOpen" => {
+                // java: open until close() — the close arm clears the
+                // File state, so its presence IS the open bit. Channels
+                // minted without file backing (socket-adjunct shells)
+                // report open until closed as well.
+                let this = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let open = match vm.heap.get(this) {
+                    Some(Obj::Host { state, .. }) => !matches!(state, HostState::Empty),
+                    _ => true,
+                };
+                Some(Some(V::I32(open as i32)))
             }
             "close" => {
                 let this = match args.first() {
@@ -61462,5 +61531,41 @@ mod follow_redirects_probe_tests {
             _ => panic!("unresolved second"),
         };
         assert_eq!(g2, 0, "static default initializes fresh instance reads");
+    }
+}
+
+#[cfg(test)]
+mod seekable_channel_funnel_probe_tests {
+    /// Interface-typed dispatch: SeekableByteChannel-typed calls must
+    /// reach the channel lane (the funnel historically listed only the
+    /// concrete classes — corpus scan: 115 method refs flow through the
+    /// interface).
+    #[test]
+    fn probe_seekable_byte_channel_dispatch() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SBC: &str = "Ljava/nio/channels/SeekableByteChannel;";
+        let ch = crate::jdk::host(&mut vm, "Ljava/nio/channels/FileChannel;", crate::value::HostState::Empty);
+        // isOpen through the interface type must resolve (stub lanes
+        // answer null/unresolved otherwise)
+        let r = crate::jdk::call(&mut vm, SBC, "isOpen", "", &[ch]);
+        match r {
+            Ok(Some(Some(V::I32(_)))) => {}
+            other => panic!("SeekableByteChannel-typed isOpen unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        let p = crate::jdk::call(&mut vm, SBC, "position", "", &[ch]);
+        match p {
+            Ok(Some(Some(_))) => {}
+            other => panic!("SeekableByteChannel-typed position unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
     }
 }
