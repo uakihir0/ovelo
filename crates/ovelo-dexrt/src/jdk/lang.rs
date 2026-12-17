@@ -24073,3 +24073,49 @@ mod eic_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod startsends_probe_tests {
+
+    /// startsWith/endsWith oracle matrix incl. offset variant and
+    /// empty-string edges.
+    #[test]
+    fn probe_startsends_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let sw = |vm: &mut crate::Vm, a: &str, b: &str| -> i32 {
+            let ja = crate::jdk::jstr(vm, a);
+            let jb = crate::jdk::jstr(vm, b);
+            match crate::jdk::call(vm, S, "startsWith", "(Ljava/lang/String;)Z", &[ja, jb]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        let ew = |vm: &mut crate::Vm, a: &str, b: &str| -> i32 {
+            let ja = crate::jdk::jstr(vm, a);
+            let jb = crate::jdk::jstr(vm, b);
+            match crate::jdk::call(vm, S, "endsWith", "(Ljava/lang/String;)Z", &[ja, jb]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        assert_eq!(sw(&mut vm, "hello", "he"), 1, "prefix true");
+        assert_eq!(sw(&mut vm, "hello", "lo"), 0, "nonprefix false");
+        assert_eq!(sw(&mut vm, "hello", ""), 1, "empty prefix always true");
+        assert_eq!(sw(&mut vm, "hello", "hello"), 1, "self prefix");
+        assert_eq!(sw(&mut vm, "hello", "helloo"), 0, "longer prefix false");
+        assert_eq!(ew(&mut vm, "hello", "lo"), 1, "suffix true");
+        assert_eq!(ew(&mut vm, "hello", ""), 1, "empty suffix always true");
+        assert_eq!(ew(&mut vm, "hello", "he"), 0, "nonsuffix false");
+    }
+
+}

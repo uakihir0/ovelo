@@ -57401,3 +57401,5 @@ cont.8512 INPUT METHOD STATUS: semantic clickview input works NOW (VLC, bullseye
 
 cont.8714: equalsIgnoreCase unicode matrix pin — ascii+unicode fold,
 length mismatch.
+
+cont.8715: startsWith/endsWith matrix pin — empty-string edges exact.
