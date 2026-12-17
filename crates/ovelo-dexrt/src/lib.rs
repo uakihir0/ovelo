@@ -1086,7 +1086,11 @@ fn lane_census_recvkind(vm: &Vm, callee_midx: GIdx, recv: u32) {
     }
 }
 
+<<<<<<< HEAD
 #[cfg(test)]
+=======
+#[cfg(feature = "lanecensus")]
+>>>>>>> origin/liblint-main-repair
 fn lane_census_note(vm: &Vm, callee_midx: GIdx, kind_tag: u64, hit: bool) {
     use std::sync::{LazyLock, Mutex};
     static TABLE: LazyLock<Mutex<hashbrown::HashMap<(GIdx, u8, bool), u64>>> =
@@ -1851,12 +1855,23 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
             // fp==44/45 — Boolean/Integer unboxing on host slot receivers.
             if fp == 44 && nargs == 1 && !null_receiver {
+<<<<<<< HEAD
                 if let Some(crate::value::Obj::Host {
                     state: crate::value::HostState::Slot(V::I32(x)),
                     ..
                 }) = vm.heap.get(raw[0] as u32)
                 {
                     let x = *x;
+=======
+                let unboxed = match vm.heap.get(raw[0] as u32) {
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::Slot(V::I32(x)),
+                        ..
+                    }) => Some(*x),
+                    _ => None,
+                };
+                if let Some(x) = unboxed {
+>>>>>>> origin/liblint-main-repair
                     fp_note(vm);
                     #[cfg(test)]
                     {
@@ -1866,12 +1881,23 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
             }
             if fp == 45 && nargs == 1 && !null_receiver {
+<<<<<<< HEAD
                 if let Some(crate::value::Obj::Host {
                     state: crate::value::HostState::Slot(V::I32(x)),
                     ..
                 }) = vm.heap.get(raw[0] as u32)
                 {
                     let x = *x;
+=======
+                let unboxed = match vm.heap.get(raw[0] as u32) {
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::Slot(V::I32(x)),
+                        ..
+                    }) => Some(*x),
+                    _ => None,
+                };
+                if let Some(x) = unboxed {
+>>>>>>> origin/liblint-main-repair
                     fp_note(vm);
                     #[cfg(test)]
                     {
@@ -3466,7 +3492,12 @@ pub struct Vm {
     /// `(canon_f, pos)` — the position is hierarchy-stable (shared-prefix
     /// layout) so one lookup serves every receiver class. Replaces two
     /// hashbrown hits (canon_field + slot_pos_of) with one.
+<<<<<<< HEAD
     iget_pos_cache: std::cell::RefCell<IgetPosCache>,
+=======
+    #[allow(clippy::type_complexity)]
+    iget_pos_cache: std::cell::RefCell<hashbrown::HashMap<u64, (GIdx, Option<(u32, u32)>)>>,
+>>>>>>> origin/liblint-main-repair
     /// `midx` → registered host impl — `host_named` decoded the ref's
     /// name+proto and re-ran assignability on every unresolved invoke.
     host_named_cache: std::cell::RefCell<HashMap<GIdx, Option<HostCall>>>,
@@ -3508,9 +3539,18 @@ pub struct Vm {
     /// Negative decisions are deliberately not cached:
     /// class initialization and lazy compilation are monotonic in the useful
     /// direction, while host registrations explicitly clear this cache.
+<<<<<<< HEAD
     aot_lane_cache: std::cell::RefCell<AotLaneCache>,
     /// Test-only lane path witnesses. Kept per VM because unit tests run in
     /// parallel and global counters make lane-exercise pins vacuous.
+=======
+    #[allow(clippy::type_complexity)]
+    aot_lane_cache: std::cell::RefCell<hashbrown::HashMap<(GIdx, u8, u64), (AotFn, GIdx, u16, u16, bool)>>,
+    /// Test-only lane path witnesses. Kept per VM because unit tests run in
+    /// parallel and global counters make lane-exercise pins vacuous. Writes
+    /// must live in production paths so tests can observe lane behavior —
+    /// the reads are cfg(test)-only, hence the allow.
+>>>>>>> origin/liblint-main-repair
     #[allow(dead_code)]
     aot_lane_hits: std::cell::Cell<u64>,
     #[allow(dead_code)]

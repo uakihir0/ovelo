@@ -1720,12 +1720,12 @@ pub(crate) fn call(
                 // extract the buffer contents: HostState::Bytes with a
                 // position cursor is the dominant shape — honor the
                 // position pseudo when present.
-                let (bytes, _pos) = match vm.heap.get(bufh) {
+                let bytes = match vm.heap.get(bufh) {
                     Some(Obj::Host {
                         state: HostState::Bytes(b, pos),
                         ..
-                    }) => (b.as_ref()[(*pos).min(b.len())..].to_vec(), *pos),
-                    _ => (Vec::new(), 0),
+                    }) => b.as_ref()[(*pos).min(b.len())..].to_vec(),
+                    _ => Vec::new(),
                 };
                 use std::io::Write as _;
                 let mut write_failed = false;
