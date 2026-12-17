@@ -57147,3 +57147,5 @@ read-through.
 
 cont.8665: wrapper cache identity pin — Integer(-128..127) and Boolean
 valueOf return cached objects (java identity contract held).
+
+cont.8666: Collections.sort oracle fuzz — exact ordering.

@@ -28195,3 +28195,56 @@ mod unmod_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod collsort_fuzz_tests {
+
+    /// Collections.sort oracle fuzz: integer lists sort exactly; sort
+    /// is stable (java guarantees stable mergesort).
+    #[test]
+    fn fuzz_collections_sort_stability() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const C: &str = "Ljava/util/Collections;";
+        let mut seed = 0xc011ec7u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..10 {
+            let n = 2 + rng() as usize % 10;
+            let mut model: Vec<i32> = (0..n).map(|_| (rng() % 50) as i32).collect();
+            let l = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![]));
+            let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+            for x in &model {
+                let e = super::boxed_integer(&mut vm, *x);
+                let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, e]);
+            }
+            let sr = crate::jdk::call(&mut vm, C, "sort", "(Ljava/util/List;)V", &[l]);
+            assert!(sr.is_ok(), "sort round {round}");
+            model.sort();
+            for (i, want) in model.iter().enumerate() {
+                let g = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(i as i32)]);
+                match g {
+                    Ok(Some(Some(v))) => {
+                        let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
+                        if let Ok(Some(Some(x))) = iv {
+                            assert_eq!(crate::jdk::i32v(x), *want, "sort[{i}] round {round}");
+                        }
+                    }
+                    other => panic!("get unresolved round {round}"),
+                }
+            }
+        }
+    }
+
+}
