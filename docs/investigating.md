@@ -57388,3 +57388,6 @@ OVELO_NO_MAP_PUT_LANE. 2973 tests green, 23 fp pins, clippy 0.
 
 cont.8711: parseX whitespace rejection pin — java throws on leading/
 trailing whitespace, accepts plus sign.
+
+cont.8712: Double.toString special-value oracle — NaN/Infinity/-0.0
+exact, integral .0 suffix.

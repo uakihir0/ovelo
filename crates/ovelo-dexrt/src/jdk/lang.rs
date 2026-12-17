@@ -23959,3 +23959,38 @@ mod parsews_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod dblspecial_probe_tests {
+
+    /// Double.toString special values: NaN, Infinity, -Infinity, -0.0
+    /// format exactly as java specifies.
+    #[test]
+    fn probe_double_special_tostring() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/lang/Double;";
+        let ts = |vm: &mut crate::Vm, x: f64| -> String {
+            match crate::jdk::call(vm, D, "toString", "(D)Ljava/lang/String;", &[V::F64(x)]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        assert_eq!(ts(&mut vm, f64::NAN), "NaN", "NaN exact");
+        assert_eq!(ts(&mut vm, f64::INFINITY), "Infinity", "+inf exact");
+        assert_eq!(ts(&mut vm, f64::NEG_INFINITY), "-Infinity", "-inf exact");
+        assert_eq!(ts(&mut vm, -0.0), "-0.0", "negative zero keeps sign");
+        assert_eq!(ts(&mut vm, 0.0), "0.0", "positive zero");
+        // integral doubles get .0 suffix in java
+        assert_eq!(ts(&mut vm, 42.0), "42.0", "integral .0 suffix");
+    }
+
+}
