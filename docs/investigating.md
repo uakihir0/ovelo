@@ -56431,3 +56431,5 @@ now; the pin updated to assert the throw itself as proof of dispatch
 (stronger evidence than the original resolution-only check).
 
 cont.8529: transferTo oracle-verified end-to-end channel→channel.
+
+cont.8484 slate.launcher VERIFIED 151 (passive-system, ground-truthed). Launcher renders the full installed-app drawer alphabetically: 0x54ask, 10-bit Clock Widget, 12345 - Learn Counting, 1List, 1toX, 2026 Football Fixtures Widget, 2048, Aard 2, AAT, ABCore, AndrOBD, AndroDNS, AndroidPermissions — all real corpus apps present in ~/.ovelo/store/apps (2157 installed), alphabetical ordering correct including digits-before-letters collation. PackageManager query → label resolution → sort → render chain live. Honest defect: no app icons rendered (text-only rows). Screenshot app-slate-launcher-app-enumeration.
