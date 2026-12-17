@@ -54447,6 +54447,20 @@ lesson re-confirmed: probe receivers must be created with the right
 HostState shape — host(...Empty) + <init> does not convert ArrayList into
 List state, producing misleading unresolved/IOOBE evidence.
 
+cont.8279 — esw selection-fix verification remains INCONCLUSIVE but the
+failure shape is now precise: package-name red herring resolved (correct
+name v4lpt.vpt.f036.esw); form navigation reproduces reliably (red oval
+tap → event form with correct today 2026-12-16 Wed preview — note the
+weekday/date rendering is correct). However `type` keys NEVER arrive in
+the Title field across repeated attempts, while the SAME binary types
+fine into deadhash/kinnaid/opencalculator fields. So the input-dispatch
+intermittency has an app-or-field-specific component, not just global
+pacing. The pre-fix reversed text proves keys once reached this field —
+either focus acquisition or key dispatch for this form regressed/changed.
+Selection fix itself remains unverified end-to-end. Control note: no
+esw regression — earlier "boot failures" were a wrong package name in
+my scripts (de.v4lpt.esw vs v4lpt.vpt.f036.esw), not a runtime change.
+
 cont.8353 (defect #230): stream fallback lane answered skip/ready/
 markSupported with constants blind to Chars-backed reader state — skip
 never consumed input, ready never fired, CharArrayReader/StringReader/
