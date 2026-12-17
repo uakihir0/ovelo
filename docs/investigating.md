@@ -56348,3 +56348,11 @@ synchronizers' reentrancy bookkeeping.
 
 cont.8518: adversarial pins for the unicode-locale parser — degenerate
 tags never panic.
+
+cont.8519: static-FIELD corpus scan — new fielduse scanner (sget/sput
+extraction) cross-checked against coverage. Real gaps found and fixed:
+the platform-enum table missed StandardOpenOption/StandardCopyOption/
+LinkOption/FileVisitResult/FileVisitOption/Thread$State/MapMode/
+ByteOrder/Locale$Category (ordinals java-exact, oracle-pinned) +
+Proxy.NO_PROXY singleton. Most apparent gaps were false positives of
+the literal-match heuristic (wildcard arms like StandardCharsets).

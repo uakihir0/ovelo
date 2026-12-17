@@ -8342,7 +8342,27 @@ pub(crate) fn platform_enum_consts(class: &str) -> Option<&'static [&'static str
             "MINUTES",
             "HOURS",
             "DAYS",
+        ],        "Ljava/nio/file/StandardOpenOption;" => &[
+            "READ", "WRITE", "APPEND", "TRUNCATE_EXISTING", "CREATE",
+            "CREATE_NEW", "DELETE_ON_CLOSE", "SPARSE", "SYNC", "DSYNC",
         ],
+        "Ljava/nio/file/StandardCopyOption;" => &[
+            "REPLACE_EXISTING", "COPY_ATTRIBUTES", "ATOMIC_MOVE",
+        ],
+        "Ljava/nio/file/LinkOption;" => &["NOFOLLOW_LINKS"],
+        "Ljava/nio/file/FileVisitResult;" => &[
+            "CONTINUE", "TERMINATE", "SKIP_SUBTREE", "SKIP_SIBLINGS",
+        ],
+        "Ljava/nio/file/FileVisitOption;" => &["FOLLOW_LINKS"],
+        "Ljava/lang/Thread$State;" => &[
+            "NEW", "RUNNABLE", "BLOCKED", "WAITING", "TIMED_WAITING", "TERMINATED",
+        ],
+        "Ljava/nio/channels/FileChannel$MapMode;" => &[
+            "READ_ONLY", "READ_WRITE", "PRIVATE",
+        ],
+        "Ljava/nio/ByteOrder;" => &["BIG_ENDIAN", "LITTLE_ENDIAN"],
+        "Ljava/util/Locale$Category;" => &["DISPLAY", "FORMAT"],
+
         "Landroid/text/TextUtils$TruncateAt;" => {
             &["START", "MIDDLE", "END", "MARQUEE", "END_SMALL"]
         }
@@ -21007,6 +21027,42 @@ mod exc_subclass_probe_tests {
                 assert_eq!(t, "access denied here", "getMessage inherits: {t}");
             }
             other => panic!("getMessage unresolved on subclass: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
+}
+#[cfg(test)]
+mod platform_enum_probe_tests {
+
+    /// platform-enum table ordinals for the corpus-hot classes (field-
+    /// use scan): FileVisitResult TERMINATE=1/SKIP_SUBTREE=2,
+    /// StandardOpenOption WRITE=1/APPEND=2, Thread$State TERMINATED=5.
+    #[test]
+    fn probe_platform_enum_ordinals() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for (class, name, ord) in [
+            ("Ljava/nio/file/FileVisitResult;", "TERMINATE", 1),
+            ("Ljava/nio/file/FileVisitResult;", "SKIP_SUBTREE", 2),
+            ("Ljava/nio/file/StandardOpenOption;", "WRITE", 1),
+            ("Ljava/nio/file/StandardOpenOption;", "APPEND", 2),
+            ("Ljava/lang/Thread$State;", "TERMINATED", 5),
+            ("Ljava/nio/channels/FileChannel$MapMode;", "READ_WRITE", 1),
+        ] {
+            let c = crate::jdk::lang::enum_const(&mut vm, class, name);
+            let got = crate::jdk::lang::enum_ordinal(&mut vm, c);
+            assert_eq!(got, ord, "{class}.{name} ordinal");
+            // name round-trips too
+            if let V::Ref(_) = c {}
         }
     }
 

@@ -6042,6 +6042,11 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
         ("Landroid/os/Environment;", "DIRECTORY_AUDIOBOOKS") => {
             return Some(jstr(vm, "Audiobooks"));
         }
+        ("Ljava/net/Proxy;", "NO_PROXY") => {
+            // java: singleton proxy instance of type DIRECT — apps
+            // compare against it by identity/equality.
+            return Some(crate::jdk::fw_singleton(vm, "Ljava/net/Proxy;"));
+        }
         ("Ljava/lang/Boolean;", "TRUE") => return Some(boxed_boolean(vm, true)),
         ("Ljava/lang/Boolean;", "FALSE") => return Some(boxed_boolean(vm, false)),
         (o, "TYPE") if lang::primitive_type(o) => {
