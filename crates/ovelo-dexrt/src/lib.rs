@@ -1618,8 +1618,9 @@ pub(crate) unsafe extern "C" fn ovelo_alloc_trampoline(
     let vm = aot_mem_service_vm!(trap, "dexrt.aot.alloc.no_vm");
     let r: Rt<u32> = (|| {
         if kind == 0 {
-            vm.ensure_init(type_gidx)?;
-            let h = if vm.def_of(type_gidx).is_none() {
+            let alloc_meta = vm.alloc_meta(type_gidx);
+            vm.ensure_init_canonical(alloc_meta.canon)?;
+            let h = if !alloc_meta.has_dex_def {
                 let desc = vm.type_desc_of(type_gidx).map_err(E::Vm)?;
                 let state = Vm::host_state_for(&desc);
                 vm.heap.alloc(Obj::Host {
@@ -1901,6 +1902,18 @@ type MethodTables = hashbrown::HashMap<GIdx, MCode>;
 type MCode = std::rc::Rc<(std::rc::Rc<ovelo_dex::CodeItem>, std::rc::Rc<Vec<Insn>>, std::rc::Rc<Vec<u32>>)>;
 /// `(object class, canon field)` → `(slot, layout len)` dense-write cache.
 type FieldSlots = hashbrown::HashMap<(GIdx, GIdx), Option<(u32, u32)>>;
+
+/// Immutable per-class facts needed by object allocation. Keyed by the
+/// type reference used at the allocation site so a hit avoids both
+/// canonicalization and descriptor decoding; cleared when a dex is added.
+#[derive(Clone, Copy)]
+struct AllocMeta {
+    canon: GIdx,
+    has_dex_def: bool,
+    internable_lambda: bool,
+    is_view: bool,
+    is_group: bool,
+}
 
 /// DEX interpreter over one or more [`DexFile`]s (multi-dex apps) —
 /// heap, threads, and interpreter state for one guest.
@@ -2380,6 +2393,7 @@ pub struct Vm {
     /// `GIdx` → descriptor — `type_desc_of` re-decoded the MUTF-8 string
     /// table on every call; assignability/super walks issue it per hop.
     type_desc_cache: std::cell::RefCell<HashMap<GIdx, Option<std::rc::Rc<str>>>>,
+    alloc_meta_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, AllocMeta>>,
     /// cont.1811: memoized org/json `put` boolean-param positions per
     /// method. The scan below resolves method+class+proto+param
     /// descriptors on EVERY builtin invoke — a pure constant-factor tax
@@ -3743,6 +3757,7 @@ impl Vm {
             chain_cache_num: std::cell::RefCell::new(HashMap::new()),
             assignable_cache: std::cell::RefCell::new(HashMap::new()),
             type_desc_cache: std::cell::RefCell::new(HashMap::new()),
+            alloc_meta_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             super_desc_cache: std::cell::RefCell::new(HashMap::new()),
             assignable_desc_cache: std::cell::RefCell::new(HashMap::new()),
             typevar_cache: std::cell::RefCell::new(HashMap::new()),
@@ -3820,6 +3835,7 @@ impl Vm {
         self.chain_cache_num.borrow_mut().clear();
         self.assignable_cache.borrow_mut().clear();
         self.type_desc_cache.borrow_mut().clear();
+        self.alloc_meta_cache.borrow_mut().clear();
         self.super_desc_cache.borrow_mut().clear();
         self.assignable_desc_cache.borrow_mut().clear();
         self.proto_sig_cache.borrow_mut().clear();
@@ -5181,17 +5197,13 @@ impl Vm {
     /// `is_viewish` drops their View builtins (`measure`/`layout` become
     /// silent no-ops and the subtree collapses to 0×0).
     fn mark_view_alloc(&mut self, h: u32, ty: GIdx) {
-        let Some(view_ty) = self.type_index_of("Landroid/view/View;") else {
-            return;
-        };
-        if !self.assignable(ty, view_ty) {
+        let meta = self.alloc_meta(ty);
+        if !meta.is_view {
             return;
         }
         jdk::pseudo_set(self, h, jdk::view::P_IS_VIEW, V::I32(1));
-        if let Some(group_ty) = self.type_index_of("Landroid/view/ViewGroup;") {
-            if self.assignable(ty, group_ty) {
-                jdk::pseudo_set(self, h, jdk::view::P_IS_GROUP, V::I32(1));
-            }
+        if meta.is_group {
+            jdk::pseudo_set(self, h, jdk::view::P_IS_GROUP, V::I32(1));
         }
     }
 
@@ -5459,33 +5471,58 @@ impl Vm {
         rc
     }
 
-    pub(crate) fn alloc_instance_interned(&mut self, ty: GIdx) -> u32 {
+    fn alloc_meta(&self, ty: GIdx) -> AllocMeta {
+        if let Some(hit) = self.alloc_meta_cache.borrow().get(&ty).copied() {
+            return hit;
+        }
+        let canon = self.canon(ty);
         let captureless_lambda = self
-            .type_desc_of(ty)
+            .type_desc_rc(canon)
             .map(|d| d.contains("$$ExternalSyntheticLambda") || d.contains("-$$Lambda"))
             .unwrap_or(false);
-        if captureless_lambda {
-            let ty_c = self.canon(ty);
+        let has_dex_def = self.def_of(canon).is_some();
+        let internable_lambda = captureless_lambda
+            && self
+                .class_data_of(canon)
+                .map(|d| d.map(|d| d.instance_fields.is_empty()).unwrap_or(false))
+                .unwrap_or(false);
+        let is_view = self
+            .type_index_of("Landroid/view/View;")
+            .is_some_and(|view_ty| self.assignable(canon, view_ty));
+        let is_group = self
+            .type_index_of("Landroid/view/ViewGroup;")
+            .is_some_and(|group_ty| self.assignable(canon, group_ty));
+        let out = AllocMeta {
+            canon,
+            has_dex_def,
+            internable_lambda,
+            is_view,
+            is_group,
+        };
+        if let Ok(mut cache) = self.alloc_meta_cache.try_borrow_mut() {
+            cache.insert(ty, out);
+        }
+        out
+    }
+
+    pub(crate) fn alloc_instance_interned(&mut self, ty: GIdx) -> u32 {
+        let meta = self.alloc_meta(ty);
+        let ty_c = meta.canon;
+        if meta.internable_lambda {
             if let Some(hit) = self.lambda_intern.get(&ty_c) {
                 return *hit;
             }
-            let empty = self
-                .class_data_of(ty_c)
-                .map(|d| d.map(|d| d.instance_fields.is_empty()).unwrap_or(false))
-                .unwrap_or(false);
-            if empty {
-                let h = self.heap.alloc(Obj::Instance {
-                                            slots: Box::default(),
-                    class_idx: ty_c,
-                    fields: hashbrown::HashMap::new(),
-                });
-                self.lambda_intern.insert(ty_c, h);
-                return h;
-            }
+            let h = self.heap.alloc(Obj::Instance {
+                slots: Box::default(),
+                class_idx: ty_c,
+                fields: hashbrown::HashMap::new(),
+            });
+            self.lambda_intern.insert(ty_c, h);
+            return h;
         }
         self.heap.alloc(Obj::Instance {
-                            slots: Box::default(),
-            class_idx: self.canon(ty),
+            slots: Box::default(),
+            class_idx: ty_c,
             fields: hashbrown::HashMap::new(),
         })
     }
@@ -11137,6 +11174,13 @@ impl Vm {
     /// `clinit` states: 0 = new, 1 = running, 2 = done, 3 = failed.
     fn ensure_init(&mut self, class_idx: GIdx) -> Rt<()> {
         let class_idx = self.canon(class_idx);
+        self.ensure_init_canonical(class_idx)
+    }
+
+    /// `ensure_init` for an already-canonical class index. Allocation uses
+    /// this with the class metadata cache so repeated object creation does
+    /// not decode/canonicalize the descriptor twice per instance.
+    fn ensure_init_canonical(&mut self, class_idx: GIdx) -> Rt<()> {
         let rt = self.classes.entry(class_idx).or_default();
         match rt.clinit {
             2 => return Ok(()),
@@ -20065,12 +20109,13 @@ impl Vm {
                         }
                     }
                 }
-                self.ensure_init(ty)?;
+                let alloc_meta = self.alloc_meta(ty);
+                self.ensure_init_canonical(alloc_meta.canon)?;
                 // A type with no class_def is a host-provided framework/JDK
                 // class: allocate a Host object whose builtin state matches
                 // the descriptor (StringBuilder buffer, collection, …) —
                 // methods dispatch to builtins via call_builtin.
-                let h = if self.def_of(ty).is_none() {
+                let h = if !alloc_meta.has_dex_def {
                     let desc = self.type_desc_of(ty).map_err(E::Vm)?;
                     let state = Self::host_state_for(&desc);
                     self.heap.alloc(Obj::Host {
@@ -26407,6 +26452,89 @@ mod tests {
         assert_eq!(fp("Landroidx/compose/runtime/IntStack;", "pop", 0), 27, "IntStack.pop = 20+7");
         assert_eq!(fp("LOrdered;", "ordinary", 0), 0, "ordinary method must be fp 0");
         assert_eq!(fp("Landroidx/compose/runtime/IntStack;", "pop", 0), 27, "memo stability");
+    }
+
+    /// Allocation metadata must preserve captureless-lambda interning: the
+    /// cache stores the interning decision, not just the canonical class id.
+    #[test]
+    fn alloc_meta_preserves_captureless_lambda_interning() {
+        let lambda = C {
+            ext: false,
+            class: "Lx/$$ExternalSyntheticLambda0;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let stateful = C {
+            ext: false,
+            class: "Lx/$$ExternalSyntheticLambda1;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "captured")],
+            methods: vec![],
+        };
+        let (bytes, ix) = build(&[lambda, stateful]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let lty = ix.t("Lx/$$ExternalSyntheticLambda0;").into();
+        let sty = ix.t("Lx/$$ExternalSyntheticLambda1;").into();
+        let a = vm.alloc_instance_interned(lty);
+        let b = vm.alloc_instance_interned(lty);
+        assert_eq!(a, b, "zero-field captureless lambda must intern");
+        let c = vm.alloc_instance_interned(sty);
+        let d = vm.alloc_instance_interned(sty);
+        assert_ne!(c, d, "lambda with captured state must allocate distinctly");
+    }
+
+    /// Allocation metadata caches the view/group assignability decision
+    /// without changing the pseudo markers written at allocation time.
+    #[test]
+    fn alloc_meta_preserves_view_marker_classification() {
+        let viewish = C {
+            ext: false,
+            class: "Lx/AllocMetaView;",
+            sup: Some("Landroid/view/View;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let groupish = C {
+            ext: false,
+            class: "Lx/AllocMetaGroup;",
+            sup: Some("Landroid/view/ViewGroup;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let plain = C {
+            ext: false,
+            class: "Lx/AllocMetaPlain;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let (bytes, ix) = build(&[viewish, groupish, plain]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let vty = ix.t("Lx/AllocMetaView;").into();
+        let gty = ix.t("Lx/AllocMetaGroup;").into();
+        let pty = ix.t("Lx/AllocMetaPlain;").into();
+        let vh = vm.alloc_instance_interned(vty);
+        vm.mark_view_alloc(vh, vty);
+        assert!(crate::jdk::pseudo_get(&vm, vh, crate::jdk::view::P_IS_VIEW).is_some(), "view marker");
+        assert!(crate::jdk::pseudo_get(&vm, vh, crate::jdk::view::P_IS_GROUP).is_none(), "plain view is not a group");
+        let gh = vm.alloc_instance_interned(gty);
+        vm.mark_view_alloc(gh, gty);
+        assert!(crate::jdk::pseudo_get(&vm, gh, crate::jdk::view::P_IS_VIEW).is_some(), "group is a view");
+        assert!(crate::jdk::pseudo_get(&vm, gh, crate::jdk::view::P_IS_GROUP).is_some(), "group marker");
+        let ph = vm.alloc_instance_interned(pty);
+        vm.mark_view_alloc(ph, pty);
+        assert!(crate::jdk::pseudo_get(&vm, ph, crate::jdk::view::P_IS_VIEW).is_none(), "plain object must stay unmarked");
     }
 
     /// Dense-layout step-1 shadow write (cont.8226): a dex iput on a
