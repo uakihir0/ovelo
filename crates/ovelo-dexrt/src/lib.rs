@@ -1086,6 +1086,7 @@ fn lane_census_recvkind(vm: &Vm, callee_midx: GIdx, recv: u32) {
     }
 }
 
+#[cfg(test)]
 fn lane_census_note(vm: &Vm, callee_midx: GIdx, kind_tag: u64, hit: bool) {
     use std::sync::{LazyLock, Mutex};
     static TABLE: LazyLock<Mutex<hashbrown::HashMap<(GIdx, u8, bool), u64>>> =
@@ -1851,36 +1852,32 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // fp==44/45 — Boolean/Integer unboxing on host slot receivers.
             if fp == 44 && nargs == 1 && !null_receiver {
                 if let Some(crate::value::Obj::Host {
-                    state: crate::value::HostState::Slot(v),
+                    state: crate::value::HostState::Slot(V::I32(x)),
                     ..
                 }) = vm.heap.get(raw[0] as u32)
                 {
-                    if let V::I32(x) = v {
-                        let x = *x;
-                        fp_note(vm);
-                        #[cfg(test)]
-                        {
-                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
-                        }
-                        return (x != 0) as i64;
+                    let x = *x;
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                     }
+                    return (x != 0) as i64;
                 }
             }
             if fp == 45 && nargs == 1 && !null_receiver {
                 if let Some(crate::value::Obj::Host {
-                    state: crate::value::HostState::Slot(v),
+                    state: crate::value::HostState::Slot(V::I32(x)),
                     ..
                 }) = vm.heap.get(raw[0] as u32)
                 {
-                    if let V::I32(x) = v {
-                        let x = *x;
-                        fp_note(vm);
-                        #[cfg(test)]
-                        {
-                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
-                        }
-                        return x as i64;
+                    let x = *x;
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                     }
+                    return x as i64;
                 }
             }
             // fp==46 — String.length ascii fast case, same backing chase
@@ -3015,6 +3012,9 @@ struct AllocMeta {
 }
 
 /// DEX interpreter over one or more [`DexFile`]s (multi-dex apps) —
+type IgetPosCache = hashbrown::HashMap<u64, (GIdx, Option<(u32, u32)>)>;
+type AotLaneCache = hashbrown::HashMap<(GIdx, u8, u64), (AotFn, GIdx, u16, u16, bool)>;
+
 /// heap, threads, and interpreter state for one guest.
 pub struct Vm {
     dexes: Vec<DexFile>,
@@ -3466,7 +3466,7 @@ pub struct Vm {
     /// `(canon_f, pos)` — the position is hierarchy-stable (shared-prefix
     /// layout) so one lookup serves every receiver class. Replaces two
     /// hashbrown hits (canon_field + slot_pos_of) with one.
-    iget_pos_cache: std::cell::RefCell<hashbrown::HashMap<u64, (GIdx, Option<(u32, u32)>)>>,
+    iget_pos_cache: std::cell::RefCell<IgetPosCache>,
     /// `midx` → registered host impl — `host_named` decoded the ref's
     /// name+proto and re-ran assignability on every unresolved invoke.
     host_named_cache: std::cell::RefCell<HashMap<GIdx, Option<HostCall>>>,
@@ -3508,12 +3508,16 @@ pub struct Vm {
     /// Negative decisions are deliberately not cached:
     /// class initialization and lazy compilation are monotonic in the useful
     /// direction, while host registrations explicitly clear this cache.
-    aot_lane_cache: std::cell::RefCell<hashbrown::HashMap<(GIdx, u8, u64), (AotFn, GIdx, u16, u16, bool)>>,
+    aot_lane_cache: std::cell::RefCell<AotLaneCache>,
     /// Test-only lane path witnesses. Kept per VM because unit tests run in
     /// parallel and global counters make lane-exercise pins vacuous.
+    #[allow(dead_code)]
     aot_lane_hits: std::cell::Cell<u64>,
+    #[allow(dead_code)]
     aot_lane_fallbacks: std::cell::Cell<u64>,
+    #[allow(dead_code)]
     aot_fp_lane_hits: std::cell::Cell<u64>,
+    #[allow(dead_code)]
     clinit_fast_hits: std::cell::Cell<u64>,
     /// Permanent negative lane decisions keyed the same way. Only
     /// structural/interception rejects are inserted here; temporary states
@@ -16569,10 +16573,10 @@ impl Vm {
                 static RVF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
                 if let Some(filter) = if inprobes { RVF.get_or_init(|| std::env::var("OVELO_RVDBG").ok()).as_deref() } else { None } {
                     if let Ok(ms) = self.method_sig(midx) {
-                        if ms.0.contains("recyclerview") {
-                            if !filter.is_empty()
-                                && (filter == "all" || ms.1.contains(filter))
-                            {
+                        if ms.0.contains("recyclerview")
+                            && !filter.is_empty()
+                            && (filter == "all" || ms.1.contains(filter))
+                        {
                                 static RVN: std::sync::atomic::AtomicU32 =
                                     std::sync::atomic::AtomicU32::new(0);
                                 let n = RVN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -16583,7 +16587,6 @@ impl Vm {
                                         ms.1
                                     );
                                 }
-                            }
                         }
                     }
                 }
@@ -19713,6 +19716,7 @@ impl Vm {
     /// a callee guest throw or VM error is already in exactly the ABI form
     /// the caller's service-edge dispatch expects.
     #[allow(unsafe_code)]
+    #[allow(clippy::too_many_arguments)]
     unsafe fn run_native_lane(
         &mut self,
         f: AotFn,

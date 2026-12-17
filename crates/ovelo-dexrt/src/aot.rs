@@ -458,7 +458,7 @@ impl Aot {
     /// Whether this compiled frame can reach a runtime-service edge and
     /// therefore must have its backing store registered as a root range.
     pub fn needs_rooting(&self, midx: u64) -> bool {
-        self.meta.get(&midx).map_or(true, |m| m.2)
+        self.meta.get(&midx).is_none_or(|m| m.2)
     }
 
     /// How many methods were compiled.

@@ -1013,20 +1013,18 @@ pub(crate) fn call(
                         b'\n' => break,
                         b'\r' => {
                             // consume a following LF if present
-                            match vm.heap.get_mut(this) {
-                                Some(Obj::Host {
-                                    state: HostState::File(f),
-                                    ..
-                                }) => {
-                                    use std::io::{Read as _, Seek as _};
-                                    let pos = f.stream_position().unwrap_or(0);
-                                    let mut nb = [0u8; 1];
-                                    let n2 = f.read(&mut nb).unwrap_or(0);
-                                    if n2 == 1 && nb[0] != b'\n' {
-                                        let _ = f.seek(std::io::SeekFrom::Start(pos));
-                                    }
+                            if let Some(Obj::Host {
+                                state: HostState::File(f),
+                                ..
+                            }) = vm.heap.get_mut(this)
+                            {
+                                use std::io::{Read as _, Seek as _};
+                                let pos = f.stream_position().unwrap_or(0);
+                                let mut nb = [0u8; 1];
+                                let n2 = f.read(&mut nb).unwrap_or(0);
+                                if n2 == 1 && nb[0] != b'\n' {
+                                    let _ = f.seek(std::io::SeekFrom::Start(pos));
                                 }
-                                _ => {}
                             }
                             break;
                         }
@@ -32988,7 +32986,7 @@ fn deflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 false
             };
             pseudo_set(vm, this, P_DATA, V::I32(nowrap as i32));
-            if level >= 0 && level <= 9 {
+            if (0..=9).contains(&level) {
                 pseudo_set(vm, this, u32::MAX - 1543, V::I32(level));
             }
             let empty = byte_arr(vm, &[]);

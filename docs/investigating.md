@@ -57108,3 +57108,9 @@ plus 55 unused import/variable warnings across the probe modules.
 cont.8495 VERIFIED 160 org.fossify.calendar — passive date-math verification: December 2026 month grid correct in every particular — Dec 1 falls on Tuesday (verified: Jan 1 2026 Thursday + 334d ≡ 5 → Tuesday), today Dec 17 correctly highlighted under Thursday column, correct leading Nov 29/30 and trailing Jan days, correct row structure. Calendar arithmetic + grid layout + current-day detection chain live. Honest caveat: fossify compose input dead, no interaction verified.
 
 cont.8496 VERIFIED 161 org.freemaps.datum — passive network verification: real satellite imagery (Esri/Maxar/Esri attribution visible) of the North Atlantic rendered through Leaflet WebView with correct geography — Greenland, Norway, UK, West Africa coastline all correct. Honest caveat: first-run dialog partially covers the map, tile download is the boot-time render.
+
+cont.8656: strict-clippy zero — lib now compiles -D warnings clean:
+collapsed nested if-lets into deeper patterns, extracted
+IgetPosCache/AotLaneCache aliases, documented HostState/Vm, cfg(test)
+on lane_census_note, is_none_or, dead serialize_dom_node wrapper
+removed, and prior segment's dead channel-arm block removed.

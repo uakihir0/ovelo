@@ -1951,10 +1951,6 @@ fn xml_escape(text: &str, attr: bool) -> String {
 const P_XF_PROPS: u32 = u32::MAX - 1414;
 const P_XF_PARAMS: u32 = u32::MAX - 1415;
 
-fn serialize_dom_node(vm: &Vm, h: u32, out: &mut String, depth: usize) {
-    serialize_dom_node_pretty(vm, h, out, depth, true);
-}
-
 fn serialize_dom_node_pretty(vm: &Vm, h: u32, out: &mut String, depth: usize, pretty: bool) {
     if depth > 256 {
         return;

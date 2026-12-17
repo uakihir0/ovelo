@@ -6014,9 +6014,8 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                         if name == "forEach" {
                             // java: guest consumer exceptions propagate
                             // (host resolution faults stay lenient).
-                            match vm.call_virtual_rt(fh, "accept", &[k, v]) {
-                                Err(crate::E::Throw(hh)) => return Err(crate::E::Throw(hh)),
-                                _ => {}
+                            if let Err(crate::E::Throw(hh)) = vm.call_virtual_rt(fh, "accept", &[k, v]) {
+                                return Err(crate::E::Throw(hh));
                             }
                         } else {
                             // replaceAll: BiFunction.apply(k, v) replaces
@@ -24626,12 +24625,12 @@ mod atomic_arr_width_probe_tests {
         // element isolation
         match crate::jdk::call(&mut vm, ALA, "get", "(I)J", &[a, V::I32(1)]) {
             Ok(Some(Some(v))) => assert_eq!(i64v(v), 0, "other element unaffected"),
-            __ => panic!("get unresolved"),
+            _ => panic!("get unresolved"),
         }
         // getAndIncrement returns prior
         match crate::jdk::call(&mut vm, ALA, "getAndIncrement", "(I)J", &[a, V::I32(0)]) {
             Ok(Some(Some(v))) => assert_eq!(i64v(v), big, "returns pre-increment value"),
-            __ => panic!("getAndIncrement unresolved"),
+            _ => panic!("getAndIncrement unresolved"),
         }
     }
 
@@ -24656,14 +24655,14 @@ mod atomic_arr_width_probe_tests {
         let obj2 = jstr(&mut vm, "replacement");
         match crate::jdk::call(&mut vm, ARA, "compareAndSet", "(ILjava/lang/Object;Ljava/lang/Object;)Z", &[a, V::I32(1), obj, obj2]) {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "cas succeeds with correct expect"),
-            __ => panic!("cas unresolved"),
+            _ => panic!("cas unresolved"),
         }
         match crate::jdk::call(&mut vm, ARA, "get", "(I)Ljava/lang/Object;", &[a, V::I32(1)]) {
             Ok(Some(Some(v))) => {
                 let t = v_to_s(&mut vm, v);
                 assert_eq!(t, "replacement", "cas installed the update");
             }
-            __ => panic!("get unresolved"),
+            _ => panic!("get unresolved"),
         }
     }
 }

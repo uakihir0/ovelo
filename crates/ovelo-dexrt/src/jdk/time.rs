@@ -10460,13 +10460,13 @@ mod iana_dst_probe_tests {
         // getOffset(long) — winter: 2024-01-15T20:00Z → PST -8h
         let winter = crate::jdk::call(&mut vm, TZ, "getOffset", "", &[tz, V::I64(1705348800000)]);
         match winter {
-            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -8 * 3600_000, "winter PST"),
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -8 * 3_600_000, "winter PST"),
             other => panic!("getOffset unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
         }
         // summer: 2024-07-15T20:00Z → PDT -7h
         let summer = crate::jdk::call(&mut vm, TZ, "getOffset", "", &[tz, V::I64(1721073600000)]);
         match summer {
-            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -7 * 3600_000, "summer PDT"),
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -7 * 3_600_000, "summer PDT"),
             _other => panic!("getOffset unresolved"),
         }
     }
