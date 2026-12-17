@@ -57368,3 +57368,17 @@ cont.8708: unused-import hygiene sweep — 8 warnings removed across fuzz
 lanes (iterative bottom-up line removal keeping indices valid).
 
 cont.8709: regex MULTILINE flag pin — ^ matches after newline.
+### cont.8696 fp lane stage 15: volatile int/long reads, Arrays.fill, HashMap.put, Enum.ordinal
+fp69/70 getIntVolatile/getLongVolatile (lane fires only when the stored value
+carries the exact width; shares the host width-aware read via unsafe_read_width_lane),
+fp71-74 Arrays.fill four variants (no-range cannot throw; ranged falls through
+out-of-range preserving the host throw contract), fp75 HashMap.put (both-nonnull
+envelope skips the receiver-desc read since null-rejection can only fire on null
+keys/values; mutation through the index-certified map_put), fp76 Enum.ordinal
+(P_FLAGS pseudo read, same shape as fp62). Regression pin verifies int fill
+write-back, first-put null previous and stored value (probe bytecode: 35c
+register nibbles are C,D,E in the third unit low-to-high; stub methods must
+declare regs covering their own params or dexload rejects reg_idx — the stage-15
+pin initially shipped regs:0 stubs). Kill switches OVELO_NO_ARRAYS_FILL_LANE /
+OVELO_NO_MAP_PUT_LANE. 2973 tests green, 23 fp pins, clippy 0.
+

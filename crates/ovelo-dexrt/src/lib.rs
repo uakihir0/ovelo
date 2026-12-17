@@ -2106,6 +2106,160 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                         return aot_v_bits(old);
                     }
                 }
+                // fp==69/70 — getIntVolatile/getLongVolatile: the host arm
+                // reads through the width-aware path and returns the value
+                // verbatim for plain getters. The lane fires only when the
+                // stored value already carries the exact width — otherwise
+                // the typed path's coercion subtleties apply and it falls
+                // through. Width-normalization in the host arm only touches
+                // zero values of the WRONG width, which cannot appear here.
+                if ul && fp == 69 && nargs == 4 && !null_receiver {
+                    let o = raw[1] as u32;
+                    if o != 0 {
+                        if let V::I32(x) = crate::jdk::lang::unsafe_read_width_lane(vm, o, raw[2], 4) {
+                            fp_note(vm);
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return x as i64;
+                        }
+                    }
+                }
+                if ul && fp == 70 && nargs == 4 && !null_receiver {
+                    let o = raw[1] as u32;
+                    if o != 0 {
+                        if let V::I64(x) = crate::jdk::lang::unsafe_read_width_lane(vm, o, raw[2], 8) {
+                            fp_note(vm);
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return x;
+                        }
+                    }
+                }
+            }
+            // fp 71-74 — Arrays.fill lanes: writes go straight into the
+            // backing Vec exactly as the host arm's iteration does. The
+            // no-range variant cannot throw; the ranged variant falls
+            // through out-of-range so the host arm keeps its exact throw
+            // contract. Object arrays store V::Ref raw — zero is the null
+            // ref — matching the host canonicalization by construction.
+            {
+                static AFLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let afl = *AFLC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_ARRAYS_FILL_LANE").is_none()
+                });
+                if afl && fp == 71 && nargs == 2 {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(raw[0] as u32) {
+                        let v = V::I32(raw[1] as i32);
+                        for e in data.iter_mut() {
+                            *e = v;
+                        }
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return 0;
+                    }
+                }
+                if afl && fp == 72 && nargs == 2 {
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(raw[0] as u32) {
+                        let v = V::Ref(raw[1] as u32);
+                        for e in data.iter_mut() {
+                            *e = v;
+                        }
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return 0;
+                    }
+                }
+                if afl && fp == 73 && nargs == 4 {
+                    let h = raw[0] as u32;
+                    let (ai, bi) = (raw[1] as i32, raw[2] as i32);
+                    let in_range = ai >= 0 && ai <= bi;
+                    if in_range {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
+                            if bi as usize <= data.len() {
+                                let v = V::I32(raw[3] as i32);
+                                for e in data.iter_mut().take(bi as usize).skip(ai as usize) {
+                                    *e = v;
+                                }
+                                fp_note(vm);
+                                #[cfg(test)]
+                                {
+                                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                                }
+                                return 0;
+                            }
+                        }
+                    }
+                }
+                if afl && fp == 74 && nargs == 4 {
+                    let h = raw[0] as u32;
+                    let (ai, bi) = (raw[1] as i32, raw[2] as i32);
+                    let in_range = ai >= 0 && ai <= bi;
+                    if in_range {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
+                            if bi as usize <= data.len() {
+                                let v = V::Ref(raw[3] as u32);
+                                for e in data.iter_mut().take(bi as usize).skip(ai as usize) {
+                                    *e = v;
+                                }
+                                fp_note(vm);
+                                #[cfg(test)]
+                                {
+                                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                                }
+                                return 0;
+                            }
+                        }
+                    }
+                }
+            }
+            // fp==75 — HashMap.put: key and value both non-null means the
+            // host arm can neither throw nor take any null-branch — it is
+            // exactly map_put plus the previous-value return. The mutation
+            // goes through the same index-certified map_put, preserving the
+            // generation invalidation invariant by construction.
+            {
+                static HMLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let hml = *HMLC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_MAP_PUT_LANE").is_none()
+                });
+                if hml && fp == 75 && nargs == 3 && !null_receiver {
+                    let (kh, vh) = (raw[1] as u32, raw[2] as u32);
+                    if kh != 0 && vh != 0 {
+                        let prev = crate::jdk::map_put(vm, raw[0] as u32, V::Ref(kh), V::Ref(vh));
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return aot_v_bits(prev.unwrap_or(V::Ref(0)));
+                    }
+                }
+            }
+            // fp==76 — Enum.ordinal: P_FLAGS pseudo read with the host
+            // arm's exact I32(0) default for non-receiver shapes.
+            if fp == 76 && nargs == 1 && !null_receiver {
+                let ord = crate::jdk::pseudo_get(vm, raw[0] as u32, crate::jdk::P_FLAGS)
+                    .unwrap_or(V::I32(0));
+                if let V::I32(x) = ord {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return x as i64;
+                }
             }
             // fp==21 — StateFlowImpl.getValue: the atomicfu field read plus
             // NULL-sentinel unbox, shared with the invoke-side fastpath
@@ -13330,6 +13484,48 @@ impl Vm {
         // verbatim (no parsing for the already-typed shape).
         if s.0 == "Ljava/lang/Integer;" && s.1 == "<init>" && s.2 == "(I)V" {
             return 68;
+        }
+        // Volatile int/long field reads: the lane shares the host arm's
+        // width-aware read verbatim and fires only when the stored value
+        // already carries the exact width — any other shape falls through
+        // to the full typed dispatch (cont.8678 family).
+        if s.0 == "Lsun/misc/Unsafe;" && s.1 == "getIntVolatile" && s.2 == "(Ljava/lang/Object;J)I" {
+            return 69;
+        }
+        if s.0 == "Lsun/misc/Unsafe;" && s.1 == "getLongVolatile" && s.2 == "(Ljava/lang/Object;J)J" {
+            return 70;
+        }
+        // Arrays.fill: the no-range variant cannot throw at all and the
+        // ranged variant only throws out-of-range — the lane covers the
+        // in-range writes and falls through otherwise so the host arm
+        // reproduces its exact throw behavior.
+        if s.0 == "Ljava/util/Arrays;" && s.1 == "fill" && s.2 == "([II)V" {
+            return 71;
+        }
+        if s.0 == "Ljava/util/Arrays;" && s.1 == "fill" && s.2 == "([Ljava/lang/Object;Ljava/lang/Object;)V" {
+            return 72;
+        }
+        if s.0 == "Ljava/util/Arrays;" && s.1 == "fill" && s.2 == "([IIII)V" {
+            return 73;
+        }
+        if s.0 == "Ljava/util/Arrays;" && s.1 == "fill" && s.2 == "([Ljava/lang/Object;IILjava/lang/Object;)V" {
+            return 74;
+        }
+        // HashMap.put: the lane calls the same index-certified map_put the
+        // host arm uses — mutation-generation invalidation is structurally
+        // preserved. Null-key/value rejection depends on the receiver's
+        // concrete class (Hashtable/TreeMap/ConcurrentHashMap throw), but
+        // rejection can only fire when a key or value IS null — the lane
+        // fires only on the both-non-null shape where the host arm is
+        // exactly map_put + previous-value return, and falls through
+        // otherwise (cont.8678 family).
+        if s.0 == "Ljava/util/HashMap;" && s.1 == "put" && s.2 == "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" {
+            return 75;
+        }
+        // Enum.ordinal: the host arm is a bare P_FLAGS pseudo read with an
+        // I32(0) default — same lane shape as Thread.getId.
+        if s.0 == "Ljava/lang/Enum;" && s.1 == "ordinal" && s.2 == "()I" {
+            return 76;
         }
         // Thread.getId: pure read once the tid is minted; the lane
         // falls through on the minting first call.
@@ -53665,6 +53861,150 @@ mod aot_invoke_tests {
             "getObjectVolatile(arr, 4) must read element 1: {got:?}"
         );
         assert!(vm.aot_fp_lane_hits.get() >= 1, "getObjectVolatile must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_stage15_fill_and_map_put() {
+        method_flags("LFp15Runner;", "probeFillInt", 0x9);
+        method_flags("LFp15Runner;", "probePut", 0x9);
+        let arrays = C {
+            ext: false,
+            class: "Ljava/util/Arrays;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "fill",
+                lits: &[],
+                ret: "V",
+                params: &["[I", "I"],
+                is_virtual: false,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        };
+        let hashmap = C {
+            ext: false,
+            class: "Ljava/util/HashMap;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "put",
+                lits: &[],
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 3,
+                ins: 3,
+                outs: 0,
+                insns: vec![0x0011],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp15Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "probeFillInt",
+                    lits: &[],
+                    ret: "V",
+                    params: &["[I", "I"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x2071, 0x0000, 0x0010, // invoke-static {v0,v1},fill (patched)
+                        0x000e,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probePut",
+                    lits: &[],
+                    ret: "Ljava/lang/Object;",
+                    params: &["Ljava/util/HashMap;", "Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: false,
+                    regs: 4,
+                    ins: 3,
+                    outs: 3,
+                    insns: vec![
+                        0x306e, 0x0000, 0x0321, // invoke-virtual {v1,v2,v3},put (patched)
+                        0x000c, // move-result-object v0
+                        0x0011, // return-object v0
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[arrays, hashmap, runner]);
+        let fi = ix.m("Ljava/util/Arrays;", "fill") as u16;
+        let pm = ix.m("Ljava/util/HashMap;", "put") as u16;
+        let mut fill_done = false;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x2071 if !fill_done => {
+                    bytes[i + 2..i + 4].copy_from_slice(&fi.to_le_bytes());
+                    fill_done = true;
+                }
+                0x306e => {
+                    bytes[i + 2..i + 4].copy_from_slice(&pm.to_le_bytes());
+                }
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 3, "stubs and runner must compile");
+        let arr = vm.heap.alloc(Obj::Array {
+            elem: "I".into(),
+            data: vec![V::I32(0), V::I32(0), V::I32(0)],
+        });
+        let hm = match crate::jdk::host(&mut vm, "Ljava/util/HashMap;", crate::value::HostState::Map(vec![])) {
+            V::Ref(h) => h,
+            _ => panic!("host map ref"),
+        };
+        let k = vm.heap.alloc(Obj::Str("k".into()));
+        let v = vm.heap.alloc(Obj::Str("v".into()));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let r1 = vm.run("LFp15Runner;", "probeFillInt", &[V::Ref(arr), V::I32(7)]);
+        let r3 = vm.run("LFp15Runner;", "probePut", &[V::Ref(hm), V::Ref(k), V::Ref(v)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(r1.is_ok(), "fill probe completes: {r1:?}");
+        let ints = match vm.heap.get(arr) {
+            Some(Obj::Array { data, .. }) => data.clone(),
+            _ => vec![],
+        };
+        assert!(
+            ints.iter().all(|e| matches!(e, V::I32(7))) && ints.len() == 3,
+            "int fill writes 7s: {ints:?}"
+        );
+        assert!(
+            matches!(r3, Ok(Some(V::Ref(0)))),
+            "first put returns null previous: {r3:?}"
+        );
+        let stored = crate::jdk::map_get(&mut vm, hm, V::Ref(k));
+        assert!(
+            matches!(stored, Some(V::Ref(h)) if h == v),
+            "put stores the value: {stored:?}"
+        );
+        assert!(
+            vm.aot_fp_lane_hits.get() >= 2,
+            "stage-15 lanes must hit: {}",
+            vm.aot_fp_lane_hits.get()
+        );
     }
 
     #[test]
