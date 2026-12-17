@@ -65286,3 +65286,59 @@ mod regex_python_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod urlcodec_fuzz_tests {
+
+    /// URL encode/decode round-trip fuzz: random strings with special
+    /// characters round-trip exactly through the runtime encoder pair.
+    #[test]
+    fn fuzz_urlcodec_roundtrip_random() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ENC: &str = "Ljava/net/URLEncoder;";
+        const DEC: &str = "Ljava/net/URLDecoder;";
+        let mut seed = 0xdecdau64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pool: Vec<char> = "ab %+&=/xyz09".chars().collect();
+        for round in 0..20 {
+            let len = 1 + rng() as usize % 8;
+            let text: String = (0..len).map(|_| pool[(rng() as usize) % pool.len()]).collect();
+            let tj = crate::jdk::jstr(&mut vm, &text);
+            let uj = crate::jdk::jstr(&mut vm, "UTF-8");
+            let er = crate::jdk::call(&mut vm, ENC, "encode", "", &[tj, uj]);
+            let encoded = match er {
+                Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+                other => panic!("encode unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            // decode back
+            let ej = crate::jdk::jstr(&mut vm, &encoded);
+            let uj2 = crate::jdk::jstr(&mut vm, "UTF-8");
+            let dr = crate::jdk::call(&mut vm, DEC, "decode", "", &[ej, uj2]);
+            match dr {
+                Ok(Some(Some(v))) => {
+                    let back = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(back, text, "round-trip exact round {round} text={text:?} encoded={encoded:?}");
+                }
+                other => panic!("decode unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+            // java URLEncoder spec: space becomes '+', alphanumerics and
+            // ".-*_" stay literal, everything else percent-encoded
+            for c in encoded.chars() {
+                assert!(c.is_ascii_alphanumeric() || matches!(c, '+' | '%' | '.' | '-' | '*' | '_' | '0'..='9'), "encoded charset round {round}: {c} in {encoded:?}");
+            }
+        }
+    }
+
+}

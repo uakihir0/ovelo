@@ -56913,3 +56913,6 @@ exactly through python zlib.
 
 cont.8610: regex cross-implementation fuzz — literal/class/quantifier
 pattern shapes match python re spans exactly.
+
+cont.8611: URL codec round-trip fuzz — special-char randoms round-trip
+exactly; encoded output charset constrained per java URLEncoder spec.
