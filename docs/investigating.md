@@ -55211,3 +55211,9 @@ cont.8403: DateTimeFormatter parseCaseInsensitive/parseCaseSensitive
 fluent shapes. Corrected-scan audit (tuple-keyed arms included) confirms
 Instant/Year/MonthDay inventories complete; remaining gaps are the
 documented niche lanes.
+
+cont.8404: LinkedList removeFirstOccurrence/removeLastOccurrence
+implemented (positional remove + truthful answer). descendingSet left
+out deliberately — the reverse-view shape through P_UNMOD_BACKING is
+unverified machinery; shipping an unverified view object is worse than
+the documented gap.

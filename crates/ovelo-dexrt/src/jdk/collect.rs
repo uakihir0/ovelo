@@ -4029,6 +4029,28 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 None
             })
         }
+        "removeFirstOccurrence" | "removeLastOccurrence" => {
+            // java deque: remove the first/last element EQUAL to the
+            // argument, answering whether anything was removed.
+            let needle = args.get(1).copied().unwrap_or(V::Ref(0));
+            let items = list_snapshot(vm, h).unwrap_or_default();
+            let pos = if name == "removeFirstOccurrence" {
+                items.iter().position(|e| value_eq(vm, *e, needle))
+            } else {
+                items.iter().rposition(|e| value_eq(vm, *e, needle))
+            };
+            match pos {
+                Some(idx) => {
+                    if let Some(l) = list_mut(vm, h) {
+                        if idx < l.len() {
+                            l.remove(idx);
+                        }
+                    }
+                    Some(Some(V::I32(1)))
+                }
+                None => Some(Some(V::I32(0))),
+            }
+        }
         "removeFirst" | "removeLast" | "pop" | "poll" | "pollFirst" | "pollLast" => {
             let stack_pop =
                 name == "pop" && vm.assignable_desc(&class_of(vm, args[0]), "Ljava/util/Stack;");
@@ -26643,6 +26665,57 @@ mod comparable_dispatch_probe_tests {
                 1,
                 "compareTo==0 collapses — guest compareTo dispatched"
             ),
+            _ => panic!("size unresolved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod occurrence_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// removeFirstOccurrence/removeLastOccurrence — deque contract.
+    #[test]
+    fn probe_occurrence_removals() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LL: &str = "Ljava/util/LinkedList;";
+        let items: Vec<V> = ["a", "b", "a", "c"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, LL, HostState::List(items));
+        let needle = jstr(&mut vm, "a");
+        // removeFirstOccurrence removes index 0
+        match crate::jdk::call(&mut vm, LL, "removeFirstOccurrence", "", &[l, needle]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "removed"),
+            _ => panic!("removeFirstOccurrence unresolved"),
+        }
+        match crate::jdk::call(&mut vm, LL, "get", "", &[l, V::I32(0)]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("b"), "first a gone"),
+            _ => panic!("get unresolved"),
+        }
+        // removeLastOccurrence removes the trailing a (now at index 1)
+        match crate::jdk::call(&mut vm, LL, "removeLastOccurrence", "", &[l, needle]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "removed last"),
+            _ => panic!("removeLastOccurrence unresolved"),
+        }
+        // absent element answers false
+        let z = jstr(&mut vm, "zzz");
+        match crate::jdk::call(&mut vm, LL, "removeFirstOccurrence", "", &[l, z]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "absent answers false"),
+            _ => panic!("absent unresolved"),
+        }
+        // remaining: b,c
+        match crate::jdk::call(&mut vm, LL, "size", "", &[l]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "two remain"),
             _ => panic!("size unresolved"),
         }
     }
