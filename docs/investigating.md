@@ -55481,3 +55481,7 @@ bytes production loads.
 
 cont.8436: real-world signature-block pin — v2+ signing blocks in sample
 release APKs parse into well-formed pairs.
+
+cont.8437: end-to-end inspect_apk pin on real APKs — package name, dex
+entries, sha256 all verified across at least 3 samples; lib.rs previously
+had zero direct tests.
