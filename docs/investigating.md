@@ -57093,3 +57093,6 @@ byte-varied (not constant fill).
 
 cont.8652: LinkedHashMap insertion-order fuzz — order preserved across
 overwrites and removals.
+
+cont.8653: indexOf/lastIndexOf oracle fuzz — find/rfind positions exact
+including absent needles.

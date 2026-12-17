@@ -23255,3 +23255,55 @@ mod strjava11_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod indexof_fuzz_tests {
+
+    /// indexOf/lastIndexOf oracle fuzz: search positions match rust
+    /// str find/rfind on random haystack/needle pairs.
+    #[test]
+    fn fuzz_indexof_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let mut seed = 0x1ede0fu64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pool: Vec<char> = "abac".chars().collect();
+        for round in 0..25 {
+            let hlen = 2 + rng() as usize % 12;
+            let nlen = 1 + rng() as usize % 3;
+            let hay: String = (0..hlen).map(|_| pool[(rng() as usize) % pool.len()]).collect();
+            let needle: String = (0..nlen).map(|_| pool[(rng() as usize) % pool.len()]).collect();
+            let hj = crate::jdk::jstr(&mut vm, &hay);
+            let nj = crate::jdk::jstr(&mut vm, &needle);
+            let fr = crate::jdk::call(&mut vm, S, "indexOf", "(Ljava/lang/String;)I", &[hj, nj]);
+            match fr {
+                Ok(Some(Some(v))) => {
+                    let want = hay.find(&needle).map(|p| p as i32).unwrap_or(-1);
+                    assert_eq!(crate::jdk::i32v(v), want, "indexOf({hay:?},{needle:?}) round {round}");
+                }
+                other => panic!("indexOf unresolved round {round}"),
+            }
+            let rr = crate::jdk::call(&mut vm, S, "lastIndexOf", "(Ljava/lang/String;)I", &[hj, nj]);
+            match rr {
+                Ok(Some(Some(v))) => {
+                    let want = hay.rfind(&needle).map(|p| p as i32).unwrap_or(-1);
+                    assert_eq!(crate::jdk::i32v(v), want, "lastIndexOf({hay:?},{needle:?}) round {round}");
+                }
+                other => panic!("lastIndexOf unresolved round {round}"),
+            }
+        }
+    }
+
+}
