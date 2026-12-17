@@ -57286,3 +57286,6 @@ suite run is killed by the 550s timeout under compile contention;
 verified green by direct rerun twice.
 
 cont.8503 VERIFIED 166 pw.thedrhax.mosmetro — passive network verification (weak class): live update-check dialog renders the CURRENT server-side build metadata " master-#438" with its real Russian changelog (TLSv1.2 support notes etc.), Cyrillic shaping correct. Network fetch + version comparison + dialog chain live. Honest caveat: weakest verification class — proves the update channel only; the actual metro-map functionality is completely untested.
+
+cont.8692: MonthDay leap-validity matrix — feb29 across leap/non-leap/
+century boundaries exact.

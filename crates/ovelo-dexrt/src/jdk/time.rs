@@ -11359,3 +11359,39 @@ mod duration_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod monthday_probe_tests {
+
+    /// MonthDay validity matrix: Feb 29 is valid ONLY in leap years —
+    /// isValidYear exact across leap/non-leap/century boundaries.
+    #[test]
+    fn probe_monthday_validity() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MD: &str = "Ljava/time/MonthDay;";
+        // of(2, 29)
+        let r = crate::jdk::call(&mut vm, MD, "of", "(II)Ljava/time/MonthDay;", &[V::I32(2), V::I32(29)]);
+        let md = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("MonthDay.of unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // 2024 leap → valid; 2023 non-leap → invalid; 2000 century-leap valid; 1900 not
+        for (year, want) in [(2024, 1), (2023, 0), (2000, 1), (1900, 0)] {
+            let vr = crate::jdk::call(&mut vm, MD, "isValidYear", "(I)Z", &[md, V::I32(year)]);
+            match vr {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "feb29 valid in {year}"),
+                other => panic!("isValidYear unresolved {year}"),
+            }
+        }
+    }
+
+}
