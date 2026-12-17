@@ -719,10 +719,68 @@ fn response_body(vm: &mut Vm, content_type: &str, bytes: Vec<u8>) -> Result<u32>
         eprintln!("[httpdbg] body len={} fnv={:016x} ct={}", len, h, content_type);
     }
     let mt = media_type(vm, content_type)?;
+    let bytes = std::rc::Rc::new(bytes);
+
+    // Build the body over `Okio.source(InputStream)`. The stream keeps
+    // the wire bytes in one compact host buffer; okio then copies only
+    // the small chunks the app asks for. Materializing the whole body as
+    // a VM byte[] costs an order-of-magnitude more memory (V is a tagged
+    // value, not a byte) and stalls large index downloads.
+    let input = host(
+        vm,
+        "Ljava/io/ByteArrayInputStream;",
+        HostState::Bytes(bytes.clone(), 0),
+    );
+    let source = static_sig(
+        vm,
+        "Lokio/Okio;",
+        "source",
+        &["Ljava/io/InputStream;"],
+        vec![input],
+    )
+    .ok()
+    .flatten();
+    let buffered = source.and_then(|source| {
+        static_sig(
+            vm,
+            "Lokio/Okio;",
+            "buffer",
+            &["Lokio/Source;"],
+            vec![source],
+        )
+        .ok()
+        .flatten()
+    });
+    if httpdbg() {
+        eprintln!(
+            "[http] stream_body buffered={} len={len}",
+            buffered.is_some()
+        );
+    }
+    if let Some(buffered) = buffered {
+        let companion = vm
+            .type_index_of("Lokhttp3/ResponseBody;")
+            .and_then(|ci| vm.find_field_by_name(ci, "Companion", true, None))
+            .and_then(|f| vm.sget_pub(f));
+        if let Some(V::Ref(companion)) = companion {
+            let created = vm
+                .call_virtual_sig(
+                    companion,
+                    "create",
+                    &["Lokio/BufferedSource;", "Lokhttp3/MediaType;", "J"],
+                    &[buffered, mt, V::I64(len as i64)],
+                )
+                .ok()
+                .flatten();
+            if let Some(V::Ref(h)) = created {
+                return Ok(h);
+            }
+        }
+    }
 
     // OkHttp 4 keeps a concrete companion body whose source is a plain
-    // okio Buffer. Prefer it over the Okio facade: some R8 builds inline
-    // or drop Okio.buffer even though Okio.source remains referenced.
+    // okio Buffer. It remains the fallback for R8 builds that inline or
+    // drop the Okio.source/Okio.buffer facade used above.
     {
         if let Ok(buf) = vm.instantiate("Lokio/Buffer;") {
             let mut wrote = true;
@@ -769,72 +827,10 @@ fn response_body(vm: &mut Vm, content_type: &str, bytes: Vec<u8>) -> Result<u32>
         }
     }
 
-    // Build the body over `Okio.source(InputStream)`. The stream keeps
-    // the wire bytes in one compact host buffer; okio then copies only
-    // the small chunks the app asks for. Materializing the whole body as
-    // a VM byte[] costs an order-of-magnitude more memory (V is a tagged
-    // value, not a byte) and stalls large index downloads.
-    let input = host(
-        vm,
-        "Ljava/io/ByteArrayInputStream;",
-        HostState::Bytes(std::rc::Rc::new(bytes), 0),
-    );
-    let source = static_sig(
-        vm,
-        "Lokio/Okio;",
-        "source",
-        &["Ljava/io/InputStream;"],
-        vec![input],
-    )?;
-    let buffered = source.and_then(|source| {
-        static_sig(
-            vm,
-            "Lokio/Okio;",
-            "buffer",
-            &["Lokio/Source;"],
-            vec![source],
-        )
-        .ok()
-        .flatten()
-    });
-    if httpdbg() {
-        eprintln!(
-            "[http] stream_body buffered={} len={len}",
-            buffered.is_some()
-        );
-    }
-    if let Some(buffered) = buffered {
-        let companion = vm
-            .type_index_of("Lokhttp3/ResponseBody;")
-            .and_then(|ci| vm.find_field_by_name(ci, "Companion", true, None))
-            .and_then(|f| vm.sget_pub(f));
-        if let Some(V::Ref(companion)) = companion {
-            if let Some(V::Ref(h)) = vm.call_virtual_sig(
-                companion,
-                "create",
-                &["Lokio/BufferedSource;", "Lokhttp3/MediaType;", "J"],
-                &[buffered, mt, V::I64(len as i64)],
-            )? {
-                return Ok(h);
-            }
-        }
-    }
-
     if httpdbg() {
         eprintln!("[http] stream_body fallback len={len}");
     }
     // Small/older-okhttp fallback: materialize through ResponseBody.create.
-    let empty: Vec<u8> = Vec::new();
-    let bytes = match vm.heap.get(match input {
-        V::Ref(h) => h,
-        _ => 0,
-    }) {
-        Some(Obj::Host {
-            state: HostState::Bytes(bytes, _),
-            ..
-        }) => bytes,
-        _ => &empty,
-    };
     let arr = vm.heap.alloc(Obj::Array {
         elem: "B".into(),
         data: bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect(),
