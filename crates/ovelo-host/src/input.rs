@@ -366,3 +366,34 @@ mod keycode_abi_tests {
         assert_eq!(android_keycode(&Key::Named(NamedKey::Escape)), 4, "BACK");
     }
 }
+
+/// Coordinate translator oracle pins: retina scaling and Y-flip exact.
+#[cfg(test)]
+mod translator_probe_tests {
+    use super::Translator;
+
+    #[test]
+    fn probe_to_surface_transform() {
+        // 2x retina, 1000x1000 px surface, no inset
+        let t = Translator::new(2.0, (1000.0, 1000.0), (0.0, 0.0));
+        // window point (250, 250) in points — center of 500x500pt window
+        let (sx, sy) = t.to_surface(250.0, 250.0);
+        assert_eq!(sx, 500.0, "x scales by retina");
+        assert_eq!(sy, 500.0, "y center symmetric under flip");
+        // top-left of window (0, 500 in bottom-left points) → (0, 0) surface
+        let (sx2, sy2) = t.to_surface(0.0, 500.0);
+        assert_eq!(sx2, 0.0);
+        assert_eq!(sy2, 0.0, "top-left surface origin");
+        // bottom-left (0,0) → (0, 1000) surface bottom-left
+        let (_sx3, sy3) = t.to_surface(0.0, 0.0);
+        assert_eq!(sy3, 1000.0, "y flip exact");
+    }
+
+    #[test]
+    fn probe_inset_offset() {
+        let t = Translator::new(2.0, (1000.0, 1000.0), (10.0, 20.0));
+        // inset subtracts before scaling
+        let (sx, _sy) = t.to_surface(10.0, 500.0);
+        assert_eq!(sx, 0.0, "inset x compensates exactly");
+    }
+}

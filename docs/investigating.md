@@ -57434,3 +57434,9 @@ due-gating exact.
 
 cont.8724: Activity lifecycle oracle pins — launch/pause/resume/finish
 sequences and invalid transitions exact.
+
+cont.8725: android keycode ABI pins — letters/digits/named keys exact
+vs android.view.KeyEvent constants.
+
+cont.8726: coordinate translator oracle pins — retina scaling, Y-flip,
+inset compensation exact.
