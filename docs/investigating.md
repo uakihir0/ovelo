@@ -57269,3 +57269,6 @@ strlen/strcmp exact vs C semantics.
 
 cont.8685: CountDownLatch semantics pin — exact counts, no negative,
 await-at-zero immediate.
+
+cont.8686: Semaphore semantics pin — tryAcquire drain/false-at-zero/
+release replenish exact.

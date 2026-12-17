@@ -8973,3 +8973,53 @@ mod cdl_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod sem_probe_tests {
+
+    /// Semaphore semantics: permits drain on acquire, tryAcquire reports
+    /// availability, release replenishes.
+    #[test]
+    fn probe_semaphore_semantics() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SEM: &str = "Ljava/util/concurrent/Semaphore;";
+        let sm = crate::jdk::host(&mut vm, SEM, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, SEM, "<init>", "(I)V", &[sm, V::I32(2)]);
+        assert!(cr.is_ok(), "sem ctor");
+        let avail = |vm: &mut crate::Vm, h| -> i32 {
+            match crate::jdk::call(vm, SEM, "availablePermits", "", &[h]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        assert_eq!(avail(&mut vm, sm), 2, "initial permits");
+        // tryAcquire drains
+        let t1 = crate::jdk::call(&mut vm, SEM, "tryAcquire", "", &[sm]);
+        match t1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "tryAcquire true when available"),
+            other => panic!("tryAcquire unresolved"),
+        }
+        assert_eq!(avail(&mut vm, sm), 1, "one drained");
+        let _ = crate::jdk::call(&mut vm, SEM, "tryAcquire", "", &[sm]);
+        assert_eq!(avail(&mut vm, sm), 0, "both drained");
+        // exhausted tryAcquire reports false (not block — probe can't test blocking in-thread)
+        let t3 = crate::jdk::call(&mut vm, SEM, "tryAcquire", "", &[sm]);
+        match t3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "exhausted tryAcquire false"),
+            other => panic!("tryAcquire#3 unresolved"),
+        }
+        // release replenishes
+        let _ = crate::jdk::call(&mut vm, SEM, "release", "", &[sm]);
+        assert_eq!(avail(&mut vm, sm), 1, "release replenishes");
+    }
+
+}
