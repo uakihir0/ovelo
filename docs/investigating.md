@@ -55082,3 +55082,7 @@ cont.8392: AES/GCM/NoPadding round-trip verified non-vacuously — the pin
 now PANICS when getInstance/init fails to resolve rather than returning
 early, because vacuous passes hide regressions (pin-discipline lesson:
 graceful-skip test shapes are anti-evidence).
+
+cont.8393: null-stream factories (java 11 nullInputStream/nullOutputStream
+through byte-array shapes) + Charset.isRegistered (true for the standard
+set this runtime resolves). io/charset bean inventory scan-clean.

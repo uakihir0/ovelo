@@ -7344,6 +7344,23 @@ fn inputstream_default_read(vm: &mut Vm, this: u32, args: &[V]) -> Rt<Option<V>>
 }
 
 fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    // java 11 null-stream factories: nullInputStream reads immediate EOF
+    // forever; nullOutputStream discards everything. The empty byte-array
+    // shapes give exactly those semantics through the existing lanes.
+    if name == "nullInputStream" {
+        return Ok(Some(Some(host(
+            vm,
+            "Ljava/io/ByteArrayInputStream;",
+            HostState::Bytes(std::rc::Rc::new(Vec::new()), 0),
+        ))));
+    }
+    if name == "nullOutputStream" {
+        return Ok(Some(Some(host(
+            vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            HostState::Bytes(std::rc::Rc::new(Vec::new()), usize::MAX),
+        ))));
+    }
     let this = match args.first() {
         Some(&V::Ref(h)) => h,
         _ => 0,
@@ -19566,7 +19583,13 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
                 HostState::Slot(V::Ref(arr)),
             )))
         }
-        "aliases" | "availableCharsets" | "isSupported" | "contains" | "canEncode" => {
+        "aliases" | "availableCharsets" | "isSupported" | "contains" | "canEncode" | "isRegistered" => {
+            if name == "isRegistered" {
+                // java: whether the charset is in the IANA registry —
+                // every charset this runtime resolves IS a registered
+                // standard one.
+                return Some(Some(V::I32(1)));
+            }
             if name == "isSupported" {
                 // honest support check — oracle throws for genuinely
                 // unknown names rather than claiming universal support
