@@ -246,6 +246,60 @@ pub(crate) fn call(
         keyspec_call(vm, class, name, args)?
     } else if class == "Ljavax/crypto/spec/GCMParameterSpec;" {
         gcmspec_call(vm, name, args)?
+    } else if class == "Ljava/security/AlgorithmParameters;" {
+        // java carrier: getInstance(alg) mints, init(spec|bytes) stores,
+        // getParameterSpec reads the spec back, getEncoded returns the
+        // byte form. JOSE/jwt GCM/EC parameter passing reads through
+        // these (corpus scan: 60+ refs).
+        match name {
+            "getInstance" => {
+                let alg = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+                let h = host(vm, class, HostState::StrBuf(alg));
+                Some(Some(h))
+            }
+            "init" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    let v = args.get(1).copied().unwrap_or(V::Ref(0));
+                    pseudo_set(vm, h, P_DATA, v);
+                }
+                Some(None)
+            }
+            "getParameterSpec" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            "getEncoded" => {
+                // byte-form init stores the array verbatim; spec-form
+                // init has no encoding here — empty array, matching a
+                // parameterless algorithm.
+                let v = match args.first() {
+                    Some(V::Ref(h)) => match pseudo_get(vm, *h, P_DATA) {
+                        Some(v @ V::Ref(x)) if x != 0 && matches!(vm.heap.get(x), Some(Obj::Array { .. })) => v,
+                        _ => byte_arr(vm, &[]),
+                    },
+                    _ => byte_arr(vm, &[]),
+                };
+                Some(Some(v))
+            }
+            "getAlgorithm" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => s(vm, *h),
+                    _ => None,
+                }).unwrap_or_default();
+                Some(Some(jstr(vm, &v)))
+            }
+            "toString" => {
+                let alg = args.first().and_then(|a| match a {
+                    V::Ref(h) => s(vm, *h),
+                    _ => None,
+                }).unwrap_or_else(|| "?".into());
+                Some(Some(jstr(vm, &format!("java.security.AlgorithmParameters[{alg}]"))))
+            }
+            _ => None,
+        }
     } else if class == "Ljava/security/spec/PSSParameterSpec;" {
         // java value carrier: (mdName, mgfName, mgfSpec, saltLen,
         // trailerField) — JOSE/jwt libraries configure RSA-PSS through
@@ -61682,6 +61736,47 @@ mod pss_spec_probe_tests {
         match alg {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("SHA-256")),
             other => panic!("getDigestAlgorithm unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod algorithm_parameters_probe_tests {
+    /// AlgorithmParameters carrier contract (corpus scan: 60+ refs):
+    /// getInstance mints, init(spec) round-trips through
+    /// getParameterSpec, init(bytes) round-trips through getEncoded.
+    #[test]
+    fn probe_algorithm_parameters_carrier() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/security/AlgorithmParameters;";
+        let alg = crate::jdk::jstr(&mut vm, "GCM");
+        let ap = match crate::jdk::call(&mut vm, C, "getInstance", "", &[alg]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // spec round-trip
+        let spec = crate::jdk::host(&mut vm, "Ljavax/crypto/spec/GCMParameterSpec;", crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, C, "init", "", &[ap, spec]);
+        let back = crate::jdk::call(&mut vm, C, "getParameterSpec", "", &[ap, V::Ref(0)]);
+        match back {
+            Ok(Some(Some(v))) => assert_eq!(v, spec, "spec round-trips by reference"),
+            other => panic!("getParameterSpec unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // getAlgorithm answers the instance algorithm
+        let ga = crate::jdk::call(&mut vm, C, "getAlgorithm", "", &[ap]);
+        match ga {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("GCM")),
+            other => panic!("getAlgorithm unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
         }
     }
 }

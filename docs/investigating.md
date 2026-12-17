@@ -56078,3 +56078,8 @@ cont.8483: PSSParameterSpec/MGF1ParameterSpec value carriers — full
 5-arg constructor stores mdName/mgfName/mgfSpec/saltLen/trailerField,
 1-arg form defaults SHA-256/MGF1 per java, getters round-trip. jwt/
 JOSE RSA-PSS configuration reads through these (corpus scan target).
+
+cont.8484: AlgorithmParameters lane — getInstance/init(spec|bytes)/
+getParameterSpec/getEncoded/getAlgorithm carrier semantics. JOSE/jwt
+GCM parameter passing reads through these; previously completely
+unresolved (corpus scan: 60+ refs on init alone).
