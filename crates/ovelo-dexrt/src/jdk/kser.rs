@@ -77,7 +77,7 @@ fn seq_substring(vm: &mut Vm, h: u32, start: i32, end: i32) -> V {
     let end = end.min(len).max(0) as usize;
     let start = start.max(0) as usize;
     let text = seq_buffer(vm, h)
-        .map(|b| String::from_utf16_lossy(&arr_units(vm, b, start, end)))
+        .map(|b| ovelo_dex::utf16_units_to_string(&arr_units(vm, b, start, end)))
         .unwrap_or_default();
     jdynstr(vm, &text)
 }
@@ -344,7 +344,7 @@ fn register_writer(vm: &mut Vm) {
             let h = this(a);
             let size = writer_size(vm, h).max(0) as usize;
             let text = writer_array(vm, h)
-                .map(|arr| String::from_utf16_lossy(&arr_units(vm, arr, 0, size)))
+                .map(|arr| ovelo_dex::utf16_units_to_string(&arr_units(vm, arr, 0, size)))
                 .unwrap_or_default();
             Ok(Some(jdynstr(vm, &text)))
         })) as crate::HostCall,
@@ -584,7 +584,7 @@ fn consume_key_string_fast(vm: &mut Vm, args: &[V]) -> V {
                 }
                 _ => None,
             })
-            .map(|units| String::from_utf16_lossy(&units));
+            .map(|units| ovelo_dex::utf16_units_to_string(&units));
         match decoded {
             Some(text) => jdynstr(vm, &text),
             None => return consume_key_string_dex(vm, args).unwrap_or(V::Ref(0)),
@@ -1375,7 +1375,7 @@ fn consume_key_string_string_fast(vm: &mut Vm, args: &[V]) -> Option<V> {
     })??;
     let (start_byte, scan) = scan;
     let out = if scan.escaped {
-        let text = String::from_utf16_lossy(&scan.units);
+        let text = ovelo_dex::utf16_units_to_string(&scan.units);
         jdynstr(vm, &text)
     } else {
         with_string_source(vm, h, |text| text[start_byte..scan.slice_end].to_string())
@@ -1725,6 +1725,25 @@ mod tests {
         let _ = super::consume_key_string_fast(&mut vm, &[V::Ref(lex_h)]);
         let pos3 = vm.get_object_field(lex_h, "Lkotlinx/serialization/json/internal/AbstractJsonLexer;", "currentPosition").map(super::i32v).unwrap_or(-1);
         assert_eq!(pos3, 0, "chunk-crossing strings must delegate with pristine cursor state, got {pos3}");
+
+        // Devin Review on #1042: an escaped surrogate PAIR must keep
+        // Java's two-unit UTF-16 shape. `String::from_utf16_lossy`
+        // combined the pair into the scalar U+F0000, which sits inside
+        // the VM's plane-15 escape window — reading the string back
+        // collapsed it to a single lone-surrogate unit. Route through
+        // the canonical `utf16_units_to_string` and the round trip
+        // reproduces exactly [0xDB80, 0xDC00].
+        let text4: Vec<V> = "  \"\\uDB80\\uDC00\" x".encode_utf16().map(|u| V::I32(u as i32)).collect();
+        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(match buf { V::Ref(h) => h, _ => 0 }) {
+            data.clear();
+            data.extend(text4.iter().copied());
+        }
+        vm.set_object_field(seq_h, "Lkotlinx/serialization/json/internal/ArrayAsSequence;", "length", V::I32(text4.len() as i32));
+        vm.set_object_field(lex_h, "Lkotlinx/serialization/json/internal/AbstractJsonLexer;", "currentPosition", V::I32(0));
+        let out4 = super::consume_key_string_fast(&mut vm, &[V::Ref(lex_h)]);
+        let decoded4 = super::sv(&vm, out4).unwrap_or_default();
+        let units4: Vec<u16> = ovelo_dex::utf16_units(&decoded4);
+        assert_eq!(units4, vec![0xDB80u16, 0xDC00], "escaped surrogate pair must round-trip as two UTF-16 units, got {units4:x?}");
     }
 
     /// cont.7518b: JsonToStringWriter growth contract — writes beyond
