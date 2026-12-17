@@ -1675,15 +1675,15 @@ pub(crate) unsafe extern "C" fn ovelo_alloc_trampoline(
                 let desc = vm.type_desc_of(type_gidx).map_err(E::Vm)?;
                 let state = Vm::host_state_for(&desc);
                 vm.heap.alloc(Obj::Host {
-                    class_idx: vm.canon(type_gidx),
+                    class_idx: alloc_meta.canon,
                     desc,
                     fields: hashbrown::HashMap::new(),
                     state,
                 })
             } else {
-                vm.alloc_instance_interned(type_gidx)
+                vm.alloc_instance_with_meta(alloc_meta)
             };
-            vm.mark_view_alloc(h, type_gidx);
+            vm.mark_view_alloc_meta(h, alloc_meta);
             Ok(h)
         } else {
             let len = len_bits as i32;
@@ -5272,6 +5272,10 @@ impl Vm {
     /// silent no-ops and the subtree collapses to 0×0).
     fn mark_view_alloc(&mut self, h: u32, ty: GIdx) {
         let meta = self.alloc_meta(ty);
+        self.mark_view_alloc_meta(h, meta);
+    }
+
+    fn mark_view_alloc_meta(&mut self, h: u32, meta: AllocMeta) {
         if !meta.is_view {
             return;
         }
@@ -5581,6 +5585,10 @@ impl Vm {
 
     pub(crate) fn alloc_instance_interned(&mut self, ty: GIdx) -> u32 {
         let meta = self.alloc_meta(ty);
+        self.alloc_instance_with_meta(meta)
+    }
+
+    fn alloc_instance_with_meta(&mut self, meta: AllocMeta) -> u32 {
         let ty_c = meta.canon;
         if meta.internable_lambda {
             if let Some(hit) = self.lambda_intern.get(&ty_c) {
@@ -20518,15 +20526,15 @@ impl Vm {
                     let desc = self.type_desc_of(ty).map_err(E::Vm)?;
                     let state = Self::host_state_for(&desc);
                     self.heap.alloc(Obj::Host {
-                        class_idx: self.canon(ty),
+                        class_idx: alloc_meta.canon,
                         desc,
                         fields: hashbrown::HashMap::new(),
                         state,
                     })
                 } else {
-                    self.alloc_instance_interned(ty)
+                    self.alloc_instance_with_meta(alloc_meta)
                 };
-                self.mark_view_alloc(h, ty);
+                self.mark_view_alloc_meta(h, alloc_meta);
                 set!(regs[0], V::Ref(h));
             }
             0x23 => {
@@ -33760,13 +33768,21 @@ fn invoke_super_bypasses_override() {
             bytes[i + 2..i + 4].copy_from_slice(&mi.to_le_bytes());
         }
     }
-    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes.clone()).unwrap()).unwrap();
     let midx: GIdx = ix.m("Lpin/Sb;", "mk").into();
     let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
         Ok(v) => v,
         Err(_) => panic!("invoke-super invoke must succeed"),
     };
     assert_eq!(r, Some(V::I32(6)), "invoke-super must bypass the override (6 not 4)");
+
+    let mut compiled_vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    assert_eq!(compiled_vm.enable_aot(), 3, "super method, override, and caller must compile");
+    let compiled = match compiled_vm.invoke(midx, vec![], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("compiled invoke-super invoke must succeed"),
+    };
+    assert_eq!(compiled, Some(V::I32(6)), "compiled invoke-super must bypass the override");
 }
 
 // Double NaN comparison bias pin (cont.2177): cmpl-double must yield

@@ -56030,3 +56030,20 @@ missed the channel lane entirely (funnel listed concrete classes
 only) — funnel now covers the full byte-channel interface family,
 isOpen arm added (was missing), and FileChannel.open(path, opts)
 implemented with varargs-array expansion and CREATE/WRITE honoring.
+
+cont.8479: typed-trampoline caller-class experiment measured neutral and was
+not landed: moving the `defined` lookup into the invoke-super-only arm is
+logically less work, but alternating static and constructor benchmarks were
+inside noise at the current 76-88ns floor. The useful part is kept as a
+regression gate instead: the existing invoke-super override-bypass pin now
+also executes the same shape compiled, proving the tier-2 trampoline
+preserves super dispatch semantics.
+
+cont.8480: allocation metadata reuse — compiled and interpreted allocation
+now reuse the single `AllocMeta` already computed for class initialization
+across host canonicalization, lambda interning, and view marking instead of
+re-entering the metadata cache two more times. Controlled constructor-loop
+A/B was modest but repeatable in the second seven-pair run: lane mostly
+95-106ns → 91-94ns/iter, trampoline roughly 184-201 → 179-199ns/iter with
+noise. The existing captureless-lambda interning pin remains the semantic
+guard.
