@@ -56732,3 +56732,6 @@ sandboxes host paths, so untranslated temp writes are invisible (the
 
 cont.8578: charset wire compat cross-verified through system iconv —
 UTF-8/Shift_JIS/EUC-JP all decode exactly, exact encoded lengths.
+
+cont.8579: base64 cross-verified through the system base64 tool — binary
+payload exact.

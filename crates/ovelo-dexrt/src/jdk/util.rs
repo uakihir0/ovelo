@@ -8363,3 +8363,51 @@ mod base64_vector_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod base64_crosscheck_tests {
+
+    /// base64 cross-implementation: runtime-encoded output decodes
+    /// exactly through the system base64 tool.
+    #[test]
+    fn probe_base64_system_crosscheck() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B: &str = "Ljava/util/Base64;";
+        const E: &str = "Ljava/util/Base64$Encoder;";
+        let payload: Vec<u8> = (0..255u32).map(|i| (i * 37 % 256) as u8).collect();
+        let enc = match crate::jdk::call(&mut vm, B, "getEncoder", "()Ljava/util/Base64$Encoder;", &[]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getEncoder unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let arr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i32)).collect());
+        let er = crate::jdk::call(&mut vm, E, "encodeToString", "", &[enc, arr]);
+        let encoded = match er {
+            Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+            other => panic!("encodeToString unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let tmp = std::env::temp_dir().join("ovelo-b64probe.txt");
+        std::fs::write(&tmp, &encoded).unwrap();
+        let out = std::process::Command::new("base64")
+            .arg("-d")
+            .arg("-i")
+            .arg(&tmp)
+            .output();
+        match out {
+            Ok(o) if o.status.success() => {
+                assert_eq!(o.stdout, payload, "system base64 -d recovers exact payload");
+            }
+            Ok(o) => panic!("system base64 REJECTED encoding: {}", String::from_utf8_lossy(&o.stderr)),
+            Err(e) => panic!("base64 spawn: {e}"),
+        }
+    }
+
+}
