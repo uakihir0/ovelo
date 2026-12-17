@@ -23877,3 +23877,41 @@ mod multiline_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod sbrev_probe_tests {
+
+    /// StringBuilder.reverse surrogate-pair correctness: a supplementary
+    /// char must reverse as ONE unit, not break into halves — java
+    /// handles surrogate pairs in reverse.
+    #[test]
+    fn probe_builder_reverse_surrogates() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        // "a😀b" reversed = "b😀a" — emoji stays whole
+        let inp = "a\u{1F600}b";
+        let sj = crate::jdk::jstr(&mut vm, inp);
+        let sb = crate::jdk::host(&mut vm, SB, crate::value::HostState::StrBuf(String::new()));
+        let cr = crate::jdk::call(&mut vm, SB, "<init>", "(Ljava/lang/String;)V", &[sb, sj]);
+        assert!(cr.is_ok(), "sb ctor");
+        let rr = crate::jdk::call(&mut vm, SB, "reverse", "", &[sb]);
+        assert!(rr.is_ok(), "reverse");
+        let tr = crate::jdk::call(&mut vm, SB, "toString", "", &[sb]);
+        match tr {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, "b\u{1F600}a", "reverse keeps surrogate pair whole");
+            }
+            other => panic!("toString unresolved"),
+        }
+    }
+
+}
