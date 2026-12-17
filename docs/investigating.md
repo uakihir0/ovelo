@@ -54315,6 +54315,19 @@ redirect* round-trips, ZipFile.getComment, Inflater/Deflater setDictionary
 entity/error-resolver wiring (external-entity control — security-relevant
 but rare in Android), formatToCharacterIterator (attributed-text machinery).
 
+cont.8278 — verification-efficiency heuristics confirmed across batch
+58-74 probing: (a) Material3-looking apps (cards, rounded tonal buttons,
+bottom-nav with pill indicator) are compose in ~all cases and input is
+dead — skip without probing (gpgapp/StudyDesk/chubbyclick/amarok all
+hit=false or tap-dead). (b) Old-style stock UI (rectangular buttons,
+holo/material1) has the best clickview hit rate. (c) secuso game screens
+navigate correctly (recknoningskills SKIP→menu→NEW GAME chain) but the
+exercise surface renders only fragments — an "=", one input line, one
+blue rect; problem digits/keypad missing — secuso in-game rendering pin
+(records alongside the dame-board and sudoku evidence). (d) ghost
+commander Apps row navigates (hit=true) but the enumeration view shows
+only ".." — app-inventory async wedge consistent with iconsubmit.
+
 cont.8347 (defect #226 negative-index clamp family): the xml lanes clamped
 negative indexes to 0 and answered the FIRST entry. Three contracts fixed
 with their correct distinct semantics: DOM NodeList.item → null (DOM spec),
