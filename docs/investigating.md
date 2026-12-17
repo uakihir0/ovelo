@@ -54759,3 +54759,27 @@ cont.8370: XPath useful-subset extended — //tagname expressions collect
 descendant elements by tag (walk_elements_scoped, depth-capped) alongside
 the existing whitespace-strip special case; verified end-to-end through
 DocumentBuilder.parse with a nested 3-item document.
+
+## cont.8371 — static/direct lane-preserving invokes become the default
+
+Gate r59 validated the opt-in lane across the full 24/24 deterministic app
+suite with every gate passing on its first attempt. Combined with the exact
+trampoline semantics pins, negative-decision caching, and service-free frame
+rooting measurements, the conservative static/direct lane is now enabled by
+default. `OVELO_AOT_LANE=0` (or `false`/`off`) remains an explicit opt-out
+for A/B measurement and emergency rollback; test-local override bits still
+win over the process default.
+
+The default is deliberately narrow: only static/direct invokes whose exact
+resolved implementation is already compiled, structurally eligible, and free
+of host/fastpath/compatibility interception can bypass typed trampoline
+reconstruction. Virtual/interface/super dispatch, constructors, synchronized
+methods, pending clinit, width mismatches, unresolved callees, and all
+framework/compatibility owner families still use the ordinary exact dispatch
+path. The next full gate validates the final default ensemble including
+negative caching and conditional rooting. Making the lane default also exposed
+a test-isolation defect in the lane witnesses: global hit/fallback counters
+could be incremented by unrelated parallel tests, making `>0` lane-exercise
+pins vacuous. The witnesses are now per-VM `cfg(test)` counters, so regression
+pins measure only their own fixture and production lane dispatch pays no
+counter overhead.

@@ -1014,11 +1014,17 @@ fn aot_lane_enabled() -> bool {
         _ => {}
     }
     static LANE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *LANE.get_or_init(|| std::env::var("OVELO_AOT_LANE").is_ok_and(|v| v != "0"))
+    // Validated static/direct lane-preserving invokes are on by default;
+    // the env remains as an explicit opt-out for A/B and
+    // emergency rollback. Test-local override bits still win.
+    *LANE.get_or_init(|| {
+        !matches!(
+            std::env::var("OVELO_AOT_LANE").as_deref(),
+            Ok("0") | Ok("false") | Ok("off")
+        )
+    })
 }
 
-pub(crate) static AOT_LANE_HITS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-pub(crate) static AOT_LANE_FALLBACKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 #[cfg(test)]
 pub(crate) static AOT_LANE_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -1072,7 +1078,10 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
         let null_receiver = kind_tag != 3 && raw.first().copied().unwrap_or(0) == 0;
         if !null_receiver {
             if let Some((f, resolved, code_off)) = vm.compiled_lane_target(callee_midx, kind_tag, nargs) {
-                AOT_LANE_HITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                #[cfg(test)]
+                {
+                    vm.aot_lane_hits.set(vm.aot_lane_hits.get() + 1);
+                }
                 #[allow(unsafe_code)]
                 let ret = unsafe { vm.run_native_lane(f, resolved, code_off, raw, trap) };
                 // The ordinary interpreter/trampoline boundary annotates an
@@ -1098,7 +1107,10 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 return ret;
             }
         }
-        AOT_LANE_FALLBACKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        #[cfg(test)]
+        {
+            vm.aot_lane_fallbacks.set(vm.aot_lane_fallbacks.get() + 1);
+        }
     }
 
     let mut args = take_args_vec();
@@ -2358,6 +2370,10 @@ pub struct Vm {
     /// class initialization and lazy compilation are monotonic in the useful
     /// direction, while host registrations explicitly clear this cache.
     aot_lane_cache: std::cell::RefCell<hashbrown::HashMap<(GIdx, u8), (AotFn, GIdx, u32)>>,
+    /// Test-only lane path witnesses. Kept per VM because unit tests run in
+    /// parallel and global counters make lane-exercise pins vacuous.
+    aot_lane_hits: std::cell::Cell<u64>,
+    aot_lane_fallbacks: std::cell::Cell<u64>,
     /// Permanent negative lane decisions. Only structural/interception
     /// rejects are inserted here; temporary states (pending clinit, not-yet
     /// compiled callee, resolution failure, near-depth-cap dispatch) remain
@@ -3684,6 +3700,8 @@ impl Vm {
             json_put_zparams_cache: std::cell::RefCell::new(HashMap::new()),
             compact_plan_cache: std::cell::RefCell::new(HashMap::new()),
             aot_lane_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
+            aot_lane_hits: std::cell::Cell::new(0),
+            aot_lane_fallbacks: std::cell::Cell::new(0),
             aot_lane_neg_cache: std::cell::RefCell::new(hashbrown::HashSet::new()),
             fp_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             main_getter_cache: std::cell::RefCell::new(HashMap::new()),
@@ -18009,8 +18027,8 @@ impl Vm {
     /// materialized inside the compiled frame so guest catch handlers can
     /// receive them; the legacy trap-code path below remains defensive.
 
-    /// Conservative static/direct callee filter for the experimental
-    /// lane-preserving invoke. The lane is allowed only when the exact
+    /// Conservative static/direct callee filter for lane-preserving invoke
+    /// dispatch. The lane is allowed only when the exact
     /// resolved method is compiled and no known host interception,
     /// consolidated fast path, constructor/clinit behavior, synchronized
     /// entry semantics, or pending class initialization can be bypassed.
@@ -25394,7 +25412,6 @@ mod tests {
         v.quantum_anchor = v.total_steps;
         let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
-        AOT_LANE_HITS.store(0, std::sync::atomic::Ordering::Relaxed);
         let mut yields = 0;
         let out = loop {
             match co.resume((ptr, r)) {
@@ -25408,7 +25425,7 @@ mod tests {
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
         assert!(yields > 0, "nested lane loop must cross the worker quantum");
         assert!(
-            AOT_LANE_HITS.load(std::sync::atomic::Ordering::Relaxed) > 0,
+            v.aot_lane_hits.get() > 0,
             "nested quantum test must use the lane, not trampoline fallback"
         );
         match out {
@@ -25662,7 +25679,6 @@ mod tests {
                 .unwrap();
             assert!(v.call_virtual(h, "loop", &[V::I32(100)]).unwrap().is_some());
             let n: i32 = 2_000_000;
-            AOT_LANE_HITS.store(0, std::sync::atomic::Ordering::Relaxed);
             let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
             AOT_LANE_TEST_OVERRIDE.with(|c| c.set(if lane { 1 } else { 2 }));
             let t0 = std::time::Instant::now();
@@ -25672,7 +25688,7 @@ mod tests {
             assert!(r.is_some());
             if lane {
                 assert_eq!(
-                    AOT_LANE_HITS.load(std::sync::atomic::Ordering::Relaxed),
+                    v.aot_lane_hits.get(),
                     n as u64,
                     "lane benchmark must not silently fall back"
                 );
@@ -37338,7 +37354,6 @@ fn callee_throw_is_caught_by_caller_try() {
     let midx: GIdx = ix.m("Lpin/Cl;", "run").into();
     let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
-    AOT_LANE_HITS.store(0, std::sync::atomic::Ordering::Relaxed);
     for round in 0..3 {
         let r = match vm.invoke(midx, vec![], InvokeKind::Static) {
             Ok(v) => v,
@@ -37348,7 +37363,7 @@ fn callee_throw_is_caught_by_caller_try() {
     }
     AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
     assert!(
-        AOT_LANE_HITS.load(std::sync::atomic::Ordering::Relaxed) >= 2,
+        vm.aot_lane_hits.get() >= 2,
         "after the first class-initializing fallback, later callee throws must use the lane"
     );
 }
@@ -50134,7 +50149,6 @@ mod aot_invoke_tests {
         );
         let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
-        AOT_LANE_HITS.store(0, std::sync::atomic::Ordering::Relaxed);
         let got = vm.run("LAotLane;", "callAdd", &[V::I32(41)]);
         assert!(matches!(got, Ok(Some(V::I32(42)))), "lane result: {got:?}");
         let h = vm.alloc_instance_raw("LAotLane;").unwrap();
@@ -50167,7 +50181,7 @@ mod aot_invoke_tests {
         }
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
         assert!(
-            AOT_LANE_HITS.load(std::sync::atomic::Ordering::Relaxed) >= 4,
+            vm.aot_lane_hits.get() >= 4,
             "compiled static/direct callees must use the lane-preserving path"
         );
     }
@@ -50231,14 +50245,13 @@ mod aot_invoke_tests {
         assert_eq!(vm.enable_aot(), 2, "caller and callee must compile");
         let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
-        AOT_LANE_HITS.store(0, std::sync::atomic::Ordering::Relaxed);
         assert_eq!(
             vm.run("LAotLaneHost;", "callLeaf", &[]).unwrap(),
             Some(V::I32(1)),
             "warm lane call must use the dex body"
         );
         assert!(
-            AOT_LANE_HITS.load(std::sync::atomic::Ordering::Relaxed) > 0,
+            vm.aot_lane_hits.get() > 0,
             "warmup must populate the lane cache"
         );
         assert!(vm
@@ -50367,18 +50380,22 @@ mod aot_invoke_tests {
             },
         ]);
         patch_method(&mut bytes, 0xeeee, ix.m("LAotLaneTarget;", "one") as u16);
+        let target_midx: GIdx = ix.m("LAotLaneTarget;", "one").into();
+        let lane_key = (target_midx, 3u8); // invoke-static
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         assert_eq!(vm.enable_aot(), 2, "caller and callee must compile");
         let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
-        AOT_LANE_HITS.store(0, std::sync::atomic::Ordering::Relaxed);
+        assert!(
+            !vm.aot_lane_cache.borrow().contains_key(&lane_key),
+            "no lane decision may exist before the first dispatch"
+        );
         assert_eq!(
             vm.run("LAotLaneInitCaller;", "call", &[]).unwrap(),
             Some(V::I32(1))
         );
-        assert_eq!(
-            AOT_LANE_HITS.load(std::sync::atomic::Ordering::Relaxed),
-            0,
+        assert!(
+            !vm.aot_lane_cache.borrow().contains_key(&lane_key),
             "first invoke must initialize through the ordinary dispatcher"
         );
         assert_eq!(
@@ -50386,9 +50403,8 @@ mod aot_invoke_tests {
             Some(V::I32(1))
         );
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
-        assert_eq!(
-            AOT_LANE_HITS.load(std::sync::atomic::Ordering::Relaxed),
-            1,
+        assert!(
+            vm.aot_lane_cache.borrow().contains_key(&lane_key),
             "second invoke must reuse the now-initialized compiled callee through the lane"
         );
     }
@@ -50465,7 +50481,6 @@ mod aot_invoke_tests {
                 .unwrap();
             assert!(v.call_virtual(h, "loop", &[V::I32(100)]).unwrap().is_some());
             let n: i32 = 2_000_000;
-            AOT_LANE_FALLBACKS.store(0, std::sync::atomic::Ordering::Relaxed);
             let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
             AOT_LANE_TEST_OVERRIDE.with(|c| c.set(if lane { 1 } else { 2 }));
             let t0 = std::time::Instant::now();
@@ -50475,7 +50490,7 @@ mod aot_invoke_tests {
             assert!(r.is_some());
             if lane {
                 assert_eq!(
-                    AOT_LANE_FALLBACKS.load(std::sync::atomic::Ordering::Relaxed),
+                    v.aot_lane_fallbacks.get(),
                     n as u64,
                     "synchronized callee must always fall back"
                 );
@@ -50730,14 +50745,13 @@ mod aot_invoke_tests {
         assert_eq!(vm.enable_aot(), 2, "both fixture methods must compile");
         let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
-        AOT_LANE_HITS.store(0, std::sync::atomic::Ordering::Relaxed);
         let call_midx: GIdx = ix.m("LAotThrow;", "callDiv").into();
         let err = vm
             .invoke(call_midx, vec![], InvokeKind::Static)
             .expect_err("guest ArithmeticException must escape");
         AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
         assert!(
-            AOT_LANE_HITS.load(std::sync::atomic::Ordering::Relaxed) > 0,
+            vm.aot_lane_hits.get() > 0,
             "throw propagation must be exercised through the lane, not fallback"
         );
         let (throw_desc, thrown_detail) = match &err {
