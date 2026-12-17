@@ -54814,3 +54814,29 @@ Sweep results (honest negatives, not counted):
 - `org.decsync.flym`: ViewPager swipe navigation WORKS (captured mid-transition,
   welcome page sliding out, DecSync directory page sliding in) — but completing
   onboarding needs the SAF directory picker (known-blocked chain).
+
+## cont.8371 — skytube verified 117 (passive-network + drill-down; YouTube trending live)
+
+App 117: `free.rm.skytube.legacy.oss`. STRONG evidence, two captures:
+(1) boot: Trending (US) tab populated with REAL current YouTube videos —
+"LA CASA DE ALOFOKE 3 (DIA 24)" with decoded thumbnail, "YoTyan Arena 20.299
+views" (European-format view count), "LIVE | ABIOTIC FACTOR | FIRST TIME
+PLAYING" — network fetch → API parse → list bind → thumbnail decode chain live.
+(2) after clickview OK dismissed the privacy dialog, a tap landed on a video and
+the app drilled INTO the Alofokeradioshow CHANNEL page: banner image decoded,
+channel logo, "9,710,000 subscribers" (consistent with the real channel's scale),
+Videos/Playlists/About tabs. Deep navigation chain verified incidentally.
+Honest caveats: video PLAYBACK untested (the critical path for this app — likely
+hits codec/mediacodec surface); the dev-announcement dialog ("Google has
+announced... 2026/2027") is genuine SkyTube content rendering correctly.
+Screenshots: docs/app-screenshots/free-rm-skytube-legacy-oss-trending-<hash>.png,
+free-rm-skytube-legacy-oss-channel-drilldown-<hash>.png.
+
+## cont.8372 — negative: weather/radio passive trio stuck; house.of.cards inconclusive
+
+- tinyweatherforecastgermany / ukweather / radiodroid2: 4+ minute boots never
+  filled async content (splash/empty rows/empty list) — compute-commit wedge class.
+- house.of.cards: input chain alive (taps navigate — reached How-to-play twice)
+  but coordinate aiming confounded by activity-state restoration across reboots
+  (app resumes Help screen — evidence task-stack state IS preserved, interesting
+  counterpoint to the prefs-write pin). Gameplay unverified.
