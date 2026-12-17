@@ -266,6 +266,37 @@ fn sql_err(vm: &mut Vm, e: impl std::fmt::Display) -> E {
     vm.throw_builtin("Landroid/database/sqlite/SQLiteException;", &e.to_string())
 }
 
+
+/// True for `PRAGMA [schema.]wal_checkpoint...` statements. SQLite
+/// refuses a checkpoint inside a write transaction on the SAME
+/// connection with SQLITE_LOCKED, while Android's connection pool
+/// simply acquires whatever connection the querying thread gets — the
+/// checkpoint then degrades to a busy row under contention instead of
+/// throwing. Room's `@RawQuery` checkpoint caller treats the result as
+/// plain data, so routing the pragma off the transactional connection
+/// matches AOSP behavior exactly; the throw only exists because this
+/// runtime funnels every operation through one shared connection.
+fn is_wal_checkpoint(sql: &str) -> bool {
+    let mut it = sql.split_whitespace();
+    if !it.next().unwrap_or_default().eq_ignore_ascii_case("pragma") {
+        return false;
+    }
+    let kw = it.next().unwrap_or_default();
+    let kw = kw.rsplit('.').next().unwrap_or(kw);
+    // Byte-level prefix compare: str slicing panics when the boundary
+    // lands inside a multibyte UTF-8 char (quoted non-ASCII identifiers
+    // in PRAGMA arguments reach this scanner too). The byte after the
+    // prefix must not extend the identifier (`wal_checkpointx` is not
+    // the pragma; `wal_checkpoint(TRUNCATE)` is).
+    let b = kw.as_bytes();
+    b.get(..b"wal_checkpoint".len())
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"wal_checkpoint"))
+        && !matches!(
+            b.get(b"wal_checkpoint".len()),
+            Some(b'a'..=b'z') | Some(b'A'..=b'Z') | Some(b'0'..=b'9') | Some(b'_')
+        )
+}
+
 /// End the outermost transaction level. A failed COMMIT (deferred
 /// FK violation, …) leaves the SQLite transaction open, so roll it
 /// back — otherwise every later beginTransaction fails too — and
@@ -321,7 +352,21 @@ fn tx_gate_skip(d: &Db, sql: &str) -> bool {
     false
 }
 
-fn track_tx_sql(d: &mut Db, sql: &str) {
+fn track_tx_sql(d: &mut Db, sql: &str, conn_id: usize) {
+    if crate::dbg_flag("OVELO_TXDBG") {
+        let verb = sql.split_whitespace().next().unwrap_or_default();
+        if verb.len() <= 9
+            && ["begin", "commit", "end", "release", "rollback", "savepoint"]
+                .iter()
+                .any(|v| verb.eq_ignore_ascii_case(v))
+        {
+            eprintln!(
+                "[txdbg] sql `{verb}` depth-before={} conn={conn_id:x} sql={}",
+                d.tx_stack.len(),
+                &sql[..sql.len().min(60)]
+            );
+        }
+    }
     let mut it = sql.split_whitespace();
     // Single-word statements arrive with their `;` — `COMMIT;`
     // must still match, or the depth never unwinds and the next
@@ -431,16 +476,50 @@ fn run_query(vm: &mut Vm, h: u32, sql: &str, binds: V) -> Result<V, E> {
     // rows=0 leaf needs the actual bound values, not just the count.
     let dbg_params = format!("{params:?}");
     let dbg_params: String = dbg_params.chars().take(160).collect();
-    let db = conn_of(vm, h)?;
+    let pooled = conn_of(vm, h)?;
+    // A wal_checkpoint landing on the pooled connection while that
+    // connection's transaction is still open hard-fails SQLITE_LOCKED;
+    // on an independent connection the same situation is a benign
+    // busy=1 result row. Routing is unconditional (not just when a
+    // transaction is open) so the maintenance op never couples to
+    // transactional state — except :memory:, where a fresh connection
+    // would be a different database entirely.
+    let logical = db_name_of(vm, h).unwrap_or_default();
+    let maint = if is_wal_checkpoint(sql) && !logical.starts_with(":memory:") {
+        open_raw(vm, &logical).ok()
+    } else {
+        None
+    };
+    let db = maint.as_ref().unwrap_or(&pooled);
     let (cols, cells): (Vec<String>, Vec<Vec<SV>>) = {
         let d = db.borrow();
         let mut stmt = d.conn.prepare(sql).map_err(|e| sql_err(vm, e))?;
         let cols: Vec<String> = stmt.column_names().iter().map(|c| c.to_string()).collect();
         let mut rows = stmt
             .query(params_from_iter(params))
-            .map_err(|e| sql_err(vm, e))?;
+            .map_err(|e| {
+                if crate::dbg_flag("OVELO_TXDBG") {
+                    eprintln!(
+                        "[txdbg] query ERR {e} autocommit={} conn={:x} sql={}",
+                        d.conn.is_autocommit(),
+                        Rc::as_ptr(db) as usize,
+                        &sql[..sql.len().min(80)]
+                    );
+                }
+                sql_err(vm, e)
+            })?;
         let mut cells = Vec::new();
-        while let Some(r) = rows.next().map_err(|e| sql_err(vm, e))? {
+        while let Some(r) = rows.next().map_err(|e| {
+            if crate::dbg_flag("OVELO_TXDBG") {
+                eprintln!(
+                    "[txdbg] rowstep ERR {e} autocommit={} conn={:x} sql={}",
+                    d.conn.is_autocommit(),
+                    Rc::as_ptr(db) as usize,
+                    &sql[..sql.len().min(80)]
+                );
+            }
+            sql_err(vm, e)
+        })? {
             let mut row = Vec::with_capacity(cols.len());
             for i in 0..cols.len() {
                 let v = r.get_ref(i).map_err(|e| sql_err(vm, e))?;
@@ -2132,10 +2211,19 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             let mut d = db.borrow_mut();
             // Nested begins stack on one level each — only the
             // outermost pair issues BEGIN/COMMIT/ROLLBACK.
-            if d.tx_stack.is_empty() {
+            let real = d.tx_stack.is_empty();
+            if real {
                 d.conn.execute_batch("BEGIN").map_err(|e| sql_err(vm, e))?;
             }
             d.tx_stack.push(false);
+            if crate::dbg_flag("OVELO_TXDBG") {
+                eprintln!(
+                    "[txdbg] api-begin depth={} real={real} conn={:x} db={}",
+                    d.tx_stack.len(),
+                    Rc::as_ptr(&db) as usize,
+                    db_name_of(vm, this).unwrap_or_default()
+                );
+            }
             Some(None)
         }
         "setTransactionSuccessful" => {
@@ -2165,6 +2253,14 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }
             } else {
                 let commit = ok && !d.tx_failed;
+                if crate::dbg_flag("OVELO_TXDBG") {
+                    eprintln!(
+                        "[txdbg] api-end commit={commit} depth-before={} conn={:x} db={}",
+                        d.tx_stack.len() + 1,
+                        Rc::as_ptr(&db) as usize,
+                        db_name_of(vm, this).unwrap_or_default()
+                    );
+                }
                 commit_or_rollback(&mut d.conn, commit).map_err(|e| sql_err(vm, e))?;
                 d.tx_failed = false;
             }
@@ -2295,7 +2391,7 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     }
                 }
             }
-            track_tx_sql(&mut db.borrow_mut(), &sql);
+            track_tx_sql(&mut db.borrow_mut(), &sql, Rc::as_ptr(&db) as usize);
             Some(None)
         }
         "rawQuery" | "rawQueryWithFactory" => {
@@ -2699,7 +2795,7 @@ fn stmt_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     .execute(&sql, params_from_iter(params))
                     .map_err(|e| sql_err(vm, e))?;
             }
-            track_tx_sql(&mut db.borrow_mut(), &sql);
+            track_tx_sql(&mut db.borrow_mut(), &sql, Rc::as_ptr(&db) as usize);
             Some(None)
         }
         "executeInsert" => {
@@ -3609,6 +3705,70 @@ mod tests {
             Ok(Some(Some(V::I32(0)))) => {}
             _ => panic!("needUpgrade(0) at version 0 must be false"),
         }
+    }
+
+    // Regression for F-Droid's RepoUpdateWorker failure chain: with the
+    // writer transaction still open, `pragma wal_checkpoint` must answer
+    // a result cursor instead of throwing SQLITE_LOCKED — the pragma is
+    // routed onto an independent maintenance connection like AOSP's pool
+    // would, so contention degrades to a busy row rather than an error.
+    #[test]
+    fn wal_checkpoint_inside_open_write_transaction_does_not_throw() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/sqlite/SQLiteDatabase;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let root = std::env::temp_dir().join(format!("ovelo-ckpt-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        vm.external_root = root.clone();
+        // The sqlite layer resolves database files under guest_root, not
+        // external_root — without this the test reuses a fixed default
+        // location and every rerun fails on the persisted table.
+        vm.guest_root = root.clone();
+        let db = match open_or_create(&mut vm, "ckpttest") {
+            Ok(V::Ref(h)) => h,
+            _ => panic!("no db object"),
+        };
+        let sql = |vm: &mut Vm, s: &str| jstr(vm, s);
+        let create = sql(&mut vm, "CREATE TABLE t(x)");
+        assert!(sqlite_call(&mut vm, "execSQL", &[V::Ref(db), create]).is_ok());
+        assert!(sqlite_call(&mut vm, "beginTransaction", &[V::Ref(db)]).is_ok());
+        let ins = sql(&mut vm, "INSERT INTO t VALUES(1)");
+        assert!(sqlite_call(&mut vm, "execSQL", &[V::Ref(db), ins]).is_ok());
+        // Open write transaction on the pooled connection now — the
+        // checkpoint query must still succeed.
+        let ckpt = sql(&mut vm, "pragma wal_checkpoint(truncate)");
+        match sqlite_call(&mut vm, "rawQuery", &[V::Ref(db), ckpt, V::Ref(0)]) {
+            Ok(Some(Some(V::Ref(c)))) if c != 0 => {}
+            Ok(other) => panic!("checkpoint must yield a cursor: {other:?}"),
+            Err(_) => panic!("checkpoint must not throw"),
+        }
+        assert!(sqlite_call(&mut vm, "setTransactionSuccessful", &[V::Ref(db)]).is_ok());
+        assert!(sqlite_call(&mut vm, "endTransaction", &[V::Ref(db)]).is_ok());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // The predicate itself: schema-prefixed, case-insensitive, and never
+    // matching plain selects or other pragmas.
+    #[test]
+    fn wal_checkpoint_predicate_matches_only_the_pragma() {
+        assert!(is_wal_checkpoint("pragma wal_checkpoint(truncate)"));
+        assert!(is_wal_checkpoint("PRAGMA wal_checkpoint"));
+        assert!(is_wal_checkpoint("  pragma main.wal_checkpoint(FULL) ;"));
+        assert!(!is_wal_checkpoint("select wal_checkpoint from t"));
+        assert!(!is_wal_checkpoint("pragma journal_mode=WAL"));
+        assert!(!is_wal_checkpoint("pragma user_version"));
+        // Byte 13 of this keyword lands inside the multibyte `é` —
+        // str slicing at the prefix length would panic; the byte-level
+        // compare must simply answer false.
+        assert!(!is_wal_checkpoint("pragma table_info(`éx`)"));
+        assert!(!is_wal_checkpoint("pragma wal_checkpoint2"));
     }
 
     // Failing-first regression: media-store scan durations for m4a/mp4
