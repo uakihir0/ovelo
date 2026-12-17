@@ -5519,3 +5519,50 @@ mod zone_strings_probe_tests {
         }
     }
 }
+#[cfg(test)]
+mod decfmt_probe_tests {
+
+    /// DecimalFormat rounding oracle: HALF_UP vs HALF_EVEN at exact
+    /// midpoint values — java's default is HALF_EVEN for formatting.
+    #[test]
+    fn probe_decfmt_rounding_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DF: &str = "Ljava/text/DecimalFormat;";
+        let pj = crate::jdk::jstr(&mut vm, "0.0");
+        let df = crate::jdk::host(&mut vm, DF, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, DF, "<init>", "(Ljava/lang/String;)V", &[df, pj]);
+        assert!(cr.is_ok(), "df ctor");
+        // 2.25 at one decimal — midpoint. HALF_EVEN → 2.2 (even), HALF_UP → 2.3
+        let fr = crate::jdk::call(&mut vm, DF, "format", "(D)Ljava/lang/String;", &[df, V::F64(2.25)]);
+        match fr {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                // java default HALF_EVEN: 2.25 → 2.2 (even last digit)
+                assert_eq!(got, "2.2", "half-even midpoint rounding");
+            }
+            other => panic!("format unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // non-midpoint is unambiguous
+        let fr2 = crate::jdk::call(&mut vm, DF, "format", "(D)Ljava/lang/String;", &[df, V::F64(2.26)]);
+        match fr2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "2.3", "above midpoint"),
+            _ => panic!("format2"),
+        }
+        let fr3 = crate::jdk::call(&mut vm, DF, "format", "(D)Ljava/lang/String;", &[df, V::F64(2.24)]);
+        match fr3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "2.2", "below midpoint"),
+            _ => panic!("format3"),
+        }
+    }
+
+}
