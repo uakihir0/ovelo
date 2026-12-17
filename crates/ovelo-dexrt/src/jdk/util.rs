@@ -8737,3 +8737,44 @@ mod bytebuffer_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod securerandom_probe_tests {
+
+    /// SecureRandom entropy pin: successive nextBytes calls produce
+    /// distinct outputs and varied bytes (not a constant fill).
+    #[test]
+    fn probe_securerandom_entropy() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SR: &str = "Ljava/security/SecureRandom;";
+        let sr = crate::jdk::host(&mut vm, SR, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, SR, "<init>", "()V", &[sr]);
+        assert!(cr.is_ok(), "SecureRandom ctor");
+        let mut outputs = Vec::new();
+        for _ in 0..3 {
+            let arr = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 16]);
+            let nr = crate::jdk::call(&mut vm, SR, "nextBytes", "([B)V", &[sr, arr]);
+            assert!(nr.is_ok(), "nextBytes");
+            let out: Vec<u8> = match vm.heap.get(if let V::Ref(h) = arr { h } else { 0 }) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                _ => panic!("arr read"),
+            };
+            outputs.push(out);
+        }
+        assert_ne!(outputs[0], outputs[1], "successive draws distinct");
+        assert_ne!(outputs[1], outputs[2], "successive draws distinct");
+        // not all-zero / all-same
+        let distinct: std::collections::HashSet<u8> = outputs[0].iter().copied().collect();
+        assert!(distinct.len() > 4, "entropy variance ({})", distinct.len());
+    }
+
+}

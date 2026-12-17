@@ -57087,3 +57087,6 @@ Kill switches: OVELO_NO_COLL_LANE (collections), OVELO_NO_BITOP2_LANE
 isolated cont.8602. 21/21 fp lane pins green, full suite green.
 
 cont.8650: java11 String family pin — repeat/strip/trim/isBlank.
+
+cont.8651: SecureRandom entropy pin — successive draws distinct and
+byte-varied (not constant fill).
