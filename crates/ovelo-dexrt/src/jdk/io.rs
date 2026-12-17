@@ -66512,3 +66512,47 @@ mod bbview_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod bbend_probe_tests {
+
+    /// ByteBuffer order() switching: after order(LITTLE_ENDIAN), int
+    /// reads/writes reverse byte order — the contract serialization
+    /// layers depend on.
+    #[test]
+    fn probe_bb_endian_switch() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BB: &str = "Ljava/nio/ByteBuffer;";
+        const BO: &str = "Ljava/nio/ByteOrder;";
+        let ar = crate::jdk::call(&mut vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(8)]);
+        let bb = match ar {
+            Ok(Some(Some(v))) => v,
+            other => panic!("allocate unresolved"),
+        };
+        // write int big-endian first
+        let _ = crate::jdk::call(&mut vm, BB, "putInt", "(I)Ljava/nio/ByteBuffer;", &[bb, V::I32(0x01020304)]);
+        // rewind
+        let _ = crate::jdk::call(&mut vm, BB, "rewind", "", &[bb]);
+        // switch to little-endian — mint the canonical LE static shape
+        // (host ByteOrder objects carry endianness in the I32 slot: 1=LE)
+        let lev = crate::jdk::host(&mut vm, BO, crate::value::HostState::Slot(V::I32(1)));
+        let or = crate::jdk::call(&mut vm, BB, "order", "(Ljava/nio/ByteOrder;)Ljava/nio/ByteBuffer;", &[bb, lev]);
+        assert!(or.is_ok(), "order call");
+        // read int back — little-endian reinterprets bytes
+        let gr = crate::jdk::call(&mut vm, BB, "getInt", "", &[bb]);
+        match gr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0x04030201, "LE reinterpretation exact"),
+            other => panic!("getInt unresolved"),
+        }
+    }
+
+}

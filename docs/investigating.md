@@ -57337,3 +57337,6 @@ one decimal (java default rounding exact).
 
 cont.8702: ByteBuffer view-sharing pin — asIntBuffer writes visible in
 parent bytes big-endian.
+
+cont.8703: ByteBuffer endian-switch pin — LE reinterpretation exact.
+ByteOrder statics are host-minted (endianness in I32 slot).
