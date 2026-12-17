@@ -30479,11 +30479,29 @@ fn zip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             pseudo_set(vm, this, P_ZIPOUT_COMMENT, cv);
             None
         }
+        "setMethod" => {
+            // java: default compression method for entries that don't
+            // carry their own — STORED(0) vs DEFLATED(8).
+            const P_ZIPOUT_METHOD: u32 = u32::MAX - 1540;
+            let m = i32v(args.get(1).copied().unwrap_or(V::I32(8)));
+            pseudo_set(vm, this, P_ZIPOUT_METHOD, V::I32(m));
+            None
+        }
+        "setLevel" => {
+            // java: compression level 0-9 for subsequent entries.
+            const P_ZIPOUT_LEVEL: u32 = u32::MAX - 1541;
+            let l = i32v(args.get(1).copied().unwrap_or(V::I32(6)));
+            pseudo_set(vm, this, P_ZIPOUT_LEVEL, V::I32(l));
+            None
+        }
         "putNextEntry" => {
             // Read the entry name/method off the guest-constructed
-            // ZipEntry; default DEFLATE matches the JDK when unset.
+            // ZipEntry; default DEFLATE matches the JDK when unset —
+            // unless setMethod established a different stream default.
             let mut ename = String::new();
-            let mut method = 8u8;
+            let mut method = pseudo_get(vm, this, u32::MAX - 1540)
+                .map(|v| i32v(v) as u8)
+                .unwrap_or(8u8);
             if let Some(V::Ref(eh)) = args.get(1).copied() {
                 if eh != 0 {
                     if let Some(n) = pseudo_get(vm, eh, P_DATA).and_then(|v| sv(vm, v)) {
@@ -30592,9 +30610,12 @@ fn zip_out_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                     use std::io::Write as _;
                     let crc = crc32_update(u32::MAX, raw) ^ u32::MAX;
                     let (payload, m) = if *method == 8 {
+                        let lvl = pseudo_get(vm, this, u32::MAX - 1541)
+                            .map(|v| i32v(v).clamp(0, 9) as u32)
+                            .unwrap_or(6);
                         let mut enc = flate2::write::DeflateEncoder::new(
                             Vec::new(),
-                            flate2::Compression::default(),
+                            flate2::Compression::new(lvl),
                         );
                         let _ = enc.write_all(raw);
                         (enc.finish().unwrap_or_else(|_| raw.clone()), 8u16)
@@ -59693,6 +59714,93 @@ mod inflater_accounting_probe_tests {
             Ok(Some(Some(V::I64(a)))) => assert_eq!(a as i32, want, "adler checksum"),
             other => panic!("getAdler unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
+    }
+}
+
+#[cfg(test)]
+mod zip_method_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// ZipOutputStream.setMethod/setLevel: STORED entries write raw
+    /// payloads (method 0 in the central directory); default is DEFLATE.
+    #[test]
+    fn probe_zip_method_and_level() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const ZOS: &str = "Ljava/util/zip/ZipOutputStream;";
+        let baos = host(&mut vm, BAOS, HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let zos = host(&mut vm, ZOS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ZOS, "<init>", "", &[zos, baos]);
+        // setMethod(STORED=0)
+        let r = crate::jdk::call(&mut vm, ZOS, "setMethod", "", &[zos, V::I32(0)]);
+        assert!(r.is_ok(), "setMethod accepted");
+        let en = jstr(&mut vm, "stored.txt");
+        let entry = host(&mut vm, "Ljava/util/zip/ZipEntry;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipEntry;", "<init>", "", &[entry, en]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "putNextEntry", "", &[zos, entry]);
+        let payload = b"uncompressed";
+        for b in payload {
+            let _ = crate::jdk::call(&mut vm, ZOS, "write", "", &[zos, V::I32(*b as i32)]);
+        }
+        let _ = crate::jdk::call(&mut vm, ZOS, "closeEntry", "", &[zos]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "finish", "", &[zos]);
+        let written: Vec<u8> = match vm.heap.get(match baos { V::Ref(h) => h, _ => 0 }) {
+            Some(crate::value::Obj::Host {
+                state: HostState::Bytes(b, _),
+                ..
+            }) => b.as_ref().clone(),
+            _ => panic!("baos state"),
+        };
+        let (_, entries) = ovelo_apk::zip::parse_central_directory_guest(
+            &written,
+            &ovelo_apk::zip::ZipLimits::default(),
+        )
+        .expect("parses");
+        assert_eq!(entries.len(), 1, "one entry");
+        assert_eq!(entries[0].method, 0, "STORED method in central directory");
+        assert_eq!(
+            entries[0].uncompressed_size as usize,
+            payload.len(),
+            "stored size exact"
+        );
+        // stored payload is verbatim in the archive
+        let hay = written.windows(payload.len()).any(|w| w == payload);
+        assert!(hay, "raw payload visible in stored archive");
+        // default (no setMethod) is DEFLATE
+        let baos2 = host(&mut vm, BAOS, HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let zos2 = host(&mut vm, ZOS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ZOS, "<init>", "", &[zos2, baos2]);
+        let en2 = jstr(&mut vm, "deflated.txt");
+        let entry2 = host(&mut vm, "Ljava/util/zip/ZipEntry;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipEntry;", "<init>", "", &[entry2, en2]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "putNextEntry", "", &[zos2, entry2]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "write", "", &[zos2, V::I32(120)]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "closeEntry", "", &[zos2]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "finish", "", &[zos2]);
+        let written2: Vec<u8> = match vm.heap.get(match baos2 { V::Ref(h) => h, _ => 0 }) {
+            Some(crate::value::Obj::Host {
+                state: HostState::Bytes(b, _),
+                ..
+            }) => b.as_ref().clone(),
+            _ => panic!("baos2 state"),
+        };
+        let (_, entries2) = ovelo_apk::zip::parse_central_directory_guest(
+            &written2,
+            &ovelo_apk::zip::ZipLimits::default(),
+        )
+        .expect("parses2");
+        assert_eq!(entries2[0].method, 8, "default DEFLATE preserved");
     }
 }
 

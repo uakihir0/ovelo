@@ -54894,3 +54894,9 @@ match the real 37c3venue layout). Honest caveats: passive class — pan/zoom/sea
 interactivity untested (custom-canvas input pin); whether data was fetched or
 bundled is undetermined, either way the render pipeline is real.
 Screenshot: docs/app-screenshots/de-c3nav-droid-venue-map-<hash>.png.
+
+cont.8378: ZipOutputStream.setMethod/setLevel implemented — stream-default
+compression method (STORED writes verbatim payloads, verified through
+central-directory parse: method field, exact size, byte-visible payload)
+and compression level feeding the deflate encoder. Java ZipEntry's unset
+method (-1) lets the stream default through.
