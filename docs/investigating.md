@@ -56467,3 +56467,6 @@ multibyte strings, oracle-verified in UTF-16 units, all clean.
 cont.8538: LocalDate arithmetic oracle fuzz — plusDays/plusMonths
 across month-end clamps and December year-rolls against an independent
 civil-date oracle, all clean.
+
+cont.8539: zip write→read round-trip fuzz — random multi-entry archives
+byte-exact through ZipOutputStream→ZipFile, all clean.

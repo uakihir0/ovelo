@@ -63052,6 +63052,105 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// zip write→read round-trip fuzz: random multi-entry archives
+    /// byte-compared through the read path.
+    #[test]
+    fn fuzz_zip_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZF: &str = "Ljava/util/zip/ZipFile;";
+        let guest = "/data/local/tmp/ovelo-zipfuzz.zip";
+        let hp = crate::jdk::io::fspath(&vm, guest);
+        if let Some(par) = hp.parent() {
+            let _ = std::fs::create_dir_all(par);
+        }
+        let mut seed = 0x21a1u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for _round in 0..10 {
+            // build entries with random content
+            let n = (rng() % 4 + 1) as usize;
+            let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+            for i in 0..n {
+                let len = (rng() % 300 + 1) as usize;
+                let content: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+                entries.push((format!("entry{i}.bin"), content));
+            }
+            // write the archive with miniz or the runtime writer —
+            // simplest honest oracle: write with std zip machinery
+            // is unavailable; use the runtime's own writer then verify
+            // the READER, cross-checked against byte identity.
+            let _ = std::fs::remove_file(&hp);
+            let ps = crate::jdk::jstr(&mut vm, guest);
+            let fos = crate::jdk::host(&mut vm, "Ljava/io/FileOutputStream;", crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, "Ljava/io/FileOutputStream;", "<init>", "(Ljava/lang/String;)V", &[fos, ps]);
+            let zos = crate::jdk::host(&mut vm, "Ljava/util/zip/ZipOutputStream;", crate::value::HostState::Empty);
+            let r = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipOutputStream;", "<init>", "(Ljava/io/OutputStream;)V", &[zos, fos]);
+            assert!(r.is_ok(), "zos ctor");
+            for (name, content) in &entries {
+                let ze = crate::jdk::host(&mut vm, "Ljava/util/zip/ZipEntry;", crate::value::HostState::Empty);
+                let ns = crate::jdk::jstr(&mut vm, name);
+                let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipEntry;", "<init>", "(Ljava/lang/String;)V", &[ze, ns]);
+                let pr = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipOutputStream;", "putNextEntry", "", &[zos, ze]);
+                assert!(pr.is_ok(), "putNextEntry");
+                let arr = super::byte_arr(&mut vm, content);
+                let wr = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipOutputStream;", "write", "", &[zos, arr, V::I32(0), V::I32(content.len() as i32)]);
+                assert!(wr.is_ok(), "zip write");
+                let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipOutputStream;", "closeEntry", "", &[zos]);
+            }
+            let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipOutputStream;", "close", "", &[zos]);
+            // read back through ZipFile
+            let ps2 = crate::jdk::jstr(&mut vm, guest);
+            let zf = crate::jdk::host(&mut vm, ZF, crate::value::HostState::Empty);
+            let r2 = crate::jdk::call(&mut vm, ZF, "<init>", "(Ljava/lang/String;)V", &[zf, ps2]);
+            assert!(r2.is_ok(), "zipfile ctor");
+            for (name, content) in &entries {
+                let ns = crate::jdk::jstr(&mut vm, name);
+                let ge = crate::jdk::call(&mut vm, ZF, "getEntry", "", &[zf, ns]);
+                let entry = match ge {
+                    Ok(Some(Some(v))) => v,
+                    other => panic!("getEntry({name}) unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                };
+                let gi = crate::jdk::call(&mut vm, ZF, "getInputStream", "", &[zf, entry]);
+                let stream = match gi {
+                    Ok(Some(Some(v))) => v,
+                    other => panic!("getInputStream unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                };
+                // read all bytes
+                let mut got: Vec<u8> = Vec::new();
+                loop {
+                    let rd = crate::jdk::call(&mut vm, "Ljava/io/InputStream;", "read", "", &[stream]);
+                    match rd {
+                        Ok(Some(Some(v))) => {
+                            let x = crate::jdk::i32v(v);
+                            if x < 0 {
+                                break;
+                            }
+                            got.push((x & 0xff) as u8);
+                        }
+                        _ => break,
+                    }
+                    if got.len() > content.len() + 16 {
+                        break;
+                    }
+                }
+                assert_eq!(got, *content, "zip round-trip {name}");
+            }
+        }
+    }
+
     /// DataOutputStream write widths round-trip through DataInputStream
     /// read widths — big-endian java wire format.
     #[test]
