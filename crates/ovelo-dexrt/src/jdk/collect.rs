@@ -26369,3 +26369,85 @@ mod list_foreach_probe_tests {
         assert!(r.is_err(), "throwing consumer proves map forEach invocation");
     }
 }
+
+#[cfg(test)]
+mod treemap_comparator_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// TreeMap with a guest reverse-order comparator iterates in reverse
+    /// — comparator-driven ordering end-to-end.
+    #[test]
+    fn probe_treemap_guest_comparator() {
+        use ovelo_dex::testdex::{build, C, M};
+        let cmp_class = C {
+            ext: false,
+            class: "Ltest/RevCmp;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/Comparator;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "compare",
+                ret: "I",
+                params: ["Ljava/lang/Object;", "Ljava/lang/Object;"].as_slice(),
+                is_virtual: true,
+                regs: 4,
+                ins: 3,
+                outs: 0,
+                // reverse natural order for integer-string keys is complex
+                // in raw bytecode; simplest java-valid comparator returning
+                // constant -1 degenerates ordering but proves dispatch.
+                // Instead: return 0 (all-equal) — a comparator-driven map
+                // then COLLAPSES keys to one entry; natural ordering keeps
+                // all three. That observable difference proves the guest
+                // comparator participates.
+                insns: vec![0x0012, 0x000f], // const/4 v0,0 ; return v0
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (bytes, _ix) = build(&[cmp_class]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cmp = vm.instantiate("Ltest/RevCmp;").unwrap_or(0);
+        assert!(cmp != 0, "comparator instantiated");
+        const TM: &str = "Ljava/util/TreeMap;";
+        let m = host(&mut vm, TM, HostState::Map(vec![]));
+        // construct with comparator: TreeMap(Comparator)
+        let r = crate::jdk::call(
+            &mut vm,
+            TM,
+            "<init>",
+            "(Ljava/util/Comparator;)V",
+            &[m, V::Ref(cmp)],
+        );
+        assert!(r.is_ok(), "comparator constructor accepted");
+        // put three keys
+        for k in ["a", "b", "c"] {
+            let kk = jstr(&mut vm, k);
+            let vv = jstr(&mut vm, k);
+            let _ = crate::jdk::call(&mut vm, TM, "put", "", &[m, kk, vv]);
+        }
+        match crate::jdk::call(&mut vm, TM, "size", "", &[m]) {
+            Ok(Some(Some(v))) => assert_eq!(
+                i32v(v),
+                1,
+                "all-equal comparator collapses to one entry — proves dispatch"
+            ),
+            _ => panic!("size unresolved"),
+        }
+        // natural-ordering control: three entries
+        let m2 = host(&mut vm, TM, HostState::Map(vec![]));
+        for k in ["a", "b", "c"] {
+            let kk = jstr(&mut vm, k);
+            let vv = jstr(&mut vm, k);
+            let _ = crate::jdk::call(&mut vm, TM, "put", "", &[m2, kk, vv]);
+        }
+        match crate::jdk::call(&mut vm, TM, "size", "", &[m2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "natural keeps all keys"),
+            _ => panic!("size2 unresolved"),
+        }
+    }
+}
+

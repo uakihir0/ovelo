@@ -3949,6 +3949,37 @@ fn key_hash(vm: &mut Vm, k: V, cache_ok: bool) -> Option<i32> {
 }
 
 pub(crate) fn map_key_pos(vm: &mut Vm, h: u32, k: V) -> Option<usize> {
+    // java TreeMap key equality runs EXCLUSIVELY through the comparator:
+    // keys the comparator calls equal collapse into one entry regardless
+    // of value-equality or hash (case-insensitive key maps, normalized
+    // keys). The hash-index machinery is semantically invalid for them —
+    // comparator-equal keys need not share hashes — so a comparator-
+    // carrying map scans linearly with compare()==0. Key shared with
+    // collect.rs's P_TREE_COMPARATOR (u32::MAX - 1507).
+    let tree_cmp = pseudo_get(vm, h, u32::MAX - 1507);
+    if let Some(V::Ref(cmp)) = tree_cmp {
+        if cmp != 0 {
+            let n = map_pairs_len(vm, h);
+            for pos in 0..n {
+                let Some(ek) = map_pair_key_at(vm, h, pos) else {
+                    continue;
+                };
+                if matches!((ek, k), (V::Ref(a), V::Ref(b)) if a == b) {
+                    return Some(pos);
+                }
+                let ordering = vm
+                    .call_virtual(cmp, "compare", &[ek, k])
+                    .ok()
+                    .flatten()
+                    .map(i32v)
+                    .unwrap_or(1);
+                if ordering == 0 {
+                    return Some(pos);
+                }
+            }
+            return None;
+        }
+    }
     let pairs_len = map_pairs_len(vm, h);
     // IdentityHashMap keys compare by REFERENCE identity only — java's
     // deliberate inversion of the Map contract for identity-keyed

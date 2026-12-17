@@ -54933,3 +54933,12 @@ the existing raw-relock path still republishes the suspended thread when it
 re-acquires. A regression pin nests without_vm_lock with a transient owner
 held across the inner call. reviewer-verify now passes the full
 question+answer chain again (2 webview loads).
+
+cont.8382 (defect #243): TreeMap comparator key-equality — keys the guest
+comparator calls equal must collapse into ONE entry (java compares keys
+exclusively through the comparator), but dedup ran on value equality so
+case-insensitive/normalizing key maps accumulated phantom duplicates.
+map_key_pos now short-circuits comparator-carrying maps into a linear
+compare()==0 scan, bypassing the hash-index machinery (semantically
+invalid: comparator-equal keys need not share hashes). Probe proof:
+all-equal comparator collapses 3 puts to size 1; natural control keeps 3.
