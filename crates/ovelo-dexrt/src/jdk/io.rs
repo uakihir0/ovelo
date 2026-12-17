@@ -63357,6 +63357,88 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// zip wire compatibility: what ZipOutputStream writes must be
+    /// readable by the system unzip with exact contents — the central
+    /// directory, CRCs and local headers all have to be right.
+    #[test]
+    fn probe_zip_wire_compat() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZOS: &str = "Ljava/util/zip/ZipOutputStream;";
+        const ZE: &str = "Ljava/util/zip/ZipEntry;";
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        let zos = crate::jdk::host(&mut vm, ZOS, crate::value::HostState::Empty);
+        let r = crate::jdk::call(&mut vm, ZOS, "<init>", "(Ljava/io/OutputStream;)V", &[zos, baos]);
+        assert!(r.is_ok(), "zos ctor must resolve");
+        let entries: Vec<(&str, &[u8])> = vec![
+            ("hello.txt", b"hello zip world".as_slice()),
+            ("dir/nested.bin", &[0u8, 1, 2, 3, 250, 251, 252]),
+        ];
+        for (name, content) in &entries {
+            let nj = crate::jdk::jstr(&mut vm, name);
+            let ze = crate::jdk::host(&mut vm, ZE, crate::value::HostState::Empty);
+            let zr = crate::jdk::call(&mut vm, ZE, "<init>", "(Ljava/lang/String;)V", &[ze, nj]);
+            assert!(zr.is_ok(), "ze ctor");
+            let pr = crate::jdk::call(&mut vm, ZOS, "putNextEntry", "", &[zos, ze]);
+            assert!(pr.is_ok(), "putNextEntry");
+            let arr = super::byte_arr(&mut vm, content);
+            let wr = crate::jdk::call(&mut vm, ZOS, "write", "", &[zos, arr]);
+            assert!(wr.is_ok(), "zip write");
+            let _ = crate::jdk::call(&mut vm, ZOS, "closeEntry", "", &[zos]);
+        }
+        let _ = crate::jdk::call(&mut vm, ZOS, "close", "", &[zos]);
+        let tr = crate::jdk::call(&mut vm, BAOS, "toByteArray", "", &[baos]);
+        let zip_bytes: Vec<u8> = match tr {
+            Ok(Some(Some(v))) => {
+                if let V::Ref(ah) = v {
+                    match vm.heap.get(ah) {
+                        Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| (crate::jdk::i32v(*x) & 0xff) as u8).collect(),
+                        _ => Vec::new(),
+                    }
+                } else {
+                    Vec::new()
+                }
+            }
+            other => panic!("toByteArray unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        assert!(zip_bytes.len() > 22, "zip output produced");
+        assert_eq!(&zip_bytes[..2], b"PK", "zip magic");
+        let dir = std::env::temp_dir().join("ovelo-zipprobe");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let zp = dir.join("probe.zip");
+        std::fs::write(&zp, &zip_bytes).unwrap();
+        let out = std::process::Command::new("unzip")
+            .arg("-o")
+            .arg("-q")
+            .arg(&zp)
+            .arg("-d")
+            .arg(dir.join("x"))
+            .output();
+        match out {
+            Ok(o) if o.status.success() => {
+                let back = std::fs::read(dir.join("x/hello.txt")).unwrap_or_default();
+                assert_eq!(back, b"hello zip world", "system unzip recovers exact content");
+                let back2 = std::fs::read(dir.join("x/dir/nested.bin")).unwrap_or_default();
+                assert_eq!(back2, vec![0u8, 1, 2, 3, 250, 251, 252], "binary entry exact");
+            }
+            Ok(o) => panic!("system unzip REJECTED the archive: {}", String::from_utf8_lossy(&o.stderr)),
+            Err(e) => panic!("unzip spawn failed: {e}"),
+        }
+    }
+
     /// GZIP wire compatibility: what GZIPOutputStream writes must
     /// decompress through the system gzip to the exact input — the
     /// cross-implementation proof round-trip fuzz can't give.

@@ -56686,3 +56686,6 @@ green (post-fastpath-lanes).
 
 cont.8575: gzip wire compatibility proven against the system gunzip —
 cross-implementation, not just self-round-trip.
+
+cont.8576: zip wire compatibility proven against system unzip — nested
+entries, binary content, exact recovery.
