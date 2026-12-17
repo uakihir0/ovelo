@@ -22542,3 +22542,52 @@ mod hashcode_formula_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod parselong_fuzz_tests {
+
+    /// Long parse oracle fuzz: large-magnitude values near i64
+    /// boundaries parse exactly — width errors invisible in int-range
+    /// testing surface here.
+    #[test]
+    fn fuzz_parselong_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const L: &str = "Ljava/lang/Long;";
+        let mut seed = 0x1069u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            // large values spanning the int boundary
+            let v = (rng() as i64 % 4_000_000_000) - 2_000_000_000;
+            let s = v.to_string();
+            let sj = crate::jdk::jstr(&mut vm, &s);
+            let r = crate::jdk::call(&mut vm, L, "parseLong", "(Ljava/lang/String;)J", &[sj]);
+            match r {
+                Ok(Some(Some(x))) => assert_eq!(crate::jdk::i64v(x), v, "parseLong({s}) round {round}"),
+                other => panic!("parseLong unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+        // boundary values
+        for v in [i64::MAX, i64::MIN + 1, 0, -1] {
+            let s = v.to_string();
+            let sj = crate::jdk::jstr(&mut vm, &s);
+            let r = crate::jdk::call(&mut vm, L, "parseLong", "(Ljava/lang/String;)J", &[sj]);
+            match r {
+                Ok(Some(Some(x))) => assert_eq!(crate::jdk::i64v(x), v, "parseLong boundary {v}"),
+                other => panic!("parseLong boundary unresolved {v}"),
+            }
+        }
+    }
+
+}

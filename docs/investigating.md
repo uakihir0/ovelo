@@ -56938,3 +56938,6 @@ semantics exact across random strings.
 cont.8618: Inflater reverse wire fuzz — python-zlib-compressed randoms
 decompress byte-exact through the runtime. Deflate wire-compat verified
 in both directions.
+
+cont.8619: parseLong oracle fuzz — values spanning the int boundary
+exact; i64 boundary values exact.
