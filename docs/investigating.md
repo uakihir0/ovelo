@@ -55654,3 +55654,12 @@ game-setup form (Game Name/Mode/Time/Round Time fields + CONFIRM) — consistent
 with the cont.8390 minesweeper transition repair. CONFIRM renders disabled even
 with a pre-filled name; cell/field taps still starve. Form fields overlap (layout
 defect). Not counted — one transition short of the clock screen.
+
+## cont.8399 — wallapp verified 133 (passive-network; live wallpaper fetch)
+
+App 133: `com.debojit.wallapp`. Home feed shows a real fetched wallpaper
+(Iron Man/Endgame infinity-gauntlet image, correctly decoded and laid out) with
+Upload-date sort control, Shuffle button, Categories/Library bottom nav — the
+image content is genuine remote wallpaper data (not bundled). Network fetch →
+image decode → card layout chain verified. Screenshot:
+docs/app-screenshots/com-debojit-wallapp-live-wallpaper-<hash>.png.
