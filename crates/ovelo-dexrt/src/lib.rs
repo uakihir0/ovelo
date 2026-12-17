@@ -4156,10 +4156,13 @@ fn hitdbg_dump() {
     }
     HITDBG_LOCAL_COUNTS.with(|c| {
         let counts = c.borrow();
+        // Needles are the primary sequence: a needle with no hits yet
+        // (or none on this thread) must still print `=0` — an empty line
+        // is indistinguishable from a dead probe.
         let line = needles
             .iter()
-            .zip(counts.iter())
-            .map(|(n, c)| format!("{n}={c}"))
+            .enumerate()
+            .map(|(i, n)| format!("{n}={}", counts.get(i).copied().unwrap_or(0)))
             .collect::<Vec<_>>()
             .join(" ");
         eprintln!("[hitdbg] {line}");
