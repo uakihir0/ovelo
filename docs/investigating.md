@@ -56680,3 +56680,6 @@ bits, fromString round-trip.
 cont.8573: AES-GCM tamper detection pinned — flipped ciphertext bytes
 throw on decrypt (non-vacuity asserted: encryption engaged, init
 accepted).
+
+cont.8574: workspace verification cycle — 3038 tests, 23 binaries, all
+green (post-fastpath-lanes).
