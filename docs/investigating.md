@@ -54546,3 +54546,9 @@ createSymbolicLink/createLink/readSymbolicLink/isSymbolicLink backed by
 real filesystem ops with java argument order (link first, target second)
 and IOException-family failures. Pinned end-to-end with real temp files:
 symlink recognition, target read-back, hard-link content sharing.
+
+cont.8361 (defect #234): ProcessBuilder redirectErrorStream getter was
+constant false (setter fluent but never stored) and directory() constant
+null (dropping every configured chdir). Both now store per-builder and
+round-trip; defaults stay java-exact (false / null-inherit). Pseudo keys
+u32::MAX-1531/1532.

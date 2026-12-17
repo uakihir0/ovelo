@@ -1031,10 +1031,23 @@ pub(crate) fn call(
                 }
             }
             "redirectErrorStream" => {
+                // java: the setter stores and answers this; the no-arg
+                // getter reflects the stored flag — the constant false
+                // broke merge-streams detection (defect #234).
+                const P_PB_REDIR_ERR: u32 = u32::MAX - 1531;
                 if args.len() > 1 {
+                    if let Some(V::Ref(this)) = args.first().copied() {
+                        pseudo_set(vm, this, P_PB_REDIR_ERR, args.get(1).copied().unwrap_or(V::I32(0)));
+                    }
                     Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
                 } else {
-                    Some(Some(V::I32(0)))
+                    let v = match args.first().copied() {
+                        Some(V::Ref(this)) => pseudo_get(vm, this, P_PB_REDIR_ERR)
+                            .map(i32v)
+                            .unwrap_or(0),
+                        _ => 0,
+                    };
+                    Some(Some(V::I32(v)))
                 }
             }
             "environment" => Some(Some(host(
@@ -1042,7 +1055,26 @@ pub(crate) fn call(
                 "Ljava/util/LinkedHashMap;",
                 HostState::Map(vec![]),
             ))),
-            "directory" => Some(Some(V::Ref(0))),
+            "directory" => {
+                // java: directory(File) sets and answers null? no — the
+                // GETTER answers the set File (null meaning inherit).
+                // The constant null dropped every chdir the caller
+                // configured (defect #234 family).
+                const P_PB_DIR: u32 = u32::MAX - 1532;
+                if args.len() > 1 {
+                    if let Some(V::Ref(this)) = args.first().copied() {
+                        pseudo_set(vm, this, P_PB_DIR, args.get(1).copied().unwrap_or(V::Ref(0)));
+                    }
+                    Some(None)
+                } else {
+                    match args.first().copied() {
+                        Some(V::Ref(this)) => {
+                            Some(Some(pseudo_get(vm, this, P_PB_DIR).unwrap_or(V::Ref(0))))
+                        }
+                        _ => Some(Some(V::Ref(0))),
+                    }
+                }
+            }
             _ => None,
         }
     } else if class == "Ljava/lang/Process;" {
@@ -20415,6 +20447,30 @@ mod processbuilder_probe_tests {
         match re {
             Ok(Some(Some(v))) => assert!(v == pb, "fluent receiver"),
             _other => panic!("redirectErrorStream unresolved"),
+        }
+        // defect #234 — the no-arg getter reflects the stored flag
+        // (was constant false)
+        match crate::jdk::call(&mut vm, PB, "redirectErrorStream", "", &[pb]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "stored merge flag reflected"),
+            _ => panic!("redirectErrorStream getter unresolved"),
+        }
+        // default false on a fresh builder
+        let pb2 = host(&mut vm, PB, HostState::Empty);
+        match crate::jdk::call(&mut vm, PB, "redirectErrorStream", "", &[pb2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "default no-merge"),
+            _ => panic!("redirectErrorStream getter unresolved"),
+        }
+        // directory round-trip: setter stores, getter answers the File
+        let dirf = host(&mut vm, "Ljava/io/File;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, PB, "directory", "", &[pb, dirf]);
+        match crate::jdk::call(&mut vm, PB, "directory", "", &[pb]) {
+            Ok(Some(Some(v))) => assert!(v == dirf, "directory round-trips"),
+            _ => panic!("directory getter unresolved"),
+        }
+        // fresh builder answers null (inherit)
+        match crate::jdk::call(&mut vm, PB, "directory", "", &[pb2]) {
+            Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "default null directory"),
+            _ => panic!("directory getter unresolved"),
         }
     }
 }
