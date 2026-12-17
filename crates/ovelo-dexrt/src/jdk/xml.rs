@@ -4050,3 +4050,80 @@ mod xpath_attr_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod dom_owner_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// getOwnerDocument walks to the document; hasAttributes reflects
+    /// real attribute presence.
+    #[test]
+    fn probe_owner_document_and_attrs() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let xstr = "<root a='1'><child><grand/></child></root>";
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(xstr.as_bytes().to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        const NODE: &str = "Lorg/w3c/dom/Node;";
+        // navigate: doc → root (documentElement) → child → grand
+        let root = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "getDocumentElement", "", &[doc]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getDocumentElement unresolved"),
+        };
+        let children = match crate::jdk::call(&mut vm, NODE, "getChildNodes", "", &[root]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getChildNodes unresolved"),
+        };
+        let child = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/NodeList;", "item", "", &[children, V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("item unresolved"),
+        };
+        let gchildren = match crate::jdk::call(&mut vm, NODE, "getChildNodes", "", &[child]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("getChildNodes2 unresolved"),
+        };
+        let grand = match crate::jdk::call(&mut vm, "Lorg/w3c/dom/NodeList;", "item", "", &[gchildren, V::I32(0)]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("item2 unresolved"),
+        };
+        // grand's owner document is the parse document
+        match crate::jdk::call(&mut vm, NODE, "getOwnerDocument", "", &[grand]) {
+            Ok(Some(Some(v))) => {
+                let same = matches!((v, doc), (V::Ref(a), V::Ref(b2)) if a == b2);
+                assert!(same, "owner document identity");
+            }
+            _ => panic!("getOwnerDocument unresolved"),
+        }
+        // root has attribute a → hasAttributes true; grand false
+        match crate::jdk::call(&mut vm, NODE, "hasAttributes", "", &[root]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "root has attrs"),
+            _ => panic!("hasAttributes unresolved"),
+        }
+        match crate::jdk::call(&mut vm, NODE, "hasAttributes", "", &[grand]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "grand has none"),
+            _ => panic!("hasAttributes2 unresolved"),
+        }
+    }
+}
+

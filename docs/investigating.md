@@ -55292,3 +55292,6 @@ the audit all along (coverage-gap in the audit itself, noted).
 
 cont.8413: DOM Node.getOwnerDocument (parent-chain walk to type-9) and
 hasAttributes bean batch.
+
+cont.8414: getOwnerDocument identity + hasAttributes pinned through a
+three-level navigation (doc→root→child→grand).
