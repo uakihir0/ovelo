@@ -54795,3 +54795,22 @@ getMaximum/getMinimum/getLeastMaximum/getGreatestMinimum per OpenJDK
 constants (DOM 1..31/least-28, WOY 1..53/least-52, DOY 1..366/least-365,
 zone-offset ±ms ranges). Scanner/Locale/SimpleDateFormat inventories
 otherwise scan-clean modulo the documented deferred lanes.
+
+## cont.8370 — negative cluster: nasaimages/mhworlddatabase/2048/hebrewcal/justchess/flym
+
+Sweep results (honest negatives, not counted):
+- `atm.nasaimages`: chrome renders (action bar, download/share/next controls)
+  but image area empty — async image-fetch wedge class.
+- `com.gatheringhallstudios.mhworlddatabase`: Monsters title + Large/Small tabs
+  render, monster list empty — Room/async DB wedge class.
+- `org.secuso.privacyfriendly2048`: NEW GAME hit=true → board renders as CORRECT
+  4x4 grid (contrast memory's broken column, cont.8366) with initial tiles.
+  Pre/post swipe captures identical — swipe input never reaches the game surface
+  (custom-view input pin again); even a no-merge swipe should spawn a tile.
+- `com.hebrewcal`: black window, no render.
+- `com.alaskalinuxuser.justchess`: menu nav chain works (tap Two Player →
+  transition screen with NEW GAME) but clickview NEW GAME hit=false across boots —
+  input intermittency; chess itself unverified.
+- `org.decsync.flym`: ViewPager swipe navigation WORKS (captured mid-transition,
+  welcome page sliding out, DecSync directory page sliding in) — but completing
+  onboarding needs the SAF directory picker (known-blocked chain).
