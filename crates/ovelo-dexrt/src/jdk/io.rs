@@ -65854,3 +65854,66 @@ mod buffered_layer_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod sha1md5_fuzz_tests {
+
+    /// SHA-1/MD5 cross-implementation fuzz: digests match hashlib for
+    /// random payloads.
+    #[test]
+    fn fuzz_sha1_md5_crosscheck() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MD: &str = "Ljava/security/MessageDigest;";
+        let mut seed = 0xd19e57u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for alg in ["SHA-1", "MD5"] {
+            for round in 0..5 {
+                let len = 1 + rng() as usize % 120;
+                let payload: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+                let aj = crate::jdk::jstr(&mut vm, alg);
+                let md = match crate::jdk::call(&mut vm, MD, "getInstance", "(Ljava/lang/String;)Ljava/security/MessageDigest;", &[aj]) {
+                    Ok(Some(Some(v))) => v,
+                    other => panic!("getInstance({alg}) unresolved round {round}"),
+                };
+                let arr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i32)).collect());
+                let _ = crate::jdk::call(&mut vm, MD, "update", "([B)V", &[md, arr]);
+                let dr = crate::jdk::call(&mut vm, MD, "digest", "", &[md]);
+                let got: Vec<u8> = match dr {
+                    Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                        Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                        _ => panic!("not array round {round}"),
+                    },
+                    other => panic!("digest unresolved round {round}"),
+                };
+                let hexpayload: String = payload.iter().map(|b| format!("{b:02x}")).collect();
+                let pyalg = if alg == "SHA-1" { "sha1" } else { "md5" };
+                let chk = std::process::Command::new("python3")
+                    .arg("-c")
+                    .arg(format!("import hashlib,sys; print(hashlib.{pyalg}(bytes.fromhex(sys.argv[1])).hexdigest())"))
+                    .arg(&hexpayload)
+                    .output();
+                match chk {
+                    Ok(o) if o.status.success() => {
+                        let want_hex = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                        let got_hex: String = got.iter().map(|b| format!("{b:02x}")).collect();
+                        assert_eq!(got_hex, want_hex, "{alg} oracle round {round}");
+                    }
+                    _ => panic!("python oracle failed round {round}"),
+                }
+            }
+        }
+    }
+
+}

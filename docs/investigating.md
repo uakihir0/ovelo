@@ -56997,3 +56997,6 @@ cont.8633: TreeMap iteration-order fuzz — random insertions iterate
 sorted regardless of insertion order.
 
 cont.8634: Buffered stream layering fuzz — flush-through byte-exact.
+
+cont.8635: SHA-1/MD5 cross-implementation fuzz — hashlib-exact. All
+three digest algorithms now fuzz-verified externally.
