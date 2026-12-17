@@ -55125,3 +55125,13 @@ testkit) — my duplicate was swept into the sigblock merge commit by
 verify feature-gated test lanes compile — `cargo test -p ovelo-dex
 --features testkit` — since default workspace runs skip them and bit-rot
 hides; (2) never merge-chain with uncommitted unrelated work in tree.
+
+## cont.8379 — F-Droid regression PASS at latest main (categories fully render)
+
+Latest binary (34 lane commits in the last hour incl. vmlock-ownership fix) —
+F-Droid Categories view renders completely: Communication/Device/Entertainment &
+Media/Finances & Wallets/Games/Health rows with correct icons+descriptions+chevrons,
+bottom nav with My apps badge 150. The app-hiding dialog is up again (the
+not-persisting dismiss flag, consistent with the prefs-write pin). No regression
+from the recent lane wave. Screenshot:
+docs/app-screenshots/org-fdroid-fdroid-categories-regression-pass-<hash>.png.
