@@ -11313,6 +11313,24 @@ impl Vm {
         {
             return 2;
         }
+        if s.0 == "Lkotlin/jvm/internal/Intrinsics;"
+            && s.1 == "areEqual"
+            && s.2 == "(Ljava/lang/Object;Ljava/lang/Object;)Z"
+        {
+            return 9;
+        }
+        if s.0 == "Lkotlin/jvm/internal/Intrinsics;"
+            && s.1 == "compare"
+            && s.2 == "(JJ)I"
+        {
+            return 10;
+        }
+        if s.0 == "Landroidx/compose/runtime/internal/Expect_jvmKt;"
+            && s.1 == "currentThreadId"
+            && s.2 == "()J"
+        {
+            return 11;
+        }
         if s.1 == "mapCapacity" && s.0.starts_with("Lkotlin/collections/MapsKt__") && s.2 == "(I)I" {
             return 3;
         }
@@ -16674,27 +16692,7 @@ impl Vm {
             {
                 static AEQC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *AEQC.get_or_init(|| std::env::var_os("OVELO_NO_AEQFAST").is_none()) {
-                    let is_aeq = {
-                        thread_local! {
-                            static AEQC2: std::cell::RefCell<HashMap<GIdx, bool>> =
-                                std::cell::RefCell::new(HashMap::new());
-                        }
-                        AEQC2.with(|c| {
-                            if let Some(hit) = c.borrow().get(&loc.midx) {
-                                return *hit;
-                            }
-                            let v = self
-                                .method_sig(loc.midx)
-                                .map(|s| {
-                                    s.1 == "areEqual"
-                                        && s.0 == "Lkotlin/jvm/internal/Intrinsics;"
-                                        && s.2 == "(Ljava/lang/Object;Ljava/lang/Object;)Z"
-                                })
-                                .unwrap_or(false);
-                            c.borrow_mut().insert(loc.midx, v);
-                            v
-                        })
-                    };
+                    let is_aeq = fp == 9;
                     if is_aeq && args.len() == 2 {
                         let null = |v: V| matches!(v, V::Ref(0));
                         if null(args[0]) {
@@ -16724,25 +16722,7 @@ impl Vm {
                     // window — the hottest interpreted method after
                     // Object.getClass (already host) in compose workloads.
                     if args.len() == 2 {
-                        thread_local! {
-                            static CMPC: std::cell::RefCell<HashMap<GIdx, bool>> =
-                                std::cell::RefCell::new(HashMap::new());
-                        }
-                        let is_cmp = CMPC.with(|c| {
-                            if let Some(hit) = c.borrow().get(&loc.midx) {
-                                return *hit;
-                            }
-                            let v = self
-                                .method_sig(loc.midx)
-                                .map(|s| {
-                                    s.1 == "compare"
-                                        && s.0 == "Lkotlin/jvm/internal/Intrinsics;"
-                                        && s.2 == "(JJ)I"
-                                })
-                                .unwrap_or(false);
-                            c.borrow_mut().insert(loc.midx, v);
-                            v
-                        });
+                        let is_cmp = fp == 10;
                         if is_cmp {
                             if let (V::I64(a), V::I64(b)) = (args[0], args[1]) {
                                 let r = if a < b {
@@ -16765,25 +16745,7 @@ impl Vm {
                         // frame is exact, not a semantic change; if getId
                         // ever grows per-thread ids this fast path must grow
                         // with it (see jdk/lang.rs "getId").
-                        thread_local! {
-                            static CTIDC: std::cell::RefCell<HashMap<GIdx, bool>> =
-                                std::cell::RefCell::new(HashMap::new());
-                        }
-                        let is_ctid = CTIDC.with(|c| {
-                            if let Some(hit) = c.borrow().get(&loc.midx) {
-                                return *hit;
-                            }
-                            let v = self
-                                .method_sig(loc.midx)
-                                .map(|s| {
-                                    s.1 == "currentThreadId"
-                                        && s.0 == "Landroidx/compose/runtime/internal/Expect_jvmKt;"
-                                        && s.2 == "()J"
-                                })
-                                .unwrap_or(false);
-                            c.borrow_mut().insert(loc.midx, v);
-                            v
-                        });
+                        let is_ctid = fp == 11;
                         if is_ctid {
                             // The body is exactly
                             // Thread.currentThread().getId(); replicate it
@@ -26973,11 +26935,22 @@ mod tests {
             tries: vec![],
             lits: &[],
         };
-        let (b, _ix) = build(&[cls(
+        let (b, ix) = build(&[cls(
             "Landroidx/compose/runtime/internal/Expect_jvmKt;",
             vec![m],
         )]);
         let mut v = vm(b);
+        assert_eq!(
+            v.fastpath_of(
+                ix.m(
+                    "Landroidx/compose/runtime/internal/Expect_jvmKt;",
+                    "currentThreadId"
+                )
+                .into()
+            ),
+            11,
+            "currentThreadId must be visible to the lane interception gate"
+        );
         assert_eq!(
             v.run(
                 "Landroidx/compose/runtime/internal/Expect_jvmKt;",
@@ -50718,6 +50691,126 @@ mod aot_invoke_tests {
         assert!(matches!(got, Ok(Some(V::I32(7)))), "sum of both leaves: {got:?}");
         assert_eq!(vm.aot_lane_hits.get(), 1, "plain kotlin leaf must lane");
         assert_eq!(vm.aot_lane_fallbacks.get(), 1, "coroutines leaf must stay on exact dispatch");
+    }
+
+    /// Kotlin intrinsic fastpaths must stay lane-ineligible: the lane would
+    /// otherwise bypass the exact dispatcher where null/identity `areEqual`
+    /// and primitive `compare` are answered without a dex frame.
+    #[test]
+    fn aot_lane_kotlin_intrinsic_fastpaths_fallback() {
+        method_flags("Lkotlin/jvm/internal/Intrinsics;", "areEqual", 0x9);
+        method_flags("Lkotlin/jvm/internal/Intrinsics;", "compare", 0x9);
+        method_flags("Lbench/IntrinsicRunner;", "callEq", 0x9);
+        method_flags("Lbench/IntrinsicRunner;", "callCmp", 0x9);
+        let intrinsics = C {
+            ext: false,
+            class: "Lkotlin/jvm/internal/Intrinsics;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "areEqual",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/Object;", "Ljava/lang/Object;"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x1212, 0x020f],
+                    tries: vec![],
+                },
+                M {
+                    name: "compare",
+                    lits: &[],
+                    ret: "I",
+                    params: &["J", "J"],
+                    is_virtual: false,
+                    regs: 5,
+                    ins: 4,
+                    outs: 0,
+                    insns: vec![0x0412, 0x040f],
+                    tries: vec![],
+                },
+            ],
+        };
+        let runner = C {
+            ext: false,
+            class: "Lbench/IntrinsicRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "callEq",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 0,
+                    outs: 2,
+                    insns: vec![
+                        0x0012,
+                        0x0112,
+                        0x2071, 0xeeee, 0x0010,
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "callCmp",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 4,
+                    ins: 0,
+                    outs: 4,
+                    insns: vec![
+                        0x0012,
+                        0x0112,
+                        0x0212,
+                        0x0312,
+                        0x4071, 0xdddd, 0x3210,
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[intrinsics, runner]);
+        let eqm = ix.m("Lkotlin/jvm/internal/Intrinsics;", "areEqual") as u16;
+        let cmpm = ix.m("Lkotlin/jvm/internal/Intrinsics;", "compare") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0xeeee => bytes[i..i + 2].copy_from_slice(&eqm.to_le_bytes()),
+                0xdddd => bytes[i..i + 2].copy_from_slice(&cmpm.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.fastpath_of(ix.m("Lkotlin/jvm/internal/Intrinsics;", "areEqual").into()), 9);
+        assert_eq!(vm.fastpath_of(ix.m("Lkotlin/jvm/internal/Intrinsics;", "compare").into()), 10);
+        assert_eq!(vm.enable_aot(), 4, "runner methods and both intrinsics must compile");
+        assert!(matches!(vm.run("Lbench/IntrinsicRunner;", "callEq", &[]), Ok(Some(V::I32(1)))));
+        assert!(matches!(vm.run("Lbench/IntrinsicRunner;", "callCmp", &[]), Ok(Some(V::I32(0)))));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_lane_hits.set(0);
+        vm.aot_lane_fallbacks.set(0);
+        let eq = vm.run("Lbench/IntrinsicRunner;", "callEq", &[]);
+        let cmp = vm.run("Lbench/IntrinsicRunner;", "callCmp", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(eq, Ok(Some(V::I32(1)))), "areEqual fastpath result: {eq:?}");
+        assert!(matches!(cmp, Ok(Some(V::I32(0)))), "compare fastpath result: {cmp:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 0, "intrinsic fastpaths must not lane");
+        assert_eq!(vm.aot_lane_fallbacks.get(), 2, "both intrinsics must use exact dispatch");
     }
 
     /// Receiver-class keyed virtual lane pin: a positive decision for one
