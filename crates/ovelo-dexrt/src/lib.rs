@@ -4100,8 +4100,6 @@ pub static RUST_ZONE: std::sync::atomic::AtomicUsize = std::sync::atomic::Atomic
 /// counts; see `exec_frame` for the counting site and the step loop for the
 /// periodic dump.
 static HITDBG_NEEDLES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-static HITDBG_COUNTS: std::sync::OnceLock<std::sync::Mutex<Vec<u64>>> =
-    std::sync::OnceLock::new();
 
 fn hitdbg_needles() -> &'static [String] {
     HITDBG_NEEDLES.get_or_init(|| {
@@ -4111,24 +4109,48 @@ fn hitdbg_needles() -> &'static [String] {
     })
 }
 
+thread_local! {
+    static HITDBG_MASKS: std::cell::RefCell<hashbrown::HashMap<GIdx, std::rc::Rc<Vec<bool>>>> =
+        std::cell::RefCell::new(hashbrown::HashMap::new());
+    static HITDBG_LOCAL_COUNTS: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 fn hitdbg_hit(midx: GIdx, vm: &Vm) {
     let needles = hitdbg_needles();
     if needles.is_empty() {
         return;
     }
-    let desc = vm.describe_method(midx);
-    let mut counts = HITDBG_COUNTS
-        .get_or_init(|| std::sync::Mutex::new(Vec::new()))
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    if counts.len() < needles.len() {
-        counts.resize(needles.len(), 0);
-    }
-    for (i, n) in needles.iter().enumerate() {
-        if desc.contains(n.as_str()) {
-            counts[i] += 1;
+    // Profiling the interpreter must not distort it: describe_method
+    // allocates+formats per call and the shared counter mutex serializes
+    // every hit — instrumented probes ran at half speed. Method identities
+    // repeat massively, so memoize the needle-match mask per method and
+    // count in thread-locals (the VM is effectively single-threaded; the
+    // dump runs on the same thread).
+    let mask = HITDBG_MASKS.with(|m| {
+        if let Some(hit) = m.borrow().get(&midx) {
+            return hit.clone();
         }
+        let desc = vm.describe_method(midx);
+        let mask: std::rc::Rc<Vec<bool>> = std::rc::Rc::new(
+            needles.iter().map(|n| desc.contains(n.as_str())).collect(),
+        );
+        m.borrow_mut().insert(midx, mask.clone());
+        mask
+    });
+    if mask.iter().all(|b| !b) {
+        return;
     }
+    HITDBG_LOCAL_COUNTS.with(|c| {
+        let mut counts = c.borrow_mut();
+        if counts.len() < needles.len() {
+            counts.resize(needles.len(), 0);
+        }
+        for (i, hit) in mask.iter().enumerate() {
+            if *hit {
+                counts[i] += 1;
+            }
+        }
+    });
 }
 
 fn hitdbg_dump() {
@@ -4136,16 +4158,19 @@ fn hitdbg_dump() {
     if needles.is_empty() {
         return;
     }
-    if let Some(mtx) = HITDBG_COUNTS.get() {
-        let counts = mtx.lock().unwrap_or_else(|e| e.into_inner());
+    HITDBG_LOCAL_COUNTS.with(|c| {
+        let counts = c.borrow();
+        // Needles are the primary sequence: a needle with no hits yet
+        // (or none on this thread) must still print `=0` — an empty line
+        // is indistinguishable from a dead probe.
         let line = needles
             .iter()
-            .zip(counts.iter())
-            .map(|(n, c)| format!("{n}={c}"))
+            .enumerate()
+            .map(|(i, n)| format!("{n}={}", counts.get(i).copied().unwrap_or(0)))
             .collect::<Vec<_>>()
             .join(" ");
         eprintln!("[hitdbg] {line}");
-    }
+    });
 }
 
 /// Diagnostics: `malloc_zone_check` every process zone; aborts at the
