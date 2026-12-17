@@ -27887,3 +27887,60 @@ mod hashset_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod arrays_sort_fuzz_tests {
+
+    /// Arrays.sort + binarySearch oracle fuzz: random int arrays sort
+    /// exactly and binarySearch returns the java-spec index contract
+    /// (index if found, -(insertion)-1 if not).
+    #[test]
+    fn fuzz_arrays_sort_search() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const A: &str = "Ljava/util/Arrays;";
+        let mut seed = 0xa22a75u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..10 {
+            let n = 1 + rng() as usize % 12;
+            let mut vals: Vec<i32> = (0..n).map(|_| (rng() % 100) as i32).collect();
+            let arr = crate::jdk::arr(&mut vm, "I", vals.iter().map(|v| V::I32(*v)).collect());
+            let sr = crate::jdk::call(&mut vm, A, "sort", "([I)V", &[arr]);
+            assert!(sr.is_ok(), "sort round {round}");
+            vals.sort();
+            let got: Vec<i32> = match vm.heap.get(if let V::Ref(h) = arr { h } else { 0 }) {
+                Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| crate::jdk::i32v(*v)).collect(),
+                _ => panic!("arr read round {round}"),
+            };
+            assert_eq!(got, vals, "sorted oracle round {round}");
+            // binarySearch for a present and an absent key
+            for probe in [vals[0], vals[vals.len() - 1], -50, 5000] {
+                let br = crate::jdk::call(&mut vm, A, "binarySearch", "([II)I", &[arr, V::I32(probe)]);
+                match br {
+                    Ok(Some(Some(v))) => {
+                        let idx = crate::jdk::i32v(v);
+                        if vals.contains(&probe) {
+                            assert!(idx >= 0, "found key {probe} gives idx>=0 round {round}");
+                            assert_eq!(got[idx as usize], probe, "indexed element matches round {round}");
+                        } else {
+                            assert!(idx < 0, "absent key {probe} gives negative round {round}");
+                        }
+                    }
+                    other => panic!("binarySearch unresolved round {round}"),
+                }
+            }
+        }
+    }
+
+}

@@ -57025,3 +57025,6 @@ all match the Set contract model. HashSet mints HostState::List.
 
 cont.8642: String.valueOf type-matrix — int/long/double/boolean/null
 renders per java spec.
+
+cont.8643: Arrays sort+binarySearch oracle fuzz — sort exact, search
+index contract exact for present/absent keys.
