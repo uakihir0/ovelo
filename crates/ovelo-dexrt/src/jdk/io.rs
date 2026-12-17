@@ -63056,6 +63056,64 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// URLEncoder/URLDecoder round-trip fuzz — random strings encode
+    /// then decode identically; unreserved characters pass through
+    /// unencoded.
+    #[test]
+    fn fuzz_urlcodec_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const E: &str = "Ljava/net/URLEncoder;";
+        const D: &str = "Ljava/net/URLDecoder;";
+        let mut seed = 0xec4du64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for _ in 0..60 {
+            let len = (rng() % 12 + 1) as usize;
+            let txt: String = (0..len)
+                .map(|_| match rng() % 4 {
+                    0 => char::from_u32(0x61 + rng() % 26).unwrap_or('x'),
+                    1 => char::from_u32(0x20 + rng() % 0x30).unwrap_or(' '),
+                    2 => char::from_u32(0x3041 + rng() % 40).unwrap_or('あ'),
+                    _ => char::from_u32(0x30 + rng() % 10).unwrap_or('0'),
+                })
+                .collect();
+            let tj = crate::jdk::jstr(&mut vm, &txt);
+            let enc = crate::jdk::call(&mut vm, E, "encode", "", &[tj]);
+            let encoded = match enc {
+                Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+                other => panic!("encode unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            // unreserved chars must pass through
+            for c in txt.chars() {
+                if c.is_ascii_alphanumeric() || "-._*".contains(c) {
+                    assert!(encoded.contains(c), "unreserved {c} passes through in {encoded}");
+                }
+            }
+            let ej = crate::jdk::jstr(&mut vm, &encoded);
+            let dec = crate::jdk::call(&mut vm, D, "decode", "", &[ej]);
+            match dec {
+                Ok(Some(Some(v))) => {
+                    let back = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(back, txt, "url round-trip {txt:?}");
+                }
+                other => panic!("decode unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
     /// JSON adversarial fuzz: mutated/malformed documents never panic
     /// the parser lanes — errors throw or degrade cleanly.
     #[test]

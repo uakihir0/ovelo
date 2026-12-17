@@ -56511,3 +56511,6 @@ workspace verification cycle: 3010 tests, 23 binaries, all green.
 
 cont.8547: StringBuilder boundary fuzz — insert positions spanning the
 violation edges throw/behave per contract.
+
+cont.8548: URL codec round-trip fuzz — unreserved pass-through +
+multibyte round-trips, all clean.
