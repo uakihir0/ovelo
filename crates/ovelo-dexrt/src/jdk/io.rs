@@ -23648,62 +23648,6 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         }
         .map(Some);
     }
-    if class == "Ljava/text/Normalizer;" {
-        return match name {
-            // Real Unicode normalization via the unicode-normalization
-            // crate (already a dependency for other lanes) — identity
-            // was wrong for every combining sequence: NFC(e + U+0301)
-            // must compose to U+00E9, and japanese dakuten composition
-            // affects user-input canonicalization app-wide (cont.7371).
-            "normalize" => {
-                use unicode_normalization::UnicodeNormalization;
-                let text = sv(vm, args[0]).unwrap_or_default();
-                let form = match args.get(1).copied() {
-                    Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
-                        Some(Obj::Host {
-                            state: HostState::StrBuf(n),
-                            ..
-                        }) => n.clone(),
-                        Some(Obj::Host { .. }) => pseudo_get(vm, h, P_DATA)
-                            .and_then(|v| sv(vm, v))
-                            .unwrap_or_default(),
-                        _ => String::new(),
-                    },
-                    _ => String::new(),
-                };
-                let out: String = match form.as_str() {
-                    "NFD" => text.nfd().collect(),
-                    "NFKC" => text.nfkc().collect(),
-                    "NFKD" => text.nfkd().collect(),
-                    _ => text.nfc().collect(),
-                };
-                Some(jdynstr(vm, &out))
-            }
-            "isNormalized" => {
-                use unicode_normalization::UnicodeNormalization;
-                let text = sv(vm, args[0]).unwrap_or_default();
-                let form = match args.get(1).copied() {
-                    Some(V::Ref(h)) if h != 0 => match vm.heap.get(h) {
-                        Some(Obj::Host {
-                            state: HostState::StrBuf(n),
-                            ..
-                        }) => n.clone(),
-                        _ => String::new(),
-                    },
-                    _ => String::new(),
-                };
-                let normed: String = match form.as_str() {
-                    "NFD" => text.nfd().collect(),
-                    "NFKC" => text.nfkc().collect(),
-                    "NFKD" => text.nfkd().collect(),
-                    _ => text.nfc().collect(),
-                };
-                Some(V::I32((normed == text) as i32))
-            }
-            _ => return None,
-        }
-        .map(Some);
-    }
     let _ = (class, name, args);
     None
 }

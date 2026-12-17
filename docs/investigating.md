@@ -55414,3 +55414,10 @@ state-aware: valid iff carrying a live file or byte payload. Constant-arm
 audit of io/lang/text/time/xml/math surfaced no other defects:
 InflaterInputStream.markSupported=false is correct per java spec,
 naturalOrder/reverseOrder polarity flags are legitimate factory constants.
+
+cont.8430: structural fan-out audit — 16 multi-module class claims reviewed;
+all but one are supers-table entries, mint helpers, or test fixtures.
+Normalizer was genuinely duplicated (io.rs arm dead behind text.rs in the
+math→lang→util→text→collect→io fan-out); dead io.rs arm removed. X509
+getAlgorithm empty-string and KeyStore.getCreationDate null documented as
+low-impact approximations (spec-marginal surfaces).
