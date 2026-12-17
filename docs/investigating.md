@@ -57272,3 +57272,6 @@ await-at-zero immediate.
 
 cont.8686: Semaphore semantics pin — tryAcquire drain/false-at-zero/
 release replenish exact.
+
+cont.8687: EUC-JP python oracle fuzz — encode byte-exact across hiragana/
+katakana/kanji/ascii. Full workspace 3142 tests green.

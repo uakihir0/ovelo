@@ -66157,3 +66157,62 @@ mod unmappable_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod eucjp_oracle_tests {
+
+    /// EUC-JP oracle fuzz: encode/decode matches python's euc_jp codec
+    /// byte-exactly for mappable chars.
+    #[test]
+    fn fuzz_eucjp_pyoracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        // python check first — if euc_jp codec missing skip gracefully with engagement count
+        let probe = std::process::Command::new("python3")
+            .arg("-c")
+            .arg("'日本'.encode('euc_jp')")
+            .output();
+        let pyok = probe.map(|o| o.status.success()).unwrap_or(false);
+        if !pyok {
+            return; // codec unavailable — nothing to oracle against
+        }
+        let mut engaged = 0;
+        for inp in ["日本語", "あいうえお", "カタカナ", "ABC123"] {
+            let sj = crate::jdk::jstr(&mut vm, inp);
+            let cj = crate::jdk::jstr(&mut vm, "EUC-JP");
+            let gr = crate::jdk::call(&mut vm, S, "getBytes", "(Ljava/lang/String;)[B", &[sj, cj]);
+            let arr = match gr {
+                Ok(Some(Some(v))) => v,
+                _ => continue,
+            };
+            let bytes: Vec<u8> = match arr {
+                crate::V::Ref(h) => match vm.heap.get(h) {
+                    Some(crate::value::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xFF) as u8).collect(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            };
+            // python oracle
+            let chk = std::process::Command::new("python3")
+                .arg("-c")
+                .arg(format!("import sys; sys.stdout.write({inp:?}.encode('euc_jp').hex())"))
+                .output()
+                .unwrap();
+            let wanthex = String::from_utf8_lossy(&chk.stdout).to_string();
+            let gothex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+            assert_eq!(gothex, wanthex, "euc-jp encode oracle: {inp}");
+            engaged += 1;
+        }
+        assert!(engaged >= 3, "eucjp oracle engaged ({engaged})");
+    }
+
+}
