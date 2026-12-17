@@ -27775,3 +27775,59 @@ mod treemap_iter_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod failfast_fuzz_tests {
+
+    /// Fail-fast iterator fuzz: structural modification during active
+    /// iteration throws ConcurrentModificationException on the next
+    /// access — java's modcount discipline.
+    #[test]
+    fn fuzz_failfast_iterator() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const IT: &str = "Ljava/util/Iterator;";
+        let mut thrown = 0;
+        for round in 0..5 {
+            let l = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![]));
+            let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+            for x in [1, 2, 3] {
+                let e = super::boxed_integer(&mut vm, x);
+                let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, e]);
+            }
+            let itr = crate::jdk::call(&mut vm, AL, "iterator", "", &[l]);
+            let it = match itr {
+                Ok(Some(Some(v))) => v,
+                other => panic!("iterator unresolved round {round}"),
+            };
+            // consume one element — iterator is live
+            let _ = crate::jdk::call(&mut vm, IT, "next", "", &[it]);
+            // structural mutation outside the iterator
+            let e = super::boxed_integer(&mut vm, 99);
+            let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, e]);
+            // next access must throw CME
+            let nx = crate::jdk::call(&mut vm, IT, "next", "", &[it]);
+            match nx {
+                Err(_) => thrown += 1, // CME propagates as Rt::Err
+                Ok(Some(Some(v))) => {
+                    let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
+                    if let Ok(Some(Some(_))) = iv {
+                        panic!("iteration continued past structural mutation round {round} — fail-fast broken");
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(thrown >= 5, "CME thrown on every mutation round ({thrown})");
+    }
+
+}

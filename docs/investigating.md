@@ -57009,3 +57009,6 @@ toString->parseDouble round-trip bit-exact.
 
 cont.8638: String.split limit semantics matrix — positive cap/zero-
 drops-trailing/negative-keeps-all all exact.
+
+cont.8639: fail-fast iterator fuzz — structural mutation during live
+iteration throws CME on every round (throw-count proven).
