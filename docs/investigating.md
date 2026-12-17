@@ -54454,3 +54454,7 @@ BufferedReader mark support denied. Fixed state-aware: skip advances and
 clamps to remaining, ready reflects pending input, markSupported
 discriminates by receiver class. Pin: skip(2)=2, skip(10) clamps to 3,
 exhausted ready=false/skip=0.
+
+cont.8354 (defect #230 tail): fallback-lane available() made state-aware
+(Chars/Bytes remaining units) replacing constant 0; byte-backed available
+contract pinned (full-length answer on fresh stream).

@@ -9216,7 +9216,23 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             // callers exit loops cleanly.
             Some(Some(V::I32(-1)))
         }
-        "available" => Some(Some(V::I32(0))),
+        "available" => {
+            // Chars/bytes-backed streams report their remaining units —
+            // the constant 0 made callers treat live input as exhausted
+            // (defect #230 family).
+            let rem = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Chars(chars, pos, _),
+                    ..
+                }) => chars.len().saturating_sub(*pos) as i32,
+                Some(Obj::Host {
+                    state: HostState::Bytes(b, pos),
+                    ..
+                }) => b.len().saturating_sub(*pos) as i32,
+                _ => 0,
+            };
+            Some(Some(V::I32(rem)))
+        }
         "readLine" => {
             let found = if let Some(Obj::Host {
                 state: HostState::Chars(chars, pos, _),
@@ -58937,6 +58953,21 @@ mod char_reader_fallback_probe_tests {
         match crate::jdk::call(&mut vm, CAR, "skip", "", &[r, V::I64(10)]) {
             Ok(Some(Some(v))) => assert_eq!(i64v(v), 3, "skip clamps to remaining"),
             _ => panic!("skip unresolved"),
+        }
+        // available tracks remaining input (was constant 0)
+        match crate::jdk::call(&mut vm, CAR, "available", "", &[r]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "exhausted available 0"),
+            _ => panic!("available unresolved"),
+        }
+        // byte-backed input streams report remaining bytes and drain
+        // with consumption (Reader has no available() in java — pin the
+        // InputStream shape where the contract exists)
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let data: Vec<u8> = vec![1, 2, 3, 4, 5, 6];
+        let bs = host(&mut vm, BIS, HostState::Bytes(std::rc::Rc::new(data), 0));
+        match crate::jdk::call(&mut vm, BIS, "available", "", &[bs]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 6, "full input available"),
+            other => panic!("available unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
         // exhausted: ready false, skip 0
         match crate::jdk::call(&mut vm, CAR, "ready", "", &[r]) {
