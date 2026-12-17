@@ -2401,6 +2401,24 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     }
                 }
             }
+            ("Ljavax/xml/transform/Transformer;", "clearParameters") => {
+                // java: drop every stylesheet parameter — transformer reuse
+                // across stylesheet invocations depends on the reset.
+                let this = match args.first() {
+                    Some(V::Ref(x)) => *x,
+                    _ => 0,
+                };
+                if let Some(V::Ref(store)) = pseudo_get(vm, this, P_XF_PARAMS) {
+                    if store != 0 {
+                        // map_mut — the ONLY sound mutation path (hash-index
+                        // invariant, defect #152 family).
+                        if let Some(pairs) = crate::jdk::map_mut(vm, store) {
+                            pairs.clear();
+                        }
+                    }
+                }
+                Some(None)
+            }
             ("Ljavax/xml/transform/Transformer;", "setParameter" | "getParameter") => {
                 // same store discipline for stylesheet parameters.
                 let this = match args.first() {

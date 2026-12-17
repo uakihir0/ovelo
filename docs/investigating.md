@@ -55322,3 +55322,6 @@ Screenshot: docs/app-screenshots/com-palliser-nztides-auckland-table-<hash>.png.
 cont.8416: BlockingDeque put/takeFirst/takeLast family — blocking shapes
 map onto the deque ends in the cooperative model (take/takeFirst pull
 the FRONT; empty-queue blocking collapses to the poll approximation).
+
+cont.8417: Transformer.clearParameters — reuse-reset through map_mut
+(the only sound mutation path per the hash-index invariant).
