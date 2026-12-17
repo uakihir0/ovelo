@@ -28431,6 +28431,15 @@ fn intermediate_type_tests_resolve_for_host_classes() {
         ("Ljava/io/IOError;", "Ljava/lang/Error;"),
         ("Ljava/net/UnknownServiceException;", "Ljava/io/IOException;"),
         ("Ljava/io/NotSerializableException;", "Ljava/io/ObjectStreamException;"),
+        // nio byte-channel interfaces (cont.8468)
+        ("Ljava/nio/channels/SocketChannel;", "Ljava/nio/channels/ByteChannel;"),
+        ("Ljava/nio/channels/SocketChannel;", "Ljava/nio/channels/ReadableByteChannel;"),
+        ("Ljava/nio/channels/SocketChannel;", "Ljava/nio/channels/GatheringByteChannel;"),
+        ("Ljava/nio/channels/FileChannel;", "Ljava/nio/channels/ByteChannel;"),
+        ("Ljava/nio/channels/FileChannel;", "Ljava/nio/channels/ScatteringByteChannel;"),
+        ("Ljava/nio/channels/DatagramChannel;", "Ljava/nio/channels/ByteChannel;"),
+        ("Ljava/nio/channels/ByteChannel;", "Ljava/nio/channels/Channel;"),
+        ("Ljava/util/zip/JarEntry;", "Ljava/util/zip/ZipEntry;"),
     ];
     for (sub, sup) in cases {
         assert!(

@@ -55823,3 +55823,11 @@ clock→fraction→octal-format chain is live, not a static stub. Layout is
 sparse (bare number + "Greenwich" footer) but faithful to the app's
 minimal design. Screenshot:
 docs/app-screenshots/at-manuelbichler-octalsuntime-octal-clock-<hash>.png.
+
+cont.8468: nio byte-channel interface family — ReadableByteChannel/
+WritableByteChannel/ByteChannel/ScatteringByteChannel/
+GatheringByteChannel had NO hierarchy entries at all; SocketChannel
+and FileChannel/DatagramChannel now implement them per java
+(okio/ktor/okhttp cast channels through these — instanceof was
+silently false). ZipEntry/JarEntry Cloneable chains, FileLock
+AutoCloseable, ReferenceQueue object parentage.

@@ -7433,6 +7433,47 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/nio/charset/MalformedInputException;" | "Ljava/nio/charset/UnmappableCharacterException;" => &["Ljava/nio/charset/CharacterCodingException;", "Ljava/io/IOException;", "Ljava/lang/Exception;", THROWABLE, OBJ],
         "Ljava/nio/channels/NotYetBoundException;" | "Ljava/nio/channels/NotYetConnectedException;" | "Ljava/nio/channels/AlreadyConnectedException;" | "Ljava/nio/channels/ConnectionPendingException;" => &["Ljava/lang/IllegalStateException;", "Ljava/lang/RuntimeException;", "Ljava/lang/Exception;", OBJ],
         "Ljava/nio/channels/NetworkChannel;" => &["Ljava/nio/channels/Channel;", OBJ],
+        // byte-channel interface family (corpus gap: okio/ktor cast
+        // channels through these — instanceof must answer).
+        "Ljava/nio/channels/ReadableByteChannel;" => &["Ljava/nio/channels/Channel;", OBJ],
+        "Ljava/nio/channels/WritableByteChannel;" => &["Ljava/nio/channels/Channel;", OBJ],
+        "Ljava/nio/channels/ByteChannel;" => &[
+            "Ljava/nio/channels/ReadableByteChannel;",
+            "Ljava/nio/channels/WritableByteChannel;",
+            "Ljava/nio/channels/Channel;",
+            OBJ,
+        ],
+        "Ljava/nio/channels/ScatteringByteChannel;" => &["Ljava/nio/channels/ReadableByteChannel;", "Ljava/nio/channels/Channel;", OBJ],
+        "Ljava/nio/channels/GatheringByteChannel;" => &["Ljava/nio/channels/WritableByteChannel;", "Ljava/nio/channels/Channel;", OBJ],
+        // java: FileChannel implements ByteChannel, GatheringByteChannel,
+        // ScatteringByteChannel, InterruptibleChannel.
+        "Ljava/nio/channels/FileChannel;" => &[
+            "Ljava/nio/channels/ByteChannel;",
+            "Ljava/nio/channels/ReadableByteChannel;",
+            "Ljava/nio/channels/WritableByteChannel;",
+            "Ljava/nio/channels/ScatteringByteChannel;",
+            "Ljava/nio/channels/GatheringByteChannel;",
+            "Ljava/nio/channels/InterruptibleChannel;",
+            "Ljava/nio/channels/Channel;",
+            OBJ,
+        ],
+        "Ljava/nio/channels/DatagramChannel;" => &[
+            "Ljava/nio/channels/ByteChannel;",
+            "Ljava/nio/channels/ReadableByteChannel;",
+            "Ljava/nio/channels/WritableByteChannel;",
+            "Ljava/nio/channels/ScatteringByteChannel;",
+            "Ljava/nio/channels/GatheringByteChannel;",
+            "Ljava/nio/channels/spi/AbstractSelectableChannel;",
+            "Ljava/nio/channels/SelectableChannel;",
+            "Ljava/nio/channels/NetworkChannel;",
+            "Ljava/nio/channels/Channel;",
+            OBJ,
+        ],
+        // value objects referenced corpus-wide.
+        "Ljava/util/zip/ZipEntry;" => &["Ljava/lang/Cloneable;", OBJ],
+        "Ljava/util/zip/JarEntry;" => &["Ljava/util/zip/ZipEntry;", "Ljava/lang/Cloneable;", OBJ],
+        "Ljava/nio/channels/FileLock;" => &["Ljava/lang/AutoCloseable;", OBJ],
+        "Ljava/lang/ref/ReferenceQueue;" => &[OBJ],
         "Ljava/nio/channels/spi/AbstractInterruptibleChannel;" => &["Ljava/nio/channels/Channel;", "Ljava/nio/channels/InterruptibleChannel;", OBJ],
         // java: Selector extends AbstractSelector implements Closeable;
         // flat transitive closure per desc_is_a semantics.
@@ -7441,7 +7482,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/nio/channels/SelectableChannel;" => &["Ljava/nio/channels/spi/AbstractInterruptibleChannel;", "Ljava/nio/channels/Channel;", OBJ],
         "Ljava/nio/channels/spi/AbstractSelectableChannel;" => &["Ljava/nio/channels/SelectableChannel;", "Ljava/nio/channels/spi/AbstractInterruptibleChannel;", "Ljava/nio/channels/Channel;", OBJ],
         "Ljava/nio/channels/ServerSocketChannel;" => &["Ljava/nio/channels/spi/AbstractSelectableChannel;", "Ljava/nio/channels/SelectableChannel;", "Ljava/nio/channels/NetworkChannel;", "Ljava/nio/channels/Channel;", OBJ],
-        "Ljava/nio/channels/SocketChannel;" => &["Ljava/nio/channels/spi/AbstractSelectableChannel;", "Ljava/nio/channels/SelectableChannel;", "Ljava/nio/channels/NetworkChannel;", "Ljava/nio/channels/Channel;", OBJ],
+        "Ljava/nio/channels/SocketChannel;" => &["Ljava/nio/channels/spi/AbstractSelectableChannel;", "Ljava/nio/channels/SelectableChannel;", "Ljava/nio/channels/NetworkChannel;", "Ljava/nio/channels/ByteChannel;", "Ljava/nio/channels/ReadableByteChannel;", "Ljava/nio/channels/WritableByteChannel;", "Ljava/nio/channels/ScatteringByteChannel;", "Ljava/nio/channels/GatheringByteChannel;", "Ljava/nio/channels/Channel;", OBJ],
         "Ljava/net/MulticastSocket;" => &["Ljava/net/DatagramSocket;", "Ljava/io/Closeable;", OBJ],
         "Ljavax/net/ssl/SSLSocket;" => &["Ljava/net/Socket;", "Ljava/io/Closeable;", OBJ],
         "Ljavax/net/ssl/SSLServerSocket;" => &["Ljava/net/ServerSocket;", "Ljava/io/Closeable;", OBJ],
