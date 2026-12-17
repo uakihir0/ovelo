@@ -57118,3 +57118,5 @@ removed, and prior segment's dead channel-arm block removed.
 cont.8657: nowrap raw-deflate wire fuzz — python wbits=-15 decodes the
 runtime output and Inflater(true) round-trips it. #256 both formats
 now fuzz-verified.
+
+cont.8497 survivalmanual PIN for lanes (severe text-overlap layout defect): drawer TOC entries (Introduction/Psychology/Power…) overlap scrolling body text — both render on top of each other with full opacity. Looks like the nav drawer is composited without its background scrim/opaque panel, or z-ordering is wrong. Text itself renders correctly. Repro: boot org.ligi.survivalmanual.
