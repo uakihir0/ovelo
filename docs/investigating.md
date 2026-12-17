@@ -56966,3 +56966,5 @@ equal strings compare zero.
 cont.8627: Integer bit-manipulation oracle fuzz — bitCount/highest/
 lowestOneBit/leading/trailing zeros exact against rust intrinsics
 including negative inputs.
+
+cont.8491 VERIFIED 157 net.gaast.giggity — conference schedule app, passive date-logic verification: real conferences with correct real-world dates (40C3 27–30 Dec 2026 matches the actual CCC congress dates; IETF 127 San Francisco 14–20 Nov 2026) AND the Later/Over section split is computed correctly against today (18 Dec 2026): Nov events under "Over", Dec 27+ events under "Later". Date arithmetic + list rendering chain live. Honest caveat: cannot prove the conference list itself is network-fetched vs bundled, and no interaction verified.
