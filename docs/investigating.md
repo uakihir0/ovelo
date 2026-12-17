@@ -55371,3 +55371,6 @@ fix is partial or input-starvation masks it. Grid cell taps (custom canvas) stil
 dead per the custom-view input pin. NOT counted as a verification (no gameplay),
 but a major canary movement: wedge is eroding. Screenshot:
 docs/app-screenshots/org-secuso-privacyfriendlyminesweeper-board-renders-<hash>.png.
+
+cont.8425: Map putIfAbsent contract pinned — returns current value without
+overwriting present keys, inserts absent keys.

@@ -26734,3 +26734,57 @@ mod occurrence_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod map_compute_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// java.util.Map compute-family: putIfAbsent does not overwrite
+    /// present keys and returns the current value; absent keys insert.
+    #[test]
+    fn probe_map_compute() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HM: &str = "Ljava/util/HashMap;";
+        const MP: &str = "Ljava/util/Map;";
+        let map = host(&mut vm, HM, crate::value::HostState::Map(vec![]));
+        let k = jstr(&mut vm, "k");
+        let one = jstr(&mut vm, "one");
+        let _ = crate::jdk::call(&mut vm, MP, "put", "", &[map, k, one]);
+        let k2 = jstr(&mut vm, "k");
+        match crate::jdk::call(&mut vm, MP, "get", "", &[map, k2]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("one"), "get put value"),
+            _ => panic!("get unresolved"),
+        }
+        let k3 = jstr(&mut vm, "k");
+        let nine = jstr(&mut vm, "nine");
+        match crate::jdk::call(&mut vm, MP, "putIfAbsent", "", &[map, k3, nine]) {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&vm, v).as_deref(), Some("one"), "putIfAbsent returns current");
+            }
+            other => panic!("putIfAbsent unresolved: {}", matches!(other, Ok(Some(None)))),
+        }
+        let k4 = jstr(&mut vm, "k");
+        match crate::jdk::call(&mut vm, MP, "get", "", &[map, k4]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("one"), "value unchanged"),
+            _ => panic!("get2 unresolved"),
+        }
+        let k5 = jstr(&mut vm, "other");
+        let seven = jstr(&mut vm, "seven");
+        let _ = crate::jdk::call(&mut vm, MP, "putIfAbsent", "", &[map, k5, seven]);
+        let k6 = jstr(&mut vm, "other");
+        match crate::jdk::call(&mut vm, MP, "get", "", &[map, k6]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("seven"), "absent insert"),
+            _ => panic!("get3 unresolved"),
+        }
+    }
+}
+
