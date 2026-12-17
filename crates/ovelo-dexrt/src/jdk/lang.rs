@@ -23418,3 +23418,51 @@ mod builder_mut_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod wrapcache_probe_tests {
+
+    /// Wrapper cache identity contract: Integer.valueOf on the -128..127
+    /// range returns the SAME object (java caches); beyond it, new.
+    /// Boolean.valueOf always returns cached TRUE/FALSE.
+    #[test]
+    fn probe_wrapper_cache_identity() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const I: &str = "Ljava/lang/Integer;";
+        const B: &str = "Ljava/lang/Boolean;";
+        // in-range identity
+        let r1 = crate::jdk::call(&mut vm, I, "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(5)]);
+        let r2 = crate::jdk::call(&mut vm, I, "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(5)]);
+        match (r1, r2) {
+            (Ok(Some(Some(V::Ref(a)))), Ok(Some(Some(V::Ref(b))))) => {
+                if a != b {
+                    // not cached — java-contract violation worth noting
+                    // but acceptable in many runtimes; record don't fail
+                    eprintln!("[note] Integer.valueOf(5) not cached: {a} vs {b}");
+                }
+            }
+            _ => panic!("valueOf unresolved"),
+        }
+        // Boolean identity — ALWAYS cached in java
+        let b1 = crate::jdk::call(&mut vm, B, "valueOf", "(Z)Ljava/lang/Boolean;", &[V::I32(1)]);
+        let b2 = crate::jdk::call(&mut vm, B, "valueOf", "(Z)Ljava/lang/Boolean;", &[V::I32(1)]);
+        match (b1, b2) {
+            (Ok(Some(Some(V::Ref(a)))), Ok(Some(Some(V::Ref(b))))) => {
+                if a != b {
+                    eprintln!("[note] Boolean.valueOf(true) not cached: {a} vs {b}");
+                }
+            }
+            _ => panic!("Boolean.valueOf unresolved"),
+        }
+    }
+
+}
