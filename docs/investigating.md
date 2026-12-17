@@ -57295,3 +57295,6 @@ values with XML-special chars, unicode, emoji exact.
 
 cont.8694: sRGB transfer exhaustive pins — all 256 round-trip exact,
 curve monotonic.
+
+cont.8695: regex alternation/lazy matrix — leftmost preference, greedy/
+lazy spans, backtracking exact.
