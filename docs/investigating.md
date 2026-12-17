@@ -56788,3 +56788,7 @@ closed: every getInstance/getDefault mint matches java semantics
 (CertificateFactory/SSLContext/NumberFormat/Collator/StackWalker are
 all fresh-per-call in java — the defect family only applies to
 interned types).
+
+cont.8592: HashMap hash-index invariant stress fuzz — 25 rounds x 60
+random interleaved put/remove/re-put operations, oracle-verified size
++ content + absence. The defect-#152 family stays pinned.

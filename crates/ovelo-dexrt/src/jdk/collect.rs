@@ -27321,3 +27321,90 @@ mod priorityqueue_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod hashmap_index_fuzz_tests {
+
+    /// HashMap hash-index invariant stress: random interleaved
+    /// put/remove/re-put sequences must keep size, containsKey and
+    /// content retrieval consistent — the index-certification defect
+    /// family (defect #152) only surfaces under exactly this shape.
+    #[test]
+    fn fuzz_hashmap_index_invariant() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HM: &str = "Ljava/util/HashMap;";
+        let mut seed = 0x152aa7u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..25 {
+            let m = crate::jdk::host(&mut vm, HM, crate::value::HostState::Map(vec![]));
+            let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[m]);
+            // reference model
+            let mut model: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
+            let mut keys: Vec<i32> = (0..20).map(|i| i as i32).collect();
+            for _op in 0..60 {
+                let key = keys[rng() as usize % keys.len()];
+                match rng() % 3 {
+                    0 | 1 => {
+                        // put (sometimes re-put same key)
+                        let val = rng() as i32 % 100;
+                        let kj = super::boxed_integer(&mut vm, key);
+                        let vj = super::boxed_integer(&mut vm, val);
+                        let _ = crate::jdk::call(&mut vm, HM, "put", "", &[m, kj, vj]);
+                        model.insert(key, val);
+                    }
+                    _ => {
+                        // remove
+                        let kj = super::boxed_integer(&mut vm, key);
+                        let _ = crate::jdk::call(&mut vm, HM, "remove", "", &[m, kj]);
+                        model.remove(&key);
+                    }
+                }
+            }
+            // size invariant
+            let sz = crate::jdk::call(&mut vm, HM, "size", "", &[m]);
+            match sz {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as usize, model.len(), "size invariant round {round}"),
+                other => panic!("size unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+            // content invariant — every model key present with correct value
+            for (k, want) in &model {
+                let kj = super::boxed_integer(&mut vm, *k);
+                let g = crate::jdk::call(&mut vm, HM, "get", "", &[m, kj]);
+                match g {
+                    Ok(Some(Some(v))) if !matches!(v, V::Ref(0)) => {
+                        let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
+                        match iv {
+                            Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), *want, "content invariant key {k} round {round}"),
+                            other => panic!("intValue unresolved"),
+                        }
+                    }
+                    other => panic!("get({k}) missing/null round {round} — INDEX INVARIANT BROKEN"),
+                }
+            }
+            // absent keys must be absent
+            for absent in 100..105 {
+                let kj = super::boxed_integer(&mut vm, absent);
+                let g = crate::jdk::call(&mut vm, HM, "get", "", &[m, kj]);
+                match g {
+                    Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "phantom key {absent} round {round}"),
+                    _ => {}
+                }
+            }
+            keys.clear();
+            keys.extend((0..20).map(|i| i as i32));
+        }
+    }
+
+}
