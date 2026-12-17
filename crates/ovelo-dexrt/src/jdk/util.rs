@@ -8465,3 +8465,81 @@ mod crc32_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod atomic_seq_fuzz_tests {
+
+    /// AtomicInteger operation-sequence fuzz: random add/cas/set/get
+    /// sequences match a rust reference model exactly.
+    #[test]
+    fn fuzz_atomic_opsequence() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const A: &str = "Ljava/util/concurrent/atomic/AtomicInteger;";
+        let mut seed = 0xa702u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..15 {
+            let initial = rng() as i32 % 50;
+            let a = crate::jdk::host(&mut vm, A, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, A, "<init>", "(I)V", &[a, V::I32(initial)]);
+            let mut model = initial;
+            for _op in 0..30 {
+                match rng() % 4 {
+                    0 => {
+                        // addAndGet
+                        let d = (rng() % 10) as i32;
+                        let r = crate::jdk::call(&mut vm, A, "addAndGet", "", &[a, V::I32(d)]);
+                        model = model.wrapping_add(d);
+                        match r {
+                            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), model, "addAndGet oracle round {round}"),
+                            other => panic!("addAndGet unresolved round {round}"),
+                        }
+                    }
+                    1 => {
+                        // getAndIncrement
+                        let r = crate::jdk::call(&mut vm, A, "getAndIncrement", "", &[a]);
+                        match r {
+                            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), model, "getAndIncrement returns OLD round {round}"),
+                            other => panic!("getAndIncrement unresolved round {round}"),
+                        }
+                        model = model.wrapping_add(1);
+                    }
+                    2 => {
+                        // compareAndSet with correct/wrong expectation
+                        let expect = if rng() % 2 == 0 { model } else { model + 1 };
+                        let newval = (rng() % 100) as i32;
+                        let r = crate::jdk::call(&mut vm, A, "compareAndSet", "", &[a, V::I32(expect), V::I32(newval)]);
+                        let want_success = expect == model;
+                        match r {
+                            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) != 0, want_success, "cas success oracle round {round}"),
+                            other => panic!("cas unresolved round {round}"),
+                        }
+                        if want_success {
+                            model = newval;
+                        }
+                    }
+                    _ => {
+                        // plain get
+                        let r = crate::jdk::call(&mut vm, A, "get", "", &[a]);
+                        match r {
+                            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), model, "get oracle round {round}"),
+                            other => panic!("get unresolved round {round}"),
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+}
