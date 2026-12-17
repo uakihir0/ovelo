@@ -54721,3 +54721,8 @@ wholesale; the discard was even commented as intentional). Now tests each
 element through the guest predicate, drops matches, answers truthfully.
 Pin: always-true predicate empties a 3-element list answering true,
 empty-list control answers false.
+
+cont.8368: map forEach guest-exception propagation aligned with java
+(Throw propagates, host Vm faults lenient) — the final non-test
+call_virtual swallow site in the collections surface; swallow-site audit
+now clean. BiConsumer (k,v) throwing oracle pins the two-arg accept shape.

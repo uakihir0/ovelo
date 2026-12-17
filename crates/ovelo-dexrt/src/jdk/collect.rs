@@ -5904,7 +5904,12 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 if fh != 0 {
                     for (k, v) in pairs.iter().copied() {
                         if name == "forEach" {
-                            let _ = vm.call_virtual(fh, "accept", &[k, v]);
+                            // java: guest consumer exceptions propagate
+                            // (host resolution faults stay lenient).
+                            match vm.call_virtual_rt(fh, "accept", &[k, v]) {
+                                Err(crate::E::Throw(hh)) => return Err(crate::E::Throw(hh)),
+                                _ => {}
+                            }
                         } else {
                             // replaceAll: BiFunction.apply(k, v) replaces
                             // each entry's value (null removes the entry).
@@ -26325,5 +26330,42 @@ mod list_foreach_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "empty removeIf false"),
             _ => panic!("removeIf unresolved"),
         }
+    }
+
+    /// map.forEach propagates guest consumer exceptions per java —
+    /// the two-arg (k, v) accept shape.
+    #[test]
+    fn probe_map_foreach_propagates() {
+        use ovelo_dex::testdex::{build, C, M};
+        let consumer = C {
+            ext: false,
+            class: "Ltest/ThrowingBiConsumer;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/function/BiConsumer;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "accept",
+                ret: "V",
+                params: ["Ljava/lang/Object;", "Ljava/lang/Object;"].as_slice(),
+                is_virtual: true,
+                regs: 3,
+                ins: 3,
+                outs: 0,
+                insns: vec![0x0012, 0x0027],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (bytes, _ix) = build(&[consumer]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ch = vm.instantiate("Ltest/ThrowingBiConsumer;").unwrap_or(0);
+        assert!(ch != 0, "consumer instantiated");
+        const HM: &str = "Ljava/util/HashMap;";
+        let k = jstr(&mut vm, "k");
+        let v = jstr(&mut vm, "v");
+        let m = host(&mut vm, HM, crate::value::HostState::Map(vec![(k, v)]));
+        let r = crate::jdk::call(&mut vm, HM, "forEach", "", &[m, V::Ref(ch)]);
+        assert!(r.is_err(), "throwing consumer proves map forEach invocation");
     }
 }
