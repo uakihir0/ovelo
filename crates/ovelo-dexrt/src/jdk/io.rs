@@ -64981,3 +64981,87 @@ mod sha256_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod aes_openssl_fuzz_tests {
+
+    /// AES-CBC cross-implementation fuzz: runtime-encrypted ciphertexts
+    /// decrypt exactly through openssl.
+    #[test]
+    fn fuzz_aes_openssl_crosscheck() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CI: &str = "Ljavax/crypto/Cipher;";
+        const SK: &str = "Ljavax/crypto/spec/SecretKeySpec;";
+        const IV: &str = "Ljavax/crypto/spec/IvParameterSpec;";
+        let mut seed = 0xae5u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..6 {
+            let key: Vec<u8> = (0..16).map(|_| (rng() % 256) as u8).collect();
+            let ivb: Vec<u8> = (0..16).map(|_| (rng() % 256) as u8).collect();
+            // plaintext must be block-aligned for openssl nopad compare —
+            // use multiple-of-16 lengths so padding is a full extra block
+            let len = 16 * (1 + rng() as usize % 4);
+            let payload: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+            // build cipher
+            let karr = crate::jdk::arr(&mut vm, "B", key.iter().map(|b| V::I32(*b as i32)).collect());
+            let algj = crate::jdk::jstr(&mut vm, "AES");
+            let sk = crate::jdk::host(&mut vm, SK, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, SK, "<init>", "([BLjava/lang/String;)V", &[sk, karr, algj]);
+            let ivarr = crate::jdk::arr(&mut vm, "B", ivb.iter().map(|b| V::I32(*b as i32)).collect());
+            let iv = crate::jdk::host(&mut vm, IV, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, IV, "<init>", "([B)V", &[iv, ivarr]);
+            let tj = crate::jdk::jstr(&mut vm, "AES/CBC/PKCS5Padding");
+            let ci = match crate::jdk::call(&mut vm, CI, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[tj]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("getInstance unresolved round {round}"),
+            };
+            let ir = crate::jdk::call(&mut vm, CI, "init", "", &[ci, V::I32(1), sk, iv]);
+            assert!(ir.is_ok(), "cipher init round {round}");
+            let parr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i32)).collect());
+            let dr = crate::jdk::call(&mut vm, CI, "doFinal", "([B)[B", &[ci, parr]);
+            let ct: Vec<u8> = match dr {
+                Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                    _ => panic!("not array round {round}"),
+                },
+                other => panic!("doFinal unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            // decrypt through openssl
+            let ctmp = std::env::temp_dir().join(format!("ovelo-aesct-{round}.bin"));
+            std::fs::write(&ctmp, &ct).unwrap();
+            let keyhex: String = key.iter().map(|b| format!("{b:02x}")).collect();
+            let ivhex: String = ivb.iter().map(|b| format!("{b:02x}")).collect();
+            let dec = std::process::Command::new("openssl")
+                .arg("enc")
+                .arg("-d")
+                .arg("-aes-128-cbc")
+                .arg("-K")
+                .arg(&keyhex)
+                .arg("-iv")
+                .arg(&ivhex)
+                .arg("-in")
+                .arg(&ctmp)
+                .output();
+            match dec {
+                Ok(o) if o.status.success() => {
+                    assert_eq!(o.stdout, payload, "openssl recovers exact plaintext round {round}");
+                }
+                Ok(o) => panic!("openssl REJECTED round {round}: {}", String::from_utf8_lossy(&o.stderr)),
+                Err(e) => panic!("openssl spawn: {e}"),
+            }
+        }
+    }
+
+}

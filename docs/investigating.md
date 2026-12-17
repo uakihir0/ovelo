@@ -56889,3 +56889,6 @@ across random payloads.
 cont.8603: SHA-256 cross-implementation fuzz — chunked random-size
 updates match hashlib exactly (buffering across block boundaries
 exercised).
+
+cont.8604: AES-CBC cross-implementation fuzz — runtime ciphertexts
+decrypt exactly through openssl with random keys/ivs/payloads.
