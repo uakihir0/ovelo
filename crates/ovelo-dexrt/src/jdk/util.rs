@@ -4171,6 +4171,7 @@ pub(crate) fn call(
                 | "completeAsync"
                 | "copy"
                 | "minimalCompletionStage"
+                | "toCompletableFuture"
                 | "delayedExecutor" => {
                     // Async variants are aliased to their synchronous
                     // counterparts — they previously fell through
@@ -4240,6 +4241,10 @@ pub(crate) fn call(
                             return Ok(Some(Some(V::I32((!already) as i32))));
                         }
                         Some(Some(V::I32(0)))
+                    } else if name == "toCompletableFuture" {
+                        // java 8: identity — answers THIS same object, not
+                        // a copy (casting chains rely on identity).
+                        Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
                     } else if matches!(name, "copy" | "minimalCompletionStage") {
                         // java 9: a NEW future snapshotting the current
                         // completion state (copy is independent;

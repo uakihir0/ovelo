@@ -54795,3 +54795,8 @@ getMaximum/getMinimum/getLeastMaximum/getGreatestMinimum per OpenJDK
 constants (DOM 1..31/least-28, WOY 1..53/least-52, DOY 1..366/least-365,
 zone-offset ±ms ranges). Scanner/Locale/SimpleDateFormat inventories
 otherwise scan-clean modulo the documented deferred lanes.
+
+cont.8373: CompletableFuture.toCompletableFuture implemented with java 8
+identity semantics (answers THIS, not a copy) — distinct from copy/
+minimalCompletionStage's snapshot semantics. Inventory scans: atomic
+surface clean, regex clean modulo java 20+/25 additions, CF clean.
