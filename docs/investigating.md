@@ -56624,3 +56624,12 @@ through a compiled probe passing the array as receiver+object).
 
 cont.8557: AtomicInteger CAS contract pinned — success/failure swap
 discipline plus getAndSet old-value semantics.
+
+cont.8558: DEFECT #253 — Class object identity for non-dex types.
+class_obj minted a FRESH host object per call for types not defined
+in any app dex (which is every java.* class), so
+`a.getClass() == String.class` failed universally for runtime classes
+and identity-keyed class caches never hit — the identity-semantics
+defect family again. Fixed by interning host-form class objects per
+descriptor. Found by the fastpath-guard pin probing getClass identity
+across instances.

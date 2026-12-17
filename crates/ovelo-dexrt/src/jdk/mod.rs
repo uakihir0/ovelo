@@ -2356,7 +2356,21 @@ pub(crate) fn class_obj(vm: &mut Vm, desc: String) -> V {
     if crate::dbg_flag("OVELO_CLSKEYDBG") {
         eprintln!("[clskey] hostform-mint desc={desc:?}");
     }
-    host(vm, "Ljava/lang/Class;", HostState::StrBuf(desc))
+    // Intern the host form too — non-dex types (every java.* class,
+    // since apps don't redefine them) otherwise mint a FRESH Class
+    // object per call and `a.getClass() == String.class` fails
+    // everywhere (identity-semantics defect family).
+    let key = format!("class_obj#{desc}");
+    if let Some(&h) = vm.fw_singletons.get(&key) {
+        if vm.heap.get(h).is_some() {
+            return V::Ref(h);
+        }
+    }
+    let v = host(vm, "Ljava/lang/Class;", HostState::StrBuf(desc));
+    if let V::Ref(h) = v {
+        vm.fw_singletons.insert(key, h);
+    }
+    v
 }
 
 /// The descriptor a `java.lang.Class` handle names, from either mirror

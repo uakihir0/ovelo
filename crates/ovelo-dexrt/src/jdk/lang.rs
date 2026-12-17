@@ -21585,3 +21585,51 @@ mod double_bits_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod getclass_probe_tests {
+
+    /// Object.getClass correctness across object kinds — the fastpath
+    /// lane resolves these without the slow dispatch.
+    #[test]
+    fn probe_getclass_across_kinds() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const O: &str = "Ljava/lang/Object;";
+        const C: &str = "Ljava/lang/Class;";
+        // a String object
+        let sv1 = crate::jdk::jstr(&mut vm, "hello");
+        let r = crate::jdk::call(&mut vm, O, "getClass", "", &[sv1]);
+        match r {
+            Ok(Some(Some(cls))) => {
+                let nr = crate::jdk::call(&mut vm, C, "getName", "", &[cls]);
+                match nr {
+                    Ok(Some(Some(nv))) => {
+                        let n = crate::jdk::sv(&vm, nv).unwrap_or_default();
+                        assert!(n.contains("String"), "string class name, got {n}");
+                    }
+                    other => panic!("getName unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                }
+            }
+            other => panic!("getClass unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // same class object identity for two strings — java caches Class
+        let sv2 = crate::jdk::jstr(&mut vm, "world");
+        let r2 = crate::jdk::call(&mut vm, O, "getClass", "", &[sv2]);
+        match (r, r2) {
+            (Ok(Some(Some(a))), Ok(Some(Some(b)))) => {
+                assert_eq!(a, b, "same class object identity across instances");
+            }
+            _ => panic!("getClass second unresolved"),
+        }
+    }
+
+}
