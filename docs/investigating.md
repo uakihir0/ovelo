@@ -55553,3 +55553,11 @@ dispatches guest tryAcquireShared instead of constant true (denied gates
 were passing silently); observeDaylightTime legacy spelling reads DST
 rules like useDaylightTime. xml-reader isWhitespace/prefs isUserNode
 constants reviewed as accurate-given-model.
+
+cont.8447: defect #247 — DatagramSocket getBroadcast was constant TRUE,
+inverting the java default (false); setBroadcast discarded. Both now
+round-trip state. setTrafficClass/getTrafficClass implemented with the
+java range validation (0..255, IAE beyond). Discarded-setter scan batch:
+setInstanceFollowRedirects/setSSLSocketFactory/setPerformancePreferences/
+setEncoding/setThreadFactory reviewed — most are static or model-niche;
+setWeekDate stays deferred (week-year semantics).

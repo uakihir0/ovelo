@@ -31525,6 +31525,8 @@ const P_CONN_DOINPUT: u32 = u32::MAX - 7006;
 const P_CONN_USECACHES: u32 = u32::MAX - 7007;
 const P_CONN_ALLOWUI: u32 = u32::MAX - 7046;
 const P_ZIP_EXTRA: u32 = u32::MAX - 7047;
+const P_SOCK_BROADCAST: u32 = u32::MAX - 7048;
+const P_SOCK_TRAFFIC: u32 = u32::MAX - 7049;
 const P_PUSHBACK: u32 = u32::MAX - 6121;
 const P_SOCKET_TLS: u32 = u32::MAX - 921;
 const P_SOCKET_PEER: u32 = u32::MAX - 922;
@@ -34185,14 +34187,51 @@ fn datagram_socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<
             };
             Some(Some(out))
         }
-        "bind" | "setBroadcast" | "setTrafficClass" => Some(None),
+        "bind" => Some(None),
+        "setBroadcast" => {
+            if let Some(V::Ref(h)) = args.first().copied() {
+                pseudo_set(vm, h, P_SOCK_BROADCAST, args.get(1).copied().unwrap_or(V::I32(0)));
+            }
+            Some(None)
+        }
+        "setTrafficClass" => {
+            // java: valid range 0..255 — out-of-range is IAE, the value
+            // round-trips for DSCP policy composition.
+            let tc = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            if !(0..=255).contains(&tc) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    "traffic class out of range",
+                ));
+            }
+            if let Some(V::Ref(h)) = args.first().copied() {
+                pseudo_set(vm, h, P_SOCK_TRAFFIC, V::I32(tc));
+            }
+            Some(None)
+        }
         "setReuseAddress" => {
             if let Some(V::Ref(h)) = args.first().copied() {
                 pseudo_set(vm, h, P_SOCK_REUSEADDR, args.get(1).copied().unwrap_or(V::I32(1)));
             }
             Some(None)
         }
-        "getBroadcast" => Some(Some(V::I32(1))),
+        "getBroadcast" => {
+            // defect: constant true inverted the java default (false).
+            let v = args
+                .first()
+                .copied()
+                .and_then(|x| match x {
+                    V::Ref(h) => pseudo_get(vm, h, P_SOCK_BROADCAST),
+                    _ => None,
+                })
+                .map(i32v)
+                .unwrap_or(0);
+            Some(Some(V::I32(v)))
+        }
+        "getTrafficClass" => Some(Some(match args.first() {
+            Some(&V::Ref(this)) => pseudo_get(vm, this, P_SOCK_TRAFFIC).unwrap_or(V::I32(0)),
+            _ => V::I32(0),
+        })),
         "getReuseAddress" => {
             let v = args
                 .first()
@@ -59314,6 +59353,45 @@ mod files_writer_probe_tests {
 mod socket_opts_probe_tests {
     use crate::jdk::*;
     use crate::V;
+
+    /// defect regression pin: getBroadcast java-default false (was
+    /// constant true), setBroadcast round-trips, traffic class validates
+    /// range and round-trips.
+    #[test]
+    fn probe_socket_broadcast_traffic() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DS: &str = "Ljava/net/DatagramSocket;";
+        let sock = host(&mut vm, DS, crate::value::HostState::Empty);
+        match crate::jdk::call(&mut vm, DS, "getBroadcast", "", &[sock]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "java default false"),
+            other => panic!("getBroadcast unresolved: {}", matches!(other, Ok(Some(None)))),
+        }
+        let _ = crate::jdk::call(&mut vm, DS, "setBroadcast", "", &[sock, V::I32(1)]);
+        match crate::jdk::call(&mut vm, DS, "getBroadcast", "", &[sock]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "broadcast round-trip"),
+            _ => panic!("getBroadcast2 unresolved"),
+        }
+        match crate::jdk::call(&mut vm, DS, "getTrafficClass", "", &[sock]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "tc default 0"),
+            other => panic!("getTrafficClass unresolved: {}", matches!(other, Ok(Some(None)))),
+        }
+        let _ = crate::jdk::call(&mut vm, DS, "setTrafficClass", "", &[sock, V::I32(46)]);
+        match crate::jdk::call(&mut vm, DS, "getTrafficClass", "", &[sock]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 46, "tc round-trip"),
+            _ => panic!("getTrafficClass2 unresolved"),
+        }
+        let bad = crate::jdk::call(&mut vm, DS, "setTrafficClass", "", &[sock, V::I32(300)]);
+        assert!(bad.is_err(), "out-of-range tc throws");
+    }
 
     /// defect #225 — socket option round-trips: tcpNoDelay/keepAlive/
     /// soLinger/oobInline were discards with missing or constant getters.
