@@ -19281,14 +19281,44 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
     if class == "Ljava/nio/charset/CharsetDecoder;" || class == "Ljava/nio/charset/CharsetEncoder;"
     {
         return match name {
-            "onMalformedInput" | "onUnmappableCharacter" | "replaceWith" | "reset" => {
+            "onMalformedInput" | "onUnmappableCharacter" => {
+                // java: the action stores per-coder and the getter
+                // reflects it — the constant REPLACE answer made strict
+                // error handling invisible to audits (defect #241 family;
+                // behavioral application in decodeLoop is the deeper lane).
+                const P_CODER_MALFORMED: u32 = u32::MAX - 1537;
+                const P_CODER_UNMAPPABLE: u32 = u32::MAX - 1538;
+                let h = h_of(args[0]);
+                if let Some(act) = args.get(1).copied() {
+                    let key = if name == "onMalformedInput" {
+                        P_CODER_MALFORMED
+                    } else {
+                        P_CODER_UNMAPPABLE
+                    };
+                    pseudo_set(vm, h, key, act);
+                }
                 Some(Some(args[0]))
             }
-            "malformedInputAction" | "unmappableCharacterAction" => Some(Some(host(
-                vm,
-                "Ljava/nio/charset/CodingErrorAction;",
-                HostState::StrBuf("REPLACE".into()),
-            ))),
+            "replaceWith" | "reset" => Some(Some(args[0])),
+            "malformedInputAction" | "unmappableCharacterAction" => {
+                const P_CODER_MALFORMED: u32 = u32::MAX - 1537;
+                const P_CODER_UNMAPPABLE: u32 = u32::MAX - 1538;
+                let key = if name == "malformedInputAction" {
+                    P_CODER_MALFORMED
+                } else {
+                    P_CODER_UNMAPPABLE
+                };
+                if let Some(v @ V::Ref(h)) = pseudo_get(vm, h_of(args[0]), key) {
+                    if h != 0 {
+                        return Some(Some(v));
+                    }
+                }
+                Some(Some(host(
+                    vm,
+                    "Ljava/nio/charset/CodingErrorAction;",
+                    HostState::StrBuf("REPLACE".into()),
+                )))
+            }
             "replacement" => {
                 // Encoder's replacement is a byte[] — the JDK default
                 // is the single byte '?' — decoder's a String.
@@ -59266,6 +59296,55 @@ mod files_link_probe_tests {
         // cleanup
         for f in [target_rel, link_rel, hard_rel] {
             let _ = std::fs::remove_file(super::fspath(&vm, &f));
+        }
+    }
+}
+
+#[cfg(test)]
+mod coder_action_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// defect #241 family — charset coder error actions: setters were
+    /// fluent-only discards, getters constant REPLACE.
+    #[test]
+    fn probe_coder_action_roundtrips() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DEC: &str = "Ljava/nio/charset/CharsetDecoder;";
+        let d = host(&mut vm, DEC, HostState::Empty);
+        // default action object nonnull
+        match crate::jdk::call(&mut vm, DEC, "malformedInputAction", "", &[d]) {
+            Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(h) if h != 0), "default action nonnull"),
+            _ => panic!("malformedInputAction unresolved"),
+        }
+        // store a REPORT-shaped action and read it back
+        let rep = host(&mut vm, "Ljava/nio/charset/CodingErrorAction;", HostState::StrBuf("REPORT".into()));
+        let r = crate::jdk::call(&mut vm, DEC, "onMalformedInput", "", &[d, rep]);
+        assert!(r.is_ok(), "onMalformedInput accepted");
+        match crate::jdk::call(&mut vm, DEC, "malformedInputAction", "", &[d]) {
+            Ok(Some(Some(v))) => assert!(v == rep, "malformed action round-trips"),
+            _ => panic!("malformedInputAction unresolved"),
+        }
+        let ign = host(&mut vm, "Ljava/nio/charset/CodingErrorAction;", HostState::StrBuf("IGNORE".into()));
+        let _ = crate::jdk::call(&mut vm, DEC, "onUnmappableCharacter", "", &[d, ign]);
+        match crate::jdk::call(&mut vm, DEC, "unmappableCharacterAction", "", &[d]) {
+            Ok(Some(Some(v))) => assert!(v == ign, "unmappable action round-trips"),
+            _ => panic!("unmappableCharacterAction unresolved"),
+        }
+        // independent keys: malformed still REPORT object
+        match crate::jdk::call(&mut vm, DEC, "malformedInputAction", "", &[d]) {
+            Ok(Some(Some(v))) => assert!(v == rep, "keys independent"),
+            _ => panic!("malformedInputAction unresolved"),
         }
     }
 }

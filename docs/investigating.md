@@ -54748,3 +54748,9 @@ dispatch also skips the registration. The win is small but real and compounds
 with the lane scaffold; the larger semantic benefit is reducing conservative
 root-range churn and false-pinning surface for straight-line compiled leaves.
 Full dexrt suite and strict clippy are green.
+
+cont.8369 (defect #241 family): charset coder error actions —
+onMalformedInput/onUnmappableCharacter were fluent-only discards with
+getters constant REPLACE. Round-trips now per-coder with independent keys
+(u32::MAX-1537/1538); behavioral application of REPORT/REPLACE/IGNORE in
+decode loops remains the documented deeper lane.
