@@ -54499,3 +54499,39 @@ java, and get() rethrows as ExecutionException instead of the error
 propagating out of run leaving the future permanently undone. runAndReset
 implemented: executes without marking done (periodic rescheduling shape),
 false on throw/cancel.
+
+## cont.8356 — static/direct compiled invokes preserve native lanes
+
+The tier-2 invoke trampoline proved exactness but still reconstructed typed
+`V` arguments and re-entered the whole `Vm::invoke` dispatch for every call.
+For static/direct invokes whose exact resolved callee is already compiled,
+the tier-3 lane now copies the raw i64 lanes directly into the callee's
+register backing store and shares the caller trap byte. Guest throws and VM
+faults therefore keep the same ABI shape without an intermediate typed frame.
+
+The lane is opt-in (`OVELO_AOT_LANE`) and conservative: constructors and
+synchronized methods are excluded; exact and named host registrations,
+consolidated fast paths, broad compatibility-interception owner families,
+pending class initialization, arg-width mismatches, null receivers, and
+near-depth-cap dispatch all fall back to the ordinary dispatcher. Host
+registration clears positive lane decisions because registration mutates the
+interception surface even when only the subclass-shaped named fallback is
+affected. The register backing store uses the VM-owned root registry, so the
+lane composition remains coroutine-migration safe.
+
+Regression pins cover integer/reference/wide/direct argument lanes, null-NPE
+fallback, guest-visible invoke-boundary attribution for escaping throws/VM faults,
+nested lane+quantum coroutine freeze/resume, and late host-registration
+invalidation. The throw pins inspect the raw `E::Throw` path because
+`Vm::run` lowers it into `OveloError` before tests can observe descriptor
+and detail identity.
+
+Controlled production release A/B on the static-leaf benchmark (sequential
+arms, one process) is interpreted 187ns/invoke, typed trampoline 163ns, lane
+38ns — a 4.3x improvement over the exact trampoline and 4.9x over the
+interpreter for this shape. Feeder static census: 138,182 static/direct
+sites, 67,877 (49.1%) pass the conservative owner/constructor/resolution
+upper-bound filter before host/fastpath/init/hotness gates; 35,456 sites are
+owner-filtered, dominated by java/lang compatibility surfaces. This remains
+opt-in: full-app validation with `OVELO_AOT_LANE=1` is the next gate before
+any default enablement.
