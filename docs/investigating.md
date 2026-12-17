@@ -55044,3 +55044,8 @@ live-badge overlay chain verified with internally-consistent live metadata.
 The "Keep Android Open" dialog also renders (genuine NewPipe content).
 Honest caveats: passive class — playback untested; dialog overlay interaction
 not yet probed. Screenshot: docs/app-screenshots/org-schabi-newpipe-live-tab-<hash>.png.
+
+cont.8388: Math.absExact implemented — MIN_VALUE overflow throws per the
+*Exact family contract (java 15), both widths; java.lang.Math inventory
+now scan-clean. Random ints/longs/doubles unbounded streams remain the
+documented deferral (eager-list stream machinery).

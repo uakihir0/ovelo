@@ -5179,7 +5179,7 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
         }
         "addExact" | "subtractExact" | "multiplyExact" | "negateExact" | "incrementExact"
-        | "decrementExact" | "toIntExact" => {
+        | "decrementExact" | "toIntExact" | "absExact" => {
             // java contract: the *Exact family THROWS ArithmeticException
             // on overflow — that is their entire purpose. Plain wrapping
             // arithmetic here silently corrupted overflow detection in
@@ -5210,6 +5210,9 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     "negateExact" => a.checked_neg(),
                     "incrementExact" => a.checked_add(1),
                     "decrementExact" => a.checked_sub(1),
+                    // java 15 absExact: MIN_VALUE has no positive
+                    // counterpart — throws like the rest of the family.
+                    "absExact" => a.checked_abs(),
                     _ => Some(a),
                 };
                 match r {
@@ -5225,6 +5228,7 @@ fn math_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     "negateExact" => a32.checked_neg(),
                     "incrementExact" => a32.checked_add(1),
                     "decrementExact" => a32.checked_sub(1),
+                    "absExact" => a32.checked_abs(),
                     _ => Some(a32),
                 };
                 match r {

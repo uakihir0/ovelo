@@ -20258,6 +20258,17 @@ mod math_exactness_probe_tests {
             other => panic!("addExact unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
         // long overflow
+        // absExact: MIN_VALUE overflows, normal values sign-flip
+        let ra = crate::jdk::call(&mut vm, M, "absExact", "(I)I", &[V::I32(i32::MIN)]);
+        assert!(ra.is_err(), "absExact(MIN) throws");
+        match crate::jdk::call(&mut vm, M, "absExact", "(I)I", &[V::I32(-7)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 7, "absExact flips sign"),
+            _ => panic!("absExact unresolved"),
+        }
+        match crate::jdk::call(&mut vm, M, "absExact", "(J)J", &[V::I64(-9)]) {
+            Ok(Some(Some(v))) => assert_eq!(i64v(v), 9, "wide absExact flips sign"),
+            _ => panic!("wide absExact unresolved"),
+        }
         let r2 = crate::jdk::call(&mut vm, M, "addExact", "(JJ)J", &[V::I64(i64::MAX), V::I64(1)]);
         assert!(r2.is_err(), "long addExact overflow must throw");
         // multiplyExact overflow
