@@ -1037,6 +1037,49 @@ thread_local! {
 }
 
 #[cfg(feature = "lanecensus")]
+/// Receiver-kind breakdown for the host-collection interface lane
+/// feasibility question (stage 9): for the target methodrefs, count the
+/// receiver's heap-object kind at each lane-audit note so the census can
+/// tell host collections (lane-able) from dex implementations (not).
+#[cfg(feature = "lanecensus")]
+fn lane_census_recvkind(vm: &Vm, callee_midx: GIdx, recv: u32) {
+    use std::sync::{LazyLock, Mutex};
+    static RK: LazyLock<Mutex<hashbrown::HashMap<(String, &'static str), u64>>> =
+        LazyLock::new(|| Mutex::new(hashbrown::HashMap::new()));
+    static DUMPED: LazyLock<Mutex<u64>> = LazyLock::new(|| Mutex::new(0));
+    let interesting = match vm.describe_method(callee_midx).as_str() {
+        d if d.contains("List;.size") || d.contains("List;.get")
+            || d.contains("Map;.isEmpty") || d.contains("Iterator;.hasNext")
+            || d.contains("Iterable;.iterator") => d,
+        _ => return,
+    };
+    let kind: &'static str = match vm.heap.get(recv) {
+        Some(Obj::Host { state: HostState::List(_), .. }) => "host-list",
+        Some(Obj::Host { state: HostState::Map(_), .. }) => "host-map",
+        Some(Obj::Host { .. }) => "host-other",
+        Some(Obj::Instance { .. }) => "dex-instance",
+        Some(Obj::Array { .. }) => "array",
+        Some(Obj::Str(_)) => "str",
+        Some(_) => "other-obj",
+        None => "noheap",
+    };
+    {
+        let mut t = RK.lock().unwrap_or_else(|p| p.into_inner());
+        *t.entry((interesting.clone(), kind)).or_insert(0) += 1;
+        let total: u64 = t.values().sum();
+        if total % 200_000 < 20 {
+            let mut d = DUMPED.lock().unwrap_or_else(|p| p.into_inner());
+            if *d != total {
+                *d = total;
+                eprintln!("[recvkind] ---");
+                for ((m, k), n) in t.iter() {
+                    eprintln!("[recvkind] {n:>9} {k} {m}");
+                }
+            }
+        }
+    }
+}
+
 fn lane_census_note(vm: &Vm, callee_midx: GIdx, kind_tag: u64, hit: bool) {
     use std::sync::{LazyLock, Mutex};
     static TABLE: LazyLock<Mutex<hashbrown::HashMap<(GIdx, u8, bool), u64>>> =
@@ -1570,6 +1613,46 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     return raw[0];
                 }
             }
+            {
+                static BOC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let bto = *BOC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_BITOP_LANE").is_none()
+                });
+            // fp==22 — `Float.intBitsToFloat`: the host is a pure
+            // f32::from_bits of the same bits — bit-exact for every input
+            // including NaN, no guard needed. Lane form of an F32 value is
+            // exactly those bits.
+            if bto && fp == 22 && nargs == 1 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return raw[0];
+            }
+            // fp==28 — `Double.longBitsToDouble`: same pure bit-copy shape.
+            if bto && fp == 28 && nargs == 2 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return raw[0];
+            }
+            // fp==23 — `Long.rotateLeft(JI)`: Rust rotate_left masks the
+            // distance modulo the bit width exactly as the Java spec
+            // requires, and the host arm is the same intrinsic. Wide value
+            // in lane 0, int distance in lane 2.
+            if bto && fp == 23 && nargs == 3 {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return raw[0].rotate_left(raw[2] as u32);
+            }
+            }
             // fp==17/18 — `Unsafe.getObjectVolatile/getObject`: receiver is
             // ignored by the implementation; lanes carry obj + wide offset.
             // The zero-to-null conversion matches the host arm exactly, and
@@ -1670,7 +1753,10 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             let receiver_lane = raw.first().copied().unwrap_or(0) as u32;
             let lane_target = vm.compiled_lane_target(callee_midx, kind_tag, nargs, receiver_lane);
             #[cfg(feature = "lanecensus")]
-            lane_census_note(vm, callee_midx, kind_tag, lane_target.is_some());
+            {
+                lane_census_note(vm, callee_midx, kind_tag, lane_target.is_some());
+                lane_census_recvkind(vm, callee_midx, receiver_lane);
+            }
             if let Some((f, resolved, nregs, ins, needs_rooting)) = lane_target {
                 #[cfg(test)]
                 {
@@ -12622,6 +12708,15 @@ impl Vm {
         }
         if s.0 == "Ljava/lang/String;" && s.1 == "equals" && s.2 == "(Ljava/lang/Object;)Z" {
             return 20;
+        }
+        if s.0 == "Ljava/lang/Float;" && s.1 == "intBitsToFloat" && s.2 == "(I)F" {
+            return 22;
+        }
+        if s.0 == "Ljava/lang/Long;" && s.1 == "rotateLeft" && s.2 == "(JI)J" {
+            return 23;
+        }
+        if s.0 == "Ljava/lang/Double;" && s.1 == "longBitsToDouble" && s.2 == "(J)D" {
+            return 28;
         }
         // SfKind family (encoded 20+kind) — same order as the original memo.
         let sfk: u8 = if s.1 == "getValue"
@@ -53027,6 +53122,116 @@ mod aot_invoke_tests {
         assert!(matches!(eq, Ok(Some(V::I32(1)))), "equal content: {eq:?}");
         assert!(matches!(ne, Ok(Some(V::I32(0)))), "different content: {ne:?}");
         assert!(vm.aot_fp_lane_hits.get() >= 2, "equals must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_bitops() {
+        method_flags("LFpBitRunner;", "probeRl", 0x9);
+        method_flags("LFpBitRunner;", "probeIbf", 0x9);
+        let float = C {
+            ext: false,
+            class: "Ljava/lang/Float;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "intBitsToFloat",
+                lits: &[],
+                ret: "F",
+                params: &["I"],
+                is_virtual: false,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let long = C {
+            ext: false,
+            class: "Ljava/lang/Long;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "rotateLeft",
+                lits: &[],
+                ret: "J",
+                params: &["J", "I"],
+                is_virtual: false,
+                regs: 3,
+                ins: 3,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpBitRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "probeRl",
+                    lits: &[],
+                    ret: "J",
+                    params: &["J", "I"],
+                    is_virtual: false,
+                    regs: 5,
+                    ins: 3,
+                    outs: 3,
+                    insns: vec![
+                        0x3071, 0x0000, 0x0432, // invoke-static {v2,v3,v4},rotateLeft (patched)
+                        0x000b, // move-result-wide v0
+                        0x0010, // return-wide v0
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeIbf",
+                    lits: &[],
+                    ret: "F",
+                    params: &["I"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x1071, 0x0000, 0x0001, // invoke-static {v1},intBitsToFloat (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[float, long, runner]);
+        let rm = ix.m("Ljava/lang/Long;", "rotateLeft") as u16;
+        let im = ix.m("Ljava/lang/Float;", "intBitsToFloat") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x3071 => bytes[i + 2..i + 4].copy_from_slice(&rm.to_le_bytes()),
+                0x1071 => bytes[i + 2..i + 4].copy_from_slice(&im.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 3, "stubs and runner must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        // rotateLeft(1, 4) = 16; intBitsToFloat(0x3FC00000) = 1.5f bits passthrough
+        let rl = vm.run("LFpBitRunner;", "probeRl", &[V::I64(1), V::I32(4)]);
+        let ibf = vm.run("LFpBitRunner;", "probeIbf", &[V::I32(0x3FC00000)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(rl, Ok(Some(V::I64(16)))), "rotateLeft(1,4): {rl:?}");
+        assert!(matches!(ibf, Ok(Some(V::F32(f))) if f == 1.5), "intBitsToFloat: {ibf:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 2, "bitop lanes must hit");
     }
 
     /// Constructor lane A/B: allocation plus exact dex `<init>` inside a
