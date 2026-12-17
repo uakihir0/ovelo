@@ -55164,3 +55164,18 @@ of videos that you'll love" — that exact copy is YouTube's real signed-out
 homepage content, proof of live remote render. Network → HTML/JS → web render
 chain. Caveats: passive class, webview input pin untested here.
 Screenshot: docs/app-screenshots/cz-martykan-webtube-youtube-render-<hash>.png.
+
+## cont.8382 — solitaire pin: NEW GAME hit=true but game screen never appears
+
+`org.secuso.privacyfriendlysolitaire`: onboarding skip works (hit=true, also
+evidence first-start flag persists — booted straight to menu on later boots).
+clickview NEW GAME fired hit=true — the click definitively landed on the button —
+yet the game screen NEVER appears (menu unchanged). Clean data point for the
+compute-commit wedge: click dispatch works, handler fires, but the launched
+game activity/fragment never materializes. NOT counted; wedge evidence archived.
+
+## cont.8383 — pass batch86 archive note
+
+trickytripper/changedetection booted to setup/empty states — no verification
+surface without input; lavatories onboarding gated. bouncy pinball: see batch
+capture — custom GL game surface, same input-dead class as other canvas games.
