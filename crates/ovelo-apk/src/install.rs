@@ -524,3 +524,36 @@ mod split_tests {
             .is_err());
     }
 }
+
+/// Content-addressed store pins: sha256 naming exact, idempotent
+/// re-store, byte-exact retrieval.
+#[cfg(test)]
+mod store_probe_tests {
+    use super::Store;
+
+    #[test]
+    fn probe_store_content_addressed() {
+        let dir = std::env::temp_dir().join(format!("ovelo-store-{}-{}", std::process::id(), "pin"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(&dir).unwrap();
+        let payload = b"fake-apk-bytes-123";
+        let h1 = store.store_apk(payload).unwrap();
+        // hash is sha256 hex of content
+        use sha2::{Digest, Sha256};
+        let want: String = Sha256::digest(payload).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(h1, want, "content-addressed exact");
+        // idempotent
+        let h2 = store.store_apk(payload).unwrap();
+        assert_eq!(h1, h2, "idempotent");
+        // bytes on disk exact
+        let ondisk = std::fs::read(dir.join("apks").join(&h1)).unwrap();
+        assert_eq!(ondisk, payload, "byte-exact");
+        // no tmp litter
+        let litter: Vec<_> = std::fs::read_dir(dir.join("apks")).unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(litter.is_empty(), "no tmp litter");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

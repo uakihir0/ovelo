@@ -57417,3 +57417,6 @@ clear-shrink.
 
 cont.8719: Collections.rotate oracle — modular positive/negative/large
 rotations exact.
+
+cont.8720: ledger sanitize adversarial pins — separators/traversal/
+unicode flatten, fuzz never emits separators.

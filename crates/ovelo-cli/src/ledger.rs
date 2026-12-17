@@ -178,3 +178,44 @@ mod tests {
         assert!(r.to_json().contains("\"target_sdk\":null"));
     }
 }
+
+/// Ledger filename sanitization pins: adversarial package names never
+/// produce path separators or traversal.
+#[cfg(test)]
+mod sanitize_probe_tests {
+    use super::sanitize;
+
+    #[test]
+    fn probe_sanitize_adversarial() {
+        // normal names pass through
+        assert_eq!(sanitize("com.example.app"), "com.example.app");
+        // separators flatten
+        let bad = sanitize("com/evil/../../etc");
+        assert!(!bad.contains('/'), "no separators: {bad}");
+        assert!(!bad.contains('\\'), "no backslashes: {bad}");
+        // dots survive but traversal segments can't (they need slashes)
+        assert!(!sanitize("../x").contains('/'), "traversal flat");
+        // unicode — non-ascii flattens to _
+        let uni = sanitize("com.日本.app");
+        assert!(uni.is_ascii(), "ascii-only output: {uni}");
+        assert!(uni.contains('_'), "unicode replaced: {uni}");
+    }
+
+    #[test]
+    fn fuzz_sanitize_never_separators() {
+        let mut seed = 0x1ed9e2u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..100 {
+            let len = 1 + rng() as usize % 20;
+            let name: String = (0..len).map(|_| (rng() % 65536) as u32)
+                .filter_map(char::from_u32)
+                .collect();
+            let out = sanitize(&name);
+            assert!(!out.contains('/') && !out.contains('\\') && !out.contains('\0'),
+                "round {round}: separator in {out:?} from {name:?}");
+        }
+    }
+}
