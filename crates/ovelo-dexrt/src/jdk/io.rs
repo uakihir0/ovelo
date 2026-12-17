@@ -66274,3 +66274,44 @@ mod iso2022_oracle_tests {
     }
 
 }
+#[cfg(test)]
+mod utf16_oracle_tests {
+
+    /// UTF-16 endian variants oracle: UTF-16BE/UTF-16LE encode exact
+    /// byte order incl. surrogate pairs, no BOM in the BE/LE variants.
+    #[test]
+    fn probe_utf16_endian_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let enc = |vm: &mut crate::Vm, inp: &str, cs: &str| -> Vec<u8> {
+            let sj = crate::jdk::jstr(vm, inp);
+            let cj = crate::jdk::jstr(vm, cs);
+            match crate::jdk::call(vm, S, "getBytes", "(Ljava/lang/String;)[B", &[sj, cj]) {
+                Ok(Some(Some(crate::V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::value::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xFF) as u8).collect(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            }
+        };
+        // 'A' = 0x0041 — BE [0x00,0x41], LE [0x41,0x00]
+        assert_eq!(enc(&mut vm, "A", "UTF-16BE"), vec![0x00, 0x41], "BE plain");
+        assert_eq!(enc(&mut vm, "A", "UTF-16LE"), vec![0x41, 0x00], "LE plain");
+        // surrogate pair 😀 U+1F600 — BE: D83D DE00
+        assert_eq!(enc(&mut vm, "\u{1F600}", "UTF-16BE"), vec![0xD8, 0x3D, 0xDE, 0x00], "BE surrogate");
+        assert_eq!(enc(&mut vm, "\u{1F600}", "UTF-16LE"), vec![0x3D, 0xD8, 0x00, 0xDE], "LE surrogate");
+        // no BOM in explicit-endian variants
+        assert!(!enc(&mut vm, "A", "UTF-16BE").starts_with(&[0xFE, 0xFF]), "no BOM in BE");
+    }
+
+}
