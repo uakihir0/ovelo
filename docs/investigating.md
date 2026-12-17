@@ -55387,3 +55387,16 @@ docs/app-screenshots/de-storchp-fdroidbuildstatus-live-build-data-<hash>.png.
 cont.8426: PriorityQueue ordering already pinned by probe_priority_queue_
 orders_least_first — a redundant duplicate probe was written and removed;
 saturation evidence for queue-ordering coverage.
+
+## cont.8392 — tempusromanum verified 128 (passive-calc; Roman date math exact, year caveat)
+
+App 128: `com.dev.xavier.tempusromanum`. Fields pre-filled with today 16/12/2026,
+Roman rendering: "ante diem septimum decimum kalendas ianuarias MMXXV A.C.N."
+VERIFY of the hard part: Dec 16 → Kalends of January with Roman INCLUSIVE
+counting — Dec 16..31 inclusive is 16 days +1 for the Kalends day = 17, and
+"ante diem septimum decimum" IS exactly the 17th-day-before form. Correct Roman
+ordinal arithmetic, correct month genitive (ianuarias), correct a.d.-prefix
+naming convention. HONEST CAVEAT: year shows MMXXV (2025) for input 2026 — an
+off-by-one somewhere (era convention or app/runtime bug, undetermined); the
+day-count verification stands independently. Screenshot:
+docs/app-screenshots/com-dev-xavier-tempusromanum-roman-date-<hash>.png.
