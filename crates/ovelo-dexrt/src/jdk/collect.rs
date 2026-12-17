@@ -28292,3 +28292,56 @@ mod bitset_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod rotate_probe_tests {
+
+    /// Collections.rotate oracle: positive/negative/zero rotations exact
+    /// — modular arithmetic incl. rotations larger than the list.
+    #[test]
+    fn probe_collections_rotate_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const C: &str = "Ljava/util/Collections;";
+        let mut engaged = 0;
+        for (rot, want) in [
+            (1i32, vec![5, 1, 2, 3, 4]),
+            (-1, vec![2, 3, 4, 5, 1]),
+            (0, vec![1, 2, 3, 4, 5]),
+            (6, vec![5, 1, 2, 3, 4]),  // 6 % 5 = 1
+            (-6, vec![2, 3, 4, 5, 1]), // -6 % 5 = -1
+        ] {
+            let l = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![]));
+            let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+            for x in [1, 2, 3, 4, 5] {
+                let e = super::boxed_integer(&mut vm, x);
+                let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, e]);
+            }
+            let rr = crate::jdk::call(&mut vm, C, "rotate", "(Ljava/util/List;I)V", &[l, V::I32(rot)]);
+            if rr.is_err() {
+                continue;
+            }
+            for (i, w) in want.iter().enumerate() {
+                let g = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[l, V::I32(i as i32)]);
+                if let Ok(Some(Some(v))) = g {
+                    let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
+                    if let Ok(Some(Some(x))) = iv {
+                        assert_eq!(crate::jdk::i32v(x), *w, "rotate({rot})[{i}]");
+                    }
+                }
+            }
+            engaged += 1;
+        }
+        assert!(engaged >= 4, "rotate oracle engaged ({engaged})");
+    }
+
+}

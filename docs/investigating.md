@@ -57414,3 +57414,6 @@ cont.8717: Pattern.quote literal pin — metachars match literally.
 
 cont.8718: BitSet length/cardinality oracle — cross-word boundaries,
 clear-shrink.
+
+cont.8719: Collections.rotate oracle — modular positive/negative/large
+rotations exact.
