@@ -56775,3 +56775,6 @@ canAccess=1 the no-security-manager simplification, isBlocking=1 the
 blocking-only subset truth, getMaxPriority=10 java-correct. Suite
 double-run flake check: two consecutive full passes green, no
 ordering-dependent tests.
+
+cont.8589: String.format conversion matrix oracle — 12 conversions
+exact per the java Formatter spec (widths, flags, case, x/o/c/b).

@@ -21973,3 +21973,55 @@ mod getclass_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod format_matrix_probe_tests {
+
+    /// String.format conversion matrix oracle: reference outputs per
+    /// the java Formatter spec for the core conversions.
+    #[test]
+    fn probe_string_format_conversion_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        // (format, args as boxed values, expected)
+        let cases: Vec<(&str, Vec<V>, &str)> = vec![
+            ("%d", vec![super::boxed_integer(&mut vm, 42)], "42"),
+            ("%5d", vec![super::boxed_integer(&mut vm, 42)], "   42"),
+            ("%-5d|", vec![super::boxed_integer(&mut vm, 42)], "42   |"),
+            ("%05d", vec![super::boxed_integer(&mut vm, 42)], "00042"),
+            ("%x", vec![super::boxed_integer(&mut vm, 255)], "ff"),
+            ("%X", vec![super::boxed_integer(&mut vm, 255)], "FF"),
+            ("%o", vec![super::boxed_integer(&mut vm, 8)], "10"),
+            ("%s", vec![crate::jdk::jstr(&mut vm, "hi")], "hi"),
+            ("%S", vec![crate::jdk::jstr(&mut vm, "hi")], "HI"),
+            ("%10s|", vec![crate::jdk::jstr(&mut vm, "hi")], "        hi|"),
+            ("%c", vec![super::boxed_integer(&mut vm, 65)], "A"),
+            ("%b", vec![super::boxed_boolean(&mut vm, true)], "true"),
+        ];
+        let mut engaged = 0;
+        for (fmt, args, want) in cases {
+            let fj = crate::jdk::jstr(&mut vm, fmt);
+            let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", args);
+            let r = crate::jdk::call(&mut vm, S, "format", "", &[fj, arr]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, want, "format({fmt})");
+                    engaged += 1;
+                }
+                other => panic!("format({fmt}) unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+        assert_eq!(engaged, 12, "all conversions engaged");
+    }
+
+}
