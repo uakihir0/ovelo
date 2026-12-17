@@ -55049,3 +55049,16 @@ cont.8388: Math.absExact implemented — MIN_VALUE overflow throws per the
 *Exact family contract (java 15), both widths; java.lang.Math inventory
 now scan-clean. Random ints/longs/doubles unbounded streams remain the
 documented deferral (eager-list stream machinery).
+
+cont.8388: AOT emission reject census reached 100% on the feeder sample.
+Exact debug-only rejection categories were added for backend declare/
+define/finalize, empty methods, terminal shape, and emit failures. The
+first categorized 2,000-method census showed all 47 remaining rejects were
+`terminal op0x00`; disassembly showed dead alignment nops immediately
+before trailing packed/sparse switch payloads. Payloads are data and were
+already filtered, leaving the padding as a false terminal fallthrough even
+though valid control flow can never execute through it. The executable
+walk now drops trailing nops before validation/emission, with a regression
+pin compiling and executing a packed-switch method whose payload follows
+such padding. Feeder census result: 1,953/2,000 (97.7%) -> 2,000/2,000
+(100.0%) sampled int-typed coded methods compile.
