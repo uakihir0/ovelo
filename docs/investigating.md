@@ -56166,3 +56166,9 @@ unnecessary cast, recursion-only param).
 
 cont.8494: ECPoint/EllipticCurve value carriers — positional round-trip
 keyed on each constructor shape (ECPoint(x,y) vs curve(field,a,b,seed)).
+
+cont.8495: corpus method-scan closure confirmed — zero implementable
+non-scoped gaps remain through the top-2000 after re-diffing with all
+of the era's lanes in place. Oracle pins added for the generic
+spec-carrier positional keying (ECPoint x/y, DSAParameterSpec p/q/g
+distinctness).

@@ -62099,3 +62099,53 @@ fn file_inode_key(meta: Option<&std::fs::Metadata>) -> i64 {
     let _ = meta;
     0
 }
+
+#[cfg(test)]
+mod ec_carrier_probe_tests {
+    /// ECPoint positional round-trip (x,y) and DSAParameterSpec
+    /// (p,q,g) — the generic spec-carrier lane's positional keying.
+    #[test]
+    fn probe_ec_point_and_dsa_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // ECPoint(x, y): x answers getAffineX, y answers getAffineY
+        const P: &str = "Ljava/security/spec/ECPoint;";
+        let pt = crate::jdk::host(&mut vm, P, crate::value::HostState::Empty);
+        let x = crate::jdk::jstr(&mut vm, "X");
+        let y = crate::jdk::jstr(&mut vm, "Y");
+        let _ = crate::jdk::call(&mut vm, P, "<init>", "", &[pt, x, y]);
+        let ax = crate::jdk::call(&mut vm, P, "getAffineX", "", &[pt]);
+        match ax {
+            Ok(Some(Some(v))) => assert_eq!(v, x, "affineX is the first constructor arg"),
+            other => panic!("getAffineX unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        let ay = crate::jdk::call(&mut vm, P, "getAffineY", "", &[pt]);
+        match ay {
+            Ok(Some(Some(v))) => assert_eq!(v, y, "affineY is the second"),
+            other => panic!("getAffineY unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // DSAParameterSpec(p, q, g): positional distinctness
+        const D: &str = "Ljava/security/spec/DSAParameterSpec;";
+        let dsa = crate::jdk::host(&mut vm, D, crate::value::HostState::Empty);
+        let pv = crate::jdk::jstr(&mut vm, "P");
+        let qv = crate::jdk::jstr(&mut vm, "Q");
+        let gv = crate::jdk::jstr(&mut vm, "G");
+        let _ = crate::jdk::call(&mut vm, D, "<init>", "", &[dsa, pv, qv, gv]);
+        for (m, expect) in [("getP", pv), ("getQ", qv), ("getG", gv)] {
+            let r = crate::jdk::call(&mut vm, D, m, "", &[dsa]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(v, expect, "{m} positional"),
+                other => panic!("{m} unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+}
