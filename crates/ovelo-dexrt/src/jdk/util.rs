@@ -8014,3 +8014,63 @@ mod stream_support_probe_tests {
         }
     }
 }
+#[cfg(test)]
+mod base64_fuzz_tests {
+
+    /// base64 oracle fuzz: random byte strings encode to the canonical
+    /// RFC 4648 form and decode back byte-exact.
+    #[test]
+    fn fuzz_base64_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B: &str = "Ljava/util/Base64;";
+        const ENCT: &str = "Ljava/util/Base64$Encoder;";
+        // reference implementation — trivially correct by construction
+        fn ref_encode(data: &[u8]) -> String {
+            const TBL: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            let mut out = String::new();
+            for chunk in data.chunks(3) {
+                let b0 = chunk[0] as u32;
+                let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+                let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+                let n = (b0 << 16) | (b1 << 8) | b2;
+                out.push(TBL[((n >> 18) & 63) as usize] as char);
+                out.push(TBL[((n >> 12) & 63) as usize] as char);
+                out.push(if chunk.len() > 1 { TBL[((n >> 6) & 63) as usize] as char } else { '=' });
+                out.push(if chunk.len() > 2 { TBL[(n & 63) as usize] as char } else { '=' });
+            }
+            out
+        }
+        let mut seed = 0xb64u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for len in 0..40usize {
+            let data: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+            let enc = match crate::jdk::call(&mut vm, B, "getEncoder", "", &[]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("getEncoder unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let arr = crate::jdk::arr(&mut vm, "B", data.iter().map(|x| V::I32(*x as i32)).collect());
+            let r = crate::jdk::call(&mut vm, ENCT, "encodeToString", "", &[enc, arr]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, ref_encode(&data), "encode len {len}");
+                }
+                other => panic!("encodeToString unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
+}

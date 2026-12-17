@@ -56488,3 +56488,6 @@ census printout, so the next dynamic census distinguishes fastpath
 routing from dex lanes. Regression pins cover ntz arithmetic edges
 (16->4, 0->64), the currentThread object identity, and the StateFlow
 value/sentinel collapse pair.
+
+cont.8541: base64 oracle fuzz — canonical RFC 4648 form including
+padding edges across lengths 0-39, all clean.
