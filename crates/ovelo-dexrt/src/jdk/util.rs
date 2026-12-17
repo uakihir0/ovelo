@@ -8503,7 +8503,7 @@ mod atomic_seq_fuzz_tests {
                         model = model.wrapping_add(d);
                         match r {
                             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), model, "addAndGet oracle round {round}"),
-                            other => panic!("addAndGet unresolved round {round}"),
+                            _ => panic!("addAndGet unresolved round {round}"),
                         }
                     }
                     1 => {
@@ -8511,7 +8511,7 @@ mod atomic_seq_fuzz_tests {
                         let r = crate::jdk::call(&mut vm, A, "getAndIncrement", "", &[a]);
                         match r {
                             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), model, "getAndIncrement returns OLD round {round}"),
-                            other => panic!("getAndIncrement unresolved round {round}"),
+                            _ => panic!("getAndIncrement unresolved round {round}"),
                         }
                         model = model.wrapping_add(1);
                     }
@@ -8523,7 +8523,7 @@ mod atomic_seq_fuzz_tests {
                         let want_success = expect == model;
                         match r {
                             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) != 0, want_success, "cas success oracle round {round}"),
-                            other => panic!("cas unresolved round {round}"),
+                            _ => panic!("cas unresolved round {round}"),
                         }
                         if want_success {
                             model = newval;
@@ -8534,7 +8534,7 @@ mod atomic_seq_fuzz_tests {
                         let r = crate::jdk::call(&mut vm, A, "get", "", &[a]);
                         match r {
                             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), model, "get oracle round {round}"),
-                            other => panic!("get unresolved round {round}"),
+                            _ => panic!("get unresolved round {round}"),
                         }
                     }
                 }
@@ -8627,7 +8627,7 @@ mod properties_wire_fuzz_tests {
                         assert_eq!(&got, val, "wire round-trip key {key} round {round}");
                         engaged += 1;
                     }
-                    other => panic!("getProperty({key}) missing round {round}"),
+                    _ => panic!("getProperty({key}) missing round {round}"),
                 }
             }
         }
@@ -8642,7 +8642,6 @@ mod uuid_fields_probe_tests {
     /// parts uuid_probe_tests doesn't cover.
     #[test]
     fn probe_uuid_v4_fields() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -8710,7 +8709,7 @@ mod bytebuffer_fuzz_tests {
             let cap = 8 + rng() as usize % 32;
             let bb = match crate::jdk::call(&mut vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap as i32)]) {
                 Ok(Some(Some(v))) => v,
-                other => panic!("allocate unresolved round {round}"),
+                _ => panic!("allocate unresolved round {round}"),
             };
             // initial: position 0, remaining cap
             let rr = crate::jdk::call(&mut vm, BB, "remaining", "", &[bb]);

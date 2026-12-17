@@ -57099,3 +57099,8 @@ including absent needles.
 
 cont.8654: index-boundary exception matrix — substring/charAt throw on
 all invalid ranges, no silent clamping.
+
+cont.8655: lint sweep — removed a 216-line dead duplicate channel arm
+block (read/write/size/truncate/position all shadowed by the canonical
+exception-correct implementations; found via clippy unreachable-pattern)
+plus 55 unused import/variable warnings across the probe modules.

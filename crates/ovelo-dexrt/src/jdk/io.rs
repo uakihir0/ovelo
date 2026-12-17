@@ -1722,7 +1722,7 @@ pub(crate) fn call(
                 // extract the buffer contents: HostState::Bytes with a
                 // position cursor is the dominant shape — honor the
                 // position pseudo when present.
-                let (bytes, pos) = match vm.heap.get(bufh) {
+                let (bytes, _pos) = match vm.heap.get(bufh) {
                     Some(Obj::Host {
                         state: HostState::Bytes(b, pos),
                         ..
@@ -1983,222 +1983,6 @@ pub(crate) fn call(
                     pseudo_set(vm, h, P_BBUF_ALIGN_BASE, V::I64(pos as i64));
                 }
                 Some(Some(mb))
-            }
-            "read" => {
-                // read(ByteBuffer) at the channel's current position —
-                // fills the buffer's remaining bytes and advances both.
-                let this = match args.first() {
-                    Some(V::Ref(h)) => *h,
-                    _ => 0,
-                };
-                let buf_h = match args.get(1) {
-                    Some(V::Ref(h)) => *h,
-                    _ => return Ok(Some(Some(V::I32(0)))),
-                };
-                let (back, base, pos, lim) = match vm.heap.get(buf_h) {
-                    Some(Obj::Host {
-                        state: HostState::Slot(V::Ref(b)),
-                        ..
-                    }) => (
-                        Some(*b),
-                        i32v(pseudo_get(vm, buf_h, P_BBUF_BASE).unwrap_or(V::I32(0))).max(0) as usize,
-                        i32v(pseudo_get(vm, buf_h, P_BBUF_POS).unwrap_or(V::I32(0))).max(0) as usize,
-                        pseudo_get(vm, buf_h, P_BBUF_LIM)
-                            .map(|v| i32v(v).max(0) as usize)
-                            .unwrap_or(usize::MAX),
-                    ),
-                    Some(Obj::Array { .. }) => (Some(buf_h), 0, 0, usize::MAX),
-                    _ => (None, 0, 0, 0),
-                };
-                let Some(back) = back else {
-                    return Ok(Some(Some(V::I32(0))));
-                };
-                let cap = match vm.heap.get(back) {
-                    Some(Obj::Array { data, .. }) => lim.min(data.len()).saturating_sub(base + pos),
-                    _ => 0,
-                };
-                if cap == 0 {
-                    return Ok(Some(Some(V::I32(0))));
-                }
-                let mut tmp = vec![0u8; cap];
-                use std::io::{Read as _, Seek as _, SeekFrom};
-                let positional = args.len() > 2;
-                let n = match vm.heap.get_mut(this) {
-                    Some(Obj::Host {
-                        state: HostState::File(f),
-                        ..
-                    }) => {
-                        if positional {
-                            // read(ByteBuffer, long): positioned read must
-                            // not move the channel cursor — save/restore.
-                            let raw_at = i64v(args.get(2).copied().unwrap_or(V::I64(0)));
-                            // JDK: negative position is IAE, not a clamp
-                            // to file start (defect #52 family).
-                            if raw_at < 0 {
-                                return Err(vm.throw_builtin(
-                                    "Ljava/lang/IllegalArgumentException;",
-                                    &format!("read position {raw_at}"),
-                                ));
-                            }
-                            let at = raw_at as u64;
-                            let cur = f.stream_position().unwrap_or(0);
-                            let _ = f.seek(SeekFrom::Start(at));
-                            let n = f.read(&mut tmp).unwrap_or(0);
-                            let _ = f.seek(SeekFrom::Start(cur));
-                            n
-                        } else {
-                            f.read(&mut tmp).unwrap_or(0)
-                        }
-                    }
-                    _ => 0,
-                };
-                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(back) {
-                    for (i, b) in tmp.iter().take(n).enumerate() {
-                        if base + pos + i < data.len() {
-                            data[base + pos + i] = V::I32(*b as i8 as i32);
-                        }
-                    }
-                }
-                pseudo_set(vm, buf_h, P_BBUF_POS, V::I32((pos + n) as i32));
-                Some(Some(if n == 0 { V::I32(-1) } else { V::I32(n as i32) }))
-            }
-            "write" => {
-                // write(ByteBuffer): flush the buffer's remaining bytes to
-                // the host file at the channel position, advancing both.
-                let this = match args.first() {
-                    Some(V::Ref(h)) => *h,
-                    _ => 0,
-                };
-                let buf_h = match args.get(1) {
-                    Some(V::Ref(h)) => *h,
-                    _ => return Ok(Some(Some(V::I32(0)))),
-                };
-                let (bytes, pos) = bb_bytes(vm, buf_h);
-                if bytes.is_empty() {
-                    return Ok(Some(Some(V::I32(0))));
-                }
-                use std::io::{Seek as _, SeekFrom, Write as _};
-                let positional = args.len() > 2;
-                let n = match vm.heap.get_mut(this) {
-                    Some(Obj::Host {
-                        state: HostState::File(f),
-                        ..
-                    }) => {
-                        if positional {
-                            // java: a negative position is
-                            // IllegalArgumentException — clamping to zero
-                            // silently overwrote the file START (defect
-                            // #117, positional-write twin of #52).
-                            let raw_at = i64v(args.get(2).copied().unwrap_or(V::I64(0)));
-                            if raw_at < 0 {
-                                return Err(vm.throw_builtin(
-                                    "Ljava/lang/IllegalArgumentException;",
-                                    &format!("negative position: {raw_at}"),
-                                ));
-                            }
-                            let at = raw_at as u64;
-                            let cur = f.stream_position().unwrap_or(0);
-                            let _ = f.seek(SeekFrom::Start(at));
-                            let ok = f.write_all(&bytes).is_ok();
-                            let _ = f.seek(SeekFrom::Start(cur));
-                            if ok { bytes.len() } else { 0 }
-                        } else if f.write_all(&bytes).is_ok() {
-                            bytes.len()
-                        } else {
-                            0
-                        }
-                    }
-                    _ => 0,
-                };
-                pseudo_set(vm, buf_h, P_BBUF_POS, V::I32((pos + n) as i32));
-                Some(Some(V::I32(n as i32)))
-            }
-            "size" => {
-                let this = match args.first() {
-                    Some(V::Ref(h)) => *h,
-                    _ => 0,
-                };
-                let n = match vm.heap.get(this) {
-                    Some(Obj::Host {
-                        state: HostState::File(f),
-                        ..
-                    }) => f.metadata().map(|m| m.len()).unwrap_or(0),
-                    _ => 0,
-                };
-                Some(Some(V::I64(n as i64)))
-            }
-            "truncate" => {
-                // java contract: negative size is IAE; size beyond the
-                // current length is a no-op (never extends); the file
-                // cursor clamps down to the new length.
-                let this = match args.first() {
-                    Some(V::Ref(h)) => *h,
-                    _ => 0,
-                };
-                let raw = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
-                if raw < 0 {
-                    return Err(vm.throw_builtin(
-                        "Ljava/lang/IllegalArgumentException;",
-                        &format!("negative truncate size {raw}"),
-                    ));
-                }
-                if let Some(Obj::Host {
-                    state: HostState::File(f),
-                    ..
-                }) = vm.heap.get_mut(this)
-                {
-                    use std::io::{Seek, SeekFrom};
-                    let cur_len = f.metadata().map(|m| m.len()).unwrap_or(0);
-                    let target = (raw as u64).min(cur_len);
-                    if target < cur_len {
-                        let _ = f.set_len(target);
-                    }
-                    // cursor beyond the new end clamps down (java)
-                    if let Ok(pos) = f.stream_position() {
-                        if pos > target {
-                            let _ = f.seek(SeekFrom::Start(target));
-                        }
-                    }
-                }
-                return Ok(Some(Some(args[0])));
-            }
-            "position" => {
-                let this = match args.first() {
-                    Some(V::Ref(h)) => *h,
-                    _ => 0,
-                };
-                if args.len() > 1 {
-                    use std::io::{Seek, SeekFrom};
-                    // java contract: a negative new position is
-                    // IllegalArgumentException — clamping to zero
-                    // rewound the channel silently, corrupting every
-                    // subsequent read/write offset (defect #72).
-                    let raw_np = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
-                    if raw_np < 0 {
-                        return Err(vm.throw_builtin(
-                            "Ljava/lang/IllegalArgumentException;",
-                            &format!("negative channel position {raw_np}"),
-                        ));
-                    }
-                    let np = raw_np as u64;
-                    if let Some(Obj::Host {
-                        state: HostState::File(f),
-                        ..
-                    }) = vm.heap.get_mut(this)
-                    {
-                        let _ = f.seek(SeekFrom::Start(np));
-                    }
-                    return Ok(Some(Some(args[0])));
-                }
-                use std::io::Seek as _;
-                let p = match vm.heap.get_mut(this) {
-                    Some(Obj::Host {
-                        state: HostState::File(f),
-                        ..
-                    }) => f.stream_position().unwrap_or(0),
-                    _ => 0,
-                };
-                Some(Some(V::I64(p as i64)))
             }
             "isOpen" => {
                 // java: open until close() — the close arm clears the
@@ -64579,7 +64363,6 @@ mod matcher_seq_fuzz_tests {
     /// positions consistent with a rust-side reference scan.
     #[test]
     fn fuzz_matcher_find_sequence() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -64607,13 +64390,13 @@ mod matcher_seq_fuzz_tests {
             let pj = crate::jdk::jstr(&mut vm, pat_str);
             let p = match crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]) {
                 Ok(Some(Some(v))) => v,
-                other => panic!("compile unresolved round {round}"),
+                _ => panic!("compile unresolved round {round}"),
             };
             let tj = crate::jdk::jstr(&mut vm, &text);
             let mr = crate::jdk::call(&mut vm, P, "matcher", "", &[p, tj]);
             let m = match mr {
                 Ok(Some(Some(v))) => v,
-                other => panic!("matcher unresolved round {round}"),
+                _ => panic!("matcher unresolved round {round}"),
             };
             // reference scan: non-overlapping literal matches
             let mut want_positions = Vec::new();
@@ -64633,7 +64416,7 @@ mod matcher_seq_fuzz_tests {
                 match fr {
                     Ok(Some(Some(v))) if crate::jdk::i32v(v) == 0 => break,
                     Ok(Some(Some(_))) => {}
-                    other => panic!("find unresolved round {round}"),
+                    _ => panic!("find unresolved round {round}"),
                 }
                 let sr = crate::jdk::call(&mut vm, M, "start", "", &[m]);
                 if let Ok(Some(Some(v))) = sr {
@@ -64752,7 +64535,7 @@ mod gzip_wire_fuzz_tests {
                     Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
                     _ => panic!("not array round {round}"),
                 },
-                other => panic!("toByteArray unresolved round {round}"),
+                _ => panic!("toByteArray unresolved round {round}"),
             };
             let tmp = std::env::temp_dir().join(format!("ovelo-gzfuzz-{round}.gz"));
             std::fs::write(&tmp, &compressed).unwrap();
@@ -64895,7 +64678,7 @@ mod zip_multientry_fuzz_tests {
                     Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
                     _ => panic!("not array round {round}"),
                 },
-                other => panic!("toByteArray unresolved round {round}"),
+                _ => panic!("toByteArray unresolved round {round}"),
             };
             // extract through system unzip
             let zpath = std::env::temp_dir().join(format!("ovelo-zfuzz-{round}.zip"));
@@ -64953,7 +64736,7 @@ mod sha256_fuzz_tests {
             let aj = crate::jdk::jstr(&mut vm, "SHA-256");
             let md = match crate::jdk::call(&mut vm, MD, "getInstance", "(Ljava/lang/String;)Ljava/security/MessageDigest;", &[aj]) {
                 Ok(Some(Some(v))) => v,
-                other => panic!("getInstance unresolved round {round}"),
+                _ => panic!("getInstance unresolved round {round}"),
             };
             // feed in random-sized chunks — exercises buffering across
             // block boundaries
@@ -65035,7 +64818,7 @@ mod aes_openssl_fuzz_tests {
             let tj = crate::jdk::jstr(&mut vm, "AES/CBC/PKCS5Padding");
             let ci = match crate::jdk::call(&mut vm, CI, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[tj]) {
                 Ok(Some(Some(v))) => v,
-                other => panic!("getInstance unresolved round {round}"),
+                _ => panic!("getInstance unresolved round {round}"),
             };
             let ir = crate::jdk::call(&mut vm, CI, "init", "", &[ci, V::I32(1), sk, iv]);
             assert!(ir.is_ok(), "cipher init round {round}");
@@ -65112,7 +64895,7 @@ mod hmac_fuzz_tests {
             let mj = crate::jdk::jstr(&mut vm, "HmacSHA256");
             let mac = match crate::jdk::call(&mut vm, MAC, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Mac;", &[mj]) {
                 Ok(Some(Some(v))) => v,
-                other => panic!("mac getInstance unresolved round {round}"),
+                _ => panic!("mac getInstance unresolved round {round}"),
             };
             let ir = crate::jdk::call(&mut vm, MAC, "init", "", &[mac, sk]);
             assert!(ir.is_ok(), "mac init round {round}");
@@ -65196,7 +64979,7 @@ mod deflater_chunked_fuzz_tests {
                     Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
                     _ => panic!("not array round {round}"),
                 },
-                other => panic!("toByteArray unresolved round {round}"),
+                _ => panic!("toByteArray unresolved round {round}"),
             };
             let hexdata: String = compressed.iter().map(|b| format!("{b:02x}")).collect();
             let chk = std::process::Command::new("python3")
@@ -65222,7 +65005,6 @@ mod regex_python_fuzz_tests {
     /// the same spans as python re on random texts.
     #[test]
     fn fuzz_regex_python_oracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -65251,13 +65033,13 @@ mod regex_python_fuzz_tests {
             let pj = crate::jdk::jstr(&mut vm, pat_str);
             let p = match crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]) {
                 Ok(Some(Some(v))) => v,
-                other => panic!("compile unresolved round {round}"),
+                _ => panic!("compile unresolved round {round}"),
             };
             let tj = crate::jdk::jstr(&mut vm, &text);
             let mr = crate::jdk::call(&mut vm, P, "matcher", "", &[p, tj]);
             let m = match mr {
                 Ok(Some(Some(v))) => v,
-                other => panic!("matcher unresolved round {round}"),
+                _ => panic!("matcher unresolved round {round}"),
             };
             // first-match span comparison
             let fr = crate::jdk::call(&mut vm, M, "find", "", &[m]);
@@ -65303,7 +65085,6 @@ mod urlcodec_fuzz_tests {
     /// characters round-trip exactly through the runtime encoder pair.
     #[test]
     fn fuzz_urlcodec_roundtrip_random() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -65359,7 +65140,6 @@ mod json_structure_fuzz_tests {
     /// and re-serialize to python-json-equivalent structures.
     #[test]
     fn fuzz_json_structure_roundtrip() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -65559,12 +65339,12 @@ mod zip_reverse_fuzz_tests {
                 let gr = crate::jdk::call(&mut vm, ZF, "getEntry", "", &[zf, nj]);
                 let entry = match gr {
                     Ok(Some(Some(v))) if !matches!(v, V::Ref(0)) => v,
-                    other => panic!("getEntry({name}) missing round {round}"),
+                    _ => panic!("getEntry({name}) missing round {round}"),
                 };
                 let ir = crate::jdk::call(&mut vm, ZF, "getInputStream", "", &[zf, entry]);
                 let ins = match ir {
                     Ok(Some(Some(v))) => v,
-                    other => panic!("getInputStream unresolved round {round}"),
+                    _ => panic!("getInputStream unresolved round {round}"),
                 };
                 let mut got: Vec<u8> = Vec::new();
                 for _ in 0..500 {
@@ -65710,7 +65490,7 @@ mod datastream_fuzz_tests {
                     Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
                     _ => panic!("not array round {round}"),
                 },
-                other => panic!("toByteArray unresolved round {round}"),
+                _ => panic!("toByteArray unresolved round {round}"),
             };
             assert_eq!(buf.len(), 12, "4+8 bytes round {round}");
             // java is big-endian — verify layout directly
@@ -65780,7 +65560,7 @@ mod writeutf_fuzz_tests {
                     Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
                     _ => panic!("not array round {round}"),
                 },
-                other => panic!("toByteArray unresolved round {round}"),
+                _ => panic!("toByteArray unresolved round {round}"),
             };
             // length-prefixed format: first 2 bytes big-endian length
             assert!(buf.len() >= 2, "utf wire nonempty round {round}");
@@ -65847,7 +65627,7 @@ mod buffered_layer_fuzz_tests {
                     Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
                     _ => panic!("not array round {round}"),
                 },
-                other => panic!("toByteArray unresolved round {round}"),
+                _ => panic!("toByteArray unresolved round {round}"),
             };
             assert_eq!(got, payload, "buffered flush-through exact round {round}");
         }
@@ -65885,7 +65665,7 @@ mod sha1md5_fuzz_tests {
                 let aj = crate::jdk::jstr(&mut vm, alg);
                 let md = match crate::jdk::call(&mut vm, MD, "getInstance", "(Ljava/lang/String;)Ljava/security/MessageDigest;", &[aj]) {
                     Ok(Some(Some(v))) => v,
-                    other => panic!("getInstance({alg}) unresolved round {round}"),
+                    _ => panic!("getInstance({alg}) unresolved round {round}"),
                 };
                 let arr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i32)).collect());
                 let _ = crate::jdk::call(&mut vm, MD, "update", "([B)V", &[md, arr]);
@@ -65895,7 +65675,7 @@ mod sha1md5_fuzz_tests {
                         Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
                         _ => panic!("not array round {round}"),
                     },
-                    other => panic!("digest unresolved round {round}"),
+                    _ => panic!("digest unresolved round {round}"),
                 };
                 let hexpayload: String = payload.iter().map(|b| format!("{b:02x}")).collect();
                 let pyalg = if alg == "SHA-1" { "sha1" } else { "md5" };

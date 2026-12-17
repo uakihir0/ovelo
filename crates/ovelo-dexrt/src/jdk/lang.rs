@@ -22306,7 +22306,7 @@ mod string_ops_fuzz_tests {
                     let want: String = text.replace('a', "X");
                     assert_eq!(got, want, "replace oracle round {round}");
                 }
-                other => panic!("replace unresolved round {round}"),
+                _ => panic!("replace unresolved round {round}"),
             }
             // substring oracle
             if len >= 2 {
@@ -22323,7 +22323,7 @@ mod string_ops_fuzz_tests {
                         let want: String = text.chars().skip(from).take(to - from).collect();
                         assert_eq!(got, want, "substring oracle round {round} ({from},{to})");
                     }
-                    other => panic!("substring unresolved round {round}"),
+                    _ => panic!("substring unresolved round {round}"),
                 }
             }
             // trim oracle — java trims chars <= U+0020
@@ -22334,7 +22334,7 @@ mod string_ops_fuzz_tests {
                     let want: String = text.trim_start_matches(|c: char| c <= '\u{20}').trim_end_matches(|c: char| c <= '\u{20}').to_string();
                     assert_eq!(got, want, "trim oracle round {round}");
                 }
-                other => panic!("trim unresolved round {round}"),
+                _ => panic!("trim unresolved round {round}"),
             }
         }
     }
@@ -22434,7 +22434,7 @@ mod parseint_fuzz_tests {
             let r2 = crate::jdk::call(&mut vm, I, "parseInt", "(Ljava/lang/String;I)I", &[sj2, V::I32(16)]);
             match r2 {
                 Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), v, "parseInt({hs},16) round {round}"),
-                other => panic!("parseInt hex unresolved round {round}"),
+                _ => panic!("parseInt hex unresolved round {round}"),
             }
         }
         // out-of-range throws
@@ -22452,7 +22452,6 @@ mod format_numeric_fuzz_tests {
     /// formatter implementing java semantics.
     #[test]
     fn fuzz_format_numeric_oracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -22505,7 +22504,6 @@ mod hashcode_formula_fuzz_tests {
     /// UTF-16 code units.
     #[test]
     fn fuzz_hashcode_formula_oracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -22550,7 +22548,6 @@ mod parselong_fuzz_tests {
     /// testing surface here.
     #[test]
     fn fuzz_parselong_oracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -22585,7 +22582,7 @@ mod parselong_fuzz_tests {
             let r = crate::jdk::call(&mut vm, L, "parseLong", "(Ljava/lang/String;)J", &[sj]);
             match r {
                 Ok(Some(Some(x))) => assert_eq!(crate::jdk::i64v(x), v, "parseLong boundary {v}"),
-                other => panic!("parseLong boundary unresolved {v}"),
+                _ => panic!("parseLong boundary unresolved {v}"),
             }
         }
     }
@@ -22599,7 +22596,6 @@ mod casemap_probe_tests {
     /// default.
     #[test]
     fn probe_case_mapping_oracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -22682,7 +22678,7 @@ mod builder_charops_fuzz_tests {
                 let r = crate::jdk::call(&mut vm, SB, "charAt", "", &[sb, V::I32(pos as i32)]);
                 match r {
                     Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), model[pos] as i32, "charAt[{pos}] round {round}"),
-                    other => panic!("charAt unresolved round {round}"),
+                    _ => panic!("charAt unresolved round {round}"),
                 }
             }
             // verify whole-string result
@@ -22704,7 +22700,6 @@ mod compareto_fuzz_tests {
     /// implementation-defined but commonly the char difference).
     #[test]
     fn fuzz_compareto_oracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -22848,7 +22843,7 @@ mod charset_decode_fuzz_tests {
                 }
                 // read back via toString-ish — the object IS the string;
                 // use sv directly on the handle
-                if let V::Ref(h) = s {
+                if let V::Ref(_) = s {
                     let got = crate::jdk::sv(&vm, s).unwrap_or_default();
                     if got.is_empty() {
                         skipped += 1;
@@ -22969,7 +22964,7 @@ mod double_str_fuzz_tests {
                     assert_eq!(back.to_bits(), v.to_bits(), "round-trip exact round {round}: {v} -> {rep:?}");
                 }
                 Ok(Some(Some(_))) => panic!("parseDouble wrong type round {round}"),
-                other => panic!("parseDouble({rep}) unresolved round {round}"),
+                _ => panic!("parseDouble({rep}) unresolved round {round}"),
             }
         }
     }
@@ -23036,7 +23031,6 @@ mod matcher_repl_probe_tests {
     /// literal text splice into output correctly.
     #[test]
     fn probe_matcher_replacement_refs() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -23058,7 +23052,7 @@ mod matcher_repl_probe_tests {
             let ij = crate::jdk::jstr(vm, input);
             let m_v = match crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat_v, ij]) {
                 Ok(Some(Some(v))) => v,
-                other => panic!("matcher unresolved"),
+                _ => panic!("matcher unresolved"),
             };
             let rj = crate::jdk::jstr(vm, repl);
             let rr = crate::jdk::call(vm, M, method, "", &[m_v, rj]);
@@ -23262,7 +23256,6 @@ mod indexof_fuzz_tests {
     /// str find/rfind on random haystack/needle pairs.
     #[test]
     fn fuzz_indexof_oracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -23293,7 +23286,7 @@ mod indexof_fuzz_tests {
                     let want = hay.find(&needle).map(|p| p as i32).unwrap_or(-1);
                     assert_eq!(crate::jdk::i32v(v), want, "indexOf({hay:?},{needle:?}) round {round}");
                 }
-                other => panic!("indexOf unresolved round {round}"),
+                _ => panic!("indexOf unresolved round {round}"),
             }
             let rr = crate::jdk::call(&mut vm, S, "lastIndexOf", "(Ljava/lang/String;)I", &[hj, nj]);
             match rr {
@@ -23301,7 +23294,7 @@ mod indexof_fuzz_tests {
                     let want = hay.rfind(&needle).map(|p| p as i32).unwrap_or(-1);
                     assert_eq!(crate::jdk::i32v(v), want, "lastIndexOf({hay:?},{needle:?}) round {round}");
                 }
-                other => panic!("lastIndexOf unresolved round {round}"),
+                _ => panic!("lastIndexOf unresolved round {round}"),
             }
         }
     }
@@ -23331,7 +23324,7 @@ mod indexbound_probe_tests {
         let ok = crate::jdk::call(&mut vm, S, "substring", "(II)Ljava/lang/String;", &[tj, V::I32(1), V::I32(3)]);
         match ok {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "el", "valid substring"),
-            other => panic!("valid substring unresolved"),
+            _ => panic!("valid substring unresolved"),
         }
         // invalid ranges must throw (not clamp)
         let mut thrown = 0;

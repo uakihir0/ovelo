@@ -3164,7 +3164,7 @@ mod bigint_fuzz_tests {
                             Ok(Some(Some(lv))) => {
                                 assert_eq!(crate::jdk::i64v(lv), want, "{op}({a},{b}) round {round}");
                             }
-                            other => panic!("longValue unresolved round {round}"),
+                            _ => panic!("longValue unresolved round {round}"),
                         }
                     }
                     other => panic!("{op} unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),

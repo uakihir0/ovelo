@@ -27387,10 +27387,10 @@ mod hashmap_index_fuzz_tests {
                         let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
                         match iv {
                             Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), *want, "content invariant key {k} round {round}"),
-                            other => panic!("intValue unresolved"),
+                            _ => panic!("intValue unresolved"),
                         }
                     }
-                    other => panic!("get({k}) missing/null round {round} — INDEX INVARIANT BROKEN"),
+                    _ => panic!("get({k}) missing/null round {round} — INDEX INVARIANT BROKEN"),
                 }
             }
             // absent keys must be absent
@@ -27473,7 +27473,7 @@ mod arraylist_mutseq_fuzz_tests {
             let sz = crate::jdk::call(&mut vm, AL, "size", "", &[l]);
             match sz {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as usize, model.len(), "size oracle round {round}"),
-                other => panic!("size unresolved round {round}"),
+                _ => panic!("size unresolved round {round}"),
             }
             for (idx, want) in model.iter().enumerate() {
                 let g = crate::jdk::call(&mut vm, AL, "get", "", &[l, V::I32(idx as i32)]);
@@ -27484,7 +27484,7 @@ mod arraylist_mutseq_fuzz_tests {
                             assert_eq!(crate::jdk::i32v(x), *want, "content oracle [{idx}] round {round}");
                         }
                     }
-                    other => panic!("get({idx}) unresolved round {round}"),
+                    _ => panic!("get({idx}) unresolved round {round}"),
                 }
             }
         }
@@ -27542,7 +27542,7 @@ mod hashmap_strkey_fuzz_tests {
             let sz = crate::jdk::call(&mut vm, HM, "size", "", &[m]);
             match sz {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as usize, model.len(), "string-key size invariant round {round}"),
-                other => panic!("size unresolved round {round}"),
+                _ => panic!("size unresolved round {round}"),
             }
             for (k, want) in &model {
                 // freshly-minted string object each lookup — exercises
@@ -27556,7 +27556,7 @@ mod hashmap_strkey_fuzz_tests {
                             assert_eq!(crate::jdk::i32v(x), *want, "string-key content {k} round {round}");
                         }
                     }
-                    other => panic!("get({k}) missing round {round} — content-key hashing broken"),
+                    _ => panic!("get({k}) missing round {round} — content-key hashing broken"),
                 }
             }
         }
@@ -27632,7 +27632,6 @@ mod deque_fuzz_tests {
     /// both ends match a rust VecDeque model exactly.
     #[test]
     fn fuzz_deque_oracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -27677,7 +27676,7 @@ mod deque_fuzz_tests {
                                     assert_eq!(crate::jdk::i32v(x), want, "pollFirst oracle round {round}");
                                 }
                             }
-                            other => panic!("pollFirst unresolved round {round}"),
+                            _ => panic!("pollFirst unresolved round {round}"),
                         }
                     }
                     3 if !model.is_empty() => {
@@ -27690,7 +27689,7 @@ mod deque_fuzz_tests {
                                     assert_eq!(crate::jdk::i32v(x), want, "pollLast oracle round {round}");
                                 }
                             }
-                            other => panic!("pollLast unresolved round {round}"),
+                            _ => panic!("pollLast unresolved round {round}"),
                         }
                     }
                     _ => {}
@@ -27699,7 +27698,7 @@ mod deque_fuzz_tests {
             let sz = crate::jdk::call(&mut vm, LL, "size", "", &[q]);
             match sz {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as usize, model.len(), "deque size oracle round {round}"),
-                other => panic!("size unresolved round {round}"),
+                _ => panic!("size unresolved round {round}"),
             }
         }
     }
@@ -27712,7 +27711,6 @@ mod treemap_iter_fuzz_tests {
     /// order through keySet regardless of insertion order.
     #[test]
     fn fuzz_treemap_iteration_order() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -27744,12 +27742,12 @@ mod treemap_iter_fuzz_tests {
             let ks = crate::jdk::call(&mut vm, TM, "keySet", "", &[m]);
             let keyset = match ks {
                 Ok(Some(Some(v))) => v,
-                other => panic!("keySet unresolved round {round}"),
+                _ => panic!("keySet unresolved round {round}"),
             };
             let it_r = crate::jdk::call(&mut vm, "Ljava/util/Set;", "iterator", "", &[keyset]);
             let it = match it_r {
                 Ok(Some(Some(v))) => v,
-                other => panic!("iterator unresolved round {round}"),
+                _ => panic!("iterator unresolved round {round}"),
             };
             let mut order = Vec::new();
             for _ in 0..30 {
@@ -27783,7 +27781,6 @@ mod failfast_fuzz_tests {
     /// access — java's modcount discipline.
     #[test]
     fn fuzz_failfast_iterator() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -27807,7 +27804,7 @@ mod failfast_fuzz_tests {
             let itr = crate::jdk::call(&mut vm, AL, "iterator", "", &[l]);
             let it = match itr {
                 Ok(Some(Some(v))) => v,
-                other => panic!("iterator unresolved round {round}"),
+                _ => panic!("iterator unresolved round {round}"),
             };
             // consume one element — iterator is live
             let _ = crate::jdk::call(&mut vm, IT, "next", "", &[it]);
@@ -27839,7 +27836,6 @@ mod hashset_fuzz_tests {
     /// Set contract.
     #[test]
     fn fuzz_hashset_dedup_oracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -27867,20 +27863,20 @@ mod hashset_fuzz_tests {
                 let want = model.insert(x);
                 match r {
                     Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) != 0, want, "add return oracle round {round}"),
-                    other => panic!("add unresolved round {round}"),
+                    _ => panic!("add unresolved round {round}"),
                 }
             }
             let szr = crate::jdk::call(&mut vm, HS, "size", "", &[s]);
             match szr {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as usize, model.len(), "dedup size round {round}"),
-                other => panic!("size unresolved round {round}"),
+                _ => panic!("size unresolved round {round}"),
             }
             for x in 0..15i32 {
                 let e = super::boxed_integer(&mut vm, x);
                 let cr = crate::jdk::call(&mut vm, HS, "contains", "(Ljava/lang/Object;)Z", &[s, e]);
                 match cr {
                     Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) != 0, model.contains(&x), "contains oracle round {round}"),
-                    other => panic!("contains unresolved round {round}"),
+                    _ => panic!("contains unresolved round {round}"),
                 }
             }
         }
@@ -27937,7 +27933,7 @@ mod arrays_sort_fuzz_tests {
                             assert!(idx < 0, "absent key {probe} gives negative round {round}");
                         }
                     }
-                    other => panic!("binarySearch unresolved round {round}"),
+                    _ => panic!("binarySearch unresolved round {round}"),
                 }
             }
         }
@@ -27951,7 +27947,6 @@ mod stringjoin_probe_tests {
     /// suffix wrapper contract.
     #[test]
     fn probe_string_join_family() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -27989,7 +27984,7 @@ mod stringjoin_probe_tests {
             let tr = crate::jdk::call(&mut vm, SJ, "toString", "", &[sj]);
             match tr {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "[a-b]", "joiner prefix/suffix"),
-                other => panic!("joiner toString unresolved"),
+                _ => panic!("joiner toString unresolved"),
             }
         }
     }
@@ -28002,7 +27997,6 @@ mod linkedhashmap_fuzz_tests {
     /// order across overwrites and removals.
     #[test]
     fn fuzz_linkedhashmap_order() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",

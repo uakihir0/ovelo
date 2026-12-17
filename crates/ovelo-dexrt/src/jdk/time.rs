@@ -11292,7 +11292,7 @@ mod instant_arith_fuzz_tests {
                         Ok(Some(Some(v))) => {
                             assert_eq!(crate::jdk::i64v(v), secs + add_secs, "plusSeconds oracle round {round}");
                         }
-                        other => panic!("getEpochSecond unresolved round {round}"),
+                        _ => panic!("getEpochSecond unresolved round {round}"),
                     }
                 }
                 other => panic!("plusSeconds unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
@@ -11343,7 +11343,7 @@ mod duration_fuzz_tests {
             let tm = crate::jdk::call(&mut vm, D, "toMillis", "", &[d]);
             match tm {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), ms, "toMillis round-trip round {round}"),
-                other => panic!("toMillis unresolved round {round}"),
+                _ => panic!("toMillis unresolved round {round}"),
             }
             // toNanos = ms * 1_000_000
             let tn = crate::jdk::call(&mut vm, D, "toNanos", "", &[d]);
