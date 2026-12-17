@@ -55823,3 +55823,22 @@ clock→fraction→octal-format chain is live, not a static stub. Layout is
 sparse (bare number + "Greenwich" footer) but faithful to the app's
 minimal design. Screenshot:
 docs/app-screenshots/at-manuelbichler-octalsuntime-octal-clock-<hash>.png.
+
+## cont.8468 — astroclock verified 140 (arithmetic; live ephemeris dial)
+
+App 140: `de.goraran.astroclock` renders a real 24h astronomical dial
+for 51.22°N 12.32°O (Leipzig): date 17.12.2026 and local time 09:02
+match the host clock (00:02 PST = 08:02 UTC = 09:02 CET). Sun marker
+sits just above the eastern horizon; sunrise tag 08:09 and sunset 16:03
+are the correct Leipzig December values (actual ~08:12/~16:01), moon
+01:02/12:05 tags plausible. Ephemeris compute → position → dial
+rendering chain verified.
+
+## cont.8469 — myhackerspace verified 141 (passive-network; live SpaceAPI)
+
+App 141: `io.spaceapi.community.myhackerspace` shows real SpaceAPI data
+for FIXME Lausanne: space logo decoded, https://fixme.ch, "Closed: The
+space is / Last change: Nov 25, 2026" live status timestamp, location
+46.53237 (Renens, matches FIXME's real coordinates), postal "Chemin du
+Closel 3, 1020 Renens" (real address), contact/sensor sections.
+SpaceAPI directory → JSON fetch → field binding chain verified.
