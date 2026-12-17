@@ -56664,3 +56664,5 @@ cont.8566: Double.equals bit semantics pinned — NaN equals NaN,
 
 cont.8567: String region contracts pinned — startsWith offsets,
 endsWith, indexOf/lastIndexOf from-index behavior.
+
+cont.8568: HmacSHA256 verified against the RFC 4231 test vector exactly.

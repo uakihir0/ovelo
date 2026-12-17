@@ -63353,6 +63353,58 @@ mod files_attr_probe_tests {
         }
     }
 
+
+    /// HmacSHA256 against the RFC 4231 test vector — wire-critical
+    /// authentication correctness.
+    #[test]
+    fn probe_hmac_sha256_rfc4231() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljavax/crypto/Mac;";
+        const KS: &str = "Ljavax/crypto/spec/SecretKeySpec;";
+        // RFC 4231 test case 1: key = 20 bytes of 0x0b, data "Hi There"
+        let key_bytes = vec![0x0bu8; 20];
+        let ka = super::byte_arr(&mut vm, &key_bytes);
+        let key = crate::jdk::host(&mut vm, KS, crate::value::HostState::Empty);
+        let algo = crate::jdk::jstr(&mut vm, "HmacSHA256");
+        let _ = crate::jdk::call(&mut vm, KS, "<init>", "([BLjava/lang/String;)V", &[key, ka, algo]);
+        let mj = crate::jdk::jstr(&mut vm, "HmacSHA256");
+        let mac = match crate::jdk::call(&mut vm, M, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Mac;", &[mj]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("Mac.getInstance unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ir = crate::jdk::call(&mut vm, M, "init", "", &[mac, key]);
+        assert!(ir.is_ok(), "mac init");
+        let data = super::byte_arr(&mut vm, b"Hi There");
+        let dr = crate::jdk::call(&mut vm, M, "doFinal", "", &[mac, data]);
+        match dr {
+            Ok(Some(Some(v))) => {
+                let hex: String = if let V::Ref(ah) = v {
+                    match vm.heap.get(ah) {
+                        Some(crate::Obj::Array { data, .. }) => data.iter().map(|x| format!("{:02x}", crate::jdk::i32v(*x) & 0xff)).collect(),
+                        _ => String::new(),
+                    }
+                } else {
+                    String::new()
+                };
+                assert_eq!(
+                    hex, "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
+                    "RFC 4231 test case 1"
+                );
+            }
+            other => panic!("doFinal unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
     /// MessageDigest standard test vectors — SHA-256/SHA-1/MD5 against
     /// published reference digests.
     #[test]
