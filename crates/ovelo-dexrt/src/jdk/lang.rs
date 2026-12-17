@@ -23029,3 +23029,53 @@ mod split_limit_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod matcher_repl_probe_tests {
+
+    /// Matcher replacement-string semantics: $1 group references and
+    /// literal text splice into output correctly.
+    #[test]
+    fn probe_matcher_replacement_refs() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let helper = |vm: &mut crate::Vm, pat: &str, input: &str, repl: &str, method: &str| -> String {
+            let pj = crate::jdk::jstr(vm, pat);
+            let pat_v = match crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let m_v = match crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat_v, ij]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("matcher unresolved"),
+            };
+            let rj = crate::jdk::jstr(vm, repl);
+            let rr = crate::jdk::call(vm, M, method, "", &[m_v, rj]);
+            match rr {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                other => panic!("{method} unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        };
+        // $1 reference: swap
+        let got = helper(&mut vm, "(\\w+)-(\\w+)", "abc-def", "$2_$1", "replaceAll");
+        assert_eq!(got, "def_abc", "$2_$1 splice");
+        // literal
+        let got2 = helper(&mut vm, "\\d+", "x1y22z", "N", "replaceAll");
+        assert_eq!(got2, "xNyNz", "literal replacement");
+        // replaceFirst only first
+        let got3 = helper(&mut vm, "a+", "aaabbba", "X", "replaceFirst");
+        assert_eq!(got3, "Xbbba", "replaceFirst only first");
+    }
+
+}
