@@ -1077,13 +1077,13 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
         // dispatcher rather than reproducing the throw inside the lane.
         let null_receiver = kind_tag != 3 && raw.first().copied().unwrap_or(0) == 0;
         if !null_receiver {
-            if let Some((f, resolved, nregs, ins)) = vm.compiled_lane_target(callee_midx, kind_tag, nargs) {
+            if let Some((f, resolved, nregs, ins, needs_rooting)) = vm.compiled_lane_target(callee_midx, kind_tag, nargs) {
                 #[cfg(test)]
                 {
                     vm.aot_lane_hits.set(vm.aot_lane_hits.get() + 1);
                 }
                 #[allow(unsafe_code)]
-                let ret = unsafe { vm.run_native_lane(f, resolved, nregs, ins, raw, trap) };
+                let ret = unsafe { vm.run_native_lane(f, resolved, nregs, ins, needs_rooting, raw, trap) };
                 // The ordinary interpreter/trampoline boundary annotates an
                 // escaping throwable or VM error with the invoking frame.
                 // The lane intentionally shares the raw trap byte, but it
@@ -2369,7 +2369,7 @@ pub struct Vm {
     /// normalized invoke kind. Negative decisions are deliberately not cached:
     /// class initialization and lazy compilation are monotonic in the useful
     /// direction, while host registrations explicitly clear this cache.
-    aot_lane_cache: std::cell::RefCell<hashbrown::HashMap<(GIdx, u8), (AotFn, GIdx, u16, u16)>>,
+    aot_lane_cache: std::cell::RefCell<hashbrown::HashMap<(GIdx, u8), (AotFn, GIdx, u16, u16, bool)>>,
     /// Test-only lane path witnesses. Kept per VM because unit tests run in
     /// parallel and global counters make lane-exercise pins vacuous.
     aot_lane_hits: std::cell::Cell<u64>,
@@ -18032,7 +18032,7 @@ impl Vm {
         callee_midx: GIdx,
         kind_tag: u64,
         nargs: u64,
-    ) -> Option<(AotFn, GIdx, u16, u16)> {
+    ) -> Option<(AotFn, GIdx, u16, u16, bool)> {
         if !matches!(kind_tag, 2 | 3) {
             return None;
         }
@@ -18138,13 +18138,13 @@ impl Vm {
         }
         let aot = self.aot.as_ref()?;
         let f = aot.get(loc.midx)?;
-        let Some((nregs, ins)) = aot.meta(loc.midx) else {
+        let Some((nregs, ins, needs_rooting)) = aot.meta(loc.midx) else {
             permanent_miss!();
         };
         if ins as u64 != nargs {
             permanent_miss!();
         }
-        let out = (f, loc.midx, nregs, ins);
+        let out = (f, loc.midx, nregs, ins, needs_rooting);
         if let Ok(mut cache) = self.aot_lane_cache.try_borrow_mut() {
             cache.insert(key, out);
         }
@@ -18162,6 +18162,7 @@ impl Vm {
         midx: GIdx,
         nregs_u16: u16,
         ins_u16: u16,
+        needs_rooting: bool,
         raw: &[i64],
         trap: *mut u8,
     ) -> i64 {
@@ -18180,19 +18181,29 @@ impl Vm {
         regs.clear();
         regs.resize(nregs + 1, 0i64);
         regs[start..start + ins].copy_from_slice(raw);
-        let needs_rooting = self
-            .aot
-            .as_ref()
-            .is_none_or(|a| a.needs_rooting(midx));
+        // needs_rooting is immutable compile-time metadata carried by
+        // the positive lane decision; no second table lookup belongs in
+        // the dispatch hot path.
         let _reg_guard = needs_rooting
             .then(|| RegRangeGuard::new_i64(&regs, &self.reg_ranges));
         self.depth += 1;
-        let prev_vm = AOT_VM.with(|c| c.replace(self as *mut Vm as usize));
-        self.stack.push(midx);
+        // A service-free leaf cannot suspend, allocate, throw through the
+        // runtime, invoke, or inspect the Java stack. It therefore needs
+        // neither the coroutine-local VM publish nor a guest-visible stack
+        // frame; depth accounting remains because recursion caps are semantic.
+        let prev_vm = needs_rooting
+            .then(|| AOT_VM.with(|c| c.replace(self as *mut Vm as usize)));
+        if needs_rooting {
+            self.stack.push(midx);
+        }
         let ret = unsafe { f(regs.as_mut_ptr(), trap) };
-        self.stack.pop();
+        if needs_rooting {
+            self.stack.pop();
+        }
         self.depth -= 1;
-        AOT_VM.with(|c| c.set(prev_vm));
+        if let Some(prev_vm) = prev_vm {
+            AOT_VM.with(|c| c.set(prev_vm));
+        }
         if regs.capacity() <= 1024 && self.nreg_pool.len() < 128 {
             regs.clear();
             self.nreg_pool.push(regs);
@@ -18205,8 +18216,8 @@ impl Vm {
     /// materialized inside the compiled frame so guest catch handlers can
     /// receive them; the legacy trap-code path below remains defensive.
     fn run_native(&mut self, f: AotFn, midx: GIdx, code_off: u32, args: Vec<V>) -> Rt<Option<V>> {
-        let (nregs, ins) = if let Some((r, i)) = self.aot.as_ref().and_then(|a| a.meta(midx)) {
-            (r as usize, i as usize)
+        let (nregs, ins, needs_rooting) = if let Some((r, i, needs_rooting)) = self.aot.as_ref().and_then(|a| a.meta(midx)) {
+            (r as usize, i as usize, needs_rooting)
         } else {
             // Defensive fallback for a function value without compile-time
             // metadata. Current compile insertion is atomic, so this should
@@ -18217,7 +18228,7 @@ impl Vm {
                 .code_item(code_off)
                 .map_err(E::Vm)?
                 .ok_or_else(|| E::Vm(err("dexrt.method.no_code")))?;
-            (code.registers_size as usize, code.ins_size as usize)
+            (code.registers_size as usize, code.ins_size as usize, true)
         };
         let start = nregs.saturating_sub(ins);
         // Pooled i64 register file — a fresh vec![0; nregs] per native
@@ -18232,10 +18243,8 @@ impl Vm {
         // backing store before every runtime-service call; registering the
         // range makes those spilled references GC-visible exactly like an
         // interpreted frame's Vec<V> registers.
-        let needs_rooting = self
-            .aot
-            .as_ref()
-            .is_none_or(|a| a.needs_rooting(midx));
+        // The metadata fast path above carries the immutable rooting bit;
+        // the defensive fallback conservatively keeps rooting enabled.
         let _reg_guard = needs_rooting
             .then(|| RegRangeGuard::new_i64(&regs, &self.reg_ranges));
         let write = |regs: &mut Vec<i64>, i: usize, a: &V| {
@@ -18285,13 +18294,20 @@ impl Vm {
         self.depth += 1;
         let mut trap: u8 = 0;
         AOT_VM_ERROR.with(|c| *c.borrow_mut() = None);
-        let prev_vm = AOT_VM.with(|c| c.replace(self as *mut Vm as usize));
-        self.stack.push(midx);
+        let prev_vm = needs_rooting
+            .then(|| AOT_VM.with(|c| c.replace(self as *mut Vm as usize)));
+        if needs_rooting {
+            self.stack.push(midx);
+        }
         #[allow(unsafe_code)]
         let ret = unsafe { f(regs.as_mut_ptr(), &mut trap) };
-        self.stack.pop();
+        if needs_rooting {
+            self.stack.pop();
+        }
         self.depth -= 1;
-        AOT_VM.with(|c| c.set(prev_vm));
+        if let Some(prev_vm) = prev_vm {
+            AOT_VM.with(|c| c.set(prev_vm));
+        }
         if regs.capacity() <= 1024 && self.nreg_pool.len() < 128 {
             regs.clear();
             self.nreg_pool.push(regs);

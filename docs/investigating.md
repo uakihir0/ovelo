@@ -54990,3 +54990,38 @@ Now: Inflater-less construction zlib-decodes; an Inflater argument's
 nowrap state selects raw mode. The pre-existing probe had mirrored the
 wrong assumption (raw-deflate oracle) — corrected to java-accurate zlib
 oracle bytes, same lesson family as the lowestSetBit misnomer mirror.
+
+cont.8383: service-free compiled leaves skip guest-frame scaffolding. The
+conditional-rooting invariant is stronger than GC-root freedom: a compiled
+frame with no runtime-service edge cannot suspend, allocate, invoke, throw
+through the runtime, or inspect the Java stack. Such frames now also skip
+the coroutine-local AOT_VM publish and guest stack push/pop while retaining
+depth accounting (recursion caps remain semantic). Controlled alternating
+release measurement after the metadata cache showed no reproducible delta
+at the current 1ns bench resolution (lane 10-12ns in both lanes across 7
+rounds); the change is retained as strictly less unnecessary work rather
+than as a measured win, and remains independently revertible.
+
+cont.8384: compiled-frame shape now carries the immutable rooting bit. The
+separate rootless HashSet was a second hash lookup on every native dispatch
+after the metadata cache landed. Compilation now records
+(registers_size, ins_size, needs_rooting) as one shape tuple; positive lane
+decisions carry that bit end to end, typed dispatch reads it from the same
+metadata lookup, and the defensive fallback conservatively roots. The
+rootless table is gone rather than duplicated. Controlled alternating
+release measurement (9 rounds) moved the static lane mean from about
+10.7ns to 9.7ns/invoke; typed trampoline dispatch was unchanged within
+noise. The gain is small but consistent with removing exactly one hot-path
+table probe, and the metadata regression pin now covers the rooting bit.
+
+## cont.8376 — hourglass verified 120 (interactive realtime; seekbar drag + countdown)
+
+App 120: `com.alaskalinuxuser.hourglass`. Full input chain verified:
+(1) swipe on the seekbar DRAGGED the thumb — timer set from 00:00 to ~59min
+(seekbar drag input works, consistent with PR#132); (2) tap on the hourglass
+STARTED the countdown; (3) two captures 40s wall apart show 58:48 → 58:32 —
+live monotonic countdown. HONEST RATE CAVEAT: 16s of countdown over 40s of
+wall — ticks are delayed, not wall-accurate (consistent with mainloop
+congestion delaying timer callbacks, contrast simplestopwatch's 1:1 rate).
+Chain: drag input → tap input → state machine → periodic tick → redraw.
+Screenshot: docs/app-screenshots/com-alaskalinuxuser-hourglass-countdown-<hash>.png.
