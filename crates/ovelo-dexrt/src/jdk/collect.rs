@@ -27491,3 +27491,75 @@ mod arraylist_mutseq_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod hashmap_strkey_fuzz_tests {
+
+    /// HashMap string-key invariant fuzz: string keys hash through
+    /// content equality (unlike interned integers) — collision-heavy
+    /// workloads must keep oracle consistency.
+    #[test]
+    fn fuzz_hashmap_string_keys() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HM: &str = "Ljava/util/HashMap;";
+        let mut seed = 0x5117u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let keyspace: Vec<String> = (0..12).map(|i| format!("k{}", i % 4)).collect();
+        // note: keys repeat modulo 4 — collision-heavy re-put workload
+        for round in 0..15 {
+            let m = crate::jdk::host(&mut vm, HM, crate::value::HostState::Map(vec![]));
+            let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[m]);
+            let mut model: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
+            for _op in 0..50 {
+                let key = keyspace[rng() as usize % keyspace.len()].clone();
+                match rng() % 3 {
+                    0 | 1 => {
+                        let val = rng() as i32 % 50;
+                        let kj = crate::jdk::jstr(&mut vm, &key);
+                        let vj = super::boxed_integer(&mut vm, val);
+                        let _ = crate::jdk::call(&mut vm, HM, "put", "", &[m, kj, vj]);
+                        model.insert(key, val);
+                    }
+                    _ => {
+                        let kj = crate::jdk::jstr(&mut vm, &key);
+                        let _ = crate::jdk::call(&mut vm, HM, "remove", "", &[m, kj]);
+                        model.remove(&key);
+                    }
+                }
+            }
+            let sz = crate::jdk::call(&mut vm, HM, "size", "", &[m]);
+            match sz {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as usize, model.len(), "string-key size invariant round {round}"),
+                other => panic!("size unresolved round {round}"),
+            }
+            for (k, want) in &model {
+                // freshly-minted string object each lookup — exercises
+                // content-equality hashing, not object identity
+                let kj = crate::jdk::jstr(&mut vm, k);
+                let g = crate::jdk::call(&mut vm, HM, "get", "", &[m, kj]);
+                match g {
+                    Ok(Some(Some(v))) if !matches!(v, V::Ref(0)) => {
+                        let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
+                        if let Ok(Some(Some(x))) = iv {
+                            assert_eq!(crate::jdk::i32v(x), *want, "string-key content {k} round {round}");
+                        }
+                    }
+                    other => panic!("get({k}) missing round {round} — content-key hashing broken"),
+                }
+            }
+        }
+    }
+
+}

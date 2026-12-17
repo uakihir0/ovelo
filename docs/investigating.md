@@ -56828,3 +56828,7 @@ bytecode does.
 
 cont.8594: StringBuilder mutation-sequence oracle fuzz — 20 rounds x 40
 interleaved append/insert/delete/replace exact against reference model.
+
+cont.8595: HashMap string-key invariant fuzz — collision-heavy re-put
+workload with freshly-minted lookup keys exercises content-equality
+hashing exactly.
