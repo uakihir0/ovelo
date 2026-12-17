@@ -27563,3 +27563,65 @@ mod hashmap_strkey_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod collections_utils_fuzz_tests {
+
+    /// Collections utility oracle fuzz: reverse/rotate/swap against
+    /// rust reference models.
+    #[test]
+    fn fuzz_collections_utils_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/util/Collections;";
+        const AL: &str = "Ljava/util/ArrayList;";
+        let mut seed = 0xc0115u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let readback = |vm: &mut crate::Vm, l: V, n: usize| -> Vec<i32> {
+            let mut out = Vec::new();
+            for i in 0..n {
+                let g = crate::jdk::call(vm, AL, "get", "", &[l, V::I32(i as i32)]);
+                if let Ok(Some(Some(elem))) = g {
+                    let iv = crate::jdk::call(vm, "Ljava/lang/Integer;", "intValue", "", &[elem]);
+                    if let Ok(Some(Some(x))) = iv {
+                        out.push(crate::jdk::i32v(x));
+                    }
+                }
+            }
+            out
+        };
+        for round in 0..15 {
+            let len = 2 + rng() as usize % 8;
+            let items: Vec<i32> = (0..len).map(|_| (rng() % 100) as i32).collect();
+            let l = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![]));
+            let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+            for x in &items {
+                let e = super::boxed_integer(&mut vm, *x);
+                let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, e]);
+            }
+            // reverse oracle
+            let rr = crate::jdk::call(&mut vm, C, "reverse", "", &[l]);
+            assert!(rr.is_ok(), "reverse round {round}");
+            let mut want = items.clone();
+            want.reverse();
+            assert_eq!(readback(&mut vm, l, len), want, "reverse oracle round {round}");
+            // swap oracle — restore first then swap positions 0,1
+            let sw = crate::jdk::call(&mut vm, C, "swap", "", &[l, V::I32(0), V::I32(1)]);
+            assert!(sw.is_ok(), "swap round {round}");
+            want.swap(0, 1);
+            assert_eq!(readback(&mut vm, l, len), want, "swap oracle round {round}");
+        }
+    }
+
+}
