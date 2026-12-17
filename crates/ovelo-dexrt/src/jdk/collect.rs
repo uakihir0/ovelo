@@ -26060,3 +26060,54 @@ mod futuretask_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod deque_empty_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Deque empty-state contract matrix: poll/peek/offer-family answer
+    /// null/false on empty; remove/pop/getFirst-family THROW
+    /// NoSuchElementException. Confusing the two families corrupts every
+    /// queue-drain loop.
+    #[test]
+    fn probe_deque_empty_contracts() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LL: &str = "Ljava/util/LinkedList;";
+        let q = host(&mut vm, LL, crate::value::HostState::List(Vec::new()));
+        // null-family on empty
+        for name in ["poll", "pollFirst", "pollLast", "peek", "peekFirst", "peekLast"] {
+            match crate::jdk::call(&mut vm, LL, name, "", &[q]) {
+                Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "{} on empty answers null", name),
+                other => panic!("{} unresolved: {}", name, matches!(other, Ok(Some(Some(_))))),
+            }
+        }
+        // throw-family on empty
+        for name in ["removeFirst", "removeLast", "pop", "getFirst", "getLast"] {
+            let r = crate::jdk::call(&mut vm, LL, name, "", &[q]);
+            assert!(r.is_err(), "{} on empty throws", name);
+        }
+        // after push the families invert: pop works, poll returns element
+        let x = jstr(&mut vm, "x");
+        let r = crate::jdk::call(&mut vm, LL, "push", "", &[q, x]);
+        assert!(r.is_ok(), "push accepted");
+        match crate::jdk::call(&mut vm, LL, "pop", "", &[q]) {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("x"), "pop returns pushed"),
+            _ => panic!("pop unresolved"),
+        }
+        // empty again — poll null not throw
+        match crate::jdk::call(&mut vm, LL, "poll", "", &[q]) {
+            Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "drained poll null"),
+            _ => panic!("poll unresolved"),
+        }
+    }
+}
+
