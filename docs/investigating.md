@@ -55090,3 +55090,19 @@ set this runtime resolves). io/charset bean inventory scan-clean.
 cont.8394: ByteBuffer endianness contract pinned — default big-endian
 0x01020304 read, order(LITTLE_ENDIAN) flips to 0x04030201. Binary-parser
 critical correctness verified.
+
+## cont.8378 — negative/inconclusive cluster: vlc/keychain/birthdaycountdown/counter
+
+- `org.videolan.vlc`: SKIP hit=true (2nd try) → main UI with Video/Audio/Browse
+  bottom nav; clickview Audio hit=true → audio subsection tabs render. Nav chain
+  verified but medialibrary scan never populated content (native-heavy async).
+  Nav-only, NOT counted.
+- `de.drmaxnix.birthdaycountdown`: clickview "Select Date of Birth" hit=true →
+  date-picker dialog opens correctly (2026/3/1 spinners + OK/Cancel) — but neither
+  clickview OK nor coordinate taps on it ever landed across 4 tries (input
+  intermittency dominating again). Date arithmetic verification one tap away,
+  blocked. NOT counted.
+- `me.tsukanov.counter`: 3 center taps never incremented — Material3/compose
+  dead-input class as predicted by the cont.8278 heuristic.
+- `org.sufficientlysecure.keychain`: onboarding renders (robot artwork, CREATE
+  MY KEY/USE SECURITY TOKEN) — crypto key generation untested.
