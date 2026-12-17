@@ -31705,6 +31705,25 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
                 .unwrap_or(0);
             Some(Some(host(vm, "Ljava/util/Date;", HostState::Millis(ms))))
         }
+        (_, "getSigAlgOID") => {
+            // java: the algorithm OID string (1.2.840.113549.1.1.11 …)
+            // — same parse as getSigAlgName, unmapped output.
+            let cert_der = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Bytes(bytes, _),
+                        ..
+                    }) => bytes.as_ref().clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let oid = x509_parser::certificate::X509Certificate::from_der(&cert_der)
+                .ok()
+                .map(|(_, cert)| cert.signature_algorithm.algorithm.to_id_string())
+                .unwrap_or_default();
+            Some(Some(jstr(vm, &oid)))
+        }
         (_, "getSigAlgName") => {
             let cert_der = match args.first() {
                 Some(V::Ref(h)) => match vm.heap.get(*h) {

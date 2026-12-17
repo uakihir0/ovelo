@@ -56193,3 +56193,7 @@ backed spliterator factories draining eagerly into Iter state (laziness
 simplification documented — exact for every finite source). The full
 interop chain iterator→spliterator→StreamSupport.stream→count is
 oracle-pinned end-to-end.
+
+cont.8498: ClassLoader.getSystemResources (enumeration of the singular
+APK hit or empty) + X509Certificate.getSigAlgOID (unmapped OID string
+through the same x509_parser path as getSigAlgName).

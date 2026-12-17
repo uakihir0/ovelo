@@ -7135,6 +7135,22 @@ fn classloader_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
             let rname = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
             Some(Some(apk_resource_stream(vm, &rname)))
         }
+        "getSystemResources" => {
+            // static plural: java enumerates every classpath entry
+            // carrying the resource — the APK is the only source here,
+            // so the enumeration is the singular hit or empty.
+            let rname = args.first().and_then(|v| sv(vm, *v)).unwrap_or_default();
+            let url = apk_resource_url(vm, &rname);
+            let items: Vec<V> = match url {
+                V::Ref(0) => Vec::new(),
+                u => vec![u],
+            };
+            Some(Some(host(
+                vm,
+                "Ljava/util/Enumeration;",
+                HostState::Iter(std::rc::Rc::new(items), 0),
+            )))
+        }
         "getDefinedPackage" | "getName" | "getUnnamedModule" => {
             Some(Some(V::Ref(0)))
         }
