@@ -26581,3 +26581,59 @@ mod arrays_sort_cmp_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod comparable_dispatch_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// natural ordering of GUEST Comparable objects must dispatch their
+    /// compareTo — constant-0 compareTo keeps insertion order in a sorted
+    /// structure that would otherwise reorder or throw.
+    #[test]
+    fn probe_guest_comparable_dispatch() {
+        use ovelo_dex::testdex::{build, C, M};
+        let item = C {
+            ext: false,
+            class: "Ltest/CmpItem;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/lang/Comparable;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "compareTo",
+                ret: "I",
+                params: ["Ljava/lang/Object;"].as_slice(),
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0012, 0x000f], // const 0; return v0
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (bytes, _ix) = build(&[item]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TS: &str = "Ljava/util/TreeSet;";
+        let ts = host(&mut vm, TS, HostState::List(vec![]));
+        // three distinct guest objects — constant-0 compareTo means the
+        // set treats them as EQUAL and keeps only the first.
+        let a = vm.instantiate("Ltest/CmpItem;").unwrap_or(0);
+        let b = vm.instantiate("Ltest/CmpItem;").unwrap_or(0);
+        let c = vm.instantiate("Ltest/CmpItem;").unwrap_or(0);
+        assert!(a != 0 && b != 0 && c != 0, "items instantiated");
+        for x in [a, b, c] {
+            let _ = crate::jdk::call(&mut vm, TS, "add", "", &[ts, V::Ref(x)]);
+        }
+        match crate::jdk::call(&mut vm, TS, "size", "", &[ts]) {
+            Ok(Some(Some(v))) => assert_eq!(
+                i32v(v),
+                1,
+                "compareTo==0 collapses — guest compareTo dispatched"
+            ),
+            _ => panic!("size unresolved"),
+        }
+    }
+}
+

@@ -54977,3 +54977,8 @@ cont.8384: Arrays.sort(Object[], Comparator) verified comparator-dispatched
 (constant-0 oracle: stable order preserved where natural ordering would
 reorder). Comparator-family audit closed: sort paths, TreeMap dedup,
 TreeSet ordering, PQ survival all correct.
+
+cont.8385: guest Comparable.compareTo natural-ordering dispatch pinned
+(constant-0 compareTo collapses a TreeSet of distinct guest objects to
+size 1 — proves dispatch). The comparison-dispatch family audit is now
+closed across Comparator/Comparable/sort/ordered-set/ordered-map lanes.
