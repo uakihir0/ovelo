@@ -10434,6 +10434,46 @@ mod temporal_query_probe_tests {
 }
 
 #[cfg(test)]
+mod iana_dst_probe_tests {
+
+    /// IANA zone DST correctness: America/Los_Angeles resolves -8 in
+    /// winter and -7 in summer through the tzif database.
+    #[test]
+    fn probe_iana_dst_offsets() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TZ: &str = "Ljava/util/TimeZone;";
+        let zid = crate::jdk::jstr(&mut vm, "America/Los_Angeles");
+        let tz = match crate::jdk::call(&mut vm, TZ, "getTimeZone", "", &[zid]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getTimeZone unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // getOffset(long) — winter: 2024-01-15T20:00Z → PST -8h
+        let winter = crate::jdk::call(&mut vm, TZ, "getOffset", "", &[tz, V::I64(1705348800000)]);
+        match winter {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -8 * 3600_000, "winter PST"),
+            other => panic!("getOffset unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // summer: 2024-07-15T20:00Z → PDT -7h
+        let summer = crate::jdk::call(&mut vm, TZ, "getOffset", "", &[tz, V::I64(1721073600000)]);
+        match summer {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -7 * 3600_000, "summer PDT"),
+            other => panic!("getOffset unresolved"),
+        }
+    }
+
+}
+
+#[cfg(test)]
 mod localdate_fuzz_tests {
 
     /// LocalDate arithmetic oracle fuzz: plusDays/plusMonths across
