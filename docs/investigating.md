@@ -55782,3 +55782,12 @@ toolbar (zoom +/-, my-location, layers, info, share, help). Live tile
 fetch → decode → map composite chain verified — third fediverse-app hit
 (blorpblorp 136, mobilizon 137). Interaction (pan/zoom gestures)
 unverified. Screenshot: docs/app-screenshots/app-fedilab-openmaps-osm-render-<hash>.png.
+
+## cont.8466 — androdns QUERY dispatches (hit=true), answer never renders
+
+`androdns.android.leetdreams.ch.androdns` (DNS query tool): clickview
+QUERY fires hit=true; status row flips to "query sent 0:0:0:0:0:0:1 0 0"
+— the click→action chain works and a UDP send presumably issued, but no
+answer row ever renders (~30s wait, second QUERY also fired). Clean repro
+for DatagramSocket receive / async response-display. Screenshot:
+docs/app-screenshots/androdns-query-sent-no-answer-<hash>.png.
