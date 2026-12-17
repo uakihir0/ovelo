@@ -55956,3 +55956,9 @@ family (tuxmath/tuxpaint show related symptoms). Screenshot:
 docs/app-screenshots/camp-werewolf-infraarcana-sdl-version-empty-<hash>.png.
 Side note: ca.rmen.nounours draws its teddy image VERTICALLY FLIPPED —
 bitmap orientation defect worth a lane glance.
+
+cont.8476: followRedirects instance contract — getFollowRedirects was
+constant true and setFollowRedirects had no arm at all. Now the
+instance flag initializes from the static default and round-trips
+per-instance, pinned through the full matrix including static-default
+propagation to fresh instances.

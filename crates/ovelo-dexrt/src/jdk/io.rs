@@ -3424,7 +3424,34 @@ pub(crate) fn call(
                     .unwrap_or(true);
                 Some(Some(V::I32(v as i32)))
             }
-            "getFollowRedirects" => Some(Some(V::I32(1))),
+            "getFollowRedirects" => {
+                // java: the instance flag initializes from the static
+                // default at construction; setFollowRedirects overrides
+                // per-instance. Constant true ignored both.
+                let v = match args.first() {
+                    Some(V::Ref(h)) => match pseudo_get(vm, *h, P_CONN_FOLLOWREDIR) {
+                        Some(V::I32(x)) => x != 0,
+                        _ => {
+                            let st = vm
+                                .sys_user_props
+                                .borrow()
+                                .get("http.instanceFollowRedirects")
+                                .map(|x| x == "true")
+                                .unwrap_or(true);
+                            st
+                        }
+                    },
+                    _ => true,
+                };
+                Some(Some(V::I32(v as i32)))
+            }
+            "setFollowRedirects" => {
+                if let Some(V::Ref(h)) = args.first() {
+                    let v = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                    pseudo_set(vm, *h, P_CONN_FOLLOWREDIR, V::I32(v));
+                }
+                Some(None)
+            }
             "getUseCaches" => {
                 let v = match args.first().copied() {
                     Some(V::Ref(h)) => match pseudo_get(vm, h, P_CONN_USECACHES) {
@@ -31601,6 +31628,7 @@ const P_ZIP_EXTRA: u32 = u32::MAX - 7047;
 const P_SOCK_BROADCAST: u32 = u32::MAX - 7048;
 const P_SOCK_TRAFFIC: u32 = u32::MAX - 7049;
 const P_SEL_CLOSED: u32 = u32::MAX - 7050;
+const P_CONN_FOLLOWREDIR: u32 = u32::MAX - 7055;
 const P_PUSHBACK: u32 = u32::MAX - 6121;
 const P_SOCKET_TLS: u32 = u32::MAX - 921;
 const P_SOCKET_PEER: u32 = u32::MAX - 922;
@@ -61397,3 +61425,42 @@ mod zip_extra_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod follow_redirects_probe_tests {
+    /// HttpURLConnection follow-redirects contract: the instance flag
+    /// initializes from the static default and setFollowRedirects
+    /// overrides per-instance (was constant true + missing setter).
+    #[test]
+    fn probe_follow_redirects_instance_contract() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/net/HttpURLConnection;";
+        let conn = crate::jdk::host(&mut vm, C, crate::value::HostState::StrBuf("http://x".into()));
+        let get = |vm: &mut crate::Vm| match crate::jdk::call(vm, C, "getFollowRedirects", "", &[conn]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            other => panic!("getFollowRedirects unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        assert_eq!(get(&mut vm), 1, "default follows redirects");
+        let _ = crate::jdk::call(&mut vm, C, "setFollowRedirects", "", &[conn, V::I32(0)]);
+        assert_eq!(get(&mut vm), 0, "instance override wins");
+        let _ = crate::jdk::call(&mut vm, C, "setFollowRedirects", "", &[conn, V::I32(1)]);
+        assert_eq!(get(&mut vm), 1, "re-enable round-trips");
+        // static default false reflects into a fresh instance read
+        let _ = crate::jdk::call(&mut vm, C, "setInstanceFollowRedirects", "", &[V::Ref(0), V::I32(0)]);
+        let conn2 = crate::jdk::host(&mut vm, C, crate::value::HostState::StrBuf("http://y".into()));
+        let g2 = match crate::jdk::call(&mut vm, C, "getFollowRedirects", "", &[conn2]) {
+            Ok(Some(Some(V::I32(x)))) => x,
+            _ => panic!("unresolved second"),
+        };
+        assert_eq!(g2, 0, "static default initializes fresh instance reads");
+    }
+}
