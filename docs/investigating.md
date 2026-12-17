@@ -54714,3 +54714,10 @@ with negative lookup enabled, trampoline 159ns vs lane-filter 162ns. The
 permanent ineligible fallback therefore falls from roughly 33ns of repeated
 audit overhead to noise-level overhead over the exact trampoline. Full dexrt
 suite after rebase: 2695 passed / 0 failed.
+
+cont.8367 (defect #240): Collection.removeIf never ran its predicate —
+constant false answer, every element kept (the java 8 filter idiom broken
+wholesale; the discard was even commented as intentional). Now tests each
+element through the guest predicate, drops matches, answers truthfully.
+Pin: always-true predicate empties a 3-element list answering true,
+empty-list control answers false.

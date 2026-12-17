@@ -4139,7 +4139,33 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 return Ok(None);
             }
             if name == "removeIf" {
-                Some(Some(V::I32(0))) // predicate not run — keep contents
+                // java Collection.removeIf: the predicate's test() runs
+                // for every element and matches are removed, answering
+                // whether anything was removed — the constant-false answer
+                // silently kept everything (defect #240), breaking the
+                // java 8 filter idiom wholesale.
+                if let Some(V::Ref(fh)) = args.get(1).copied() {
+                    if fh != 0 {
+                        let cur: Vec<V> = list_snapshot(vm, h).unwrap_or_default();
+                        let mut keep: Vec<bool> = Vec::with_capacity(cur.len());
+                        for e in cur.iter().copied() {
+                            let drops = match vm.call_virtual_rt(fh, "test", &[e]) {
+                                Ok(Some(v)) => i32v(v) != 0,
+                                Err(crate::E::Throw(hh)) => return Err(crate::E::Throw(hh)),
+                                _ => false,
+                            };
+                            keep.push(!drops);
+                        }
+                        let before = cur.len();
+                        let mut it = keep.iter();
+                        if let Some(l) = list_mut(vm, h) {
+                            l.retain(|_| *it.next().unwrap_or(&true));
+                        }
+                        let after = list_snapshot(vm, h).map(|v| v.len()).unwrap_or(before);
+                        return Ok(Some(Some(V::I32((after != before) as i32))));
+                    }
+                }
+                Some(Some(V::I32(0)))
             } else {
                 let src: Vec<V> = match args[1] {
                     V::Ref(sh) => match vm.heap.get(sh) {
@@ -26248,6 +26274,56 @@ mod list_foreach_probe_tests {
         match crate::jdk::call(&mut vm, AL, "get", "", &[l, V::I32(1)]) {
             Ok(Some(Some(v))) => assert!(v == V::Ref(oh), "every element replaced"),
             _ => panic!("get unresolved"),
+        }
+    }
+
+    /// defect #240 — removeIf never ran its predicate, answering constant
+    /// false. True-predicate clears the list answering true;
+    /// false-predicate keeps everything answering false.
+    #[test]
+    fn probe_removeif_runs_predicate() {
+        use ovelo_dex::testdex::{build, C, M};
+        let preds = C {
+            ext: false,
+            class: "Ltest/Predicates;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/function/Predicate;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "test",
+                ret: "Z",
+                params: ["Ljava/lang/Object;"].as_slice(),
+                is_virtual: true,
+                regs: 3,
+                ins: 2,
+                outs: 0,
+                // const/4 v0, #+1 ; return v0 — always-true predicate
+                insns: vec![0x1012, 0x000f],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let (bytes, _ix) = build(&[preds]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let ph = vm.instantiate("Ltest/Predicates;").unwrap_or(0);
+        assert!(ph != 0, "predicate instantiated");
+        const AL: &str = "Ljava/util/ArrayList;";
+        let items: Vec<V> = ["a", "b", "c"].iter().map(|t| jstr(&mut vm, t)).collect();
+        let l = host(&mut vm, AL, crate::value::HostState::List(items));
+        // always-true predicate empties the list and answers true
+        match crate::jdk::call(&mut vm, AL, "removeIf", "", &[l, V::Ref(ph)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "removeIf true when elements dropped"),
+            _ => panic!("removeIf unresolved"),
+        }
+        match crate::jdk::call(&mut vm, AL, "size", "", &[l]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "all elements removed"),
+            _ => panic!("size unresolved"),
+        }
+        // on the now-empty list: nothing to remove, answers false
+        match crate::jdk::call(&mut vm, AL, "removeIf", "", &[l, V::Ref(ph)]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "empty removeIf false"),
+            _ => panic!("removeIf unresolved"),
         }
     }
 }
