@@ -57298,3 +57298,7 @@ curve monotonic.
 
 cont.8695: regex alternation/lazy matrix — leftmost preference, greedy/
 lazy spans, backtracking exact.
+
+cont.8696: writeUTF CESU-8 wire pin — supplementary chars encode as two
+3-byte surrogate units (ED A0 BD ED B8 80 for U+1F600), java modified
+UTF-8 exact.

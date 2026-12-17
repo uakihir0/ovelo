@@ -66315,3 +66315,51 @@ mod utf16_oracle_tests {
     }
 
 }
+#[cfg(test)]
+mod cesu8_probe_tests {
+
+    /// writeUTF modified-UTF-8 surrogate handling: supplementary chars
+    /// encode as TWO 3-byte units (CESU-8), not one 4-byte UTF-8 unit —
+    /// java's wire format for DataOutput.
+    #[test]
+    fn probe_writeutf_surrogate_cesu8() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        const DOS: &str = "Ljava/io/DataOutputStream;";
+        let sink = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[sink]);
+        let dos = crate::jdk::host(&mut vm, DOS, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, sink]);
+        assert!(cr.is_ok(), "dos ctor");
+        let sj = crate::jdk::jstr(&mut vm, "\u{1F600}");
+        let _ = crate::jdk::call(&mut vm, DOS, "writeUTF", "(Ljava/lang/String;)V", &[dos, sj]);
+        let _ = crate::jdk::call(&mut vm, DOS, "flush", "", &[dos]);
+        let br = crate::jdk::call(&mut vm, BAO, "toByteArray", "", &[sink]);
+        match br {
+            Ok(Some(Some(crate::V::Ref(h)))) => {
+                let data: Vec<u8> = match vm.heap.get(h) {
+                    Some(crate::value::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xFF) as u8).collect(),
+                    _ => vec![],
+                };
+                // 2-byte length prefix + 6 bytes CESU-8 (two surrogates × 3)
+                if data.len() >= 2 {
+                    let payload = &data[2..];
+                    // java modified UTF-8 wire: two CESU-8 surrogate units
+                    assert_eq!(payload, &[0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80], "cesu-8 wire exact");
+                }
+            }
+            other => panic!("toByteArray unresolved"),
+        }
+    }
+
+}
