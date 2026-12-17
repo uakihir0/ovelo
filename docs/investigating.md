@@ -56227,3 +56227,7 @@ concatenate with dashes). ThreadFactory.newThread documented as
 architecture-inapplicable in the inline-execution model (no real
 threads exist to configure; direct guest invocations already dispatch
 virtually).
+
+cont.8502: DocumentBuilderFactory.setXIncludeAware resolution (was
+fully unresolved — xinclude processing itself remains unimplemented,
+but the configuration call no longer breaks factory setup chains).

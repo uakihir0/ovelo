@@ -950,6 +950,7 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             )
             | ("Ljavax/xml/parsers/DocumentBuilderFactory;", "setExpandEntityReferences")
             | ("Ljavax/xml/parsers/DocumentBuilderFactory;", "setCoalescing")
+            | ("Ljavax/xml/parsers/DocumentBuilderFactory;", "setXIncludeAware")
             | ("Ljavax/xml/parsers/DocumentBuilderFactory;", "setFeature")
             | ("Ljavax/xml/parsers/DocumentBuilderFactory;", "setAttribute") => None,
             ("Ljavax/xml/parsers/DocumentBuilder;", "parse") => {
