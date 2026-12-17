@@ -21530,3 +21530,52 @@ mod regex_evil_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod double_bits_probe_tests {
+
+    /// doubleToRawLongBits vs doubleToLongBits: the raw variant must
+    /// preserve non-canonical NaN bit patterns while the plain variant
+    /// canonicalizes — the fastpath lane targets exactly these.
+    #[test]
+    fn probe_double_nan_raw_bits() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/lang/Double;";
+        // a non-canonical NaN: quiet NaN with payload bits set
+        let noncanon: u64 = 0x7ff8_0000_0000_0042;
+        // raw: bits in == bits out
+        let r = crate::jdk::call(&mut vm, D, "doubleToRawLongBits", "", &[V::F64(f64::from_bits(noncanon))]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::i64v(v) as u64;
+                assert_eq!(got, noncanon, "raw bits round-trip");
+            }
+            other => panic!("doubleToRawLongBits unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // plain: canonicalizes to 0x7ff8000000000000
+        let r2 = crate::jdk::call(&mut vm, D, "doubleToLongBits", "", &[V::F64(f64::from_bits(noncanon))]);
+        match r2 {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::i64v(v) as u64;
+                assert_eq!(got, 0x7ff8_0000_0000_0000, "plain canonicalizes NaN");
+            }
+            other => panic!("doubleToLongBits unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // longBitsToDouble of the raw bits restores the exact pattern
+        let r3 = crate::jdk::call(&mut vm, D, "longBitsToDouble", "", &[V::I64(noncanon as i64)]);
+        match r3 {
+            Ok(Some(Some(V::F64(x)))) => assert_eq!(x.to_bits(), noncanon, "bits->double exact"),
+            other => panic!("longBitsToDouble unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
+}

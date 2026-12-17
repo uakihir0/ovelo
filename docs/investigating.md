@@ -56589,3 +56589,8 @@ behavioral obligations on host implementations are separately pinned
 (fail-fast concurrent-modification detection already verified in the
 collect lanes). The scanner remains in the tree for future corpus
 rotations.
+
+cont.8556: NaN bit semantics pinned — doubleToRawLongBits preserves
+non-canonical NaN payloads, doubleToLongBits canonicalizes,
+longBitsToDouble round-trips exact bits. Directly guards the
+fastpath lane the perf work targets.
