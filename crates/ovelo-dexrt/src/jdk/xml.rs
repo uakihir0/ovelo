@@ -1147,6 +1147,36 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             }
             Some(cur)
         }
+        "setUserData" | "getUserData" => {
+            // java: per-node arbitrary key→value attachment (the handler
+            // argument is import/adopt bookkeeping we don't fire). Keys
+            // are strings, so the store is a per-node HashMap carried in
+            // one pseudo slot.
+            let store = match pseudo_get(vm, h, u32::MAX - 1544) {
+                Some(V::Ref(mh)) if mh != 0 => V::Ref(mh),
+                _ => {
+                    let m = host(vm, "Ljava/util/HashMap;", HostState::Map(Vec::new()));
+                    if let V::Ref(mh) = m {
+                        pseudo_set(vm, h, u32::MAX - 1544, V::Ref(mh));
+                    }
+                    m
+                }
+            };
+            let key = args.get(1).copied().unwrap_or(V::Ref(0));
+            let mh = match store {
+                V::Ref(x) => x,
+                _ => 0,
+            };
+            if name == "setUserData" {
+                let prev = crate::jdk::map_get(vm, mh, key).unwrap_or(V::Ref(0));
+                if let Some(data) = args.get(2).copied() {
+                    crate::jdk::map_put(vm, mh, key, data);
+                }
+                Some(prev)
+            } else {
+                Some(crate::jdk::map_get(vm, mh, key).unwrap_or(V::Ref(0)))
+            }
+        }
         "hasAttributes" => {
             let has = dom_parts(vm, h)
                 .map(|(_, _, _, attrs, _, _, _)| !attrs.is_empty())

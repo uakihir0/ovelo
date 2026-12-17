@@ -55295,3 +55295,6 @@ hasAttributes bean batch.
 
 cont.8414: getOwnerDocument identity + hasAttributes pinned through a
 three-level navigation (doc→root→child→grand).
+
+cont.8415: DOM setUserData/getUserData — per-node arbitrary key→value
+attachment via a per-node HashMap in pseudo slot 1544.
