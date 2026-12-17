@@ -57252,3 +57252,7 @@ use-after-free in JNI — the slot recycle is legitimate, not a defect.
 
 cont.8680: JNI signature-parser matrix + mutation fuzz — arrays nest,
 malformed inputs reject, arbitrary corruption never panics.
+
+cont.8681: JNI vtable slot-index ABI pins — hand-verified against the
+jni.h ordering (nonvirtual block 64-93, static methods 114-143); all
+25 named slots match spec.

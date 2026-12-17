@@ -137,3 +137,40 @@ impl Default for EnvTable {
         Self::new()
     }
 }
+
+/// JNI vtable slot-index ABI pins — the indices are fixed by the JNI
+/// spec (jni.h); a drift here misdispatches every native call. Values
+/// verified by hand-counting the spec ordering (cont.8681).
+#[cfg(test)]
+mod slot_abi_tests {
+    use super::Slot;
+
+    #[test]
+    fn probe_slot_indices_match_spec() {
+        assert_eq!(Slot::GetVersion.index(), 4);
+        assert_eq!(Slot::FindClass.index(), 6);
+        assert_eq!(Slot::Throw.index(), 13);
+        assert_eq!(Slot::ExceptionClear.index(), 17);
+        assert_eq!(Slot::PushLocalFrame.index(), 19);
+        assert_eq!(Slot::NewGlobalRef.index(), 21);
+        assert_eq!(Slot::DeleteLocalRef.index(), 23);
+        assert_eq!(Slot::IsSameObject.index(), 24);
+        assert_eq!(Slot::NewObject.index(), 28);
+        assert_eq!(Slot::GetObjectClass.index(), 31);
+        assert_eq!(Slot::GetMethodID.index(), 33);
+        assert_eq!(Slot::CallObjectMethod.index(), 34);
+        assert_eq!(Slot::CallBooleanMethod.index(), 37);
+        assert_eq!(Slot::CallIntMethod.index(), 49);
+        assert_eq!(Slot::CallLongMethod.index(), 52);
+        assert_eq!(Slot::CallVoidMethod.index(), 61);
+        assert_eq!(Slot::CallStaticObjectMethod.index(), 114);
+        assert_eq!(Slot::CallStaticIntMethod.index(), 129);
+        assert_eq!(Slot::CallStaticVoidMethod.index(), 141);
+        assert_eq!(Slot::NewStringUTF.index(), 167);
+        assert_eq!(Slot::GetStringUTFChars.index(), 169);
+        assert_eq!(Slot::ReleaseStringUTFChars.index(), 170);
+        assert_eq!(Slot::GetArrayLength.index(), 171);
+        assert_eq!(Slot::RegisterNatives.index(), 215);
+        assert_eq!(Slot::GetJavaVM.index(), 219);
+    }
+}
