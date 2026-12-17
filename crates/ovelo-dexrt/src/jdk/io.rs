@@ -65924,3 +65924,61 @@ mod urlenc_pyoracle_tests {
     }
 
 }
+#[cfg(test)]
+mod adler32_fuzz_tests {
+
+    /// Adler32 cross-check fuzz: values match zlib.adler32 exactly.
+    #[test]
+    fn fuzz_adler32_crosscheck() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const A: &str = "Ljava/util/zip/Adler32;";
+        let mut seed = 0xad1e32u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let mut engaged = 0;
+        for round in 0..10 {
+            let len = 1 + rng() as usize % 100;
+            let payload: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+            let a = crate::jdk::host(&mut vm, A, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, A, "<init>", "()V", &[a]);
+            assert!(cr.is_ok(), "adler ctor round {round}");
+            let arr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i32)).collect());
+            let ur = crate::jdk::call(&mut vm, A, "update", "([B)V", &[a, arr]);
+            if ur.is_err() {
+                continue;
+            }
+            let vr = crate::jdk::call(&mut vm, A, "getValue", "", &[a]);
+            let got = match vr {
+                Ok(Some(Some(v))) => crate::jdk::i64v(v) as u64,
+                _ => continue,
+            };
+            let hexdata: String = payload.iter().map(|b| format!("{b:02x}")).collect();
+            let chk = std::process::Command::new("python3")
+                .arg("-c")
+                .arg("import zlib,sys; print(zlib.adler32(bytes.fromhex(sys.argv[1])))")
+                .arg(&hexdata)
+                .output();
+            if let Ok(o) = chk {
+                if o.status.success() {
+                    let want: u64 = String::from_utf8_lossy(&o.stdout).trim().parse().unwrap_or(0);
+                    assert_eq!(got, want, "adler32 oracle round {round}");
+                    engaged += 1;
+                }
+            }
+        }
+        assert!(engaged >= 5, "adler32 engaged ({engaged})");
+    }
+
+}

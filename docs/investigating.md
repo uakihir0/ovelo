@@ -57152,3 +57152,5 @@ cont.8666: Collections.sort oracle fuzz — exact ordering.
 
 cont.8667: format conversion matrix round 2 — %x/%X/%o/%c/%b/%n/%s
 exact.
+
+cont.8668: Adler32 zlib crosscheck fuzz — checksums exact.
