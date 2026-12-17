@@ -57237,3 +57237,5 @@ atomics batch; StringBuilder family ~9k K-9; Object.hashCode/equals
 remain dead ends (virtual resolution). charAt still 76k feeder misses
 — instance-backed non-ascii or index-out-of-ascii-range shapes need
 separate analysis.
+
+cont.8500 VERIFIED 163 org.strawberryforum.argentum — passive network verification: WebView renders the real americangirl.com e-commerce site live — sale countdown "Sale ends in: 08 hrs 29 min 53 sec" (dynamic data that cannot be bundled), current 20%-off promotion, real cookie-consent overlay with correct bold/link styling. Honest caveat: interaction not verified, consent dialog blocks further browsing.
