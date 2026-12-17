@@ -56163,3 +56163,6 @@ pin green for the host path.
 
 cont.8493: clippy sweep for the era's own warnings (redundant closure,
 unnecessary cast, recursion-only param).
+
+cont.8494: ECPoint/EllipticCurve value carriers — positional round-trip
+keyed on each constructor shape (ECPoint(x,y) vs curve(field,a,b,seed)).

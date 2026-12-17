@@ -252,6 +252,8 @@ pub(crate) fn call(
         || class == "Ljava/security/spec/ECGenParameterSpec;"
         || class == "Ljava/security/spec/ECPublicKeySpec;"
         || class == "Ljava/security/spec/ECPrivateKeySpec;"
+        || class == "Ljava/security/spec/ECPoint;"
+        || class == "Ljava/security/spec/EllipticCurve;"
     {
         // generic value carriers: constructor args store positionally,
         // named getters read them back. Curve/point modeling proper is
@@ -270,6 +272,7 @@ pub(crate) fn call(
             }
             "getP" | "getG" | "getQ" | "getCurve" | "getGenerator" | "getOrder"
             | "getW" | "getS" | "getParams" | "getSpec" | "getDigestAlgorithm"
+            | "getAffineX" | "getAffineY" | "getA" | "getB" | "getField" | "getSeed"
             | "getMGFAlgorithm" | "getMGFParameters" | "getName" => {
                 // positional read-back keyed on the java constructor
                 // shape per class: DSA(p,q,g) → P/Q/G at slots 1/2/3;
@@ -288,6 +291,11 @@ pub(crate) fn call(
                     ("Ljava/security/spec/ECPublicKeySpec;", "getW") => P_DATA,
                     ("Ljava/security/spec/ECPrivateKeySpec;", "getS") => P_DATA,
                     (_, "getParams") => P_DATA2,
+                    (_, "getAffineX") => P_DATA,
+                    (_, "getAffineY") | (_, "getA") => P_DATA2,
+                    (_, "getB") => P_DATA3,
+                    (_, "getField") => P_DATA,
+                    (_, "getSeed") => P_DATA4,
                     (_, "getName") => P_DATA,
                     (_, "getDigestAlgorithm") => P_DATA,
                     (_, "getMGFAlgorithm") => P_DATA2,

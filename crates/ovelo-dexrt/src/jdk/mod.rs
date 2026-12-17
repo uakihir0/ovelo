@@ -7539,6 +7539,8 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/security/spec/ECPublicKeySpec;" => &["Ljava/security/spec/KeySpec;", OBJ],
         "Ljava/security/spec/ECPrivateKeySpec;" => &["Ljava/security/spec/KeySpec;", OBJ],
         "Ljava/security/spec/KeySpec;" => &[OBJ],
+        "Ljava/security/spec/ECPoint;" => &[OBJ],
+        "Ljava/security/spec/EllipticCurve;" => &[OBJ],
         "Ljava/util/Locale$Category;" => &["Ljava/lang/Enum;", OBJ],
         "Ljava/lang/Thread$State;" => &["Ljava/lang/Enum;", OBJ],
         "Ljava/lang/annotation/RetentionPolicy;" => &["Ljava/lang/Enum;", OBJ],
