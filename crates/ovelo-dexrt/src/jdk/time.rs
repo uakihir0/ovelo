@@ -1132,7 +1132,7 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             // modeling hybrid julian/gregorian chronologies read this.
             let cut = match args.first() {
                 Some(V::Ref(h)) => pseudo_get(vm, *h, P_CAL_CUTOVER)
-                    .map(|v| i64v(v))
+                    .map(i64v)
                     .unwrap_or(-12219292800000),
                 _ => -12219292800000,
             };
@@ -4750,7 +4750,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             static IDS: OnceLock<Vec<String>> = OnceLock::new();
             let ids = IDS.get_or_init(|| {
                 let mut out = Vec::new();
-                fn walk(base: &std::path::Path, dir: &std::path::Path, rel: &str, out: &mut Vec<String>) {
+                fn walk(_base: &std::path::Path, dir: &std::path::Path, rel: &str, out: &mut Vec<String>) {
                     if let Ok(rd) = std::fs::read_dir(dir) {
                         for e in rd.flatten() {
                             let name = e.file_name().to_string_lossy().to_string();
@@ -4760,7 +4760,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                             let path = e.path();
                             let r2 = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
                             if path.is_dir() {
-                                walk(base, &path, &r2, out);
+                                walk(_base, &path, &r2, out);
                             } else if name.chars().next().map(|c| c.is_ascii_uppercase()).unwrap_or(false)
                                 && !name.contains('.')
                             {

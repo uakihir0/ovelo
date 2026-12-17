@@ -1192,7 +1192,7 @@ pub(crate) fn call(
                     Some(V::I32(match name {
                         "getRunStart" => st as i32,
                         "getRunLimit" => lim as i32,
-                        _ => lvl as i32,
+                        _ => lvl,
                     }))
                 }
             }

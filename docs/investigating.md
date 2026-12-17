@@ -56160,3 +56160,6 @@ same object shape DOES reach it — dispatch-context-dependent routing,
 evidence in the streamdbg trail). The collecting-consumer accept arm
 is in place for when dispatch cooperates. Count-verified end-to-end
 pin green for the host path.
+
+cont.8493: clippy sweep for the era's own warnings (redundant closure,
+unnecessary cast, recursion-only param).
