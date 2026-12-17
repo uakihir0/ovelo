@@ -57006,3 +57006,6 @@ including negative inputs.
 
 cont.8637: Double.toString oracle — NaN/Infinity literals per java spec,
 toString->parseDouble round-trip bit-exact.
+
+cont.8638: String.split limit semantics matrix — positive cap/zero-
+drops-trailing/negative-keeps-all all exact.

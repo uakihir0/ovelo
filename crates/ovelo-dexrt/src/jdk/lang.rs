@@ -22975,3 +22975,57 @@ mod double_str_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod split_limit_probe_tests {
+
+    /// String.split limit semantics oracle: positive limits cap pieces
+    /// (remainder unsplit), zero drops trailing empties, negative keeps
+    /// everything — the three-way contract apps depend on.
+    #[test]
+    fn probe_split_limit_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let split_len = |vm: &mut crate::Vm, text: &str, delim: &str, limit: i32| -> usize {
+            let tj = crate::jdk::jstr(vm, text);
+            let dj = crate::jdk::jstr(vm, delim);
+            let r = crate::jdk::call(vm, S, "split", "(Ljava/lang/String;I)[Ljava/lang/String;", &[tj, dj, V::I32(limit)]);
+            match r {
+                Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => data.len(),
+                    _ => panic!("split not array"),
+                },
+                other => panic!("split unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        };
+        // "a:b:c:d" on ":" — limit 2 gives [a, b:c:d] = 2 pieces
+        assert_eq!(split_len(&mut vm, "a:b:c:d", ":", 2), 2, "positive limit caps");
+        // limit 0 drops trailing empties: "a:b::" → [a,b] = 2
+        assert_eq!(split_len(&mut vm, "a:b::", ":", 0), 2, "zero drops trailing");
+        // negative limit keeps all: "a:b::" → [a,b,"",""] = 4
+        assert_eq!(split_len(&mut vm, "a:b::", ":", -1), 4, "negative keeps trailing");
+        // single-arg split == limit 0
+        let tj = crate::jdk::jstr(&mut vm, "a:b::");
+        let dj = crate::jdk::jstr(&mut vm, ":");
+        let r = crate::jdk::call(&mut vm, S, "split", "(Ljava/lang/String;)[Ljava/lang/String;", &[tj, dj]);
+        match r {
+            Ok(Some(Some(V::Ref(ah)))) => {
+                match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => assert_eq!(data.len(), 2, "single-arg = limit 0"),
+                    _ => panic!("not array"),
+                }
+            }
+            other => panic!("single-arg split unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
+}
