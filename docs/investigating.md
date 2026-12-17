@@ -55508,3 +55508,7 @@ by install_apk (signature chain invalidation), verified across at least
 cont.8440: meta-guard test — conflict markers in jdk/*.rs sources now
 fail the suite outright (the cont.8075 class of main-breaking merge
 accidents can no longer pass CI-green locally).
+
+cont.8441: meta-guard 2 — every probe/fuzz test module in jdk/*.rs
+verified #[cfg(test)]-gated mechanically (the production-compile
+pollution class is now suite-enforced).

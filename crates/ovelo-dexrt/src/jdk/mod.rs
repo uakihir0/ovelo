@@ -10406,3 +10406,53 @@ mod source_hygiene_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod probe_cfg_discipline_tests {
+    /// Meta-guard: every `mod *_probe_tests` / `*_fuzz_tests` in the jdk
+    /// sources must sit behind #[cfg(test)] — otherwise probe helpers
+    /// compile into production and fail strict clippy (hard-won rule in
+    /// AGENTS.md). Scan source text: the mod declaration line must be
+    /// immediately preceded (ignoring blank lines) by #[cfg(test)].
+    #[test]
+    fn probe_modules_are_cfg_test() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/jdk");
+        for entry in std::fs::read_dir(dir).expect("jdk source dir") {
+            let entry = entry.expect("entry");
+            let path = entry.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("readable");
+            let lines: Vec<&str> = text.lines().collect();
+            for (n, line) in lines.iter().enumerate() {
+                let t = line.trim();
+                let is_probe_mod = t.starts_with("mod ")
+                    && (t.contains("_probe_tests") || t.contains("_fuzz_tests"))
+                    && !t.starts_with("mod tests");
+                if !is_probe_mod {
+                    continue;
+                }
+                // walk backwards past blank lines
+                let mut k = n;
+                let mut guarded = false;
+                while k > 0 {
+                    k -= 1;
+                    let prev = lines[k].trim();
+                    if prev.is_empty() {
+                        continue;
+                    }
+                    guarded = prev == "#[cfg(test)]";
+                    break;
+                }
+                assert!(
+                    guarded,
+                    "{}:{}: probe module `{t}` not behind #[cfg(test)]",
+                    path.display(),
+                    n + 1
+                );
+            }
+        }
+    }
+}
+
