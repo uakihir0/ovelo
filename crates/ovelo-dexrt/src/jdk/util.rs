@@ -8543,3 +8543,95 @@ mod atomic_seq_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod properties_wire_fuzz_tests {
+
+    /// Properties store/load round-trip fuzz: random key/value pairs
+    /// survive the .properties wire format exactly.
+    #[test]
+    fn fuzz_properties_wire_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/Properties;";
+        const BAO: &str = "Ljava/io/ByteArrayOutputStream;";
+        const BAI: &str = "Ljava/io/ByteArrayInputStream;";
+        let mut seed = 0x9109u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let keypool: Vec<char> = "abcdefg".chars().collect();
+        let valpool: Vec<char> = "xyz 123=:".chars().collect();
+        let mut engaged = 0;
+        for round in 0..10 {
+            let npairs = 1 + rng() as usize % 4;
+            let mut model: Vec<(String, String)> = Vec::new();
+            let props = crate::jdk::host(&mut vm, P, crate::value::HostState::Map(vec![]));
+            let _ = crate::jdk::call(&mut vm, P, "<init>", "()V", &[props]);
+            for _ in 0..npairs {
+                let klen = 1 + rng() as usize % 5;
+                let key: String = (0..klen).map(|_| keypool[(rng() as usize) % keypool.len()]).collect();
+                let vlen = rng() as usize % 6;
+                let val: String = (0..vlen).map(|_| valpool[(rng() as usize) % valpool.len()]).collect();
+                if model.iter().any(|(k, _)| *k == key) {
+                    continue;
+                }
+                let kj = crate::jdk::jstr(&mut vm, &key);
+                let vj = crate::jdk::jstr(&mut vm, &val);
+                let _ = crate::jdk::call(&mut vm, P, "setProperty", "", &[props, kj, vj]);
+                model.push((key, val));
+            }
+            // store to wire
+            let os = crate::jdk::host(&mut vm, BAO, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAO, "<init>", "()V", &[os]);
+            let sr = crate::jdk::call(&mut vm, P, "store", "", &[props, os, V::Ref(0)]);
+            if sr.is_err() {
+                continue; // store shape unsupported — skip
+            }
+            let tr = crate::jdk::call(&mut vm, BAO, "toByteArray", "", &[os]);
+            let buf: Vec<u8> = match tr {
+                Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            };
+            if buf.is_empty() {
+                continue;
+            }
+            // load into fresh properties
+            let arr = crate::jdk::arr(&mut vm, "B", buf.iter().map(|b| V::I32(*b as i32)).collect());
+            let bai = crate::jdk::host(&mut vm, BAI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAI, "<init>", "([B)V", &[bai, arr]);
+            let p2 = crate::jdk::host(&mut vm, P, crate::value::HostState::Map(vec![]));
+            let _ = crate::jdk::call(&mut vm, P, "<init>", "()V", &[p2]);
+            let lr = crate::jdk::call(&mut vm, P, "load", "", &[p2, bai]);
+            if lr.is_err() {
+                panic!("load err round {round}");
+            }
+            for (key, val) in &model {
+                let kj = crate::jdk::jstr(&mut vm, key);
+                let gr = crate::jdk::call(&mut vm, P, "getProperty", "", &[p2, kj]);
+                match gr {
+                    Ok(Some(Some(v))) => {
+                        let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                        assert_eq!(&got, val, "wire round-trip key {key} round {round}");
+                        engaged += 1;
+                    }
+                    other => panic!("getProperty({key}) missing round {round}"),
+                }
+            }
+        }
+        assert!(engaged > 3, "properties wire verification engaged ({engaged})");
+    }
+
+}

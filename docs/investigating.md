@@ -56989,3 +56989,6 @@ for the #256 shape: clean (single boolean arg).
 cont.8631: writeUTF/readUTF round-trip fuzz — modified UTF-8 with
 multibyte chars exact. #256-shape audit closed: no other positional-
 confusion scans in the jdk lanes.
+
+cont.8632: Properties store/load wire round-trip fuzz — random key/value
+pairs exact (engagement-proven).
