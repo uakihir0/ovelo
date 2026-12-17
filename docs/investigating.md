@@ -55740,3 +55740,10 @@ cost for the whole owner family), with up to 4,417 virtual + 1,080 direct +
 1,223 static newly lane-eligible invoke sites by the resolution-aware upper
 census. Regression pin covers both a positive jsoup leaf lane and the
 negative StringUtil host-interception fallback.
+
+cont.8464: Delayed/ScheduledFuture/RunnableScheduledFuture interface
+hierarchies added. Documented gap: scheduled-executor futures are
+minted with the plain Future descriptor, so instanceof ScheduledFuture
+and getDelay on the returned shell don't resolve — needs a richer
+scheduled-future host object (deferred, moderate impact: polling apps
+rarely introspect the type).

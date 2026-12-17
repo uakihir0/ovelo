@@ -7566,6 +7566,19 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/util/concurrent/RunnableFuture;" => {
             &["Ljava/util/concurrent/Future;", "Ljava/lang/Runnable;", OBJ]
         }
+        "Ljava/util/concurrent/Delayed;" => &["Ljava/lang/Comparable;", OBJ],
+        "Ljava/util/concurrent/ScheduledFuture;" => {
+            &["Ljava/util/concurrent/Delayed;", "Ljava/util/concurrent/Future;", "Ljava/lang/Comparable;", OBJ]
+        }
+        "Ljava/util/concurrent/RunnableScheduledFuture;" => &[
+            "Ljava/util/concurrent/RunnableFuture;",
+            "Ljava/util/concurrent/ScheduledFuture;",
+            "Ljava/util/concurrent/Delayed;",
+            "Ljava/util/concurrent/Future;",
+            "Ljava/lang/Runnable;",
+            "Ljava/lang/Comparable;",
+            OBJ,
+        ],
         "Ljava/util/Iterator;"
         | "Ljava/util/Enumeration;"
         | "Ljava/util/Comparator;"
