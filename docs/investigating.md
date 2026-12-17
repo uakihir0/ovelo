@@ -57047,3 +57047,39 @@ covered; dropped duplicate mod).
 
 cont.8648: Matcher group span fuzz — start/end positions match python
 re on random inputs including divergence cases.
+
+cont.8602 — CRITICAL regression fix: fp tag-space collision. Gate r75
+failed catastrophically (17 FAIL/7 PASS — compose blank in K-9,
+coroutines broadly broken in coroshapes, koin resolution stalls in
+primtypeof, kser decode stalls). Bisect via kill switches isolated the
+bitop lane family (OVELO_NO_BITOP_LANE=1 → K-9 canonical exact). Root
+cause: the sfk family encoding `20+kind` spans fp 21..=31 (kind 1..=11 —
+StateFlow getValue 21, LogSink getLevel 22/23, compose SlotWriter 24-27,
+Koin Module.equals 28, ContinuationImpl.getContext 29, ktor ParserKt 30,
+ClassReference.hashCode 31), and stages 9/10 allocated intBitsToFloat=22,
+rotateLeft=23, longBitsToDouble=28, bitCount=29/30, rotateRight=31 right
+on top of it. Methods sharing a tag hit each other's lane arms:
+ContinuationImpl.getContext returned count_ones(garbage) — coroutine
+machinery corrupted wholesale; Koin Module.equals returned raw lane
+bits — dependency resolution broken; LogSink.getLevel returned raw[0]
+unchanged. The lane pins could not catch it: each pin exercises the
+CORRECT methodref for its tag, and the collision only bites cross-method
+— the regression pin now asserts the historically colliding pairs carry
+distinct nonzero tags (with a vacuity guard requiring the sfk side
+nonzero). Fix: bitops renumbered to 51-60, sfk reservation documented at
+both compute sites. Collections (36-41) and the stage-11 additions
+(42-50) never collided. K-9 canonical exact-verified with all lanes on.
+
+cont.8603 — fp lane stage 11 (landed with the collision fix):
+instance-backed string lanes — dex-constructed strings are Obj::Instance
+with a one-hop P_DATA Obj::Str backing (the jdk <init> arm's exact
+shape), so lane_str_handle chases that hop for fp19 charAt/fp20 equals/
+fp46 length; this is the dominant lexer shape (76k/window of feeder's
+charAt misses were instance-backed receivers). fp20 also answers null
+arguments directly (contract-false since the stage-10 host fix). New
+lanes: Math/StrictMath min/max int forms (fp42/43), Boolean/Integer
+unboxing on host slots (fp44/45), String.length ascii fast case (fp46),
+wrapper hashCode statics (fp47/48), ArrayList/List isEmpty (fp49/50).
+Kill switches: OVELO_NO_COLL_LANE (collections), OVELO_NO_BITOP2_LANE
+(stage-10 bitops separate from stage-9) — the bisect tooling that
+isolated cont.8602. 21/21 fp lane pins green, full suite green.
