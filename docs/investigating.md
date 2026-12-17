@@ -56345,3 +56345,6 @@ mills) verified I64-width throughout; int-width lengths
 
 cont.8517: AbstractOwnableSynchronizer owner round-trip — custom
 synchronizers' reentrancy bookkeeping.
+
+cont.8518: adversarial pins for the unicode-locale parser — degenerate
+tags never panic.

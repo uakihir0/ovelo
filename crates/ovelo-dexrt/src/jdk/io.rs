@@ -62876,6 +62876,34 @@ mod tbs_extract_probe_tests {
 #[cfg(test)]
 mod unicode_locale_probe_tests {
 
+
+    /// adversarial locale tags never panic the unicode-extension
+    /// parser; degenerate shapes answer null/empty.
+    #[test]
+    fn probe_unicode_locale_adversarial() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const L: &str = "Ljava/util/Locale;";
+        for tag_text in ["", "-u-", "en-u-ca", "en_US-u-ca-gregory", "x-u-ca-buddhist", "en-u-aaaaaa"] {
+            let tag = crate::jdk::jstr(&mut vm, tag_text);
+            if let Ok(Some(Some(loc))) = crate::jdk::call(&mut vm, L, "forLanguageTag", "", &[tag]) {
+                let key = crate::jdk::jstr(&mut vm, "ca");
+                // must never panic, whatever it answers
+                let _ = crate::jdk::call(&mut vm, L, "getUnicodeLocaleType", "", &[loc, key]);
+                let _ = crate::jdk::call(&mut vm, L, "getUnicodeLocaleKeys", "", &[loc]);
+            }
+        }
+    }
+
     /// Locale unicode-extension parsing: -u-ca-gregory keys/types
     /// (corpus scan: 11 refs; calendar/numbering-system overrides in
     /// internationalized apps).
