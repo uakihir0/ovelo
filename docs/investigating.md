@@ -55383,3 +55383,7 @@ boot: "running build update — Start: 16/12 08:14, End: 16/12 09:35, Modified:
 (end after start, modified at end), matching F-Droid's real build-cycle format.
 Network fetch → parse → multi-field display chain verified. Screenshot:
 docs/app-screenshots/de-storchp-fdroidbuildstatus-live-build-data-<hash>.png.
+
+cont.8426: PriorityQueue ordering already pinned by probe_priority_queue_
+orders_least_first — a redundant duplicate probe was written and removed;
+saturation evidence for queue-ordering coverage.
