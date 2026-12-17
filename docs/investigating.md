@@ -56752,3 +56752,5 @@ re-verified: zero gaps in the corpus top-100.
 
 cont.8583: bulk collection operations oracle fuzz — removeAll/retainAll
 size+content+order exact across random inputs.
+
+cont.8584: LinkedHashMap insertion-order iteration pinned exactly.

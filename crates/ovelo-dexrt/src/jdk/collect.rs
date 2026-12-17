@@ -27146,3 +27146,58 @@ mod bulk_ops_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod linkedhashmap_probe_tests {
+
+    /// LinkedHashMap insertion-order contract: keySet/values iterate
+    /// in insertion order (unlike HashMap); re-put doesn't reorder.
+    #[test]
+    fn probe_linkedhashmap_insertion_order() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LM: &str = "Ljava/util/LinkedHashMap;";
+        let m = crate::jdk::host(&mut vm, LM, crate::value::HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, LM, "<init>", "()V", &[m]);
+        // insert in non-alphabetical order
+        for (k, x) in [("zebra", 1), ("alpha", 2), ("mike", 3)] {
+            let kj = crate::jdk::jstr(&mut vm, k);
+            let e = super::boxed_integer(&mut vm, x);
+            let _ = crate::jdk::call(&mut vm, LM, "put", "", &[m, kj, e]);
+        }
+        // keySet iteration order
+        let ks = crate::jdk::call(&mut vm, LM, "keySet", "", &[m]);
+        let keyset = match ks {
+            Ok(Some(Some(v))) => v,
+            other => panic!("keySet unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let it_r = crate::jdk::call(&mut vm, "Ljava/util/Set;", "iterator", "", &[keyset]);
+        let it = match it_r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("iterator unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let mut order = Vec::new();
+        for _ in 0..4 {
+            let hn = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "hasNext", "", &[it]);
+            match hn {
+                Ok(Some(Some(v))) if crate::jdk::i32v(v) == 0 => break,
+                Ok(Some(Some(_))) => {}
+                other => panic!("hasNext unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+            let nx = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "", &[it]);
+            if let Ok(Some(Some(v))) = nx {
+                order.push(crate::jdk::sv(&vm, v).unwrap_or_default());
+            }
+        }
+        assert_eq!(order, vec!["zebra", "alpha", "mike"], "insertion order, got {order:?}");
+    }
+
+}
