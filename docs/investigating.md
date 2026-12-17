@@ -54598,3 +54598,17 @@ totalMonths trap recurring). Renamed dual-key + test mirrors corrected to
 the true java name. Also: BigDecimal.scaleByPowerOfTen/ulp implemented,
 closing the java.math scan residue — BigInteger/BigDecimal surfaces now
 scan-clean against the full method inventory.
+
+## cont.8364 — shaarlier verified 114 (in-session checkbox toggle; persistence NEGATIVE)
+
+App 114: `com.dimtion.shaarlier`. Settings screen renders with correct XML
+preference defaults. Tap on "NEW LINKS ARE PRIVATE BY DEFAULT" checkbox →
+checked state renders (compare batch capture: unchecked). Click → preference
+state flip → checkbox redraw chain verified IN-SESSION. Honest negative:
+on cold reboot the checkbox is UNCHECKED again — the write did NOT persist.
+This is a fourth independent data point for the SharedPreferences-write pin:
+reads of XML defaults work, in-session state works, but writes don't survive
+process restart (contrast: spencerpages/weatherusa/recknoningskills onboarding
+flags DID persist — write persistence is app/path-dependent, needs lane
+investigation of apply() vs commit() paths). Screenshot:
+docs/app-screenshots/com.dimtion.shaarlier-checkbox-toggle-<hash>.png.
