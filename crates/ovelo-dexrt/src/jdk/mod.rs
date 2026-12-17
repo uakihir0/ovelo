@@ -7552,6 +7552,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/security/spec/KeySpec;" => &[OBJ],
         "Ljava/security/spec/ECPoint;" => &[OBJ],
         "Ljava/util/concurrent/ThreadPoolExecutor$AbortPolicy;" => &[OBJ],
+        "Ljava/util/logging/ErrorManager;" => &[OBJ],
         "Ljava/time/temporal/TemporalQuery;" => &[OBJ],
         "Ljava/security/spec/ECFieldFp;" => &[OBJ],
         "Ljava/security/spec/RSAKeyGenParameterSpec;" => &[OBJ],
@@ -9486,6 +9487,7 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
         || class.ends_with("logging/StreamHandler;")
         || class.ends_with("logging/SimpleFormatter;")
         || class.ends_with("logging/Formatter;")
+        || class.ends_with("logging/ErrorManager;")
     {
         // Handler/Formatter bean surface: formatter, level and filter are
         // plain per-handler state in JUL. File logging is diagnostic
@@ -9508,6 +9510,14 @@ fn jul_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                 // (the dominant shape) is the raw message.
                 let raw = args.get(1).and_then(|v| crate::jdk::sv(vm, *v)).unwrap_or_default();
                 return Some(Some(jstr(vm, &raw)));
+            }
+            "error" => {
+                // ErrorManager.error — the logging subsystem's internal
+                // error sink; the host runtime has no stderr contract to
+                // honor, so accept-and-drop (java's own default behavior
+                // prints once to System.err, which ovelo's logging
+                // surface has no equivalent of).
+                return Some(None);
             }
             "setFormatter" => {
                 if let Some(v) = args.get(1).copied() {
