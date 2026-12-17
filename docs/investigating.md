@@ -55862,3 +55862,17 @@ cont.8470: nio.file option enum hierarchies — StandardOpenOption/
 LinkOption/StandardCopyOption/OpenOption/CopyOption entries (java:
 LinkOption implements both OpenOption and CopyOption). Files.* varargs
 carry these constants through every file operation.
+
+## cont.8470 — stoicreading2 verified 142 (interactive; 3-level drill-down)
+
+App 142: `app.reading.stoic.stoicreading2` — authors list (Marcus
+Aurelius, Epictetus, Seneca, Zeno of Citium… alphabetical) → clickview
+EPICTETUS hit=true → works list shows DISCOURSES + THE ENCHIRIDION
+(Epictetus's real works) → clickview ENCHIRIDION hit=true → chapter
+groups "CH. 1–21. WHAT IS UP TO US AND NOT, AND HOW TO DEAL WITH
+EXTERNAL THINGS." — the real opening theme of the Enchiridion — through
+"CH. 48–53. CONCLUSIONS ON THE PRACTICE OF PRECEPTS." (the Enchiridion
+has 53 chapters — grouping correct). Three levels of tap→navigation→
+data chain verified. Minor defect: "DARK MODE" toggle text overlaps the
+author list. Screenshots:
+docs/app-screenshots/app-reading-stoic-stoicreading2-*-<hash>.png.
