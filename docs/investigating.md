@@ -55992,3 +55992,13 @@ alongside register shape/rooting. Controlled alternating release binaries
 stayed 9-10ns; constructor-loop trampoline also trended 209-219 → 185-212ns
 against noise. Regression pin asserts compile-time tags and exact int/long/
 float/double/reference/void results.
+
+## cont.8475 — atul.musicplayer verified 145 (passive-system; MediaStore ground truth)
+
+App 145: `com.atul.musicplayer` scans and lists the real track
+"qso-again--2026-12-12--07:10:33" with duration 05m 30s, date 12 Dec
+2026, "<unknown>" artist, Download folder — the file exists at
+shared-storage/emulated/0/Download/ (ground truth). MediaStore scan →
+metadata extraction → list bind verified; playback unverified (input
+not attempted). Screenshot:
+docs/app-screenshots/com-atul-musicplayer-mediastore-scan-<hash>.png.
