@@ -56575,3 +56575,17 @@ cont.8554: housekeeping — compat.md test-count refresh; disk healthy
 probe attempts (properties/split/format/dtf) all collided with existing
 coverage — the verification lattice is dense enough that blind probe
 selection duplicates more often than it adds.
+
+cont.8555: FOURTH coverage dimension scanned and closed — instance-field
+use (new ifielduse.rs scanner, iget/iput 0x52-0x5f over the 99-dex
+corpus). Top hits: AbstractList.modCount (1642), FilterInputStream.in,
+FilterOutputStream.out, ByteArrayOutputStream.buf/count, plus the
+javax.mail/activation scope-cut mass. Analysis: the dimension is
+SELF-COVERING for real apps — any iget/iput a guest emits carries the
+(owner, name) field reference in its own dex field table, so
+field_index_of resolves it and field_set/iget round-trip through the
+canonical instance field map with no host-side table needed. The
+behavioral obligations on host implementations are separately pinned
+(fail-fast concurrent-modification detection already verified in the
+collect lanes). The scanner remains in the tree for future corpus
+rotations.
