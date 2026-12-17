@@ -56460,3 +56460,6 @@ ISO-8859-1/UTF-16 getBytes+decode, all clean. (Note: host-minted
 java.lang.String objects can't carry constructor state — strings are
 native; byte[]→String construction verified through the codec path
 instead.)
+
+cont.8537: String UTF-16 indexing fuzz — length/substring across random
+multibyte strings, oracle-verified in UTF-16 units, all clean.

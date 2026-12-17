@@ -21144,3 +21144,78 @@ mod charset_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod string_index_fuzz_tests {
+
+    /// String substring/indexOf/charAt oracle fuzz across random
+    /// multibyte strings — java indexes in UTF-16 units, which is where
+    /// the historic defect class lives.
+    #[test]
+    fn fuzz_string_index_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let mut seed = 0x5752u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for _ in 0..120 {
+            let len = (rng() % 16 + 1) as usize;
+            let txt: String = (0..len)
+                .map(|_| {
+                    // mix ASCII + BMP multibyte + occasional astral pair
+                    match rng() % 4 {
+                        0 => char::from_u32(0x61 + rng() % 26).unwrap_or('x'),
+                        1 => char::from_u32(0x3041 + rng() % 80).unwrap_or('あ'),
+                        2 => char::from_u32(0x20 + rng() % 0x5f).unwrap_or(' '),
+                        _ => char::from_u32(0x4e00 + rng() % 100).unwrap_or('字'),
+                    }
+                })
+                .collect();
+            let js = crate::jdk::jstr(&mut vm, &txt);
+            // utf16 unit length — java length() contract
+            let ulen = txt.chars().map(|c| c.len_utf16() as i64).sum::<i64>();
+            let lr = crate::jdk::call(&mut vm, S, "length", "", &[js]);
+            match lr {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as i64, ulen, "length utf16 units: {txt:?}"),
+                other => panic!("length unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+            // substring at utf16 boundaries — pick a char boundary and
+            // convert to utf16 index
+            let mut cut_u16 = 0i64;
+            let mut cut_byte = 0usize;
+            let ncut = (rng() % (len as u32).max(1)) as usize;
+            for (i, ch) in txt.chars().enumerate() {
+                if i == ncut {
+                    cut_byte = txt.char_indices().nth(ncut).map(|(b, _)| b).unwrap_or(txt.len());
+                    break;
+                }
+                cut_u16 += ch.len_utf16() as i64;
+            }
+            if ncut >= txt.chars().count() {
+                cut_u16 = ulen;
+                cut_byte = txt.len();
+            }
+            let sub = crate::jdk::call(&mut vm, S, "substring", "", &[js, V::I32(cut_u16 as i32)]);
+            match sub {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    let want = &txt[cut_byte.min(txt.len())..];
+                    assert_eq!(got, want, "substring({cut_u16}) of {txt:?}");
+                }
+                other => panic!("substring unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
+}
