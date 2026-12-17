@@ -55937,3 +55937,15 @@ controller, unverifiable). Contrast-pin for the custom-canvas family.
 `be.digitalia.fosdem` shows "No data available" — schedule DB populate
 wedge. `ca.chancehorizon.paseo` correct date math (Dec 17, 2026,
 "Week (Sun - Sat)") under a welcome overlay.
+
+## cont.8474 — infraarcana SDL version-query pin (lanes)
+
+`camp.werewolf.infraarcana` dies on SDL's own gate: "SDL Error — SDL
+C/Java version mismatch (expected 2.30.9, got )". The Java-side version
+read comes back EMPTY — SDL_GetVersion (or the JNI method returning the
+native version string) yields nothing, so SDL's self-check aborts before
+the game boots. Clean single-expression repro covering the SDL-app
+family (tuxmath/tuxpaint show related symptoms). Screenshot:
+docs/app-screenshots/camp-werewolf-infraarcana-sdl-version-empty-<hash>.png.
+Side note: ca.rmen.nounours draws its teddy image VERTICALLY FLIPPED —
+bitmap orientation defect worth a lane glance.
