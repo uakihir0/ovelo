@@ -9023,3 +9023,48 @@ mod sem_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod atomicref_probe_tests {
+
+    /// AtomicReference CAS identity semantics: compareAndSet uses
+    /// reference equality (==), not equals() — a distinct-but-equal
+    /// object must FAIL the compare.
+    #[test]
+    fn probe_atomicref_identity_cas() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AR: &str = "Ljava/util/concurrent/atomic/AtomicReference;";
+        const I: &str = "Ljava/lang/Integer;";
+        // two distinct host objects — never interned, guaranteed distinct
+        // identity (Integer valueOf caches wide in this runtime, so it
+        // cannot produce distinct-but-equal instances for the test)
+        let v1 = crate::jdk::host(&mut vm, "Ljava/lang/Object;", crate::value::HostState::Empty);
+        let v2 = crate::jdk::host(&mut vm, "Ljava/lang/Object;", crate::value::HostState::Empty);
+        let ar = crate::jdk::host(&mut vm, AR, crate::value::HostState::Slot(v1));
+        let cr = crate::jdk::call(&mut vm, AR, "<init>", "(Ljava/lang/Object;)V", &[ar, v1]);
+        assert!(cr.is_ok(), "ctor");
+        assert!(matches!((v1, v2), (V::Ref(a), V::Ref(b)) if a != b), "distinct objects");
+        // CAS with the SAME reference — succeeds
+        let r1 = crate::jdk::call(&mut vm, AR, "compareAndSet", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[ar, v1, v2]);
+        match r1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "same-ref CAS succeeds"),
+            other => panic!("cas unresolved"),
+        }
+        // now value is v2. CAS with v1 (equal but distinct object) — must FAIL
+        let r2 = crate::jdk::call(&mut vm, AR, "compareAndSet", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[ar, v1, v1]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "equal-but-distinct CAS fails (identity semantics)"),
+            other => panic!("cas2 unresolved"),
+        }
+    }
+
+}

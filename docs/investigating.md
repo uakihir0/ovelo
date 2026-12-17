@@ -57324,3 +57324,8 @@ cont.8699: gate timeout-recheck procedure — RED-ABORT fires on suite
 timeout under contention; rerun once before treating as true red.
 
 cont.8504 webrtc-check PIN for lanes: "Active WebView version:" renders EMPTY — WebView version query (WebView.getCurrentWebViewPackage / PackageInfo for the webview package) returns nothing. One-line fix surface, affects apps that gate on webview version. Repro: boot timur.webrtc.check.
+
+cont.8700: AtomicReference CAS identity pin — equal-but-distinct object
+fails compareAndSet (java == semantics). Note: Integer.valueOf caches
+WIDE in this runtime (beyond -128..127) — spec-permitted but pinning
+identity tests requires non-interned objects.
