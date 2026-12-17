@@ -56332,3 +56332,5 @@ cont.8514: TemporalQueries standard query objects — tagged host queries
 recognized in the query arm (host objects can't implement queryFrom
 virtually, same constraint class as the StreamSupport consumer);
 localDate oracle-pinned end-to-end.
+
+cont.8480 numberguesser VERIFIED 148 (interactive game loop). type "50" landed in the entry field (text input working in a plain EditText), clickview GUESS fired hit=true, and the game evaluated the guess: tries counter decremented 5→4 and feedback rendered "(50) Is greater than" / "50 < X" — the secret number is above 50, i.e. correct higher/lower evaluation with the guess echoed back. Input→game-logic→feedback chain live. Screenshot app-numberguesser-guess-evaluated.
