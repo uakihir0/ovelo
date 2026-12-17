@@ -4901,7 +4901,7 @@ fn number_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     // Oracle: BigDecimal narrows by truncating toward zero AND wrapping
     // to the target width — 4294967296.intValue() is 0, not a clamped
     // i32::MAX. The f64 slot path both clamps and loses the digits.
-    if let V::Ref(h) = args[0] {
+    if let Some(V::Ref(h)) = args.first().copied() {
         if let Some(d) = crate::jdk::math::bd_dec(vm, h) {
             let digits = d.truncated_digits();
             return Some(Some(match name {

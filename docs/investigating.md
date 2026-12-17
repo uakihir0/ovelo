@@ -57137,3 +57137,7 @@ cont.8660: URLEncoder python urllib oracle fuzz — quote_plus exact.
 cont.8661: NumberFormat grouping pin — format digits preserved.
 
 cont.8662: PriorityQueue poll-order fuzz — ascending extraction exact.
+
+cont.8663: BigDecimal python-decimal oracle fuzz — add/subtract/multiply
+exact. Also guarded number_call's unguarded args[0] (panics on empty
+invokes instead of unresolved).

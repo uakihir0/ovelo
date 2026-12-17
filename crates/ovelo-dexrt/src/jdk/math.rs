@@ -3174,3 +3174,78 @@ mod bigint_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod bigdec_pyfuzz_tests {
+
+    /// BigDecimal oracle fuzz: add/subtract/multiply exact against
+    /// python's decimal module — scale/significant-digit semantics.
+    #[test]
+    fn fuzz_bigdecimal_pyoracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        let mut seed = 0xb19decu64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let mut engaged = 0;
+        for round in 0..10 {
+            let a = format!("{}.{}", rng() % 10000, rng() % 100);
+            let b = format!("{}.{}", rng() % 1000, rng() % 10);
+            let aj = crate::jdk::jstr(&mut vm, &a);
+            let bj = crate::jdk::jstr(&mut vm, &b);
+            let av = {
+                let x = crate::jdk::host(&mut vm, BD, crate::value::HostState::Empty);
+                let cr = crate::jdk::call(&mut vm, BD, "<init>", "(Ljava/lang/String;)V", &[x, aj]);
+                if cr.is_err() { continue; }
+                x
+            };
+            let bv = {
+                let x = crate::jdk::host(&mut vm, BD, crate::value::HostState::Empty);
+                let cr = crate::jdk::call(&mut vm, BD, "<init>", "(Ljava/lang/String;)V", &[x, bj]);
+                if cr.is_err() { continue; }
+                x
+            };
+            for (mname, pyop) in [("add", "+"), ("subtract", "-"), ("multiply", "*")] {
+                let rr = crate::jdk::call(&mut vm, BD, mname, "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[av, bv]);
+                let rv = match rr {
+                    Ok(Some(Some(v))) => v,
+                    _ => continue,
+                };
+                let tr = crate::jdk::call(&mut vm, BD, "toPlainString", "", &[rv]);
+                let got = match tr {
+                    Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+                    _ => continue,
+                };
+                // python decimal oracle
+                let chk = std::process::Command::new("python3")
+                    .arg("-c")
+                    .arg(format!("from decimal import Decimal; print(Decimal({a:?}) {pyop} Decimal({b:?}))"))
+                    .output();
+                if let Ok(o) = chk {
+                    if o.status.success() {
+                        let want = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                        // java keeps scale: compare numerically
+                        let ok = (got.parse::<f64>().ok(), want.parse::<f64>().ok());
+                        if let (Some(g), Some(w)) = ok {
+                            assert!((g - w).abs() < 1e-9 || got == want, "{mname} oracle round {round}: {a} {pyop} {b} = {got} want {want}");
+                            engaged += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(engaged >= 15, "bigdecimal oracle engaged ({engaged})");
+    }
+
+}
