@@ -326,14 +326,23 @@ impl Aot {
         let Ok(fid) =
             module.declare_function(&format!("dex_m{midx}"), Linkage::Export, &func.signature)
         else {
+            if aotdbg() {
+                eprintln!("[aot] reject m{midx} backend-declare");
+            }
             return;
         };
         ctx.func = func;
         if module.define_function(fid, &mut ctx).is_err() {
+            if aotdbg() {
+                eprintln!("[aot] reject m{midx} backend-define");
+            }
             return;
         }
         module.clear_context(&mut ctx);
         if module.finalize_definitions().is_err() {
+            if aotdbg() {
+                eprintln!("[aot] reject m{midx} backend-finalize");
+            }
             return;
         }
         let ptr = module.get_finalized_function(fid);
@@ -479,7 +488,15 @@ fn build_function(
     // not executable instructions. They normally trail the final return of
     // switch/fill-array methods, so both the terminal check and the
     // emission walk must skip them rather than treating them as rejects.
-    let execs: Vec<&Insn> = table.iter().filter(|i| !i.is_payload()).collect();
+    let mut execs: Vec<&Insn> = table.iter().filter(|i| !i.is_payload()).collect();
+    // Switch payloads are aligned with dead nop padding. Once payloads are
+    // filtered as data, that padding can become trailing executable-shaped
+    // instructions even though no valid control flow can fall through it.
+    // Drop trailing nops from the executable walk entirely; their original
+    // blocks remain decode artifacts but receive no emission edges.
+    while execs.last().is_some_and(|i| i.opcode == 0x00) {
+        execs.pop();
+    }
     let mut handler_addrs: Vec<u32> = Vec::new();
     for h in &code.handlers {
         handler_addrs.extend(h.handlers.iter().map(|(_, addr)| *addr));
@@ -496,13 +513,22 @@ fn build_function(
         }
         return None;
     }
-    let last = execs.last()?;
+    if execs.is_empty() {
+        if aotdbg() {
+            eprintln!("[aot] reject m{midx} empty");
+        }
+        return None;
+    }
+    let last = execs.last().copied().expect("nonempty execs");
     if !matches!(last.opcode, 0x0e..=0x11 | 0x27 | 0x28..=0x2a) {
         // A method need not literally end in a return when its terminal
         // instruction cannot fall through: athrow always exits through the
         // exception edge, and an unconditional backward/self goto is a valid
         // infinite loop. Conditional branches and switches still require a
         // following instruction for their not-taken/default edge.
+        if aotdbg() {
+            eprintln!("[aot] reject m{midx} terminal op{:#04x}", last.opcode);
+        }
         return None;
     }
 
@@ -680,6 +706,9 @@ fn build_function(
             &handler_addrs,
             &needs_rooting,
         ) {
+            if aotdbg() {
+                eprintln!("[aot] reject m{midx} emit op{:#04x}@{}", ins.opcode, ins.offset);
+            }
             return None;
         }
         if let Some(n) = next {
@@ -1908,6 +1937,47 @@ mod tests {
         let got = unsafe { f(regs.as_mut_ptr(), &mut trap) };
         assert_eq!(trap, 0, "no trap");
         assert_eq!(got, 5, "2+3 through compiled code");
+    }
+
+    /// Alignment padding before a switch payload is data-layout dead code,
+    /// not a terminal fallthrough. The validator must look through the nop
+    /// or every packed/sparse switch whose payload lands at the end of the
+    /// method rejects emission despite all executable paths returning.
+    #[test]
+    fn aot_switch_payload_alignment_nop_compiles() {
+        let Some(mut aot) = super::Aot::new() else {
+            eprintln!("cranelift unavailable on host — skipping");
+            return;
+        };
+        // const/4 v0,#0
+        // packed-switch v0, payload@6 (case 0 -> return@4)
+        // return v0
+        // nop                      ; alignment padding
+        // packed-switch-payload    ; data, filtered from executable insns
+        let code = ovelo_dex::CodeItem {
+            registers_size: 1,
+            ins_size: 0,
+            outs_size: 0,
+            debug_info_off: 0,
+            insns: vec![
+                0x0012, // const/4 v0, #0
+                0x002b, 0x0005, 0x0000, // packed-switch v0, +5 -> payload@6
+                0x000f, // return v0
+                0x0000, // nop padding
+                0x0100, 0x0001, 0x0000, 0x0000, 0x0003, 0x0000, // one case: key0 -> +3
+            ],
+            tries: vec![],
+            handlers: vec![],
+        };
+        aot.compile(9, &code);
+        let f = aot
+            .get(9)
+            .expect("return before switch-payload padding compiles");
+        let mut regs = [0i64; 1];
+        let mut trap = 0u8;
+        let got = unsafe { f(regs.as_mut_ptr(), &mut trap) };
+        assert_eq!(trap, 0, "no trap");
+        assert_eq!(got, 0, "case/default both reach the same return");
     }
 
     /// AOT trap pin (cont.7329): division by zero in compiled code
