@@ -54612,3 +54612,26 @@ process restart (contrast: spencerpages/weatherusa/recknoningskills onboarding
 flags DID persist — write persistence is app/path-dependent, needs lane
 investigation of apply() vs commit() paths). Screenshot:
 docs/app-screenshots/com.dimtion.shaarlier-checkbox-toggle-<hash>.png.
+
+## cont.8365 — applist verified 115 (passive-system; enumeration ground-truthed)
+
+App 115: `net.stargw.applist`. "User Apps" list renders installed apps with
+decoded icons, display names, versions and package names. GROUND-TRUTH CHECK:
+all 10 visible packages match ~/.ovelo/store/apps exactly — com.terokarvinen.x54ask,
+dev.x56.verify, com.github.ashutoshgngwr.tenbitclockwidget (display truncated),
+eu.quelltext.counting, com.lolo.io.onelist, org.og8.a1tox, com.dasp.worldcup2026,
+org.secuso.privacyfriendly2048, org.andstatus.game2048, nl.eventinfra.wifisetup.
+Version strings (1.1.2/0.1.3/2.2-1/1.3/1.5.3/1.00/1.4.2/1.16.2/0.37) and correct
+alphabetical ordering by display name. PackageManager enumeration + metadata +
+icon decode + sort chain verified against filesystem truth. Screenshot:
+docs/app-screenshots/net-stargw-applist-enumeration-<hash>.png.
+
+## cont.8366 — secuso memory: board renders but card-flip input dead (not counted)
+
+`org.secuso.privacyfriendlymemory`: clickview NEW GAME hit=true → game board
+appears with Pairs 0/8 + Tries 0 counters and card backs — unlike dame (blank
+board) the cards DO composite. But two probes of coordinate taps on cards never
+flipped one (Tries stays 0) — custom-view input pin again (spacetraderclassic
+class, cont.8273b). Layout defect pinned: the card grid renders as a single
+clipped vertical column instead of a grid — GridLayout/RecyclerView column-count
+or width-measure defect, new evidence for the layout-defect class.
