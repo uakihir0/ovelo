@@ -55760,3 +55760,14 @@ stalls on an async/permission path; NOT counted, canary for a future fix.
 indistinguishable bundled-vs-live, not counted). `miccah.mpvremote` draws a
 real remote-control UI (seekbar, LIBRARY, subtitle toggle, ytsearch field)
 but needs a network mpv host — unverifiable here.
+
+## cont.8465 — fedilab openmaps verified 138 (passive-network; live OSM tiles)
+
+App 138: `app.fedilab.openmaps` renders a full OpenStreetMap of the
+Americas — correct geography (Hudson Bay, Great Lakes, Gulf of Mexico),
+country labels Canada/United States/México/Colombia/Perú at correct zoom,
+1000 km scale bar, OSM attribution line, and the app's native overlay
+toolbar (zoom +/-, my-location, layers, info, share, help). Live tile
+fetch → decode → map composite chain verified — third fediverse-app hit
+(blorpblorp 136, mobilizon 137). Interaction (pan/zoom gestures)
+unverified. Screenshot: docs/app-screenshots/app-fedilab-openmaps-osm-render-<hash>.png.
