@@ -63358,6 +63358,84 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// zip read-direction wire compat: an archive written by the system
+    /// zip tool must read back through the runtime ZipFile exactly.
+    #[test]
+    fn probe_zip_read_wire_compat() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // build a zip with the system tool — inside the guest-visible
+        // filesystem mapping (the runtime sandboxes host paths through
+        // fspath, so writing the host temp dir directly is invisible)
+        let probe_dir = std::env::temp_dir().join("ovelo-zipread");
+        let _ = std::fs::remove_dir_all(&probe_dir);
+        std::fs::create_dir_all(probe_dir.join("src")).unwrap();
+        std::fs::write(probe_dir.join("src/sysentry.txt"), b"written by system zip").unwrap();
+        let mk = std::process::Command::new("zip")
+            .arg("-q")
+            .arg("-j")
+            .arg(probe_dir.join("sys.zip"))
+            .arg(probe_dir.join("src/sysentry.txt"))
+            .output();
+        if mk.map(|o| !o.status.success()).unwrap_or(true) {
+            panic!("system zip creation failed");
+        }
+        // translate the guest path to its host backing and copy the
+        // system-built archive there
+        let guest_path = "/ovelo-zipread-sys.zip".to_string();
+        let host_path = super::fspath(&vm, &guest_path);
+        if let Some(parent) = host_path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::copy(probe_dir.join("sys.zip"), &host_path).unwrap();
+        const ZF: &str = "Ljava/util/zip/ZipFile;";
+        const ZE: &str = "Ljava/util/zip/ZipEntry;";
+        let zf = crate::jdk::host(&mut vm, ZF, crate::value::HostState::Empty);
+        let pj = crate::jdk::jstr(&mut vm, &guest_path);
+        let r = crate::jdk::call(&mut vm, ZF, "<init>", "(Ljava/lang/String;)V", &[zf, pj]);
+        assert!(r.is_ok(), "zipfile ctor");
+        let nj = crate::jdk::jstr(&mut vm, "sysentry.txt");
+        let er = crate::jdk::call(&mut vm, ZF, "getEntry", "", &[zf, nj]);
+        let entry = match er {
+            Ok(Some(Some(v))) => {
+                assert!(v != V::Ref(0), "entry must be non-null for sysentry.txt");
+                v
+            }
+            other => panic!("getEntry unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ir = crate::jdk::call(&mut vm, ZF, "getInputStream", "", &[zf, entry]);
+        let is = match ir {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInputStream unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // read all bytes
+        let mut content = Vec::new();
+        for _ in 0..64 {
+            let rr = crate::jdk::call(&mut vm, "Ljava/io/InputStream;", "read", "", &[is]);
+            match rr {
+                Ok(Some(Some(v))) => {
+                    let x = crate::jdk::i32v(v);
+                    if x < 0 {
+                        break;
+                    }
+                    content.push(x as u8);
+                }
+                other => panic!("read unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+        assert_eq!(content, b"written by system zip", "system-zip content exact through runtime");
+    }
+
     /// zip wire compatibility: what ZipOutputStream writes must be
     /// readable by the system unzip with exact contents — the central
     /// directory, CRCs and local headers all have to be right.

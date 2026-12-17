@@ -56723,3 +56723,9 @@ Stages 7+8 landed together:
 
 2839 dexrt tests green, clippy 0. 15/15 fp lane pins including the two
 new string lanes first-try.
+
+cont.8577: zip read-direction wire compat verified — system-built zip
+reads exactly through the runtime ZipFile. Pin-artifact lesson: probe
+files MUST be written at fspath-translated locations — the runtime
+sandboxes host paths, so untranslated temp writes are invisible (the
+"zero entries" red was the sandbox doing its job).
