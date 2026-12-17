@@ -56825,3 +56825,6 @@ with an empty sig skips overload discrimination — positional-add fell
 through to append-of-index producing a false defect alarm; pins MUST
 pass real java signatures ("(ILjava/lang/Object;)V" etc) like dex
 bytecode does.
+
+cont.8594: StringBuilder mutation-sequence oracle fuzz — 20 rounds x 40
+interleaved append/insert/delete/replace exact against reference model.

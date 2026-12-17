@@ -22081,3 +22081,82 @@ mod format_float_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod sb_mutseq_fuzz_tests {
+
+    /// StringBuilder mutation-sequence oracle fuzz: interleaved append/
+    /// insert/delete/replace against a rust String reference model.
+    #[test]
+    fn fuzz_stringbuilder_mutation_sequence() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let mut seed = 0x5bb1fu64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let sb = crate::jdk::host(&mut vm, SB, crate::value::HostState::StrBuf(String::new()));
+            let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+            let mut model: Vec<char> = Vec::new();
+            let pieces = ["a", "bc", "def"];
+            for _op in 0..40 {
+                match rng() % 4 {
+                    0 => {
+                        let piece = pieces[(rng() % 3) as usize];
+                        let pj = crate::jdk::jstr(&mut vm, piece);
+                        let _ = crate::jdk::call(&mut vm, SB, "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;", &[sb, pj]);
+                        model.extend(piece.chars());
+                    }
+                    1 => {
+                        // insert at random position
+                        let pos = rng() as usize % (model.len() + 1);
+                        let piece = pieces[(rng() % 3) as usize];
+                        let pj = crate::jdk::jstr(&mut vm, piece);
+                        let _ = crate::jdk::call(&mut vm, SB, "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb, V::I32(pos as i32), pj]);
+                        for (i, c) in piece.chars().enumerate() {
+                            model.insert(pos + i, c);
+                        }
+                    }
+                    2 if model.len() >= 2 => {
+                        // delete range
+                        let start = rng() as usize % (model.len() - 1);
+                        let end = (start + 1 + rng() as usize % (model.len() - start)).min(model.len());
+                        let _ = crate::jdk::call(&mut vm, SB, "delete", "(II)Ljava/lang/StringBuilder;", &[sb, V::I32(start as i32), V::I32(end as i32)]);
+                        model.drain(start..end);
+                    }
+                    3 if model.len() >= 2 => {
+                        // replace range
+                        let start = rng() as usize % (model.len() - 1);
+                        let end = (start + 1 + rng() as usize % (model.len() - start)).min(model.len());
+                        let piece = pieces[(rng() % 3) as usize];
+                        let pj = crate::jdk::jstr(&mut vm, piece);
+                        let _ = crate::jdk::call(&mut vm, SB, "replace", "(IILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb, V::I32(start as i32), V::I32(end as i32), pj]);
+                        model.splice(start..end, piece.chars());
+                    }
+                    _ => {}
+                }
+            }
+            let tr = crate::jdk::call(&mut vm, SB, "toString", "", &[sb]);
+            match tr {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    let want: String = model.iter().collect();
+                    assert_eq!(got, want, "builder oracle round {round}");
+                }
+                other => panic!("toString unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
+}
