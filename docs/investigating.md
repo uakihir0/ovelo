@@ -54982,3 +54982,11 @@ cont.8385: guest Comparable.compareTo natural-ordering dispatch pinned
 (constant-0 compareTo collapses a TreeSet of distinct guest objects to
 size 1 — proves dispatch). The comparison-dispatch family audit is now
 closed across Comparator/Comparable/sort/ordered-set/ordered-map lanes.
+
+cont.8386 (defect #244): InflaterInputStream decoded EVERYTHING as raw
+deflate — java's no-Inflater constructor uses a default Inflater in
+ZLIB-WRAPPED mode, so every standard zlib stream threw ZipException.
+Now: Inflater-less construction zlib-decodes; an Inflater argument's
+nowrap state selects raw mode. The pre-existing probe had mirrored the
+wrong assumption (raw-deflate oracle) — corrected to java-accurate zlib
+oracle bytes, same lesson family as the lowestSetBit misnomer mirror.

@@ -29873,11 +29873,33 @@ fn inflater_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option
                 if let V::Ref(inner_h) = inner {
                     if inner_h != 0 {
                         let compressed = stream_read_all(vm, inner_h)?;
-                        let mut decoder =
-                            flate2::read::DeflateDecoder::new(compressed.as_slice());
+                        // java: the no-Inflater constructor uses a DEFAULT
+                        // Inflater — zlib-wrapped format — while an
+                        // Inflater argument carries its own nowrap mode.
+                        // Decoding everything as raw deflate rejected every
+                        // standard zlib stream (defect #244).
+                        let zlib_wrapped = match args.get(2).copied() {
+                            Some(V::Ref(infh)) if infh != 0 => match vm.heap.get(infh) {
+                                Some(Obj::Host {
+                                    state: HostState::Inflater(st),
+                                    ..
+                                }) => st.zlib_header,
+                                _ => true,
+                            },
+                            _ => true,
+                        };
                         let mut plain = Vec::new();
                         use std::io::Read as _;
-                        if decoder.read_to_end(&mut plain).is_err() {
+                        let decode_result = if zlib_wrapped {
+                            let mut decoder =
+                                flate2::read::ZlibDecoder::new(compressed.as_slice());
+                            decoder.read_to_end(&mut plain)
+                        } else {
+                            let mut decoder =
+                                flate2::read::DeflateDecoder::new(compressed.as_slice());
+                            decoder.read_to_end(&mut plain)
+                        };
+                        if decode_result.is_err() {
                             return Err(vm.throw_builtin(
                                 "Ljava/util/zip/ZipException;",
                                 "invalid deflate stream",
@@ -49229,13 +49251,18 @@ mod inflater_rt_probe_tests {
         crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
     }
 
-    /// InflaterInputStream decompression: raw deflate bytes decode to
-    /// the original content — compressed wire format reading.
+    /// InflaterInputStream decompression: java's no-Inflater constructor
+    /// uses a DEFAULT Inflater — ZLIB-WRAPPED format, not raw deflate
+    /// (this test once pinned raw deflate, mirroring the implementation
+    /// defect #244; corrected to java-accurate zlib oracle bytes).
     #[test]
     fn probe_inflater_decode() {
         let mut vm = avm();
-        // python zlib raw deflate of b"hello": compression oracle bytes
-        let compressed: Vec<u8> = vec![0xcb, 0x48, 0xcd, 0xc9, 0xc9, 0x07, 0x00];
+        // zlib-wrapped compression of b"hello": 78 9c header + deflate
+        // payload + adler32 trailer (oracle: python zlib.compress).
+        let compressed: Vec<u8> = vec![
+            0x78, 0x9c, 0xcb, 0x48, 0xcd, 0xc9, 0xc9, 0x07, 0x00, 0x06, 0x2c, 0x02, 0x15,
+        ];
         let bais = host(
             &mut vm,
             "Ljava/io/ByteArrayInputStream;",
@@ -49260,7 +49287,7 @@ mod inflater_rt_probe_tests {
                 panic!("runaway");
             }
         }
-        assert_eq!(out, b"hello", "deflate decode exact");
+        assert_eq!(out, b"hello", "zlib-wrapped decode exact");
     }
 }
 
@@ -60058,6 +60085,71 @@ mod charset_report_probe_tests {
         let _ = crate::jdk::call(&mut vm, DEC, "onMalformedInput", "", &[d, rep]);
         let r2 = crate::jdk::call(&mut vm, DEC, "decode", "", &[d, bb2]);
         assert!(r2.is_err(), "REPORT mode throws on malformed input");
+    }
+}
+
+#[cfg(test)]
+mod inflater_stream_fuzz_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// InflaterInputStream chunk-boundary fuzz: random payloads compressed
+    /// with zlib must read back byte-exact through small read buffers.
+    #[test]
+    fn fuzz_inflater_stream_chunks() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut rng: u64 = 0xabcdef01;
+        let mut next = move || {
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (rng >> 33) as u32
+        };
+        use std::io::Write as _;
+        for round in 0..8 {
+            let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes.clone()).unwrap()).unwrap();
+            let payload_len = 50 + (next() % 300) as usize;
+            let payload: Vec<u8> = (0..payload_len).map(|_| (next() % 256) as u8).collect();
+            let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+            enc.write_all(&payload).unwrap();
+            let compressed = enc.finish().unwrap();
+            // feed compressed bytes through a byte-array input stream
+            let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", HostState::Bytes(std::rc::Rc::new(compressed), 0));
+            const IIS: &str = "Ljava/util/zip/InflaterInputStream;";
+            let iis = host(&mut vm, IIS, HostState::Empty);
+            let r = crate::jdk::call(&mut vm, IIS, "<init>", "", &[iis, is]);
+            assert!(r.is_ok(), "round {round}: inflater stream init");
+            // read byte-at-a-time (worst-case chunking)
+            let mut got: Vec<u8> = Vec::new();
+            for _ in 0..payload_len + 20 {
+                match crate::jdk::call(&mut vm, IIS, "read", "", &[iis]) {
+                    Ok(Some(Some(v))) => {
+                        let n = i32v(v);
+                        if n < 0 {
+                            break;
+                        }
+                        got.push(n as u8);
+                    }
+                    _ => panic!("round {round}: read unresolved"),
+                }
+                if got.len() >= payload_len {
+                    break;
+                }
+            }
+            assert_eq!(
+                got.len(),
+                payload.len(),
+                "round {round}: byte count matches"
+            );
+            assert_eq!(got, payload, "round {round}: byte-exact content");
+        }
     }
 }
 
