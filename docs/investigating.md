@@ -55318,3 +55318,7 @@ structure — H/L alternate every ~6h05-6h20, consistent with lunar tidal period
 (3) heights plausible Auckland range 0.4-3.4m with realistic daily inequality;
 (4) dates roll month correctly. Harmonic tide prediction arithmetic chain live.
 Screenshot: docs/app-screenshots/com-palliser-nztides-auckland-table-<hash>.png.
+
+cont.8416: BlockingDeque put/takeFirst/takeLast family — blocking shapes
+map onto the deque ends in the cooperative model (take/takeFirst pull
+the FRONT; empty-queue blocking collapses to the poll approximation).

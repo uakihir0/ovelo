@@ -3408,6 +3408,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
         let deque_insert = matches!(
             name,
             "add" | "addFirst" | "addLast" | "offer" | "offerFirst" | "offerLast" | "push"
+            | "putFirst" | "putLast" | "put"
         );
         if deque_insert && rdesc.contains("ArrayDeque") {
             let elem_null = matches!(args.get(1), Some(V::Ref(0)) | None);
@@ -4062,7 +4063,8 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 None => Some(Some(V::I32(0))),
             }
         }
-        "removeFirst" | "removeLast" | "pop" | "poll" | "pollFirst" | "pollLast" => {
+        "removeFirst" | "removeLast" | "pop" | "poll" | "pollFirst" | "pollLast"
+        | "take" | "takeFirst" | "takeLast" => {
             let stack_pop =
                 name == "pop" && vm.assignable_desc(&class_of(vm, args[0]), "Ljava/util/Stack;");
             let pq_idx = if name == "poll" && is_pq_obj(vm, args[0]) {
@@ -4090,7 +4092,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 } else {
                     V::Ref(0)
                 }
-            } else if matches!(name, "removeFirst" | "poll" | "pollFirst")
+            } else if matches!(name, "removeFirst" | "poll" | "pollFirst" | "take" | "takeFirst")
                 || (name == "pop" && !stack_pop)
             {
                 if l.is_empty() {
