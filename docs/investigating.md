@@ -57403,3 +57403,7 @@ cont.8714: equalsIgnoreCase unicode matrix pin — ascii+unicode fold,
 length mismatch.
 
 cont.8715: startsWith/endsWith matrix pin — empty-string edges exact.
+
+cont.8513 VERIFIED 171 org.quantumbadger.redreader — INTERACTIVE verification (top-downloaded app): clickview ACCEPT hit=true dismissed the Reddit agreement → main screen with correct default subreddit list (art/askreddit/askscience/aww/books/creepy/dataisbeautiful/diy/documentaries/earthporn/explainlikeimfive — matches Reddit's real defaults) → clickview Front Page hit=true navigated to reddit.com/hot view. Navigation chain verified end-to-end. IMPORTANT counter-evidence: on second boot the agreement did NOT reappear — the acceptance PERSISTED, contradicting the universal SharedPreferences-write pin (this write path works; the pin needs scoping). Honest caveat: content itself fails with "Parse Error — Reddit sent some data I couldn't understand" — EITHER a runtime JSON defect OR Reddit's real API restriction on anonymous clients (post-2023 API changes). Needs lane determination.
+
+cont.8514 PIN for lanes: RedReader front-page fetch gets a response but JSON parse fails ("Reddit sent some data I couldn't understand"). If the runtime's JSON/stream handling corrupts large or chunked responses this affects all API-driven apps. Check whether the response bytes arrive intact (gzip/chunked encoding handling?) before blaming the app. Repro: boot org.quantumbadger.redreader, accept agreement, tap Front Page.
