@@ -60648,3 +60648,99 @@ mod bytebuffer_endian_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod zipfile_read_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// ZipFile read path: write a deflated archive through ZipOutputStream,
+    /// read entries back through ZipFile.getInputStream — byte-exact.
+    #[test]
+    fn probe_zipfile_read_roundtrip() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const ZOS: &str = "Ljava/util/zip/ZipOutputStream;";
+        let baos = host(&mut vm, BAOS, HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let zos = host(&mut vm, ZOS, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ZOS, "<init>", "", &[zos, baos]);
+        let payload = b"zip file read-back verification payload payload payload";
+        let en = jstr(&mut vm, "data.bin");
+        let entry = host(&mut vm, "Ljava/util/zip/ZipEntry;", HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/zip/ZipEntry;", "<init>", "", &[entry, en]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "putNextEntry", "", &[zos, entry]);
+        for b in payload {
+            let _ = crate::jdk::call(&mut vm, ZOS, "write", "", &[zos, V::I32(*b as i32)]);
+        }
+        let _ = crate::jdk::call(&mut vm, ZOS, "closeEntry", "", &[zos]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "finish", "", &[zos]);
+        let archive: Vec<u8> = match vm.heap.get(match baos { V::Ref(h) => h, _ => 0 }) {
+            Some(crate::value::Obj::Host {
+                state: HostState::Bytes(b, _),
+                ..
+            }) => b.as_ref().clone(),
+            _ => panic!("baos state"),
+        };
+        // write archive to a real file and open through ZipFile
+        use std::io::Write as _;
+        static CTR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        // fspath resolution: the runtime sandbox-maps guest paths —
+        // fixtures must be written at the RESOLVED host location.
+        let path = format!(
+            "/data/local/ovelo-zfprobe-{}-{}.zip",
+            std::process::id(),
+            CTR.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        );
+        let host_p = super::fspath(&vm, &path);
+        if let Some(par) = std::path::Path::new(&host_p).parent() {
+            let _ = std::fs::create_dir_all(par);
+        }
+        std::fs::File::create(&host_p)
+            .unwrap()
+            .write_all(&archive)
+            .unwrap();
+        const ZF: &str = "Ljava/util/zip/ZipFile;";
+        let jp = jstr(&mut vm, &path);
+        let zf = host(&mut vm, ZF, HostState::Empty);
+        let r = crate::jdk::call(&mut vm, ZF, "<init>", "", &[zf, jp]);
+        assert!(r.is_ok(), "zipfile opens");
+        let ename = jstr(&mut vm, "data.bin");
+        let ze = match crate::jdk::call(&mut vm, ZF, "getEntry", "", &[zf, ename]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getEntry unresolved"),
+        };
+        assert!(matches!(ze, V::Ref(h) if h != 0), "entry found");
+        let is = match crate::jdk::call(&mut vm, ZF, "getInputStream", "", &[zf, ze]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getInputStream unresolved"),
+        };
+        let mut out: Vec<u8> = Vec::new();
+        for _ in 0..payload.len() + 10 {
+            match crate::jdk::call(&mut vm, "Ljava/io/InputStream;", "read", "", &[is]) {
+                Ok(Some(Some(v))) => {
+                    let n = i32v(v);
+                    if n < 0 {
+                        break;
+                    }
+                    out.push(n as u8);
+                }
+                _ => panic!("read unresolved"),
+            }
+            if out.len() >= payload.len() {
+                break;
+            }
+        }
+        let _ = std::fs::remove_file(&host_p);
+        assert_eq!(out, payload, "zipfile read-back byte-exact");
+    }
+}
+

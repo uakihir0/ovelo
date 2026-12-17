@@ -55135,3 +55135,10 @@ bottom nav with My apps badge 150. The app-hiding dialog is up again (the
 not-persisting dismiss flag, consistent with the prefs-write pin). No regression
 from the recent lane wave. Screenshot:
 docs/app-screenshots/org-fdroid-fdroid-categories-regression-pass-<hash>.png.
+
+cont.8399: ZipFile read path verified end-to-end — deflated entries
+written through ZipOutputStream read back byte-exact through
+getEntry+getInputStream on a real file (fspath-resolution fixture
+discipline reconfirmed: guest paths must be written at the RESOLVED
+host location, and string replaces need positional scoping — a generic
+literal replace hit production code again, caught by compile).
