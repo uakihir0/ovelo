@@ -55572,3 +55572,10 @@ getDefault minted a fresh object per call, breaking reference-identity
 caching (the fw_singleton class of defect). Both sites now singletons;
 identity pinned. CertificateFactory.getInstance freshness reviewed as
 spec-tolerated (no identity contract in java for cert factories).
+
+cont.8452: defect numbering for this session's constant-answer audit
+fixes — #248 SSLSocketFactory/SocketFactory getDefault fresh-per-call
+(identity-semantics class, fw_singleton), #249 Selector.isOpen constant
+true + Selector.open() coverage gap, #250 xmlpull isWhitespace constant
+false in the DOM-backed lane. compat.md refreshed to 250 defects /
+~2792 tests.
