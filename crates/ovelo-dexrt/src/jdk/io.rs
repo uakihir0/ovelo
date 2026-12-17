@@ -62965,6 +62965,57 @@ mod ec_carrier_probe_tests {
 mod files_attr_probe_tests {
 
 
+
+    /// read path end-to-end: write bytes, reopen, read them back
+    /// through the channel machinery.
+    #[test]
+    fn probe_filechannel_read_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const F: &str = "Ljava/nio/file/Files;";
+        const FC: &str = "Ljava/nio/channels/FileChannel;";
+        let guest = "/data/local/tmp/ovelo-fc-rr.bin";
+        let hp = crate::jdk::io::fspath(&vm, guest);
+        if let Some(par) = hp.parent() {
+            let _ = std::fs::create_dir_all(par);
+        }
+        std::fs::write(&hp, b"roundtrip-data").unwrap();
+        let path = crate::jdk::host(&mut vm, "Ljava/nio/file/Path;", crate::value::HostState::Path(guest.into()));
+        let opts = crate::jdk::arr(&mut vm, "Ljava/nio/file/OpenOption;", vec![]);
+        let ch = match crate::jdk::call(&mut vm, F, "newByteChannel", "", &[path, opts]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("channel unresolved"),
+        };
+        // read into a buffer
+        let buf = crate::jdk::host(&mut vm, "Ljava/nio/ByteBuffer;", crate::value::HostState::Bytes(std::rc::Rc::new(vec![0u8; 64]), 0));
+        let r = crate::jdk::call(&mut vm, FC, "read", "", &[ch, buf]);
+        match r {
+            Ok(Some(Some(V::I32(n)))) => assert_eq!(n, 14, "14 bytes read"),
+            other => panic!("read unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // position advanced
+        let pos = crate::jdk::call(&mut vm, FC, "position", "", &[ch]);
+        match pos {
+            Ok(Some(Some(V::I64(14)))) => {}
+            other => panic!("position must be 14: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // next read is EOF → -1
+        let r2 = crate::jdk::call(&mut vm, FC, "read", "", &[ch, buf]);
+        match r2 {
+            Ok(Some(Some(V::I32(-1)))) => {}
+            other => panic!("EOF must answer -1: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
     /// truncate shrinks the file; transferTo moves bytes channel→
     /// channel without disturbing the source position.
     #[test]

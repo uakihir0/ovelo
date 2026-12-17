@@ -56412,3 +56412,6 @@ ships the GapComposer-era runtime plus the embedded
 runtime/external/kotlinx immutable collections, all pure dex. Positive
 pin: dex-backed SnapshotIdSet leaf lanes; negative pin:
 runtime/collection stays filtered.
+
+cont.8525: FileChannel read round-trip oracle — byte counts, position
+advancement, EOF -1 all verified end-to-end.
