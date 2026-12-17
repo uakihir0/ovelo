@@ -246,6 +246,42 @@ pub(crate) fn call(
         keyspec_call(vm, class, name, args)?
     } else if class == "Ljavax/crypto/spec/GCMParameterSpec;" {
         gcmspec_call(vm, name, args)?
+    } else if class == "Ljavax/crypto/spec/DHParameterSpec;" {
+        // value carrier: (P, G [, l]) — Diffie-Hellman group parameters
+        // round-trip by reference (corpus scan: ~130 refs across the
+        // DH spec family).
+        match name {
+            "<init>" => {
+                if let Some(V::Ref(h)) = args.first().copied() {
+                    if let Some(p) = args.get(1).copied() {
+                        pseudo_set(vm, h, P_DATA, p);
+                    }
+                    if let Some(g) = args.get(2).copied() {
+                        pseudo_set(vm, h, P_DATA2, g);
+                    }
+                    if let Some(l) = args.get(3).copied() {
+                        pseudo_set(vm, h, P_DATA4, l);
+                    }
+                }
+                Some(None)
+            }
+            "getP" | "getG" => {
+                let key = if name == "getP" { P_DATA } else { P_DATA2 };
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, key),
+                    _ => None,
+                }).unwrap_or(V::Ref(0));
+                Some(Some(v))
+            }
+            "getL" => {
+                let v = args.first().and_then(|a| match a {
+                    V::Ref(h) => pseudo_get(vm, *h, P_DATA4),
+                    _ => None,
+                }).map(i32v).unwrap_or(0);
+                Some(Some(V::I32(v)))
+            }
+            _ => None,
+        }
     } else if class == "Ljava/security/AlgorithmParameters;" {
         // java carrier: getInstance(alg) mints, init(spec|bytes) stores,
         // getParameterSpec reads the spec back, getEncoded returns the

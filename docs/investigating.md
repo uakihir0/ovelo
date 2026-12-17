@@ -56083,3 +56083,8 @@ cont.8484: AlgorithmParameters lane — getInstance/init(spec|bytes)/
 getParameterSpec/getEncoded/getAlgorithm carrier semantics. JOSE/jwt
 GCM parameter passing reads through these; previously completely
 unresolved (corpus scan: 60+ refs on init alone).
+
+cont.8485: DHParameterSpec value carrier — (P, G, l) round-trip by
+reference. The scan-driven crypto-spec batch continues; RSAKey/
+ECKey/DSA key introspection requires actual key-material modeling and
+stays scoped out.
