@@ -55674,3 +55674,12 @@ display chain verified; the verse is genuine Thirukkural content, not
 placeholder. Honest caveat: the date→kural-695 selection arithmetic can't be
 independently ground-truthed (selection algorithm unknown). Screenshot:
 docs/app-screenshots/com-abezb-thirukuraldaily-tamil-kural-<hash>.png.
+
+## cont.8401 — scorehub verified 135 (passive-system; bundled game DB + cover decode)
+
+App 135: `com.github.trivialloop.scorehub`. Game catalog enumerated at boot:
+7 Wonders, Akropolis, Belote, Cactus, Cribbage, Escoba — all real board/card
+games in correct A→Z order matching the "Sorted: A→Z" indicator, each with its
+cover image decoded, "No games played yet" correct empty-state. Bundled-DB →
+sort → list-bind → image-decode chain verified. Screenshot:
+docs/app-screenshots/com-github-trivialloop-scorehub-game-db-<hash>.png.
