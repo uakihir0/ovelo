@@ -24119,3 +24119,113 @@ mod startsends_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod quant_probe_tests {
+
+    /// Regex quantifier bounds matrix: {n} exact, {n,} open, {n,m}
+    /// range — match counts exact.
+    #[test]
+    fn probe_regex_quantifier_bounds() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mch = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        assert_eq!(mch(&mut vm, "a{3}", "aaa"), 1, "exact 3");
+        assert_eq!(mch(&mut vm, "a{3}", "aa"), 0, "exact 3 short");
+        assert_eq!(mch(&mut vm, "a{3}", "aaaa"), 0, "exact 3 long");
+        assert_eq!(mch(&mut vm, "a{2,}", "aa"), 1, "open min hit");
+        assert_eq!(mch(&mut vm, "a{2,}", "aaaaa"), 1, "open many");
+        assert_eq!(mch(&mut vm, "a{2,}", "a"), 0, "open short");
+        assert_eq!(mch(&mut vm, "a{2,4}", "aa"), 1, "range min");
+        assert_eq!(mch(&mut vm, "a{2,4}", "aaaa"), 1, "range max");
+        assert_eq!(mch(&mut vm, "a{2,4}", "aaaaa"), 0, "range over");
+        assert_eq!(mch(&mut vm, "a{2,4}", "a"), 0, "range under");
+    }
+
+}
+#[cfg(test)]
+mod pquote_probe_tests {
+
+    /// Pattern.quote literal escaping: metacharacters in the quoted
+    /// string match literally, not as regex.
+    #[test]
+    fn probe_pattern_quote_literal() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        // quote("a.b") — the dot must match literally
+        let qj = crate::jdk::jstr(&mut vm, "a.b");
+        let qr = crate::jdk::call(&mut vm, P, "quote", "(Ljava/lang/String;)Ljava/lang/String;", &[qj]);
+        let quoted = match qr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("quote unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[quoted]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("compile unresolved"),
+        };
+        // literal "a.b" matches
+        let ij = crate::jdk::jstr(&mut vm, "a.b");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher unresolved"),
+        };
+        let m1 = crate::jdk::call(&mut vm, M, "matches", "", &[mobj]);
+        match m1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "literal matches"),
+            _ => panic!("matches unresolved"),
+        }
+        // "axb" does NOT match — dot is literal not wildcard
+        let ij2 = crate::jdk::jstr(&mut vm, "axb");
+        let mr2 = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij2]);
+        let mobj2 = match mr2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher2"),
+        };
+        let m2 = crate::jdk::call(&mut vm, M, "matches", "", &[mobj2]);
+        match m2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "wildcard suppressed by quote"),
+            _ => panic!("matches2 unresolved"),
+        }
+    }
+
+}
