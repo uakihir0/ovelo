@@ -23775,3 +23775,50 @@ mod idhash_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod intern_probe_tests {
+
+    /// String.intern canonicalization: two distinct-but-equal strings
+    /// intern to the SAME object — the contract string-keyed caches
+    /// depend on.
+    #[test]
+    fn probe_string_intern_identity() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        // build "ab" two ways so they're distinct objects
+        let j1 = crate::jdk::jstr(&mut vm, "ab");
+        // second jstr may or may not intern at construction — intern both
+        let r1 = crate::jdk::call(&mut vm, S, "intern", "", &[j1]);
+        let i1 = match r1 {
+            Ok(Some(Some(v))) => v,
+            other => panic!("intern unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // construct a fresh equal string via substring trick
+        let src = crate::jdk::jstr(&mut vm, "xab");
+        let sub = crate::jdk::call(&mut vm, S, "substring", "(I)Ljava/lang/String;", &[src, V::I32(1)]);
+        let j2 = match sub {
+            Ok(Some(Some(v))) => v,
+            other => panic!("substring unresolved"),
+        };
+        let r2 = crate::jdk::call(&mut vm, S, "intern", "", &[j2]);
+        let i2 = match r2 {
+            Ok(Some(Some(v))) => v,
+            other => panic!("intern2 unresolved"),
+        };
+        match (i1, i2) {
+            (V::Ref(a), V::Ref(b)) => assert_eq!(a, b, "intern canonicalizes identity"),
+            _ => panic!("intern non-ref"),
+        }
+    }
+
+}

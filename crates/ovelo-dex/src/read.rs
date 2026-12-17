@@ -444,7 +444,7 @@ mod mutf8_oracle_tests {
 /// signed negative values.
 #[cfg(test)]
 mod leb128_oracle_tests {
-    use super::Reader;
+    use super::R as Reader;
 
     #[test]
     fn probe_uleb128_matrix() {

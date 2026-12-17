@@ -57351,3 +57351,6 @@ cont.8507 input-script boot regression CONFIRMED: bullseye scripted probe — no
 
 cont.8706: MUTF-8 decoder oracle matrix + mutation fuzz — widths,
 C0 80 NUL, surrogate combining, truncation rejection exact.
+
+cont.8706: LEB128 oracle matrix — canonical encodings, overflow,
+signed negatives.
