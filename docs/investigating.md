@@ -56934,3 +56934,7 @@ space-padding exact for random signs/widths.
 
 cont.8617: String.hashCode formula fuzz — 31x+c with i32 overflow
 semantics exact across random strings.
+
+cont.8618: Inflater reverse wire fuzz — python-zlib-compressed randoms
+decompress byte-exact through the runtime. Deflate wire-compat verified
+in both directions.
