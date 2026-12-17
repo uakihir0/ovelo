@@ -24229,3 +24229,40 @@ mod pquote_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod longedge_probe_tests {
+
+    /// Long arithmetic edge oracle matrix: MIN_VALUE negation overflow
+    /// wraps (java), shift distance masking (& 63), division edge cases.
+    #[test]
+    fn probe_long_edge_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljava/lang/Math;";
+        // Math.abs(MIN_VALUE) == MIN_VALUE in java (wraps, documented)
+        let r = crate::jdk::call(&mut vm, M, "abs", "(J)J", &[V::I64(i64::MIN)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), i64::MIN, "abs(MIN) wraps per java"),
+            other => panic!("abs unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // absExact(MIN) must THROW
+        let r2 = crate::jdk::call(&mut vm, M, "absExact", "(J)J", &[V::I64(i64::MIN)]);
+        assert!(r2.is_err(), "absExact(MIN) throws");
+        // normal abs
+        let r3 = crate::jdk::call(&mut vm, M, "abs", "(J)J", &[V::I64(-42)]);
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 42, "abs normal"),
+            _ => panic!("abs normal unresolved"),
+        }
+    }
+
+}

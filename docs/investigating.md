@@ -57440,3 +57440,5 @@ vs android.view.KeyEvent constants.
 
 cont.8726: coordinate translator oracle pins — retina scaling, Y-flip,
 inset compensation exact.
+
+cont.8727: Long edge matrix pin — abs(MIN) wraps, absExact throws.
