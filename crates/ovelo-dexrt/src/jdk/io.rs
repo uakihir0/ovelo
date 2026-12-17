@@ -63360,6 +63360,50 @@ mod files_attr_probe_tests {
 
 
 
+
+    /// JSON cross-compat: runtime JSONObject serialization must parse
+    /// through python's reference json implementation to an equal
+    /// structure.
+    #[test]
+    fn probe_json_python_crosscheck() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const JO: &str = "Lorg/json/JSONObject;";
+        // parse a document then re-serialize
+        let src = r#"{"name":"test","num":42,"nested":{"arr":[1,2,3]},"esc":"quote\"inside"}"#;
+        let sj = crate::jdk::jstr(&mut vm, src);
+        let jo = crate::jdk::host(&mut vm, JO, crate::value::HostState::Map(vec![]));
+        let r = crate::jdk::call(&mut vm, JO, "<init>", "(Ljava/lang/String;)V", &[jo, sj]);
+        assert!(r.is_ok(), "json ctor resolves");
+        let tr = crate::jdk::call(&mut vm, JO, "toString", "", &[jo]);
+        let out = match tr {
+            Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+            other => panic!("json toString unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        assert!(out.contains("name"), "json output produced");
+        // structural equality through python
+        let chk = std::process::Command::new("python3")
+            .arg("-c")
+            .arg("import json,sys; a=json.loads(sys.argv[1]); b=json.loads(sys.argv[2]); sys.exit(0 if a==b else 1)")
+            .arg(src)
+            .arg(&out)
+            .output();
+        match chk {
+            Ok(o) if o.status.success() => {}
+            Ok(_) => panic!("python json structural mismatch: runtime emitted {out:?}"),
+            Err(e) => panic!("python spawn: {e}"),
+        }
+    }
+
     /// XML serializer cross-compat: runtime-generated documents must
     /// parse cleanly through xmllint — well-formedness, escaping and
     /// structure proven externally.

@@ -56738,3 +56738,6 @@ payload exact.
 
 cont.8580: XML serialization cross-verified through xmllint — runtime
 documents are externally well-formed.
+
+cont.8581: JSON cross-verified through python's reference implementation —
+structural equality with escape handling.
