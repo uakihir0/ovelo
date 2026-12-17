@@ -21483,3 +21483,50 @@ mod string_format_depth_tests {
         }
     }
 }
+#[cfg(test)]
+mod regex_evil_probe_tests {
+
+    /// regex catastrophic-backtracking resistance: nested-quantifier
+    /// evil patterns must terminate promptly (no exponential blowup)
+    /// even when they fail to match.
+    #[test]
+    fn probe_regex_evil_pattern_termination() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        let start = std::time::Instant::now();
+        let mut engaged = 0u32;
+        for (pat, input) in [
+            ("(a+)+$", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaX"),
+            ("(a|aa)+$", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaX"),
+            ("(.*)*b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+        ] {
+            let pj = crate::jdk::jstr(&mut vm, pat);
+            let cr = crate::jdk::call(&mut vm, P, "compile", "", &[pj]);
+            if let Ok(Some(Some(cp))) = cr {
+                let ij = crate::jdk::jstr(&mut vm, input);
+                let mr = crate::jdk::call(&mut vm, P, "matcher", "", &[cp, ij]);
+                match mr {
+                    Ok(Some(Some(m))) => {
+                        engaged += 1;
+                        // must terminate — the assert is on wall time below
+                        let _ = crate::jdk::call(&mut vm, "Ljava/util/regex/Matcher;", "matches", "", &[m]);
+                    }
+                    other => panic!("matcher unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                }
+            }
+        }
+        assert!(start.elapsed().as_secs() < 10, "evil patterns must terminate promptly, took {:?}", start.elapsed());
+        assert_eq!(engaged, 3, "all three evil patterns engaged");
+    }
+
+}

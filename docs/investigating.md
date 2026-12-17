@@ -56560,3 +56560,6 @@ tests green, clippy 0 errors.
 
 cont.8551: String.format depth verified — width/left-align/zero-pad/
 hex/precision specifiers all correct; nothing unresolved.
+
+cont.8552: regex catastrophic-backtracking resistance verified — nested-
+quantifier evil patterns terminate instantly (non-vacuity-engaged).
