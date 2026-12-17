@@ -1121,6 +1121,38 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             Some(prev)
         }
         "getParentNode" => Some(parent),
+        "getOwnerDocument" => {
+            // walk the parent chain to the document node (type 9).
+            let mut cur = parent;
+            let mut hops = 0;
+            while let V::Ref(ph) = cur {
+                if ph == 0 || hops > 256 {
+                    break;
+                }
+                match dom_parts(vm, ph) {
+                    Some((9, _, _, _, _, _, _)) => {
+                        cur = V::Ref(ph);
+                        break;
+                    }
+                    Some((_, _, _, _, _, par, _)) => {
+                        cur = par;
+                        hops += 1;
+                    }
+                    None => break,
+                }
+                if hops > 256 {
+                    cur = V::Ref(0);
+                    break;
+                }
+            }
+            Some(cur)
+        }
+        "hasAttributes" => {
+            let has = dom_parts(vm, h)
+                .map(|(_, _, _, attrs, _, _, _)| !attrs.is_empty())
+                .unwrap_or(false);
+            Some(V::I32(has as i32))
+        }
         "removeChild" => {
             let victim = args.get(1).copied().unwrap_or(V::Ref(0));
             if let Some(Obj::Host {

@@ -55289,3 +55289,6 @@ the chain (instanceof/checkcast would have broken). The audit only sees
 LITERAL host(vm, "L..." sites — classes materialized via host(vm, class)
 variables escape it; the xpath arms' existing classes were invisible to
 the audit all along (coverage-gap in the audit itself, noted).
+
+cont.8413: DOM Node.getOwnerDocument (parent-chain walk to type-9) and
+hasAttributes bean batch.
