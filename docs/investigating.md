@@ -57012,3 +57012,7 @@ drops-trailing/negative-keeps-all all exact.
 
 cont.8639: fail-fast iterator fuzz — structural mutation during live
 iteration throws CME on every round (throw-count proven).
+
+cont.8492 VERIFIED 158 org.billthefarmer.buses — UK bus-times app, passive network verification: live OpenStreetMap of Great Britain fully rendered with correct geography (all major cities correctly placed), correct road-network overlay, working tile compositing across zoom tiles, 110 km scale bar, OSM attribution. Honest caveat: actual bus-time queries not verified (requires location/interaction).
+
+cont.8493 anothermonitor PIN for lanes (proc filesystem emulation incomplete): process monitor enumerates itself as "Pid: 1" (init!) instead of its real pid, and Memory reads 0kB. /proc emulation returns wrong/zero values for process stats. Blocks all system-monitor apps. Repro: boot org.anothermonitor.
