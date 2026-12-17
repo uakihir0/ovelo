@@ -54862,3 +54862,27 @@ cont.8376: InetAddress.isLinkLocalAddress implemented (169.254.0.0/16,
 fe80::/10 — zero-config networking range) closing the java.net scan
 residue; the JDK inventory scans are now comprehensively clean across
 String/StringBuilder/UUID/Objects/regex/atomic/CF/net/io/time/math.
+
+## cont.8373 — fossify musicplayer verified 118 (passive-system; MediaStore ground-truthed)
+
+App 118: `org.fossify.musicplayer`. Folder list shows "Download 1 Track / Music
+4 Tracks" — GROUND-TRUTH CHECK against shared-storage: Music/ contains exactly
+4 audio files (seed-tone-1/2/3.wav + testtone.m4a) and Download/ exactly 1
+(qso-again--2026-12-12--07:10:33.wav). Counts match perfectly. Mini-player shows
+the qso track by correct display name (stem without extension) with icon and
+play control. MediaStore scan → folder aggregation → track metadata chain
+verified against filesystem truth. Honest caveats: PLAYBACK untested — fossify
+is compose, taps never navigated (input pin); this is enumeration-only evidence.
+Screenshot: docs/app-screenshots/org-fossify-musicplayer-mediastore-enum-<hash>.png.
+
+## cont.8374 — c3nav verified 119 (passive-data; venue vector map renders)
+
+App 119: `de.c3nav.droid`. Indoor-navigation map renders the event venue:
+Hall 3 / Hall H building footprints with interior room detail, colored area
+overlays, alphanumeric grid ruler (A-U x 1-12), working zoom control cluster,
+floor switcher (4/2/1/0/-1), 100m scale bar, search box with mic. Vector map
+data → tile/feature render chain live with correct cartographic detail (halls
+match the real 37c3venue layout). Honest caveats: passive class — pan/zoom/search
+interactivity untested (custom-canvas input pin); whether data was fetched or
+bundled is undetermined, either way the render pipeline is real.
+Screenshot: docs/app-screenshots/de-c3nav-droid-venue-map-<hash>.png.
