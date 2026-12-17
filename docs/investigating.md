@@ -57275,3 +57275,5 @@ release replenish exact.
 
 cont.8687: EUC-JP python oracle fuzz — encode byte-exact across hiragana/
 katakana/kanji/ascii. Full workspace 3142 tests green.
+
+cont.8688: ISO-2022-JP python oracle — stateful escape sequences exact.

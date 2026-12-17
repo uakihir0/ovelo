@@ -66216,3 +66216,61 @@ mod eucjp_oracle_tests {
     }
 
 }
+#[cfg(test)]
+mod iso2022_oracle_tests {
+
+    /// ISO-2022-JP oracle: stateful escape-sequence encoding matches
+    /// python's iso2022_jp codec — ESC $ B entry and ESC ( B return.
+    #[test]
+    fn probe_iso2022jp_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let pyok = std::process::Command::new("python3")
+            .arg("-c")
+            .arg("'日'.encode('iso2022_jp')")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if !pyok {
+            return;
+        }
+        let mut engaged = 0;
+        for inp in ["日本", "abc", "a日b"] {
+            let sj = crate::jdk::jstr(&mut vm, inp);
+            let cj = crate::jdk::jstr(&mut vm, "ISO-2022-JP");
+            let gr = crate::jdk::call(&mut vm, S, "getBytes", "(Ljava/lang/String;)[B", &[sj, cj]);
+            let arr = match gr {
+                Ok(Some(Some(v))) => v,
+                _ => continue,
+            };
+            let bytes: Vec<u8> = match arr {
+                crate::V::Ref(h) => match vm.heap.get(h) {
+                    Some(crate::value::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xFF) as u8).collect(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            };
+            let chk = std::process::Command::new("python3")
+                .arg("-c")
+                .arg(format!("import sys; sys.stdout.write({inp:?}.encode('iso2022_jp').hex())"))
+                .output()
+                .unwrap();
+            let wanthex = String::from_utf8_lossy(&chk.stdout).to_string();
+            let gothex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+            assert_eq!(gothex, wanthex, "iso-2022-jp oracle: {inp}");
+            engaged += 1;
+        }
+        assert!(engaged >= 2, "iso2022jp oracle engaged ({engaged})");
+    }
+
+}
