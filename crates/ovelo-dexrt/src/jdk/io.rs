@@ -10514,6 +10514,37 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 Some(jstr(vm, &path))
             }
             "toAbsolutePath" => Some(host(vm, class, HostState::Path(path))),
+            "toRealPath" => {
+                // java: the canonical absolute — existence-checked
+                // (NoSuchFileException when absent) with dot segments
+                // collapsed. Symlink resolution happens host-side at
+                // open time through the sandbox mapping; the guest-side
+                // answer is the lexical canonical form.
+                let hp = fspath(vm, &path);
+                if !hp.exists() {
+                    return Err(throw_fs(vm, "Ljava/nio/file/NoSuchFileException;", &path));
+                }
+                let absolute = if path.starts_with('/') {
+                    path.clone()
+                } else {
+                    let cwd = std::env::var("PWD").unwrap_or_else(|_| "/".into());
+                    format!("{cwd}/{path}")
+                };
+                let mut out: Vec<&str> = vec![];
+                for seg in absolute.split('/') {
+                    match seg {
+                        "" | "." => {}
+                        ".." => {
+                            if out.last().is_some_and(|x| *x != "..") {
+                                out.pop();
+                            }
+                        }
+                        x => out.push(x),
+                    }
+                }
+                let canon = format!("/{}", out.join("/"));
+                Some(host(vm, class, HostState::Path(canon)))
+            }
             "normalize" => {
                 // Lexical dot-segment collapse (java contract — no
                 // filesystem access): "." segments drop, ".." cancels
@@ -61979,5 +62010,54 @@ mod simple_file_visitor_probe_tests {
             }
             other => panic!("visitFile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
         }
+    }
+}
+
+#[cfg(test)]
+mod realpath_probe_tests {
+    /// Path.toRealPath (corpus scan: 15 refs): existence-checked,
+    /// dot-segment-collapsed canonical answer; missing paths throw
+    /// NoSuchFileException per java.
+    #[test]
+    fn probe_to_real_path() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/nio/file/Path;";
+        // existing: /data/local/tmp maps sandbox-side — write through
+        // the host mapping first
+        let guest = "/data/local/tmp/ovelo-realpath-test.bin";
+        let hp = crate::jdk::io::fspath(&vm, guest);
+        if let Some(par) = hp.parent() {
+            let _ = std::fs::create_dir_all(par);
+        }
+        std::fs::write(&hp, b"x").unwrap();
+        let dotted = crate::jdk::host(&mut vm, P, crate::value::HostState::Path(format!("/data/local/tmp/./sub/../ovelo-realpath-test.bin")));
+        let r = crate::jdk::call(&mut vm, P, "toRealPath", "", &[dotted]);
+        let canon = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toRealPath unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // read the path text back through toString
+        let ts = crate::jdk::call(&mut vm, P, "toString", "", &[canon]);
+        match ts {
+            Ok(Some(Some(v))) => {
+                let text = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(text, "/data/local/tmp/ovelo-realpath-test.bin", "canonical: {text}");
+            }
+            _ => panic!("toString unresolved"),
+        }
+        // missing path throws
+        let missing = crate::jdk::host(&mut vm, P, crate::value::HostState::Path("/data/local/tmp/definitely-absent-zzz".into()));
+        let r2 = crate::jdk::call(&mut vm, P, "toRealPath", "", &[missing]);
+        assert!(r2.is_err(), "missing path must throw NoSuchFileException");
     }
 }

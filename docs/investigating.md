@@ -56103,3 +56103,10 @@ run reversal — oracle-pinned on a mixed-level permutation). The
 corpus method-scan punch list is now: serialization (scoped out),
 javax.mail/awt (ship-in-app/scoped out), crypto key introspection
 (needs key-material modeling), SPI base constructors (low value).
+
+cont.8488: Path.toRealPath — existence-checked lexical canonicalization
+(NoSuchFileException for missing paths, dot-segment collapse); host
+symlink resolution documented as happening at open time. SPI base
+constructors (CipherSpi et al) verified benign-void: unresolved
+super.<init> stubs null which IS correct for empty constructors —
+the scan hit is invocation volume, not a defect.
