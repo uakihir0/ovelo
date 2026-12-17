@@ -56129,3 +56129,18 @@ ObjectFloatMap.get stays on the host fallback (Navigation3 z-index
 registration) and does not lane. This exhausts the owner-filter loosening
 frontier: everything still filtered is host-canonicalized, deliberately
 coupled (coroutines), or host-integrated framework code.
+
+cont.8490: corpus method-scan punch list closure analysis — after
+scope-filtering (serialization/javax.mail/awt/key-material/SSLEngine/
+NIO-nonblocking), the residual 14 are: setAccessible/isAccessible
+(verified deliberate-modeling: access control is unenforced runtime-
+wide so constant-true is the consistent answer), Throwable-family
+inherited methods (false positives of the class-aware heuristic —
+printStackTrace/getMessage/initCause resolve through the Throwable
+lane), ScheduledExecutorService.schedule/execute (funnel covers the
+package — false positive), SelectionKey.cancel (inside the
+NIO-nonblocking scope-cut), BasicFileAttributes.fileKey (java permits
+null), StreamSupport.stream (deferred — needs re-entrant guest
+spliterator draining machinery). The method-level corpus scan is
+CLOSED: every implementable non-scoped gap through the top-2000 is
+either implemented or documented-deferred with rationale.
