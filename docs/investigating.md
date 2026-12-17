@@ -55926,3 +55926,14 @@ JSON → parse → list bind → thumbnail decode chain verified — fifth
 social-feed hit. Honest defect: header shows raw "{fa-refresh}"
 (format-placeholder leak, known class). Screenshot:
 docs/app-screenshots/au-com-wallaceit-reddinator-live-reddit-<hash>.png.
+
+## cont.8473 — farrelltonsolar gauge fidelity positive; fosdem wedge
+
+`ca.farrelltonsolar.classic` (solar charge-controller monitor) renders
+its five custom-canvas analog gauges with full fidelity: needle pointers,
+numbered tick rings, colored arc zones, brushed-metal backing — a custom
+instrumentation view compositing correctly (all 0.0 — needs a Bluetooth
+controller, unverifiable). Contrast-pin for the custom-canvas family.
+`be.digitalia.fosdem` shows "No data available" — schedule DB populate
+wedge. `ca.chancehorizon.paseo` correct date math (Dec 17, 2026,
+"Week (Sun - Sat)") under a welcome overlay.
