@@ -65065,3 +65065,73 @@ mod aes_openssl_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod hmac_fuzz_tests {
+
+    /// HMAC-SHA256 cross-implementation fuzz: runtime MACs match
+    /// python hmac for random keys/messages.
+    #[test]
+    fn fuzz_hmac_python_crosscheck() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MAC: &str = "Ljavax/crypto/Mac;";
+        const SK: &str = "Ljavax/crypto/spec/SecretKeySpec;";
+        let mut seed = 0x1a5c4u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..8 {
+            let klen = 1 + rng() as usize % 80;
+            let key: Vec<u8> = (0..klen).map(|_| (rng() % 256) as u8).collect();
+            let mlen = 1 + rng() as usize % 150;
+            let payload: Vec<u8> = (0..mlen).map(|_| (rng() % 256) as u8).collect();
+            let karr = crate::jdk::arr(&mut vm, "B", key.iter().map(|b| V::I32(*b as i32)).collect());
+            let algj = crate::jdk::jstr(&mut vm, "HmacSHA256");
+            let sk = crate::jdk::host(&mut vm, SK, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, SK, "<init>", "([BLjava/lang/String;)V", &[sk, karr, algj]);
+            let mj = crate::jdk::jstr(&mut vm, "HmacSHA256");
+            let mac = match crate::jdk::call(&mut vm, MAC, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Mac;", &[mj]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("mac getInstance unresolved round {round}"),
+            };
+            let ir = crate::jdk::call(&mut vm, MAC, "init", "", &[mac, sk]);
+            assert!(ir.is_ok(), "mac init round {round}");
+            let parr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i32)).collect());
+            let dr = crate::jdk::call(&mut vm, MAC, "doFinal", "([B)[B", &[mac, parr]);
+            let got: Vec<u8> = match dr {
+                Ok(Some(Some(V::Ref(ah)))) => match vm.heap.get(ah) {
+                    Some(crate::Obj::Array { data, .. }) => data.iter().map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                    _ => panic!("not array round {round}"),
+                },
+                other => panic!("doFinal unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            };
+            let khex: String = key.iter().map(|b| format!("{b:02x}")).collect();
+            let phex: String = payload.iter().map(|b| format!("{b:02x}")).collect();
+            let chk = std::process::Command::new("python3")
+                .arg("-c")
+                .arg("import hmac,hashlib,sys; print(hmac.new(bytes.fromhex(sys.argv[1]), bytes.fromhex(sys.argv[2]), hashlib.sha256).hexdigest())")
+                .arg(&khex)
+                .arg(&phex)
+                .output();
+            match chk {
+                Ok(o) if o.status.success() => {
+                    let want_hex = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                    let got_hex: String = got.iter().map(|b| format!("{b:02x}")).collect();
+                    assert_eq!(got_hex, want_hex, "hmac oracle round {round} klen={klen}");
+                }
+                _ => panic!("python oracle failed round {round}"),
+            }
+        }
+    }
+
+}

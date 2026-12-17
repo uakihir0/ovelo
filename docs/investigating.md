@@ -56892,3 +56892,6 @@ exercised).
 
 cont.8604: AES-CBC cross-implementation fuzz — runtime ciphertexts
 decrypt exactly through openssl with random keys/ivs/payloads.
+
+cont.8605: HMAC-SHA256 cross-implementation fuzz — matches python hmac
+across random keys/messages including over-blocksize keys.
