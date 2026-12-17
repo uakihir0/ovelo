@@ -56971,3 +56971,13 @@ cont.8628: charset decode-direction fuzz — iconv-encoded bytes decode
 exact through the runtime (engagement-proven, non-vacuous).
 
 cont.8491 VERIFIED 157 net.gaast.giggity — conference schedule app, passive date-logic verification: real conferences with correct real-world dates (40C3 27–30 Dec 2026 matches the actual CCC congress dates; IETF 127 San Francisco 14–20 Nov 2026) AND the Later/Over section split is computed correctly against today (18 Dec 2026): Nov events under "Over", Dec 27+ events under "Later". Date arithmetic + list rendering chain live. Honest caveat: cannot prove the conference list itself is network-fetched vs bundled, and no interaction verified.
+
+cont.8629: defect #256 — Deflater level constructor poisoned nowrap:
+the ctor took the LAST int arg as the nowrap flag, so every
+Deflater(level) construction (levels 1-9 all nonzero) produced RAW
+deflate instead of the java-default zlib format — streams no standard
+inflater could read. The wire fuzz caught it: compressed head was a
+raw stored-block (01 53 00) instead of zlib magic (78 xx). Fixed by
+discriminating ctor overloads on arg count; level now stored for the
+deflate lane too. Compression-level matrix fuzz (1/6/9) decompresses
+exactly through python zlib.

@@ -33192,11 +33192,21 @@ fn deflater_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     };
     Ok(Some(match name {
         "<init>" => {
-            let nowrap = args.iter().skip(1).rev().find_map(|v| match v {
-                V::I32(x) => Some(*x != 0),
-                _ => None,
-            }).unwrap_or(false);
+            // java ctor shapes: Deflater(), Deflater(level),
+            // Deflater(level, nowrap) — discriminate on arg count. The
+            // earlier last-int-wins scan misread the one-arg LEVEL as
+            // nowrap, so every levelled construction produced raw
+            // deflate instead of zlib format (defect #256).
+            let level = args.get(1).map(|v| i32v(*v)).unwrap_or(-1);
+            let nowrap = if args.len() >= 3 {
+                args.get(2).map(|v| i32v(*v) != 0).unwrap_or(false)
+            } else {
+                false
+            };
             pseudo_set(vm, this, P_DATA, V::I32(nowrap as i32));
+            if level >= 0 && level <= 9 {
+                pseudo_set(vm, this, u32::MAX - 1543, V::I32(level));
+            }
             let empty = byte_arr(vm, &[]);
             pseudo_set(vm, this, P_DATA2, empty);
             pseudo_set(vm, this, P_DATA3, V::I32(1));
@@ -65571,6 +65581,85 @@ mod zip_reverse_fuzz_tests {
                 }
                 assert_eq!(got.len(), data.len(), "entry {name} length round {round}");
                 assert_eq!(&got, data, "entry {name} byte-exact round {round}");
+            }
+        }
+    }
+
+}
+#[cfg(test)]
+mod deflate_levels_fuzz_tests {
+
+    /// Compression-level matrix fuzz: levels 1/6/9 all produce zlib-
+    /// compatible output decompressing exactly through python.
+    #[test]
+    fn fuzz_deflate_levels_zlib() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/util/zip/Deflater;";
+        let mut seed = 0x1e9e11u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for level in [1, 6, 9] {
+            let len = 30 + rng() as usize % 100;
+            let payload: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+            let d = crate::jdk::host(&mut vm, D, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, D, "<init>", "(I)V", &[d, V::I32(level)]);
+            assert!(cr.is_ok(), "deflater ctor level {level}");
+            let arr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i32)).collect());
+            let _ = crate::jdk::call(&mut vm, D, "setInput", "([B)V", &[d, arr]);
+            let _ = crate::jdk::call(&mut vm, D, "finish", "", &[d]);
+            // drain deflate output — loop until finished() since a
+            // single deflate() call may not flush everything
+            let outcap = 4096;
+            let outarr = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); outcap]);
+            let mut compressed: Vec<u8> = Vec::new();
+            for _drain in 0..20 {
+                let dr = crate::jdk::call(&mut vm, D, "deflate", "([B)I", &[d, outarr]);
+                let n = match dr {
+                    Ok(Some(Some(v))) => crate::jdk::i32v(v) as usize,
+                    other => panic!("deflate unresolved level {level}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                };
+                if n > 0 {
+                    let chunk: Vec<u8> = match vm.heap.get(if let V::Ref(h) = outarr { h } else { 0 }) {
+                        Some(crate::Obj::Array { data, .. }) => data.iter().take(n).map(|v| (crate::jdk::i32v(*v) & 0xff) as u8).collect(),
+                        _ => panic!("outarr read"),
+                    };
+                    compressed.extend_from_slice(&chunk);
+                }
+                let fr = crate::jdk::call(&mut vm, D, "finished", "", &[d]);
+                if let Ok(Some(Some(fv))) = fr {
+                    if crate::jdk::i32v(fv) != 0 {
+                        break;
+                    }
+                }
+                if n == 0 {
+                    break;
+                }
+            }
+            assert!(!compressed.is_empty(), "compressed output non-empty level {level}");
+            let hexdata: String = compressed.iter().map(|b| format!("{b:02x}")).collect();
+            let chk = std::process::Command::new("python3")
+                .arg("-c")
+                .arg("import zlib,sys; sys.stdout.buffer.write(zlib.decompress(bytes.fromhex(sys.argv[1])))")
+                .arg(&hexdata)
+                .output();
+            match chk {
+                Ok(o) if o.status.success() => {
+                    assert_eq!(o.stdout, payload, "zlib recovers exact level {level}");
+                }
+                Ok(o) => panic!("zlib REJECTED level {level}: {}", String::from_utf8_lossy(&o.stderr)),
+                Err(e) => panic!("python spawn: {e}"),
             }
         }
     }
