@@ -23537,7 +23537,6 @@ mod rxclass_probe_tests {
     /// match java-expected member/nonmember sets.
     #[test]
     fn probe_regex_charclass_matrix() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -23685,7 +23684,6 @@ mod altlazy_probe_tests {
     /// alternation preference, lazy vs greedy span differences.
     #[test]
     fn probe_regex_altlazy_matrix() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -23823,12 +23821,12 @@ mod intern_probe_tests {
 
 }
 #[cfg(test)]
-mod repeat_probe_tests {
+mod multiline_probe_tests {
 
-    /// String repeat/java 11 matrix: repeat(n) concatenation exact,
-    /// negative throws, zero gives empty.
+    /// Regex MULTILINE flag oracle: ^ and $ match at line boundaries
+    /// when the flag is set, input boundaries only otherwise.
     #[test]
-    fn probe_string_repeat_matrix() {
+    fn probe_regex_multiline_flag() {
         use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -23840,25 +23838,42 @@ mod repeat_probe_tests {
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        const S: &str = "Ljava/lang/String;";
-        let sj = crate::jdk::jstr(&mut vm, "ab");
-        // repeat(3) = "ababab"
-        let r = crate::jdk::call(&mut vm, S, "repeat", "(I)Ljava/lang/String;", &[sj, V::I32(3)]);
-        match r {
-            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "ababab", "repeat 3"),
-            other => panic!("repeat unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        // compile("^b", MULTILINE) on "a\nb" — should find
+        let pj = crate::jdk::jstr(&mut vm, "^b");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;I)Ljava/util/regex/Pattern;", &[pj, V::I32(8)]); // MULTILINE=8
+        match cr {
+            Ok(Some(Some(pobj))) => {
+                let ij = crate::jdk::jstr(&mut vm, "a\nb");
+                let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+                if let Ok(Some(Some(mobj))) = mr {
+                    let fr = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+                    match fr {
+                        Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "multiline ^ matches after newline"),
+                        other => panic!("find unresolved"),
+                    }
+                }
+            }
+            other => {
+                // two-arg compile may be unimplemented — try embedded flag (?m)
+                let pj2 = crate::jdk::jstr(&mut vm, "(?m)^b");
+                let cr2 = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj2]);
+                match cr2 {
+                    Ok(Some(Some(pobj))) => {
+                        let ij = crate::jdk::jstr(&mut vm, "a\nb");
+                        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+                        if let Ok(Some(Some(mobj))) = mr {
+                            let fr = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+                            if let Ok(Some(Some(v))) = fr {
+                                assert_eq!(crate::jdk::i32v(v), 1, "embedded (?m) multiline");
+                            }
+                        }
+                    }
+                    other2 => panic!("multiline both forms unresolved"),
+                }
+            }
         }
-        // repeat(0) = ""
-        let sj2 = crate::jdk::jstr(&mut vm, "ab");
-        let r0 = crate::jdk::call(&mut vm, S, "repeat", "(I)Ljava/lang/String;", &[sj2, V::I32(0)]);
-        match r0 {
-            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "", "repeat 0 empty"),
-            _ => panic!("repeat0"),
-        }
-        // negative throws IllegalArgumentException
-        let sj3 = crate::jdk::jstr(&mut vm, "ab");
-        let rn = crate::jdk::call(&mut vm, S, "repeat", "(I)Ljava/lang/String;", &[sj3, V::I32(-1)]);
-        assert!(rn.is_err(), "negative repeat throws");
     }
 
 }

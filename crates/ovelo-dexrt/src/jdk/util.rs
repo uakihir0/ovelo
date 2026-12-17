@@ -8898,7 +8898,6 @@ mod locale_probe_tests {
     /// contract that locale-sensitive apps depend on.
     #[test]
     fn probe_locale_category_split() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",

@@ -28155,7 +28155,6 @@ mod unmod_probe_tests {
     /// the backing map live.
     #[test]
     fn probe_unmodifiable_map_throws() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",

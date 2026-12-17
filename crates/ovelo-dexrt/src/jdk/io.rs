@@ -65887,7 +65887,6 @@ mod urlenc_pyoracle_tests {
     /// only self-round-trips.
     #[test]
     fn fuzz_urlencode_python_oracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -66117,7 +66116,6 @@ mod unmappable_probe_tests {
     /// raw high byte.
     #[test]
     fn probe_unmappable_encode_replace() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -66164,7 +66162,6 @@ mod eucjp_oracle_tests {
     /// byte-exactly for mappable chars.
     #[test]
     fn fuzz_eucjp_pyoracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -66223,7 +66220,6 @@ mod iso2022_oracle_tests {
     /// python's iso2022_jp codec — ESC $ B entry and ESC ( B return.
     #[test]
     fn probe_iso2022jp_oracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -66281,7 +66277,6 @@ mod utf16_oracle_tests {
     /// byte order incl. surrogate pairs, no BOM in the BE/LE variants.
     #[test]
     fn probe_utf16_endian_oracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -66323,7 +66318,6 @@ mod cesu8_probe_tests {
     /// java's wire format for DataOutput.
     #[test]
     fn probe_writeutf_surrogate_cesu8() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -66370,7 +66364,6 @@ mod mutf8_nul_probe_tests {
     /// zero byte) — java modified UTF-8 keeps strings NUL-free.
     #[test]
     fn probe_writeutf_nul_encoding() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -66418,7 +66411,6 @@ mod readutf_probe_tests {
     /// NUL survive write→read exactly (decode combines surrogate units).
     #[test]
     fn probe_readutf_reverse_roundtrip() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",

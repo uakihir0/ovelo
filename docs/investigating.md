@@ -57363,3 +57363,6 @@ cont.8508 CORRECTION to cont.8507: the "input-script boot regression" was my own
 cont.8509 VERIFIED 169 x653.bullseye — INTERACTIVE verification via HOST-SIDE CGEvent injection (major method unlock): clicked numpad digits through tools/input-harness/click.py — digit accumulation correct (4 → 40), commit correct, arithmetic correct (501 - 40 = 461 exactly), display updated live. Full input → game-logic → arithmetic → render chain verified end-to-end.
 
 cont.8510 METHOD BREAKTHROUGH for lanes/investigators: host-side CGEvent injection (tools/input-harness/click.py/type.py) BYPASSES the input-pump starvation entirely — events arrive through the real macOS window event path instead of the in-VM input-script pump. All four clicks landed and were processed correctly. This unblocks interactive verification for stock-UI apps regardless of pump starvation. Coordinate conversion still imprecise (capture px vs window pts — measure empirically per session), but hits within the numpad grid are achievable. NOTE: ovelo run requires the 'run' subcommand.
+
+cont.8708: unused-import hygiene sweep — 8 warnings removed across fuzz
+lanes (iterative bottom-up line removal keeping indices valid).

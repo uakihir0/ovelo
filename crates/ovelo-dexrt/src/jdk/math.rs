@@ -3181,7 +3181,6 @@ mod bigdec_pyfuzz_tests {
     /// python's decimal module — scale/significant-digit semantics.
     #[test]
     fn fuzz_bigdecimal_pyoracle() {
-        use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
