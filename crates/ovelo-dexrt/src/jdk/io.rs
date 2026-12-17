@@ -60289,3 +60289,54 @@ mod deflater_in_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod regex_lookaround_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Lookaround support: (?=...), (?!...), (?<=...), (?<!...) —
+    /// input-validation regexes in apps use these constantly.
+    #[test]
+    fn probe_regex_lookarounds() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let check = |vm: &mut crate::Vm, pat: &str, text: &str| -> i32 {
+            let p = jstr(vm, pat);
+            let t = jstr(vm, text);
+            let r = crate::jdk::call(
+                vm,
+                "Ljava/util/regex/Pattern;",
+                "matches",
+                "",
+                &[p, t],
+            );
+            match r {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => -1,
+            }
+        };
+        // matches() requires FULL input consumption — lookaheads consume
+        // nothing, so the oracle patterns must consume the tail too.
+        // positive lookahead: foo followed by bar
+        assert_eq!(check(&mut vm, "foo(?=bar)bar", "foobar"), 1, "positive lookahead hit");
+        assert_eq!(check(&mut vm, "foo(?=bar)baz", "foobaz"), 0, "positive lookahead miss");
+        // negative lookahead: foo NOT followed by bar, then any tail
+        assert_eq!(check(&mut vm, "foo(?!bar)baz", "foobaz"), 1, "negative lookahead hit");
+        assert_eq!(check(&mut vm, "foo(?!bar).{3}", "foobar"), 0, "negative lookahead miss");
+        // positive lookbehind: bar preceded by foo — full string
+        assert_eq!(check(&mut vm, "foo(?<=foo)bar", "foobar"), 1, "positive lookbehind hit");
+        assert_eq!(check(&mut vm, "x(?<=foo)bar", "xbar"), 0, "positive lookbehind miss");
+        // negative lookbehind
+        assert_eq!(check(&mut vm, "x(?<!foo)bar", "xbar"), 1, "negative lookbehind hit");
+        assert_eq!(check(&mut vm, "foo(?<!foo)bar", "foobar"), 0, "negative lookbehind miss");
+    }
+}
+

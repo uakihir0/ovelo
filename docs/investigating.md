@@ -55062,3 +55062,8 @@ walk now drops trailing nops before validation/emission, with a regression
 pin compiling and executing a packed-switch method whose payload follows
 such padding. Feeder census result: 1,953/2,000 (97.7%) -> 2,000/2,000
 (100.0%) sampled int-typed coded methods compile.
+
+cont.8389: regex lookaround matrix pinned — (?=)(?)(?<=)(?<!) all
+java-accurate through matches() full-consumption oracles (lookahead
+consumes nothing, so oracle patterns must consume the tail — the naive
+oracle shape fails on real java too; oracle accuracy lesson recurring).
