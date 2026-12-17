@@ -56658,3 +56658,6 @@ distinct across objects.
 
 cont.8565: BigDecimal compareTo/equals asymmetry pinned — scale-free
 comparison, scale-sensitive equality, hash consistency.
+
+cont.8566: Double.equals bit semantics pinned — NaN equals NaN,
++0.0/-0.0 distinct.

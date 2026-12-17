@@ -21644,6 +21644,52 @@ mod getclass_probe_tests {
 
 
 
+
+    /// Double.equals bit semantics: NaN equals NaN (unlike ==), and
+    /// +0.0 does NOT equal -0.0 (unlike ==) — the canonicalized-bits
+    /// contract hash containers depend on.
+    #[test]
+    fn probe_double_equals_bit_semantics() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/lang/Double;";
+        let vof = |vm: &mut crate::Vm, x: f64| -> V {
+            match crate::jdk::call(vm, D, "valueOf", "(D)Ljava/lang/Double;", &[V::F64(x)]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("valueOf unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        };
+        let nan1 = vof(&mut vm, f64::NAN);
+        let nan2 = vof(&mut vm, f64::NAN);
+        let er = crate::jdk::call(&mut vm, D, "equals", "", &[nan1, nan2]);
+        match er {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "NaN equals NaN in Double.equals"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        let zp = vof(&mut vm, 0.0);
+        let zn = vof(&mut vm, -0.0);
+        let er2 = crate::jdk::call(&mut vm, D, "equals", "", &[zp, zn]);
+        match er2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "+0.0 NOT equal -0.0 in Double.equals"),
+            other => panic!("equals2 unresolved"),
+        }
+        // compare consistency: hashEqual for equal NaNs
+        let h1 = crate::jdk::call(&mut vm, D, "hashCode", "", &[nan1]);
+        let h2 = crate::jdk::call(&mut vm, D, "hashCode", "", &[nan2]);
+        if let (Ok(Some(Some(x))), Ok(Some(Some(y)))) = (h1, h2) {
+            assert_eq!(crate::jdk::i32v(x), crate::jdk::i32v(y), "equal NaNs hash equal");
+        }
+    }
+
     /// hashCode/equals consistency across construction paths — equal
     /// objects must hash equal (the hash-container correctness floor).
     #[test]
