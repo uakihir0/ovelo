@@ -56256,3 +56256,5 @@ need their slow-case fallthrough preserved and are separate work.
 cont.8504: BasicPermission/Permission name+actions carriers —
 subclassing shapes covered (custom permission types in security-aware
 libraries).
+
+cont.8478 librelynx.lite VERIFIED 147 (passive-network). WebView renders the real live mojeek.com homepage: mojeek wordmark, "No Tracking. Just Search..." box with cursor, "Building the world's alternative search engine" community links, Focus/Search API/Mojeek cards — identical live content to privacybrowser/cookiesextractor veins. Browser chrome (URL bar, GO button, menu) intact. Screenshot app-librelynx-live-mojeek.
