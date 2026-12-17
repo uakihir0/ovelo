@@ -60340,3 +60340,40 @@ mod regex_lookaround_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod regex_backref_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Backreferences and possessive quantifiers — input-validation and
+    /// lexer regexes rely on both.
+    #[test]
+    fn probe_regex_backrefs_and_possessive() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let check = |vm: &mut crate::Vm, pat: &str, text: &str| -> i32 {
+            let p = jstr(vm, pat);
+            let t = jstr(vm, text);
+            match crate::jdk::call(vm, "Ljava/util/regex/Pattern;", "matches", "", &[p, t]) {
+                Ok(Some(Some(v))) => i32v(v),
+                _ => -1,
+            }
+        };
+        // backreference: (ab)\1 matches abab
+        assert_eq!(check(&mut vm, "(ab)\\1", "abab"), 1, "backref hit");
+        assert_eq!(check(&mut vm, "(ab)\\1", "abac"), 0, "backref miss");
+        // possessive: a++a can never match (possessive doesn't backtrack)
+        assert_eq!(check(&mut vm, "a++a", "aa"), 0, "possessive no backtrack");
+        // greedy control DOES backtrack
+        assert_eq!(check(&mut vm, "a+a", "aa"), 1, "greedy backtracks");
+    }
+}
+

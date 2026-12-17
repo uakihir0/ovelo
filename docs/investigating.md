@@ -55067,3 +55067,8 @@ cont.8389: regex lookaround matrix pinned — (?=)(?)(?<=)(?<!) all
 java-accurate through matches() full-consumption oracles (lookahead
 consumes nothing, so oracle patterns must consume the tail — the naive
 oracle shape fails on real java too; oracle accuracy lesson recurring).
+
+cont.8390: regex backreference + possessive-quantifier matrix pinned —
+(a)\1 matches aa-abab shapes correctly; possessive a++a never backtracks
+while greedy a+a does. The custom engine covers the hard corners
+input-validation and lexer regexes need.
