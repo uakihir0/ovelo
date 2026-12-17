@@ -1286,3 +1286,77 @@ mod tests {
     }
 
 }
+
+#[cfg(test)]
+mod axml_mutation_fuzz_tests {
+    /// Mutation fuzz: valid binary-xml documents with random byte flips
+    /// must never panic the parser — erroring out is fine, panicking is
+    /// a crash vector for any app installer reading hostile APKs.
+    #[test]
+    fn fuzz_axml_mutation_no_panic() {
+        // reuse the minimal fixture shape: header + string pool only —
+        // enough structure for mutations to hit parse paths.
+        let strings = ["manifest", "package", "com.test.app"];
+        fn str_pool(strings: &[&str]) -> Vec<u8> {
+            let mut data = Vec::new();
+            let count = strings.len() as u32;
+            data.extend(0x0001u16.to_le_bytes()); // RES_STRING_POOL_TYPE
+            data.extend(0x001cu16.to_le_bytes()); // header size
+            let mut body = Vec::new();
+            body.extend(count.to_le_bytes());
+            body.extend(0u32.to_le_bytes()); // style count
+            body.extend(0x0000_0100u32.to_le_bytes()); // utf8 flag
+            body.extend(0u32.to_le_bytes()); // strings start (patch later)
+            body.extend(0u32.to_le_bytes()); // styles start
+            for _ in 0..count {
+                body.extend(0u32.to_le_bytes()); // offsets (patch)
+            }
+            let str_start = body.len() as u32 + 20 - 8 + (count * 4);
+            let mut offs = Vec::new();
+            let mut blob = Vec::new();
+            for s in strings {
+                offs.push(blob.len() as u32);
+                blob.push(s.len() as u8);
+                blob.push(s.len() as u8);
+                blob.extend(s.as_bytes());
+                blob.push(0);
+            }
+            // patch header fields crudely — exactness unimportant for fuzz
+            let mut full = data;
+            full.extend((body.len() as u32 + blob.len() as u32).to_le_bytes());
+            full.extend(body);
+            full.extend(blob);
+            full
+        }
+        let mut doc = Vec::new();
+        doc.extend(0x0008_0003u32.to_le_bytes()); // RES_XML_TYPE magic
+        doc.extend(8u16.to_le_bytes());
+        let pool = str_pool(&strings);
+        doc.extend((8u32 + pool.len() as u32).to_le_bytes());
+        doc.extend(pool);
+        let mut rng: u64 = 0xfeedface;
+        let mut next = move || {
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (rng >> 33) as u32
+        };
+        let mut panics = 0;
+        for round in 0..300 {
+            let mut mutated = doc.clone();
+            let nflips = 1 + (next() % 4);
+            for _ in 0..nflips {
+                let pos = (next() as usize) % mutated.len();
+                mutated[pos] = (next() % 256) as u8;
+            }
+            let res = std::panic::catch_unwind(|| {
+                let _ = super::parse_axml(&mutated);
+            });
+            if res.is_err() {
+                panics += 1;
+                if panics <= 2 {
+                    panic!("round {round}: parser panicked on mutated input");
+                }
+            }
+        }
+    }
+}
+

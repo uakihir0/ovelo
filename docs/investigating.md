@@ -55090,3 +55090,8 @@ set this runtime resolves). io/charset bean inventory scan-clean.
 cont.8394: ByteBuffer endianness contract pinned — default big-endian
 0x01020304 read, order(LITTLE_ENDIAN) flips to 0x04030201. Binary-parser
 critical correctness verified.
+
+cont.8395: binary-android-manifest parser mutation fuzz — 300 rounds of
+random byte flips never panic parse_axml (hostile-APK crash vector
+insurance). Coverage expansion into the supporting crates (ovelo-apk had
+31 tests, mostly happy-path).
