@@ -57167,3 +57167,27 @@ cont.8671: Locale toLanguageTag pin — bcp47 format.
 
 cont.8672: zip central-directory mutation fuzz — 150 corrupted inputs
 never panic.
+
+cont.8649 — gate r76: 24/24 PASS, zero retries. Full validation of the
+fp tag-space collision fix (cont.8602) + stage 11: every gate that
+failed in the r75 cascade (coroshapes, reviewer, primtypeof, kser-stream,
+K-9 input family) passes clean. The renumbering+reservation+pin
+structure holds; no secondary regressions from the instance-backed
+string lanes or the stage-11 fp42-50 additions.
+
+cont.8650 — fp lane stage 12: fp61 AtomicInteger.get (host-only class,
+so receivers are always host-backed; the host arm is a
+width_coerce-identity I32 slot read — the lane mirrors the fp45 unbox
+shape exactly), fp62 Thread.getId (reads the minted P_THREAD_TID; the
+unminted first call falls through so the host mints exactly as before —
+bit-exact on both paths), fp63 ArrayList.<init>()V (observably empty:
+every host-arm branch keys on constructor parameters the ()V signature
+does not carry — comparator/sorted-set/copy-source — and the backing
+store mints lazily on first mutation either way, so skipping the frame
+is bit-exact; the super-constructor invocation inside subclass chains is
+the same no-op). K-9 volumes: AtomicInteger.get 9.3k, Thread.getId 21.7k
+(feeder), ArrayList.<init> 25.7k per window. Pin
+aot_fp_lane_atomic_and_threadid exercises all three with a hit counter;
+full suite green, clippy 0. Pin authoring note: vm.main_thread_h is 0 in
+a fresh test VM — the main thread object materializes lazily through
+jdk::main_thread().

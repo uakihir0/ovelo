@@ -1680,7 +1680,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
                 return raw[0];
             }
-            // fp==23 — `Long.rotateLeft(JI)`: Rust rotate_left masks the
+            // fp==52 — `Long.rotateLeft(JI)`: Rust rotate_left masks the
             // distance modulo the bit width exactly as the Java spec
             // requires, and the host arm is the same intrinsic. Wide value
             // in lane 0, int distance in lane 2.
@@ -1912,6 +1912,56 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                 }
                 return ((raw[0] ^ (raw[0] >> 32)) as i32) as i64;
+            }
+            // fp==61 — AtomicInteger.get: same host-slot read shape as
+            // fp45 intValue; non-slot or non-I32 receivers fall through.
+            if fp == 61 && nargs == 1 && !null_receiver {
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Slot(v),
+                    ..
+                }) = vm.heap.get(raw[0] as u32)
+                {
+                    if let V::I32(x) = v {
+                        let x = *x;
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return x as i64;
+                    }
+                }
+            }
+            // fp==62 — Thread.getId: the host mints the tid lazily into
+            // P_THREAD_TID on first query, so the lane only answers the
+            // already-minted case; unminted receivers fall through and
+            // the host mints exactly as before (bit-exact either way).
+            if fp == 62 && nargs == 1 && !null_receiver {
+                if let Some(V::I64(t)) = crate::jdk::pseudo_get(vm, raw[0] as u32, crate::jdk::P_THREAD_TID) {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return t;
+                }
+            }
+            // fp==63 — ArrayList.<init>()V: observably empty exactly as
+            // fp1 Object.<init> — see the compute-site comment.
+            {
+                static ALIC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let alic = *ALIC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_FP_ALIC").is_none()
+                });
+                if alic && fp == 63 && !null_receiver {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return 0;
+                }
             }
             // fp==17/18 — `Unsafe.getObjectVolatile/getObject`: receiver is
             // ignored by the implementation; lanes carry obj + wide offset.
@@ -13079,6 +13129,25 @@ impl Vm {
         }
         if s.0 == "Ljava/lang/Long;" && s.1 == "hashCode" && s.2 == "(J)I" {
             return 48;
+        }
+        // AtomicInteger.get: host-only class (no dex implementation
+        // exists, so receivers are always host-backed) and the host arm
+        // is a width_coerce-identity read of the I32 slot.
+        if s.0 == "Ljava/util/concurrent/atomic/AtomicInteger;" && s.1 == "get" && s.2 == "()I" {
+            return 61;
+        }
+        // Thread.getId: pure read once the tid is minted; the lane
+        // falls through on the minting first call.
+        if s.0 == "Ljava/lang/Thread;" && s.1 == "getId" && s.2 == "()J" {
+            return 62;
+        }
+        // ArrayList.<init>()V: the host arm is observably empty for the
+        // no-arg constructor — every branch keys on constructor params
+        // (comparator/sorted-set/copy sources) the ()V signature does
+        // not carry, and the backing store is minted lazily on first
+        // mutation either way, so skipping the frame is bit-exact.
+        if s.0 == "Ljava/util/ArrayList;" && s.1 == "<init>" && s.2 == "()V" {
+            return 63;
         }
         // SfKind family (encoded 20+kind) — same order as the original memo.
         // TAG SPACE RESERVATION: fp 21..=31 belong to this family
@@ -53939,6 +54008,172 @@ mod aot_invoke_tests {
     /// Assert the historically colliding pairs are now distinct, and that
     /// both sides still carry nonzero tags.
     #[test]
+    fn aot_fp_lane_atomic_and_threadid() {
+        method_flags("LFpAtRunner;", "probeAiGet", 0x9);
+        method_flags("LFpAtRunner;", "probeTid", 0x9);
+        method_flags("LFpAtRunner;", "probeAlInit", 0x9);
+        let atomic = C {
+            ext: false,
+            class: "Ljava/util/concurrent/atomic/AtomicInteger;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "get",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let arraylist = C {
+            ext: false,
+            class: "Ljava/util/ArrayList;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        };
+        let thread = C {
+            ext: false,
+            class: "Ljava/lang/Thread;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "getId",
+                lits: &[],
+                ret: "J",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpAtRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "probeAiGet",
+                    lits: &[],
+                    ret: "I",
+                    params: &["Ljava/util/concurrent/atomic/AtomicInteger;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x106e, 0x0000, 0x0001, // invoke-virtual {v1},get (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeAlInit",
+                    lits: &[],
+                    ret: "V",
+                    params: &["Ljava/util/ArrayList;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x1070, 0x0000, 0x0001, // invoke-direct {v1},<init> (patched)
+                        0x000e,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeTid",
+                    lits: &[],
+                    ret: "J",
+                    params: &["Ljava/lang/Thread;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x106e, 0x0000, 0x0001, // invoke-virtual {v1},getId (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[atomic, arraylist, thread, runner]);
+        let aim = ix.m("Ljava/util/concurrent/atomic/AtomicInteger;", "get") as u16;
+        let tidm = ix.m("Ljava/lang/Thread;", "getId") as u16;
+        // the two probes share the {v1} virtual shape — patch
+        // positionally in declaration order (get before getId).
+        let alim = ix.m("Ljava/util/ArrayList;", "<init>") as u16;
+        let mut seen = 0u32;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x106e {
+                seen += 1;
+                let m = if seen == 1 { aim } else { tidm };
+                bytes[i + 2..i + 4].copy_from_slice(&m.to_le_bytes());
+            }
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x1070 {
+                bytes[i + 2..i + 4].copy_from_slice(&alim.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 3, "stubs and runner must compile");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        // host-backed AtomicInteger with a ctor-seeded slot — the exact
+        // representation atomic_call's <init> produces.
+        let ai = crate::jdk::host(
+            &mut vm,
+            "Ljava/util/concurrent/atomic/AtomicInteger;",
+            crate::value::HostState::Slot(V::I32(77)),
+        );
+        // a thread object with the tid pre-minted (the steady state —
+        // the minting first call is the fallthrough path).
+        let V::Ref(th) = crate::jdk::main_thread(&mut vm) else { panic!("main thread handle") };
+        let pre = crate::jdk::call(&mut vm, "Ljava/lang/Thread;", "getId", "()J", &[V::Ref(th)]);
+        assert!(matches!(pre, Ok(Some(Some(V::I64(1))))), "main thread mints tid 1: {:?}", matches!(pre, Ok(Some(Some(_)))));
+        let al = vm.instantiate("Ljava/util/ArrayList;").expect("arraylist instance");
+        let air = vm.run("LFpAtRunner;", "probeAiGet", &[ai]);
+        let tidr = vm.run("LFpAtRunner;", "probeTid", &[V::Ref(th)]);
+        let alir = vm.run("LFpAtRunner;", "probeAlInit", &[V::Ref(al)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(air, Ok(Some(V::I32(77)))), "AtomicInteger.get slot read: {air:?}");
+        assert!(matches!(tidr, Ok(Some(V::I64(1)))), "Thread.getId minted read: {tidr:?}");
+        assert!(alir.is_ok(), "arraylist ctor probe completes: {alir:?}");
+        assert!(vm.aot_fp_lane_hits.get() >= 3, "atomic/threadid/alinit lanes must hit");
+    }
+
     fn aot_fp_tag_space_no_collision() {
         let tuples: [(&str, &str, &str, &[&str], bool); 10] = [
             ("Lkotlinx/coroutines/flow/StateFlowImpl;", "getValue", "Ljava/lang/Object;", &[], true),
