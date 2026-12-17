@@ -65045,7 +65045,7 @@ mod regex_python_fuzz_tests {
             let fr = crate::jdk::call(&mut vm, M, "find", "", &[m]);
             let found = match fr {
                 Ok(Some(Some(v))) => crate::jdk::i32v(v) != 0,
-                other => panic!("find unresolved round {round}"),
+                _ => panic!("find unresolved round {round}"),
             };
             let chk = std::process::Command::new("python3")
                 .arg("-c")
