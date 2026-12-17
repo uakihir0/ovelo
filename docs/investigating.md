@@ -54625,3 +54625,61 @@ on a generic bytecode literal (`insns: vec![0x000e]`) rewrote EVERY empty
 test method in the file — two unrelated park_drain tests were corrupted
 invisibly and only the full-suite gate caught them. Edits to generic
 literals must be positionally scoped or count-asserted.
+
+## cont.8365 — applist verified 115 (passive-system; enumeration ground-truthed)
+
+App 115: `net.stargw.applist`. "User Apps" list renders installed apps with
+decoded icons, display names, versions and package names. GROUND-TRUTH CHECK:
+all 10 visible packages match ~/.ovelo/store/apps exactly — com.terokarvinen.x54ask,
+dev.x56.verify, com.github.ashutoshgngwr.tenbitclockwidget (display truncated),
+eu.quelltext.counting, com.lolo.io.onelist, org.og8.a1tox, com.dasp.worldcup2026,
+org.secuso.privacyfriendly2048, org.andstatus.game2048, nl.eventinfra.wifisetup.
+Version strings (1.1.2/0.1.3/2.2-1/1.3/1.5.3/1.00/1.4.2/1.16.2/0.37) and correct
+alphabetical ordering by display name. PackageManager enumeration + metadata +
+icon decode + sort chain verified against filesystem truth. Screenshot:
+docs/app-screenshots/net-stargw-applist-enumeration-<hash>.png.
+
+## cont.8366 — secuso memory: board renders but card-flip input dead (not counted)
+
+`org.secuso.privacyfriendlymemory`: clickview NEW GAME hit=true → game board
+appears with Pairs 0/8 + Tries 0 counters and card backs — unlike dame (blank
+board) the cards DO composite. But two probes of coordinate taps on cards never
+flipped one (Tries stays 0) — custom-view input pin again (spacetraderclassic
+class, cont.8273b). Layout defect pinned: the card grid renders as a single
+clipped vertical column instead of a grid — GridLayout/RecyclerView column-count
+or width-measure defect, new evidence for the layout-defect class.
+
+## cont.8367 — vouchercalc verified 116 (interactive live-recompute; selection defect evidence)
+
+App 116: `de.cryptobitch.muelli.vouchercalc`. Boot renders voucher arithmetic on
+the default price — internally consistent derived values (2x5.77=11.54,
+12.51-11.54=0.97, 3x5.77=17.31, 4.80/12.51=38.37%). INTERACTIVE: typing into the
+price field fired the TextWatcher and the whole computation LIVE-RECOMPUTED —
+display updated to "Value 1.00 / 0 x 5.77 = 0.00 / 1 vouchers give +4.77 /
+1 x 5.77 = 5.77 / which makes 477.00% tip". Arithmetic exact: 5.77-1.00=4.77,
+4.77/1.00=477.00%. Input→TextWatcher→recompute→redraw chain verified.
+Honest caveats: (1) typed characters landed SCRAMBLED — "20.00" became interleaved
+into "12.520.001" — new evidence for the selection/cursor pin (cont.8254): even a
+plain numeric field misplaces insertion, so the defect is NOT mask-specific;
+(2) the recompute happened on the mangled value — chain verified, target value not.
+Screenshot: docs/app-screenshots/de-cryptobitch-muelli-vouchercalc-live-recompute-<hash>.png.
+
+## cont.8368 — terminal throw/loop emission census closure
+
+Cranelift emission coverage is now measured rather than inferred from opcode
+whitelisting: a deterministic evenly-spaced sample of 2,000 feeder coded
+methods (61,526 lane-typed coded methods across the dex set) compiled 1,852
+methods (92.6%, 148 rejects) before terminal relaxation and 1,953 methods
+(97.7%, 47 rejects) after it, at roughly 3 seconds of sampled JIT cost. The
+census lives as an ignored regression test with `CENSUS_COMPILE_LIMIT` and
+`CENSUS_DEX_DIR` controls so later lattice work has a stable before/after
+instrument rather than another one-off probe.
+
+The dominant avoidable reject shape was terminal control flow: valid methods
+may end in `athrow` or an unconditional backward/self goto rather than a
+return opcode. Neither shape can fall through, so terminal validation now
+accepts those opcodes while still rejecting terminal conditional branches
+and switches because their not-taken/default edge needs a following
+instruction. The regression pin proves a terminal-`athrow` method compiles
+and preserves the exact guest throwable identity across the compiled invoke
+boundary. Full dexrt suite: 2689 passed / 0 failed.

@@ -474,8 +474,13 @@ fn build_function(
         return None;
     }
     let last = execs.last()?;
-    if !matches!(last.opcode, 0x0e..=0x11) {
-        return None; // method must end in a return
+    if !matches!(last.opcode, 0x0e..=0x11 | 0x27 | 0x28..=0x2a) {
+        // A method need not literally end in a return when its terminal
+        // instruction cannot fall through: athrow always exits through the
+        // exception edge, and an unconditional backward/self goto is a valid
+        // infinite loop. Conditional branches and switches still require a
+        // following instruction for their not-taken/default edge.
+        return None;
     }
 
     let mut sig = Signature::new(CallConv::SystemV);
