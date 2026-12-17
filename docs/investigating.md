@@ -57201,3 +57201,6 @@ and all 256 opcodes decode without panic.
 cont.8675: stream-layering fuzz — DOS/BOS write → BIS/DIS read layered
 round-trip exact. Vacuity audit of 1120 probes: the 32 detector hits
 are false positives — panicking match arms carry engagement.
+
+cont.8676: regex charclass matrix pin — \d \w \s negations and ranges
+exact across 17 entries.

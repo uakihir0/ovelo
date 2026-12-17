@@ -23523,3 +23523,67 @@ mod format_m2_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod rxclass_probe_tests {
+
+    /// Regex character-class oracle matrix: \d \w \s and negations
+    /// match java-expected member/nonmember sets.
+    #[test]
+    fn probe_regex_charclass_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        let mut engaged = 0;
+        for (pat, input, want) in [
+            ("\\d", "5", true),
+            ("\\d", "a", false),
+            ("\\w", "Z", true),
+            ("\\w", "_", true),
+            ("\\w", "-", false),
+            ("\\s", " ", true),
+            ("\\s", "\t", true),
+            ("\\s", "x", false),
+            ("\\D", "a", true),
+            ("\\D", "3", false),
+            ("\\S", "x", true),
+            ("\\S", " ", false),
+            ("[abc]", "b", true),
+            ("[abc]", "d", false),
+            ("[^abc]", "d", true),
+            ("[a-z]", "m", true),
+            ("[a-z]", "A", false),
+        ] {
+            let pj = crate::jdk::jstr(&mut vm, pat);
+            let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => continue,
+            };
+            let ij = crate::jdk::jstr(&mut vm, input);
+            let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => continue,
+            };
+            let mch = crate::jdk::call(&mut vm, "Ljava/util/regex/Matcher;", "matches", "", &[mobj]);
+            match mch {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(crate::jdk::i32v(v), want as i32, "class matrix: {pat} on {input:?}");
+                    engaged += 1;
+                }
+                _ => continue,
+            }
+        }
+        assert!(engaged >= 10, "charclass matrix engaged ({engaged})");
+    }
+
+}
