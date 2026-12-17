@@ -57348,3 +57348,6 @@ cont.8704: identityHashCode stability pin — same object same code.
 cont.8705: error-category code stability pins — all 8 exact CLI codes.
 
 cont.8507 input-script boot regression CONFIRMED: bullseye scripted probe — no window within 75s, same as redreader/recknoningskills. Pattern: OVELO_INPUT_SCRIPT boots now fail to produce a window almost deterministically, while batch (non-input) boots of the same apps succeed in 30s. This regressed since the numberguesser verification (cont.8480 era). Top-priority lane item: scripted-input boot path is currently dead, blocking all interactive verification.
+
+cont.8706: MUTF-8 decoder oracle matrix + mutation fuzz — widths,
+C0 80 NUL, surrogate combining, truncation rejection exact.

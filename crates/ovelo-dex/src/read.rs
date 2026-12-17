@@ -439,3 +439,42 @@ mod mutf8_oracle_tests {
         }
     }
 }
+
+/// LEB128 oracle matrix: canonical encodings, overflow rejection,
+/// signed negative values.
+#[cfg(test)]
+mod leb128_oracle_tests {
+    use super::Reader;
+
+    #[test]
+    fn probe_uleb128_matrix() {
+        // single byte
+        assert_eq!(Reader::new(&[0x00]).uleb128().unwrap(), 0);
+        assert_eq!(Reader::new(&[0x7f]).uleb128().unwrap(), 127);
+        // two bytes: 128 = 0x80 0x01
+        assert_eq!(Reader::new(&[0x80, 0x01]).uleb128().unwrap(), 128);
+        // max u32: 0xFF 0xFF 0xFF 0xFF 0x0F
+        assert_eq!(Reader::new(&[0xFF, 0xFF, 0xFF, 0xFF, 0x0F]).uleb128().unwrap(), u32::MAX);
+        // overflow: 5th byte with high bits set rejects
+        assert!(Reader::new(&[0xFF, 0xFF, 0xFF, 0xFF, 0x1F]).uleb128().is_err(), "overflow rejects");
+        // unterminated 5+ bytes reject
+        assert!(Reader::new(&[0xFF, 0xFF, 0xFF, 0xFF, 0xFF]).uleb128().is_err());
+    }
+
+    #[test]
+    fn probe_sleb128_matrix() {
+        // 0
+        assert_eq!(Reader::new(&[0x00]).sleb128().unwrap(), 0);
+        // -1: 0x7F
+        assert_eq!(Reader::new(&[0x7F]).sleb128().unwrap(), -1);
+        // 63: 0x3F
+        assert_eq!(Reader::new(&[0x3F]).sleb128().unwrap(), 63);
+        // -64: 0x40
+        assert_eq!(Reader::new(&[0x40]).sleb128().unwrap(), -64);
+        // 128: 0x80 0x01
+        assert_eq!(Reader::new(&[0x80, 0x01]).sleb128().unwrap(), 128);
+        // -123456: canonical multi-byte negative
+        let r = Reader::new(&[0xC0, 0xBB, 0x78]).sleb128().unwrap();
+        assert_eq!(r, -123456, "multi-byte negative");
+    }
+}
