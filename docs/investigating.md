@@ -55355,3 +55355,16 @@ silently resolves to ordinal 0/NFC).
 
 cont.8423: exception-path contract pinned — parseInt invalid/overflow/empty
 throw, MIN_VALUE boundary parses, radix-16 parsing.
+
+## cont.8390 — minesweeper NEW GAME transition NOW WORKS (wedge partial fix) — board renders
+
+`org.secuso.privacyfriendlyminesweeper`: clickview NEW GAME hit=true now reaches
+the GAME SCREEN — full 6x10 mine grid renders (uniform blue cells), mine counter
+"7", timer icon, MARK MINES mode button. Previously the secuso-family NEW GAME
+transition never produced the game screen (solitaire pin cont.8382, memory pin
+cont.8366). Something in the recent lane waves partially repaired the transition.
+NUANCE: solitaire retest same morning still shows the menu after hit=true — the
+fix is partial or input-starvation masks it. Grid cell taps (custom canvas) still
+dead per the custom-view input pin. NOT counted as a verification (no gameplay),
+but a major canary movement: wedge is eroding. Screenshot:
+docs/app-screenshots/org-secuso-privacyfriendlyminesweeper-board-renders-<hash>.png.
