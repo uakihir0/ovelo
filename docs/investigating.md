@@ -55341,3 +55341,6 @@ padding boundaries byte-exact.
 
 cont.8419: MessageDigest streaming verified — chunked updates equal
 one-shot digest (concatenation semantics).
+
+cont.8420: Scanner deep contract pinned — custom regex delimiters ([,;]
+splitting), hasNextInt/nextInt sequence with negatives.

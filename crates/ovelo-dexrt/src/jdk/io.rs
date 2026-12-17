@@ -60880,3 +60880,61 @@ mod digest_streaming_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod scanner_deep_probe_tests {
+    use crate::jdk::*;
+    use crate::value::HostState;
+    use crate::V;
+
+    /// Scanner deep contract: custom regex delimiters, radix parsing.
+    #[test]
+    fn probe_scanner_deep() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SC: &str = "Ljava/util/Scanner;";
+        let input = jstr(&mut vm, "1,2;3,4");
+        let sc = host(&mut vm, SC, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SC, "<init>", "", &[sc, input]);
+        // custom delimiter: comma or semicolon
+        let delim = jstr(&mut vm, "[,;]");
+        let r = crate::jdk::call(&mut vm, SC, "useDelimiter", "", &[sc, delim]);
+        assert!(r.is_ok(), "useDelimiter accepted");
+        let mut toks: Vec<String> = Vec::new();
+        for _ in 0..6 {
+            match crate::jdk::call(&mut vm, SC, "hasNext", "", &[sc]) {
+                Ok(Some(Some(v))) if i32v(v) == 1 => {
+                    if let Ok(Some(Some(t))) = crate::jdk::call(&mut vm, SC, "next", "", &[sc]) {
+                        toks.push(sv(&vm, t).unwrap_or_default());
+                    }
+                }
+                _ => break,
+            }
+        }
+        assert_eq!(toks, vec!["1", "2", "3", "4"], "regex delimiter splits");
+        // nextInt parses ints
+        let input2 = jstr(&mut vm, "42 -17 999");
+        let sc2 = host(&mut vm, SC, HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SC, "<init>", "", &[sc2, input2]);
+        let mut ints: Vec<i32> = Vec::new();
+        for _ in 0..4 {
+            match crate::jdk::call(&mut vm, SC, "hasNextInt", "", &[sc2]) {
+                Ok(Some(Some(v))) if i32v(v) == 1 => {
+                    if let Ok(Some(Some(t))) = crate::jdk::call(&mut vm, SC, "nextInt", "", &[sc2]) {
+                        ints.push(i32v(t));
+                    }
+                }
+                _ => break,
+            }
+        }
+        assert_eq!(ints, vec![42, -17, 999], "int sequence parsed");
+    }
+}
+
