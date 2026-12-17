@@ -57156,3 +57156,5 @@ exact.
 cont.8668: Adler32 zlib crosscheck fuzz — checksums exact.
 
 cont.8669: compat.md refresh — 257 defects / ~2990 tests.
+
+cont.8670: CRC32C/CRC32 known-answer pins — canonical test vectors exact.

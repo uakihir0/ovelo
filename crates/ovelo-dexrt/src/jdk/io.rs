@@ -65982,3 +65982,39 @@ mod adler32_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod crc32c_probe_tests {
+
+    /// CRC32C known-answer pin: "123456789" hashes 0xE3069283 — the
+    /// canonical Castagnoli test vector distinguishes CRC32C from CRC32
+    /// (which gives 0xCBF43926 for the same input).
+    #[test]
+    fn probe_crc32c_known_answer() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CRCC: &str = "Ljava/util/zip/CRC32C;";
+        const CRC: &str = "Ljava/util/zip/CRC32;";
+        for (class, want) in [(CRCC, 0xE3069283u64), (CRC, 0xCBF43926u64)] {
+            let c = crate::jdk::host(&mut vm, class, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, class, "<init>", "()V", &[c]);
+            assert!(cr.is_ok(), "ctor {class}");
+            let arr = crate::jdk::arr(&mut vm, "B", b"123456789".iter().map(|b| V::I32(*b as i32)).collect());
+            let _ = crate::jdk::call(&mut vm, class, "update", "([B)V", &[c, arr]);
+            let vr = crate::jdk::call(&mut vm, class, "getValue", "", &[c]);
+            match vr {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v) as u64, want, "known answer {class}"),
+                other => panic!("getValue unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+            }
+        }
+    }
+
+}
