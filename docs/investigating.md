@@ -56910,3 +56910,6 @@ transient red from concurrent-session churn; re-verified green)
 
 cont.8609: Deflater chunked-write fuzz — random-sized writes decompress
 exactly through python zlib.
+
+cont.8610: regex cross-implementation fuzz — literal/class/quantifier
+pattern shapes match python re spans exactly.

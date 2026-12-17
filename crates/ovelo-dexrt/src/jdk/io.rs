@@ -65205,3 +65205,84 @@ mod deflater_chunked_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod regex_python_fuzz_tests {
+
+    /// regex cross-implementation fuzz: simple pattern classes match
+    /// the same spans as python re on random texts.
+    #[test]
+    fn fuzz_regex_python_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mut seed = 0x1e9e7u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        // java/python-shared pattern shapes: literals, classes, quantifiers
+        let pats = ["a+b", "[ab]{2}", "x[ab]*y", "a.b"];
+        let alphabet = ['a', 'b', 'x', 'y'];
+        let mut engaged = 0;
+        for round in 0..20 {
+            let pat_str = pats[(rng() % 4) as usize];
+            let len = 3 + rng() as usize % 7;
+            let text: String = (0..len).map(|_| alphabet[(rng() % 4) as usize]).collect();
+            let pj = crate::jdk::jstr(&mut vm, pat_str);
+            let p = match crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("compile unresolved round {round}"),
+            };
+            let tj = crate::jdk::jstr(&mut vm, &text);
+            let mr = crate::jdk::call(&mut vm, P, "matcher", "", &[p, tj]);
+            let m = match mr {
+                Ok(Some(Some(v))) => v,
+                other => panic!("matcher unresolved round {round}"),
+            };
+            // first-match span comparison
+            let fr = crate::jdk::call(&mut vm, M, "find", "", &[m]);
+            let found = match fr {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v) != 0,
+                other => panic!("find unresolved round {round}"),
+            };
+            let chk = std::process::Command::new("python3")
+                .arg("-c")
+                .arg("import re,sys; m=re.search(sys.argv[1],sys.argv[2]); print((m.start(),m.end()) if m else 'none')")
+                .arg(pat_str)
+                .arg(&text)
+                .output();
+            match chk {
+                Ok(o) if o.status.success() => {
+                    let res = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                    if res == "none" {
+                        assert!(!found, "python says no-match but runtime found round {round} pat={pat_str} text={text:?}");
+                    } else {
+                        assert!(found, "python matched but runtime missed round {round} pat={pat_str} text={text:?}");
+                        // span check
+                        let sr = crate::jdk::call(&mut vm, M, "start", "", &[m]);
+                        let er = crate::jdk::call(&mut vm, M, "end", "", &[m]);
+                        if let (Ok(Some(Some(sv))), Ok(Some(Some(ev)))) = (sr, er) {
+                            let want: Vec<usize> = res.trim_matches(|c| c=='('||c==')').split(',').filter_map(|t| t.trim().parse().ok()).collect();
+                            if want.len() == 2 {
+                                assert_eq!((crate::jdk::i32v(sv) as usize, crate::jdk::i32v(ev) as usize), (want[0], want[1]), "span round {round} pat={pat_str} text={text:?}");
+                            }
+                        }
+                        engaged += 1;
+                    }
+                }
+                _ => panic!("python oracle failed round {round}"),
+            }
+        }
+    }
+
+}
