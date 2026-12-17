@@ -56144,3 +56144,7 @@ null), StreamSupport.stream (deferred — needs re-entrant guest
 spliterator draining machinery). The method-level corpus scan is
 CLOSED: every implementable non-scoped gap through the top-2000 is
 either implemented or documented-deferred with rationale.
+
+cont.8491: BasicFileAttributes.fileKey — host inode exact inside the
+sandbox (hardlink detection keys on it; java permits null but the
+honest inode is strictly better).

@@ -10264,6 +10264,22 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                     HostState::Millis(millis),
                 ))
             }
+            "fileKey" => {
+                // java: object uniquely identifying the file (inode-ish)
+                // or null where unsupported — hardlink detection keys on
+                // it. The host inode is exact inside the sandbox.
+                let key = file_inode_key(meta.as_ref());
+                if key == 0 {
+                    // java permits null where unsupported
+                    Some(V::Ref(0))
+                } else {
+                    Some(host(
+                        vm,
+                        "Ljava/lang/Long;",
+                        HostState::Slot(V::I64(key)),
+                    ))
+                }
+            }
             "readAttributes" => Some(host(
                 vm,
                 "Ljava/nio/file/attribute/BasicFileAttributes;",
@@ -62060,4 +62076,18 @@ mod realpath_probe_tests {
         let r2 = crate::jdk::call(&mut vm, P, "toRealPath", "", &[missing]);
         assert!(r2.is_err(), "missing path must throw NoSuchFileException");
     }
+}
+
+/// Host inode for fileKey — unix exact, zero elsewhere.
+#[cfg(unix)]
+fn file_inode_key(meta: Option<&std::fs::Metadata>) -> i64 {
+    use std::os::unix::fs::MetadataExt;
+    meta.map(|m| m.ino() as i64).unwrap_or(0)
+}
+
+/// Host inode for fileKey — non-unix fallback.
+#[cfg(not(unix))]
+fn file_inode_key(meta: Option<&std::fs::Metadata>) -> i64 {
+    let _ = meta;
+    0
 }
