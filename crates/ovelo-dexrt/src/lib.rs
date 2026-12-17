@@ -18151,6 +18151,22 @@ impl Vm {
         Some(out)
     }
 
+    /// Prepare a pooled native register backing store. Dex lanes may carry
+    /// stale bits from an earlier frame: the compiler prologue defines every
+    /// SSA register, collection cannot interleave outside a runtime-service
+    /// edge, and every service edge first spills all dex lanes. The hidden
+    /// in-flight exception lane is not covered by that spill, however, so it
+    /// must be zeroed explicitly or a stale handle would false-pin objects.
+    fn prepare_native_regs(regs: &mut Vec<i64>, nregs: usize) {
+        let want = nregs + 1;
+        if regs.len() < want {
+            regs.resize(want, 0);
+        } else {
+            regs.truncate(want);
+        }
+        regs[nregs] = 0;
+    }
+
     /// Execute a compiled callee while keeping arguments as raw lanes end
     /// to end. Unlike `run_native`, the trap byte is shared with the caller:
     /// a callee guest throw or VM error is already in exactly the ABI form
@@ -18178,8 +18194,7 @@ impl Vm {
         }
         let start = nregs.saturating_sub(ins);
         let mut regs = self.nreg_pool.pop().unwrap_or_default();
-        regs.clear();
-        regs.resize(nregs + 1, 0i64);
+        Self::prepare_native_regs(&mut regs, nregs);
         regs[start..start + ins].copy_from_slice(raw);
         // needs_rooting is immutable compile-time metadata carried by
         // the positive lane decision; no second table lookup belongs in
@@ -18205,7 +18220,6 @@ impl Vm {
             AOT_VM.with(|c| c.set(prev_vm));
         }
         if regs.capacity() <= 1024 && self.nreg_pool.len() < 128 {
-            regs.clear();
             self.nreg_pool.push(regs);
         }
         ret
@@ -18234,10 +18248,9 @@ impl Vm {
         // Pooled i64 register file — a fresh vec![0; nregs] per native
         // dispatch was a malloc+memset per invoke (cont.8265 follow-up).
         let mut regs = self.nreg_pool.pop().unwrap_or_default();
-        regs.clear();
         // One hidden spill slot after the dex registers roots an in-flight
         // exception handle while compiled catch dispatch resolves it.
-        regs.resize(nregs + 1, 0i64);
+        Self::prepare_native_regs(&mut regs, nregs);
         // JIT SSA values are type-erased machine values invisible to the
         // coroutine-stack scan. The compiler spills them back into this
         // backing store before every runtime-service call; registering the
@@ -18309,7 +18322,6 @@ impl Vm {
             AOT_VM.with(|c| c.set(prev_vm));
         }
         if regs.capacity() <= 1024 && self.nreg_pool.len() < 128 {
-            regs.clear();
             self.nreg_pool.push(regs);
         }
         give_args_vec(args);
@@ -25719,6 +25731,101 @@ mod tests {
         eprintln!(
             "[bench] aot-static-invoke interpreted {interp:.0} ns/invoke vs trampoline {trampoline:.0} vs lane {lane:.0}"
         );
+    }
+
+
+    #[test]
+    #[ignore = "bench"]
+    fn aot_static_invoke_wide_regfile_throughput() {
+        // Same lane shape as aot_static_invoke_lane_throughput, but the
+        // leaf declares 64 registers. That makes the per-dispatch backing
+        // store large enough for checkout zeroing to dominate measurable
+        // time; small-register lanes cannot attribute memset removal.
+        let leaf = M {
+            name: "leafw",
+            ret: "I",
+            params: &["I"],
+            is_virtual: false,
+            regs: 64,
+            ins: 1,
+            outs: 0,
+            insns: vec![0x1012, 0x000f],
+            tries: vec![],
+            lits: &[],
+        };
+        let loopm = M {
+            name: "loopw",
+            ret: "I",
+            params: &["I"],
+            is_virtual: true,
+            regs: 6,
+            ins: 2,
+            outs: 1,
+            insns: vec![
+                0x0012,
+                0x0112,
+                0x5135, 0x000a,
+                0x1071, 0xeeee, 0x0001, // invoke-static {v1}, leafw
+                0x020a,
+                0x20b0,
+                0x01d8, 0x0101,
+                0xf728,
+                0x000f,
+            ],
+            tries: vec![],
+            lits: &[],
+        };
+        method_flags("LTAotWideRegBench;", "leafw", 0x9);
+        method_flags("LTAotWideRegBench;", "loopw", 0x1);
+        let cls = C {
+            ext: false,
+            class: "LTAotWideRegBench;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![leaf, loopm],
+        };
+        let (mut bytes, ix) = build(&[cls]);
+        let mi = ix.m("LTAotWideRegBench;", "leafw") as u16;
+        let mut patched = 0;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0xeeee {
+                bytes[i..i + 2].copy_from_slice(&mi.to_le_bytes());
+                patched += 1;
+            }
+        }
+        assert_eq!(patched, 1, "wide-leaf methodref placeholder");
+        let measure = |lane: bool| {
+            let mut v = Vm::new(DexFile::open(bytes.clone()).unwrap()).unwrap();
+            assert!(v.enable_aot() >= 2, "wide leaf and loop must compile");
+            let h = v
+                .instantiate_with("LTAotWideRegBench;", &[])
+                .or_else(|_| v.instantiate("LTAotWideRegBench;"))
+                .unwrap();
+            assert!(v.call_virtual(h, "loopw", &[V::I32(100)]).unwrap().is_some());
+            let n: i32 = 1_000_000;
+            let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+            AOT_LANE_TEST_OVERRIDE.with(|c| c.set(if lane { 1 } else { 2 }));
+            v.aot_lane_hits.set(0);
+            v.aot_lane_fallbacks.set(0);
+            let t0 = std::time::Instant::now();
+            let r = v.call_virtual(h, "loopw", &[V::I32(n)]).unwrap();
+            let dt = t0.elapsed();
+            AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+            assert!(r.is_some());
+            if lane {
+                assert_eq!(
+                    v.aot_lane_hits.get(),
+                    n as u64,
+                    "wide-reg lane benchmark must not silently fall back"
+                );
+            }
+            dt.as_nanos() as f64 / n as f64
+        };
+        let trampoline = measure(false);
+        let lane = measure(true);
+        eprintln!("[bench] aot-wide-regfile trampoline {trampoline:.0} ns/invoke vs lane {lane:.0}");
     }
 
 
@@ -50204,6 +50311,29 @@ mod aot_invoke_tests {
         );
     }
 
+
+    /// Len-preserving native register-file reuse pin. Dex lanes may
+    /// intentionally retain stale bits (they are SSA-defined and fully
+    /// spilled before any service-visible collection point); the hidden
+    /// exception lane and any newly exposed extension must be zero.
+    #[test]
+    fn aot_prepare_native_regs_len_preserving_shape() {
+        let mut regs = vec![-7i64; 20];
+        Vm::prepare_native_regs(&mut regs, 8);
+        assert_eq!(regs.len(), 9);
+        assert_eq!(regs[8], 0, "hidden exception lane must be zeroed");
+        assert!(
+            regs[..8].iter().all(|v| *v == -7),
+            "the optimization deliberately does not memset dex lanes"
+        );
+        regs[8] = 99;
+        Vm::prepare_native_regs(&mut regs, 4);
+        assert_eq!(regs.len(), 5);
+        assert_eq!(regs[4], 0);
+        Vm::prepare_native_regs(&mut regs, 12);
+        assert_eq!(regs.len(), 13);
+        assert!(regs[5..13].iter().all(|v| *v == 0));
+    }
 
     /// Lane cache invalidation pin: a host registration after a positive
     /// lane decision must re-open the ordinary interception surface. Host
