@@ -27267,3 +27267,60 @@ mod treemap_order_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod priorityqueue_probe_tests {
+
+    /// PriorityQueue heap contract: poll extracts in sorted order
+    /// regardless of insertion order; peek does not remove.
+    #[test]
+    fn probe_priorityqueue_heap_order() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PQ: &str = "Ljava/util/PriorityQueue;";
+        let q = crate::jdk::host(&mut vm, PQ, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, PQ, "<init>", "()V", &[q]);
+        for x in [5, 1, 9, 3, 7] {
+            let e = super::boxed_integer(&mut vm, x);
+            let _ = crate::jdk::call(&mut vm, PQ, "offer", "", &[q, e]);
+        }
+        // peek is 1 but doesn't remove
+        let pk = crate::jdk::call(&mut vm, PQ, "peek", "", &[q]);
+        match pk {
+            Ok(Some(Some(v))) => {
+                let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
+                match iv {
+                    Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), 1, "peek min"),
+                    other => panic!("intValue unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+                }
+            }
+            other => panic!("peek unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        let sz = crate::jdk::call(&mut vm, PQ, "size", "", &[q]);
+        match sz {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 5, "peek doesn't remove"),
+            other => panic!("size unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // poll drains in sorted order
+        let mut out = Vec::new();
+        for _ in 0..5 {
+            let pr = crate::jdk::call(&mut vm, PQ, "poll", "", &[q]);
+            if let Ok(Some(Some(v))) = pr {
+                let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
+                if let Ok(Some(Some(x))) = iv {
+                    out.push(crate::jdk::i32v(x));
+                }
+            }
+        }
+        assert_eq!(out, vec![1, 3, 5, 7, 9], "poll sorted drain, got {out:?}");
+    }
+
+}
