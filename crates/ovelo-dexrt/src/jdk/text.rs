@@ -5055,3 +5055,39 @@ mod decfmt_grouping_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod normalizer_oracle_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Normalizer oracle vectors: NFC composes, NFD decomposes.
+    #[test]
+    fn probe_normalizer_oracles() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const NM: &str = "Ljava/text/Normalizer;";
+        let run = |vm: &mut crate::Vm, input: &str, form: &str| -> String {
+            let i = jstr(vm, input);
+            let f = host(vm, "Ljava/text/Normalizer$Form;", crate::value::HostState::StrBuf(form.to_string()));
+            match crate::jdk::call(vm, NM, "normalize", "", &[i, f]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                other => format!("<unresolved {}>", matches!(other, Ok(Some(Some(_))))),
+            }
+        };
+        let composed = "é";
+        let decomposed = "é";
+        let nfd_out = run(&mut vm, composed, "NFD");
+        assert_eq!(nfd_out, decomposed, "NFD decomposes");
+        let nfc_out = run(&mut vm, decomposed, "NFC");
+        assert_eq!(nfc_out, composed, "NFC composes");
+    }
+}
+

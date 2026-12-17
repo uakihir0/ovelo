@@ -55347,3 +55347,8 @@ splitting), hasNextInt/nextInt sequence with negatives.
 
 cont.8421: Shift_JIS encoding width oracle — 7 hiragana/kanji encode to
 exactly 14 bytes (double-byte correctness for Japanese content).
+
+cont.8422: Normalizer oracle vectors verified — é (U+00E9) decomposes
+to e+U+0301 under NFD and recomposes under NFC. The enum-form carrier
+is HostState::StrBuf (probe shape lesson: pseudo-carrying the form name
+silently resolves to ordinal 0/NFC).
