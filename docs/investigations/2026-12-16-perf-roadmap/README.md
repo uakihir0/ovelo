@@ -217,3 +217,51 @@ alternative to dense layout for part of the win.
   interpreted-frame invoke 227→212ns median. Positive probe behavior
   verified. This closes the mechanical invoke-prefix cleanup; remaining
   invoke cost is resolution/frame semantics and tier-2 territory.
+
+## Progress log (cont.8462-8463 — AOT lane batch and allocation lane)
+
+- Tier-2 exact-service lattice landed and validated: arithmetic/control in
+  Cranelift, heap/type/allocation/throw/monitor/invoke through exact runtime
+  services. Feeder static census reached 61,533/61,533 opcode-compilable;
+  sampled emission is 100% after terminal-athrow and switch-alignment fixes.
+- Tier-3 invoke lanes landed incrementally: static/direct lane, receiver-class
+  keyed virtual/interface lane, and constructor lane. Negative lane decisions
+  cache only permanent structural/interception states; temporary resolution,
+  clinit, compilation, depth-cap, and pseudo-receiver states stay exact.
+  Conditional rooting removes register-range registration for service-free
+  compiled frames; leaf scaffold elision removes Java-frame/TLS scaffolding
+  when no service edge exists.
+- Controlled microbench points after the batch: simple static lane about
+  9.7ns/invoke; typed trampoline about 114-119ns; wide-register lane about
+  8-9ns after register-file reuse; constructor-loop lane about 97-112ns/iter
+  versus interpreted 315-339ns/iter after allocation metadata caching.
+- Allocation path reductions: process-lifetime heap env probes, dense-write
+  skip when the dense experiment is disabled, allocation metadata caching,
+  metadata reuse across allocation sub-steps (cont.8480), and clinit success
+  bitsets (cont.8481). Constructor-loop lane now ~88-94ns/iter versus
+  interpreted ~300-330ns/iter. HeapConfig consolidation measured neutral
+  (sites already memoized) and was discarded; caller-class lazy scoping in
+  the typed trampoline likewise measured neutral and was discarded — only
+  its compiled invoke-super regression pin was kept.
+- Owner-filter expansion completed the evidence-driven frontier: jsoup
+  (2,609/2,609 emission), non-coroutines kotlinx (2,981/2,981), and
+  selective androidx.collection (573/573 emission; +2,571 laneish K-9
+  invoke sites; Sparse* stays filtered for sparse_call interception). The
+  dynamic lanecensus then validated the collection narrowing in production
+  shape: MutableScatterMap.get is the #1 lane hit in K-9. Everything still
+  filtered is host-canonicalized, coroutines-coupled, or host-integrated
+  framework code — the frontier is closed.
+- Real-app validation: Secuso Sudoku's former compute-bound generation wall
+  materially broke on the r65 binary — nonzero level counts materialized and
+  GameActivity started within a 180s probe. Feeder reader time-to-content had
+  already improved from minutes to seconds during the interpreter-lane batch.
+- Outstanding frontier after dynamic lanecensus: (A) fastpath lane — the
+  dominant miss volume is fastpath-covered methods (Object.getClass,
+  Object.<init>, String.charAt, collection accessors) paying full typed
+  trampoline scaffolding before the fastpath early-return inside invoke();
+  a lean gate-side fastpath route is the largest remaining real-app
+  optimization. (B) compose-runtime narrowing — K-9 misses are dominated
+  by dex-pure snapshot/slot-table machinery, a larger and riskier audit
+  surface. (C) Obj enum stride — Vec<Obj> elements pay HostState's largest
+  variant size for every allocation including plain instances; measurement
+  first, then possibly per-variant boxing.

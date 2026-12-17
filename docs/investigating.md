@@ -56197,3 +56197,15 @@ oracle-pinned end-to-end.
 cont.8498: ClassLoader.getSystemResources (enumeration of the singular
 APK hit or empty) + X509Certificate.getSigAlgOID (unmapped OID string
 through the same x509_parser path as getSigAlgName).
+
+cont.8489: Secuso Sudoku full-complement generation milestone — the former
+compute-bound wall is definitively broken: all 20 level types (6x6 Easy
+through 16x16 Challenge) generate and GameActivity starts within a 180s
+probe on the post-AOT runtime, using only ~16s of CPU. compat.md updated
+to match. Dynamic lanecensus (zero-cost feature) validated the androidx
+collection narrowing in production shape — MutableScatterMap.get is the
+hottest lane hit in K-9 — and ranked the remaining frontier: fastpath-lane
+routing for fastpath-covered misses (the dominant feeder volume), then
+compose-runtime audit. Obj enum stride measured at 200 bytes vs ~72 needed
+by Instance; per-variant boxing deferred as a memory/GC-win refactor
+behind the CPU-first fastpath lane.
