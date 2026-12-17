@@ -57428,3 +57428,6 @@ cont.8722: Choreographer oracle fuzz — post/delay/remove sequences,
 due ordering exact vs model.
 
 cont.8515 — deadhash input-chain works end-to-end; compute-commit wedge reproduces cleanly: full chain verified in one scripted run — clickview "File path" hit=true, type /storage/emulated/0/dhtest.txt landed ACCURATELY (no scrambling! — the masked/selection scramble pin from vouchercalc appears fixed in current main), clickview "CALCULATE" hit=true, spinner appeared on the button, spinner later cleared — but NO hash output rows ever rendered. The async hash computation (background thread) ran and finished without committing results to the UI: the cleanest compute-commit wedge reproduction yet, with a deterministic ground truth (file md5 8fbd5d4ce63e03b26ad93a3d3028044e). Also note: the review-dialog interference discovered — deadhash pops "Consider leaving a review" after CALCULATE, eating subsequent scripted clicks; future probes must dismiss it. Typing accuracy is a NEW positive: long mixed alphanumeric+slash+dot input landed intact, so plain EditText typing is currently reliable.
+
+cont.8723: MessageQueue ordering oracle fuzz — time-ordered drain,
+due-gating exact.

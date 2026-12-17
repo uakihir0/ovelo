@@ -192,3 +192,64 @@ impl Default for Activity {
         Self::new()
     }
 }
+
+/// Activity lifecycle oracle pins: android callback sequences exact —
+/// launch, pause/resume round, finish from each state, saved-state
+/// restore insertion, invalid transitions reject.
+#[cfg(test)]
+mod activity_oracle_tests {
+    use super::Activity;
+
+    #[test]
+    fn probe_launch_sequence() {
+        let mut a = Activity::new();
+        a.launch().unwrap();
+        assert_eq!(a.pending(), &["onCreate", "onStart", "onResume"], "android launch order");
+    }
+
+    #[test]
+    fn probe_saved_state_restore() {
+        let mut a = Activity::new();
+        a.set_saved_state(crate::bundle::Bundle::new());
+        a.launch().unwrap();
+        // onRestoreInstanceState inserts between onStart and onResume
+        assert_eq!(
+            a.pending(),
+            &["onCreate", "onStart", "onRestoreInstanceState", "onResume"],
+            "restore insertion exact"
+        );
+    }
+
+    #[test]
+    fn probe_pause_resume_round() {
+        let mut a = Activity::new();
+        a.launch().unwrap();
+        while a.delivered().is_some() {}
+        a.pause().unwrap();
+        assert_eq!(a.pending(), &["onPause", "onStop"], "pause sequence");
+        while a.delivered().is_some() {}
+        a.resume().unwrap();
+        assert_eq!(a.pending(), &["onRestart", "onStart", "onResume"], "resume sequence");
+    }
+
+    #[test]
+    fn probe_finish_from_resumed() {
+        let mut a = Activity::new();
+        a.launch().unwrap();
+        while a.delivered().is_some() {}
+        a.finish().unwrap();
+        assert_eq!(a.pending(), &["onPause", "onStop", "onDestroy"], "finish teardown");
+        // terminal: further transitions reject
+        assert!(a.pause().is_err(), "destroyed rejects pause");
+        assert!(a.finish().is_err(), "double finish rejects");
+    }
+
+    #[test]
+    fn probe_invalid_transitions() {
+        let mut a = Activity::new();
+        assert!(a.pause().is_err(), "pause before launch rejects");
+        assert!(a.resume().is_err(), "resume before launch rejects");
+        assert!(a.launch().is_ok(), "launch ok");
+        assert!(a.launch().is_err(), "double launch rejects");
+    }
+}

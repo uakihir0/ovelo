@@ -175,7 +175,7 @@ mod looper_fuzz_tests {
             (seed >> 33) as u32
         };
         for round in 0..15 {
-            let mut q = MessageQueue::new();
+            let mut q = MessageQueue::default();
             let n = 3 + rng() as usize % 8;
             let mut expect: Vec<(u64, u64)> = Vec::new(); // (when, id-order tiebreak)
             for i in 0..n {
@@ -199,7 +199,7 @@ mod looper_fuzz_tests {
 
     #[test]
     fn probe_messagequeue_due_gating() {
-        let mut q = MessageQueue::new();
+        let mut q = MessageQueue::default();
         q.push(Message::new(1, 0, 500));
         q.push(Message::new(2, 0, 100));
         // at 200 — only the 100ms message due
