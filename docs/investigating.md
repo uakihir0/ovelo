@@ -60225,3 +60225,9 @@ input placement, CORRECTNESS VALIDATION (wrong 2 placed → red +
 error counter ×1), digit inventory decrement, live timer. Complete
 game loop. opensudoku: changelog dialog blocking; solitaire_cg black;
 andstatus.2048 blank.
+
+cont.9160 — org.moire.opensudoku VERIFIED (app 267): ESC dismisses
+changelog (BACK-key dialog dispatch), Play random puzzle, cell
+selection, digit placement, MISTAKE VALIDATION (wrong 1 → red +
+Mistakes:1 counter), digit highlighting, undo button activation,
+live timer. Second sudoku verified today.
