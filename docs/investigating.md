@@ -59121,3 +59121,5 @@ round trip exact.
 ## cont.9039 — REGRESSION RESOLVED + attribution confirmed: rebuilt at tip (42ac4cf6f fp92 dynamic-resolution-proof fix + a65731583 fp23 equals/hashCode re-land): F-Droid boots to main screen, ZERO ComposeRuntimeError, and layout visibly IMPROVED — bottom nav icons (compass/search/grid) now render correctly at the bottom bar. Attribution confirmed: fp92's too-generic getter lane broke compose composition; the dynamic-resolution-proof repair fixed it; fp23 re-land does not regress F-Droid navigation. Regression-verdict: RESOLVED within one hour of the pin — the pin-to-lane loop working as designed. Evidence: app-fdroid-main-restored-2765ce93c.png. fossify.math regression-PASS (7+5=12 with correct chaining) on same binary.
 
 cont.9037: readAllBytes verified — full drain exactness.
+
+cont.9038: transferTo verified — count exactness and payload integrity.

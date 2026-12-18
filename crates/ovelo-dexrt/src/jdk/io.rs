@@ -67744,3 +67744,42 @@ mod xfer_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod rnb_probe_tests {
+
+    /// InputStream.readNBytes oracle (java 9): reads up to n bytes —
+    /// SHORTER at EOF (never zero-pads), exactly n when available.
+    #[test]
+    fn probe_readnbytes_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let src: Vec<V> = b"abc".iter().map(|x| V::I32(*x as i8 as i32)).collect();
+        let arr = crate::jdk::arr(&mut vm, "B", src);
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        let r = crate::jdk::call(&mut vm, BIS, "readNBytes", "(I)[B", &[bis, V::I32(10)]);
+        match r {
+            Ok(Some(Some(v))) => {
+                if let V::Ref(h) = v {
+                    if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        assert_eq!(data.len(), 3, "short at EOF — never zero-padded");
+                    } else {
+                        panic!("not array — non-vacuous");
+                    }
+                }
+            }
+            other => panic!("readNBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
