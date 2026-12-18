@@ -59148,3 +59148,6 @@ removed (regex lane saturation).
 ## cont.9045 — VERIFIED 225 com.example.dozencalc: full dozenal calculator chain — keypad taps 7,+,5 register in CORRECT order with correct operator ('7 + 5' in display — contrast calculatorYou's corrupted order), = evaluates to '10;0000' — dozenal 7+5 = 10 (12 decimal) EXACTLY CORRECT with proper dozenal radix-point formatting (; fractional separator). Dozenal-base arithmetic verified against ground truth. Honest caveats: keypad layout renders upside-down rows (9XE top — actually correct for this app's design, matches dozenalclock author's style), buttons look greyed/disabled-styled but are functional, '?rad' text artifact adjacent to display. Evidence: app-dozencalc-7plus5-f4d9830d5.png. Verified count 225.
 
 ## cont.9046 pin re-confirm — vatcalculator: material TextInputLayout fields never take focus/input at correct coords (3rd confirmation across eras, persists post-scroll-bridge) — discriminating evidence: dozencalc's plain keypad widgets work perfectly while material text-fields in containerized forms don't. Suggests the residual input wedge correlates with TextInputLayout/material-field wrapper depth, not scroll-container membership.
+
+cont.9043: xpath mid-path attribute predicates implemented —
+`/root/item[@id='b']/name` filters at any step.
