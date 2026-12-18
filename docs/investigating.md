@@ -59132,3 +59132,5 @@ cont.9039: readNBytes verified — short at EOF never zero-padded.
 
 cont.9040: Comparator composition verified — naturalOrder compare exact,
 reversed resolves.
+
+## cont.9042 — VERIFIED 224 com.simplemobiletools.flashlight: torch toggle chain exact — tap the screen-flashlight button → display square turns bright blue-white (torch ON), tap again → returns PIXEL-EXACT to original off state (reversible toggle). SOS button activates (dark→blue state change) and correctly reveals the strobe-frequency seekbar at the bottom (correct SOS-mode UI behavior). Honest caveats: the LED/camera-flash path is inherently unverifiable on mac (no hardware — SOS strobe targets the LED not the screen, big square stays dark during SOS as it should); button icons render as plain dark squares (vector icon decode fidelity defect — the buttons are functional but unlabeled visually). Chain: input → toggle state → screen-brightness visual commit + mode-dependent UI materialization. Evidence: app-flashlight-torch-on/sos-e5d112e4a.png. Verified count 224.
