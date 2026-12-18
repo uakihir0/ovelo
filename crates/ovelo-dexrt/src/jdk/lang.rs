@@ -32520,3 +32520,40 @@ mod u16end_probe_tests {
         assert_eq!(be, vec![0x00, 0x41], "explicit BE");
     }
 }
+
+#[cfg(test)]
+mod eszett_probe_tests {
+
+    /// German sharp-s oracle: String.toUpperCase expands ß to SS
+    /// (full case mapping) while Character.toUpperCase(char) returns
+    /// it unchanged (char-width can't hold SS) — the width-dependent
+    /// distinction java spec draws.
+    #[test]
+    fn probe_eszett_expansion_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        let t = crate::jdk::jstr(&mut vm, "straße");
+        let r = crate::jdk::call(&mut vm, STR, "toUpperCase", "()Ljava/lang/String;", &[t]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "STRASSE", "string-level expands ß to SS"),
+            other => panic!("toUpperCase unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // char-level stays single-width
+        const CH: &str = "Ljava/lang/Character;";
+        let r2 = crate::jdk::call(&mut vm, CH, "toUpperCase", "(C)C", &[V::I32(0x00DF)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0x00DF, "char-level ß unchanged"),
+            other => panic!("char toUpperCase unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

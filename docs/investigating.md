@@ -59256,3 +59256,6 @@ char.
 
 cont.9068: ISO-8859-1 lossless bijection verified — byte-preserving
 round trip.
+
+cont.9069: UTF-16 endianness verified — bare UTF-16 BE default,
+explicit LE/BE reversed correctly.
