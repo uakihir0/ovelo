@@ -58477,3 +58477,7 @@ and `{0,number,#.##}` typed substitution both java-exact.
 - eu.veldsoft.tri.peaks: menu NEW GAME click WORKS (navigation positive), game table renders green felt with correct card art (Q♦), BUT the tri-peaks board layout never materializes — only a single corner card + overlapping score text. Board-layout-collapse pattern (same as scribe4/politrics). Not counted.
 - eu.veldsoft.vitoshadm: decision wheel renders over forest bg but ROLL bottom button dead (container wall). eu.veldsoft.colors.overflow: menu collapsed to top strip. eu.veldsoft.svarka.odds.calculator: renders input+CALCULATE+results scaffolding.
 - de.anderdonau.hackersdiet: broken near-blank layout. dev.scarf.gc: single PIN GC button, mostly blank.
+
+cont.8961: SimpleDateFormat round-trip fuzz (60 randomized valid dates,
+leap-aware) — format/parse inverse invariant holds across the envelope.
+compat.md refreshed (283 defects, ~3255 tests).

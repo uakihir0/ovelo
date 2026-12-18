@@ -5861,3 +5861,64 @@ mod mfn_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sdffz_probe_tests {
+
+    /// SimpleDateFormat round-trip fuzz: random valid dates must
+    /// format then parse back to the same day — the inverse-operation
+    /// invariant over a wide input envelope.
+    #[test]
+    fn probe_sdf_roundtrip_fuzz() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        let pat = crate::jdk::jstr(&mut vm, "yyyy-MM-dd");
+        let fmt = crate::jdk::host(&mut vm, SDF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[fmt, pat]);
+        // deterministic xorshift envelope
+        let mut st: u64 = 0x9e3779b97f4a7c15;
+        let mut next = move || {
+            st ^= st << 13;
+            st ^= st >> 7;
+            st ^= st << 17;
+            st
+        };
+        for _ in 0..60 {
+            let y = 1970 + (next() % 130) as i32;
+            let mo = 1 + (next() % 12) as i32;
+            let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+            let mlen = match mo {
+                1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+                4 | 6 | 9 | 11 => 30,
+                2 if leap => 29,
+                _ => 28,
+            };
+            let d = 1 + (next() % mlen as u64) as i32;
+            let text = format!("{y:04}-{mo:02}-{d:02}");
+            let inp = crate::jdk::jstr(&mut vm, &text);
+            let r = crate::jdk::call(&mut vm, SDF, "parse", "(Ljava/lang/String;)Ljava/util/Date;", &[fmt, inp]);
+            match r {
+                Ok(Some(Some(date))) => {
+                    let fr = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[fmt, date]);
+                    match fr {
+                        Ok(Some(Some(fv))) => {
+                            assert_eq!(crate::jdk::sv(&vm, fv).unwrap_or_default(), text, "round trip {text}");
+                        }
+                        _ => panic!("format unresolved — non-vacuous {text}"),
+                    }
+                }
+                other => panic!("parse unresolved — non-vacuous {text}: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
