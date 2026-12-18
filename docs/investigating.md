@@ -59006,3 +59006,7 @@ fossify.calendar: month grid renders December 2026 with CORRECT weekday alignmen
 
 cont.9021: hashtable null-rejection probe collided with TWO existing
 probes — removed (extreme saturation evidence in collection lanes).
+
+## cont.9017 pin — fossify.messages: conversation creation blocked at confirm checkmark (toolbar-action hit-tree gap)
+
+fossify.messages: 'Start a conversation' (exact hit) opens New conversation; typing a number lands and the confirm checkmark appears — but the checkmark is dead exact AND shifted, and Enter doesn't confirm. Toolbar/action-mode items remain absent from the hit tree (same family as AntennaPod search icon, Öffi toolbar). Everything up to the final confirm works.
