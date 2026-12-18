@@ -2349,19 +2349,91 @@ impl<'a> Bt<'a> {
                 if c == '\r' && end < self.hi && self.text[end] == '\n' {
                     end += 1;
                 } else {
-                    while end < self.hi {
-                        let m = self.text[end];
-                        let is_mark = ('\u{300}'..='\u{36f}').contains(&m)
+                    // UAX#29 property helpers — Hangul jamo classes
+                    // (GB6/7/8), regional indicators (GB12/13), ZWJ
+                    // pictographic chains (GB11), plus the extend/
+                    // spacing-mark tail (GB9/9a).
+                    fn hangul_class(cp: char) -> u8 {
+                        let u = cp as u32;
+                        if (0x1100..=0x115f).contains(&u) || (0xa960..=0xa97c).contains(&u) {
+                            1 // L
+                        } else if (0x1160..=0x11a7).contains(&u) || (0xd7b0..=0xd7c6).contains(&u) {
+                            2 // V
+                        } else if (0x11a8..=0x11ff).contains(&u) || (0xd7cb..=0xd7fb).contains(&u) {
+                            3 // T
+                        } else if (0xac00..=0xd7a3).contains(&u) {
+                            if (u - 0xac00) % 28 == 0 { 4 } else { 5 } // LV / LVT
+                        } else {
+                            0
+                        }
+                    }
+                    fn is_ri(cp: char) -> bool {
+                        ('\u{1f1e6}'..='\u{1f1ff}').contains(&cp)
+                    }
+                    fn is_extpict(cp: char) -> bool {
+                        // extended pictographic — the emoji base ranges
+                        // (approximation of the UCD property; covers the
+                        // pictographs apps actually use).
+                        let u = cp as u32;
+                        (0x1f000..=0x1faff).contains(&u)
+                            || (0x2600..=0x27bf).contains(&u)
+                            || (0x1fc00..=0x1ffff).contains(&u)
+                    }
+                    fn is_extendish(m: char) -> bool {
+                        ('\u{300}'..='\u{36f}').contains(&m)
                             || ('\u{1ab0}'..='\u{1aff}').contains(&m)
                             || ('\u{1dc0}'..='\u{1dff}').contains(&m)
                             || ('\u{20d0}'..='\u{20ff}').contains(&m)
                             || ('\u{fe20}'..='\u{fe2f}').contains(&m)
-                            || m == '\u{200d}' // ZWJ — joiner stays with the cluster
-                            || ('\u{fe00}'..='\u{fe0f}').contains(&m); // variation selectors
-                        if is_mark {
+                            || m == '\u{200d}'
+                            || ('\u{fe00}'..='\u{fe0f}').contains(&m)
+                    }
+                    // GB12/13 — a leading RI pairs with exactly one
+                    // following RI (the flag contract); the pair count
+                    // resets, so a third RI starts its own cluster.
+                    if is_ri(c) && end < self.hi && is_ri(self.text[end]) {
+                        end += 1;
+                        // extend tail still applies after the pair
+                        while end < self.hi && is_extendish(self.text[end]) {
                             end += 1;
-                        } else {
-                            break;
+                        }
+                    } else {
+                        // GB6/7/8 — hangul jamo composition: L×(L|V|LV|LVT),
+                        // (LV|V)×(V|T), (LVT|T)×T chain left-to-right.
+                        loop {
+                            if end >= self.hi {
+                                break;
+                            }
+                            let prev = hangul_class(self.text[end - 1]);
+                            let cur = hangul_class(self.text[end]);
+                            let join = matches!(
+                                (prev, cur),
+                                (1, 1) | (1, 2) | (1, 4) | (1, 5)
+                                    | (4, 2) | (2, 2) | (4, 3) | (2, 3)
+                                    | (5, 3) | (3, 3)
+                            );
+                            if join && prev != 0 && cur != 0 {
+                                end += 1;
+                            } else {
+                                break;
+                            }
+                        }
+                        // GB9/9a/11 — extend/ZWJ tail; a ZWJ followed by
+                        // an extended pictographic continues the chain
+                        // (the emoji-family contract).
+                        while end < self.hi {
+                            let m = self.text[end];
+                            if is_extendish(m) {
+                                end += 1;
+                                // GB11: after a ZWJ, an extended
+                                // pictographic is part of the cluster —
+                                // and IT can carry its own tail.
+                                if m == '\u{200d}' && end < self.hi && is_extpict(self.text[end]) {
+                                    end += 1;
+                                }
+                            } else {
+                                break;
+                            }
                         }
                     }
                 }
@@ -5407,5 +5479,39 @@ mod kelvin_probe_tests {
         let rx2 = Rx::compile("(?u)(?i)\u{212a}").expect("compile");
         let t2: Vec<char> = "K".chars().collect();
         assert!(rx2.matches(&t2, 0, t2.len()).is_some(), "reverse direction folds too");
+    }
+}
+
+#[cfg(test)]
+mod uax29_probe_tests {
+
+    /// \\X extended UAX#29 oracle (failing-first): (1) Hangul jamo
+    /// sequences compose as one cluster — U+1112 U+1161 (하) is the
+    /// user-perceived syllable 하; (2) regional-indicator PAIRS stay
+    /// together as flags — two RIs one cluster, a third starts fresh;
+    /// (3) ZWJ emoji chains don't break — family emoji is one cluster.
+    #[test]
+    fn probe_uax29_extended_oracle() {
+        let rx = super::Rx::compile("\\X").expect("compile");
+        // hangul jamo L+V compose
+        let t: Vec<char> = "\u{1112}\u{1161}".chars().collect();
+        let m = rx.find(&t, 0, 0, t.len()).expect("match");
+        assert_eq!(m[1].unwrap_or(0) - m[0].unwrap_or(0), 2, "hangul L+V one cluster");
+        // hangul precomposed + trailing T jamo stays
+        let t2: Vec<char> = "\u{ac00}\u{11a8}".chars().collect();
+        let m2 = rx.find(&t2, 0, 0, t2.len()).expect("match");
+        assert_eq!(m2[1].unwrap_or(0) - m2[0].unwrap_or(0), 2, "LV+T one cluster");
+        // RI pair — flag is one cluster
+        let t3: Vec<char> = "\u{1f1ef}\u{1f1f5}".chars().collect();
+        let m3 = rx.find(&t3, 0, 0, t3.len()).expect("match");
+        assert_eq!(m3[1].unwrap_or(0) - m3[0].unwrap_or(0), 2, "RI pair one cluster");
+        // THREE RIs — first pair is one cluster, third starts fresh
+        let t4: Vec<char> = "\u{1f1ef}\u{1f1f5}\u{1f1fa}".chars().collect();
+        let m4 = rx.find(&t4, 0, 0, t4.len()).expect("match");
+        assert_eq!(m4[1].unwrap_or(0) - m4[0].unwrap_or(0), 2, "RI pair only");
+        // ZWJ emoji chain — one cluster
+        let t5: Vec<char> = "\u{1f468}\u{200d}\u{1f469}".chars().collect();
+        let m5 = rx.find(&t5, 0, 0, t5.len()).expect("match");
+        assert_eq!(m5[1].unwrap_or(0) - m5[0].unwrap_or(0), 3, "zwj chain one cluster");
     }
 }
