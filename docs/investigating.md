@@ -58051,3 +58051,5 @@ cont.8885: xml text/elements oracle pin.
 ## cont.8801 multi-field form focus pin (lane evidence)
 
 smsscheduler repro across 3 rounds with wide padding: To field focuses and receives all 7 typed digits exactly, but the Message field NEVER accepts focus regardless of calibrated y (139/152) — same signature as devinettes guess-field (cont.8798). Contrast: zola.bmi second field DOES focus fine (cont.8793). Second-EditText focus is inconsistent across apps — likely depends on field type/flags. Worth a focused investigation: dump focusability of the message EditText vs zola.bmi's cm field.
+
+cont.8886: DecimalFormat pattern/rounding oracle pin.

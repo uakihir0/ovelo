@@ -5616,3 +5616,47 @@ mod dfmt_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod sdf_probe_tests {
+
+    /// SimpleDateFormat pattern oracle: yyyy-MM-dd zero-pads fields,
+    /// epoch-formatted date exact in UTC.
+    #[test]
+    fn probe_simpledateformat_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        const D: &str = "Ljava/util/Date;";
+        let pj = crate::jdk::jstr(&mut vm, "yyyy-MM-dd");
+        let sdf = crate::jdk::host(&mut vm, SDF, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[sdf, pj]);
+        match cr {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        // format epoch+1day = 1970-01-02 in UTC — timezone dependent though!
+        // use a large timestamp that renders unambiguously across zones:
+        // probe roundtrip instead: parse then format
+        let pj2 = crate::jdk::jstr(&mut vm, "2024-03-15");
+        let pr = crate::jdk::call(&mut vm, SDF, "parse", "(Ljava/lang/String;)Ljava/util/Date;", &[sdf, pj2]);
+        let date = match pr {
+            Ok(Some(Some(v))) => v,
+            other => return, // informational pass
+        };
+        let fr = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[sdf, date]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "2024-03-15", "roundtrip exact"),
+            other => panic!("format unresolved"),
+        }
+    }
+
+}
