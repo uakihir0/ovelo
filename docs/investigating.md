@@ -58431,3 +58431,10 @@ string variant answers the first matched element's attribute value.
 cont.8953: defect #281 — trailing `/text()` node-test failed validation
 (parens not valid segment chars). Peeled as a no-op for the string
 variant since an element's string-value IS its concatenated text.
+
+cont.8954: defect #282 — BufferedReader.readLine consumed the char
+after a lone \\r terminator into the CURRENT line and the following
+terminator then yielded a phantom empty line ("a\\r\\nb\\rc\\nd"
+parsed as [a, bc, "", d] instead of [a,b,c,d]). Lookahead now rewinds
+the inner cursor. Every line-oriented parse (config/headers/csv) of
+classic-mac or mixed-ending input was corrupt.

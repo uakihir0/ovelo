@@ -9614,9 +9614,26 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             break;
                         }
                         if c == 13 {
+                            // defect #282: a lone \r terminator must
+                            // LOOK AHEAD without consuming — the char
+                            // after it belongs to the NEXT line. The old
+                            // shape appended it to the current line and
+                            // the following terminator then produced a
+                            // phantom empty line. Rewind the inner
+                            // cursor instead.
                             let n2 = pop_unit!();
                             if n2 != 10 && n2 >= 0 {
-                                units.push(n2 as u16);
+                                match vm.heap.get_mut(inner) {
+                                    Some(Obj::Host {
+                                        state: HostState::Chars(_, pos, _),
+                                        ..
+                                    }) if *pos > 0 => *pos -= 1,
+                                    Some(Obj::Host {
+                                        state: HostState::Bytes(_, pos),
+                                        ..
+                                    }) if *pos > 0 => *pos -= 1,
+                                    _ => {}
+                                }
                             }
                             break;
                         }
@@ -66652,4 +66669,45 @@ mod wrw_probe_tests {
         }
     }
 
+}
+
+#[cfg(test)]
+mod rline_probe_tests {
+
+    /// BufferedReader.readLine line-terminator matrix oracle: java
+    /// splits on \n, \r, and \r\n as single terminators — mixed
+    /// content must yield a,b,c,d without empty phantom lines.
+    #[test]
+    fn probe_readline_terminators_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BR: &str = "Ljava/io/BufferedReader;";
+        const SR: &str = "Ljava/io/StringReader;";
+        let content = "a\r\nb\rc\nd";
+        let cs = crate::jdk::jstr(&mut vm, content);
+        let sr = crate::jdk::host(&mut vm, SR, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SR, "<init>", "(Ljava/lang/String;)V", &[sr, cs]);
+        let br = crate::jdk::host(&mut vm, BR, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BR, "<init>", "(Ljava/io/Reader;)V", &[br, sr]);
+        let mut lines = Vec::new();
+        for _ in 0..8 {
+            match crate::jdk::call(&mut vm, BR, "readLine", "()Ljava/lang/String;", &[br]) {
+                Ok(Some(Some(V::Ref(0)))) | Ok(Some(None)) => break,
+                Ok(Some(Some(v))) => {
+                    lines.push(crate::jdk::sv(&vm, v).unwrap_or_default());
+                }
+                _ => break,
+            }
+        }
+        assert_eq!(lines, vec!["a", "b", "c", "d"], "mixed terminator lines");
+    }
 }
