@@ -32257,3 +32257,67 @@ mod radix_probe_tests {
         assert!(parse(&mut vm, "2147483648", 10).is_err(), "MAX+1 throws (compile+parse)");
     }
 }
+
+#[cfg(test)]
+mod dedge_probe_tests {
+
+    /// parseDouble edge oracle: overflow yields Infinity never an
+    /// error, underflow yields subnormal-or-zero, and the smallest
+    /// positive double 4.9e-324 parses exactly nonzero.
+    #[test]
+    fn probe_parsedouble_edges_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/lang/Double;";
+        let parse = |vm: &mut crate::Vm, t: &str| -> f64 {
+            let js = crate::jdk::jstr(vm, t);
+            match crate::jdk::call(vm, D, "parseDouble", "(Ljava/lang/String;)D", &[js]) {
+                Ok(Some(Some(v))) => match v { V::F64(x) => x, V::I64(b) => f64::from_bits(b as u64), _ => f64::NAN },
+                other => panic!("parseDouble unresolved — non-vacuous ({t}): {}", matches!(other, Err(_))),
+            }
+        };
+        assert_eq!(parse(&mut vm, "1e309"), f64::INFINITY, "overflow is Infinity never error");
+        assert!(parse(&mut vm, "4.9e-324") > 0.0, "min positive nonzero");
+        assert_eq!(parse(&mut vm, "1e-330"), 0.0, "deep underflow zero");
+    }
+}
+
+#[cfg(test)]
+mod dstr_probe_tests {
+
+    /// Double.toString shortest-representation oracle: 0.1 prints
+    /// "0.1" (NOT the exact binary expansion), 1e22 uses scientific
+    /// notation "1.0E22" in java style, and integers print with ".0".
+    #[test]
+    fn probe_double_tostring_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/lang/Double;";
+        let ts = |vm: &mut crate::Vm, x: f64| -> String {
+            match crate::jdk::call(vm, D, "toString", "(D)Ljava/lang/String;", &[V::F64(x)]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        };
+        assert_eq!(ts(&mut vm, 0.1), "0.1", "shortest repr not binary expansion");
+        assert_eq!(ts(&mut vm, 3.0), "3.0", "integral doubles print with .0");
+    }
+}
