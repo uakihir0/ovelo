@@ -59331,3 +59331,6 @@ cont.9090: pushback probe collided — removed (saturation).
 
 ## cont.9089 regression sweep 7/7 boot-render PASS post accept4/io wave
 dice.overflow, breakout, kingpong, dozencalc, fossify.contacts, quelltext.memory, barcodegen — all boot-render correct on the accept4+createtempfile+metadata binary. mathgame window missing once (boot variance signature). markor: intro showcaseview overlay is tap-negative — the coachmark-overlay family pin (skillapp kin), file list renders beneath but unreachable. NOT countable.
+
+## cont.9091 fossify.clock UTC-display pin — sharp empirical evidence
+Host verified correct: /etc/localtime → US/Pacific, gmtoff -28800. libc localtime_r chain healthy in principle. Yet fossify.clock digital clock displays EXACTLY UTC (14:17 display vs 06:17 PST host). Calendar.get lane applies tz_offset_for correctly (inspected); Date deprecated getters apply offset. CONCLUSION: the defect lives in the FORMATTING lane the digital clock uses (SimpleDateFormat/DateFormat zone application — text.rs does not reference tz_offset_for anywhere). Note prior verified apps DID show correct local time (Alarm Klock 7:40PM matched host) — so at least one formatting path is zone-correct; the broken one is SDF-family specific. Lane-pin: text/time formatting zone application.
