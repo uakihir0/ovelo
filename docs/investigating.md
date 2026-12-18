@@ -59271,3 +59271,5 @@ cont.9071: dotted-I width preservation verified — regression for the
 #293 fix's second expansion case.
 
 cont.9072: greek final-sigma contextual lowercase verified.
+
+cont.9073: getNumericValue verified — digits/letters/non-numerics exact.

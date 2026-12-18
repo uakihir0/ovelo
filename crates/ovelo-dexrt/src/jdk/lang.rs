@@ -32661,3 +32661,38 @@ mod numval_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod digrad_probe_tests {
+
+    /// Character.digit radix matrix oracle: 'f' is 15 in radix 16 but
+    /// -1 in radix 10; 'z' is 35 in radix 36; values at/above the
+    /// radix refuse — the radix-validity contract parsers depend on.
+    #[test]
+    fn probe_digit_radix_matrix_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CH: &str = "Ljava/lang/Character;";
+        for (c, radix, want) in [
+            ('f' as i32, 16, 15),
+            ('f' as i32, 10, -1),
+            ('z' as i32, 36, 35),
+            ('9' as i32, 8, -1),
+        ] {
+            let r = crate::jdk::call(&mut vm, CH, "digit", "(CI)I", &[V::I32(c), V::I32(radix)]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "digit({c:#x}, {radix})"),
+                other => panic!("digit unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
