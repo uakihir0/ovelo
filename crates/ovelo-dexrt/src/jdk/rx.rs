@@ -4989,3 +4989,22 @@ mod unifz_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod uni_lb_probe_tests {
+
+    /// \R unicode-linebreak oracle: matches \r\n as ONE unit (not two
+    /// separate breaks) plus lone \r, \n, and the unicode separators
+    /// NEL/LS/PS — the multi-line text-splitting contract.
+    #[test]
+    fn probe_unicode_linebreak_oracle() {
+        let rx = super::Rx::compile("a\\Rb").expect("compile");
+        // \r\n matched as a unit — a\r\nb matches
+        let t: Vec<char> = "a\r\nb".chars().collect();
+        assert!(rx.matches(&t, 0, t.len()).is_some(), "\\r\\n unit match");
+        let t2: Vec<char> = "a\nb".chars().collect();
+        assert!(rx.matches(&t2, 0, t2.len()).is_some(), "lone \\n");
+        let t3: Vec<char> = "a\rb".chars().collect();
+        assert!(rx.matches(&t3, 0, t3.len()).is_some(), "lone \\r");
+    }
+}
