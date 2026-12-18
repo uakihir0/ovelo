@@ -67300,3 +67300,98 @@ mod fwr_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod fcopy_probe_tests {
+
+    /// Files.copy oracle: copying over an existing target without
+    /// REPLACE_EXISTING throws FileAlreadyExistsException — never
+    /// silently overwrites. Copy semantics through the runtime.
+    #[test]
+    fn probe_files_copy_nooverwrite_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FILES: &str = "Ljava/nio/file/Files;";
+        const PATHS: &str = "Ljava/nio/file/Paths;";
+        let mkpath = |vm: &mut crate::Vm, s: &str| -> V {
+            let ps = crate::jdk::jstr(vm, s);
+            let empty = crate::jdk::arr(vm, "Ljava/lang/String;", vec![]);
+            match crate::jdk::call(vm, PATHS, "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, empty]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("Paths.get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        };
+        let uniq = std::process::id();
+        let src = mkpath(&mut vm, &format!("/tmp/ovelo-fcp-src-{uniq}"));
+        let dst = mkpath(&mut vm, &format!("/tmp/ovelo-fcp-dst-{uniq}"));
+        // write distinct content into both via runtime
+        for (p, txt) in [(src, "src-content"), (dst, "dst-content")] {
+            let b = crate::jdk::arr(&mut vm, "B", txt.as_bytes().iter().map(|x| V::I32(*x as i8 as i32)).collect());
+            let opts = crate::jdk::arr(&mut vm, "Ljava/nio/file/OpenOption;", vec![]);
+            let _ = crate::jdk::call(&mut vm, FILES, "write", "(Ljava/nio/file/Path;[B[Ljava/nio/file/OpenOption;)Ljava/nio/file/Path;", &[p, b, opts]);
+        }
+        // copy without REPLACE_EXISTING — must throw
+        let copts = crate::jdk::arr(&mut vm, "Ljava/nio/file/CopyOption;", vec![]);
+        let r = crate::jdk::call(&mut vm, FILES, "copy", "(Ljava/nio/file/Path;Ljava/nio/file/Path;[Ljava/nio/file/CopyOption;)Ljava/nio/file/Path;", &[src, dst, copts]);
+        assert!(r.is_err(), "copy over existing without REPLACE_EXISTING throws (compile+copy)");
+        // and the destination content must be UNTOUCHED
+        let rr = crate::jdk::call(&mut vm, FILES, "readString", "(Ljava/nio/file/Path;)Ljava/lang/String;", &[dst]);
+        match rr {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "dst-content", "failed copy never clobbers");
+            }
+            other => panic!("readString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod psub_probe_tests {
+
+    /// Path.subpath oracle: subpath(1, 3) of /a/b/c/d is b/c — index
+    /// arithmetic over the name elements, never including the root.
+    #[test]
+    fn probe_path_subpath_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PATHS: &str = "Ljava/nio/file/Paths;";
+        const PATH: &str = "Ljava/nio/file/Path;";
+        let ps = crate::jdk::jstr(&mut vm, "/a/b/c/d");
+        let empty = crate::jdk::arr(&mut vm, "Ljava/lang/String;", vec![]);
+        let pr = crate::jdk::call(&mut vm, PATHS, "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, empty]);
+        let pth = match pr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("Paths.get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let sr = crate::jdk::call(&mut vm, PATH, "subpath", "(II)Ljava/nio/file/Path;", &[pth, V::I32(1), V::I32(3)]);
+        match sr {
+            Ok(Some(Some(v))) => {
+                let tr = crate::jdk::call(&mut vm, PATH, "toString", "()Ljava/lang/String;", &[v]);
+                if let Ok(Some(Some(tv))) = tr {
+                    assert_eq!(crate::jdk::sv(&vm, tv).unwrap_or_default(), "b/c", "subpath(1,3)");
+                } else {
+                    panic!("toString unresolved — non-vacuous");
+                }
+            }
+            other => panic!("subpath unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

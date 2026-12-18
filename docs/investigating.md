@@ -58799,3 +58799,6 @@ Shopping List: SKIP fires with shifted aim, main screen renders correctly (title
 ## cont.8971 VERIFIED 213 — com.wbpxre150.shoppinglist: full create-list loop
 
 Shopping List: + FAB fires with +56 shift → "Create New Shopping List" dialog → text field types "Groceries" correctly → SAVE (shifted) → list persists and renders in main list with correct name + "Empty list" subtitle. Input→dialog→text-input→save→persistence→list-render chain fully verified. Pin: list row tap does NOT open detail at exact or shifted positions (rows may be container-internal hit-walk victims — different from bottom-anchor buttons).
+
+cont.8992: Files.copy no-overwrite contract verified — throws without
+REPLACE_EXISTING and never clobbers the destination.
