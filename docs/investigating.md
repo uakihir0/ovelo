@@ -59674,3 +59674,25 @@ the server was unsuccessful (file:///android_asset/host/index.html)'
 loading via file:///android_asset die at boot while capacitor's
 copied-assets flow (iTrack) works. drinkable blank dark boot,
 open_pros_cons appbar-only — both uncounted.
+
+cont.9113 — ca.vaults.randomlydie VERIFIED interactive (app 235):
+Tap-to-Roll fires → two hand-drawn dice render with correct pips
+(3+2) → 'Total: 5' CORRECT sum → live timestamp '18/12/2026,
+08:05:31' correct → Roll history (1) increments. Full chain.
+Evidence: app-randomlydie-roll-total5-<hash>.png.
+com.mooneva.app VERIFIED interactive HIGH-FIDELITY (app 236) —
+the strongest capacitor verification yet: 7-step onboarding fully
+walked (language pick, offline-first page, cycle calibration with
+live date strip Dec 15-18, focus selection, toggle settings,
+camouflage tutorial skip, final page) → main app renders derived
+state with complete correctness: 'Day 1/28' and 'Period 1/5' match
+the entered start date (today) and durations EXACTLY; Dec 2026
+calendar grid correct (Dec 1 = Tuesday verified); today ringed with
+markers; predicted period days 19-22 pink-shaded with correct day
+ordinals 2/3/4/5. Typography/spacing/iconography pixel-clean.
+Evidence: app-mooneva-cycle-calendar-<hash>.png.
+CAPACITOR VEIN counter-notes: opensecretsanta renders beautifully
+but drags SELECT TEXT instead of scrolling the webview — webview
+touch-scroll may be misinterpreted as selection when the drag is
+slow; needs a fling-style drag or lane look. paperphoneplus is
+server-bound (Chinese IM).
