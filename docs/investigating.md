@@ -59093,3 +59093,5 @@ decomposition both lanes.
 cont.9032: Year/YearMonth/MonthDay parse implemented — ISO forms with
 DateTimeParseException on malformed input (MonthDay anchored at a leap
 year so Feb 29 survives).
+
+## cont.9033 pin — deadhash probe: typed file path input lands in the File field BUT app logic requires SAF picker Uri (toast 'No file was selected!' after CALCULATE fires at EXACT aim — toast mechanism works). Focus leak artifact: typed text ALSO appeared in the Compare field below. Hash verification blocked by SAF document picker absence, not by hash machinery.
