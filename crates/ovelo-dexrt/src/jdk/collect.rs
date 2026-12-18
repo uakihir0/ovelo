@@ -28530,3 +28530,56 @@ mod arrcopy_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod freqdisj_probe_tests {
+
+    /// Collections.frequency/disjoint oracle matrix.
+    #[test]
+    fn probe_collections_freq_disjoint() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const C: &str = "Ljava/util/Collections;";
+        let mk = |vm: &mut crate::Vm, xs: &[i32]| -> crate::V {
+            let l = crate::jdk::host(vm, AL, crate::value::HostState::List(vec![]));
+            let _ = crate::jdk::call(vm, AL, "<init>", "()V", &[l]);
+            for x in xs {
+                let e = super::boxed_integer(vm, *x);
+                let _ = crate::jdk::call(vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, e]);
+            }
+            l
+        };
+        // frequency: count of 7 in [7,1,7,2,7] = 3
+        let l = mk(&mut vm, &[7, 1, 7, 2, 7]);
+        let probe = super::boxed_integer(&mut vm, 7);
+        let fr = crate::jdk::call(&mut vm, C, "frequency", "(Ljava/util/Collection;Ljava/lang/Object;)I", &[l, probe]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 3, "frequency counts exact"),
+            other => panic!("frequency unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // disjoint — [1,2] vs [3,4] true; [1,2] vs [2,3] false
+        let a = mk(&mut vm, &[1, 2]);
+        let b = mk(&mut vm, &[3, 4]);
+        let dr = crate::jdk::call(&mut vm, C, "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[a, b]);
+        match dr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "disjoint true"),
+            other => panic!("disjoint unresolved"),
+        }
+        let c2 = mk(&mut vm, &[2, 3]);
+        let dr2 = crate::jdk::call(&mut vm, C, "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[a, c2]);
+        match dr2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "overlap not disjoint"),
+            other => panic!("disjoint2 unresolved"),
+        }
+    }
+
+}

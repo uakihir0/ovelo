@@ -57540,3 +57540,5 @@ cont.8521 — boxbreathing PIN (timer-tick wedge discrimination evidence): full 
 
 cont.8752: strip/trim distinction pin — strip removes unicode
 whitespace, trim only <=U+0020.
+
+cont.8753: Collections.frequency/disjoint oracle pin.
