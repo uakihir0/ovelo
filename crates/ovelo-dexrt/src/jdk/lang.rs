@@ -32794,3 +32794,35 @@ mod uint_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod toul_probe_tests {
+
+    /// Integer.toUnsignedLong oracle: -1 widens to 4294967295 — the
+    /// zero-extension widening contract (NOT sign extension).
+    #[test]
+    fn probe_integer_tounsignedlong_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const I: &str = "Ljava/lang/Integer;";
+        let r = crate::jdk::call(&mut vm, I, "toUnsignedLong", "(I)J", &[V::I32(-1)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 4294967295, "zero-extended"),
+            other => panic!("toUnsignedLong unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let r2 = crate::jdk::call(&mut vm, I, "toUnsignedLong", "(I)J", &[V::I32(5)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 5, "positive passthrough"),
+            other => panic!("toUnsignedLong unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
