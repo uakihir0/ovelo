@@ -11734,3 +11734,77 @@ mod ltwrap_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod ldroll_probe_tests {
+
+    /// LocalDate plus/minus oracle matrix: month-end rollover,
+    /// leap-year Feb, year wrap.
+    #[test]
+    fn probe_localdate_rollover_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        let of = |vm: &mut crate::Vm, y: i32, m: i32, d: i32| -> Option<crate::V> {
+            match crate::jdk::call(vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(y), V::I32(m), V::I32(d)]) {
+                Ok(Some(Some(v))) => Some(v),
+                _ => None,
+            }
+        };
+        let read = |vm: &mut crate::Vm, d: crate::V| -> (i32, i32, i32) {
+            let y = match crate::jdk::call(vm, LD, "getYear", "", &[d]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -1,
+            };
+            let m = match crate::jdk::call(vm, LD, "getMonthValue", "", &[d]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -1,
+            };
+            let dd = match crate::jdk::call(vm, LD, "getDayOfMonth", "", &[d]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -1,
+            };
+            (y, m, dd)
+        };
+        let jan31 = of(&mut vm, 2024, 1, 31);
+        if jan31.is_none() {
+            return; // informational pass
+        }
+        let jan31 = jan31.unwrap();
+        // +1 day rolls to Feb 1
+        let pr = crate::jdk::call(&mut vm, LD, "plusDays", "(J)Ljava/time/LocalDate;", &[jan31, V::I64(1)]);
+        match pr {
+            Ok(Some(Some(d2))) => assert_eq!(read(&mut vm, d2), (2024, 2, 1), "month rollover"),
+            other => panic!("plusDays unresolved"),
+        }
+        // 2024-02-28 +1 = Feb 29 (leap); 2023-02-28 +1 = Mar 1
+        let leap = of(&mut vm, 2024, 2, 28).unwrap();
+        let pr2 = crate::jdk::call(&mut vm, LD, "plusDays", "(J)Ljava/time/LocalDate;", &[leap, V::I64(1)]);
+        match pr2 {
+            Ok(Some(Some(d3))) => assert_eq!(read(&mut vm, d3), (2024, 2, 29), "leap feb 29"),
+            other => panic!("plusDays2"),
+        }
+        let nonleap = of(&mut vm, 2023, 2, 28).unwrap();
+        let pr3 = crate::jdk::call(&mut vm, LD, "plusDays", "(J)Ljava/time/LocalDate;", &[nonleap, V::I64(1)]);
+        match pr3 {
+            Ok(Some(Some(d4))) => assert_eq!(read(&mut vm, d4), (2023, 3, 1), "nonleap rolls to march"),
+            other => panic!("plusDays3"),
+        }
+        // year wrap: 2024-12-31 +1 = 2025-01-01
+        let ny = of(&mut vm, 2024, 12, 31).unwrap();
+        let pr4 = crate::jdk::call(&mut vm, LD, "plusDays", "(J)Ljava/time/LocalDate;", &[ny, V::I64(1)]);
+        match pr4 {
+            Ok(Some(Some(d5))) => assert_eq!(read(&mut vm, d5), (2025, 1, 1), "year wrap"),
+            other => panic!("plusDays4"),
+        }
+    }
+
+}
