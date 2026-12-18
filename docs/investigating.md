@@ -58086,3 +58086,7 @@ org.tessoft.qonvert (number-base converter, sdk-era classic): rich custom-keypad
 - com.nima.mymood: blank white.
 
 cont.8893: span-level differential matrix pin.
+
+## cont.8891 VERIFIED 190 com.koshai_limited.klock — chess clock full chain via host CGEvent injection
+
+Multi-field form (total time minutes + increment seconds) filled via host-side CGEvent click/type injection: BOTH fields focused and received input correctly (second-field focus works fine through the real OS event path — the script-pump focus inconsistency is pump-specific, not a runtime defect). SUBMIT → chess clock screen with correct 00:5:00 both sides. Tap PLAYER 1 → PLAYER 2's clock counts down 00:5:00 → 00:04:56 in ~4s wall time — correct chess-clock turn-passing logic and countdown rate. METHOD breakthrough: host CGEvent injection completely bypasses the input-pump starvation — every click/type landed first-try, no starvation. Coordinate conversion: screen_x = winx + capx/472*360, screen_y = winy + capy/924*812. Evidence: app-klock-clock-face-12e03a313.png, app-klock-countdown-12e03a313.png. Verified count 190.
