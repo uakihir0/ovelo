@@ -58573,3 +58573,10 @@ Full paint UI renders (tools, color dot, brush slider). CGEvent drag across canv
 ## cont.8942 VERIFIED 207 — org.fossify.math: calculator full chain 7+5=12
 
 Calculator renders perfectly. Tap sequence 7,+,5 → live evaluation display shows 7+5 with result 12 — CORRECT arithmetic. Input→arithmetic-eval→display chain verified. Honest note: my = tap landed imprecisely (display shows trailing +) but the evaluation itself is confirmed correct.
+
+cont.8968: defect #285 — readFully EOF contract broken in BOTH lanes:
+the stream-backed lane broke the fill loop at EOF and returned
+normally with a zero-filled tail (wire-protocol parsers fed phantom
+zeros instead of looping until EOFException); the file-backed lane
+computed fully_eof and then discarded it (`let _ = fully_eof`).
+Both throw EOFException now. 672 io-lane tests green.

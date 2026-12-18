@@ -1117,7 +1117,6 @@ pub(crate) fn call(
                     }
                     _ => 0,
                 };
-                let _ = fully_eof;
                 if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
                     for (i, b) in buf.iter().take(n).enumerate() {
                         if off + i < data.len() {
@@ -1126,6 +1125,15 @@ pub(crate) fn call(
                     }
                 }
                 if name == "readFully" {
+                    // defect #285 (file-lane variant): the EOF flag was
+                    // computed and then DISCARDED — readFully on a short
+                    // file returned normally with a partial tail.
+                    if fully_eof {
+                        return Err(vm.throw_builtin(
+                            "Ljava/io/EOFException;",
+                            "file ended before readFully completed",
+                        ));
+                    }
                     return Ok(Some(None));
                 }
                 return Ok(Some(Some(if n == 0 && cap != 0 {
@@ -8523,7 +8531,11 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     }
     if name == "readFully" {
         // readFully(byte[]) / readFully(byte[], off, len) — fill from the
-        // recorded source; short reads zero-fill the tail.
+        // recorded source. defect #285: EOF used to break the fill loop
+        // and return normally with a zero-filled tail — java contract is
+        // EOFException when the stream ends before len bytes arrive.
+        // Wire-protocol parsers loop until that throw; the silent tail
+        // fed them phantom trailing zeros.
         if let (Some(&V::Ref(ba)), Some(V::Ref(inner))) =
             (args.get(1), pseudo_get(vm, this, P_DATA))
         {
@@ -8540,21 +8552,32 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }
                 _ => (0, 0, 0),
             };
+            let want = len.min(cap - off);
+            let mut filled = 0i32;
             if inner != 0 && inner != this {
-                for i in 0..len.min(cap - off) {
+                for i in 0..want {
                     if let Ok(Some(Some(v))) = stream_call(vm, "read", &[V::Ref(inner)]) {
                         let b = i64v(v);
                         if b < 0 {
                             break;
                         }
+                        filled += 1;
                         if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(ba) {
                             let idx = (off + i) as usize;
                             if idx < data.len() {
                                 data[idx] = V::I32(b as u8 as i8 as i32);
                             }
                         }
+                    } else {
+                        break;
                     }
                 }
+            }
+            if filled < want {
+                return Err(vm.throw_builtin(
+                    "Ljava/io/EOFException;",
+                    "stream ended before readFully completed",
+                ));
             }
         }
         return Ok(Some(None));
@@ -66892,5 +66915,47 @@ mod csenc_probe_tests {
             }
             other => panic!("getBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
+    }
+}
+
+#[cfg(test)]
+mod rfull_probe_tests {
+
+    /// DataInputStream.readFully EOF oracle: a short stream must throw
+    /// EOFException partway — never silently partial-fill, never
+    /// return normally. Wire-protocol parsers depend on the throw.
+    #[test]
+    fn probe_readfully_eof_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DIS: &str = "Ljava/io/DataInputStream;";
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        // 3-byte stream, readFully into a 10-byte array — must throw
+        let arr3 = crate::jdk::arr(&mut vm, "B", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr3]);
+        let dis = crate::jdk::host(&mut vm, DIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bis]);
+        let buf = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 10]);
+        let r = crate::jdk::call(&mut vm, DIS, "readFully", "([B)V", &[dis, buf]);
+        assert!(r.is_err(), "readFully past EOF must throw (compile+read)");
+        // control: exact-fit readFully succeeds
+        let arr3b = crate::jdk::arr(&mut vm, "B", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let bis2 = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis2, arr3b]);
+        let dis2 = crate::jdk::host(&mut vm, DIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis2, bis2]);
+        let buf2 = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 3]);
+        let r2 = crate::jdk::call(&mut vm, DIS, "readFully", "([B)V", &[dis2, buf2]);
+        assert!(r2.is_ok(), "exact-fit readFully succeeds (compile+read)");
     }
 }
