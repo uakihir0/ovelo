@@ -60125,3 +60125,15 @@ runs synchronously per request and blocks first paint past the
 watchdog; (3) onPageFinished never reaches the guest WebViewClient for
 these loads. The error dialog itself renders through the dex view
 system (overlapping text artifact visible) not the webview.
+
+cont.9149 — blank-capacitor wedge analysis: prayerbook/drinkable/
+socialdeductiongame boot clean (BridgeActivity starts, lifecycle
+completes, no errors) but never paint. Assets extract fine with
+public/index.html present — same layout as working capacitor apps.
+Logs are IDENTICAL to working apps (pulse) up to 'dispatch done'.
+The divergence is invisible in app logs — needs webview-lane
+instrumentation of the localhost rewrite + load-completion path.
+gtfsrealtimemap needs real GTFS feed URLs — impractical to verify.
+CAPACITOR VEIN DECLARED EXHAUSTED: all 84 probed, 20+ verified,
+rest are cordova-file-asset (~17), blank-paint (3), server/account/
+hardware-bound, or wedged.
