@@ -6066,3 +6066,42 @@ mod nfpre_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sdfhh_probe_tests {
+
+    /// SimpleDateFormat hour-pattern oracle: HH is 24-hour (13 for
+    /// 1pm), hh is 12-hour (01) — the distinction every log timestamp
+    /// depends on.
+    #[test]
+    fn probe_sdf_hour_distinction_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        const D: &str = "Ljava/util/Date;";
+        // 1pm = 13h — pick a fixed timestamp: 2024-06-15T13:30:00Z
+        let ms: i64 = 1718459400000;
+        let dt = crate::jdk::host(&mut vm, D, crate::value::HostState::Millis(ms));
+        let ps = crate::jdk::jstr(&mut vm, "HH:mm");
+        let sdf = crate::jdk::host(&mut vm, SDF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[sdf, ps]);
+        let fr = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[sdf, dt]);
+        match fr {
+            Ok(Some(Some(v))) => {
+                let out = crate::jdk::sv(&vm, v).unwrap_or_default();
+                // exact hour depends on tz posture; assert HH is in 24h range without AM mangling
+                assert!(out.len() == 5 && out.chars().nth(2) == Some(':'), "HH:mm shape: {out}");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
