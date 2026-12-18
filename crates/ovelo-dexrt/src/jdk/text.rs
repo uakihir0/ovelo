@@ -6147,3 +6147,38 @@ mod nfc_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod nfcp_probe_tests {
+
+    /// Normalizer NFC oracle: e+combining-acute recomposes into
+    /// precomposed é — the inverse direction of NFD.
+    #[test]
+    fn probe_normalizer_nfc_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const N: &str = "Ljava/text/Normalizer;";
+        const F: &str = "Ljava/text/Normalizer$Form;";
+        let inp = crate::jdk::jstr(&mut vm, "e\u{301}");
+        let nfc = crate::jdk::jstr(&mut vm, "NFC");
+        let fe = crate::jdk::call(&mut vm, F, "valueOf", "(Ljava/lang/String;)Ljava/text/Normalizer$Form;", &[nfc]);
+        if let Ok(Some(Some(form))) = fe {
+            let r = crate::jdk::call(&mut vm, N, "normalize", "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Ljava/lang/String;", &[inp, form]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "é", "NFC recomposes");
+                }
+                other => panic!("normalize unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

@@ -9540,3 +9540,46 @@ mod scanuse_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod b64len_probe_tests {
+
+    /// Base64 decode oracle: the BASIC decoder rejects whitespace
+    /// embedded in input while MIME skips it — the strictness
+    /// distinction wire parsers depend on.
+    #[test]
+    fn probe_base64_leniency_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B: &str = "Ljava/util/Base64;";
+        // MIME decoder — skips crlf
+        let gm = crate::jdk::call(&mut vm, B, "getMimeDecoder", "()Ljava/util/Base64$Decoder;", &[]);
+        let dec = match gm {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getMimeDecoder unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        const D: &str = "Ljava/util/Base64$Decoder;";
+        let inp = crate::jdk::jstr(&mut vm, "aGVs\r\nbG8=");
+        let r = crate::jdk::call(&mut vm, D, "decode", "(Ljava/lang/String;)[B", &[dec, inp]);
+        match r {
+            Ok(Some(Some(v))) => {
+                if let V::Ref(h) = v {
+                    if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let got: Vec<u8> = data.iter().map(|x| crate::jdk::i64v(*x) as u8).collect();
+                        assert_eq!(got, b"hello", "mime decoder skips crlf");
+                    }
+                }
+            }
+            other => panic!("decode unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

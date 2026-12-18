@@ -59591,3 +59591,5 @@ pass); apps whose blocking chrome is inline activity content remain
 verification-fatal as before.
 
 cont.9132: Normalizer NFD decomposition verified.
+
+cont.9133: Normalizer NFC recomposition verified.
