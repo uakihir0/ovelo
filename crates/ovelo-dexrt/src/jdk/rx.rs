@@ -1304,6 +1304,29 @@ impl<'a> Parser<'a> {
                     _ => Ast::Cat(v),
                 })
             }
+            Some('X') => {
+                // \X — grapheme cluster. Full UAX#29 segmentation is
+                // the documented scope cut; this desugars the common
+                // shape: CRLF as one unit, or any base char followed
+                // by trailing combining marks. Emoji ZWJ sequences
+                // and regional-indicator pairing remain full-spec work.
+                let crlf = Ast::Cat(vec![Ast::Char('\r'), Ast::Char('\n')]);
+                let base_plus_marks = Ast::Cat(vec![
+                    Ast::AnyAll,
+                    Ast::Rep(
+                        Box::new(Ast::Class {
+                            neg: false,
+                            items: vec![ClassItem::Range('\u{300}', '\u{36f}')],
+                            intersect: Vec::new(),
+                            ci: false,
+                        }),
+                        0,
+                        None,
+                        true,
+                    ),
+                ]);
+                Ok(Ast::Alt(vec![crlf, base_plus_marks]))
+            }
             Some('E') => Ok(Ast::Empty),
             Some('p') | Some('P') => {
                 let outer_neg = self.p[self.i - 1] == 'P';
@@ -5187,5 +5210,30 @@ mod mlcrlf_probe_tests {
         // `b` at index 1 is before \r\n — matches in multiline since
         // $ anchors before the line terminator.
         assert!(rx.find(&t, 0, 0, t.len()).is_some(), "multiline $ before crlf terminator");
+    }
+}
+
+#[cfg(test)]
+mod gclust_probe_tests {
+
+    /// \X grapheme-cluster oracle (partial UAX#29): combining marks
+    /// travel WITH their base — "é" as e+combining-acute is one
+    /// cluster, and \r\n is one cluster. Repeated \X segmentation
+    /// counts user-perceived characters.
+    #[test]
+    fn probe_grapheme_cluster_oracle() {
+        let rx = super::Rx::compile("\\X").expect("compile");
+        // e + combining acute (U+0301) — ONE cluster
+        let t: Vec<char> = "e\u{301}".chars().collect();
+        let m = rx.find(&t, 0, 0, t.len()).expect("match");
+        assert_eq!(m.1 - m.0, 2, "base+mark is one cluster");
+        // plain ascii — one char
+        let t2: Vec<char> = "ab".chars().collect();
+        let m2 = rx.find(&t2, 0, 0, t2.len()).expect("match");
+        assert_eq!(m2.1 - m2.0, 1, "plain char is one cluster");
+        // CRLF — one cluster
+        let t3: Vec<char> = "\r\n".chars().collect();
+        let m3 = rx.find(&t3, 0, 0, t3.len()).expect("match");
+        assert_eq!(m3.1 - m3.0, 2, "crlf is one cluster");
     }
 }
