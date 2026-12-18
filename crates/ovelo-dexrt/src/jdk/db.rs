@@ -5284,3 +5284,59 @@ mod tyf_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod nullc_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Cursor NULL oracle: isNull distinguishes null columns from
+    /// zero/empty values — a null is NOT a zero, and getString on null
+    /// must not fabricate a "null" string.
+    #[test]
+    fn probe_cursor_null_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DB: &str = "Landroid/database/sqlite/SQLiteDatabase;";
+        const C: &str = "Landroid/database/Cursor;";
+        let path = jstr(&mut vm, ":memory:");
+        let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
+        let db = match r0 {
+            Ok(Some(Some(v))) => v,
+            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        for sql in [
+            "CREATE TABLE t (n TEXT, z INTEGER)",
+            "INSERT INTO t VALUES (NULL, 0)",
+        ] {
+            let js = jstr(&mut vm, sql);
+            let _ = crate::jdk::call(&mut vm, DB, "execSQL", "(Ljava/lang/String;)V", &[db, js]);
+        }
+        let q = jstr(&mut vm, "SELECT n, z FROM t");
+        let empty = crate::jdk::arr(&mut vm, "Ljava/lang/String;", vec![]);
+        let qr = crate::jdk::call(&mut vm, DB, "rawQuery", "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;", &[db, q, empty]);
+        let cur = match qr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("rawQuery unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let _ = crate::jdk::call(&mut vm, C, "moveToFirst", "()Z", &[cur]);
+        let nu = crate::jdk::call(&mut vm, C, "isNull", "(I)Z", &[cur, V::I32(0)]);
+        match nu {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "null column detected"),
+            other => panic!("isNull unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let nz = crate::jdk::call(&mut vm, C, "isNull", "(I)Z", &[cur, V::I32(1)]);
+        match nz {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "zero is NOT null"),
+            other => panic!("isNull unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

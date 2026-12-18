@@ -59558,3 +59558,5 @@ cont.9126: cursor column-index resolution verified — projection order,
 unknown -1.
 
 cont.9127: column type fidelity verified — REAL/INTEGER exactness.
+
+cont.9128: cursor NULL detection verified — null distinct from zero.
