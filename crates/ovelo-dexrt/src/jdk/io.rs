@@ -67035,3 +67035,44 @@ mod avail_probe_tests {
         assert_eq!(avail(&mut vm, bis), 3, "remaining decreases with reads");
     }
 }
+
+#[cfg(test)]
+mod urlenc_probe_tests {
+
+    /// URLEncoder form-encoding matrix oracle: space→'+' (NOT %20),
+    /// alphanumerics+`.-*_` unencoded, everything else percent-triples
+    /// of the UTF-8 bytes — the application/x-www-form-urlencoded rules
+    /// (NOT RFC3986 — tilde IS encoded in java).
+    #[test]
+    fn probe_urlencoder_matrix_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ENC: &str = "Ljava/net/URLEncoder;";
+        let utf = crate::jdk::jstr(&mut vm, "UTF-8");
+        for (input, want) in [
+            ("a b", "a+b"),
+            ("a~b", "a%7Eb"),
+            ("a.b-c_d*e", "a.b-c_d*e"),
+            ("日", "%E6%97%A5"),
+            ("a/b?c", "a%2Fb%3Fc"),
+        ] {
+            let inp = crate::jdk::jstr(&mut vm, input);
+            let r = crate::jdk::call(&mut vm, ENC, "encode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[inp, utf]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "encode({input:?})");
+                }
+                other => panic!("encode unresolved — non-vacuous ({input}): {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
