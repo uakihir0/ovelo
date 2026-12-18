@@ -58221,3 +58221,9 @@ eu.veldsoft.free.klondike: NEW GAME menu click navigates correctly to the game t
 ## cont.8915 VERIFIED 199 eu.veldsoft.fish.rings — ring-rotation puzzle input chain
 
 fish.rings: puzzle renders correctly — concentric rings of colored balls (blue/magenta/green/red) in correct ring formation with red rotation arrows at the corners. Tap on a corner rotation arrow → the ring ROTATES: ball positions shift around the ring (capture diff confirms positional rotation, not noise). Input→ring rotation→puzzle state chain live. NOTE: complica4 stuck on roleri.net splash; kechi renders pieces floating without board grid (board measure collapse). Evidence: app-fishrings-rotated-6a7519224.png. Verified count 199.
+
+## cont.8916 pin — hungarian.rings inconclusive; kechi/complica4 partial
+
+- eu.veldsoft.hungarian.rings: big pink sphere with numbered ring digits renders; arrow clicks produce pixel diffs but no convincingly different game state (digits static, diff may be window repositioning) — INCONCLUSIVE, not counted.
+- eu.veldsoft.kechi: pieces render floating without board grid (board measure collapse).
+- eu.veldsoft.complica4: stuck on roleri.net splash.
