@@ -59362,3 +59362,5 @@ P_DBNAME, MAX-1185 with P_DIALOG_TITLE). Suite 3341/0f. Probe binary
 copied. NOTE for future pseudo keys: scan `u32::MAX - N` across all
 jdk files before picking — the space is densely packed and colliding
 keys corrupt state invisibly.
+
+cont.9098: xpath string-length() implemented — character count.

@@ -2449,6 +2449,16 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 // serializing a manifest. Implement that useful subset;
                 // other expressions conservatively produce an empty nodeset.
                 let expr = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                // string-length('x') — character count of the literal
+                // argument form.
+                if let Some(inner) = expr.strip_prefix("string-length(").and_then(|x| x.strip_suffix(')')) {
+                    let t = inner.trim();
+                    if t.len() >= 2 && (t.starts_with('\'') || t.starts_with('"')) {
+                        let body = t.trim_matches(|c| c == '\'' || c == '"');
+                        let n = body.chars().count();
+                        return Ok(Some(Some(crate::jdk::jstr(vm, &n.to_string()))));
+                    }
+                }
                 // substring-before/after('haystack','needle') — the
                 // split helpers parsing xpaths use constantly.
                 for (fname, before) in [("substring-before", true), ("substring-after", false)] {
@@ -6532,6 +6542,57 @@ mod xpsub_probe_tests {
                 Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), want, "{expr}"),
                 other => panic!("substring fn unresolved — non-vacuous: {}", matches!(other, Err(_))),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod xpstrlen_probe_tests {
+    use super::*;
+    use crate::V;
+
+    /// XPath string-length oracle: string-length('abcd') is 4 —
+    /// character count, not byte count.
+    #[test]
+    fn probe_xpath_stringlength_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"<root/>".to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpathfactory unresolved"),
+        };
+        let x = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newXPath unresolved"),
+        };
+        let q = jstr(&mut vm, "string-length('abcd')");
+        let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "4", "length 4"),
+            other => panic!("string-length unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }
