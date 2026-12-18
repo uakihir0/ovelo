@@ -58004,3 +58004,7 @@ range".
 The previously-untested typed-input chain now confirmed working: typed digits into the Price field (12.51 → 192.51) and the ENTIRE computation recomputed with exact arithmetic: 33×5.77=190.41 exact, floor(192.51/5.77)=33 correct, 196.18-192.51=3.67 exact, tip 3.67/192.51=1.91% exact. Interactive input → recompute → exact output chain — the compute-commit wedge does NOT affect this app (another wedge-is-app-specific data point, cf weatherusa/bitac). Evidence: app-vouchercalc-19251-exact.
 
 cont.8872: leading-quantifier rejection oracle pin.
+
+## cont.8798 devinettes partial — list→detail navigation verified, guess-field input dead
+
+com.workingagenda.devinettes: clickview riddle title hit=true → detail screen with correct riddle text (Sphinx riddle exact). Navigation chain solid. BUT the "enter guess" EditText never accepts focus/input across two probe rounds with calibrated coordinates (tap lands, no focus, typed text never lands) — unlike zola.bmi/stdatmosphere/expreval fields which focus fine. Field-focus inconsistency evidence for lanes. Not counted.
