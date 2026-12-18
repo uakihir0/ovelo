@@ -58624,3 +58624,7 @@ triples, malformed percent throws.
 
 - secuso recknoningskills onboarding: SKIP/NEXT buttons dead as ever, BUT drags DO move the viewpager — swipe starts page transition (page 2 slides in mid-animation). HOWEVER the settle animation never completes — pager freezes mid-scroll, page snapping never finishes. NEW REFINEMENT: viewpager receives drag input but the animation/scroller completion (async choreographer-driven) never lands — same async-commit wedge family. Affects all onboarding viewpagers.
 - batch negatives: freifunk_karte (blank map area, webview dead), nclientv3 (renders but CONFIGURE SOURCE button dead — container input), jsonlist (blank), shadereditor (renders toolbar+keybar but editor text area black/empty).
+
+## cont.8950 pin — F-Droid flagship status: dialog-blocked
+
+org.fdroid.fdroid current main: boots to main shell (Discover/Search/My apps bottom nav renders, "Fetching app repositories" progress behind) but a first-run dialog "New F-Droid changed app hiding" blocks ALL interaction. Dialog input dead (Review settings click no-op, back key no-op). Worse: the dialog reappears EVERY boot — the shown-once pref never persists (SharedPreferences-write wedge family). User remembers the app list rendering in earlier builds — currently unverifiable behind the dialog. Two independent fixes needed: dialog-layer input dispatch, prefs-write persistence.
