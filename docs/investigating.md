@@ -57826,3 +57826,7 @@ cont.8820: Objects requireNonNull/equals null-safety oracle pin.
 cont.8821: Objects.hashCode null-zero oracle pin.
 
 cont.8822: appendReplacement+appendTail chain oracle pin.
+
+## cont.8783 VERIFIED 186 ademar.bitac — interactive live bitcoin balance, EXACT ground-truth match
+
+Full chain: clickview "CHECK ADDRESS" hit=true → tapview Address resolved EditText → typed genesis address 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa → clickview "CHECK" hit=true → screen transitioned to balance view showing **107.87386393 BTC**. Ground truth: curl blockchain.info/rawaddr for the same address returns final_balance=10787386393 satoshis — matches the app's display to the last digit. User-input → network fetch → parse → formatted display chain fully verified. Evidence: app-bitac-live-balance.
