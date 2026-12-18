@@ -57934,3 +57934,7 @@ cont.8851: plusMonths end-of-month clamping oracle pin.
 ## cont.8791 jrbpsurvey upgrade evidence (not double-counted — already verified cont.6488)
 
 Test Mode chain deepened: clickview TEST hit=true → "Map - Test Mode" screen; clickview START hit=true → timer counts up approximately wall-clock accurate (0:09 after ~8s wall) and the action icon toggles play→stop. Live timer chain confirmed on top of the previously-verified navigation. Map area remains blank (location/tiles dead).
+
+## cont.8792 VERIFIED 189 fr.bellev.stdatmosphere — ISA atmosphere arithmetic exact
+
+Coordinate tap focused the DT-ISA field; typed input landed (field shows 0.10000K offset) and ALL outputs recomputed with physics-exact values: Static Temp 288.1500K (ISA sea-level standard exact), Abs. Temp 288.2500K = static + 0.1 DT-ISA offset (exact addition), Total Temp = Abs at Mach 0 (correct physics). Input → atmosphere-model arithmetic → UI commit chain. Prior entries were render audits only; this upgrades to interactive verification. Evidence: app-stdatmosphere-isa-exact.
