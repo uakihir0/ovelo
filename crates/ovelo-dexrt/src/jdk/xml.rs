@@ -5660,3 +5660,28 @@ mod xcd_probe_tests {
         assert!(has_x, "element after cdata parses");
     }
 }
+
+#[cfg(test)]
+mod xanorm_probe_tests {
+
+    /// XML attribute-value normalization oracle: literal tabs and
+    /// newlines inside attribute values normalize to spaces per the
+    /// XML spec (never survive raw) — the parser-correctness contract
+    /// whitespace-sensitive consumers depend on.
+    #[test]
+    fn probe_attr_normalization_oracle() {
+        let evs = super::parse_text_xml("<r a=\"x\ty\"/>");
+        let val = evs.iter().find_map(|e| match e {
+            super::TextXmlEvent::Start(el) => el
+                .attrs
+                .iter()
+                .find(|at| at.name == "a" || at.qname == "a")
+                .map(|at| at.value.clone()),
+            _ => None,
+        });
+        match val {
+            Some(v) => assert_eq!(v, "x y", "tab in attribute normalizes to space: {v:?}"),
+            None => panic!("attr missing — non-vacuous"),
+        }
+    }
+}

@@ -59013,3 +59013,6 @@ fossify.messages: 'Start a conversation' (exact hit) opens New conversation; typ
 
 cont.9022: XML numeric character references verified — decimal and hex
 forms decode alongside named entities.
+
+cont.9023: CDATA boundary verified — literal content without entity
+expansion, parsing resumes after terminator.
