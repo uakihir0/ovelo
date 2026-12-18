@@ -59629,3 +59629,23 @@ highest-leverage wedge in the store: expreval + F-Droid install +
 gpgapp + shareviahttp family all gated on it. LANE REQUEST: the
 handoff from worker completion back to UI-list invalidation —
 coroutine result resumption on the main loop is the prime suspect.
+
+cont.9111 — com.iTrack.app VERIFIED interactive (app 233): Capacitor/
+Cordova webview app (webview-assets + cordova.js in data) — the full
+UI is webview-rendered and WebView INPUT hits exactly: welcome →
+Start Workout nav → Workouts screen → Create Routine dialog (scrim,
+spinner, buttons all correct) → typed 'Morning' → template created
+and listed with correct metadata rows (0 exercises x 1 sets) +
+play/edit/delete action icons. Chain: navigation → modal dialog →
+text input → submit → list commit, all exact-aim. HONEST CAVEAT:
+cross-restart persistence FAILS — after reboot the template list is
+empty again; webview storage (localStorage/IndexedDB) is not backed
+by disk — pinned as a webview-storage persistence gap. Evidence:
+app-itrack-routine-created-a195db2cf.png.
+warmongr retest: search FAB fires at exact aim, search screen +
+typing work, but network results never appear (network-dependent,
+async family) — uncounted. termuc/itrack-batch: termuc is a
+termux-bootstrap wrapper (system-bound), Sommerlichter.social boots
+to a blank dark screen — both uncounted. triplecamel is working AS
+DESIGNED (its own info page says nothing more will happen — it's a
+share-target-only app) — not countable as interactive.
