@@ -30896,3 +30896,43 @@ mod arrtostr_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod unmod_probe_tests {
+
+    /// Collections.unmodifiableList oracle: reads pass through to the
+    /// backing list, but add/remove throw UnsupportedOperationException.
+    #[test]
+    fn probe_unmodifiable_rejects_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const CO: &str = "Ljava/util/Collections;";
+        let list = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[list]);
+        let one = crate::jdk::jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[list, one]);
+        let w = crate::jdk::call(&mut vm, CO, "unmodifiableList", "(Ljava/util/List;)Ljava/util/List;", &[list]);
+        let ul = match w {
+            Ok(Some(Some(v))) => v,
+            other => panic!("unmodifiableList unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let two = crate::jdk::jstr(&mut vm, "y");
+        let bad = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[ul, two]);
+        assert!(bad.is_err(), "mutation through view throws");
+        let g = crate::jdk::call(&mut vm, AL, "size", "()I", &[ul]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "read passes through"),
+            other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
