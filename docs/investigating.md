@@ -58173,3 +58173,16 @@ vipaol mobapp.game: clean menu (Play/Levels/Editor/Records). Play → Endless mo
 - com.bytehamster.flowitgame: boots blank grey, no content. Not counted.
 - com.cookiegames.smartcookie: WebView shows error page "Oh crumbs! That site can't be loaded — THE REQUESTED URL WAS NOT FOUND ON THIS SERVER" — html5-game-in-webview asset loading failure, same family as paynoway cordova pin (file:///android_asset resolution defect). Affects the large html5-games-in-webview class.
 - com.covertwogames.dozeoff.foss: onboarding renders correctly with root-level GET STARTED; not probed deeper (low-value utility).
+
+## cont.8907 batch pins — interactive-negative cluster
+
+- de.duenndns.gmdice: perfect render (GameMaster Dice, bottom dice-button row 3D20/1D20/1D6/1D6+ at root level) but all button clicks dead at correct coordinates — custom-container dispatch wall, same family as scrollview wall.
+- com.igormaznitsa.piratedice: compass-rose renders perfectly (8 directions, needle N) but taps anywhere produce no spin.
+- one.scarecrow.games.OPMT: colorful correct menu render but PLAY WITH COMPUTER top-bar button dead (toolbar dispatch wall).
+- com.wordgame.nian: menu renders (FEMMAN/SEXAN/NIAN/SEXTON) but all clicks dead — compose input wall.
+- com.emmanuelmess.itsdicey: stuck at loading spinner.
+- eu.veldsoft.tuty.fruty.slot: renders (casino banner, butterfly reel) but BET/LINES/CREDIT values missing (measure collapse) and reel-area clicks dead.
+- com.torchclient.game: renders asset-download prompt (Mojang 43.7MiB) but Continue dead — no download starts (0B data).
+- org.xolatgames.burgers: "Unable to initialize Godot engine" — native engine pin.
+
+PATTERN NOTE for lanes: the interactive verification vein is now dominated by ONE discriminating factor — apps whose interactive elements are fullscreen custom views or decor-root direct children work (dice.overflow, memory, breakout, fishberserker, kingpong, vipaol all verified end-to-end this wave); anything inside scroll containers, dialogs, toolbars, bottom bars, or compose dies. The fullscreen-canvas input path is CORRECT — the dispatch defect is in container hit-frame traversal. This is the highest-leverage input fix: it gates most of the remaining unverifiable app population.
