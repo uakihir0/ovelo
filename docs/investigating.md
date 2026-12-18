@@ -59364,3 +59364,6 @@ jdk files before picking — the space is densely packed and colliding
 keys corrupt state invisibly.
 
 cont.9098: xpath string-length() implemented — character count.
+
+cont.9099: xpath translate() implemented — positional char substitution
+with deletion.

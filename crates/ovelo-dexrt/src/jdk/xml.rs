@@ -2449,6 +2449,32 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 // serializing a manifest. Implement that useful subset;
                 // other expressions conservatively produce an empty nodeset.
                 let expr = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                // translate('abc','abc','xyz') — positional character
+                // substitution; excess source chars delete.
+                if let Some(inner) = expr.strip_prefix("translate(").and_then(|x| x.strip_suffix(')')) {
+                    let parts: Vec<String> = inner
+                        .split(',')
+                        .map(|p| p.trim().trim_matches(|c| c == '\'' || c == '"').to_string())
+                        .collect();
+                    if parts.len() == 3 {
+                        let (inp, from, to) = (&parts[0], &parts[1], &parts[2]);
+                        let fromc: Vec<char> = from.chars().collect();
+                        let toc: Vec<char> = to.chars().collect();
+                        let mut out = String::new();
+                        for c in inp.chars() {
+                            match fromc.iter().position(|f| *f == c) {
+                                Some(i) => {
+                                    if let Some(t) = toc.get(i) {
+                                        out.push(*t);
+                                    }
+                                    // no target at position — deletion
+                                }
+                                None => out.push(c),
+                            }
+                        }
+                        return Ok(Some(Some(crate::jdk::jstr(vm, &out))));
+                    }
+                }
                 // string-length('x') — character count of the literal
                 // argument form.
                 if let Some(inner) = expr.strip_prefix("string-length(").and_then(|x| x.strip_suffix(')')) {
@@ -6593,6 +6619,57 @@ mod xpstrlen_probe_tests {
         match r {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "4", "length 4"),
             other => panic!("string-length unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod xptrans_probe_tests {
+    use super::*;
+    use crate::V;
+
+    /// XPath translate() oracle: positional substitution maps
+    /// characters, unmapped pass through, excess source chars delete.
+    #[test]
+    fn probe_xpath_translate_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"<root/>".to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpathfactory unresolved"),
+        };
+        let x = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newXPath unresolved"),
+        };
+        let q = jstr(&mut vm, "translate('bar','abc','ABC')");
+        let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "BAr", "positional substitution"),
+            other => panic!("translate unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }
