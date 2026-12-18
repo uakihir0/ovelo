@@ -60379,3 +60379,9 @@ anchor +56 off-window), uncounted. libresmsbackup renders full
 settings UI (untested — needs SAF folder flow).
 
 cont.9214: Arrays.deepEquals structural verified.
+
+cont.9208 — regression sweep 9/9 PASS on correct package names:
+hexodus/how2vote/leradar/subz/openear/boky/ghest/chogan/orrery all
+boot with rich content post-clippy-wave. tools/regression/sweep.sh
+committed — boot-sweep harness with correct package names + the
+449742 PKG_INVALID signature documented.
