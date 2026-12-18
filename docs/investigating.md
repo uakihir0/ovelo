@@ -57735,3 +57735,6 @@ rejects quantifier-over-quantifier as PatternSyntaxException; lazy ?
 and possessive + suffixes remain legal.
 
 cont.8801: numeric escape matrix pin — \\x41/\\u0041/\\x{1F600} exact.
+
+cont.8802: \\b word boundary matrix pin — digit/underscore are word,
+unicode letters count.
