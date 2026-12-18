@@ -58643,3 +58643,6 @@ org.fdroid.fdroid current main: boots to main shell (Discover/Search/My apps bot
 - vlcfreemote: renders shell (Playlist/Browse, volume) — needs external VLC server, unverifiable standalone.
 - org.woheller69.gptassist: renders full ChatGPT web UI ("What are you working on?", Surprise-me chip, real footer text) — WebView loads live site shell; unverifiable without login.
 - timur.prose: blank. warmongr: title+search FAB render, list empty (network wedge). tridenta: full NOTICE dialog renders but dialog-input dead class blocks everything.
+
+cont.8975: array reflection metadata verified — isArray,
+getComponentType resolves the element class correctly.

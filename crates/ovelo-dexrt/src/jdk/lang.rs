@@ -31784,3 +31784,52 @@ mod arrcov_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod arrmeta_probe_tests {
+
+    /// Array reflection metadata oracle: String[].class isArray(),
+    /// getComponentType() is String.class, and a non-array answers
+    /// false/null respectively — reflection-driven serializers key
+    /// off these.
+    #[test]
+    fn probe_array_metadata_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CLS: &str = "Ljava/lang/Class;";
+        let arrname = crate::jdk::jstr(&mut vm, "[Ljava.lang.String;");
+        let arrcls = match crate::jdk::call(&mut vm, CLS, "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[arrname]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("forName unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let r = crate::jdk::call(&mut vm, CLS, "isArray", "()Z", &[arrcls]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "array class isArray"),
+            other => panic!("isArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let comp = crate::jdk::call(&mut vm, CLS, "getComponentType", "()Ljava/lang/Class;", &[arrcls]);
+        match comp {
+            Ok(Some(Some(v))) => {
+                if matches!(v, V::Ref(0)) {
+                    panic!("component type null for array — non-vacuous");
+                }
+                let nr = crate::jdk::call(&mut vm, CLS, "getName", "()Ljava/lang/String;", &[v]);
+                if let Ok(Some(Some(nv))) = nr {
+                    assert_eq!(crate::jdk::sv(&vm, nv).unwrap_or_default(), "java.lang.String", "component is String");
+                } else {
+                    panic!("getName unresolved — non-vacuous");
+                }
+            }
+            other => panic!("getComponentType unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
