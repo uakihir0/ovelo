@@ -59578,3 +59578,12 @@ per contract. Dialog-blocked onboarding apps are now passable via
 ESC. NOTE: dialog visual teardown was clean in meshka but LoanPro's
 first dismissal left pixels — possibly a redraw/invalidation gap in
 the dismiss lane when multiple dialogs stack.
+
+cont.9108: BACK-dispatch regression sweep post-landing — gmdice /
+fossify.math / dice.overflow boot+render fine on the new binary.
+showapicturetoyourfriend retest: TWO ESCs still kill it — its stacked
+state is a rate dialog PLUS an OK/Cancel overlay that is part of the
+root activity layout, not a registered dialog, so the second BACK
+correctly finishes. The feature is verified net-positive (meshka full
+pass); apps whose blocking chrome is inline activity content remain
+verification-fatal as before.
