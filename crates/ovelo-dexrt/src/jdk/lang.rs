@@ -27691,3 +27691,48 @@ mod appchain_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod repref_probe_tests {
+
+    /// Replacement group-reference depth oracle: $2$1 reordering,
+    /// ${name} named, \\$ escaped dollar literal.
+    #[test]
+    fn probe_replace_ref_depth() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let rep = |vm: &mut crate::Vm, pat: &str, inp: &str, r: &str| -> Option<String> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let rj = crate::jdk::jstr(vm, r);
+            match crate::jdk::call(vm, M, "replaceAll", "(Ljava/lang/String;)Ljava/lang/String;", &[mobj, rj]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v),
+                _ => None,
+            }
+        };
+        assert_eq!(rep(&mut vm, "(a)(b)", "ab", "$2$1").as_deref(), Some("ba"), "reorder refs");
+        assert_eq!(rep(&mut vm, "(?<x>a)", "a", "${x}!").as_deref(), Some("a!"), "named ref");
+        assert_eq!(rep(&mut vm, "a", "a", "x\\\\$0y").as_deref(), Some("x$0y"), "escaped dollar literal");
+    }
+
+}

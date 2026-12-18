@@ -57824,3 +57824,5 @@ cont.8819: float format %f default-precision pin.
 cont.8820: Objects requireNonNull/equals null-safety oracle pin.
 
 cont.8821: Objects.hashCode null-zero oracle pin.
+
+cont.8822: appendReplacement+appendTail chain oracle pin.
