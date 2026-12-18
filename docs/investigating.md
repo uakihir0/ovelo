@@ -59253,3 +59253,6 @@ at.tomtasche.reader ODT open chain: picker deliver worked, then failed inside Fi
 
 cont.9067: getBytes unmappable replacement verified — in-place '?' per
 char.
+
+cont.9068: ISO-8859-1 lossless bijection verified — byte-preserving
+round trip.

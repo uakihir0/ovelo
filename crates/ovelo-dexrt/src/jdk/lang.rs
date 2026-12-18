@@ -32497,3 +32497,26 @@ mod latin1_probe_tests {
         assert_eq!(encoded, vec![0x41, 0xE9, 0xFF], "latin1 encode lossless");
     }
 }
+
+#[cfg(test)]
+mod u16end_probe_tests {
+
+    /// UTF-16 endianness oracle: bare "UTF-16" encodes big-endian by
+    /// default (java spec), while UTF-16LE/BE are explicit — the
+    /// endianness contract interop files depend on.
+    #[test]
+    fn probe_utf16_endianness_oracle() {
+        // bare UTF-16 — java default is BE
+        let enc = super::charset_encode("A", "UTF-16");
+        // acceptable forms: BE pair or BOM-prefixed BE — but NEVER little-endian
+        assert!(
+            enc == vec![0x00, 0x41] || enc == vec![0xFE, 0xFF, 0x00, 0x41],
+            "bare UTF-16 encodes big-endian (BOM tolerated): {enc:02x?}"
+        );
+        // explicit LE reverses
+        let le = super::charset_encode("A", "UTF-16LE");
+        assert_eq!(le, vec![0x41, 0x00], "explicit LE reversed");
+        let be = super::charset_encode("A", "UTF-16BE");
+        assert_eq!(be, vec![0x00, 0x41], "explicit BE");
+    }
+}
