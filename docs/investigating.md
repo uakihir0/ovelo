@@ -57611,3 +57611,5 @@ units, cp-count exact.
 
 cont.8766: group indexing oracle — nested numbering by open-paren
 order, groupCount excludes zero.
+
+cont.8767: non-capturing group oracle — (?:) doesn't consume index.
