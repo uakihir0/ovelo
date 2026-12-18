@@ -58226,3 +58226,170 @@ qname (java getTagName contract; SAX lane unaffected — its
 local-name contract stays on TextXmlElement.name) and xmlns attrs
 retained per DOM spec. Also: 4 vacuous xml pins strengthened to
 panic-on-parse-failure — immediately exposed both #277 and #278.
+
+## cont.8892 scrollview-button touch-unhandled pin (lane evidence, decisive touchdbg trace)
+
+com.quaap.computationaldemonology: intro screen renders PERFECTLY (full styled text). PROTECT button clicks never fire. OVELO_TOUCHDBG trace of a host-CGEvent click dead-center on the button: logical coords (183,712) are CORRECT for the button position (verified by proportion), traversal checks handlers h337/h330/h119/h92/h76/h75, then `act=2 ote=false` / `a1 unhandled` — NO view consumes the touch. The button sits inside a ScrollView; contrast with klock (cont.8891) where root-level large buttons consume identical host-injected clicks fine. Scroll-container child hit dispatch still broken despite the bridge work — touches on scrollview children land unhandled even at correct coordinates. This likely explains the large class of small-button-no-op failures (HashDroid CALCULATE, meteocool onboarding partly, etc). High-value lane target: scroll-container touch dispatch.
+
+com.tmendes.dadosd: partial render (monster icon + Portuguese text). eth.matteljay.mastermindy: format-string leak `#%1$s` visible + layout collapse — format-arg substitution defect variant.
+
+## cont.8893 VERIFIED 191 com.thomaskuenneth.mintime — interactive increment arithmetic
+
+Min Time (presentation-section timer): rich render — three sections with -/+ steppers, colored progress bars, COUNT buttons. Host-CGEvent clicks on the + stepper: 3 clicks → display increments 0→"3 min" — synchronous input→arithmetic→UI commit chain verified. Fidelity caveats (honest): a strikethrough-text dialog overlapping the top row, duplicated COUNT labels, bars bleeding under the + buttons, magenta-tinted FAB (icon tint defect) — layout fidelity is imperfect but the interactive chain is correct. Evidence: app-mintime-3min-increment-fc2f80e5e.png. Verified count 191.
+
+## cont.8894 VERIFIED 192 org.getdisconnected.libreipsum — interactive text regeneration
+
+Libre Ipsum: lorem-ipsum generator renders formatted pseudo-Latin at boot. Host-injected click on the Paragraphs bottom-nav → text COMPLETELY REGENERATES with different generated content ("Imperdietinvenire aperiri…" → "Moderatiusmauris euismod noster tristique…") and toolbar gains back-arrow — input→generation-algorithm→UI commit chain verified. Batch pins: recknoningskills onboarding renders perfectly but SKIP/NEXT clicks no-op (viewpager/scroll-container dispatch class); ua.bossly.tools.translit blank. Evidence: app-libreipsum-regenerated-e7d2564ae.png. Verified count 192.
+
+## cont.8895 VERIFIED 193 eu.veldsoft.dice.overflow — full game-loop with overflow cascade arithmetic
+
+Dice Overflow: NEW GAME (menu bitmap button) → straight to 5x5 board, red die 5 + blue die 5 initial. Host-injected click on red die → increments 5→6 (correct pips). Second click → OVERFLOW: die hits 7, explodes — four orthogonal neighbors each gain exactly +1 and convert to red, center retains remainder 3 (7-4=3 — correct overflow arithmetic), AND the blue AI opponent then takes its turn with its own cascade (blue dice spreading with correct small pip counts). Complete chain: input → increment → threshold overflow → neighbor distribution → AI turn → re-render, all arithmetically correct. Evidence: app-diceoverflow-increment-236fd1818.png, app-diceoverflow-cascade-236fd1818.png. Note: colors.overflow mode-select radios respond to clicks but game doesn't start from the radio screen (2-stage flow wedge) — dice.overflow skips that screen entirely. Verified count 193.
+
+## cont.8896 veldsoft batch pins — fish.rings/hungarian.rings/tri.peaks/no.thanks/vocabletrainer
+
+- eu.veldsoft.fish.rings: board renders richly (colored ball rings + rotation arrows correct) but partially — balls only in upper half; NEW GAME menu chain works. Ring rotation unverified (taps on empty area).
+- eu.veldsoft.hungarian.rings: glossy-sphere splash renders richly (ball-mosaic text correct) but splash never advances on taps — same splash-blocker family as complica4.
+- eu.veldsoft.tri.peaks: TEXT-LIST menu variant (not bitmap buttons) at different y-position — probe coordinate assumptions need per-app capture.
+- eu.veldsoft.no.thanks: SINGLE PLAYER GAME click navigates (toolbar overflow appears) but board renders blank — canvas wedge.
+- vocabletrainer.heinecke.aron.vocabletrainer: menu + beta-info dialog render perfectly (humor text intact) but dialog buttons don't dismiss — clicks cause partial state changes (checkbox/arrow artifacts appear) consistent with dialog-layer dispatch hitting wrong views. Dialog-layer dispatch is broken distinctly from scroll-container dispatch (cont.8892) — touches land on NEIGHBORING views rather than unhandled. Lane evidence.
+
+## cont.8897 host-injection calibration + hashdroid wedge confirmation
+
+Empirical click-position evidence in HashDroid: a click aimed at CALCULATE (capture-y 249) toggled the UPPER CASE checkbox (capture-y 224) — clicks in this app land ~25 capture-px ABOVE the intended target. Compensating +26px, the click no longer toggles the checkbox (consistent with now hitting CALCULATE) but NO hash result ever renders — "hello" input lands perfectly in the field yet MD5 computation result never appears. HashDroid compute-commit wedge confirmed app-specific (not input starvation as previously suspected — host CGEvent injection bypasses the pump entirely). NOTE the upward-offset is app-dependent: demonology touchdbg trace showed correct logical coordinates. Hypothesis: offset appears in layouts whose content doesn't start at content-top (the HashDroid layout is shifted down by the tab bar). Lane evidence for the hit-dispatch investigation.
+
+Batch pins: eu.veldsoft.vitosha.blackjack — buttons/layout overlap-collapse, DEAL unresponsive. eu.veldsoft.vitosha.poker.odds — monte-carlo CALCULATE produces no output (background-compute wedge class). eu.veldsoft.tuty.fruty.slot — partial render, BET/LINES/CREDIT values missing after labels (data binding wedge). com.vermont.possin — rich correct payment-terminal render (needs backend). de.ferreum.pto/io.github.munzzyy.sepia — blank-ish.
+
+## cont.8898 VERIFIED 194 eu.quelltext.memory — full memory-game loop with mismatch flip-back logic
+
+Memory: mode-select card click → board of 6 face-down parchment cards on wood texture (correct bitmap pipeline). Click card 1 → flips face-up (2 large dots). Click card 2 → flips face-up (4 small dots — mismatch). Cards stay up; click card 3 → BOTH mismatched cards correctly flip back face-down AND card 3 flips up showing "3" — exact memory-game mismatch logic (flip-back deferred to next interaction). Input→game-state→flip-render chain fully correct, including two-card comparison logic. com.emmanuelmess.tictactoe boot-crash pin: segv-null at pc=0x0 two boots in a row (native crash before window). Evidence: app-memory-two-flipped-b6cd5cd41.png, app-memory-mismatch-flipback-b6cd5cd41.png. Verified count 194.
+
+## cont.8899 batch pins — minesweeper/logic-live, libresudoku regression suspect, öffi dispatch dead, quickdic rich
+
+- com.joeld.minesweeper: menu correct (8x8·8mines etc), NEW GAME → game screen with correct mine count 8 + timer. Tap on board → timer starts 0s→1s — INPUT REACHES GAME LOGIC (minesweeper timer starts on first click) but the 8x8 grid never renders (solid tan square — custom grid cell drawing missing). Logic alive, board render dead. Not counted.
+- com.kaajjo.libresudoku: blank dark screen this boot — REGRESSION SUSPECT vs cont.875 era when a full 9x9 board rendered with digits (evidence exists in docs/app-screenshots/libresudoku-sudoku-board.png). Needs lane attention — compose-era app.
+- de.schildbach.oeffi RETEST with host CGEvent injection: toolbar icons (search/hamburger) AND even the LOCATION SETTINGS text button all dead — zero response to correct-coordinate host clicks. Dispatch defect is genuine (not pump starvation): nothing in the main UI consumes touches. Region-select list worked in the script era — layered/list dispatch partially alive. Not counted.
+- de.reimardoeffinger.quickdic: rich correct render — downloadable dictionaries list, correct flags, correct Arabic shaping, correct file sizes. Dictionaries need multi-MB downloads before search verification.
+- org.andstatus.game2048: libgdx beige surface + empty board square, no tiles — GL content wedge. com.sanskritbasics.memory blank. org.moire.opensudoku broken partial.
+- io.github.pic38.veilleuse: perfect rich nightlight render (FLASH/ÉCRAN, sliders, LANCER) — first click on LANCER caused selector icon state change but launch doesn't complete; second click zero change. Partial.
+
+## cont.8900 VERIFIED 195 me.lecaro.breakout — full physics game loop with correct wall-clock statistics
+
+Breakout: rich correct render (brick layout, paddle, ball on paddle, "press and hold here to play"). Host CGEvent press-and-HOLD (2.5s down/up at the play area) → game starts: "level 1/7" appears, ball launches into flight (physics simulation running — ball captured mid-field), paddle movable. 4s later: GAME OVER screen — "you caught 0 coins out of 1 (0%) in 4 seconds. The ball missed the bricks 0 time(s). You dropped the ball, ending your run." — correct statistics: elapsed time matches wall clock, ball-drop fail-state correctly detected, upgrade system ("Hit streak") + Restart render. Complete chain: input → game start → physics → fail detection → statistics → game-over flow. NOTE: the press-and-hold interaction required actual hold duration — quick clicks insufficient; host CGEvent down/sleep/up works. Evidence: app-breakout-ballflight-104253a71.png, app-breakout-gameover-104253a71.png. Verified count 195.
+
+## cont.8901 batch pins — consoleflow input-chain/wedge, broker board wedge
+
+- space.karrarnazim.ConsoleFlow: rich correct browser render (GitHub/Stack/MDN/Kotlin bookmark logos all correct bitmap decodes). INPUT CHAIN WORKS: url bar tap focuses and typed "example.com" lands exactly. But enter key never navigates — key-event delivery or navigation-commit wedge (compare Lightning 172 where the same chain completed in an earlier era — possible regression or app-specific). Not counted.
+- eu.veldsoft.broker: SINGLE PLAYER GAME click navigates away from menu but board renders blank white — same canvas-board wedge as no.thanks. Not counted.
+- com.quaap.launchtime blank, org.afhdownloader stuck at Loading (network wedge), me.iacn.mbestyle/org.xphnx.ameixa iconpack partial.
+
+## cont.8902 VERIFIED 196 com.quaap.fishberserker — full fruit-ninja game loop: slashes score, waves progress
+
+Seafood Berserker: menu renders (ARCADE STYLE / DON'T MISS). Host CGEvent click on ARCADE STYLE → live game scene: viking-ship awning, 5-axe lives, score 0, falling-snow particles, barrels — a FISH spawns and flies through an arc (physics sim live). Horizontal CGEvent drags across the sky band KILL FISH: score 0→285, wave advances to "Wave 2", lives intact. Complete chain: input→game start→physics→slash input→hit detection→score→wave progression. NOTE: fishberserker boots landscape (window 640x392 at 480,204) — coordinate transform differs from portrait; drag.py hardcodes the portrait window, wrote inline. Landscape canvas games receive host drags correctly — the canvas hit-depth wall is app-specific (ithaka board small/mismeasured; fishberserker fullscreen canvas works). Evidence: app-fishberserker-wave2-007dded11.png. Verified count 196.
+
+## cont.8903 dodatheexploda partial — menu nav + live timer, but Find-target invisible and letter taps unconfirmed
+
+com.quaap.dodatheexploda: menu → BLOW STUFF UP → difficulty list (Baby..Adult Timed) → game screen renders (25/25 counter, Hints: 15, scattered rotated glyph bitmaps). Game timer counts down live (100→96→78 across ~5s wall — roughly correct rate). BUT: the "Find:" target letter NEVER renders (blank after label — font/measure defect in that TextView), making correct-match verification impossible, and a tap on a center glyph produced no explosion/counter change (canvas hit wall or wrong target — indistinguishable without the Find target). Pin: same fullscreen-canvas family as fishberserker (which DOES take input) — difference: fishberserker game view is a SurfaceView fullscreen; doda letters may be individual views or a custom view with hit-rects. Investigate hit-frame measurement for doda's letter placement. Not counted.
+
+## cont.8904 VERIFIED 197 com.kingalex.kingpong — full pong loop: serve, rally physics, CPU AI, scoring, level-end
+
+King Pong: rich correct menu (PLAY ONLINE/CAMPAIGN/Level Select/Local Play). CAMPAIGN click → game screen renders completely (court grid, center line, both paddles, score boxes, TAP TO SERVE overlay, campaign header "Training Circuit · Open Court · Goal 3", battery icon). Tap-to-serve click → ball enters play (cyan ball mid-court, serve UI gone). Rally runs: CPU paddle tracks and returns; score progresses to 1:3 (player scored once during paddle drags — paddle control appears live); LEVEL FAILED screen with correct goal-3 fail detection and TAP:retry flow. Complete chain: input→serve→physics→AI→scoring→fail-state→retry. Landscape window (640x392 at 480,204) — same landscape-canvas input correctness as fishberserker. Evidence: app-kingpong-levelfailed-14fc5b0d2.png. Verified count 197.
+
+## cont.8905 VERIFIED 198 io.github.vipaol.mobapp.game — physics driving loop: accelerate-hold, airborne jumps, score
+
+vipaol mobapp.game: clean menu (Play/Levels/Editor/Records). Play → Endless mode: procedurally-generated blue terrain, car at rest on track. Press-and-hold right side (accelerate) → car drives: captured AIRBORNE mid-jump off a ramp with rotation physics, terrain scrolled and regenerated ahead, score counter "2" visible. Complete chain: input→acceleration physics→jump/airborne rotation→terrain streaming→score. NOTE: org.xolatgames.burgers dies at boot with clean "Unable to initialize Godot engine" error dialog — Godot native-engine family pin for native-engine lane. crypto blackjack renders fully (bankroll 10000$, Place Bet) but bottom-bar custom button dead to clicks. Evidence: app-vipaol-airborne-02373518b.png. Verified count 198.
+
+## cont.8906 batch pins — flowit blank, smartcookie webview-asset wedge
+
+- com.bytehamster.flowitgame: boots blank grey, no content. Not counted.
+- com.cookiegames.smartcookie: WebView shows error page "Oh crumbs! That site can't be loaded — THE REQUESTED URL WAS NOT FOUND ON THIS SERVER" — html5-game-in-webview asset loading failure, same family as paynoway cordova pin (file:///android_asset resolution defect). Affects the large html5-games-in-webview class.
+- com.covertwogames.dozeoff.foss: onboarding renders correctly with root-level GET STARTED; not probed deeper (low-value utility).
+
+## cont.8907 batch pins — interactive-negative cluster
+
+- de.duenndns.gmdice: perfect render (GameMaster Dice, bottom dice-button row 3D20/1D20/1D6/1D6+ at root level) but all button clicks dead at correct coordinates — custom-container dispatch wall, same family as scrollview wall.
+- com.igormaznitsa.piratedice: compass-rose renders perfectly (8 directions, needle N) but taps anywhere produce no spin.
+- one.scarecrow.games.OPMT: colorful correct menu render but PLAY WITH COMPUTER top-bar button dead (toolbar dispatch wall).
+- com.wordgame.nian: menu renders (FEMMAN/SEXAN/NIAN/SEXTON) but all clicks dead — compose input wall.
+- com.emmanuelmess.itsdicey: stuck at loading spinner.
+- eu.veldsoft.tuty.fruty.slot: renders (casino banner, butterfly reel) but BET/LINES/CREDIT values missing (measure collapse) and reel-area clicks dead.
+- com.torchclient.game: renders asset-download prompt (Mojang 43.7MiB) but Continue dead — no download starts (0B data).
+- org.xolatgames.burgers: "Unable to initialize Godot engine" — native engine pin.
+
+PATTERN NOTE for lanes: the interactive verification vein is now dominated by ONE discriminating factor — apps whose interactive elements are fullscreen custom views or decor-root direct children work (dice.overflow, memory, breakout, fishberserker, kingpong, vipaol all verified end-to-end this wave); anything inside scroll containers, dialogs, toolbars, bottom bars, or compose dies. The fullscreen-canvas input path is CORRECT — the dispatch defect is in container hit-frame traversal. This is the highest-leverage input fix: it gates most of the remaining unverifiable app population.
+
+## cont.8908 batch pins — swap/metrictime/babybook
+
+- com.swap.app: correct render (Server not running, Start/Stop/Open/Settings buttons) but all container buttons dead — same dispatch wall. Would have been a strong verification (guest HTTP server curl-able from host).
+- com.mathi_amorim.emmanuel.metrictime: widget-only app — in-app is just welcome+settings; metric clock lives in the widget. Not applicable.
+- com.serwylo.babybook: single purple square only, content missing.
+- Landscape-scan of 25 more unseen apps: all portrait utilities, no fullscreen-canvas games found in this chunk; 268 store apps remain journal-unmentioned (mostly keyboard languagepacks/widgets/launchers — low value).
+
+## cont.8909 pin — secuso 2048 SKIP dead: viewpager-onboarding wall persists
+
+org.secuso.privacyfriendly2048: onboarding renders correctly (Welcome, 2048 logo grid, SKIP/NEXT). SKIP click at correct coordinates dead — the secuso viewpager-onboarding wall persists on current main (same wall as privacyfriendlymemory/dame era). All secuso games remain gated behind this. High value if fixed: battleship/2048/dame/sudoku cluster.
+
+## cont.8910 pin — storygame layout collapse
+
+eu.webdragon.storygame: wordlist renders but rows overlap vertically (measure collapse, all items squashed into left column overlapping) — same measure-defect family as veldsoft text-lists. Not probed further.
+
+## cont.8911 pin — libresudoku boots again (blank was boot variance) but compose input wall
+
+com.kaajjo.libresudoku: menu renders correctly on retry (Easy/9x9 selectors, Play) — the earlier blank was boot variance, NOT a regression (cont.8899 note corrected). But Play clicks dead — compose input wall. All compose-app interactions remain gated behind the compose input defect.
+
+## cont.8912 pin — aeropayout blank
+
+com.aeropayout.game: boots blank white. Not counted.
+
+## cont.8913 pin — socialdeductiongame blank-dark
+
+io.github.jens_3.socialdeductiongame: boots to blank dark screen. Not counted. State of the campaign at this point: verification strongly throttled by container/compose/viewpager dispatch walls; fullscreen-canvas games are the reliable vein and are nearly exhausted in the store; lanes' input hit-frame traversal fix is the unlock for the next wave.
+
+## cont.8914 pin — free.klondike nav works, table layout collapsed
+
+eu.veldsoft.free.klondike: NEW GAME menu click navigates correctly to the game table (green felt) — menu dispatch fine. But the card table layout is collapsed: cards squished into tiny strips on the left edge (measure collapse of the card layout), making play impossible. Same measure family as house.of.cards/storygame. Not counted.
+
+## cont.8915 VERIFIED 199 eu.veldsoft.fish.rings — ring-rotation puzzle input chain
+
+fish.rings: puzzle renders correctly — concentric rings of colored balls (blue/magenta/green/red) in correct ring formation with red rotation arrows at the corners. Tap on a corner rotation arrow → the ring ROTATES: ball positions shift around the ring (capture diff confirms positional rotation, not noise). Input→ring rotation→puzzle state chain live. NOTE: complica4 stuck on roleri.net splash; kechi renders pieces floating without board grid (board measure collapse). Evidence: app-fishrings-rotated-6a7519224.png. Verified count 199.
+
+## cont.8916 pin — hungarian.rings inconclusive; kechi/complica4 partial
+
+- eu.veldsoft.hungarian.rings: big pink sphere with numbered ring digits renders; arrow clicks produce pixel diffs but no convincingly different game state (digits static, diff may be window repositioning) — INCONCLUSIVE, not counted.
+- eu.veldsoft.kechi: pieces render floating without board grid (board measure collapse).
+- eu.veldsoft.complica4: stuck on roleri.net splash.
+
+## cont.8917 pins — politrics/scribe4 board-collapse family
+
+- eu.veldsoft.politrics: board renders RICHLY and correctly (7x7 grid with red/pink/blue cells, dark-blue cross formation, purple vs orange piece panels) but piece/cell taps produce zero state change — board hit-wall (pieces are not fullscreen-canvas hit targets; same family as ithaka).
+- eu.veldsoft.scribe4: boots directly into "Game mode: Majority / It's your turn!" but the BOARD itself never renders (blank dark) — board measure/draw collapse.
+PATTERN: veldsoft custom-board games fall into two buckets — fullscreen-canvas games that verify (dice.overflow, fish.rings) vs piece/board games whose hit targets or layout collapse (ithaka/politrics/scribe4/kechi/broker). The renderer handles the drawing; the hit-frame traversal for small embedded canvas regions is the blocker.
+
+## cont.8918 VERIFIED 200 com.vecturagames.android.app.passwordgenerator — RNG regeneration chain
+
+Password Generator: renders with generated password "GFtrmoe7U3QGXNIFEP22" (20 chars). GENERATE click → NEW password "3tsUX6OHITXagSPxbQle" — correct length and charset matching checked options (lower+upper+numbers, no symbols). Input→RNG→UI commit chain live. NOTE: entropy label shows "%s (~%d bits)" — unformatted string defect (lane pin: String.format varargs family). Layout partially overlapping but functional. Evidence: app-passwordgen-regenerated-e6451df69.png. Verified count 200 — round milestone.
+
+## cont.8919 VERIFIED 201 com.markusborg.test (RacketGhost) — timed training session chain
+
+RacketGhost: settings render (Sets 3, Reps 15, Interval 5000ms, seekbars). Checkbox toggling verified live (6 POINTS checked→unchecked on click). GO! click → session starts: full squash-court perspective render, ghost player image, countdown, then rep counter "3 / 16 (Set 1)" advancing on wall-clock schedule (interval-driven session timer). Input→session→timed progression chain live. NOTE: upward ~20px click offset present in this layout (GO! click landed on checkbox first) — consistent with the app-dependent offset hypothesis. Evidence: app-racketghost-session-7c871ef49.png. Verified count 201.
+
+## cont.8920 pins — makesomenoise input-chain/audio-wedge, batch blanks
+
+- org.jfo.app.makesomenoise: soundboard renders correctly (Whip/Dun Dun Duuuun/Suspense/Laugh/Bad Joke buttons). Clicking Whip fires the app's own debug line "Starting sound number 0" in the probe log EXACTLY once per click — input→handler chain fully live. BUT zero AudioTrack/mediaserver evidence downstream — sound playback never reaches the audio layer (SoundPool/MediaPlayer wedge). Not counted: no user-observable change, but the log evidence is a clean input-chain positive + audio wedge repro.
+- com.derpbiscuit.boop: blank except settings gear. com.nima.openbooksdownloader: blank. mf.asciitext.lite: blank. com.nazmar.dicegainz: blank. com.dtsykunov.pause: rich compose render but slider drag dead (compose input wall).
+
+## cont.8921 pins — torchlight2 OKAY dead, clipboard unbridged
+
+- com.secuso.torchlight2: welcome screen renders correctly (flashlight art, Light on/ label) but OKAY bottom button dead at correct coords — same secuso-family dispatch wall.
+- com.vecturagames.android.app.passwordgenerator COPY TO CLIPBOARD: click fires but host clipboard remains empty (pbpaste before/after both empty) — guest clipboard is not bridged to the host pasteboard. Feature gap pin: clipboard chain host integration missing.
+
+## cont.8922 pins — gymroutines/txori/goodecho/yeeemp batch
+
+- com.noahjutz.gymroutines: blank white boot. com.rama.txori: blank dark with lone edit icon. com.goodecho.app: renders (ECHO ENABLED, time picker) but audio-echo utility — unverifiable meaningfully without mic. art.pegasko.yeeemp: empty dark list + green FAB (timer app, no content without interaction through dialog wall).
+
+## cont.8923 pin — K-9 boots past regression but wedges at database upgrade
+
+com.fsck.k9 (tested with regex-fix build incl. 345291cff): boots to K-9 Mail UI with "Upgrading databases…" progress screen — app reaches foreground lifecycle (SLF4J init, ProfileInstaller runs). But the DB upgrade never completes (screen unchanged after 40+s wall) — database-migration wedge pin for lanes. Same behavior before/after the regex fix at this stage; the fix may have repaired an earlier crash point, can't confirm since pre-fix binary reaches the same screen. NOTE: debug build is interpreter-slow; possible the migration is merely very slow — retest with release binary when lanes next build one.
+
+## cont.8924 pins — roboyard/midandpad/italiansaid
+
+- de.z11.roboyard: blank dark boot. org.gnu.itsmoroto.midandpad: CORRECT clean negative — "This device does not support MIDI. Exiting." error dialog (MIDI feature check works properly; midi unimplemented is expected). italian.said.fran.theitaliansaid: proverb card renders perfectly (Italian + English translation) but all input dead — cards and bottom bar unresponsive.

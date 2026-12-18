@@ -1910,6 +1910,17 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
                 return (raw[0] as i32).min(raw[1] as i32) as i64;
             }
+            // fp==88 — Boolean.valueOf(Z): identity-cached boxing through
+            // the exact helper the host arm uses.
+            if fp == 88 && nargs == 1 {
+                let v = crate::jdk::boxed_boolean(vm, raw[0] != 0);
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return aot_v_bits(v);
+            }
             if fp == 43 && nargs == 2 {
                 fp_note(vm);
                 #[cfg(test)]
@@ -2019,6 +2030,16 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                         && std::env::var_os("OVELO_NO_FP_ALIC").is_none()
                 });
                 if alic && fp == 63 && !null_receiver {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return 0;
+                }
+                // fp==87 — AbstractMap.<init>()V: same observably-empty
+                // constructor proof as fp63 (see the compute-site comment).
+                if alic && fp == 87 && !null_receiver {
                     fp_note(vm);
                     #[cfg(test)]
                     {
@@ -13790,6 +13811,19 @@ impl Vm {
         // mutation either way, so skipping the frame is bit-exact.
         if s.0 == "Ljava/util/ArrayList;" && s.1 == "<init>" && s.2 == "()V" {
             return 63;
+        }
+        // AbstractMap() — the host map-family <init> arm answers Some(None)
+        // untouched for the ()V form (the accessOrder/comparator/copy
+        // branches all require parameters), so the constructor is
+        // observably empty — the fp63 no-op proof applies unchanged.
+        if s.0 == "Ljava/util/AbstractMap;" && s.1 == "<init>" && s.2 == "()V" {
+            return 87;
+        }
+        // Boolean.valueOf(Z) — the host arm answers boxed_boolean(z!=0)
+        // unconditionally; the lane calls the same shared helper so the
+        // identity cache is populated/observed identically.
+        if s.0 == "Ljava/lang/Boolean;" && s.1 == "valueOf" && s.2 == "(Z)Ljava/lang/Boolean;" {
+            return 88;
         }
         // SfKind family (encoded 20+kind) — same order as the original memo.
         // TAG SPACE RESERVATION: fp 21..=31 belong to this family
@@ -55664,6 +55698,63 @@ mod aot_invoke_tests {
         ] {
             assert!(a != b, "tag collision: {an} vs {bn} both fp{a}");
         }
+    }
+
+    #[test]
+    fn aot_fp_stage19_tags() {
+        // fp87 AbstractMap.<init>()V + fp88 Boolean.valueOf(Z) — pins the
+        // exact tag allocation so a renumbering collision is caught here
+        // before it can corrupt compose/coroutines silently (cont.8602).
+        let classes: Vec<C> = vec![
+            C {
+                ext: false,
+                class: "Ljava/util/AbstractMap;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "<init>",
+                    lits: &[],
+                    ret: "V",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: false,
+                class: "Ljava/lang/Boolean;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "valueOf",
+                    lits: &[],
+                    ret: "Ljava/lang/Boolean;",
+                    params: &["Z"],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                }],
+            },
+        ];
+        let (bytes, ix) = build(&classes);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let tag = |c: &str, n: &str| {
+            let m = ix.m(c, n);
+            vm.fastpath_of(crate::gx(0, m))
+        };
+        assert_eq!(tag("Ljava/util/AbstractMap;", "<init>"), 87, "fp87 allocation");
+        assert_eq!(tag("Ljava/lang/Boolean;", "valueOf"), 88, "fp88 allocation");
     }
 
     #[test]

@@ -29219,6 +29219,28 @@ mod revrange_probe_tests {
         let g = crate::jdk::jstr(&mut vm, "[a-z]");
         let gr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[g]);
         assert!(matches!(gr, Ok(Some(Some(_)))), "valid range baseline");
+        // regression pin (K-9 r82/r83): \\uXXXX escapes as the range
+        // hi-endpoint must decode fully — a partial decode comparing
+        // the literal letter 'u' (U+0075) false-positives valid
+        // astral-plane ranges as reversed. K-9's PreviewTextExtractor
+        // clinit compiles [\u034F\u200B-\u200D\uFEFF] at boot.
+        let u = crate::jdk::jstr(&mut vm, "[\\u034F\\u200B-\\u200D\\uFEFF]");
+        let ur = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[u]);
+        assert!(matches!(ur, Ok(Some(Some(_)))), "unicode-escape range compiles");
+        // the matched semantics: U+200C is inside the range, U+200E outside
+        let pat = match ur {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let inp = crate::jdk::jstr(&mut vm, "\u{200C}");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, inp]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mm = crate::jdk::call(&mut vm, M, "matches", "", &[mobj]);
+        assert!(matches!(mm, Ok(Some(Some(ref v))) if crate::jdk::i32v(*v) == 1), "U+200C matches the range");
     }
 
 }
