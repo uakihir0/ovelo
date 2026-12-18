@@ -9230,6 +9230,10 @@ pub(crate) fn call(
                         }
                     }
                 }
+                // Bytes-backed streams are deliberate here: the FileChannel
+                // lane implements positional semantics over Bytes, so
+                // channel consumers (hex viewers, partial readers) work
+                // without the embedded-albumart cache needing a real file.
                 let Some(bytes) =
                     media_uri_path(vm, &uri).and_then(|p| std::fs::read(io::fspath(vm, &p)).ok())
                 else {

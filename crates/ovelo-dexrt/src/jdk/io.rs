@@ -1562,6 +1562,10 @@ pub(crate) fn call(
                         let n = f.metadata().map(|m| m.len() as i64).unwrap_or(0);
                         Some(Some(V::I64(n)))
                     }
+                    Some(Obj::Host {
+                        state: HostState::Bytes(b, _),
+                        ..
+                    }) => Some(Some(V::I64(b.len() as i64))),
                     _ => {
                         return Err(vm.throw_builtin(
                             "Ljava/nio/channels/ClosedChannelException;",
@@ -1591,6 +1595,12 @@ pub(crate) fn call(
                     }) = vm.heap.get_mut(this)
                     {
                         let _ = f.seek(std::io::SeekFrom::Start(target as u64));
+                    } else if let Some(Obj::Host {
+                        state: HostState::Bytes(_, pos),
+                        ..
+                    }) = vm.heap.get_mut(this)
+                    {
+                        *pos = target as usize;
                     }
                     Some(Some(args[0]))
                 } else {
@@ -1603,6 +1613,10 @@ pub(crate) fn call(
                             let pos = f.stream_position().unwrap_or(0) as i64;
                             Some(Some(V::I64(pos)))
                         }
+                        Some(Obj::Host {
+                            state: HostState::Bytes(_, pos),
+                            ..
+                        }) => Some(Some(V::I64(*pos as i64))),
                         _ => {
                             return Err(vm.throw_builtin(
                                 "Ljava/nio/channels/ClosedChannelException;",
@@ -1659,6 +1673,21 @@ pub(crate) fn call(
                                 0
                             }
                         }
+                    }
+                    Some(Obj::Host {
+                        state: HostState::Bytes(b, pos),
+                        ..
+                    }) => {
+                        // Memory-backed channel (SAF/provider snapshots):
+                        // cursor reads advance, positional reads do not.
+                        let start = positional.map(|p| p as usize).unwrap_or(*pos);
+                        let avail = b.len().saturating_sub(start);
+                        let take = avail.min(scratch.len());
+                        scratch[..take].copy_from_slice(&b[start..start + take]);
+                        if positional.is_none() {
+                            *pos = start + take;
+                        }
+                        take
                     }
                     _ => {
                         read_failed = true;
@@ -8418,6 +8447,10 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .try_clone()
                 .map(HostState::File)
                 .unwrap_or(HostState::Empty),
+            Some(Obj::Host {
+                state: HostState::Bytes(b, pos),
+                ..
+            }) => HostState::Bytes(b.clone(), *pos),
             _ => HostState::Empty,
         };
         return Ok(Some(Some(host(
