@@ -59155,3 +59155,6 @@ cont.9043: xpath mid-path attribute predicates implemented —
 ## cont.9047 gpgapp keygen worker wedge pin + librecontactsbackup negative
 com.gpgapp: dashboard (0 pub/0 priv counters, 6 action cards) renders. Generate Key card → form nav works, User ID/Passphrase fields take typed text. Generate Key Pair press (shifted aim, bottom-anchored) CLEARS the form fields but ESC-back dashboard counters stay 0/0 — keygen runs in background coroutine whose completion never commits = async-worker wedge family (F-Droid install, de.nproth.pin insert, expreval). NOT verified.
 com.ashkanrafiee.librecontactsbackup: full settings UI renders (backup folder/schedule/retention/encryption, CSV/VCF export buttons) but VCF export button dead at exact AND shifted aim — nested scroll-container button family. NOT verified.
+
+cont.9044: split-multibyte probe collided with existing coverage —
+removed (io lane saturation).

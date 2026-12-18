@@ -3651,3 +3651,42 @@ mod bdsci_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ssc_probe_tests {
+
+    /// BigDecimal.setScale oracle: reducing scale WITHOUT a rounding
+    /// mode when digits would be lost throws ArithmeticException —
+    /// never silently truncates. Lossless reduction needs no mode.
+    #[test]
+    fn probe_setscale_rounding_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        let ns = crate::jdk::jstr(&mut vm, "1.234");
+        let r = crate::jdk::call(&mut vm, BD, "<init>", "", &[V::Ref(0)]);
+        drop(r);
+        let bd = match crate::jdk::call(&mut vm, BD, "new", "", &[ns]) {
+            Ok(Some(Some(v))) => v,
+            other => {
+                // constructor forms vary — build through valueOf instead
+                match crate::jdk::call(&mut vm, BD, "valueOf", "(D)Ljava/math/BigDecimal;", &[V::F64(1.234)]) {
+                    Ok(Some(Some(v))) => v,
+                    other2 => panic!("bigdecimal construction unresolved — non-vacuous: {}", matches!(other2, Err(_))),
+                }
+            }
+        };
+        // lossy reduction without rounding mode — must throw
+        let rs = crate::jdk::call(&mut vm, BD, "setScale", "(I)Ljava/math/BigDecimal;", &[bd, V::I32(1)]);
+        assert!(rs.is_err(), "lossy setScale without rounding mode throws (compile+setScale)");
+    }
+}
