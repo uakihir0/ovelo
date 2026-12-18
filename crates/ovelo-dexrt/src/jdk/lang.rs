@@ -25280,3 +25280,63 @@ mod pclass_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod apprep_probe_tests {
+
+    /// Matcher appendReplacement/appendTail oracle: piecewise
+    /// replacement builds correct result with group refs.
+    #[test]
+    fn probe_append_replacement_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        const SB: &str = "Ljava/lang/StringBuffer;";
+        let pj = crate::jdk::jstr(&mut vm, "\\d+");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "x1y22z");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher unresolved"),
+        };
+        let sb = crate::jdk::host(&mut vm, SB, crate::value::HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        // loop: while find, appendReplacement with <$0>
+        for _ in 0..10 {
+            let f = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+            let hit = match f {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v) == 1,
+                _ => false,
+            };
+            if !hit {
+                break;
+            }
+            let rj = crate::jdk::jstr(&mut vm, "<$0>");
+            let _ = crate::jdk::call(&mut vm, M, "appendReplacement", "(Ljava/lang/StringBuffer;Ljava/lang/String;)Ljava/util/regex/Matcher;", &[mobj, sb, rj]);
+        }
+        let _ = crate::jdk::call(&mut vm, M, "appendTail", "(Ljava/lang/StringBuffer;)Ljava/lang/StringBuffer;", &[mobj, sb]);
+        let tr = crate::jdk::call(&mut vm, SB, "toString", "", &[sb]);
+        match tr {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, "x<1>y<22>z", "appendReplacement builds exact: {got}");
+            }
+            other => panic!("toString unresolved"),
+        }
+    }
+
+}

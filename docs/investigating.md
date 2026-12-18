@@ -57592,3 +57592,6 @@ cont.8523 — VERIFIED 176 biz.binarysolutions.weatherusa (interactive + live ne
 cont.8759: regex \p{} posix-class matrix pin — Lower/Upper/Digit/L
 exact. Probe-craft lesson: assert messages are format strings —
 braces in them need escaping.
+
+cont.8760: appendReplacement/appendTail oracle — piecewise build with
+$0 refs exact.
