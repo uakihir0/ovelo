@@ -29960,3 +29960,146 @@ mod pbqfz_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod cslfz_probe_tests {
+
+    /// ConcurrentSkipListSet mutation fuzz: random add/remove/contains
+    /// tracked against a BTreeSet oracle — membership truth and dedup
+    /// at every step.
+    #[test]
+    fn probe_concurrentskiplist_fuzz_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/util/concurrent/ConcurrentSkipListSet;";
+        let st = crate::jdk::host(&mut vm, S, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, S, "<init>", "()V", &[st]);
+        let mut oracle: std::collections::BTreeSet<i32> = std::collections::BTreeSet::new();
+        let mut rng = 0xabcdu64;
+        let mut rnd = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for step in 0..60 {
+            let x = (rnd() % 20) as i32;
+            match rnd() % 3 {
+                0 => {
+                    // add — dedup result must match oracle
+                    let was = oracle.insert(x);
+                    let ir = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]);
+                    if let Ok(Some(Some(i))) = ir {
+                        let ad = crate::jdk::call(&mut vm, S, "add", "(Ljava/lang/Object;)Z", &[st, i]);
+                        match ad {
+                            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) == 1, was, "step {step}: add dedup truth"),
+                            other => panic!("add unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        }
+                    }
+                }
+                1 => {
+                    // contains
+                    let want = oracle.contains(&x);
+                    let ir = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]);
+                    if let Ok(Some(Some(i))) = ir {
+                        let cn = crate::jdk::call(&mut vm, S, "contains", "(Ljava/lang/Object;)Z", &[st, i]);
+                        match cn {
+                            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) == 1, want, "step {step}: contains truth"),
+                            other => panic!("contains unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        }
+                    }
+                }
+                _ => {
+                    // remove
+                    let was = oracle.remove(&x);
+                    let ir = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]);
+                    if let Ok(Some(Some(i))) = ir {
+                        let rm = crate::jdk::call(&mut vm, S, "remove", "(Ljava/lang/Object;)Z", &[st, i]);
+                        match rm {
+                            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) == 1, was, "step {step}: remove truth"),
+                            other => panic!("remove unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tnafz_probe_tests {
+
+    /// TreeMap navigation fuzz: random puts then floorKey/ceilingKey
+    /// probed at random positions — every answer matches the BTreeMap
+    /// range query exactly.
+    #[test]
+    fn probe_treemap_navigation_fuzz_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const T: &str = "Ljava/util/TreeMap;";
+        let m = crate::jdk::host(&mut vm, T, crate::value::HostState::Map(Vec::new()));
+        let _ = crate::jdk::call(&mut vm, T, "<init>", "()V", &[m]);
+        let mut oracle: std::collections::BTreeSet<i32> = std::collections::BTreeSet::new();
+        let mut rng = 0xf00du64;
+        let mut rnd = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for _ in 0..15 {
+            let x = (rnd() % 40) as i32;
+            oracle.insert(x);
+            let ir = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]);
+            if let Ok(Some(Some(k))) = ir {
+                let v = crate::jdk::jstr(&mut vm, "v");
+                let _ = crate::jdk::call(&mut vm, T, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, v]);
+            }
+        }
+        let unbox = |vm: &mut crate::Vm, v: V| -> i64 {
+            let iv = crate::jdk::call(vm, "Ljava/lang/Integer;", "intValue", "()I", &[v]);
+            match iv {
+                Ok(Some(Some(x))) => crate::jdk::i64v(x),
+                _ => i64::MIN,
+            }
+        };
+        for probe_i in 0..15 {
+            let x = (rnd() % 45) as i32;
+            let want_floor = oracle.range(..=x).next_back().copied().map(|k| k as i64);
+            let want_ceil = oracle.range(x..).next().copied().map(|k| k as i64);
+            let pr = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]);
+            if let Ok(Some(Some(pv))) = pr {
+                let fk = crate::jdk::call(&mut vm, T, "floorKey", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, pv]);
+                match fk {
+                    Ok(Some(Some(v))) => assert_eq!(Some(unbox(&mut vm, v)), want_floor, "probe {probe_i}: floor exact"),
+                    Ok(_) => assert_eq!(want_floor, None, "probe {probe_i}: floor none"),
+                    other => panic!("floorKey errored — non-vacuous: {}", matches!(other, Err(_))),
+                }
+                let ck = crate::jdk::call(&mut vm, T, "ceilingKey", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, pv]);
+                match ck {
+                    Ok(Some(Some(v))) => assert_eq!(Some(unbox(&mut vm, v)), want_ceil, "probe {probe_i}: ceiling exact"),
+                    Ok(_) => assert_eq!(want_ceil, None, "probe {probe_i}: ceiling none"),
+                    other => panic!("ceilingKey errored — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+        }
+    }
+}
