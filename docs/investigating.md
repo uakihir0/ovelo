@@ -60218,3 +60218,10 @@ opens. mentalmath Start dead at both positions too (possibly disabled-
 until-configured). Both pinned for hit-frame lane.
 
 cont.9194: StringJoiner prefix/suffix wrap verified.
+
+cont.9159 — me.zakharenka.sudoku VERIFIED interactive GAME (app 266):
+fresh puzzle per boot, cell selection with digit-match highlighting,
+input placement, CORRECTNESS VALIDATION (wrong 2 placed → red +
+error counter ×1), digit inventory decrement, live timer. Complete
+game loop. opensudoku: changelog dialog blocking; solitaire_cg black;
+andstatus.2048 blank.
