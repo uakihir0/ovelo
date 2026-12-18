@@ -60196,3 +60196,10 @@ visually. fedilab.openmaps + retromusic: WINDOW NEVER PAINTS — macOS
 desktop wallpaper shows through the fully transparent window (not a
 black screen — compositing never happens). Distinct wedge from the
 capacitor blank-paint: window-level transparency.
+
+cont.9157 — com.chess.clock VERIFIED interactive GAME (app 265): tap
+activates opponent clock (green highlight) ticking in wall-clock time,
+tap back switches sides with correct per-player time preservation and
+Moves counter increment. FIDELITY CAVEAT: top clock is NOT rotated
+180° (real chess clocks flip the top display for the opponent) — the
+glyph-rotation gap lanes already knew.
