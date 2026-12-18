@@ -31612,3 +31612,95 @@ mod g0rep_probe_tests {
     }
 
 }
+
+#[cfg(test)]
+mod splitrx_probe_tests {
+
+    /// String.split regex-semantics oracle: the delimiter is a REGEX —
+    /// `split("\\.")` (escaped dot) splits on literal dots while
+    /// `split(".")` splits on every char. Apps confuse these; java's
+    /// exact behavior must hold.
+    #[test]
+    fn probe_split_regex_semantics_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        let input = crate::jdk::jstr(&mut vm, "a.b.c");
+        // escaped dot — literal split: [a, b, c]
+        let rx = crate::jdk::jstr(&mut vm, "\\.");
+        let r = crate::jdk::call(&mut vm, STR, "split", "(Ljava/lang/String;)[Ljava/lang/String;", &[input, rx]);
+        match r {
+            Ok(Some(Some(V::Ref(ah)))) => {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                    let got: Vec<String> = data.iter().map(|v| crate::jdk::sv(&vm, *v).unwrap_or_default()).collect();
+                    assert_eq!(got, vec!["a", "b", "c"], "escaped-dot literal split");
+                } else {
+                    panic!("split result not array — non-vacuous");
+                }
+            }
+            other => panic!("split unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // bare dot — regex ANY: every char consumed, empty result
+        // (trailing empties removed).
+        let rx2 = crate::jdk::jstr(&mut vm, ".");
+        let r2 = crate::jdk::call(&mut vm, STR, "split", "(Ljava/lang/String;)[Ljava/lang/String;", &[input, rx2]);
+        match r2 {
+            Ok(Some(Some(V::Ref(ah)))) => {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                    assert_eq!(data.len(), 0, "bare-dot regex split eats everything");
+                } else {
+                    panic!("split result not array — non-vacuous");
+                }
+            }
+            other => panic!("split unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod fprec_probe_tests {
+
+    /// String.format precision oracle: `%.3s` truncates strings to 3
+    /// chars, `%5.1f` is width-5 precision-1 — precision is a separate
+    /// axis from width and applies per-conversion.
+    #[test]
+    fn probe_format_precision_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        for (fmt_str, arg_s, want) in [
+            ("%.3s", "abcdef", "abc"),
+            ("%6.3s", "abcdef", "   abc"),
+            ("%-6.3s|", "abcdef", "abc   |"),
+        ] {
+            let fs = crate::jdk::jstr(&mut vm, fmt_str);
+            let a = crate::jdk::jstr(&mut vm, arg_s);
+            let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![a]);
+            let r = crate::jdk::call(&mut vm, STR, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fs, arr]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "format `{fmt_str}`");
+                }
+                other => panic!("format unresolved — non-vacuous `{fmt_str}`: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

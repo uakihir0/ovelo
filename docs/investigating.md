@@ -58496,3 +58496,8 @@ com.shatteredpixel.shatteredpixeldungeon: window opens, EGL config enumeration r
 ## cont.8931 VERIFIED 204 — dk.dustytales.sixshooter: revolver-cylinder spin interaction
 
 Beautiful skeuomorphic render: parchment background, revolver cylinder with 6 chambers (colored bullet cartridges with readable inscriptions), correct western typography. Spin! click → cylinder rotates to new chamber arrangement (bullets visibly rearranged) AND button greys out during the spin — input→rotation-animation→button-state chain verified end-to-end. Honest note: bullet outcome logic (empty vs live chamber) untested.
+
+cont.8963: split regex semantics verified (escaped-dot literal vs
+bare-dot any-char); format string-precision truncation (`%.3s` → 3
+chars, width+precision combos) — the existing precision pin lacked
+string-truncation coverage, both retained.
