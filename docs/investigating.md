@@ -58241,3 +58241,8 @@ Password Generator: renders with generated password "GFtrmoe7U3QGXNIFEP22" (20 c
 ## cont.8919 VERIFIED 201 com.markusborg.test (RacketGhost) — timed training session chain
 
 RacketGhost: settings render (Sets 3, Reps 15, Interval 5000ms, seekbars). Checkbox toggling verified live (6 POINTS checked→unchecked on click). GO! click → session starts: full squash-court perspective render, ghost player image, countdown, then rep counter "3 / 16 (Set 1)" advancing on wall-clock schedule (interval-driven session timer). Input→session→timed progression chain live. NOTE: upward ~20px click offset present in this layout (GO! click landed on checkbox first) — consistent with the app-dependent offset hypothesis. Evidence: app-racketghost-session-7c871ef49.png. Verified count 201.
+
+## cont.8920 pins — makesomenoise input-chain/audio-wedge, batch blanks
+
+- org.jfo.app.makesomenoise: soundboard renders correctly (Whip/Dun Dun Duuuun/Suspense/Laugh/Bad Joke buttons). Clicking Whip fires the app's own debug line "Starting sound number 0" in the probe log EXACTLY once per click — input→handler chain fully live. BUT zero AudioTrack/mediaserver evidence downstream — sound playback never reaches the audio layer (SoundPool/MediaPlayer wedge). Not counted: no user-observable change, but the log evidence is a clean input-chain positive + audio wedge repro.
+- com.derpbiscuit.boop: blank except settings gear. com.nima.openbooksdownloader: blank. mf.asciitext.lite: blank. com.nazmar.dicegainz: blank. com.dtsykunov.pause: rich compose render but slider drag dead (compose input wall).
