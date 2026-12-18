@@ -57701,3 +57701,6 @@ cont.8789: quoteReplacement oracle — $ literals suppress group refs.
 
 cont.8790: builder charAt/setCharAt matrix pin — range exceptions
 exact.
+
+cont.8791: substring edge oracle — empty windows legal, reversed/
+negative/beyond throw.

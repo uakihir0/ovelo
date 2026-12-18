@@ -26567,3 +26567,39 @@ mod sbcat_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod subedge_probe_tests {
+
+    /// substring edge oracle: begin==end gives empty, begin==len legal
+    /// empty, out-of-range throws, reversed indices throw.
+    #[test]
+    fn probe_substring_edge_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let sub = |vm: &mut crate::Vm, inp: &str, a: i32, b: i32| -> Result<String, ()> {
+            let ij = crate::jdk::jstr(vm, inp);
+            match crate::jdk::call(vm, S, "substring", "(II)Ljava/lang/String;", &[ij, V::I32(a), V::I32(b)]) {
+                Ok(Some(Some(v))) => Ok(crate::jdk::sv(vm, v).unwrap_or_default()),
+                Err(_) => Err(()),
+                other => Err(()),
+            }
+        };
+        assert_eq!(sub(&mut vm, "hello", 1, 4).unwrap_or_default(), "ell", "window");
+        assert_eq!(sub(&mut vm, "hello", 2, 2).unwrap_or_default(), "", "empty window legal");
+        assert_eq!(sub(&mut vm, "hello", 5, 5).unwrap_or_default(), "", "at-end legal empty");
+        assert!(sub(&mut vm, "hello", 0, 6).is_err(), "beyond end throws");
+        assert!(sub(&mut vm, "hello", 3, 2).is_err(), "reversed throws");
+        assert!(sub(&mut vm, "hello", -1, 2).is_err(), "negative throws");
+    }
+
+}
