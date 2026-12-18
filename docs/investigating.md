@@ -59837,3 +59837,9 @@ PIN: the divergence is likely requestAnimationFrame vs setInterval
 animations/countdowns do not. Lane-actionable: check rAF delivery
 in the webview compositor. Also countforme's 'ROUNDS · CYCLES'
 header row loses its values — possible bind gap.
+
+cont.9126 — com.vulnerabbity.geoperion VERIFIED interactive
+(app 248): Guess Country → Ukraine flag rendered correctly → tap
+correct answer → green correct-feedback highlight + progress 0/10
+→1/10. Flag imagery pixel-correct throughout. Evidence:
+app-geoperion-correct-answer-<hash>.png.
