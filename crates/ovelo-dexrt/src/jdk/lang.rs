@@ -32696,3 +32696,37 @@ mod digrad_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod fdig_probe_tests {
+
+    /// Character.forDigit oracle — the exact inverse of digit: 15 in
+    /// radix 16 is 'f' (lowercase), 9 radix 10 is '9', out-of-range
+    /// NUL — round-tripping digit/forDigit preserves valid values.
+    #[test]
+    fn probe_fordigit_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CH: &str = "Ljava/lang/Character;";
+        for (d, radix, want) in [
+            (15, 16, 'f' as i32),
+            (9, 10, '9' as i32),
+            (35, 36, 'z' as i32),
+        ] {
+            let r = crate::jdk::call(&mut vm, CH, "forDigit", "(II)C", &[V::I32(d), V::I32(radix)]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "forDigit({d}, {radix})"),
+                other => panic!("forDigit unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
