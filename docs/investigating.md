@@ -58836,3 +58836,11 @@ tools/input-harness/key.py 53 (mac Escape) reaches the guest as a BACK press: F-
 cont.8996: math-exact probe collided with existing coverage — removed.
 unicode regex compile/match fuzz (120 rounds: unicode-rich patterns,
 (?iu) scopes, classes) — no panics, all terminate.
+
+## cont.8977 F-Droid DEEP-VERIFIED — full interactive store: Discover browse + bottom-nav + live FTS search
+
+Interactive chain now complete: ESC dismissed whatsnew dialog → Discover renders fully unobstructed (New apps / Recently updated / Most downloaded rows with decoded icons) → Search tab tap (+56 shifted — bottom-nav IS bottom-anchored) switches tab → search field accepts typed input 'keyboard' → ENTER submits → LIVE FTS RESULTS render: 'Keyboard & IME' category chip + real apps (Sumire Japanese Keyboard Lite, LeanType, Voice Keyboard, Son of Hacker's Keyboard, WhisperType, Guileless Bopomofo) with correct summaries+icons — all genuinely matching keyboard apps from the 5152-row index. Input→compose-field→submit→FTS-query→result-list chain verified end-to-end. This is the strongest single-app verification of the project: a real top-download store app browsing AND searching its live catalog.
+
+## cont.8978 F-Droid app-detail deep verification — LeanType Keyboard detail renders completely
+
+Search-result row tap (EXACT position works — list rows in scroll content are correctly framed here, unlike classic-container apps!) navigates to full app detail: LeanType Keyboard with icon, live relative timestamp 'Last updated: 1 day ago (13.11 MB)', summary, category chips, Install button, THREE decoded phone screenshots of the real app, description text, More expansion link, Donate section with correct URL. Screenshot images download+decode+render. F-Droid store browsing is functionally deep-verified end-to-end: browse→search→detail.
