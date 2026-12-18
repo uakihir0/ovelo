@@ -58880,3 +58880,6 @@ it. setTime now stores raw millis in a pseudo slot BEFORE the
 extraction bail; constructed entries answer it verbatim (or -1 while
 unset, java contract) and archive entries prefer it over the DOS
 decode. 683 io-lane tests green.
+
+cont.9000: constructed-ZipEntry method round-trip verified — the #287
+trap family does not extend to setMethod/getMethod.

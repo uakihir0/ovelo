@@ -67487,3 +67487,33 @@ mod zemeta_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod zedir_probe_tests {
+
+    /// Constructed-ZipEntry isDirectory oracle: an entry whose name
+    /// ends in '/' is a directory — the constructor-input contract,
+    /// not just archive metadata.
+    #[test]
+    fn probe_zipentry_isdir_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let nm = crate::jdk::jstr(&mut vm, "pics/");
+        let ze = vm.alloc_host("Ljava/util/zip/ZipEntry;", crate::value::HostState::Empty);
+        super::zip_entry_call(&mut vm, "<init>", &[V::Ref(ze), nm]);
+        let r = super::zip_entry_call(&mut vm, "isDirectory", &[V::Ref(ze)]);
+        match r {
+            Some(Some(v)) => assert_eq!(crate::jdk::i32v(v), 1, "slash-terminated constructed entry is a directory"),
+            other => panic!("isDirectory unresolved — non-vacuous: {:?}", other.is_some()),
+        }
+    }
+}
