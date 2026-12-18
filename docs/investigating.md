@@ -57838,3 +57838,5 @@ Full chain: clickview "CHECK ADDRESS" hit=true → tapview Address resolved Edit
 
 cont.8824: capture positions oracle pin — start/end per group,
 unmatched -1.
+
+cont.8825: StringBuilder delete matrix oracle pin.

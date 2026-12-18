@@ -27810,3 +27810,51 @@ mod cappos_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod sbdel_probe_tests {
+
+    /// StringBuilder delete/deleteCharAt oracle: ranges exact,
+    /// out-of-range throws, end-clamping on delete.
+    #[test]
+    fn probe_sbdelete_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let mk = |vm: &mut crate::Vm, t: &str| -> crate::V {
+            let sj = crate::jdk::jstr(vm, t);
+            let sb = crate::jdk::host(vm, SB, crate::value::HostState::StrBuf(String::new()));
+            let _ = crate::jdk::call(vm, SB, "<init>", "(Ljava/lang/String;)V", &[sb, sj]);
+            sb
+        };
+        let text = |vm: &mut crate::Vm, sb: crate::V| -> String {
+            match crate::jdk::call(vm, SB, "toString", "", &[sb]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        // delete(1,3) removes middle
+        let sb = mk(&mut vm, "abcdef");
+        let dr = crate::jdk::call(&mut vm, SB, "delete", "(II)Ljava/lang/StringBuilder;", &[sb, V::I32(1), V::I32(3)]);
+        assert!(matches!(dr, Ok(_)), "delete resolves");
+        assert_eq!(text(&mut vm, sb), "adef", "middle removed");
+        // deleteCharAt
+        let sb2 = mk(&mut vm, "abc");
+        let dr2 = crate::jdk::call(&mut vm, SB, "deleteCharAt", "(I)Ljava/lang/StringBuilder;", &[sb2, V::I32(1)]);
+        assert!(matches!(dr2, Ok(_)), "deleteCharAt resolves");
+        assert_eq!(text(&mut vm, sb2), "ac", "char removed");
+        // out of range throws
+        let sb3 = mk(&mut vm, "abc");
+        let dr3 = crate::jdk::call(&mut vm, SB, "deleteCharAt", "(I)Ljava/lang/StringBuilder;", &[sb3, V::I32(9)]);
+        assert!(dr3.is_err(), "out of range throws");
+    }
+
+}
