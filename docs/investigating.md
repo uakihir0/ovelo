@@ -58393,3 +58393,9 @@ com.fsck.k9 (tested with regex-fix build incl. 345291cff): boots to K-9 Mail UI 
 ## cont.8924 pins — roboyard/midandpad/italiansaid
 
 - de.z11.roboyard: blank dark boot. org.gnu.itsmoroto.midandpad: CORRECT clean negative — "This device does not support MIDI. Exiting." error dialog (MIDI feature check works properly; midi unimplemented is expected). italian.said.fran.theitaliansaid: proverb card renders perfectly (Italian + English translation) but all input dead — cards and bottom bar unresponsive.
+
+## cont.8925 pins — singal input-chain/no-results, batch sweep 100-118
+
+- gal.sli.singal: dictionary UI renders (Dicionario SinGal, search box). INPUT CHAIN WORKS — "casa" typed into the box lands exactly. But no search results ever render — dictionary DB either not loaded or query chain wedged. Not counted (input positive, output negative).
+- dev.melonpan.kotori: GPS speedometer renders correctly with all fields empty/0 — correct-negative without GPS hardware.
+- fr.pierre.randogpx: blank. fr.bux.rollingdashboard: renders but needs account config. io.github.dkter.aaaaa: broken-layout keyboard test app. dev.davidv.translator: NO-WINDOW boot.
