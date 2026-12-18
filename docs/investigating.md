@@ -58599,3 +58599,7 @@ at EOF while nonzero reads are -1.
 ## cont.8946 pin — expreval wedge persists for ASYNC evaluation (sharp split)
 
 expreval retest on current main: field focus+typing now works (2+2 enters correctly — input improved!), EVALUATE click fires handler synchronously (field consumed/cleared) but result NEVER renders — async background evaluation result doesn't commit to UI. Sharp split confirmed: opencalculator evaluates SYNCHRONOUSLY (live result line) and works; expreval evaluates on a worker thread and its posted result never lands. The compute-commit wedge is specifically async-result-posting, not evaluation itself.
+
+## cont.8947 pin — AntennaPod toolbar input still dead on current main
+
+Retest: boots to Home fine, but search toolbar icon click does nothing (identical frame). Toolbar/nav-icon input dispatch remains dead — unchanged. deadhash: renders but file-mode only reachable, nav drawer dead class.
