@@ -58251,3 +58251,7 @@ RacketGhost: settings render (Sets 3, Reps 15, Interval 5000ms, seekbars). Check
 
 - com.secuso.torchlight2: welcome screen renders correctly (flashlight art, Light on/ label) but OKAY bottom button dead at correct coords — same secuso-family dispatch wall.
 - com.vecturagames.android.app.passwordgenerator COPY TO CLIPBOARD: click fires but host clipboard remains empty (pbpaste before/after both empty) — guest clipboard is not bridged to the host pasteboard. Feature gap pin: clipboard chain host integration missing.
+
+## cont.8922 pins — gymroutines/txori/goodecho/yeeemp batch
+
+- com.noahjutz.gymroutines: blank white boot. com.rama.txori: blank dark with lone edit icon. com.goodecho.app: renders (ECHO ENABLED, time picker) but audio-echo utility — unverifiable meaningfully without mic. art.pegasko.yeeemp: empty dark list + green FAB (timer app, no content without interaction through dialog wall).
