@@ -58237,3 +58237,7 @@ PATTERN: veldsoft custom-board games fall into two buckets — fullscreen-canvas
 ## cont.8918 VERIFIED 200 com.vecturagames.android.app.passwordgenerator — RNG regeneration chain
 
 Password Generator: renders with generated password "GFtrmoe7U3QGXNIFEP22" (20 chars). GENERATE click → NEW password "3tsUX6OHITXagSPxbQle" — correct length and charset matching checked options (lower+upper+numbers, no symbols). Input→RNG→UI commit chain live. NOTE: entropy label shows "%s (~%d bits)" — unformatted string defect (lane pin: String.format varargs family). Layout partially overlapping but functional. Evidence: app-passwordgen-regenerated-e6451df69.png. Verified count 200 — round milestone.
+
+## cont.8919 VERIFIED 201 com.markusborg.test (RacketGhost) — timed training session chain
+
+RacketGhost: settings render (Sets 3, Reps 15, Interval 5000ms, seekbars). Checkbox toggling verified live (6 POINTS checked→unchecked on click). GO! click → session starts: full squash-court perspective render, ghost player image, countdown, then rep counter "3 / 16 (Set 1)" advancing on wall-clock schedule (interval-driven session timer). Input→session→timed progression chain live. NOTE: upward ~20px click offset present in this layout (GO! click landed on checkbox first) — consistent with the app-dependent offset hypothesis. Evidence: app-racketghost-session-7c871ef49.png. Verified count 201.
