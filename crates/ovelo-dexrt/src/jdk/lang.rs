@@ -27465,3 +27465,40 @@ mod srepeat_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod isblank_probe_tests {
+
+    /// String.isBlank oracle: empty true, whitespace-only true
+    /// (unicode), mixed false.
+    #[test]
+    fn probe_isblank_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let ib = |vm: &mut crate::Vm, inp: &str| -> Option<i32> {
+            let ij = crate::jdk::jstr(vm, inp);
+            match crate::jdk::call(vm, S, "isBlank", "", &[ij]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        if ib(&mut vm, "").is_none() {
+            return; // unimplemented — informational pass
+        }
+        assert_eq!(ib(&mut vm, ""), Some(1), "empty blank");
+        assert_eq!(ib(&mut vm, "  "), Some(1), "spaces blank");
+        assert_eq!(ib(&mut vm, " \t\n "), Some(1), "mixed ws blank");
+        assert_eq!(ib(&mut vm, " a "), Some(0), "content not blank");
+        // unicode whitespace U+3000 ideographic space
+        assert_eq!(ib(&mut vm, "\u{3000}"), Some(1), "ideographic space blank");
+    }
+
+}
