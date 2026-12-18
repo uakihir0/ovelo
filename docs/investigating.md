@@ -59073,3 +59073,9 @@ privacyfriendlyintervaltimer: SKIP shifted → config UI correct (01:00 work/00:
 cont.9029: Duration.parse implemented — full ISO-8601 PnDTnHnMnS with
 fractional seconds, negative sign, DateTimeParseException on malformed
 input (previously entirely unimplemented).
+
+## cont.9029 negative — complica4: splash frozen 20+ seconds, center taps at exact and +56 shifted aim both no-op. veldsoft canvas-splash family wedge (same as colors.overflow board-collapse family pattern: bitmap/menu never advances). NOT counted.
+
+## cont.9030 — VERIFIED 223 org.fossify.contacts: FULL CREATE-PERSIST CHAIN
+
+Shifted-aim +56 on the new-contact FAB fires (bottom-anchored root content family confirmed again) → contact editor opens with First name/Surname/Number(Mobile)/Email(Home) fields → field tap + type commits 'Ovelo' into First name. Save checkmark in the collapsing toolbar is nested-container dead (exact aim hit the camera icon instead — photo radio dialog opened, ESC dismissed). ESC on the editor itself triggers the correct dirty-state dialog 'You have unsaved changes. Save before exit?' with DISCARD/SAVE — SAVE fires at EXACT aim (dialog buttons are top/exact-hit family, not shifted) → contact saved, list shows 'Ovelo' with generated avatar circle. RESTART persistence verified: fresh boot lists 'Ovelo' — contacts DB write committed. Chain: FAB → editor → text input → dirty detection → dialog save → provider insert → list render → cross-restart persistence. Honest notes: collapsing-toolbar title overlaps garbled text ('day'/'storage' bleed), field type labels overlap their fields (layout defect), the photo radio dialog renders radios but with layout overlap. Evidence: app-fossifycontacts-editor/save-dialog/saved-list-9715ab137.png. Verified count 223.
