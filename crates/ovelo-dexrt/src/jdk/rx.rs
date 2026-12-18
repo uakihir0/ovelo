@@ -241,6 +241,85 @@ fn is_mc(c: char) -> bool {
 
 /// Script ranges for \p{IsXxx} — the major ranges of each script,
 /// not the exhaustive UCD assignment.
+static BENGALI_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{980}', '\u{983}'), ('\u{985}', '\u{98c}'), ('\u{98f}', '\u{990}'), ('\u{993}', '\u{9a8}'), ('\u{9aa}', '\u{9b0}'),
+    ('\u{9b2}', '\u{9b2}'), ('\u{9b6}', '\u{9b9}'), ('\u{9bc}', '\u{9c4}'), ('\u{9c7}', '\u{9c8}'), ('\u{9cb}', '\u{9ce}'),
+    ('\u{9d7}', '\u{9d7}'), ('\u{9dc}', '\u{9dd}'), ('\u{9df}', '\u{9e3}'), ('\u{9e6}', '\u{9fe}'), ('\u{11df0}', '\u{11df1}'),
+];
+static TAMIL_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{b82}', '\u{b83}'), ('\u{b85}', '\u{b8a}'), ('\u{b8e}', '\u{b90}'), ('\u{b92}', '\u{b95}'), ('\u{b99}', '\u{b9a}'),
+    ('\u{b9c}', '\u{b9c}'), ('\u{b9e}', '\u{b9f}'), ('\u{ba3}', '\u{ba4}'), ('\u{ba8}', '\u{baa}'), ('\u{bae}', '\u{bb9}'),
+    ('\u{bbe}', '\u{bc2}'), ('\u{bc6}', '\u{bc8}'), ('\u{bca}', '\u{bcd}'), ('\u{bd0}', '\u{bd0}'), ('\u{bd7}', '\u{bd7}'),
+    ('\u{be6}', '\u{bfa}'), ('\u{11fc0}', '\u{11ff1}'), ('\u{11fff}', '\u{11fff}'),
+];
+static TELUGU_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{c00}', '\u{c0c}'), ('\u{c0e}', '\u{c10}'), ('\u{c12}', '\u{c28}'), ('\u{c2a}', '\u{c39}'), ('\u{c3c}', '\u{c44}'),
+    ('\u{c46}', '\u{c48}'), ('\u{c4a}', '\u{c4d}'), ('\u{c55}', '\u{c56}'), ('\u{c58}', '\u{c5a}'), ('\u{c5c}', '\u{c5d}'),
+    ('\u{c60}', '\u{c63}'), ('\u{c66}', '\u{c6f}'), ('\u{c77}', '\u{c7f}'),
+];
+static KANNADA_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{c80}', '\u{c8c}'), ('\u{c8e}', '\u{c90}'), ('\u{c92}', '\u{ca8}'), ('\u{caa}', '\u{cb3}'), ('\u{cb5}', '\u{cb9}'),
+    ('\u{cbc}', '\u{cc4}'), ('\u{cc6}', '\u{cc8}'), ('\u{cca}', '\u{ccd}'), ('\u{cd5}', '\u{cd6}'), ('\u{cdc}', '\u{cde}'),
+    ('\u{ce0}', '\u{ce3}'), ('\u{ce6}', '\u{cef}'), ('\u{cf1}', '\u{cf3}'),
+];
+static MALAYALAM_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{d00}', '\u{d0c}'), ('\u{d0e}', '\u{d10}'), ('\u{d12}', '\u{d44}'), ('\u{d46}', '\u{d48}'), ('\u{d4a}', '\u{d4f}'),
+    ('\u{d54}', '\u{d63}'), ('\u{d66}', '\u{d7f}'),
+];
+static GUJARATI_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{a81}', '\u{a83}'), ('\u{a85}', '\u{a8d}'), ('\u{a8f}', '\u{a91}'), ('\u{a93}', '\u{aa8}'), ('\u{aaa}', '\u{ab0}'),
+    ('\u{ab2}', '\u{ab3}'), ('\u{ab5}', '\u{ab9}'), ('\u{abc}', '\u{ac5}'), ('\u{ac7}', '\u{ac9}'), ('\u{acb}', '\u{acd}'),
+    ('\u{ad0}', '\u{ad0}'), ('\u{ae0}', '\u{ae3}'), ('\u{ae6}', '\u{af1}'), ('\u{af9}', '\u{aff}'),
+];
+static GURMUKHI_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{a01}', '\u{a03}'), ('\u{a05}', '\u{a0a}'), ('\u{a0f}', '\u{a10}'), ('\u{a13}', '\u{a28}'), ('\u{a2a}', '\u{a30}'),
+    ('\u{a32}', '\u{a33}'), ('\u{a35}', '\u{a36}'), ('\u{a38}', '\u{a39}'), ('\u{a3c}', '\u{a3c}'), ('\u{a3e}', '\u{a42}'),
+    ('\u{a47}', '\u{a48}'), ('\u{a4b}', '\u{a4d}'), ('\u{a51}', '\u{a51}'), ('\u{a59}', '\u{a5c}'), ('\u{a5e}', '\u{a5e}'),
+    ('\u{a66}', '\u{a76}'),
+];
+static ORIYA_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{b01}', '\u{b03}'), ('\u{b05}', '\u{b0c}'), ('\u{b0f}', '\u{b10}'), ('\u{b13}', '\u{b28}'), ('\u{b2a}', '\u{b30}'),
+    ('\u{b32}', '\u{b33}'), ('\u{b35}', '\u{b39}'), ('\u{b3c}', '\u{b44}'), ('\u{b47}', '\u{b48}'), ('\u{b4b}', '\u{b4d}'),
+    ('\u{b53}', '\u{b57}'), ('\u{b5c}', '\u{b5d}'), ('\u{b5f}', '\u{b63}'), ('\u{b66}', '\u{b77}'),
+];
+static SINHALA_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{d81}', '\u{d83}'), ('\u{d85}', '\u{d96}'), ('\u{d9a}', '\u{db1}'), ('\u{db3}', '\u{dbb}'), ('\u{dbd}', '\u{dbd}'),
+    ('\u{dc0}', '\u{dc6}'), ('\u{dca}', '\u{dca}'), ('\u{dcf}', '\u{dd4}'), ('\u{dd6}', '\u{dd6}'), ('\u{dd8}', '\u{ddf}'),
+    ('\u{de6}', '\u{def}'), ('\u{df2}', '\u{df4}'), ('\u{111e1}', '\u{111f4}'),
+];
+static MYANMAR_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{1000}', '\u{109f}'), ('\u{a9e0}', '\u{a9fe}'), ('\u{aa60}', '\u{aa7f}'), ('\u{116d0}', '\u{116e3}'),
+];
+static KHMER_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{1780}', '\u{17dd}'), ('\u{17e0}', '\u{17e9}'), ('\u{17f0}', '\u{17f9}'), ('\u{19e0}', '\u{19ff}'),
+];
+static LAO_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{e81}', '\u{e82}'), ('\u{e84}', '\u{e84}'), ('\u{e86}', '\u{e8a}'), ('\u{e8c}', '\u{ea3}'), ('\u{ea5}', '\u{ea5}'),
+    ('\u{ea7}', '\u{ebd}'), ('\u{ec0}', '\u{ec4}'), ('\u{ec6}', '\u{ec6}'), ('\u{ec8}', '\u{ece}'), ('\u{ed0}', '\u{ed9}'),
+    ('\u{edc}', '\u{edf}'),
+];
+static TIBETAN_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{f00}', '\u{f47}'), ('\u{f49}', '\u{f6c}'), ('\u{f71}', '\u{f97}'), ('\u{f99}', '\u{fbc}'), ('\u{fbe}', '\u{fcc}'),
+    ('\u{fce}', '\u{fd4}'), ('\u{fd9}', '\u{fda}'),
+];
+static MONGOLIAN_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{1800}', '\u{1801}'), ('\u{1804}', '\u{1804}'), ('\u{1806}', '\u{1819}'), ('\u{1820}', '\u{1878}'), ('\u{1880}', '\u{18aa}'),
+    ('\u{11660}', '\u{1166c}'),
+];
+static ETHIOPIC_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{1200}', '\u{1248}'), ('\u{124a}', '\u{124d}'), ('\u{1250}', '\u{1256}'), ('\u{1258}', '\u{1258}'), ('\u{125a}', '\u{125d}'),
+    ('\u{1260}', '\u{1288}'), ('\u{128a}', '\u{128d}'), ('\u{1290}', '\u{12b0}'), ('\u{12b2}', '\u{12b5}'), ('\u{12b8}', '\u{12be}'),
+    ('\u{12c0}', '\u{12c0}'), ('\u{12c2}', '\u{12c5}'), ('\u{12c8}', '\u{12d6}'), ('\u{12d8}', '\u{1310}'), ('\u{1312}', '\u{1315}'),
+    ('\u{1318}', '\u{135a}'), ('\u{135d}', '\u{137c}'), ('\u{1380}', '\u{1399}'), ('\u{2d80}', '\u{2d96}'), ('\u{2da0}', '\u{2da6}'),
+    ('\u{2da8}', '\u{2dae}'), ('\u{2db0}', '\u{2db6}'), ('\u{2db8}', '\u{2dbe}'), ('\u{2dc0}', '\u{2dc6}'), ('\u{2dc8}', '\u{2dce}'),
+    ('\u{2dd0}', '\u{2dd6}'), ('\u{2dd8}', '\u{2dde}'), ('\u{ab01}', '\u{ab06}'), ('\u{ab09}', '\u{ab0e}'), ('\u{ab11}', '\u{ab16}'),
+    ('\u{ab20}', '\u{ab26}'), ('\u{ab28}', '\u{ab2e}'), ('\u{1e7e0}', '\u{1e7e6}'), ('\u{1e7e8}', '\u{1e7eb}'), ('\u{1e7ed}', '\u{1e7ee}'),
+    ('\u{1e7f0}', '\u{1e7fe}'),
+];
+static CHEROKEE_RANGES_EXACT: &[(char, char)] = &[
+    ('\u{13a0}', '\u{13f5}'), ('\u{13f8}', '\u{13fd}'), ('\u{ab70}', '\u{abbf}'),
+];
+
 static LATIN_RANGES_EXACT: &[(char, char)] = &[
     ('\u{41}', '\u{5a}'), ('\u{61}', '\u{7a}'), ('\u{aa}', '\u{aa}'), ('\u{ba}', '\u{ba}'), ('\u{c0}', '\u{d6}'),
     ('\u{d8}', '\u{f6}'), ('\u{f8}', '\u{2b8}'), ('\u{2e0}', '\u{2e4}'), ('\u{1d00}', '\u{1d25}'), ('\u{1d2c}', '\u{1d5c}'),
@@ -1049,6 +1128,22 @@ fn uclass_hit(k: u8, c: char) -> bool {
         0x8b => in_ranges(DEVANAGARI_RANGES_EXACT, c),
         0x8c => in_ranges(ARMENIAN_RANGES_EXACT, c),
         0x8d => in_ranges(GEORGIAN_RANGES_EXACT, c),
+        0x94 => in_ranges(BENGALI_RANGES_EXACT, c),
+        0x95 => in_ranges(TAMIL_RANGES_EXACT, c),
+        0x96 => in_ranges(TELUGU_RANGES_EXACT, c),
+        0x97 => in_ranges(KANNADA_RANGES_EXACT, c),
+        0x98 => in_ranges(MALAYALAM_RANGES_EXACT, c),
+        0x99 => in_ranges(GUJARATI_RANGES_EXACT, c),
+        0x9a => in_ranges(GURMUKHI_RANGES_EXACT, c),
+        0x9b => in_ranges(ORIYA_RANGES_EXACT, c),
+        0x9c => in_ranges(SINHALA_RANGES_EXACT, c),
+        0x9d => in_ranges(MYANMAR_RANGES_EXACT, c),
+        0x9e => in_ranges(KHMER_RANGES_EXACT, c),
+        0x9f => in_ranges(LAO_RANGES_EXACT, c),
+        0xa0 => in_ranges(TIBETAN_RANGES_EXACT, c),
+        0xa1 => in_ranges(MONGOLIAN_RANGES_EXACT, c),
+        0xa2 => in_ranges(ETHIOPIC_RANGES_EXACT, c),
+        0xa3 => in_ranges(CHEROKEE_RANGES_EXACT, c),
         0x8e => c.is_ascii_punctuation(),
         0x8f => matches!(c, '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' '),
         // javaWhitespace — java.lang.Character.isWhitespace: ASCII
@@ -2627,6 +2722,22 @@ fn parse_uclass(p: &mut Parser) -> Option<ClassItem> {
         "IsDevanagari" | "Devanagari" => 0x8b,
         "IsArmenian" | "Armenian" => 0x8c,
         "IsGeorgian" | "Georgian" => 0x8d,
+        "IsBengali" | "Bengali" => 0x94,
+        "IsTamil" | "Tamil" => 0x95,
+        "IsTelugu" | "Telugu" => 0x96,
+        "IsKannada" | "Kannada" => 0x97,
+        "IsMalayalam" | "Malayalam" => 0x98,
+        "IsGujarati" | "Gujarati" => 0x99,
+        "IsGurmukhi" | "Gurmukhi" => 0x9a,
+        "IsOriya" | "Oriya" => 0x9b,
+        "IsSinhala" | "Sinhala" => 0x9c,
+        "IsMyanmar" | "Myanmar" => 0x9d,
+        "IsKhmer" | "Khmer" => 0x9e,
+        "IsLao" | "Lao" => 0x9f,
+        "IsTibetan" | "Tibetan" => 0xa0,
+        "IsMongolian" | "Mongolian" => 0xa1,
+        "IsEthiopic" | "Ethiopic" => 0xa2,
+        "IsCherokee" | "Cherokee" => 0xa3,
         _ => {
             // Unicode block form `\p{InXxx}` — contiguous range class.
             if let Some((lo, hi)) = unicode_block_range(&name) {
@@ -6579,6 +6690,22 @@ mod scrfuzz_probe_tests {
 ("Devanagari", &[0x947], &[0x240e,0x1299,0x3119,0xb11,0x2e6c,0x1430,0xf2c,0x23a4,0x257a,0x19f5,0xa36,0x2d0e]),
 ("Armenian", &[], &[0x2e76,0x26ca,0x2665,0x2a18,0x2aed,0x1d3a,0x1bf8,0xdbc,0x29f1,0x1339,0xe96,0x2692]),
 ("Georgian", &[0x10e8,0x10b8,0x10bd,0x10ed,0x10f1], &[0xe34,0x2e4d,0x2a27,0xdd7,0x26c7,0x4c8,0xfa9,0x30e2,0x1409,0x157e,0xb78,0x23e2]),
+("Bengali", &[0x9c4,0x9ab,0x99a,0x9f9], &[0xa61,0x2224,0x1669,0x852,0x616,0x26be,0x2cf6,0x162a,0x7d3,0x17fc,0x2b15,0x29b4]),
+("Tamil", &[0xb86,0xbeb], &[0x232d,0x1854,0x615,0xdab,0x490,0x1665,0x113a,0x2999,0x3153,0x2ad3,0x25f0,0x30ac]),
+("Telugu", &[0xc4d], &[0x851,0x2feb,0x169a,0x313c,0x20b8,0x30f7,0x117c,0x21bb,0x26b0,0x2a82,0x2cf3,0x14e1]),
+("Kannada", &[0xcdd,0xce8,0xcc0], &[0xd29,0x1bdc,0xf69,0x278e,0x2a3c,0xe8d,0x64c,0x171e,0x2253,0x1339,0x3b7,0x823]),
+("Malayalam", &[0xd7a], &[0x7c5,0x13c,0x1469,0x25f7,0x304b,0x2e1c,0x2789,0xed5,0x3239,0x312c,0x1c0a,0x2f9d]),
+("Gujarati", &[0xae9], &[0x3293,0x2644,0x1fc8,0x1d95,0x1ad4,0x28d5,0x28d3,0x2438,0x2529,0x2971,0x1ec0,0x1a6e]),
+("Gurmukhi", &[0xa6a,0xa4b,0xa19], &[0x2bbe,0x6d3,0x251e,0x1c0c,0x273b,0x284a,0x1a4d,0x659,0x29e6,0x1618,0x1ce3,0x2a08]),
+("Oriya", &[0xb30,0xb75,0xb40], &[0xf42,0x2634,0x24f5,0x258d,0xdf6,0x19ac,0x99f,0x1686,0x3288,0x91d,0x23e0,0x2ca6]),
+("Sinhala", &[0xd83,0xdaf,0xd95,0xd96,0xdc3], &[0x836,0x777,0x114f,0xebb,0x216a,0x1e67,0x3c7,0x722,0x318b,0x2cf0,0x2df7,0x7a3]),
+("Myanmar", &[0x1041], &[0x160b,0x5ee,0x1534,0x429,0xee6,0x2684,0x2890,0x2a12,0x1729,0x286d,0x10a4,0x2a1f]),
+("Khmer", &[0x17d5,0x17f4,0x17c8], &[0x2d40,0x186b,0x1a90,0x2580,0x74,0x1112,0x26,0x2232,0x2316,0x207f,0x24e1,0x18d]),
+("Lao", &[0xe98], &[0x116,0x28db,0x1543,0x11b6,0x13d8,0x3056,0x106f,0x317f,0x2ad4,0x299e,0xbe3,0x8ba]),
+("Tibetan", &[0xfd9,0xf52,0xfa0,0xf06,0xfd0,0xfc9], &[0xa6b,0xb75,0x966,0xa0b,0x163,0x2197,0x19e8,0x28ed,0x281d,0xe88,0x203d,0x440]),
+("Mongolian", &[0x188c,0x1820,0x1815], &[0x1ed,0x2bc5,0x1bda,0x2900,0x31fd,0x199,0x3f2,0x437,0x18ba,0x21c9,0x1037,0x1161]),
+("Ethiopic", &[0x1218,0x1206,0x1294,0x1354,0x12e3,0x12a0,0x123f,0x1356,0x12ff,0x1333,0x1292,0x1390], &[0x187b,0x294e,0xb74,0x504,0x2830,0xbad,0x1540,0x1dfd,0x3278,0xf0e,0x2f1,0x177]),
+("Cherokee", &[0x13c0], &[0x1a6,0x1728,0x1b56,0x1aa8,0xd51,0x1b80,0x1a3a,0x4c6,0x5ba,0x1f12,0x2175,0x1277]),
         ];
         for (script, hits, misses) in cases {
             let rx = super::Rx::compile(&format!("\\p{{Is{script}}}")).expect("compile");
