@@ -58462,3 +58462,9 @@ Uploaders list renders (x0.at, last-used timestamp). Tap item → uploader edito
 cont.8959: DecimalFormat negative-subpattern round trip verified —
 `#,##0.00;(#,##0.00)` formats -1234.5 as `(1,234.50)` and parses it
 back negative. Accounting-format correctness.
+
+## cont.8927 pins — de1984/voicemailplayer; harness note
+
+- io.github.dorumrr.de1984: NO-WINDOW boot — app's lsposed HiddenApiBypass reflective workaround fails (`Cannot find matching method HiddenApiBypass.invoke`) — framework hidden-api reflection surface pin.
+- groomiac.voicemailplayer: renders info dialog + background UI correctly, but dialog OK dead (container-wall consistent).
+- HARNESS NOTE: after VM restart, winposbin must match owner with `contains("ovelo")` — exact-equality matching breaks when probe binary is renamed (false NO-WINDOW negatives risk).
