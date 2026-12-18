@@ -58595,3 +58595,6 @@ com.darkempire78.opencalculator: hardware-keyboard input types 2+2, expression d
 
 cont.8969: zero-length read contract verified — read(b,off,0) is 0 even
 at EOF while nonzero reads are -1.
+
+cont.8970: available() remaining-count contract verified — decreases
+exactly with consumed reads.

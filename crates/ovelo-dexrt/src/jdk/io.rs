@@ -66999,3 +66999,39 @@ mod zread_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod avail_probe_tests {
+
+    /// ByteArrayInputStream.available oracle: answers the REMAINING
+    /// byte count, decreasing as reads consume — the constant-0 stub
+    /// family stall loop detection depends on exactness.
+    #[test]
+    fn probe_available_remaining_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let arr5 = crate::jdk::arr(&mut vm, "B", vec![V::I32(1), V::I32(2), V::I32(3), V::I32(4), V::I32(5)]);
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr5]);
+        let avail = |vm: &mut crate::Vm, h: V| -> i32 {
+            match crate::jdk::call(vm, BIS, "available", "()I", &[h]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                other => panic!("available unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        };
+        assert_eq!(avail(&mut vm, bis), 5, "full remaining");
+        let _ = crate::jdk::call(&mut vm, BIS, "read", "()I", &[bis]);
+        let _ = crate::jdk::call(&mut vm, BIS, "read", "()I", &[bis]);
+        assert_eq!(avail(&mut vm, bis), 3, "remaining decreases with reads");
+    }
+}
