@@ -10279,3 +10279,41 @@ mod cur_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ltag_probe_tests {
+
+    /// Locale oracle: toLanguageTag round-trips through forLanguageTag —
+    /// ja-JP canonicalizes to the "ja-JP" tag form.
+    #[test]
+    fn probe_locale_tag_roundtrip_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LO: &str = "Ljava/util/Locale;";
+        let jtag = crate::jdk::jstr(&mut vm, "ja-JP");
+        let r = crate::jdk::call(&mut vm, LO, "forLanguageTag", "(Ljava/lang/String;)Ljava/util/Locale;", &[jtag]);
+        let loc = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("forLanguageTag unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let gl = crate::jdk::call(&mut vm, LO, "getLanguage", "()Ljava/lang/String;", &[loc]);
+        match gl {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "ja", "language extracted"),
+            other => panic!("getLanguage unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let gc = crate::jdk::call(&mut vm, LO, "getCountry", "()Ljava/lang/String;", &[loc]);
+        match gc {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "JP", "country extracted"),
+            other => panic!("getCountry unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
