@@ -3985,6 +3985,67 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         }
         // java.time.Period — (years, months, days) triple stored in
         // dedicated pseudo slots; zero-valued host millis is a dummy.
+        ("Ljava/time/Period;", "parse") => {
+            // ISO-8601 period: [-]P[nY][nM][nW][nD] — weeks convert to
+            // 7 days each. DateTimeParseException on malformed input.
+            let text = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let parsed: Option<(i64, i64, i64)> = (|| {
+                let mut t = text.as_str();
+                let neg = t.starts_with('-');
+                if neg {
+                    t = &t[1..];
+                }
+                let t = t.strip_prefix('P')?;
+                fn pnum(s: &str) -> Option<(i64, &str)> {
+                    let end = s
+                        .find(|c: char| c.is_ascii_alphabetic())
+                        .unwrap_or(s.len());
+                    if end == 0 {
+                        return None;
+                    }
+                    let (n, rest) = s.split_at(end);
+                    Some((n.parse::<i64>().ok()?, rest))
+                }
+                let (mut y, mut mo, mut d) = (0i64, 0i64, 0i64);
+                let mut rest = t;
+                let mut consumed = false;
+                while !rest.is_empty() {
+                    let (n, r2) = pnum(rest)?;
+                    let unit = r2.chars().next()?;
+                    match unit {
+                        'Y' => y = n,
+                        'M' => mo = n,
+                        'W' => d += n * 7,
+                        'D' => d += n,
+                        _ => return None,
+                    }
+                    consumed = true;
+                    rest = &r2[1..];
+                }
+                if !consumed {
+                    return None;
+                }
+                Some(if neg { (-y, -mo, -d) } else { (y, mo, d) })
+            })();
+            match parsed {
+                Some((y, mo, d)) => {
+                    let out = host(vm, class, HostState::Millis(0));
+                    if let V::Ref(h) = out {
+                        pseudo_set(vm, h, P_PERIOD_Y, V::I64(y));
+                        pseudo_set(vm, h, P_PERIOD_M, V::I64(mo));
+                        pseudo_set(vm, h, P_PERIOD_D, V::I64(d));
+                    }
+                    Some(Some(out))
+                }
+                None => {
+                    vm.host_throw_builtin(
+                        "Ljava/time/format/DateTimeParseException;",
+                        &format!("period cannot be parsed: {text}"),
+                    );
+                    Some(None)
+                }
+            }
+        }
         ("Ljava/time/Period;", "of" | "ofYears" | "ofMonths" | "ofWeeks" | "ofDays") => {
             let n = i64v(args.first().copied().unwrap_or(V::I32(0)));
             let (py, pm, pd) = match name {
@@ -12395,6 +12456,56 @@ mod durparse_probe_tests {
                 }
                 other => panic!("parse unresolved — non-vacuous ({input}): {}", matches!(other, Err(_))),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod perparse_probe_tests {
+
+    /// Period.parse ISO-8601 oracle: P1Y2M3D decomposes into exact
+    /// years/months/days, P2W is 14 days — never minutes-confusion
+    /// (the M-means-months-before-T trap).
+    #[test]
+    fn probe_period_parse_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/time/Period;";
+        let js = crate::jdk::jstr(&mut vm, "P1Y2M3D");
+        let r = crate::jdk::call(&mut vm, P, "parse", "(Ljava/lang/CharSequence;)Ljava/time/Period;", &[js]);
+        match r {
+            Ok(Some(Some(per))) => {
+                for (mname, want) in [("getYears", 1i64), ("getMonths", 2), ("getDays", 3)] {
+                    let gr = crate::jdk::call(&mut vm, P, mname, "()I", &[per]);
+                    match gr {
+                        Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want, "P1Y2M3D {mname}"),
+                        other => panic!("{mname} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                }
+            }
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // weeks form
+        let js2 = crate::jdk::jstr(&mut vm, "P2W");
+        let r2 = crate::jdk::call(&mut vm, P, "parse", "(Ljava/lang/CharSequence;)Ljava/time/Period;", &[js2]);
+        match r2 {
+            Ok(Some(Some(per))) => {
+                let gr = crate::jdk::call(&mut vm, P, "getDays", "()I", &[per]);
+                match gr {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 14, "P2W is 14 days"),
+                    other => panic!("getDays unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("parse(P2W) unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }
