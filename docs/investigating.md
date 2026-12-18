@@ -59829,3 +59829,11 @@ countforme's freeze is app-specific (re-pin needed). This reopens
 every webview-timer-negative: boxbreathing/intervaltimer families
 worth retesting — though those were dex-view apps, not webview.
 Evidence: app-plungetracker-timer-running-<hash>.png.
+
+cont.9125: countforme STILL frozen at READY 10 on retest (2 captures
+3s apart identical) while plungetracker ticks perfectly — REFINED
+PIN: the divergence is likely requestAnimationFrame vs setInterval
+— plungetracker-style interval timers fire, rAF-driven webview
+animations/countdowns do not. Lane-actionable: check rAF delivery
+in the webview compositor. Also countforme's 'ROUNDS · CYCLES'
+header row loses its values — possible bind gap.
