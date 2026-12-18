@@ -23240,10 +23240,35 @@ fn item_info_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         return Ok(None);
     };
     Ok(match name {
-        // IME/service XML metadata: parsing service-declared resources
-        // is out of scope; null is the contract-correct answer for
-        // components without a metadata resource, and callers probe it.
-        "loadXmlMetaData" => Some(Some(V::Ref(0))),
+        // The meta-data Bundle rides P_METABUNDLE (minted with the
+        // component info); a resource-valued entry resolves through the
+        // owning package's compiled xml exactly like AOSP's
+        // loadXmlMetaData — androidx FileProvider's path-strategy xml
+        // and IME/service config files arrive through this lane. Null
+        // stays the answer for components without the named entry.
+        "loadXmlMetaData" => {
+            let key = args.get(2).copied().and_then(|v| sv(vm, v)).unwrap_or_default();
+            let resid = match pseudo_get(vm, h, P_METABUNDLE) {
+                Some(V::Ref(bh)) => match vm.heap.get(bh) {
+                    Some(Obj::Host { state: HostState::Map(entries), .. }) => {
+                        let entries = entries.clone();
+                        entries
+                            .iter()
+                            .find(|(k, _)| v_to_s(vm, *k) == key)
+                            .map(|(_, v)| i64v(*v) as u32)
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
+            match resid {
+                Some(id) if id != 0 => {
+                    let doc = resources_for_object(vm, h).and_then(|r| r.document(id));
+                    Some(Some(xml::parser_or_throw(vm, id, doc)?))
+                }
+                _ => Some(Some(V::Ref(0))),
+            }
+        }
         "loadLabel" => {
             // The real application label from the installed APK's
             // manifest (`@android:label` → arsc string or literal) —
@@ -24072,6 +24097,13 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                                 "authority",
                                 auth_v,
                             );
+                            // Provider-scoped manifest meta-data rides
+                            // the same P_METABUNDLE channel as app and
+                            // activity info — androidx FileProvider
+                            // discovers its FILE_PROVIDER_PATHS xml
+                            // resource id through this Bundle.
+                            let bundle = meta_bundle(vm, &cls);
+                            pseudo_set(vm, pih, P_METABUNDLE, bundle);
                         }
                         return Ok(Some(Some(pi)));
                     }
