@@ -58971,3 +58971,7 @@ cointrend fresh-boot with 02:30 binary: the cont.5472 SocketFactory ClassCastExc
 
 cont.9016: parseDouble edges verified — overflow Infinity, subnormal
 exactness, deep underflow zero.
+
+## cont.9013 confirm — expreval async-eval wedge persists post-socket-fixes (02:30 binary)
+
+Retested expreval with the fresh binary: input '2+2' types, EVALUATE consumes it (field clears = synchronous handler runs), result never renders — identical to cont.8975. The async-compute-commit wedge is therefore NOT socket-related; it survives the java-socket implementation. Still the cleanest minimal repro for the worker-compute wedge family.
