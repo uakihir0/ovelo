@@ -59089,3 +59089,5 @@ cont.9031: LocalDate/LocalDateTime ISO parse verified — exact field
 decomposition both lanes.
 
 ## cont.9032 negative — privacyfriendlyshoppinglist: SKIP shifted beats onboarding (correct Shopping List main w/ drawer hamburger renders), but body content never renders (blank white) and FAB dead at exact+shifted — same SECUSO content-collapse wedge family as privacyfriendlynotes/recknoningskills. NOT counted.
+
+## cont.9033 pin — deadhash probe: typed file path input lands in the File field BUT app logic requires SAF picker Uri (toast 'No file was selected!' after CALCULATE fires at EXACT aim — toast mechanism works). Focus leak artifact: typed text ALSO appeared in the Compare field below. Hash verification blocked by SAF document picker absence, not by hash machinery.
