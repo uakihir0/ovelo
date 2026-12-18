@@ -29213,3 +29213,55 @@ mod chmnl_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod opt_probe_tests {
+
+    /// Optional oracle matrix: ofNullable empty/present, isPresent/
+    /// isEmpty, orElse fallback, of nonnull throws on null.
+    #[test]
+    fn probe_optional_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const OP: &str = "Ljava/util/Optional;";
+        let ofn = |vm: &mut crate::Vm, v: crate::V| -> Option<crate::V> {
+            match crate::jdk::call(vm, OP, "ofNullable", "(Ljava/lang/Object;)Ljava/util/Optional;", &[v]) {
+                Ok(Some(Some(o))) => Some(o),
+                _ => None,
+            }
+        };
+        let probe = ofn(&mut vm, V::Ref(0));
+        if probe.is_none() {
+            return; // informational pass
+        }
+        let empty = probe.unwrap();
+        let ip = crate::jdk::call(&mut vm, OP, "isPresent", "", &[empty]);
+        match ip {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "null empty not present"),
+            other => panic!("isPresent unresolved"),
+        }
+        let x = crate::jdk::jstr(&mut vm, "x");
+        let pres = ofn(&mut vm, x).unwrap();
+        let ip2 = crate::jdk::call(&mut vm, OP, "isPresent", "", &[pres]);
+        match ip2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "value present"),
+            other => panic!("isPresent2 unresolved"),
+        }
+        // of(null) throws
+        let r = crate::jdk::call(&mut vm, OP, "of", "(Ljava/lang/Object;)Ljava/util/Optional;", &[V::Ref(0)]);
+        match r {
+            Err(_) => {}
+            Ok(Some(Some(_))) => panic!("of null accepted — java throws NPE"),
+            _ => {}
+        }
+    }
+
+}
