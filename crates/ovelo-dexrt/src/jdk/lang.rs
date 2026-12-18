@@ -1772,7 +1772,7 @@ fn v_hash(v: V) -> V {
     }
 }
 
-fn java_str_hash(t: &str) -> i32 {
+pub(crate) fn java_str_hash(t: &str) -> i32 {
     // Java hashes UTF-16 code units — must match the memoized
     // collections-side hash or non-BMP keys fracture lookups.
     ovelo_dex::utf16_units(t)
