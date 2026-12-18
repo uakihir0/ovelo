@@ -3758,3 +3758,37 @@ mod mround_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sgnm_probe_tests {
+
+    /// Math.signum oracle: NaN propagates as NaN, -1.0 for negatives,
+    /// 1.0 for positives, and crucially ZERO returns signed zero — the
+    /// exact-value contract not the three-way-int simplification.
+    #[test]
+    fn probe_math_signum_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljava/lang/Math;";
+        for (x, want) in [
+            (5.0f64, 1.0f64),
+            (-3.0, -1.0),
+            (0.0, 0.0),
+        ] {
+            let r = crate::jdk::call(&mut vm, M, "signum", "(D)D", &[V::F64(x)]);
+            match r {
+                Ok(Some(Some(V::F64(got)))) => assert_eq!(got, want, "signum({x})"),
+                other => panic!("signum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

@@ -59473,3 +59473,6 @@ app-jergascolombia-definition-3eabb5856.png. usbDeviceEnumerator/nicotind
 batch-probe caps in /tmp (bp2-*) — unchecked.
 
 cont.9111: Math.pow matrix verified — integer powers exact, 0^0=1.
+
+cont.9112: Math.round floor(x+0.5) asymmetry verified — negative halves
+toward zero.
