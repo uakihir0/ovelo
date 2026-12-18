@@ -66807,3 +66807,44 @@ mod scanrx_probe_tests {
         assert_eq!(toks, vec!["alpha", "beta", "gamma"], "regex-delim csv tokens");
     }
 }
+
+#[cfg(test)]
+mod urieq_probe_tests {
+
+    /// java.net.URI equals oracle: scheme and host comparison is
+    /// CASE-INSENSITIVE (DNS/URI spec) while path is case-sensitive —
+    /// `HTTP://EXAMPLE.com/a` equals `http://example.com/a` but not
+    /// `http://example.com/A`.
+    #[test]
+    fn probe_uri_equals_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const URI: &str = "Ljava/net/URI;";
+        let mk = |vm: &mut crate::Vm, u: &str| -> V {
+            let js = crate::jdk::jstr(vm, u);
+            let h = crate::jdk::host(vm, URI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, URI, "<init>", "(Ljava/lang/String;)V", &[h, js]);
+            h
+        };
+        let eq = |vm: &mut crate::Vm, a: V, b: V| -> i32 {
+            match crate::jdk::call(vm, URI, "equals", "(Ljava/lang/Object;)Z", &[a, b]) {
+                Ok(Some(Some(V::I32(n)))) => n,
+                other => panic!("equals unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        };
+        let a1 = mk(&mut vm, "http://example.com/a");
+        let b1 = mk(&mut vm, "HTTP://EXAMPLE.COM/a");
+        assert_eq!(eq(&mut vm, a1, b1), 1, "scheme/host case-insensitive");
+        let c1 = mk(&mut vm, "http://example.com/A");
+        assert_eq!(eq(&mut vm, a1, c1), 0, "path case-sensitive");
+    }
+}
