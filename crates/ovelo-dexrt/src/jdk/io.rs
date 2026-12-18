@@ -68901,7 +68901,6 @@ mod ckos_probe_tests {
         const BOS: &str = "Ljava/io/ByteArrayOutputStream;";
         const COS: &str = "Ljava/util/zip/CheckedOutputStream;";
         const A: &str = "Ljava/util/zip/Adler32;";
-        const CK: &str = "Ljava/util/zip/Checksum;";
         let bos = crate::jdk::host(&mut vm, BOS, crate::value::HostState::Empty);
         let _ = crate::jdk::call(&mut vm, BOS, "<init>", "()V", &[bos]);
         let ad = crate::jdk::host(&mut vm, A, crate::value::HostState::Empty);
@@ -68916,7 +68915,7 @@ mod ckos_probe_tests {
             Ok(Some(Some(v))) => v,
             other => panic!("getChecksum unresolved — non-vacuous: {}", matches!(other, Err(_))),
         };
-        let gv = crate::jdk::call(&mut vm, CK, "getValue", "()J", &[ck]);
+        let gv = crate::jdk::call(&mut vm, A, "getValue", "()J", &[ck]);
         match gv {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v) & 0xffffffff, 0x024d0127, "checksum tracks bytes"),
             other => panic!("getValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
