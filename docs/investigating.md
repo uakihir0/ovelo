@@ -57755,3 +57755,6 @@ cont.8805: CASE_INSENSITIVE folding oracle pin — ascii fold exact,
 kelvin informational.
 
 cont.8806: region confinement oracle pin.
+
+cont.8807: alternation first-preference oracle pin — java backtracking
+not POSIX longest.
