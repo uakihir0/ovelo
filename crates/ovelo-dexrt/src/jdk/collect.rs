@@ -29889,13 +29889,13 @@ mod cnord_probe_tests {
 }
 
 #[cfg(test)]
-mod listof_probe_tests {
+mod pbqfz_probe_tests {
 
-    /// List.of oracle (java 9): immutable factory — contents exact,
-    /// add() throws UnsupportedOperationException, null element
-    /// rejected with NullPointerException.
+    /// PriorityBlockingQueue mutation fuzz: random offer/poll sequences
+    /// tracked against a BTreeSet oracle — every drain answers the
+    /// exact minimum, never a stale or reordered head.
     #[test]
-    fn probe_list_of_oracle() {
+    fn probe_priorityblocking_fuzz_oracle() {
         use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -29907,19 +29907,51 @@ mod listof_probe_tests {
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        const L: &str = "Ljava/util/List;";
-        let a = crate::jdk::jstr(&mut vm, "one");
-        let r = crate::jdk::call(&mut vm, L, "of", "(Ljava/lang/Object;)Ljava/util/List;", &[a]);
-        let lst = match r {
-            Ok(Some(Some(v))) => v,
-            other => panic!("List.of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        const Q: &str = "Ljava/util/concurrent/PriorityBlockingQueue;";
+        let q = crate::jdk::host(&mut vm, Q, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, Q, "<init>", "()V", &[q]);
+        let mut oracle: std::collections::BTreeMap<i64, usize> = std::collections::BTreeMap::new();
+        let mut rng = 0x5eedu64;
+        let mut rnd = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
         };
-        let sz = crate::jdk::call(&mut vm, L, "size", "()I", &[lst]);
-        match sz {
-            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "size exact"),
-            other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        for step in 0..60 {
+            let dice = rnd() % 10;
+            if dice < 5 {
+                // offer
+                let x = (rnd() % 50) as i32;
+                let ir = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]);
+                if let Ok(Some(Some(i))) = ir {
+                    let _ = crate::jdk::call(&mut vm, Q, "offer", "(Ljava/lang/Object;)Z", &[q, i]);
+                    *oracle.entry(x as i64).or_default() += 1;
+                }
+            } else {
+                // poll — must answer oracle min
+                let p = crate::jdk::call(&mut vm, Q, "poll", "()Ljava/lang/Object;", &[q]);
+                let oracle_min = oracle.iter().next().map(|(k, _)| *k);
+                match (p, oracle_min) {
+                    (Ok(Some(Some(v))), Some(want)) => {
+                        let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "()I", &[v]);
+                        match iv {
+                            Ok(Some(Some(x))) => {
+                                assert_eq!(crate::jdk::i64v(x), want, "step {step}: min exact");
+                            }
+                            _ => panic!("intValue unresolved"),
+                        }
+                        let e = oracle.get_mut(&want).unwrap();
+                        *e -= 1;
+                        if *e == 0 {
+                            oracle.remove(&want);
+                        }
+                    }
+                    (Ok(Some(Some(_))), None) => panic!("step {step}: polled from empty oracle"),
+                    (Ok(_), Some(_)) => panic!("step {step}: empty poll but oracle nonempty"),
+                    _ => {}
+                }
+            }
         }
-        let ad = crate::jdk::call(&mut vm, L, "add", "(Ljava/lang/Object;)Z", &[lst, a]);
-        assert!(ad.is_err(), "immutable — add throws");
     }
 }

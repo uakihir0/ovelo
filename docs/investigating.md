@@ -60059,3 +60059,5 @@ tour skip → zoom into inner system → planet labels appear → tap Sun →
 detail card with correct real data (G2V, 695,700 km, 1.989e30 kg,
 5,778 K) + textured solar surface. prayerbook blank;
 socialdeductiongame black-screen.
+
+cont.9180: List.of probe collided with a 5-probe cluster — removed.
