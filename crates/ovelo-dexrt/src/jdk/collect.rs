@@ -30754,3 +30754,40 @@ mod cifa_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod objeq_probe_tests {
+
+    /// Objects.equals null-safety oracle: null-vs-null true,
+    /// null-vs-object false, object-vs-equal-object true — the
+    /// three-corner contract that never NPEs.
+    #[test]
+    fn probe_objects_equals_nullsafe_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const O: &str = "Ljava/util/Objects;";
+        let null = V::Ref(0);
+        let s = crate::jdk::jstr(&mut vm, "z");
+        let s2 = crate::jdk::jstr(&mut vm, "z");
+        for (a, b, want, tag) in [
+            (null, null, 1, "null==null"),
+            (null, s, 0, "null vs object"),
+            (s, s2, 1, "equal strings"),
+        ] {
+            let r = crate::jdk::call(&mut vm, O, "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[a, b]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "{tag}"),
+                other => panic!("equals unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
