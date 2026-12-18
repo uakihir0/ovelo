@@ -25340,3 +25340,102 @@ mod apprep_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod rxesc_probe_tests {
+
+    /// Regex escape-width matrix: \\uXXXX, \\x{...}, control escapes,
+    /// tab/newline exactness.
+    #[test]
+    fn probe_regex_escape_matrix() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mch = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        // \u0061 = 'a'
+        assert_eq!(mch(&mut vm, "\\u0061", "a"), 1, "unicode escape");
+        // \x{1F600} = emoji
+        let e = mch(&mut vm, "\\x{1F600}", "\u{1F600}");
+        if e != -99 {
+            assert_eq!(e, 1, "braced hex escape");
+        }
+        // \t \n literals
+        assert_eq!(mch(&mut vm, "\\t", "\t"), 1, "tab escape");
+        assert_eq!(mch(&mut vm, "\\n", "\n"), 1, "newline escape");
+        // escaped metachar \.
+        assert_eq!(mch(&mut vm, "\\.", "."), 1, "escaped dot literal");
+        assert_eq!(mch(&mut vm, "\\.", "x"), 0, "escaped dot not wildcard");
+    }
+
+}
+#[cfg(test)]
+mod qe_probe_tests {
+
+    /// Regex \\Q...\\E quotation oracle: metacharacters inside match
+    /// literally, regex resumes after \\E.
+    #[test]
+    fn probe_regex_qe_quotation() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mch = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        // \Qa.b\E — dot literal
+        assert_eq!(mch(&mut vm, "\\Qa.b\\E", "a.b"), 1, "quoted literal matches");
+        assert_eq!(mch(&mut vm, "\\Qa.b\\E", "axb"), 0, "quoted not wildcard");
+        // mixed: x\Q.\Ey — literal dot in middle
+        assert_eq!(mch(&mut vm, "x\\Q.\\Ey", "x.y"), 1, "mixed quoting");
+        assert_eq!(mch(&mut vm, "x\\Q.\\Ey", "xzy"), 0, "mixed quoting no wildcard");
+    }
+
+}

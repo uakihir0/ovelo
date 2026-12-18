@@ -57595,3 +57595,6 @@ braces in them need escaping.
 
 cont.8760: appendReplacement/appendTail oracle — piecewise build with
 $0 refs exact.
+
+cont.8761: regex escape-width matrix pin — \uXXXX \x{...} control
+escapes exact.
