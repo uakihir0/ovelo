@@ -58811,3 +58811,6 @@ REPLACE_EXISTING and never clobbers the destination.
 ## cont.8973 pin — swap.app Start dead at exact AND shifted: container-internal buttons are a different defect family
 
 Swap renders perfectly (Server not running, Start/Stop/Open/Settings) but Start dead at both positions. Sharper model: bottom-anchored ROOT-content buttons are +56-shifted (shift exploit works — gmdice/vitoshadm/wbpxre150-FAB/SKIP), but buttons inside nested container rows are dead at ALL offsets (hit-walk through intermediate container fails — same family as scrollview pin cont.8892, list-row pin cont.8971). The misregistration exploit cannot route around container-internal hit-walk failure.
+
+cont.8993: Path.subpath index arithmetic verified — name elements
+excluding root.

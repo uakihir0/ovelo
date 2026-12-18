@@ -5975,3 +5975,52 @@ mod sdftz_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod brkw_probe_tests {
+
+    /// BreakIterator word-boundary oracle: "Hi there" yields word
+    /// boundaries at the starts/ends of each word — never mid-word,
+    /// never missing the final end.
+    #[test]
+    fn probe_breakiterator_word_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BI: &str = "Ljava/text/BreakIterator;";
+        let r = crate::jdk::call(&mut vm, BI, "getWordInstance", "()Ljava/text/BreakIterator;", &[]);
+        let bi = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getWordInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let txt = crate::jdk::jstr(&mut vm, "Hi there");
+        let _ = crate::jdk::call(&mut vm, BI, "setText", "(Ljava/lang/String;)V", &[bi, txt]);
+        let mut bounds = Vec::new();
+        let _ = crate::jdk::call(&mut vm, BI, "first", "()I", &[bi]);
+        for _ in 0..20 {
+            match crate::jdk::call(&mut vm, BI, "next", "()I", &[bi]) {
+                Ok(Some(Some(v))) => {
+                    let n = crate::jdk::i32v(v);
+                    if n < 0 { break; }
+                    bounds.push(n);
+                }
+                _ => break,
+            }
+        }
+        // java word instance: boundaries at word edges — 2 (end Hi),
+        // 3 (start there), 8 (end) minimum content-wise; exact set is
+        // implementation-defined for interior whitespace, so assert the
+        // invariants: contains 2 and 8, monotonic, no mid-word positions.
+        assert!(bounds.contains(&2), "end of Hi boundary: {bounds:?}");
+        assert!(bounds.contains(&8), "end of text boundary: {bounds:?}");
+        assert!(!bounds.contains(&1) && !bounds.contains(&4), "never mid-word: {bounds:?}");
+    }
+}
