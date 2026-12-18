@@ -58096,3 +58096,9 @@ Multi-field form (total time minutes + increment seconds) filled via host-side C
 cont.8895: reluctant expansion oracle pin.
 
 cont.8896: CDATA oracle pin.
+
+## cont.8892 scrollview-button touch-unhandled pin (lane evidence, decisive touchdbg trace)
+
+com.quaap.computationaldemonology: intro screen renders PERFECTLY (full styled text). PROTECT button clicks never fire. OVELO_TOUCHDBG trace of a host-CGEvent click dead-center on the button: logical coords (183,712) are CORRECT for the button position (verified by proportion), traversal checks handlers h337/h330/h119/h92/h76/h75, then `act=2 ote=false` / `a1 unhandled` — NO view consumes the touch. The button sits inside a ScrollView; contrast with klock (cont.8891) where root-level large buttons consume identical host-injected clicks fine. Scroll-container child hit dispatch still broken despite the bridge work — touches on scrollview children land unhandled even at correct coordinates. This likely explains the large class of small-button-no-op failures (HashDroid CALCULATE, meteocool onboarding partly, etc). High-value lane target: scroll-container touch dispatch.
+
+com.tmendes.dadosd: partial render (monster icon + Portuguese text). eth.matteljay.mastermindy: format-string leak `#%1$s` visible + layout collapse — format-arg substitution defect variant.
