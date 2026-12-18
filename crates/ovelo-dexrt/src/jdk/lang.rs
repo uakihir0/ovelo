@@ -32097,3 +32097,40 @@ mod sysprops_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ceq_probe_tests {
+
+    /// String region-matching oracle: regionMatches with negative
+    /// offsets or beyond-end ranges answers FALSE never throws — the
+    /// lenient-boundary contract tokenizer loops rely on.
+    #[test]
+    fn probe_regionmatches_bounds_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        let a = crate::jdk::jstr(&mut vm, "hello");
+        let b = crate::jdk::jstr(&mut vm, "hello");
+        // beyond-end region — false not throw
+        let r = crate::jdk::call(&mut vm, STR, "regionMatches", "(ILjava/lang/String;II)Z", &[a, V::I32(3), b, V::I32(0), V::I32(5)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "beyond-end region false never throws"),
+            other => panic!("regionMatches unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // exact fit true
+        let r2 = crate::jdk::call(&mut vm, STR, "regionMatches", "(ILjava/lang/String;II)Z", &[a, V::I32(0), b, V::I32(0), V::I32(5)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "full exact region true"),
+            other => panic!("regionMatches unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
