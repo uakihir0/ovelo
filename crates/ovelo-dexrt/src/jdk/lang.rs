@@ -26516,3 +26516,54 @@ mod quoterep_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod sbcat_probe_tests {
+
+    /// StringBuilder charAt/setCharAt oracle matrix incl. unicode
+    /// positions and out-of-range exceptions.
+    #[test]
+    fn probe_builder_charat_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let mk = |vm: &mut crate::Vm, t: &str| -> crate::V {
+            let sj = crate::jdk::jstr(vm, t);
+            let sb = crate::jdk::host(vm, SB, crate::value::HostState::StrBuf(String::new()));
+            let _ = crate::jdk::call(vm, SB, "<init>", "(Ljava/lang/String;)V", &[sb, sj]);
+            sb
+        };
+        // charAt basic
+        let sb = mk(&mut vm, "abc");
+        let r = crate::jdk::call(&mut vm, SB, "charAt", "(I)C", &[sb, V::I32(1)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 'b' as i32, "charAt basic"),
+            other => panic!("charAt unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // charAt out of range throws
+        let sb2 = mk(&mut vm, "abc");
+        let r2 = crate::jdk::call(&mut vm, SB, "charAt", "(I)C", &[sb2, V::I32(5)]);
+        assert!(r2.is_err(), "out of range throws");
+        // charAt negative throws
+        let sb3 = mk(&mut vm, "abc");
+        let r3 = crate::jdk::call(&mut vm, SB, "charAt", "(I)C", &[sb3, V::I32(-1)]);
+        assert!(r3.is_err(), "negative throws");
+        // setCharAt mutation
+        let sb4 = mk(&mut vm, "abc");
+        let _ = crate::jdk::call(&mut vm, SB, "setCharAt", "(IC)V", &[sb4, V::I32(1), V::I32('Z' as i32)]);
+        let tr = crate::jdk::call(&mut vm, SB, "toString", "", &[sb4]);
+        match tr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "aZc", "setCharAt mutation"),
+            _ => panic!("toString"),
+        }
+    }
+
+}

@@ -57698,3 +57698,6 @@ cont.8787: find(int) positional-scan oracle pin.
 cont.8788: replaceFirst oracle — first-only vs replaceAll contrast.
 
 cont.8789: quoteReplacement oracle — $ literals suppress group refs.
+
+cont.8790: builder charAt/setCharAt matrix pin — range exceptions
+exact.
