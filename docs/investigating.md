@@ -59041,3 +59041,7 @@ privacyfriendlypin: no onboarding — direct keypad. Four digit taps (1,2,3,4) A
 ## cont.9025 pin — privacyfriendlydame: full chain to game start, board never renders
 
 privacyfriendlydame: SKIP shifted → opponent select → NEW GAME exact fires → game screen with correct 'Black player's turn' state text — but the checkers board itself never renders (blank white body). Board-visual-commit wedge family (minesweeper/2048/connectfour/battleship/recknoningskills/pin-mnemonic). This wedge now blocks the entire secuso board-game family — highest-value single fix for game verification. NOT counted.
+
+## cont.9026 pin — privacyfriendlynotes: onboarding beaten, main UI collapses to blank
+
+privacyfriendlynotes: SKIP shifted passes onboarding but main screen renders only a small sort-icon fragment — the notes list/empty-state/fab scaffold all missing. Content-collapse family. NOT counted.
