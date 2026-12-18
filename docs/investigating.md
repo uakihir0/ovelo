@@ -57804,3 +57804,5 @@ Menu renders rows of green cards each labeled "ERROR ERROR ERROR" — card-face 
 ## cont.8780 solitaire_cg PIN — live timer but card tableau never draws
 
 Boots to game screen, tip text renders, bottom-right timer ticks live (0:21 at capture) — but the card tableau area is blank: canvas/bitmap draw chain never emits card faces. Same broad class as other custom-canvas game pins.
+
+cont.8816: isBlank unicode oracle pin.

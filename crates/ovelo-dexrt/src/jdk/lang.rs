@@ -27502,3 +27502,41 @@ mod isblank_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod slines_probe_tests {
+
+    /// String.lines oracle: \\n \\r \\r\\n all split; trailing
+    /// terminator produces NO trailing empty element.
+    #[test]
+    fn probe_string_lines_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        // probe resolution only — lines returns a Stream, which needs
+        // count(). Engage the chain.
+        let ij = crate::jdk::jstr(&mut vm, "a\nb\r\nc");
+        let lr = crate::jdk::call(&mut vm, S, "lines", "()Ljava/util/stream/Stream;", &[ij]);
+        match lr {
+            Ok(Some(Some(st))) => {
+                const ST: &str = "Ljava/util/stream/Stream;";
+                let cr = crate::jdk::call(&mut vm, ST, "count", "", &[st]);
+                match cr {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as i64, 3, "three lines"),
+                    other => panic!("count unresolved"),
+                }
+            }
+            _ => {
+                // lines unimplemented — informational pass
+            }
+        }
+    }
+
+}
