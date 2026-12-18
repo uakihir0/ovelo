@@ -60303,3 +60303,13 @@ cont.9205: chararrayreader probe collided — removed.
 
 cont.9206: Deflater/Inflater object-level round-trip verified — exact
 byte recovery through the low-level API.
+
+cont.9202 — SECUSO chain evidence sharpening: todolist full chain
+onboarding→FAB(exact aim fires!)→form→typing ALL work, but task
+save never commits — sqlite ground truth todoTasks=0 rows after
+both FAB-save and ESC-autosave. passwordgenerator: FAB fires,
+account dialog opens, typing works, ADD fires — but no account card
+appears. Both are Room-database writes dispatched to background
+executors: the ASYNC-WORKER wedge is the single remaining blocker
+for most of the SECUSO family. recknoningskills NEW GAME fires but
+exercise display content-collapses. notes main content collapses.
