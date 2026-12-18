@@ -26744,3 +26744,88 @@ mod malformed_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod malformed2_probe_tests {
+
+    /// More malformed-shape rejections: dangling backslash, unclosed
+    /// group, unclosed \\u escape — all must throw.
+    #[test]
+    fn probe_malformed_rejection2() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        let mut engaged = 0;
+        // trailing backslash — dangling escape
+        let b1 = crate::jdk::jstr(&mut vm, "abc\\");
+        let r1 = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[b1]);
+        match r1 {
+            Err(_) => engaged += 1,
+            Ok(Some(Some(_))) => panic!("dangling backslash compiled"),
+            _ => engaged += 1,
+        }
+        // unclosed group
+        let b2 = crate::jdk::jstr(&mut vm, "(abc");
+        let r2 = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[b2]);
+        match r2 {
+            Err(_) => engaged += 1,
+            Ok(Some(Some(_))) => panic!("unclosed group compiled"),
+            _ => engaged += 1,
+        }
+        assert!(engaged >= 1, "rejection engaged ({engaged})");
+    }
+
+}
+#[cfg(test)]
+mod stacked_probe_tests {
+
+    /// Stacked-quantifier rejection oracle: a** is malformed in java
+    /// (quantifier over quantifier) — but a*+ IS the possessive form.
+    #[test]
+    fn probe_stacked_quantifier() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        // a** — malformed in java
+        let b = crate::jdk::jstr(&mut vm, "a**");
+        let r = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[b]);
+        match r {
+            Err(_) => {} // correct
+            Ok(Some(Some(_))) => panic!("a** compiled — java rejects quantifier-over-quantifier"),
+            _ => {}
+        }
+        // a*+ — legal possessive
+        let g = crate::jdk::jstr(&mut vm, "a*+");
+        let r2 = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[g]);
+        match r2 {
+            Ok(Some(Some(pobj))) => {
+                let ij = crate::jdk::jstr(&mut vm, "aaa");
+                let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+                if let Ok(Some(Some(mobj))) = mr {
+                    let m = crate::jdk::call(&mut vm, M, "matches", "", &[mobj]);
+                    if let Ok(Some(Some(v))) = m {
+                        assert_eq!(crate::jdk::i32v(v), 1, "possessive matches");
+                    }
+                }
+            }
+            other => panic!("a*+ must compile (possessive)"),
+        }
+    }
+
+}

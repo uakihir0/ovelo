@@ -748,6 +748,7 @@ impl<'a> Parser<'a> {
 
     fn parse_rep(&mut self) -> Result<Ast, String> {
         let mut a = self.parse_atom()?;
+        let mut quantified = false;
         loop {
             let (min, max) = match self.peek() {
                 Some('*') => {
@@ -784,6 +785,13 @@ impl<'a> Parser<'a> {
                 }
                 _ => break,
             };
+            // java: a quantifier applied to a quantifier (a**, a+*,
+            // a{2}{3}) is a PatternSyntaxException — the lazy `?` and
+            // possessive `+` suffixes consumed below are NOT stacking.
+            if quantified {
+                return Err("dangling quantifier".into());
+            }
+            quantified = true;
             let lazy = self.eat('?');
             // Possessive quantifiers are atomic-grouped greedy ones —
             // `X++` behaves exactly like `(?>X)+` in java.util.regex.

@@ -57726,3 +57726,10 @@ cont.8798: defect #265 — quantifier range inversion a{2,1} compiled
 silently; java throws PatternSyntaxException. parse_rep now rejects
 min>max while preserving the literal-`{` fallback for non-quantifier
 shapes.
+
+cont.8799: malformed-shape rejection round 2 pin — dangling backslash,
+unclosed group reject.
+
+cont.8800: defect #266 — stacked quantifier a** compiled when java
+rejects quantifier-over-quantifier as PatternSyntaxException; lazy ?
+and possessive + suffixes remain legal.
