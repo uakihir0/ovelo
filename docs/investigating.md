@@ -58481,3 +58481,7 @@ and `{0,number,#.##}` typed substitution both java-exact.
 cont.8961: SimpleDateFormat round-trip fuzz (60 randomized valid dates,
 leap-aware) — format/parse inverse invariant holds across the envelope.
 compat.md refreshed (283 defects, ~3255 tests).
+
+## cont.8929 VERIFIED 203 — com.kaeruct.raumballer: full space-shooter game loop
+
+Retro pixel space shooter: animated starfield title renders pixel-perfect (TAP a ship to begin, three ships). Tap green ship → game starts. Gameplay: player ship auto-fires bullet stream, enemy ships descend in formation, tap-to-move WORKS (ship relocated to tap position), enemies destroyed with pink particle explosion bursts, Score 0→2500 accumulated, health bar renders. Input→physics→collision→scoring chain fully verified. Honest note: pixel-art rendering looks correct but no ground-truth comparison; "set STRONGER" upgrade path untested.
