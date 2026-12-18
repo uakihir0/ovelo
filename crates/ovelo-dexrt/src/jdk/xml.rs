@@ -292,7 +292,17 @@ fn parse_text_xml(input: &str) -> Vec<TextXmlEvent> {
                     open.push((element, added));
                 }
             }
-            quick_xml::events::Event::End(_) => {
+            quick_xml::events::Event::End(e) => {
+                // quick_xml is lenient about tag matching — the XML
+                // contract is not: a mismatched end tag is malformed.
+                let ename = String::from_utf8_lossy(e.name().as_ref()).into_owned();
+                let matches_open = open.last().map(|(el, _)| el.qname == ename).unwrap_or(false);
+                if !matches_open {
+                    out.push(TextXmlEvent::Malformed {
+                        message: format!("end tag </{ename}> does not match the open element"),
+                    });
+                    return out;
+                }
                 if let Some((element, added)) = open.pop() {
                     out.push(TextXmlEvent::End(element));
                     for prefix in added.into_iter().rev() {
@@ -337,6 +347,16 @@ fn parse_text_xml(input: &str) -> Vec<TextXmlEvent> {
             quick_xml::events::Event::Eof => break,
             _ => {}
         }
+    }
+    // EOF with elements still open is malformed — quick_xml ends the
+    // stream silently otherwise and consumers parse truncated documents
+    // as valid (the DOM builder ignored nesting balance entirely).
+    if !open.is_empty() {
+        let unclosed = open.last().map(|(el, _)| el.qname.clone()).unwrap_or_default();
+        out.push(TextXmlEvent::Malformed {
+            message: format!("document ended with <{unclosed}> still open"),
+        });
+        return out;
     }
     out.push(TextXmlEvent::EndDocument);
     out
@@ -837,6 +857,10 @@ fn dom_parts(vm: &Vm, h: u32) -> Option<DomParts> {
 
 fn build_dom(vm: &mut Vm, text: &str) -> V {
     let events = parse_text_xml(text);
+    build_dom_events(vm, events)
+}
+
+fn build_dom_events(vm: &mut Vm, events: Vec<TextXmlEvent>) -> V {
     let mut nodes: Vec<DomBuild> = Vec::new();
     let mut stack: Vec<usize> = Vec::new();
     let mut root = None;
@@ -961,7 +985,19 @@ fn dom_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                         _ => None,
                     })
                     .unwrap_or_default();
-                Some(build_dom(vm, &text))
+                // JAXP contract: malformed input is a fatal
+                // SAXParseException, never a silently partial document.
+                let events = parse_text_xml(&text);
+                if let Some(TextXmlEvent::Malformed { message }) =
+                    events.iter().find(|e| matches!(e, TextXmlEvent::Malformed { .. }))
+                {
+                    vm.host_throw_builtin(
+                        "Lorg/xml/sax/SAXParseException;",
+                        &format!("malformed XML: {message}"),
+                    );
+                    return Some(None);
+                }
+                Some(build_dom_events(vm, events))
             }
             // defect #204: write-side DOM was unimplemented — apps that
             // BUILD xml (config export, RSS/SVG writers, plist emitters)
