@@ -57946,3 +57946,7 @@ cont.8853: lengthOfMonth/Year century-leap matrix oracle pin.
 cont.8854: ChronoUnit between oracle pin.
 
 cont.8855: LinkedHashMap insertion-order/re-put oracle pin.
+
+## cont.8793 zola.bmi regression-PASS evidence (not double-counted — CHAIN already verified earlier)
+
+Re-ran the full chain on current main: coordinate taps focus kg then cm fields separately (70 in kg, 175 in cm — the cont.7450 field-refocus defect is FIXED, values no longer concat into first field), typed digits land exactly, CALCULATE BMI hit=true → "BMI Score = 22.9 / You are a healthy weight" (70/1.75²=22.857 exact, threshold classification correct). Coordinate calibration formula logical_y=(capture_y-65)*0.945 confirmed correct twice (field centers hit first try); logical_x=capture_x*0.762. Evidence: app-zolabmi-229-exact.
