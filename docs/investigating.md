@@ -60387,3 +60387,13 @@ committed — boot-sweep harness with correct package names + the
 449742 PKG_INVALID signature documented.
 
 cont.9215: copyOfRange zero-fill padding verified.
+
+cont.9209 — privacyfriendly2048 retest post-fp-wave, SHARPENED:
+onboarding now passes (SECUSO fix), START NEW GAME fires, board
+deals correctly. Swipes REGISTER — undo button appears after move 1,
+and Points/Record update 0→4 after a merge. So the game LOGIC and
+input pipeline are correct; the wedge is precisely the TILE VISUAL
+COMMIT — tiles never move/merge visually (2 and 4 frozen at deal
+positions while score advances). Board-state visual wedge family,
+now isolated to rendering only. ODR: libodr_jni.so lacks JNI_OnLoad
+by design (direct JNI naming) — onload=None is correct, not a defect.
