@@ -58217,3 +58217,7 @@ io.github.jens_3.socialdeductiongame: boots to blank dark screen. Not counted. S
 ## cont.8914 pin — free.klondike nav works, table layout collapsed
 
 eu.veldsoft.free.klondike: NEW GAME menu click navigates correctly to the game table (green felt) — menu dispatch fine. But the card table layout is collapsed: cards squished into tiny strips on the left edge (measure collapse of the card layout), making play impossible. Same measure family as house.of.cards/storygame. Not counted.
+
+## cont.8915 VERIFIED 199 eu.veldsoft.fish.rings — ring-rotation puzzle input chain
+
+fish.rings: puzzle renders correctly — concentric rings of colored balls (blue/magenta/green/red) in correct ring formation with red rotation arrows at the corners. Tap on a corner rotation arrow → the ring ROTATES: ball positions shift around the ring (capture diff confirms positional rotation, not noise). Input→ring rotation→puzzle state chain live. NOTE: complica4 stuck on roleri.net splash; kechi renders pieces floating without board grid (board measure collapse). Evidence: app-fishrings-rotated-6a7519224.png. Verified count 199.
