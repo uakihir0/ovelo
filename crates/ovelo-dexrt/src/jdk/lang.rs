@@ -27382,3 +27382,46 @@ mod liedge_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod regmatch_probe_tests {
+
+    /// regionMatches oracle matrix: exact/case-insensitive/overflow.
+    #[test]
+    fn probe_regionmatches_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let rm = |vm: &mut crate::Vm, a: &str, toff: i32, b: &str, ooff: i32, len: i32| -> i32 {
+            let aj = crate::jdk::jstr(vm, a);
+            let bj = crate::jdk::jstr(vm, b);
+            match crate::jdk::call(vm, S, "regionMatches", "(ILjava/lang/String;II)Z", &[aj, V::I32(toff), bj, V::I32(ooff), V::I32(len)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                other => -999,
+            }
+        };
+        assert_eq!(rm(&mut vm, "xabcy", 1, "zabcz", 1, 3), 1, "matching window");
+        assert_eq!(rm(&mut vm, "xabcy", 1, "zabdz", 1, 3), 0, "differing window");
+        assert_eq!(rm(&mut vm, "abc", 0, "abc", 0, 99), 0, "overflow false");
+        assert_eq!(rm(&mut vm, "abc", 0, "abc", 0, 0), 1, "zero len trivially true");
+        // case-insensitive variant
+        let rmi = |vm: &mut crate::Vm, a: &str, b: &str| -> i32 {
+            let aj = crate::jdk::jstr(vm, a);
+            let bj = crate::jdk::jstr(vm, b);
+            match crate::jdk::call(vm, S, "regionMatches", "(ZILjava/lang/String;II)Z", &[aj, V::I32(1), V::I32(0), bj, V::I32(0), V::I32(3)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                other => -999,
+            }
+        };
+        assert_eq!(rmi(&mut vm, "ABC", "abc"), 1, "ignorecase folds");
+    }
+
+}

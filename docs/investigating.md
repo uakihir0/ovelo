@@ -57778,3 +57778,5 @@ cont.8812: compareToIgnoreCase sign matrix pin.
 ## cont.8776 VERIFIED 185 de.mwvb.blockpuzzle — menu→game navigation + prefs write + full board render
 
 Block Puzzle boots to a menu with animated starfield background. clickview "OLD GAME" fired hit=true (second attempt — boot variance) → game screen opened: 10x10 empty grid, Score: 0, New Game button, three draggable pieces rendered below (brown-L, orange-I, blue square-ish). PERSISTENCE-WRITE EVIDENCE: a JSON prefs dump appeared in the log at click time — {"gameType":"OLD_GAME","currentPlanet":1,...} — the app wrote the selection to SharedPreferences synchronously. HONEST CAVEAT: piece placement unverified (requires drag gestures — the hard input class); counted on navigation chain + prefs write + correct game-board render. Evidence: app-blockpuzzle-game-screen.
+
+cont.8813: lastIndexOf edge oracle pin — negative/capping semantics.
