@@ -60556,3 +60556,5 @@ cont.9264: keycap sequences cluster correctly — Me (enclosing mark) category a
 cont.9265: grapheme fuzz pool expanded to 160 vectors with keycap digits, enclosing marks, and tab controls — all matching the oracle.
 
 cont.9266: defect #299 — \p{P} was ASCII-only instead of the unicode Punctuation category: CJK punctuation 。、and «„“ quotes never matched, so every unicode-aware punctuation stripper/splitter mis-tokenized non-ASCII text. Fixed as the union of the existing Pc/Pd/Pe/Pf/Pi/Po/Ps tables; \p{Punct} split out as POSIX ASCII-only per java (they were aliased). Oracle pins both directions.
+
+cont.9267: defect #300 — \p{S} was ASCII-graphic instead of the unicode Symbol category: arrows/math/currency/modifier symbols never matched. Fixed with exact UCD tables (Sm 67/Sc/Sk/So ranges) generated from python unicodedata. Probe pins arrows, minus, euro, copyright, caret against letter/punct rejection. Full dexrt suite green 3486 passed.
