@@ -2516,7 +2516,7 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                 } else {
                     elem.replace('/', ".")
                 };
-                return format!("[{typepart}@{h:x}");
+                format!("[{typepart}@{h:x}")
             }
             Some(Obj::Host { desc, state, .. }) => {
                 if desc == "Ljava/math/BigInteger;" {
