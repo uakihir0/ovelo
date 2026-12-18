@@ -67903,3 +67903,55 @@ mod nopart_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pquote_probe_tests {
+
+    /// Pattern.quote oracle: metacharacters in the quoted pattern are
+    /// literal — quote("a.b") matches "a.b" but NOT "axb".
+    #[test]
+    fn probe_pattern_quote_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PAT: &str = "Ljava/util/regex/Pattern;";
+        const MAT: &str = "Ljava/util/regex/Matcher;";
+        let inp = crate::jdk::jstr(&mut vm, "a.b");
+        let r = crate::jdk::call(&mut vm, PAT, "quote", "(Ljava/lang/String;)Ljava/lang/String;", &[inp]);
+        let quoted = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("quote unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let cr = crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[quoted]);
+        let pat = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        // matches literal a.b
+        let t1 = crate::jdk::jstr(&mut vm, "a.b");
+        let m1r = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, t1]);
+        let m1 = match m1r { Ok(Some(Some(v))) => v, other => panic!("matcher unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let f1 = crate::jdk::call(&mut vm, MAT, "matches", "()Z", &[m1]);
+        match f1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "literal matches"),
+            other => panic!("matches unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // does not match axb
+        let t2 = crate::jdk::jstr(&mut vm, "axb");
+        let m2r = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, t2]);
+        let m2 = match m2r { Ok(Some(Some(v))) => v, other => panic!("matcher unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let f2 = crate::jdk::call(&mut vm, MAT, "matches", "()Z", &[m2]);
+        match f2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "metachar is literal — axb refuses"),
+            other => panic!("matches unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
