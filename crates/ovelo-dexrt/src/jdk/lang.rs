@@ -31904,3 +31904,40 @@ mod hexneg_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod hexfp_probe_tests {
+
+    /// Double.parseDouble hex-float oracle: java accepts hexadecimal
+    /// floating-point literals — "0x1.0p3" is 8.0, "0x1.8p1" is 3.0 —
+    /// the obscure-but-real corner of the spec.
+    #[test]
+    fn probe_hex_float_parse_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/lang/Double;";
+        for (input, want) in [
+            ("0x1.0p3", 8.0f64),
+            ("0x1.8p1", 3.0),
+        ] {
+                let js = crate::jdk::jstr(&mut vm, input);
+            let r = crate::jdk::call(&mut vm, D, "parseDouble", "(Ljava/lang/String;)D", &[js]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = match v { V::F64(x) => x, V::I64(b) => f64::from_bits(b as u64), _ => f64::NAN };
+                    assert!((got - want).abs() < 1e-9, "parseDouble({input}) = {got} want {want}");
+                }
+                other => panic!("parseDouble unresolved — non-vacuous ({input}): {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

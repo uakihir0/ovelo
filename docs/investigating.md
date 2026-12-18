@@ -58670,3 +58670,6 @@ keeply blank, shelfly wedged on loading sheet, shopwithmom renders full shell bu
 2. **Async result commit** — synchronous evaluation works (opencalculator 2+2=4 LIVE), background-thread results never render (expreval, pastebin, network responses). expreval is the minimal repro.
 3. **IME-appearance layout duplication** — content renders twice shifted (HashDroid cont.8953) making forms untargetable.
 4. **Dialog layer input** — every modal (F-Droid first-run, connectfour book-error, tridenta NOTICE) permanently blocks its app.
+
+cont.8978: hex floating-point parse verified — 0x1.0p3=8.0,
+0x1.8p1=3.0 exact.
