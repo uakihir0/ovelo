@@ -57784,3 +57784,5 @@ cont.8813: lastIndexOf edge oracle pin — negative/capping semantics.
 ## cont.8777 tobiasbielefeld.solitaire PIN — menu card bitmaps render literal "ERROR" text
 
 Simple Solitaire Collection's main menu renders every game card as a green tile with literal "ERROR" text — the card-preview bitmaps fail to load and the app falls back to error placeholder text. Clean repro of a bitmap/resource-loading leaf: the app is otherwise up (action bar, layout, colors correct). Not input-related. Evidence: app-solitaire-error-cards.
+
+cont.8814: regionMatches oracle matrix pin.
