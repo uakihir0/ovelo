@@ -58954,3 +58954,6 @@ cont.9012: UTF-16 BOM detection verified — FE FF selects BE, FF FE
 selects LE, both consumed.
 
 cont.9013: UTF-16 surrogate pair decode verified — astral chars combine.
+
+cont.9014: NumberFormat prefix-parse verified — trailing garbage ignored
+without throwing (ParsePosition is the strict variant).

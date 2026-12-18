@@ -32214,3 +32214,46 @@ mod u16sp_probe_tests {
         assert_eq!(out, "\u{1F600}", "surrogate pair combines: {out:?}");
     }
 }
+
+#[cfg(test)]
+mod radix_probe_tests {
+
+    /// Radix-parse matrix oracle: radix-36 z is 35, negative numbers
+    /// parse in any radix, digits beyond the radix throw, and the
+    /// overflow boundary MAX_VALUE is exact while MAX+1 throws.
+    #[test]
+    fn probe_radix_matrix_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const INT: &str = "Ljava/lang/Integer;";
+        let parse = |vm: &mut crate::Vm, t: &str, radix: i32| -> crate::jdk::R {
+            let js = crate::jdk::jstr(vm, t);
+            crate::jdk::call(vm, INT, "parseInt", "(Ljava/lang/String;I)I", &[js, V::I32(radix)])
+        };
+        match parse(&mut vm, "z", 36) {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 35, "radix-36 z is 35"),
+            other => panic!("parseInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        match parse(&mut vm, "-ff", 16) {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -255, "negative hex parses"),
+            other => panic!("parseInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // digit beyond radix — must throw
+        assert!(parse(&mut vm, "2", 2).is_err(), "digit beyond radix throws (compile+parse)");
+        // overflow boundary
+        match parse(&mut vm, "2147483647", 10) {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), i32::MAX, "MAX exact"),
+            other => panic!("parseInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        assert!(parse(&mut vm, "2147483648", 10).is_err(), "MAX+1 throws (compile+parse)");
+    }
+}
