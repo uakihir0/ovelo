@@ -58393,3 +58393,18 @@ com.fsck.k9 (tested with regex-fix build incl. 345291cff): boots to K-9 Mail UI 
 ## cont.8924 pins — roboyard/midandpad/italiansaid
 
 - de.z11.roboyard: blank dark boot. org.gnu.itsmoroto.midandpad: CORRECT clean negative — "This device does not support MIDI. Exiting." error dialog (MIDI feature check works properly; midi unimplemented is expected). italian.said.fran.theitaliansaid: proverb card renders perfectly (Italian + English translation) but all input dead — cards and bottom bar unresponsive.
+
+cont.8948: union-merge artifact repair — a mangled duplicate
+build_dom_events (referencing unscoped `text`) was committed by
+conflict resolution into xml.rs; caught at compile, removed. xpath
+wildcard pin: `/root/a/*` and descendant path shapes resolve.
+
+cont.8949: cross-session collision repair — the concurrent session
+independently fixed hi-endpoint escape decoding (their K-9 regression
+hunt) without knowing my class_escape_char unification already
+consumed the escape: the two decoders stacked, the second ate the
+next pattern char, and every escaped range broke (3 true-red tests).
+Removed the redundant decode; single-step resolution documented.
+Lesson: escape-parsing is a contested hotspot — grep the other
+session's recent rx.rs commits before editing the lane.
+Also: xpath attribute-predicate pin (`//item[@k='v2']`) passes.

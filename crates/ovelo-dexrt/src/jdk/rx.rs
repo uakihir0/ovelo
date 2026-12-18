@@ -1476,31 +1476,13 @@ impl<'a> Parser<'a> {
                 self.i += 1;
                 let mut hi = self.next().unwrap();
                 if hi == '\\' {
+                    // class_escape_char fully consumes and decodes the
+                    // escape (hex/unicode/octal/control/letters) — the
+                    // hi endpoint resolves in ONE step. (A redundant
+                    // second decode landed here concurrently and ate
+                    // the next pattern char, corrupting every escaped
+                    // range — removed in the collision repair.)
                     hi = self.class_escape_char()?;
-                    // The range hi-endpoint decodes the same scalar
-                    // escapes as lo — critically `\uXXXX`, whose hex
-                    // digits must be consumed or the endpoint compares
-                    // as the literal letter 'u' (U+0075) and valid
-                    // astral-plane ranges false-positive as reversed.
-                    match self.next() {
-                        Some('n') => hi = '\n',
-                        Some('r') => hi = '\r',
-                        Some('t') => hi = '\t',
-                        Some('f') => hi = '\x0C',
-                        Some('v') => hi = '\x0B',
-                        Some('u') => {
-                            let mut v = 0u32;
-                            for _ in 0..4 {
-                                match self.next().and_then(|c| c.to_digit(16)) {
-                                    Some(d) => v = v * 16 + d,
-                                    None => return Err("bad \\u".into()),
-                                }
-                            }
-                            hi = char::from_u32(v).unwrap_or('\u{FFFD}');
-                        }
-                        Some(c) => hi = c,
-                        None => return Err("unclosed class".into()),
-                    }
                 }
                 // java: a reversed range [z-a] is a syntax error, not
                 // an empty set.
