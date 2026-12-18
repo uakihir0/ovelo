@@ -57919,3 +57919,6 @@ cont.8846: deep-nesting robustness fuzz pin.
 ## cont.8790 VERIFIED 188 com.angrydoughnuts.android.alarmclock — interactive alarm time arithmetic + live relative-time computation
 
 Coordinate taps: FAB tap at logical (179,720) opened alarm creation (default time = current wall-clock time, 7:40 PM vs host 19:39-19:44 — correct now-default). Three taps at (122,328) hit the hour-up arrow (7→9) and one at (190,328) hit minute-up (40→41) → display "9:41 PM" with live-computed relative label changing "1 day" → "2 hours" — matches wall-clock delta (19:44→21:41 ≈ 2h). Input → time arithmetic → live relative-time commit chain. ALSO: coordinate-calibration breakthrough — logical y≈720 hits capture-y≈805 elements (ratio ~0.89, NOT the documented 0.7x); prior (174,686) attempts missed low. The FAB-input wall is calibration, not dispatch. Evidence: app-alarmklock-941-2hours.
+
+cont.8847: catastrophic-backtracking guard oracle pin — terminates
+instantly.
