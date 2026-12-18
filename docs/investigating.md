@@ -58507,3 +58507,7 @@ string-truncation coverage, both retained.
 - com.gravityplay: live gravity sim renders beautifully (asteroids physics, heart counter ticking down, orb collection counting) BUT input attribution impossible — counters change autonomously, pause-button tap produced no pause. INCONCLUSIVE, not counted.
 - com.stoptheballs: STUNNING render — coastal fortress town, stone balls rolling in, full game loop runs autonomously to game-over with persistent "Results Saved on This Device" record table. BUT game-over screen input dead (restart click no-op) and in-game tap attribution unproven. INCONCLUSIVE — input-wall pin: game-over overlay is exactly the container/dialog-layer class.
 - com.kaeruct.gotosleep: WebView-based sheep game — checkbox toggle inside web content WORKS (input positive) but Start Game link navigation dead — same webview-navigation wedge family as smartcookie.
+
+## cont.8933 pins — batch negatives
+
+- com.games.boardgames.aeonsend: title bar only, blank content. at.h4x.amsprung: sparse scaffold (transit app, needs config). com.shinydiscoballsdev.kifossk: kiosk setup form renders correctly (needs dashboard URL). com.covertwogames.dozeoff.foss: onboarding renders perfectly but doze-bypass meaningless off-Android. com.zappbrannigan34.runnnpebridge: treadmill sensor bridge — correct-negative no hardware.
