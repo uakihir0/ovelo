@@ -32428,3 +32428,43 @@ mod liof_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod gbunm_probe_tests {
+
+    /// getBytes unmappable oracle: encoding "日本" as ASCII yields the
+    /// replacement byte '?' per unmappable char — never throws, never
+    /// produces malformed partial bytes. The encode-direction mirror
+    /// of the decode replacement contract.
+    #[test]
+    fn probe_getbytes_unmappable_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        let t = crate::jdk::jstr(&mut vm, "a日b");
+        let cs = crate::jdk::jstr(&mut vm, "US-ASCII");
+        let r = crate::jdk::call(&mut vm, STR, "getBytes", "(Ljava/lang/String;)[B", &[t, cs]);
+        match r {
+            Ok(Some(Some(v))) => {
+                if let V::Ref(h) = v {
+                    if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let got: Vec<u8> = data.iter().map(|x| crate::jdk::i64v(*x) as u8).collect();
+                        assert_eq!(got, vec![b'a', b'?', b'b'], "unmappable becomes ? in place");
+                    } else {
+                        panic!("not array — non-vacuous");
+                    }
+                }
+            }
+            other => panic!("getBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
