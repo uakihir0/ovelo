@@ -58688,3 +58688,11 @@ ewesticker: rich settings UI renders fully (checkbox states correct). keepnc: re
 cont.8981: builder-reverse-surrogate probe collided with existing
 coverage — removed (saturation). Duplicates now surface at nearly
 every blind probe attempt in the string/collection lanes.
+
+## cont.8956 BREAKTHROUGH — input is NOT dead: hit frames are shifted by exactly the ACTION-BAR HEIGHT from rendered positions
+
+Decisive touchdbg experiment on shopwithmom: the FAB renders at logical center ~(283,679) but its hit-tree frame is (288,708)-(344,764) — center (316,736). **The y discrepancy is 57px ≈ EXACTLY the action-bar height (56px, ActionBarContainer 0,0,360,56 in the same trace).** Clicking the rendered position hits nothing (FAB "outside" skip in trace); clicking the hit-frame position FIRES the FAB — the Comparison-entry screen opened (screenshot evidence committed).
+
+REFRAMING OF THE ENTIRE INPUT WEDGE: input dispatch works. Hit frames are double-offset by the content/actionbar origin relative to where views actually render. Countless "dead button" pins (toolbar icons, FABs, nav tabs, dialog buttons) are very likely this single misregistration — a tap aimed at the visible button lands ~56px above its registered frame in empty space or a parent. Likely root cause: child frames stored in parent-content coordinates vs absolute-origin double-counting in the hit walk (the collect_hits ancestor-origin accumulation or the frame materialization including the actionbar inset twice).
+
+IMMEDIATE EXPLOITATION for verification: aim taps ~56px BELOW the visible button center (plus any additional per-app offset) and previously-dead UI fires. Lanes: fix the frame/render registration and the input wedge evaporates.
