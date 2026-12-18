@@ -12679,6 +12679,17 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             // bitmask to inline regex flags so every downstream matcher
             // picks them up through the stored pattern string.
             let flags = args.get(1).map(|v| i32v(*v)).unwrap_or(0);
+            // defect #290: java throws IllegalArgumentException for any
+            // bit outside the nine defined flags (mask 0x1FF) — silent
+            // acceptance meant misspelled-flag bugs passed compile and
+            // then silently mismatched at runtime.
+            if flags & !0x1FF != 0 {
+                vm.host_throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    &format!("unknown regex flag bits: {flags:#x}"),
+                );
+                return Some(None);
+            }
             let mut prefix = String::new();
             if flags != 0 {
                 let mut chars = String::new();

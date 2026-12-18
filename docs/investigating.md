@@ -58981,3 +58981,7 @@ integral doubles print .0.
 
 cont.9018: StringTokenizer verified — consecutive delimiters skip with
 no empty tokens (distinct from split).
+
+cont.9019: defect #290 — Pattern.compile accepted unknown flag bits
+silently. java throws IllegalArgumentException for bits outside the
+nine defined flags (mask 0x1FF) — validation added at compile time.
