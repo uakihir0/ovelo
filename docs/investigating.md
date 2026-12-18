@@ -60164,3 +60164,9 @@ compose-style or custom dialog path?), and clicks PASS THROUGH the
 dialog to the calculator behind it (digit 3 landed in the display) —
 the dialog neither consumes input nor dismisses. Hit-through + missing
 dialog registration — sharper evidence for the dialog lane.
+
+cont.9152 — org.disroot.disrootapp VERIFIED interactive (app 264):
+service dashboard grid → tips dialog dismissible → Translate tap opens
+in-app webview loading the REAL live libretranslate.disroot.org page
+(shutdown announcement — network content). Fidelity caveat: page not
+viewport-fitted (horizontal overflow). shelfly broken/blank layout.
