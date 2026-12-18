@@ -60496,3 +60496,5 @@ cont.9241: Integer.toUnsignedLong zero-extension verified.
 cont.9242: Byte.parseByte overflow rejection verified.
 
 cont.9243: stringbuilder reverse probe collided — removed.
+
+cont.9244: BufferedReader.lines stream verified.

@@ -69022,3 +69022,40 @@ mod brln_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod rab_probe_tests {
+
+    /// InputStream.readAllBytes oracle (java 9): drains the stream
+    /// completely — the resulting array length matches the source
+    /// byte count exactly.
+    #[test]
+    fn probe_readallbytes_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAI: &str = "Ljava/io/ByteArrayInputStream;";
+        let feed: Vec<V> = b"0123456789".iter().map(|x| V::I32(*x as i8 as i32)).collect();
+        let arr = crate::jdk::arr(&mut vm, "B", feed);
+        let bai = crate::jdk::host(&mut vm, BAI, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BAI, "<init>", "([B)V", &[bai, arr]);
+        let r = crate::jdk::call(&mut vm, BAI, "readAllBytes", "()[B", &[bai]);
+        let out = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("readAllBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let len = match vm.heap.get(match out { V::Ref(h) => h, _ => 0 }) {
+            Some(crate::Obj::Array { data, .. }) => data.len(),
+            _ => 0,
+        };
+        assert_eq!(len, 10, "all bytes drained");
+    }
+}
