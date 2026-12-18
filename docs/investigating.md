@@ -58999,3 +58999,7 @@ fossify.clock: Clock tab live-ticking (correct date 'Fri, 18 Dec'). Alarm tab sh
 
 cont.9020: Arrays.asList fixed-size contract verified — add throws,
 set works.
+
+## cont.9016 VERIFIED 222 — org.fossify.calendar: correct calendar math + date-tap navigation (hit-offset caveat)
+
+fossify.calendar: month grid renders December 2026 with CORRECT weekday alignment (Dec 1=Tue, Dec 18=Fri highlighted as today). Tapping date cells opens the daily view with correct weekday labels (Dec 17=Thu verified; Jan 8 2027=Fri cross-check consistent). ESC returns to month. HONEST CAVEATS: (1) hit-frame offset mis-targets — visual tap on the 25 cell registers as ~17/18 (one grid row up, consistent with the +56px hit-shift defect); (2) the + FAB is dead at both exact and shifted aim (compose FAB, nested-container family) so event creation is untestable; (3) no events exist to verify event rendering.
