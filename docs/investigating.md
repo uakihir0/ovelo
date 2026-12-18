@@ -60030,3 +60030,8 @@ Scale Degrees exercise — intro → key establishment (B) → answer
 buttons → tap '1' graded CORRECT with 1/1 100% counter update. Audio
 output itself unverifiable visually (caveat) but grading logic real.
 drinkable black-screen; geoportail tiles not loading (blank map).
+
+cont.9141 — no.falkp.vario PARTIAL, not counted: power-on transition
+works (gauges light up, needles live, correct zero-readings — no
+barometer on macOS) but SET button unresponsive to simple tap; only
+one verified interaction, too shallow to count.
