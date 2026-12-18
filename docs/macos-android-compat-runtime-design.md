@@ -148,6 +148,22 @@ measurements, not application-level speedup promises.
    (Intrinsics.compare, AtomicInteger.get, Thread.getId) reaching 100k+
    lane hits per window.
 
+   CRITICAL — static reference, not dynamic resolution: the callee midx the
+   trampoline receives is the static callsite reference emitted verbatim
+   from the invoke instruction, never the dynamically resolved method. A
+   fastpath lane keyed on a non-final virtual method therefore fires for
+   EVERY receiver class whenever the callsite happens to reference that
+   exact owner statically — shadowing dex overrides wholesale. This is the
+   gate-r86 silent-corruption mechanism: Object.equals/hashCode lanes fired
+   through Object/Any-typed callsites for kotlin data classes carrying dex
+   overrides, corrupting state with no exception divergence. Lanes on
+   non-final virtual methods (fp89/90 equals/hashCode, fp92 generic
+   getters) must prove `resolve_virtual` lands exactly on the referenced
+   midx before firing, and exclude invoke-super. Lanes are only inherently
+   immune when the method is final, the owner is a final class, or the
+   receiver-representation envelope (host-backed only) cannot be satisfied
+   by any dex implementation.
+
 
 ## Verification model
 

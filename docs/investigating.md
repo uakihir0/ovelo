@@ -59103,3 +59103,5 @@ with whole-magnitude sign.
 
 cont.9034: OffsetDateTime ISO parse verified — wall fields and offsets
 decompose exactly.
+
+## cont.9035 pin — de.nproth.pin: note field accepts typed text; pin-FAB-area tap triggers correct pin-and-finish behavior (activity finishes itself — proven control: without the tap the app stays alive) BUT the note insert never commits — NotificationService logs '0 notes changed' at every tick. Insert path wedged (async/SQL). NOT counted despite correct interaction chain up to the commit point.
