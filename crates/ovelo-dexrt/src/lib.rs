@@ -20818,7 +20818,7 @@ impl Vm {
                 return None;
             }};
         }
-        let declared_ms = self.method_sig(callee_midx).ok()?;
+        let _declared_ms = self.method_sig(callee_midx).ok()?;
         let loc = if matches!(kind_tag, 0 | 4) {
             self.resolve_virtual(callee_midx, receiver_class, true).ok()?
         } else {
@@ -20892,7 +20892,16 @@ impl Vm {
         // resolution as well as on the resolved implementation owner.
         // ART-visible subclass references to framework implementations
         // must therefore be filtered through both names.
-        if owner_filtered(declared_ms.0.as_str()) || owner_filtered(ms.0.as_str()) {
+        // Only the RESOLVED owner participates in the family filter:
+        // normal dispatch resolves first and only falls to host
+        // interception when resolution fails, so whatever the static
+        // reference's owner family, running the resolved dex
+        // implementation's compiled body mirrors the interpreter
+        // exactly. Filtering on the declared owner (always the
+        // interface itself for typed callsites — Ljava/util/Iterator;
+        // and friends) permanently barred every interface dispatch to a
+        // dex implementation, the dominant remaining miss families.
+        if owner_filtered(ms.0.as_str()) {
             permanent_miss!();
         }
         // Host interception is correctness-critical: a host
