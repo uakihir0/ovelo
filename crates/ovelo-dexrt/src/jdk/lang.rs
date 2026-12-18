@@ -25539,3 +25539,55 @@ mod apcp_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod grpidx_probe_tests {
+
+    /// Matcher group indexing oracle: group(0) is whole match, nested
+    /// groups number by opening-paren order, unmatched groups null.
+    #[test]
+    fn probe_group_indexing_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "(a)(b(c))");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "abc");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, M, "matches", "", &[mobj]);
+        let grp = |vm: &mut crate::Vm, n: i32| -> String {
+            match crate::jdk::call(vm, M, "group", "(I)Ljava/lang/String;", &[mobj, V::I32(n)]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_else(|| "<null>".into()),
+                _ => "<err>".into(),
+            }
+        };
+        assert_eq!(grp(&mut vm, 0), "abc", "group 0 whole");
+        assert_eq!(grp(&mut vm, 1), "a", "group 1");
+        assert_eq!(grp(&mut vm, 2), "bc", "group 2 outer");
+        assert_eq!(grp(&mut vm, 3), "c", "group 3 inner");
+        // groupCount
+        let gc = crate::jdk::call(&mut vm, M, "groupCount", "", &[mobj]);
+        match gc {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 3, "groupCount excludes zero"),
+            _ => panic!("groupCount unresolved"),
+        }
+    }
+
+}

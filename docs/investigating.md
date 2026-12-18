@@ -57608,3 +57608,6 @@ both directions.
 
 cont.8765: appendCodePoint supplementary pin — pair append, length in
 units, cp-count exact.
+
+cont.8766: group indexing oracle — nested numbering by open-paren
+order, groupCount excludes zero.
