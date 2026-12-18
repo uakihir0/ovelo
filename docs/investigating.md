@@ -57474,3 +57474,6 @@ cont.8737: Arrays copy matrix — zero-padded expansion, truncation,
 range window.
 
 cont.8738: null-concatenation pin — valueOf/append yield "null" literal.
+
+cont.8739: indexOf/lastIndexOf edge matrix — negative fromIndex,
+beyond-length, absent.

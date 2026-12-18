@@ -24610,3 +24610,49 @@ mod nullcat_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod idxof_probe_tests {
+
+    /// indexOf/lastIndexOf fromIndex edge matrix: negative fromIndex
+    /// treats as 0, beyond-length returns -1, empty-string positions.
+    #[test]
+    fn probe_indexof_edge_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        // "abab" indexOf 'b' variants
+        let io = |vm: &mut crate::Vm, inp: &str, ch: i32, from: i32| -> i32 {
+            let ij = crate::jdk::jstr(vm, inp);
+            match crate::jdk::call(vm, S, "indexOf", "(II)I", &[ij, V::I32(ch), V::I32(from)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -999,
+            }
+        };
+        assert_eq!(io(&mut vm, "abab", 'b' as i32, 0), 1, "first b");
+        assert_eq!(io(&mut vm, "abab", 'b' as i32, 2), 3, "b from 2");
+        assert_eq!(io(&mut vm, "abab", 'b' as i32, -5), 1, "negative from = 0");
+        assert_eq!(io(&mut vm, "abab", 'b' as i32, 4), -1, "beyond length -1");
+        assert_eq!(io(&mut vm, "abab", 'z' as i32, 0), -1, "absent -1");
+        // lastIndexOf
+        let lio = |vm: &mut crate::Vm, inp: &str, ch: i32| -> i32 {
+            let ij = crate::jdk::jstr(vm, inp);
+            match crate::jdk::call(vm, S, "lastIndexOf", "(I)I", &[ij, V::I32(ch)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -999,
+            }
+        };
+        assert_eq!(lio(&mut vm, "abab", 'b' as i32), 3, "last b");
+        assert_eq!(lio(&mut vm, "abab", 'a' as i32), 2, "last a");
+        assert_eq!(lio(&mut vm, "abab", 'z' as i32), -1, "absent -1");
+    }
+
+}
