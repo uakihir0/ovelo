@@ -32029,3 +32029,34 @@ mod j11_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pfnl_probe_tests {
+
+    /// format %n oracle: emits the PLATFORM line separator (unix \n),
+    /// while a literal \n in the format string passes through as-is —
+    /// the two newline axes are distinct.
+    #[test]
+    fn probe_format_newline_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        let fs = crate::jdk::jstr(&mut vm, "a%nb");
+        let r = crate::jdk::call(&mut vm, STR, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fs, V::Ref(0)]);
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "a\nb", "%n is newline on unix");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
