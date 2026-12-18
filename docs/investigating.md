@@ -58883,3 +58883,7 @@ decode. 683 io-lane tests green.
 
 cont.9000: constructed-ZipEntry method round-trip verified — the #287
 trap family does not extend to setMethod/getMethod.
+
+cont.9001: defect #288 — same trap family as #287: isDirectory on
+CONSTRUCTED entries fell into the constant-zero stub (archive entries
+were correct). Now derives from the constructor-captured name.

@@ -31942,6 +31942,13 @@ fn zip_entry_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     None => Some(Some(V::I64(-1))),
                 }
             }
+            "isDirectory" => {
+                // defect #288: constructed entries fell into the
+                // constant stub — derive directory-ness from the
+                // constructor-captured name exactly as java does.
+                let n = pseudo_get(vm, h, P_DATA).and_then(|v| sv(vm, v)).unwrap_or_default();
+                Some(Some(V::I32(n.ends_with('/') as i32)))
+            }
             _ => Some(Some(stub_ret(vm, ""))),
         };
     };
