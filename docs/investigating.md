@@ -57535,3 +57535,5 @@ Verified PASS with correct rendering (head 71, tail 0).
 
 cont.8751: offsetByCodePoints oracle — surrogate pairs count as one
 cp in both directions.
+
+cont.8521 — boxbreathing PIN (timer-tick wedge discrimination evidence): full interaction chain works — clickview "I understand" hit=true dismisses the disclaimer revealing a PERFECTLY rendered box-breathing UI (the overlapping text in the first capture was the disclaimer layer, not a layout defect: box outline with IN 4/HOLD 4/OUT/HOLD 4 edge labels, corner dot, Round 1 of 19, correct Pause-state button after Start). clickview "Start" hit=true flips the app into running state (Reset/Pause buttons replace Reset/Start). BUT the "Get ready 3" countdown NEVER ticks — captures 40+ seconds apart are pixel-identical. The state machine started but the tick source never fires. CRITICAL DISCRIMINATION: chessclock (cont.8520) counts down at wall-clock rate and hourglass ticked at 40% rate — so some timer mechanisms work while boxbreathing's (likely coroutine delay or Handler.postDelayed-driven) never fires at all. A minimal frozen-timer canary: no network, no worker computation, just a UI tick. NOT counted.
