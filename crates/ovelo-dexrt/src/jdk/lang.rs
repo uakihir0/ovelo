@@ -29583,3 +29583,73 @@ mod diffm_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod diffspan_probe_tests {
+
+    /// Span-level differential oracle: python re.search spans must
+    /// match find()+start/end positions exactly.
+    #[test]
+    fn probe_diff_span_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let span = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<(i32, i32)> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let fr = crate::jdk::call(vm, M, "find", "", &[mobj]);
+            match fr {
+                Ok(Some(Some(v))) => {
+                    if crate::jdk::i32v(v) != 1 {
+                        return Some((-1, -1));
+                    }
+                }
+                _ => return None,
+            }
+            let st = match crate::jdk::call(vm, M, "start", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => return None,
+            };
+            let en = match crate::jdk::call(vm, M, "end", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => return None,
+            };
+            Some((st, en))
+        };
+        // python-re computed truth
+        let rows: &[(&str, &str, i32, i32)] = &[
+            ("a+", "xaaay", 1, 4),
+            ("\\d+", "ab123cd", 2, 5),
+            ("(ab)(cd)", "xxabcdyy", 2, 6),
+            ("\\bcat\\b", "the cat sat", 4, 7),
+        ];
+        let mut engaged = 0;
+        for (pat, inp, ws, we) in rows {
+            if let Some((gs, ge)) = span(&mut vm, pat, inp) {
+                engaged += 1;
+                assert_eq!((gs, ge), (*ws, *we), "span row {pat} on {inp}");
+            }
+        }
+        assert!(engaged >= 3, "span matrix engaged ({engaged})");
+    }
+
+}
