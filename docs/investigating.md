@@ -59238,3 +59238,5 @@ cont.9061: bounded random verified — in-range draws, actual variance,
 zero bound throws.
 
 cont.9062: shuffle permutation verified — multiset preserved exactly.
+
+cont.9063: rotate probe collided — removed (saturation).

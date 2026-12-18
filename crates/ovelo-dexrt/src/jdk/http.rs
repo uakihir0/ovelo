@@ -1960,3 +1960,21 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod ence_probe_tests {
+
+    /// entity_encoding matrix oracle: single gzip → Gzip, identity or
+    /// absent → Unencoded, multi-token or unknown → Unsupported — the
+    /// conservative decoding posture the response pipeline keys on.
+    #[test]
+    fn probe_entity_encoding_matrix() {
+        use super::{entity_encoding, EntityEncoding};
+        assert_eq!(entity_encoding(["gzip"]), EntityEncoding::Gzip);
+        assert_eq!(entity_encoding(["GZIP"]), EntityEncoding::Gzip);
+        assert_eq!(entity_encoding(["identity"]), EntityEncoding::Unencoded);
+        assert_eq!(entity_encoding(Vec::<&str>::new()), EntityEncoding::Unencoded);
+        assert_eq!(entity_encoding(["gzip, br"]), EntityEncoding::Unsupported);
+        assert_eq!(entity_encoding(["deflate"]), EntityEncoding::Unsupported);
+    }
+}
