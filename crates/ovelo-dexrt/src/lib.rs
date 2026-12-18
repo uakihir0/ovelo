@@ -59835,14 +59835,14 @@ mod aot_invoke_tests {
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         vm.enable_aot_lazy();
         assert_eq!(vm.aot_len(), 0, "lazy setup must not eager-compile");
-        for i in 1..32 {
+        for i in 1..128 {
             let got = vm.run("LAotLazy;", "one", &[]);
             assert!(matches!(got, Ok(Some(V::I32(1)))), "lazy result {i}: {got:?}");
             assert_eq!(vm.aot_len(), 0, "dispatch {i} must remain below the hotness threshold");
         }
         let got = vm.run("LAotLazy;", "one", &[]);
         assert!(matches!(got, Ok(Some(V::I32(1)))), "lazy result: {got:?}");
-        assert_eq!(vm.aot_len(), 1, "the 32nd dispatch must compile exactly once");
+        assert_eq!(vm.aot_len(), 1, "the 128th dispatch must compile exactly once");
     }
 
     /// Tier-2a regression pins for the two marshaling shapes the basic
