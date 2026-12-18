@@ -5153,3 +5153,23 @@ mod qopen_probe_tests {
         assert!(rx.matches(&t2, 0, t2.len()).is_none(), "quoted dot is literal");
     }
 }
+
+#[cfg(test)]
+mod bkempty_probe_tests {
+
+    /// Empty-capture backreference oracle: `(a*)\1` matches the empty
+    /// string — when the group captured empty, the backreference
+    /// matches empty too (NOT a failure like non-participation).
+    #[test]
+    fn probe_empty_backref_oracle() {
+        let rx = super::Rx::compile("(a*)\\1").expect("compile");
+        let t: Vec<char> = "".chars().collect();
+        assert!(rx.matches(&t, 0, 0).is_some(), "empty capture backrefs empty");
+        let t2: Vec<char> = "aaaa".chars().collect();
+        // aa+aa — greedy split
+        assert!(rx.matches(&t2, 0, t2.len()).is_some(), "doubled content matches");
+        let t3: Vec<char> = "aaa".chars().collect();
+        // odd length — no clean doubling (whole-input match)
+        assert!(rx.matches(&t3, 0, t3.len()).is_none(), "odd count refuses whole match");
+    }
+}

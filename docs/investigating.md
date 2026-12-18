@@ -59229,3 +59229,7 @@ drgassistant negative: + / wiki / toolbar all dead at exact+shifted aims. NOT ve
 
 cont.9059: first-day-of-week posture verified — sunday default, monday
 round trip.
+
+cont.9060: empty-capture backreference verified — empty refs empty,
+doubling arithmetic exact. Dropped a weak boolean-format pin that
+asserted either value (vacuity discipline).
