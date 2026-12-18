@@ -59350,3 +59350,12 @@ cont.9095: xpath count() implemented — nodeset cardinality for
 descendant shapes.
 
 cont.9096: xpath concat() implemented — literal string composition.
+
+cont.9096: SQLiteStatement close/isClosed implemented (f28a114e5) —
+the SQLiteClosable.close stub on statement receivers fired 70+ times
+per F-Droid boot. Closed state now observable via P_STMT_CLOSED
+(MAX-1187; pseudo-space collision-scan first — MAX-34 collided with
+P_DBNAME, MAX-1185 with P_DIALOG_TITLE). Suite 3341/0f. Probe binary
+copied. NOTE for future pseudo keys: scan `u32::MAX - N` across all
+jdk files before picking — the space is densely packed and colliding
+keys corrupt state invisibly.
