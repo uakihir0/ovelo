@@ -57764,3 +57764,5 @@ cont.8808: zero-count quantifier oracle pin.
 cont.8809: astral regex oracle — DOCUMENTED DIVERGENCE pinned: engine
 iterates rust codepoints so `.` covers a supplementary char as one
 (java utf16 would need two). App-compat favors unicode-aware.
+
+cont.8810: AtomicReferenceArray length/init oracle pin.
