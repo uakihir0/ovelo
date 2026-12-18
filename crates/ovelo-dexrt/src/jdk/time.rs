@@ -11585,3 +11585,41 @@ mod dur2_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod durneg_probe_tests {
+
+    /// Duration negative normalization: -1500ms is -2s + 500ms in
+    /// java's canonical form (nanos always non-negative) — getSeconds
+    /// reads -2, getNano reads 500M.
+    #[test]
+    fn probe_duration_negative_normalization() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/time/Duration;";
+        let or = crate::jdk::call(&mut vm, D, "ofMillis", "(J)Ljava/time/Duration;", &[V::I64(-1500)]);
+        let d = match or {
+            Ok(Some(Some(v))) => v,
+            other => panic!("ofMillis unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let sr = crate::jdk::call(&mut vm, D, "getSeconds", "", &[d]);
+        match sr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), -2, "negative normalization floor"),
+            other => panic!("getSeconds unresolved"),
+        }
+        let nr = crate::jdk::call(&mut vm, D, "getNano", "", &[d]);
+        match nr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 500_000_000, "nanos non-negative"),
+            other => panic!("getNano unresolved"),
+        }
+    }
+
+}
