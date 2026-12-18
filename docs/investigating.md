@@ -57566,3 +57566,19 @@ hits. Kill switch OVELO_NO_INDEXOF_LANE. 3016 tests green, clippy 0.
 
 
 cont.8757: leap-year matrix pin — Gregorian rule exact incl century.
+### cont.8756 post-stage-15 feeder lanecensus: 75.6% lane hit rate, conversion map
+Final-window decisions 6,029,312 with 4,556,692 lane hits. Stage-14/15 targets
+confirmed converted: compareAndSwapObject, Arrays.fill variants, HashMap.put,
+Integer.<init>, volatile int/long reads and Enum.ordinal are absent from the
+top-miss list (previously 54k-108k each per window). New frontier ranking:
+Object.equals 81k (content-equality semantics — complex), charAt fallthroughs
+76k (non-ascii/ representation — needs utf16-unit walk or representation work),
+indexOf 68k (stage 16), Object.hashCode 68k (same complexity as equals),
+toLowerCase 44k (allocating transform), HashMap.get 38k (stage 16),
+isWhitespace 38k (stage 16), Iterator.hasNext 37k (stage 16), equalsIgnoreCase
+36k (stage 17), intern 29k, String.startsWith 26k (stage 17 — note fp4 is the
+KOTLIN static startsWith, the virtual java.lang.String form was never laned),
+arraycopy 24k, OutputStream write/init 19k+19k (I/O — not laneable),
+dx3.getAggregateChildKindSet$ui/getKindSet$ui 13.7k+13.4k (obfuscated compose-ui
+dex getters — dex-lane eligibility uninvestigated).
+
