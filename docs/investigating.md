@@ -58259,3 +58259,7 @@ RacketGhost: settings render (Sets 3, Reps 15, Interval 5000ms, seekbars). Check
 ## cont.8923 pin — K-9 boots past regression but wedges at database upgrade
 
 com.fsck.k9 (tested with regex-fix build incl. 345291cff): boots to K-9 Mail UI with "Upgrading databases…" progress screen — app reaches foreground lifecycle (SLF4J init, ProfileInstaller runs). But the DB upgrade never completes (screen unchanged after 40+s wall) — database-migration wedge pin for lanes. Same behavior before/after the regex fix at this stage; the fix may have repaired an earlier crash point, can't confirm since pre-fix binary reaches the same screen. NOTE: debug build is interpreter-slow; possible the migration is merely very slow — retest with release binary when lanes next build one.
+
+## cont.8924 pins — roboyard/midandpad/italiansaid
+
+- de.z11.roboyard: blank dark boot. org.gnu.itsmoroto.midandpad: CORRECT clean negative — "This device does not support MIDI. Exiting." error dialog (MIDI feature check works properly; midi unimplemented is expected). italian.said.fran.theitaliansaid: proverb card renders perfectly (Italian + English translation) but all input dead — cards and bottom bar unresponsive.
