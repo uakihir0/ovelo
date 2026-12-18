@@ -32957,3 +32957,35 @@ mod thid_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod strcs_probe_tests {
+
+    /// new String(bytes, charsetName) oracle: bytes decode through the
+    /// named charset — UTF-16BE of "AB" reads back as "AB".
+    #[test]
+    fn probe_string_bytes_charset_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/lang/String;";
+        let arr = crate::jdk::arr(&mut vm, "B", vec![V::I32(0x00), V::I32(0x41), V::I32(0x00), V::I32(0x42)]);
+        let cs = crate::jdk::jstr(&mut vm, "UTF-16BE");
+        let s1 = crate::jdk::host(&mut vm, ST, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, ST, "<init>", "([BLjava/lang/String;)V", &[s1, arr, cs]);
+        assert!(cr.is_ok(), "constructs");
+        let r = crate::jdk::call(&mut vm, ST, "length", "()I", &[s1]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "two chars decoded"),
+            other => panic!("length unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
