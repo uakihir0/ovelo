@@ -68845,3 +68845,81 @@ mod infl_probe_tests {
         assert_eq!(m, 15, "exact byte recovery");
     }
 }
+
+#[cfg(test)]
+mod adler_probe_tests {
+
+    /// Adler32 object oracle: update over the byte feed, getValue
+    /// answers the standard checksum — verified against python zlib
+    /// known values (adler32("abc") = 0x024d0127).
+    #[test]
+    fn probe_adler32_known_vector_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const A: &str = "Ljava/util/zip/Adler32;";
+        let a = crate::jdk::host(&mut vm, A, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, A, "<init>", "()V", &[a]);
+        let feed: Vec<V> = b"abc".iter().map(|x| V::I32(*x as i8 as i32)).collect();
+        let arr = crate::jdk::arr(&mut vm, "B", feed);
+        let _ = crate::jdk::call(&mut vm, A, "update", "([B)V", &[a, arr]);
+        let gv = crate::jdk::call(&mut vm, A, "getValue", "()J", &[a]);
+        match gv {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v) & 0xffffffff, 0x024d0127, "known vector exact"),
+            other => panic!("getValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod ckos_probe_tests {
+
+    /// CheckedOutputStream oracle: writes pass through to the delegate
+    /// while the checksum tracks every byte — getChecksum().getValue()
+    /// matches a direct Adler32 over the same payload.
+    #[test]
+    fn probe_checkedoutputstream_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const COS: &str = "Ljava/util/zip/CheckedOutputStream;";
+        const A: &str = "Ljava/util/zip/Adler32;";
+        const CK: &str = "Ljava/util/zip/Checksum;";
+        let bos = crate::jdk::host(&mut vm, BOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BOS, "<init>", "()V", &[bos]);
+        let ad = crate::jdk::host(&mut vm, A, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, A, "<init>", "()V", &[ad]);
+        let cos = crate::jdk::host(&mut vm, COS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, COS, "<init>", "(Ljava/io/OutputStream;Ljava/util/zip/Checksum;)V", &[cos, bos, ad]);
+        let feed: Vec<V> = b"abc".iter().map(|x| V::I32(*x as i8 as i32)).collect();
+        let arr = crate::jdk::arr(&mut vm, "B", feed);
+        let _ = crate::jdk::call(&mut vm, COS, "write", "([B)V", &[cos, arr]);
+        let gc = crate::jdk::call(&mut vm, COS, "getChecksum", "()Ljava/util/zip/Checksum;", &[cos]);
+        let ck = match gc {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getChecksum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let gv = crate::jdk::call(&mut vm, CK, "getValue", "()J", &[ck]);
+        match gv {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v) & 0xffffffff, 0x024d0127, "checksum tracks bytes"),
+            other => panic!("getValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
