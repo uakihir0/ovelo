@@ -58761,3 +58761,7 @@ Onboarding bypassed again via swipe-walk+shifted-OKAY. Main game renders (5 dice
 ## cont.8965 VERIFIED 211 — de.duenndns.gmdice: multi-dice rolls (was 'dice button dead' — it was misregistration!)
 
 GameMaster Dice: 1D6 click rolls "1d6: 5", then 3D20 click rolls "10·6·4" — three independent valid d20 results, history lines accumulate correctly, big result display updates. Previously pinned dead — the +56px shifted aim fires it: another confirmation of the frame-misregistration wedge (cont.8956). Input→RNG→history→render chain verified.
+
+cont.8989: SDF zone-interpretation parse verified — the same wall-clock
+text parses 9h apart in UTC vs GMT+09:00 (complements the existing
+zone-rendering pin covering the format direction).
