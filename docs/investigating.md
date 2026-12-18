@@ -57893,3 +57893,7 @@ com.averi.worldscribe: clickview AGREE hit=true → app finished cleanly (onDest
 cont.8836: backreference exact-text semantics oracle pin.
 
 cont.8837: lookbehind contract oracle pin.
+
+cont.8838: non-overlapping scan oracle pin.
+
+cont.8839: zero-width scan advance/termination oracle pin.

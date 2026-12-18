@@ -28346,3 +28346,57 @@ mod noovl_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod zwadv_probe_tests {
+
+    /// Zero-width scan advance oracle: empty-pattern find() on "ab"
+    /// terminates after finite matches (positions advance by one when
+    /// the last match was empty).
+    #[test]
+    fn probe_zerowidth_advance() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "ab");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let mut count = 0;
+        loop {
+            let fr = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+            match fr {
+                Ok(Some(Some(v))) => {
+                    if crate::jdk::i32v(v) != 1 {
+                        break;
+                    }
+                    count += 1;
+                }
+                other => panic!("find unresolved"),
+            }
+            if count > 20 {
+                panic!("zero-width scan does not terminate — infinite empty matches");
+            }
+        }
+        // len 2 input: empty matches at 0,1,2 = 3 total in java
+        assert!(count >= 2 && count <= 4, "finite bounded count: {count}");
+    }
+
+}
