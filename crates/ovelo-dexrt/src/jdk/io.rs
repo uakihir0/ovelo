@@ -69188,3 +69188,50 @@ mod pwrt_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod urip_probe_tests {
+
+    /// URI oracle: the RFC-2396 decomposition of
+    /// "https://user@host.example:8443/p/q?x=1#frag" — scheme, authority,
+    /// port, path, query, fragment each extract exactly.
+    #[test]
+    fn probe_uri_decompose_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const URI: &str = "Ljava/net/URI;";
+        let js = crate::jdk::jstr(&mut vm, "https://user@host.example:8443/p/q?x=1#frag");
+        let uri = crate::jdk::host(&mut vm, URI, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, URI, "<init>", "(Ljava/lang/String;)V", &[uri, js]);
+        assert!(cr.is_ok(), "constructs");
+        let chk = |vm: &mut crate::Vm, name: &str, want: &str| {
+            let r = crate::jdk::call(vm, URI, name, "()Ljava/lang/String;", &[uri]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(vm, v).unwrap_or_default();
+                    assert_eq!(got, want, "{name}");
+                }
+                other => panic!("{name} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        };
+        chk(&mut vm, "getScheme", "https");
+        chk(&mut vm, "getHost", "host.example");
+        chk(&mut vm, "getPath", "/p/q");
+        chk(&mut vm, "getQuery", "x=1");
+        chk(&mut vm, "getFragment", "frag");
+        let pr = crate::jdk::call(&mut vm, URI, "getPort", "()I", &[uri]);
+        match pr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 8443, "port"),
+            other => panic!("getPort unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
