@@ -9213,3 +9213,44 @@ mod cjoin_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod b64mime_probe_tests {
+
+    /// Base64 MIME-encoder wire oracle: lines wrap at exactly 76
+    /// chars separated by \r\n — email/crypto wire formats depend on
+    /// the exact framing (distinct from the basic encoder).
+    #[test]
+    fn probe_base64_mime_wire_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B64: &str = "Ljava/util/Base64;";
+        let er = crate::jdk::call(&mut vm, B64, "getMimeEncoder", "()Ljava/util/Base64$Encoder;", &[]);
+        let enc = match er {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getMimeEncoder unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        // 60 bytes → 80 base64 chars → wraps to 76 + \r\n + 4 + trailing \r\n
+        let data: Vec<V> = (0u8..60).map(|b| V::I32(b as i8 as i32)).collect();
+        let arr = crate::jdk::arr(&mut vm, "B", data);
+        let rr = crate::jdk::call(&mut vm, "Ljava/util/Base64$Encoder;", "encodeToString", "([B)Ljava/lang/String;", &[enc, arr]);
+        match rr {
+            Ok(Some(Some(v))) => {
+                let out = crate::jdk::sv(&vm, v).unwrap_or_default();
+                let lines: Vec<&str> = out.split("\r\n").collect();
+                assert_eq!(lines.first().map(|l| l.len()), Some(76), "first line exactly 76: {:?}", &out[..80.min(out.len())]);
+                assert!(out.ends_with("\r\n"), "mime output ends with crlf");
+            }
+            other => panic!("encodeToString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

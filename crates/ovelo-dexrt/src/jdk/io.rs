@@ -67572,3 +67572,41 @@ mod zecmt_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod zehash_probe_tests {
+
+    /// ZipEntry hashCode oracle: java contracts it to the hashCode of
+    /// the entry NAME — two entries with equal names hash equal even
+    /// when distinct objects (HashMap key behavior).
+    #[test]
+    fn probe_zipentry_hashcode_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mk = |vm: &mut crate::Vm, n: &str| -> u32 {
+            let nm = crate::jdk::jstr(vm, n);
+            let ze = vm.alloc_host("Ljava/util/zip/ZipEntry;", crate::value::HostState::Empty);
+            super::zip_entry_call(vm, "<init>", &[V::Ref(ze), nm]);
+            ze
+        };
+        let a = mk(&mut vm, "same/path.txt");
+        let b = mk(&mut vm, "same/path.txt");
+        let ha = super::zip_entry_call(&mut vm, "hashCode", &[V::Ref(a)]);
+        let hb = super::zip_entry_call(&mut vm, "hashCode", &[V::Ref(b)]);
+        match (ha, hb) {
+            (Some(Some(va)), Some(Some(vb))) => {
+                assert_eq!(crate::jdk::i32v(va), crate::jdk::i32v(vb), "equal names hash equal across distinct objects");
+            }
+            _ => panic!("hashCode unresolved — non-vacuous"),
+        }
+    }
+}
