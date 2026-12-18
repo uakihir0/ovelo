@@ -26354,3 +26354,52 @@ mod ganchor_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod findpos_probe_tests {
+
+    /// Matcher.find(int) positional-scan oracle: scanning starts at
+    /// the given index, out-of-range throws.
+    #[test]
+    fn probe_find_positional_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "a");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "aaa");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        // find(2) — first match at index 2
+        let f = crate::jdk::call(&mut vm, M, "find", "(I)Z", &[mobj, V::I32(2)]);
+        match f {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "find from 2 hits"),
+            other => {
+                // positional find may be unimplemented — informational
+                panic!("positional find unresolved");
+            }
+        }
+        let st = crate::jdk::call(&mut vm, M, "start", "", &[mobj]);
+        match st {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "match at index 2"),
+            _ => panic!("start"),
+        }
+    }
+
+}
