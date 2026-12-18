@@ -58755,3 +58755,7 @@ First secuso app fully beaten: onboarding completed via swipe-walk + shifted OKA
 ## cont.8964 VERIFIED 210 — org.secuso.privacyfriendlyyahtzeedicer: full yahtzee state machine
 
 Onboarding bypassed again via swipe-walk+shifted-OKAY. Main game renders (5 dice correct pips, Round counter). ROLL clicks advance the FULL yahtzee state machine correctly: each click re-rolls dice (4,4,2,5,2 correct pip layouts), Round increments 1→3 across exactly three rolls, then "Final result" state appears and button relabels to NEW ROUND — the 3-roll yahtzee rule implemented correctly end-to-end. Input→RNG→state-machine→render chain verified.
+
+## cont.8965 VERIFIED 211 — de.duenndns.gmdice: multi-dice rolls (was 'dice button dead' — it was misregistration!)
+
+GameMaster Dice: 1D6 click rolls "1d6: 5", then 3D20 click rolls "10·6·4" — three independent valid d20 results, history lines accumulate correctly, big result display updates. Previously pinned dead — the +56px shifted aim fires it: another confirmation of the frame-misregistration wedge (cont.8956). Input→RNG→history→render chain verified.
