@@ -57883,3 +57883,7 @@ cont.8833: case-insensitive class folding oracle pin.
 com.anoopknr.pastebin: tapview "Your Code" resolved the EditText exactly, typed "ovelotest42" landed verbatim, clickview "PASTE !" hit=true twice — but no result ever appears (no toast/dialog/URL) after 30+s. Clean single-app demonstration: synchronous input chain fully working, asynchronous network POST result never commits back to UI. Same wedge family as deadhash/opencalculator.
 
 cont.8834: scoped-flag containment oracle pin.
+
+## cont.8788 worldscribe prefs-write wedge confirmation
+
+com.averi.worldscribe: clickview AGREE hit=true → app finished cleanly (onDestroy), but on relaunch WITHOUT data wipe the privacy policy reappears — acceptance never persisted. Same SharedPreferences-write wedge class as VLC onboarding reset. Uncounted.
