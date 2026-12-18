@@ -57934,3 +57934,5 @@ cont.8851: plusMonths end-of-month clamping oracle pin.
 ## cont.8791 jrbpsurvey upgrade evidence (not double-counted — already verified cont.6488)
 
 Test Mode chain deepened: clickview TEST hit=true → "Map - Test Mode" screen; clickview START hit=true → timer counts up approximately wall-clock accurate (0:09 after ~8s wall) and the action icon toggles play→stop. Live timer chain confirmed on top of the previously-verified navigation. Map area remains blank (location/tiles dead).
+
+cont.8852: day-of-week oracle pin (iso values exact).

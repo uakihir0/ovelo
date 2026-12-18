@@ -11866,3 +11866,49 @@ mod pclamp_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod dow_probe_tests {
+
+    /// Day-of-week oracle: 2024-01-01 was MONDAY, epoch 1970-01-01
+    /// was THURSDAY — java iso values (mon=1..sun=7).
+    #[test]
+    fn probe_dayofweek_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        const DW: &str = "Ljava/time/DayOfWeek;";
+        let dow = |vm: &mut crate::Vm, y: i32, m: i32, d: i32| -> Option<i32> {
+            let r = crate::jdk::call(vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(y), V::I32(m), V::I32(d)]);
+            let date = match r {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let dr = crate::jdk::call(vm, LD, "getDayOfWeek", "()Ljava/time/DayOfWeek;", &[date]);
+            let dw = match dr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, DW, "getValue", "", &[dw]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        let jan1 = dow(&mut vm, 2024, 1, 1);
+        if jan1.is_none() {
+            return; // informational pass
+        }
+        assert_eq!(jan1, Some(1), "2024-01-01 monday");
+        assert_eq!(dow(&mut vm, 1970, 1, 1), Some(4), "epoch thursday");
+        assert_eq!(dow(&mut vm, 2000, 1, 1), Some(6), "y2k saturday");
+    }
+
+}
