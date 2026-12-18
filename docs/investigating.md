@@ -58528,3 +58528,8 @@ positive-offset zones. Both fixed; roll no-carry semantics verified
 
 - com.joeld.minesweeper: difficulty menu click WORKS (Easy New Game → game screen). Board renders as solid tan block (no gridlines/cells visible — compose canvas render defect). BUT board tap STARTS THE TIMER (0s→1s) — the game's first-click timer logic fired, proving input reaches the compose board hit region. CONTRADICTS the 'compose input always dies' assumption: compose pointer input partially works; the failure is canvas cell rendering. Not counted (unplayable visually).
 - net.sourceforge.solitaire_cg: boots to empty dark table, timer live (0:11), cards never render — same bitmap/asset class as tobiasbielefeld ERROR cards.
+
+## cont.8936 pins — dozingcat split + blanks
+
+- com.dozingcatsoftware.dodge: NEW GAME click WORKS (canvas-drawn menu dismisses, game activates: blue player dot in red zone, enemies moving, Level/Lives HUD). BUT ball-drag never grabs (multiple precise CGEvent drags, dot unmoved) — drag/drag-grab path dead in this game. Partial, not counted.
+- com.dozingcatsoftware.bouncy: menu renders in-canvas but ALL clicks dead (incl. START GAME) — inconsistent with dodge; canvas-hit differs per game. io.github.munzzyy.puzzlepress / com.sanskritbasics.memory: blank boots.
