@@ -57960,3 +57960,5 @@ cont.8857: TreeMap null-key rejection oracle pin.
 com.stealthcotper.networktools boots with IP field pre-filled 172.16.255.2 = the host machine's ACTUAL interface address (unusual /30 subnet — not a coincidence; network-interface enumeration chain correct). clickview PING and SUBNET DEVICES both hit=true but no results ever render — async compute-commit wedge class (icmp/scan worker results never reach UI).
 
 cont.8858: getOrDefault oracle pin.
+
+cont.8859: ConcurrentHashMap putIfAbsent atomic oracle pin.

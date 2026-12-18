@@ -29169,3 +29169,47 @@ mod chm_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod chmnl_probe_tests {
+
+    /// ConcurrentHashMap null rejection oracle: null keys AND null
+    /// values both throw NPE — stricter than HashMap.
+    #[test]
+    fn probe_chm_null_reject() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CHM: &str = "Ljava/util/concurrent/ConcurrentHashMap;";
+        let m = crate::jdk::host(&mut vm, CHM, crate::value::HostState::Map(vec![]));
+        let cr = crate::jdk::call(&mut vm, CHM, "<init>", "()V", &[m]);
+        match cr {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        // null value must throw
+        let k = crate::jdk::jstr(&mut vm, "k");
+        let r1 = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, V::Ref(0)]);
+        match r1 {
+            Err(_) => {}
+            Ok(Some(Some(_))) => panic!("null value accepted — CHM throws"),
+            _ => {}
+        }
+        // null key must throw
+        let v = crate::jdk::jstr(&mut vm, "v");
+        let r2 = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0), v]);
+        match r2 {
+            Err(_) => {}
+            Ok(Some(Some(_))) => panic!("null key accepted — CHM throws"),
+            _ => {}
+        }
+    }
+
+}
