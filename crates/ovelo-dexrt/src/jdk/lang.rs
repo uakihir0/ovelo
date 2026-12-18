@@ -27740,3 +27740,73 @@ mod repref_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod cappos_probe_tests {
+
+    /// Positional capture oracle: start(i)/end(i) report exact input
+    /// positions per group, unmatched group reports -1.
+    #[test]
+    fn probe_capture_positions_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "x(a)(b)?");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // input "_xab" — group1 "a" at 2..3, group2 "b" at 3..4
+        let ij = crate::jdk::jstr(&mut vm, "_xab");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let _ = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        let pos = |vm: &mut crate::Vm, what: &str, g: i32| -> i32 {
+            match crate::jdk::call(vm, M, what, "(I)I", &[mobj, V::I32(g)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -999,
+            }
+        };
+        assert_eq!(pos(&mut vm, "start", 0), 1, "whole start");
+        assert_eq!(pos(&mut vm, "end", 0), 4, "whole end");
+        assert_eq!(pos(&mut vm, "start", 1), 2, "g1 start");
+        assert_eq!(pos(&mut vm, "end", 1), 3, "g1 end");
+        assert_eq!(pos(&mut vm, "start", 2), 3, "g2 start");
+        // unmatched optional group: input "_xa" — group2 unmatched
+        let pj2 = crate::jdk::jstr(&mut vm, "x(a)(b)?");
+        let cr2 = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj2]);
+        let pobj2 = match cr2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("compile2"),
+        };
+        let ij2 = crate::jdk::jstr(&mut vm, "_xa");
+        let mr2 = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj2, ij2]);
+        let mobj2 = match mr2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher2"),
+        };
+        let _ = crate::jdk::call(&mut vm, M, "find", "", &[mobj2]);
+        let g2 = |vm: &mut crate::Vm, what: &str| -> i32 {
+            match crate::jdk::call(vm, M, what, "(I)I", &[mobj2, V::I32(2)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -999,
+            }
+        };
+        assert_eq!(g2(&mut vm, "start"), -1, "unmatched group start -1");
+        assert_eq!(g2(&mut vm, "end"), -1, "unmatched group end -1");
+    }
+
+}
