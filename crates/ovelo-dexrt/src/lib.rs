@@ -1446,6 +1446,109 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     std::env::var_os("OVELO_NO_SWTFAST").is_none()
                         && std::env::var_os("OVELO_NO_CHARAT_LANE").is_none()
                 });
+                if cac && fp == 97 && nargs == 2 && !null_receiver {
+                    let idx = raw[1] as i32;
+                    let t_ext = match vm.heap.get(raw[0] as u32) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(t),
+                            desc,
+                            ..
+                        }) if desc == "Ljava/lang/StringBuilder;" => Some(t),
+                        _ => None,
+                    };
+                    if let Some(t) = t_ext {
+                        if t.is_ascii() {
+                            let len = t.len();
+                            if idx >= 0 && (idx as usize) < len {
+                                let r = t.as_bytes()[idx as usize] as i32;
+                                fp_note(vm);
+                                #[cfg(test)]
+                                {
+                                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                                }
+                                return r as i64;
+                            }
+                        } else if idx >= 0 {
+                            let want = idx as usize;
+                            let mut pos = 0usize;
+                            let mut answer = None;
+                            let mut pua = false;
+                            for c in t.chars() {
+                                let cu = c as u32;
+                                if (0xE000..=0xF8FF).contains(&cu) {
+                                    pua = true;
+                                    break;
+                                }
+                                let w = if cu >= 0x10000 { 2usize } else { 1usize };
+                                if want >= pos && want < pos + w {
+                                    answer = Some(if w == 1 {
+                                        cu as i32
+                                    } else {
+                                        let u = cu - 0x10000;
+                                        if want == pos {
+                                            0xD800 + ((u >> 10) as i32)
+                                        } else {
+                                            0xDC00 + ((u & 0x3FF) as i32)
+                                        }
+                                    });
+                                    break;
+                                }
+                                pos += w;
+                                if pos > want {
+                                    break;
+                                }
+                            }
+                            if !pua {
+                                if let Some(r) = answer {
+                                    fp_note(vm);
+                                    #[cfg(test)]
+                                    {
+                                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                                    }
+                                    return r as i64;
+                                }
+                            }
+                        }
+                    }
+                }
+                if cac && fp == 98 && nargs == 1 && !null_receiver {
+                    let t_ext = match vm.heap.get(raw[0] as u32) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(t),
+                            desc,
+                            ..
+                        }) if desc == "Ljava/lang/StringBuilder;" => Some(t),
+                        _ => None,
+                    };
+                    if let Some(t) = t_ext {
+                        if t.is_ascii() {
+                            fp_note(vm);
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return t.len() as i64;
+                        }
+                        let mut units = 0usize;
+                        let mut pua = false;
+                        for c in t.chars() {
+                            let cu = c as u32;
+                            if (0xE000..=0xF8FF).contains(&cu) {
+                                pua = true;
+                                break;
+                            }
+                            units += if cu >= 0x10000 { 2 } else { 1 };
+                        }
+                        if !pua {
+                            fp_note(vm);
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return units as i64;
+                        }
+                    }
+                }
                 if cac && fp == 19 && nargs == 2 && !null_receiver {
                     let h = lane_str_handle(vm, raw[0] as u32);
                     let idx = raw[1] as i32;
@@ -2207,9 +2310,11 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                         };
                         // primitive-only envelope: neither element type is
                         // a reference type, and both are identical.
-                        let sref = selem.starts_with('L') || selem.starts_with('[');
-                        let dref = delem.starts_with('L') || delem.starts_with('[');
-                        if sref || dref || selem != delem {
+                        // Reference arrays are laneable when the element
+                        // descriptors are identical: ArrayStoreException
+                        // requires an incompatible element, which the
+                        // shared component type rules out structurally.
+                        if selem != delem {
                             return None;
                         }
                         Some((slen, dlen))
@@ -14316,6 +14421,15 @@ impl Vm {
         if s.0 == "Ljava/lang/StringBuilder;" && s.1 == "append" && s.2 == "(C)Ljava/lang/StringBuilder;" {
             return 96;
         }
+        // StringBuilder.charAt/length: final class, host-minted builders
+        // are Host+StrBuf and the host arms read the same buffer through
+        // s() — the lane is bit-exact for that shape (stage 40).
+        if s.0 == "Ljava/lang/StringBuilder;" && s.1 == "charAt" && s.2 == "(I)C" {
+            return 97;
+        }
+        if s.0 == "Ljava/lang/StringBuilder;" && s.1 == "length" && s.2 == "()I" {
+            return 98;
+        }
         if s.0 == "Ljava/lang/Thread;" && s.1 == "getId" && s.2 == "()J" {
             return 62;
         }
@@ -20943,6 +21057,21 @@ impl Vm {
             }
             if owner.starts_with("Landroidx/compose/runtime/") {
                 return owner.starts_with("Landroidx/compose/runtime/collection/");
+            }
+            if owner.starts_with("Landroidx/camera/") {
+                // Same evidence shape as core/view: no host interception
+                // keyed on camera classes anywhere — PreviewView and its
+                // inner callbacks are pure dex library code.
+                return false;
+            }
+            if owner.starts_with("Landroidx/core/view/") {
+                // No host interception of any kind is keyed on core/view
+                // classes (no jdk module arms, no register_host sites, no
+                // fastpath machinery) — MenuHostHelper/ViewCompat are pure
+                // dex library code, so the compiled lane mirrors the
+                // interpreter exactly. Largest single K-9 miss family
+                // (MenuHostHelper.get ~33k/window).
+                return false;
             }
             if owner.starts_with("Landroidx/compose/ui/node/") {
                 // LayoutNode/NodeCoordinator methods are pure dex layout
@@ -57903,6 +58032,76 @@ mod aot_invoke_tests {
     }
 
     #[test]
+    fn aot_lane_core_view_carveout() {
+        method_flags("Landroidx/core/view/MenuHostHelper;", "leaf", 0x9);
+        method_flags("Lbench/CoreViewRunner;", "call", 0x9);
+        let node = C {
+            ext: false,
+            class: "Landroidx/core/view/MenuHostHelper;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "leaf",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x5012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "Lbench/CoreViewRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "call",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x0071, 0xeeee, 0x0000,
+                    0x000a,
+                    0x000f,
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[node, runner]);
+        let leafm = ix.m("Landroidx/core/view/MenuHostHelper;", "leaf") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0xeeee {
+                bytes[i..i + 2].copy_from_slice(&leafm.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 2, "leaf and runner must compile");
+        assert!(matches!(vm.run("Lbench/CoreViewRunner;", "call", &[]), Ok(Some(V::I32(5)))));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_lane_hits.set(0);
+        let r = vm.run("Lbench/CoreViewRunner;", "call", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(r, Ok(Some(V::I32(5)))));
+        assert_eq!(
+            vm.aot_lane_hits.get(), 1,
+            "androidx/core/view dex implementations must lane through tier-3 (stage 42 carve-out)"
+        );
+    }
+
+    #[test]
     fn aot_lane_compose_ui_node_carveout() {
         method_flags("Landroidx/compose/ui/node/LayoutNode;", "leaf", 0x9);
         method_flags("Lbench/UiNodeRunner;", "call", 0x9);
@@ -58192,6 +58391,229 @@ mod aot_invoke_tests {
         assert_eq!(
             vm.aot_fp_lane_hits.get(), 2,
             "host-backed java.lang.String receivers must convert through fp19/fp46"
+        );
+    }
+
+    #[test]
+    fn aot_fp_stage41_arraycopy_reference_arrays() {
+        // fp93 must convert same-type reference array copies through the
+        // lane: String[] -> String[] region copies exactly, overlapping
+        // self-copies behave as-if-through-temporary, lane hit counted.
+        method_flags("Ljava/lang/System;", "arraycopy", 0x9);
+        method_flags("LFp41Runner;", "runCopy", 0x9);
+        let sys_stub = C {
+            ext: false,
+            class: "Ljava/lang/System;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "arraycopy",
+                lits: &[],
+                ret: "V",
+                params: &["Ljava/lang/Object;", "I", "Ljava/lang/Object;", "I", "I"],
+                is_virtual: false,
+                regs: 5,
+                ins: 5,
+                outs: 0,
+                insns: vec![0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp41Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "runCopy",
+                    lits: &[],
+                    ret: "V",
+                    params: &["Ljava/lang/Object;", "I", "Ljava/lang/Object;", "I", "I"],
+                    is_virtual: false,
+                    regs: 5,
+                    ins: 5,
+                    outs: 5,
+                    insns: vec![
+                        0x0574, 0x9999, 0x0000, // invoke-static/range {v0..v4}, System;.arraycopy
+                        0x000e,               // return-void
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[sys_stub, runner]);
+        let acm = ix.m("Ljava/lang/System;", "arraycopy") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x9999 {
+                bytes[i..i + 2].copy_from_slice(&acm.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 1, "runner must compile");
+        let mk = |vm: &mut crate::Vm, items: &[&str]| {
+            let vs: Vec<crate::V> = items.iter().map(|t| jdk::jdynstr(vm, t)).collect();
+            vm.alloc_array("[Ljava/lang/String;", vs)
+        };
+        let sa = mk(&mut vm, &["a", "b", "c", "d"]);
+        let da = mk(&mut vm, &["w", "x", "y", "z"]);
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let rc = vm.run(
+            "LFp41Runner;",
+            "runCopy",
+            &[sa, crate::V::I32(1), da, crate::V::I32(2), crate::V::I32(2)],
+        );
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(rc.is_ok(), "runCopy: {rc:?}");
+        let read = |vm: &crate::Vm, arr: crate::V, i: usize| -> String {
+            if let crate::V::Ref(h) = arr {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get(h) {
+                    return jdk::sv(vm, data.get(i).copied().unwrap_or(crate::V::Ref(0)))
+                        .unwrap_or_default();
+                }
+            }
+            String::new()
+        };
+        assert_eq!(read(&vm, da, 2), "b", "dest[2] copied from src[1]");
+        assert_eq!(read(&vm, da, 3), "c", "dest[3] copied from src[2]");
+        assert_eq!(read(&vm, da, 0), "w", "untouched prefix");
+        // overlapping self-copy through the same lane path: shift right by one
+        let sa2 = mk(&mut vm, &["a", "b", "c", "d"]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        let r2 = vm.run(
+            "LFp41Runner;",
+            "runCopy",
+            &[sa2, crate::V::I32(0), sa2, crate::V::I32(1), crate::V::I32(3)],
+        );
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(r2.is_ok(), "overlap runCopy: {r2:?}");
+        assert_eq!(read(&vm, sa2, 0), "a", "self-copy slot0");
+        assert_eq!(read(&vm, sa2, 1), "a", "overlap replicates source not smeared");
+        assert_eq!(read(&vm, sa2, 2), "b", "overlap slot2");
+        assert_eq!(read(&vm, sa2, 3), "c", "overlap slot3");
+        assert_eq!(
+            vm.aot_fp_lane_hits.get(), 2,
+            "same-type reference arraycopy must convert through fp93"
+        );
+    }
+
+    #[test]
+    fn aot_fp_stage40_stringbuilder_charat_length_lanes() {
+        method_flags("Ljava/lang/StringBuilder;", "charAt", 0x1);
+        method_flags("Ljava/lang/StringBuilder;", "length", 0x1);
+        method_flags("LFp40Runner;", "callCharAt", 0x9);
+        method_flags("LFp40Runner;", "callLength", 0x9);
+        let sb_stub = C {
+            ext: false,
+            class: "Ljava/lang/StringBuilder;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "charAt",
+                    lits: &[],
+                    ret: "C",
+                    params: &["I"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "length",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+            ],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp40Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "callCharAt",
+                    lits: &[],
+                    ret: "I",
+                    params: &["Ljava/lang/StringBuilder;", "I"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x206e, 0x9999, 0x0021, // invoke-virtual {v1, v2}, StringBuilder;.charAt
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "callLength",
+                    lits: &[],
+                    ret: "I",
+                    params: &["Ljava/lang/StringBuilder;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x106e, 0x8888, 0x0001, // invoke-virtual {v1}, StringBuilder;.length
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[sb_stub, runner]);
+        let cam = ix.m("Ljava/lang/StringBuilder;", "charAt") as u16;
+        let lem = ix.m("Ljava/lang/StringBuilder;", "length") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x9999 => bytes[i..i + 2].copy_from_slice(&cam.to_le_bytes()),
+                0x8888 => bytes[i..i + 2].copy_from_slice(&lem.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 2, "runner methods must compile");
+        let sb = jdk::host(
+            &mut vm,
+            "Ljava/lang/StringBuilder;",
+            crate::value::HostState::StrBuf("hello".to_string()),
+        );
+        let V::Ref(sb) = sb else { panic!("builder ref") };
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let rc = vm.run("LFp40Runner;", "callCharAt", &[V::Ref(sb), V::I32(1)]);
+        let rl = vm.run("LFp40Runner;", "callLength", &[V::Ref(sb)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(rc, Ok(Some(V::I32(101)))), "builder charAt(1)=e: {rc:?}");
+        assert!(matches!(rl, Ok(Some(V::I32(5)))), "builder length=5: {rl:?}");
+        assert_eq!(
+            vm.aot_fp_lane_hits.get(), 2,
+            "StrBuf-backed StringBuilder charAt/length must convert through fp97/fp98"
         );
     }
 
