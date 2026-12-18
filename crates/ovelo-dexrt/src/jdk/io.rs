@@ -9931,13 +9931,45 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                         args.get(3).copied(),
                         name == "write",
                     );
+                    // the file lane bypassed the chain encoding before:
+                    // OutputStreamWriter(filestream, "Shift_JIS") wrote
+                    // utf-8 into the file regardless (same family as
+                    // defects #307-310).
+                    let chain_cs: Option<String> = {
+                        let mut cur = Some(this);
+                        let mut found = None;
+                        let mut hops = 0;
+                        while let Some(h) = cur {
+                            if hops > 8 {
+                                break;
+                            }
+                            hops += 1;
+                            if let Some(V::Ref(cs_h)) = pseudo_get(vm, h, P_WRITER_CS) {
+                                if cs_h != 0 {
+                                    found = Some(v_to_s(vm, V::Ref(cs_h)));
+                                    break;
+                                }
+                            }
+                            cur = match pseudo_get(vm, h, P_DATA) {
+                                Some(V::Ref(n)) if n != 0 => Some(n),
+                                _ => None,
+                            };
+                        }
+                        found
+                    };
+                    let encoded = match &chain_cs {
+                        Some(cs) if !(cs.eq_ignore_ascii_case("utf-8") || cs.eq_ignore_ascii_case("utf8")) => {
+                            crate::jdk::lang::charset_encode(&text, cs)
+                        }
+                        _ => ovelo_dex::utf8_encode_units(&text),
+                    };
                     if let Some(Obj::Host {
                         state: HostState::File(f),
                         ..
                     }) = vm.heap.get_mut(target)
                     {
                         use std::io::Write as _;
-                        let _ = f.write_all(&ovelo_dex::utf8_encode_units(&text));
+                        let _ = f.write_all(&encoded);
                     }
                 }
             } else {

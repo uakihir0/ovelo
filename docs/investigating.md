@@ -60645,3 +60645,5 @@ cont.9298: defect #309 — PrintStream(out, autoflush, charsetName) never captur
 cont.9299: defect #310 — Scanner(InputStream, charset) read bytes as raw-latin1 chars AND never read the charset argument: utf8/utf16 payloads lexed garbage. Fixed to charset-aware decode.
 
 cont.9300: OutputStreamWriter chain charset encoding into byte sinks verified.
+
+cont.9301: defect #311 — file-sink writer lane hardcoded utf-8: OutputStreamWriter(FileOutputStream, "Shift_JIS"/"UTF-16") wrote utf-8 regardless. Fixed with chain P_WRITER_CS lookup in the file write lane (writer lanes 20 green).
