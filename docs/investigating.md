@@ -57869,3 +57869,5 @@ cont.8831: charset encoder unmappable oracle pin.
 
 - com.bbzone.isitprime: typed "97" lands in display field exactly (re-confirmed) but `key enter` twice never triggers the primality verdict — "Please enter a number" hint persists. IME-action/evaluator path dead; input-injection key events reach keylisteners but not whatever evaluator trigger the app uses (TextWatcher-on-imeAction family). Still uncounted.
 - app.agneldev.kochitransitgo: clickview "FIND METROS" hit=true but no navigation — both stations default to same value so validation no-ops, or result wedge. Layout heavily overlapping (title/field collision). Uncounted.
+
+cont.8832: utf-8 width oracle pin — astral 4-byte exact.

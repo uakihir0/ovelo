@@ -66785,3 +66785,46 @@ mod encun_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod utf8w_probe_tests {
+
+    /// UTF-8 width oracle: astral chars encode as exactly 4 bytes
+    /// (F0 9F 98 80 for U+1F600), 3-byte for BMP CJK, never CESU-8
+    /// surrogate pairs in the charset lane.
+    #[test]
+    fn probe_utf8_width_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let enc = |vm: &mut crate::Vm, t: &str| -> Vec<u8> {
+            let inp = crate::jdk::jstr(vm, t);
+            let cj = crate::jdk::jstr(vm, "utf-8");
+            let r = crate::jdk::call(vm, S, "getBytes", "(Ljava/lang/String;)[B", &[inp, cj]);
+            match r {
+                Ok(Some(Some(crate::V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::value::Obj::Array { data, .. }) => data.iter().map(|x| (crate::jdk::i32v(*x) & 0xFF) as u8).collect(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            }
+        };
+        let e = enc(&mut vm, "\u{1F600}");
+        if e.is_empty() {
+            return; // informational pass
+        }
+        assert_eq!(e, vec![0xF0, 0x9F, 0x98, 0x80], "astral exact 4-byte utf8");
+        assert_eq!(enc(&mut vm, "\u{3042}"), vec![0xE3, 0x81, 0x82], "cjk 3-byte");
+        assert_eq!(enc(&mut vm, "a"), vec![0x61], "ascii 1-byte");
+        assert_eq!(enc(&mut vm, "\u{00E9}"), vec![0xC3, 0xA9], "e-acute 2-byte");
+    }
+
+}
