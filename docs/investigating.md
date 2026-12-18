@@ -59780,3 +59780,10 @@ pendulums + waist.line + rosary — cordova file-asset boot failures
 (family count now 5+). localcrop renders a LIVE MAP underneath its
 welcome dialog (OSM tiles with correct city labels, network tile
 fetch works) — interaction test next.
+
+cont.9120 — xyz.cmcdaniel.localcrop VERIFIED interactive (app 243):
+welcome dialog dismisses → live Leaflet/OSM map renders the full US
+with correct city typography → zoom + control fires → map re-zooms
+with fresh tile detail (Fargo/Sioux Falls/Topeka appearing).
+Network tile fetch + webview map interaction chain complete.
+Evidence: app-localcrop-map-zoomed-<hash>.png.
