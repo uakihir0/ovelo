@@ -58443,3 +58443,8 @@ cont.8955: readLine EOF edges verified (unterminated tail, no phantom
 after trailing terminator, empty input, single empty line); Scanner
 regex-delimiter behavioral pin (`,\s*` csv shape) passes — defect
 #179's net holds end-to-end.
+
+cont.8956: defect #283 — SimpleDateFormat strict validation was
+month-length-blind: Feb 30 passed the crude 1..=31 day gate. Now
+leap-aware month-length validation (Feb 29 valid in 2024 strict,
+Feb 30 throws). Lenient rollover (Feb 30 → Mar 1) unchanged.

@@ -16778,8 +16778,19 @@ fn parse_date_pattern_lenient(
         let m0 = mo - 1;
         (y + m0.div_euclid(12), m0.rem_euclid(12) + 1, true)
     } else {
+        // defect #283: strict validation was month-length-blind — Feb 30
+        // passed the crude 1..=31 gate. java strict validates the day
+        // against the actual month length (leap-aware for February).
+        let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+        let mlen = match mo {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if leap => 29,
+            2 => 28,
+            _ => 0,
+        };
         let ok = (1..=12).contains(&mo)
-            && (1..=31).contains(&d)
+            && d >= 1 && d <= mlen
             && (0..=23).contains(&h)
             && (0..=59).contains(&mi)
             && (0..=59).contains(&sec);

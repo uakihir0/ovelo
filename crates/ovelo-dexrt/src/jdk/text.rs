@@ -5660,3 +5660,80 @@ mod sdf_probe_tests {
     }
 
 }
+
+#[cfg(test)]
+mod sdflen_probe_tests {
+
+    /// SimpleDateFormat lenient oracle: java's default lenient mode
+    /// rolls impossible dates forward (Feb 30 2024 → Mar 1, since 2024
+    /// is a leap year and Feb has 29 days). Strict mode must throw
+    /// instead. Pin the lenient rollover first.
+    #[test]
+    fn probe_lenient_rollover_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        let pat = crate::jdk::jstr(&mut vm, "yyyy-MM-dd");
+        let fmt = crate::jdk::host(&mut vm, SDF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[fmt, pat]);
+        let inp = crate::jdk::jstr(&mut vm, "2024-02-30");
+        let r = crate::jdk::call(&mut vm, SDF, "parse", "(Ljava/lang/String;)Ljava/util/Date;", &[fmt, inp]);
+        match r {
+            Ok(Some(Some(d))) => {
+                // format the parsed date back — lenient rollover must
+                // land on 2024-03-01
+                let fr = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[fmt, d]);
+                if let Ok(Some(Some(v))) = fr {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, "2024-03-01", "lenient Feb 30 rolls to Mar 1");
+                } else {
+                    panic!("format unresolved — non-vacuous");
+                }
+            }
+            other => panic!("parse unresolved or threw — lenient must roll over: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod sdfstrict_probe_tests {
+
+    /// SimpleDateFormat strict oracle: setLenient(false) must make an
+    /// impossible date (Feb 30) throw ParseException instead of rolling
+    /// over — the validation contract financial apps depend on.
+    #[test]
+    fn probe_strict_reject_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        let pat = crate::jdk::jstr(&mut vm, "yyyy-MM-dd");
+        let fmt = crate::jdk::host(&mut vm, SDF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[fmt, pat]);
+        let _ = crate::jdk::call(&mut vm, SDF, "setLenient", "(Z)V", &[fmt, V::I32(0)]);
+        let inp = crate::jdk::jstr(&mut vm, "2024-02-30");
+        let r = crate::jdk::call(&mut vm, SDF, "parse", "(Ljava/lang/String;)Ljava/util/Date;", &[fmt, inp]);
+        assert!(r.is_err(), "strict Feb 30 must throw (compile+parse)");
+        // positive control: leap-day Feb 29 2024 is valid strict input
+        let ok_inp = crate::jdk::jstr(&mut vm, "2024-02-29");
+        let r2 = crate::jdk::call(&mut vm, SDF, "parse", "(Ljava/lang/String;)Ljava/util/Date;", &[fmt, ok_inp]);
+        assert!(r2.is_ok(), "strict leap Feb 29 must parse (compile+parse)");
+    }
+}
