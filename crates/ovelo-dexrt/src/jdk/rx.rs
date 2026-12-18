@@ -5261,3 +5261,22 @@ mod gclust_probe_tests {
         assert_eq!(m3[1].unwrap_or(0) - m3[0].unwrap_or(0), 2, "crlf is one cluster");
     }
 }
+
+#[cfg(test)]
+mod lbreak_probe_tests {
+
+    /// \R oracle: matches \r\n as ONE unit (never half a pair), plus
+    /// lone \r / \n / NEL / line+paragraph separators — the any-linebreak
+    /// class multi-line text splitting depends on.
+    #[test]
+    fn probe_linebreak_class_oracle() {
+        let rx = super::Rx::compile("\\R").expect("compile");
+        let t: Vec<char> = "\r\n".chars().collect();
+        let m = rx.find(&t, 0, 0, t.len()).expect("match");
+        assert_eq!(m[1].unwrap_or(0) - m[0].unwrap_or(0), 2, "crlf consumed as unit");
+        let t2: Vec<char> = "\n".chars().collect();
+        assert!(rx.find(&t2, 0, 0, t2.len()).is_some(), "lone lf matches");
+        let t3: Vec<char> = "\r".chars().collect();
+        assert!(rx.find(&t3, 0, 0, t3.len()).is_some(), "lone cr matches");
+    }
+}
