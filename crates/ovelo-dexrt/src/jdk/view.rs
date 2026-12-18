@@ -25454,6 +25454,20 @@ fn dispatch_key_inner(
                     return Ok(true);
                 }
             }
+            // AOSP routes BACK to the focused window first: a showing
+            // dialog consumes it and dismisses itself. Without this the
+            // key fell straight through to the activity finish, killing
+            // apps whose onboarding/config dialogs were up (meshkachoutility,
+            // LoanPro family).
+            while let Some(&top) = vm.open_dialogs.last() {
+                // Skip entries whose root was already torn down out of
+                // band (activity finish cascades don't always dismiss).
+                if matches!(pseudo_get(vm, top, P_POPUP_ROOT), Some(V::Ref(r)) if r != 0) {
+                    dialog_dismiss(vm, top);
+                    return Ok(true);
+                }
+                vm.open_dialogs.pop();
+            }
             let _ = vm.call_virtual(vm.cur_activity, "onBackPressed", &[]);
         }
         return Ok(true);
@@ -31491,6 +31505,9 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     // set; only a dismiss arriving *after* this point (during onCreate
     // or the content scan) aborts the show.
     pseudo_set(vm, dialog, P_DIALOG_DISMISSED, V::I32(0));
+    if !vm.open_dialogs.contains(&dialog) {
+        vm.open_dialogs.push(dialog);
+    }
     let explicit = match pseudo_get(vm, dialog, P_CONTENT) {
         Some(V::Ref(h)) if h != 0 => Some(h),
         _ => match pseudo_get(vm, dialog, P_DIALOG_CONTENT) {
@@ -31758,6 +31775,7 @@ pub(crate) fn dialog_dismiss(vm: &mut Vm, dialog: u32) {
     if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] dialog_dismiss enter h{dialog}");
     }
+    vm.open_dialogs.retain(|d| *d != dialog);
     pseudo_set(vm, dialog, P_DIALOG_DISMISSED, V::I32(1));
     let root = match pseudo_get(vm, dialog, P_POPUP_ROOT) {
         Some(V::Ref(r)) if r != 0 => r,

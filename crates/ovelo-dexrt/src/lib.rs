@@ -4153,6 +4153,10 @@ pub struct Vm {
     /// them when the receiver's own subtree misses (appcompat decor is
     /// built dex-side, outside our synthetic window decor).
     pub view_roots: Vec<u32>,
+    /// Handles of dialogs currently showing (push on dialog_show, remove
+    /// on dialog_dismiss) — BACK key dispatch dismisses the topmost
+    /// before falling through to the activity's onBackPressed.
+    pub open_dialogs: Vec<u32>,
     /// First drain pass a still-unadopted view_root was seen at —
     /// lazily stamped by the generation prune. Entries that stay
     /// parentless+frameless past the grace window are vestigial
@@ -5638,6 +5642,7 @@ impl Vm {
             trace_from: std::env::var("OVELO_TRACE_FROM").ok(),
             trace_exec: std::env::var("OVELO_TRACE_EXEC").ok(),
             view_roots: Vec::new(),
+            open_dialogs: Vec::new(),
             view_root_birth: std::collections::HashMap::new(),
             drain_pass: 0,
             inflate_factory: None,
