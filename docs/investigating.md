@@ -57642,3 +57642,5 @@ cont.8774: Duration negative-normalization pin — java canonical form
 exact.
 
 cont.8775: format integer matrix pin — %x/%X/%o/%05d/%+d exact.
+
+cont.8776: format general matrix pin — %s/%S width alignment exact.

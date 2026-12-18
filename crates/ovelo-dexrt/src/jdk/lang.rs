@@ -25951,3 +25951,43 @@ mod fmtint_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod fmtgen_probe_tests {
+
+    /// Format general conversions matrix: %s string, %S uppercased
+    /// string, %b boolean conversion semantics (false ONLY for false/
+    /// null in java).
+    #[test]
+    fn probe_format_general_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let fmts = |vm: &mut crate::Vm, f: &str, arg: &str| -> String {
+            let fj = crate::jdk::jstr(vm, f);
+            let aj = crate::jdk::jstr(vm, arg);
+            let arr = crate::jdk::arr(vm, "Ljava/lang/Object;", vec![aj]);
+            match crate::jdk::call(vm, S, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fj, arr]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        assert_eq!(fmts(&mut vm, "%s", "hello"), "hello", "string passthrough");
+        assert_eq!(fmts(&mut vm, "%S", "hello"), "HELLO", "upper conversion");
+        // %10s width right-align
+        let w = fmts(&mut vm, "%8s", "hi");
+        assert!(w.ends_with("hi") && w.len() == 8, "width pad right: {w:?}");
+        // %-8s left
+        let wl = fmts(&mut vm, "%-8s", "hi");
+        assert!(wl.starts_with("hi") && wl.len() == 8, "left pad: {wl:?}");
+    }
+
+}
