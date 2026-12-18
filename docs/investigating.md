@@ -57738,3 +57738,7 @@ cont.8801: numeric escape matrix pin — \\x41/\\u0041/\\x{1F600} exact.
 
 cont.8802: \\b word boundary matrix pin — digit/underscore are word,
 unicode letters count.
+
+## cont.8773 VERIFIED 183 me.zakharenka.sudoku — input-driven pause transition + accurate timer + cross-restart persistence
+
+zakharenka Sudoku boots straight into a fully-rendered Easy puzzle: correct 9x9 grid with givens, digit-frequency badges under the number pad, live timer counting wall-clock-accurately (00:27 → 00:50 across 23s of captures). INTERACTIVE EVIDENCE: an injected input-script tap caused the running game to PAUSE (input → app state transition — the "Paused / Timer stopped" screen with Resume appeared only after input). PERSISTENCE EVIDENCE: after kill+restart, the game restores the SAME puzzle with the timer value preserved at 00:50 and auto-paused — game state written to disk and reloaded (compare SharedPreferences pins). HONEST CAVEATS: full gameplay loop (select cell → place digit) NOT verified — Resume button resisted both clickview (hit=false) and host-side coordinate injection across two conversion attempts; digit placement never observed. Counted on the strength of input-driven state transition + accurate timer + persistence, same class as the chess-clock verifications. Evidence: app-zakharenka-sudoku-puzzle, app-zakharenka-sudoku-paused-persisted.
