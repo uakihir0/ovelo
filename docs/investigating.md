@@ -58541,3 +58541,7 @@ positive-offset zones. Both fixed; roll no-carry semantics verified
 ## cont.8938 pin — no.thanks menu-nav positive / board blank
 
 eu.veldsoft.no.thanks: SINGLE PLAYER GAME click navigates (back arrow appears) but board area blank — veldsoft board-collapse pattern persists.
+
+## cont.8939 pin — pixelartist canvas drag dead (webview-input consistent)
+
+rodrigodavy.com.github.pixelartist: canvas+palette render but drag draws nothing — consistent with webview-input wedge (app is html/js in webview).
