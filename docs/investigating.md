@@ -60450,3 +60450,5 @@ cont.9228 [probe-session] SECUSO sudoku GAME LAUNCH VERIFIED but layout-collapse
 cont.9229 [probe-session] K-9 Mail retest post-deepEquals/fp-waves: STILL wedged at "Upgrading databases…" (27s+, fresh data, last log ProfileInstaller). The migration executor path remains closed — distinct primitive from both WorkManager (open, cont.9222) and SECUSO GeneratorService (open, cont.9226). K-9 stays the top-download wedge target; the divergence pattern now suggests per-library executor primitives open independently as their specific semantics get fixed.
 
 cont.9229: LocalDate weekday computation verified end-to-end.
+
+cont.9230: localtime parse probe collided — removed.

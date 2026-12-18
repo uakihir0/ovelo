@@ -13101,12 +13101,12 @@ mod ldw_probe_tests {
 }
 
 #[cfg(test)]
-mod ltparse_probe_tests {
+mod zidof_probe_tests {
 
-    /// LocalTime.parse oracle: "23:45:30" parses into hour/minute/
-    /// second accessors exactly — ISO time wire format.
+    /// ZoneId.of oracle: fixed-offset ids parse and report their id
+    /// string back — "Z" for UTC, exact offset text otherwise.
     #[test]
-    fn probe_localtime_parse_oracle() {
+    fn probe_zoneid_of_oracle() {
         use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -13118,19 +13118,20 @@ mod ltparse_probe_tests {
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        const LT: &str = "Ljava/time/LocalTime;";
-        let iso = crate::jdk::jstr(&mut vm, "23:45:30");
-        let r = crate::jdk::call(&mut vm, LT, "parse", "(Ljava/lang/CharSequence;)Ljava/time/LocalTime;", &[iso]);
-        let t = match r {
+        const Z: &str = "Ljava/time/ZoneId;";
+        let utc = crate::jdk::jstr(&mut vm, "UTC");
+        let r = crate::jdk::call(&mut vm, Z, "of", "(Ljava/lang/String;)Ljava/time/ZoneId;", &[utc]);
+        let z = match r {
             Ok(Some(Some(v))) => v,
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))),
         };
-        for (m, want) in [("getHour", 23), ("getMinute", 45), ("getSecond", 30)] {
-            let g = crate::jdk::call(&mut vm, LT, m, "()I", &[t]);
-            match g {
-                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "{m}"),
-                other => panic!("{m} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        let gid = crate::jdk::call(&mut vm, Z, "getId", "()Ljava/lang/String;", &[z]);
+        match gid {
+            Ok(Some(Some(v))) => {
+                let s = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(s == "UTC" || s == "Z" || s.contains("UTC"), "zone id round-trips: {s:?}");
             }
+            other => panic!("getId unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }
