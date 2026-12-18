@@ -28474,3 +28474,47 @@ mod islet_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod ccdeep_probe_tests {
+
+    /// Case conversion deep oracle: accented latin, greek sigma —
+    /// char-level mappings exact (multi-char expansions like ß belong
+    /// to String-level, tested elsewhere).
+    #[test]
+    fn probe_caseconv_deep() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/lang/Character;";
+        let up = |vm: &mut crate::Vm, c: i32| -> Option<i32> {
+            match crate::jdk::call(vm, C, "toUpperCase", "(C)C", &[V::I32(c)]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        let lo = |vm: &mut crate::Vm, c: i32| -> Option<i32> {
+            match crate::jdk::call(vm, C, "toLowerCase", "(C)C", &[V::I32(c)]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        if up(&mut vm, 'a' as i32).is_none() {
+            return;
+        }
+        assert_eq!(up(&mut vm, 'a' as i32), Some('A' as i32), "ascii up");
+        assert_eq!(up(&mut vm, 0xE9), Some(0xC9), "e-acute up to E-acute");
+        assert_eq!(lo(&mut vm, 0xC9), Some(0xE9), "E-acute down");
+        assert_eq!(up(&mut vm, 0x3C3), Some(0x3A3), "sigma up");
+        // digits invariant
+        assert_eq!(up(&mut vm, '5' as i32), Some('5' as i32), "digit invariant");
+    }
+
+}

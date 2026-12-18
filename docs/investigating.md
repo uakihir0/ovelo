@@ -57905,3 +57905,5 @@ Fresh probe binary with lane fixes through 19:18: clickview 7/+/5 ALL hit=true a
 cont.8840: Character.getType matrix oracle pin.
 
 cont.8841: isLetter astral oracle pin.
+
+cont.8842: case conversion deep oracle pin.
