@@ -59556,3 +59556,5 @@ cont.9125: cursor iteration verified — query-order walk, exact count.
 
 cont.9126: cursor column-index resolution verified — projection order,
 unknown -1.
+
+cont.9127: column type fidelity verified — REAL/INTEGER exactness.
