@@ -59266,3 +59266,6 @@ return the original char. String-level expansion was already correct.
 
 ## cont.9060 createTempDirectory overload fix + ODR chain nearly complete — native accept4 is the last wall
 Fixed nio Files.createTempDirectory overload discrimination (dir-first vs prefix-first by arg shape). at.tomtasche.reader chain after BOTH fixes (provider meta-data + tempdir): picker deliver → copy into CORRECT cache tempdir (verified on host fs: files/data/local/ovelo/cache/cache.<ts>.-<pid>-0/cached-file.tmp) → FileProvider.getUriForFile SUCCEEDS (no exception) → app transitions to document viewer screen with search/menu FABs. REMAINING WEDGE: document conversion is NATIVE — libodr_jni.so loads but elf.unresolved: accept4, and conversion never completes (blank page). accept4 shim candidate for the native lane. ALSO missing: nio Files.createTempFile overload family — check stubdbg; same discrimination shape applies. NOT verified: tomtasche (blank render).
+
+cont.9071: dotted-I width preservation verified — regression for the
+#293 fix's second expansion case.

@@ -32569,3 +32569,61 @@ mod eszett_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod idot_probe_tests {
+
+    /// Turkish dotted-capital-I oracle: char-level toLowerCase of
+    /// İ (U+0130) is width-preserving — the full mapping i̇ is
+    /// two chars so java returns İ unchanged, same rule as ß.
+    #[test]
+    fn probe_dotted_i_width_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CH: &str = "Ljava/lang/Character;";
+        let r = crate::jdk::call(&mut vm, CH, "toLowerCase", "(C)C", &[V::I32(0x0130)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0x0130, "dotted I width-preserved"),
+            other => panic!("toLowerCase unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod sigma_probe_tests {
+
+    /// Greek sigma contextual lowercase oracle: Σ lowercases to ς
+    /// (final) at a word end and σ elsewhere — java implements the
+    /// context-sensitive final-sigma rule in String.toLowerCase.
+    #[test]
+    fn probe_sigma_contextual_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        // word-final sigma — ΟΣ → ος
+        let t1 = crate::jdk::jstr(&mut vm, "\u{039f}\u{03a3}");
+        let r1 = crate::jdk::call(&mut vm, STR, "toLowerCase", "()Ljava/lang/String;", &[t1]);
+        match r1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "\u{03bf}\u{03c2}", "final sigma"),
+            other => panic!("toLowerCase unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
