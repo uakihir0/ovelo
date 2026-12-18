@@ -60622,3 +60622,12 @@ cont.9291: binarysearch probe collided heavily (3 lanes) — removed.
 cont.9292: defects #305/#306 — DataOutput writeFloat/writeDouble serialized the NUMERIC VALUE truncated to integer width instead of the IEEE-754 bit pattern (1.0 wrote integer-1 bytes), in both the stream and file lanes; and the DataInput typed read lane returned integer bit patterns for readFloat/readDouble (the RAF read lane same). Every float/double serialized through DataOutput/RandomAccessFile corrupted on write AND read — binary protocols (sensors, game state, protobuf-adjacent framing) all broken. Fixed bit-pattern reinterpretation in all four lanes; full write→read roundtrip pinned (1.0 = 3FF0000000000000).
 
 cont.9293: defect #307 — ByteArrayOutputStream.toString(charsetName) ignored the charset and lossy-utf8-decoded: UTF-16BE/Shift_JIS payloads came out mojibake. Fixed to decode through the named charset.
+
+### cont.9272
+psyjournal: 4-step disclaimer onboarding (all checkboxes via tapview + Continue) COMPLETES to main; bottom nav Stats/Journal/Drugs/Safer/Settings switches; Drugs tab renders full OFFLINE substance database (aliases, category chips — 2C-B: Nexus/Bees correct). NOT COUNTED: substance rows input-dead (nested wedge, clickview bypass ineffective on compose), + Ingestion FAB dead — no core mutation completable. Same honesty bar as ibdjournal. Harness lesson: tapview outperforms fixed coords when layout reflows mid-script (checkbox text rewrap shifted y-positions; fixed-coordinate taps toggled wrong boxes).
+
+### cont.9273
+milelog: home renders high-fidelity (mileage overview, pie chart placeholder, category legend, transactions section); + center button FIRES — speed-dial bottomsheet opens with Add trip/Add expense/Add revenue/Log a service and X rotation. NOT COUNTED: bottomsheet contents input-dead (Add trip tapview no-op — canonical nested wedge). osrswiki: online wiki, "Home temporarily unavailable", bottom nav layout collapsed. subread.dictionary: user-import-only dictionaries, skip. slashfacts/nooto: blank scaffolds ~14k. palimpsest/monostr: no window.
+
+### cont.9274
+DISK STRUCTURAL FIX: target/debug/deps deleted and rebuilt — target shrank 14G→6.1G, free space 353Mi→7.6Gi. Store apks corpus (14G) remains untouchable but build-artifact bloat is now controlled. Full rebuild takes only ~1min (parallel compile).
