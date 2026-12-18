@@ -60280,3 +60280,12 @@ wedge than hit-frame).
 cont.9203: vacuous resourcebundle probe removed — the match on both Ok
 and Err asserted nothing (vacuity anti-pattern); ResourceBundle needs
 app-resource fixtures to pin meaningfully.
+
+cont.9200 — SECUSO content-collapse wedge RESOLVED by lane work:
+privacyfriendlyshoppinglist onboarding renders fully (Welcome page,
+cart icon, dots), NEXT advances at EXACT aim, main activity reached
+(Shopping List title + drawer opens with all entries) — but FAB
+unreachable (bottom-anchor +56 off-window). privacyfriendlynotes/
+sudoku onboardings render. sudoku: NEW GAME dead with 'Levels
+available: 0' — level generation is async-worker wedge family.
+ruler: boots straight to correct measurement scale render.
