@@ -59916,3 +59916,9 @@ cont.9137 — com.bombfork.opensecretsanta VERIFIED interactive
 confirmed working) → seeded assignment generation → admin link +
 per-participant links all emitted. Deterministic offline crypto chain.
 paynoway/luke.kfz cordova file-asset family.
+
+cont.9138 — app.hexodus.ios VERIFIED interactive GAME (app 259):
+spherical hex-grid minesweeper — tap reveals cells with correct cascade
+expansion, mine-count numbers (1/2/3) computed on the sphere surface,
+timer starts on first reveal, undo button appears. gassenarbeit
+cordova file-asset family.
