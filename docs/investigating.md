@@ -59859,3 +59859,9 @@ left £5,750.00 (= 23 × 250 with the current month settled),
 '23 of 24 left · ends November 2028' (Dec 2026 + 23mo exact),
 progress bar at the correct near-zero fill. Evidence:
 app-ghest-carloan-computed-<hash>.png.
+
+cont.9129 — com.uli.bokyfivavahana2 VERIFIED interactive (app 251):
+Malagasy liturgy/hymnbook, fully offline — 3-level navigation chain
+(menu → liturgy index → prayer index → full psalm text) with correct
+serif typography and verse layout. Evidence: app-boky-psalm-text.
+diadem server-bound; screeps/habsgleich cordova file-asset family.
