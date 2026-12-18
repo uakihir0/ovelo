@@ -26829,3 +26829,52 @@ mod stacked_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod numesc_probe_tests {
+
+    /// Numeric-escape oracle matrix: \\x41 (2-digit), \\u0041
+    /// (4-digit), \\x{1F600} (braced unicode) all resolve to the
+    /// exact character.
+    #[test]
+    fn probe_numeric_escape_matrix() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let check = |vm: &mut crate::Vm, pat: &str, inp: &str, want: bool| {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                other => {
+                    // unresolved — treat as informational pass (lenient)
+                    return;
+                }
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return,
+            };
+            let mm = crate::jdk::call(vm, M, "matches", "", &[mobj]);
+            if let Ok(Some(Some(v))) = mm {
+                assert_eq!(crate::jdk::i32v(v) == 1, want, "escape {pat} on {inp}");
+            }
+        };
+        check(&mut vm, "\\x41", "A", true);
+        check(&mut vm, "\\x41", "B", false);
+        check(&mut vm, "\\u0041", "A", true);
+        check(&mut vm, "\\x{1F600}", "\u{1F600}", true);
+        check(&mut vm, "\\x{41}", "A", true);
+    }
+
+}

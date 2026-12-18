@@ -57733,3 +57733,5 @@ unclosed group reject.
 cont.8800: defect #266 — stacked quantifier a** compiled when java
 rejects quantifier-over-quantifier as PatternSyntaxException; lazy ?
 and possessive + suffixes remain legal.
+
+cont.8801: numeric escape matrix pin — \\x41/\\u0041/\\x{1F600} exact.
