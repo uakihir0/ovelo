@@ -2506,6 +2506,18 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
         V::F64(f) => fmt_f64(f),
         V::Ref(h) => match vm.heap.get(h) {
             Some(Obj::Str(t)) => t.clone(),
+            Some(Obj::Array { elem, .. }) => {
+                // java array identity string — `[Ljava.lang.String;@hex`
+                // for reference arrays, `[I@hex` / `[B@hex` style for
+                // primitives. Never element contents: logging an array
+                // must look like the JDK's diagnostic form.
+                let typepart = if elem.len() == 1 {
+                    elem.clone()
+                } else {
+                    elem.replace('/', ".")
+                };
+                return format!("[{typepart}@{h:x}");
+            }
             Some(Obj::Host { desc, state, .. }) => {
                 if desc == "Ljava/math/BigInteger;" {
                     return math::big_integer_to_string(vm, h, 10);
@@ -2692,7 +2704,6 @@ pub(crate) fn v_to_s(vm: &mut Vm, v: V) -> String {
                 let d = vm.type_desc_of(*type_idx).unwrap_or_else(|_| "?".into());
                 format!("class {}", d.trim_start_matches('L').trim_end_matches(';'))
             }
-            Some(Obj::Array { elem, .. }) => format!("[{elem}@{h:x}"),
             None => format!("ref@{h:x}"),
         },
     }

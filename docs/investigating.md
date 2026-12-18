@@ -60576,3 +60576,5 @@ cont.9267 [probe-session] count 277->278: (278) com.vectorlogic.blackjackcounter
 cont.9273: 16 more scripts exact — Bengali/Tamil/Telugu/Kannada/Malayalam/Gujarati/Gurmukhi/Oriya/Sinhala/Myanmar/Khmer/Lao/Tibetan/Mongolian/Ethiopic/Cherokee tables generated and keyed; differential fuzz now covers 29 scripts x ~24 hit/miss vectors each, all matching the oracle.
 
 cont.9274: GB9b prepend forward-glue implemented — arabic number signs and kin glue to the following base char. \X now covers GB3/4/5/6/7/8/9/9a/9b/11/12/13 — the effective UAX#29 surface for real-world text.
+
+cont.9275: defect #304 — String.valueOf's array arm was signature-blind: it UTF-16-decoded ANY array as char[], so valueOf(Object) handed a String[]/int[] rendered garbage-or-empty instead of the `[Ljava.lang.String;@hash` identity form. Fixed by gating the decode on the ([C overload signatures; array identity rendering now emits dotted reference descriptors (the duplicate slash-form arm removed).

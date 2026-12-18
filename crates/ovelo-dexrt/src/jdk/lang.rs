@@ -2684,7 +2684,12 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                     .unwrap_or_default(),
                 V::I32(b) if p.first() == Some(&"Z") => (b != 0).to_string(),
                 V::Ref(h) => match vm.heap.get(h) {
-                    Some(Obj::Array { data, .. }) => {
+                    // char-array decode applies ONLY to the char[]
+                    // overloads — valueOf(Object) handed a String[] must
+                    // render the array identity form, not UTF-16-decode
+                    // garbage (the signature-blind reading emptied every
+                    // non-char array log line).
+                    Some(Obj::Array { data, .. }) if sig.starts_with("([C") => {
                         let a = args.get(1).map(|v| i32v(*v) as usize).unwrap_or(0);
                         let n = args.get(2).map(|v| i32v(*v) as usize).unwrap_or(usize::MAX);
                         let units: Vec<u16> = data
@@ -32855,5 +32860,37 @@ mod pbyt_probe_tests {
         let j128 = crate::jdk::jstr(&mut vm, "128");
         let r2 = crate::jdk::call(&mut vm, B, "parseByte", "(Ljava/lang/String;)B", &[j128]);
         assert!(r2.is_err(), "overflow throws");
+    }
+}
+
+#[cfg(test)]
+mod arrs_probe_tests {
+
+    /// Array toString oracle: java arrays render as
+    /// `[Ljava.lang.String;@<hex-hash>` — the type-bracket plus identity
+    /// hash, never element contents.
+    #[test]
+    fn probe_array_tostring_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/lang/String;";
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/String;", vec![]);
+        let r = crate::jdk::call(&mut vm, ST, "valueOf", "(Ljava/lang/Object;)Ljava/lang/String;", &[arr]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let t = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(t.starts_with("[Ljava.lang.String;@"), "array identity form: {t:?}");
+            }
+            other => panic!("valueOf unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
     }
 }
