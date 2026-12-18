@@ -60125,3 +60125,5 @@ runs synchronously per request and blocks first paint past the
 watchdog; (3) onPageFinished never reaches the guest WebViewClient for
 these loads. The error dialog itself renders through the dex view
 system (overlapping text artifact visible) not the webview.
+
+cont.9189: Collectors.toList materialization verified.

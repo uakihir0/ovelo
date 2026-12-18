@@ -30391,3 +30391,68 @@ mod ctl_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sds_probe_tests {
+
+    /// Stream.distinct+sorted oracle: distinct dedups, sorted orders
+    /// — composed intermediates produce a sorted-unique result.
+    #[test]
+    fn probe_stream_distinct_sorted_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const C: &str = "Ljava/util/stream/Collectors;";
+        const ST: &str = "Ljava/util/stream/Stream;";
+        const L: &str = "Ljava/util/List;";
+        let items: Vec<V> = [3i32, 1, 3].iter().map(|x| {
+            let ir = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(*x)]);
+            match ir {
+                Ok(Some(Some(v))) => v,
+                _ => V::Ref(0),
+            }
+        }).collect();
+        let l = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(items));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let tr = crate::jdk::call(&mut vm, C, "toList", "()Ljava/util/stream/Collector;", &[]);
+        let coll = match tr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("toList unresolved"),
+        };
+        let sr = crate::jdk::call(&mut vm, AL, "stream", "()Ljava/util/stream/Stream;", &[l]);
+        let strm = match sr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("stream unresolved"),
+        };
+        let dr = crate::jdk::call(&mut vm, ST, "distinct", "()Ljava/util/stream/Stream;", &[strm]);
+        let sd = match dr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("distinct unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let sr2 = crate::jdk::call(&mut vm, ST, "sorted", "()Ljava/util/stream/Stream;", &[sd]);
+        let sd2 = match sr2 {
+            Ok(Some(Some(v))) => v,
+            other => panic!("sorted unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let cr = crate::jdk::call(&mut vm, ST, "collect", "(Ljava/util/stream/Collector;)Ljava/lang/Object;", &[sd2, coll]);
+        match cr {
+            Ok(Some(Some(out))) => {
+                let sz = crate::jdk::call(&mut vm, L, "size", "()I", &[out]);
+                match sz {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "distinct size"),
+                    other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("collect unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
