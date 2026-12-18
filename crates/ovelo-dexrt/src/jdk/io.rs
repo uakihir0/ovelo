@@ -7067,11 +7067,21 @@ fn url_input_stream(vm: &mut Vm, url: &str) -> Rt<V> {
 // ---------------------------------------------------------------------
 // PrintStream / PrintWriter — mirror to stderr
 
-fn print_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+fn print_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "print" | "println" => {
             let mut t = if args.len() > 1 {
-                v_to_s(vm, args[1])
+                if sig.starts_with("(Z)") {
+                    // booleans print as true/false, never 1/0 — the value
+                    // arrives as a bare i32 so the sig is the only witness.
+                    if i32v(args[1]) != 0 { "true".to_string() } else { "false".to_string() }
+                } else if sig.starts_with("(C)") {
+                    char::from_u32(i32v(args[1]) as u32)
+                        .map(|c| c.to_string())
+                        .unwrap_or_default()
+                } else {
+                    v_to_s(vm, args[1])
+                }
             } else {
                 String::new()
             };

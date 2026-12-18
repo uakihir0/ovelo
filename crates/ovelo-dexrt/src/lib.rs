@@ -1210,7 +1210,21 @@ fn lane_str_handle(vm: &Vm, h: u32) -> u32 {
     ) {
         if let Some(V::Ref(bh)) = jdk::pseudo_get(vm, h, jdk::P_DATA) {
             if matches!(vm.heap.get(bh), Some(Obj::Str(_))) {
-                return bh;
+                // P_DATA is a general-purpose pseudo: throwables store
+                // their detail message there, exception seeds their
+                // reason strings, and many host objects their payloads.
+                // Only a genuine java.lang.String holder may normalize.
+                let str_desc = match vm.heap.get(h) {
+                    Some(Obj::Host { desc, .. }) => desc == "Ljava/lang/String;",
+                    Some(Obj::Instance { class_idx, .. }) => {
+                        vm.type_desc_rc(*class_idx).ok().as_deref()
+                            == Some("Ljava/lang/String;")
+                    }
+                    _ => false,
+                };
+                if str_desc {
+                    return bh;
+                }
             }
         }
     }
@@ -2166,6 +2180,17 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                             None
                         }
                     }
+                    Some(Obj::Host { desc, .. }) if desc == "Ljava/lang/String;" => {
+                        let bh = lane_str_handle(vm, h);
+                        if bh != h {
+                            match vm.heap.get(bh) {
+                                Some(Obj::Str(t)) => Some(t.clone()),
+                                _ => None,
+                            }
+                        } else {
+                            None
+                        }
+                    }
                     _ => None,
                 };
                 if let Some(a) = rec_str {
@@ -2211,6 +2236,21 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // resolution proof. For Instance receivers every pre-lane
             // host path already answered the handle bits, so the lane is
             // bit-identical once override-shadowing is excluded.
+            if swtm && fp == 103 && nargs == 1 && !null_receiver && kind_tag != 1 {
+                let h = lane_str_handle(vm, raw[0] as u32);
+                let rec_str = match vm.heap.get(h) {
+                    Some(Obj::Str(t)) => Some(t.clone()),
+                    _ => None,
+                };
+                if let Some(t) = rec_str {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return aot_v_bits(V::I32(jdk::lang::java_str_hash(&t)));
+                }
+            }
             if swtm && fp == 90 && nargs == 1 && !null_receiver && kind_tag != 1 {
                 let h = raw[0] as u32;
                 // Obj::Str receiver: the dispatch lands on String.hashCode
@@ -2221,6 +2261,31 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 // keep the identity path below.
                 let rec_str = match vm.heap.get(h) {
                     Some(Obj::Str(t)) => Some(t.clone()),
+                    Some(Obj::Instance { class_idx, .. })
+                        if vm.type_desc_rc(*class_idx).ok().as_deref()
+                            == Some("Ljava/lang/String;") =>
+                    {
+                        let bh = lane_str_handle(vm, h);
+                        if bh != h {
+                            match vm.heap.get(bh) {
+                                Some(Obj::Str(t)) => Some(t.clone()),
+                                _ => None,
+                            }
+                        } else {
+                            None
+                        }
+                    }
+                    Some(Obj::Host { desc, .. }) if desc == "Ljava/lang/String;" => {
+                        let bh = lane_str_handle(vm, h);
+                        if bh != h {
+                            match vm.heap.get(bh) {
+                                Some(Obj::Str(t)) => Some(t.clone()),
+                                _ => None,
+                            }
+                        } else {
+                            None
+                        }
+                    }
                     _ => None,
                 };
                 if let Some(t) = rec_str {
@@ -2785,6 +2850,42 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                                 return 0;
                             }
                         }
+                    }
+                }
+                if afl && fp == 101 && nargs == 5 {
+                    let h = raw[0] as u32;
+                    let (ai, bi) = (raw[1] as i32, raw[2] as i32);
+                    let in_range = ai >= 0 && ai <= bi;
+                    if in_range {
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
+                            if bi as usize <= data.len() {
+                                let v = V::I64(raw[3]);
+                                for e in data.iter_mut().take(bi as usize).skip(ai as usize) {
+                                    *e = v;
+                                }
+                                fp_note(vm);
+                                #[cfg(test)]
+                                {
+                                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                                }
+                                return 0;
+                            }
+                        }
+                    }
+                }
+                if afl && fp == 102 && nargs == 3 {
+                    let h = raw[0] as u32;
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(h) {
+                        let v = V::I64(raw[1]);
+                        for e in data.iter_mut() {
+                            *e = v;
+                        }
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return 0;
                     }
                 }
                 if afl && fp == 74 && nargs == 4 {
@@ -14363,6 +14464,12 @@ impl Vm {
         if s.0 == "Ljava/util/Arrays;" && s.1 == "fill" && s.2 == "([Ljava/lang/Object;IILjava/lang/Object;)V" {
             return 74;
         }
+        if s.0 == "Ljava/util/Arrays;" && s.1 == "fill" && s.2 == "([JIIJ)V" {
+            return 101;
+        }
+        if s.0 == "Ljava/util/Arrays;" && s.1 == "fill" && s.2 == "([JJ)V" {
+            return 102;
+        }
         // HashMap.put: the lane calls the same index-certified map_put the
         // host arm uses — mutation-generation invalidation is structurally
         // preserved. Null-key/value rejection depends on the receiver's
@@ -14521,6 +14628,9 @@ impl Vm {
         // the scaffolding (feeder ~29k/window).
         if s.0 == "Ljava/lang/String;" && s.1 == "intern" && s.2 == "()Ljava/lang/String;" {
             return 95;
+        }
+        if s.0 == "Ljava/lang/String;" && s.1 == "hashCode" && s.2 == "()I" {
+            return 103;
         }
         // SfKind family (encoded 20+kind) — same order as the original memo.
         // TAG SPACE RESERVATION: fp 21..=31 belong to this family
@@ -56583,6 +56693,126 @@ mod aot_invoke_tests {
         assert_eq!(tag("Ljava/util/AbstractMap;", "<init>"), 87, "fp87 allocation");
         assert_eq!(tag("Ljava/lang/Boolean;", "valueOf"), 88, "fp88 allocation");
         assert_eq!(tag("Ljava/io/OutputStream;", "<init>"), 91, "fp91 allocation");
+    }
+
+
+    #[test]
+    fn lane_str_handle_requires_string_desc() {
+        let classes: Vec<C> = vec![C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }];
+        let (bytes, _ix) = build(&classes);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let content = jdk::jstr(&mut vm, "x");
+        let V::Ref(ch) = content else { panic!("content ref") };
+        assert!(matches!(vm.heap.get(ch), Some(Obj::Str(_))), "jstr mints Obj::Str");
+        // non-string host object (throwable-shaped) carrying the same
+        // string in P_DATA: normalization must REFUSE.
+        let thr = jdk::host(&mut vm, "Ljava/lang/Throwable;", crate::value::HostState::Empty);
+        let V::Ref(th) = thr else { panic!("throwable ref") };
+        jdk::pseudo_set(&mut vm, th, jdk::P_DATA, V::Ref(ch));
+        assert_eq!(
+            lane_str_handle(&vm, th), th,
+            "non-string P_DATA carrier must not normalize"
+        );
+        // genuine host-backed string: normalization must fire.
+        let hs = jdk::host(&mut vm, "Ljava/lang/String;", crate::value::HostState::Empty);
+        let V::Ref(hsh) = hs else { panic!("string ref") };
+        jdk::pseudo_set(&mut vm, hsh, jdk::P_DATA, V::Ref(ch));
+        assert_eq!(
+            lane_str_handle(&vm, hsh), ch,
+            "host-backed java.lang.String must normalize to its content"
+        );
+    }
+
+    #[test]
+    fn aot_fp_stage45_long_fill_tags() {
+        fn fill_ix(params: &'static [&'static str], regs: u16) -> (Vec<u8>, u32) {
+            let classes: Vec<C> = vec![C {
+                ext: false,
+                class: "Ljava/util/Arrays;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "fill",
+                    lits: &[],
+                    ret: "V",
+                    params,
+                    is_virtual: false,
+                    regs,
+                    ins: regs,
+                    outs: 0,
+                    insns: vec![0x000e],
+                    tries: vec![],
+                }],
+            }];
+            let (bytes, ix) = build(&classes);
+            (bytes, ix.m("Ljava/util/Arrays;", "fill"))
+        }
+        const RANGED: &[&str] = &["[J", "I", "I", "J"];
+        const PLAIN: &[&str] = &["[J", "J"];
+        let (bytesr, mr) = fill_ix(RANGED, 6);
+        let (bytesp, mp) = fill_ix(PLAIN, 3);
+        let vr = Vm::new(ovelo_dex::DexFile::open(bytesr).unwrap()).unwrap();
+        let vp = Vm::new(ovelo_dex::DexFile::open(bytesp).unwrap()).unwrap();
+        assert_eq!(vr.fastpath_of(crate::gx(0, mr)), 101, "fp101 ranged long fill tag allocation");
+        assert_eq!(vp.fastpath_of(crate::gx(0, mp)), 102, "fp102 plain long fill tag allocation");
+    }
+
+
+    #[test]
+    fn aot_fp_stage46_string_equals_hashcode_tags() {
+        fn str_vm() -> (Vec<u8>, ovelo_dex::testdex::Ix) {
+            let classes: Vec<C> = vec![C {
+                ext: false,
+                class: "Ljava/lang/String;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![
+                    M {
+                        name: "hashCode",
+                        lits: &[],
+                        ret: "I",
+                        params: &[],
+                        is_virtual: true,
+                        regs: 1,
+                        ins: 1,
+                        outs: 0,
+                        insns: vec![0x0012, 0x000f],
+                        tries: vec![],
+                    },
+                    M {
+                        name: "equals",
+                        lits: &[],
+                        ret: "Z",
+                        params: &["Ljava/lang/Object;"],
+                        is_virtual: true,
+                        regs: 2,
+                        ins: 2,
+                        outs: 0,
+                        insns: vec![0x0012, 0x000f],
+                        tries: vec![],
+                    },
+                ],
+            }];
+            build(&classes)
+        }
+        let (bytes, ix) = str_vm();
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let hc = ix.m("Ljava/lang/String;", "hashCode");
+        let eq = ix.m("Ljava/lang/String;", "equals");
+        assert_eq!(vm.fastpath_of(crate::gx(0, hc)), 103, "fp103 hashCode tag allocation");
+        assert_eq!(vm.fastpath_of(crate::gx(0, eq)), 20, "String.equals is already laned as fp20");
     }
 
     #[test]
