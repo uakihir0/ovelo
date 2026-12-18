@@ -58726,3 +58726,6 @@ a documented scope-cut (full UAX#29 segmentation).
 - me.zakharenka.sudoku: boots straight into the saved game now (no resume dialog this time — variance). Board taps DO move the cell selection highlight (input reaches the custom board view!) but selection landed rows away from the aim point — board-internal coordinate mapping off. Digit placement unconfirmed. NEW: timer advanced 00:07→00:40 in ~3s wall — severe clock dilation in this build (was wall-accurate before — possible regression or load artifact).
 - shopwithmom: FAB opens Comparison-entry fragment but the entry form body never materializes (empty fragment) — adapter/form materialization wedge.
 - batch negatives: monocles.chat/jabralibre/passwordmaster/recordtimedroid/skillapp/wikianime — renders or blank, nothing countable, tail dominated by hardware/server-dependent apps.
+
+cont.8985: SequenceInputStream concat verified — reads roll across
+sources transparently.

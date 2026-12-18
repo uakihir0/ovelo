@@ -31983,3 +31983,49 @@ mod cpnav_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod j11_probe_tests {
+
+    /// java-11 String API oracle: isBlank is whitespace-only semantics
+    /// (distinct from isEmpty), repeat concatenates N times, repeat(0)
+    /// is empty — never negative.
+    #[test]
+    fn probe_java11_string_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        let ws = crate::jdk::jstr(&mut vm, "  \t ");
+        let r = crate::jdk::call(&mut vm, STR, "isBlank", "()Z", &[ws]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "whitespace-only isBlank"),
+            other => panic!("isBlank unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let nb = crate::jdk::jstr(&mut vm, " x ");
+        let r2 = crate::jdk::call(&mut vm, STR, "isBlank", "()Z", &[nb]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "non-blank refuses"),
+            other => panic!("isBlank unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let ab = crate::jdk::jstr(&mut vm, "ab");
+        let r3 = crate::jdk::call(&mut vm, STR, "repeat", "(I)Ljava/lang/String;", &[ab, V::I32(3)]);
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "ababab", "repeat(3)"),
+            other => panic!("repeat unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let r4 = crate::jdk::call(&mut vm, STR, "repeat", "(I)Ljava/lang/String;", &[ab, V::I32(0)]);
+        match r4 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "", "repeat(0) empty"),
+            other => panic!("repeat unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
