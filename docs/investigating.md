@@ -59191,3 +59191,6 @@ compile time — AST validation pass added.
 cont.9051: defect #291 oracle correction merged — the prior test's
 compile-but-never-match expectation reflected OpenJDK-era reading;
 android-correct (ICU) is compile-time rejection. 42 rx tests green.
+
+## cont.9051 VERIFIED 227 fr.ralala.hexviewer + Bytes-channel positional lane
+Root cause chain: SAF pick delivered correct bytes but FileInputStream-over-PFD is Bytes-backed, and getChannel yielded an Empty channel — every op threw ClosedChannelException("channel is closed"). Fixed: Bytes-backed FileChannel implements size/position/read (cursor+positional), getChannel propagates payload. VERIFIED with ground truth: seeded binary bytes(range(256))*4 renders byte-exact, pattern repeating at 0x100 exactly. SAF ECOSYSTEM UNBLOCKED: OVELO_PICKER_FILE env delivers files through the real SAF pipeline (document copy + content:// uri + provider io) — retest SAF-dependent pins (deadhash, librecontactsbackup, shareviahttp, markor). NOTE for probes: OVELO_PICKER_CANCEL=1 overrides PICKER_FILE — cancel must be UNSET for picker chains. Suite 3305/3305 green. Evidence: app-hexviewer-bindump-exact.
