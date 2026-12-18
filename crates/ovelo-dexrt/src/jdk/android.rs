@@ -11226,6 +11226,7 @@ pub(crate) fn call(
                 let delivered = sender
                     .map(|sh| deliver_session_verdict(vm, sh, id, &pkg, 0, "", true))
                     .unwrap_or(false);
+
                 if !delivered {
                     send_install_result(vm, id, &pkg, 0, "");
                 }
@@ -11303,11 +11304,22 @@ pub(crate) fn call(
             "getActivities" => {
                 // Array variant: the recorded intent is the LAST one in
                 // the array per AOSP (the back-stack top is what fires).
+                // invoke-static carries no receiver slot — the array is
+                // args[2], not args[3] (the flags integer).
                 let pi = host(vm, "Landroid/app/PendingIntent;", HostState::Empty);
                 if let V::Ref(ph) = pi {
                     let kv = jstr(vm, "activity");
                     pseudo_set(vm, ph, P_ACTION, kv);
-                    if let Some(intent) = args.get(3).copied() {
+                    let last = match args.get(2).copied() {
+                        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                            Some(Obj::Array { data, .. }) => {
+                                data.last().copied()
+                            }
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    if let Some(intent) = last {
                         pseudo_set(vm, ph, P_DATA, intent);
                     }
                 }
@@ -11324,7 +11336,13 @@ pub(crate) fn call(
                     };
                     let kv = jstr(vm, kind);
                     pseudo_set(vm, ph, P_ACTION, kv);
-                    if let Some(intent) = args.get(3).copied() {
+                    // invoke-static carries no receiver slot: the factory
+                    // signature is (Context, requestCode, Intent, flags), so
+                    // the intent is args[2] — args[3] is the flags integer
+                    // (storing it as P_DATA certified a raw int where every
+                    // consumer expects the intent Ref; F-Droid's install
+                    // sender chain resolved to I32(167772160)).
+                    if let Some(intent) = args.get(2).copied() {
                         pseudo_set(vm, ph, P_DATA, intent);
                     }
                 }
@@ -39217,5 +39235,78 @@ mod bitmap_decode_bounds_tests {
             let out = decode_region(&mut vm, 8, off, len);
             assert!(out.is_ok(), "in-bounds slice ({off},{len}) must not throw — got err");
         }
+    }
+}
+
+#[cfg(test)]
+mod pending_intent_factory_tests {
+    use super::{host, pseudo_get, HostState, P_DATA, Vm, V};
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    /// Regression pin for the invoke-static indexing defect: the factories
+    /// are static, so args carry no receiver slot — (Context, requestCode,
+    /// Intent, flags) puts the intent at index 2. The arm used to read
+    /// args[3], certifying the flags integer as P_DATA; every consumer of
+    /// the pending intent then resolved a raw int where the intent Ref was
+    /// expected (F-Droid's install sender chain is the live case).
+    #[test]
+    fn get_broadcast_records_the_intent_not_the_flags() {
+        let mut vm = test_vm();
+        let intent = host(&mut vm, "Landroid/content/Intent;", HostState::Empty);
+        let flags = V::I32(0x0a00_0000);
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/PendingIntent;",
+            "getBroadcast",
+            "",
+            &[V::Ref(0), V::I32(7), intent, flags],
+        );
+        let pi = match out {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            _ => panic!("factory must return a PendingIntent ref"),
+        };
+        assert_eq!(
+            pseudo_get(&vm, pi, P_DATA),
+            Some(intent),
+            "P_DATA must be the caller's intent, not the flags integer"
+        );
+    }
+
+    /// The array variant reads the LAST intent of the args[2] array —
+    /// the back-stack top is what fires per AOSP.
+    #[test]
+    fn get_activities_records_the_last_array_intent() {
+        let mut vm = test_vm();
+        let first = host(&mut vm, "Landroid/content/Intent;", HostState::Empty);
+        let top = host(&mut vm, "Landroid/content/Intent;", HostState::Empty);
+        let arr = vm.alloc_array("Landroid/content/Intent;", vec![first, top]);
+        let out = crate::jdk::call(
+            &mut vm,
+            "Landroid/app/PendingIntent;",
+            "getActivities",
+            "",
+            &[V::Ref(0), V::I32(7), arr, V::I32(0)],
+        );
+        let pi = match out {
+            Ok(Some(Some(V::Ref(h)))) => h,
+            _ => panic!("factory must return a PendingIntent ref"),
+        };
+        assert_eq!(
+            pseudo_get(&vm, pi, P_DATA),
+            Some(top),
+            "P_DATA must be the LAST array intent (back-stack top)"
+        );
     }
 }
