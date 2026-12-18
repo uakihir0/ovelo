@@ -57903,3 +57903,5 @@ cont.8839: zero-width scan advance/termination oracle pin.
 Fresh probe binary with lane fixes through 19:18: clickview 7/+/5 ALL hit=true and the display shows "7+5" exactly — digit/operator input chain now perfect (previously starving). clickview "=" hit=true but display resets to "0" instead of evaluating to 12, and no live result ever appears below the expression — the evaluator (background compute) never commits. Sharp single-app isolation: input dispatch fixed, async evaluation wedge UNCHANGED. Evidence: app-opencalc-7plus5.
 
 cont.8840: Character.getType matrix oracle pin.
+
+cont.8841: isLetter astral oracle pin.
