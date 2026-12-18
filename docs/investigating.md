@@ -59183,3 +59183,11 @@ Reverse bridge LIVE VERIFIED: com.trianguloy.clipboardeditor displays exact macO
 Chain: input field edit (typed digits) → barcode regenerates → structurally correct CODE_128 bar pattern rendered with quiet zones; digit change produces DIFFERENT barcode pattern (input-dependent compute). Honest caveat: bar pattern not machine-decoded — validation is structural + input-dependence; initial boot content "12345" renders no barcode until first edit (initial-generation trigger missing, minor). Evidence: app-barcodegen-12345678-code128.
 
 cont.9049: objects-equals probe collided — removed (saturation).
+
+cont.9050: defect #291 — orphan backreferences (\1 with no group 1)
+compiled silently into never-matching patterns. java rejects at
+compile time — AST validation pass added.
+
+cont.9051: defect #291 oracle correction merged — the prior test's
+compile-but-never-match expectation reflected OpenJDK-era reading;
+android-correct (ICU) is compile-time rejection. 42 rx tests green.

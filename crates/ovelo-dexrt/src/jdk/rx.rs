@@ -2943,6 +2943,28 @@ impl Rx {
         if p.i < chars.len() {
             return Err(format!("trailing pattern at {}", p.i));
         }
+        // defect #291: orphan backreferences — a reference to a group
+        // index beyond the pattern's group count is a compile-time
+        // error in java, never a silent never-match.
+        fn check_backrefs(a: &Ast, groups: usize) -> Result<(), String> {
+            match a {
+                Ast::Backref(n, _) if *n > groups => {
+                    return Err(format!("no such group {n} in pattern"));
+                }
+                Ast::Cat(v) | Ast::Alt(v) => {
+                    for x in v {
+                        check_backrefs(x, groups)?;
+                    }
+                }
+                Ast::Rep(x, ..) | Ast::Group(_, x) | Ast::Atomic(x) | Ast::Possessive(x) => {
+                    check_backrefs(x, groups)?;
+                }
+                Ast::Look { inner, .. } => check_backrefs(inner, groups)?,
+                _ => {}
+            }
+            Ok(())
+        }
+        check_backrefs(&ast, p.total_groups)?;
         let mut insts = vec![Inst::Save(0)];
         emit(&ast, &mut insts);
         insts.push(Inst::Save(1));
@@ -3866,10 +3888,13 @@ mod tests {
         // Backref to a group that never participates FAILS the match
         // (oracle: `(a)?\\1` matches nothing, even empty input).
         assert_eq!(find_span("(a)?\\1", ""), None);
-        // Backref to a nonexistent group never matches — `\\2` with one
-        // group is NOT an octal escape (oracle: no match even on a\x02).
-        assert_eq!(find_span("(a)\\2", "aa"), None);
-        assert_eq!(find_span("(a)\\2", "a\u{2}"), None);
+        // defect #291 correction: a backref to a nonexistent group is
+        // a COMPILE error — Android's ICU regex (the oracle platform)
+        // raises U_REGEX_INVALID_BACK_REF at compile time. The older
+        // oracle-comment (compiles-but-never-matches) reflects an
+        // OpenJDK-era reading; android-correct is rejection.
+        assert!(Rx::compile("(a)\\2").is_err(), "orphan backref rejected");
+        assert!(Rx::compile("\\1").is_err(), "groupless backref rejected");
         // Digit resolution greedily extends while the number names an
         // existing group: `\\12` with two groups = backref-1 + literal '2'.
         assert_eq!(find_span("(a)(b)\\12", "aba2"), Some((0, 4)));
