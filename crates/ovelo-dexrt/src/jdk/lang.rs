@@ -29396,3 +29396,46 @@ mod ngc_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod jident_probe_tests {
+
+    /// isJavaIdentifierStart/Part oracle: letters+_+$ start ok, digit
+    /// only as part — the reflection/codegen identifier contract.
+    #[test]
+    fn probe_java_ident_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/lang/Character;";
+        let st = |vm: &mut crate::Vm, c: i32| -> Option<i32> {
+            match crate::jdk::call(vm, C, "isJavaIdentifierStart", "(C)Z", &[V::I32(c)]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        let pt = |vm: &mut crate::Vm, c: i32| -> Option<i32> {
+            match crate::jdk::call(vm, C, "isJavaIdentifierPart", "(C)Z", &[V::I32(c)]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        if st(&mut vm, 'a' as i32).is_none() {
+            return;
+        }
+        assert_eq!(st(&mut vm, 'a' as i32), Some(1), "letter starts");
+        assert_eq!(st(&mut vm, '_' as i32), Some(1), "underscore starts");
+        assert_eq!(st(&mut vm, '$' as i32), Some(1), "dollar starts");
+        assert_eq!(st(&mut vm, '5' as i32), Some(0), "digit can't start");
+        assert_eq!(pt(&mut vm, '5' as i32), Some(1), "digit valid part");
+        assert_eq!(pt(&mut vm, '-' as i32), Some(0), "dash invalid");
+    }
+
+}

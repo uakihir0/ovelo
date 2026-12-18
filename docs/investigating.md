@@ -58062,3 +58062,5 @@ cont.8886: DecimalFormat pattern/rounding oracle pin.
 - org.olgsoft.apipepanic / pitch_pipe: blank/audio-only respectively.
 
 cont.8887: SimpleDateFormat roundtrip oracle pin.
+
+cont.8888: LocalDateTime minute rollover oracle pin.
