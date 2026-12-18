@@ -58477,3 +58477,7 @@ and `{0,number,#.##}` typed substitution both java-exact.
 - eu.veldsoft.tri.peaks: menu NEW GAME click WORKS (navigation positive), game table renders green felt with correct card art (Q♦), BUT the tri-peaks board layout never materializes — only a single corner card + overlapping score text. Board-layout-collapse pattern (same as scribe4/politrics). Not counted.
 - eu.veldsoft.vitoshadm: decision wheel renders over forest bg but ROLL bottom button dead (container wall). eu.veldsoft.colors.overflow: menu collapsed to top strip. eu.veldsoft.svarka.odds.calculator: renders input+CALCULATE+results scaffolding.
 - de.anderdonau.hackersdiet: broken near-blank layout. dev.scarf.gc: single PIN GC button, mostly blank.
+
+## cont.8929 VERIFIED 203 — com.kaeruct.raumballer: full space-shooter game loop
+
+Retro pixel space shooter: animated starfield title renders pixel-perfect (TAP a ship to begin, three ships). Tap green ship → game starts. Gameplay: player ship auto-fires bullet stream, enemy ships descend in formation, tap-to-move WORKS (ship relocated to tap position), enemies destroyed with pink particle explosion bursts, Score 0→2500 accumulated, health bar renders. Input→physics→collision→scoring chain fully verified. Honest note: pixel-art rendering looks correct but no ground-truth comparison; "set STRONGER" upgrade path untested.
