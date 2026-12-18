@@ -60552,3 +60552,5 @@ cont.9249 [probe-session] count 274->276, HARNESS BUG FIXED: 'opening window' lo
 cont.9263: diagnostic scanstart probes removed after root-causing the driver arg-order inversion.
 
 cont.9264: keycap sequences cluster correctly — Me (enclosing mark) category added to the GB9 extend tail; digit+VS16+U+20E3 verified as one cluster.
+
+cont.9265: grapheme fuzz pool expanded to 160 vectors with keycap digits, enclosing marks, and tab controls — all matching the oracle.
