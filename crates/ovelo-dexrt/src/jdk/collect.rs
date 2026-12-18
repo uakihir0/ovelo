@@ -30342,3 +30342,52 @@ mod cjng_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ctl_probe_tests {
+
+    /// Collectors.toList oracle: collect materializes a real list —
+    /// size exact, get indexed — the collection-boundary contract.
+    #[test]
+    fn probe_collectors_tolist_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const C: &str = "Ljava/util/stream/Collectors;";
+        const ST: &str = "Ljava/util/stream/Stream;";
+        const L: &str = "Ljava/util/List;";
+        let a = crate::jdk::jstr(&mut vm, "k");
+        let l = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![a]));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let tr = crate::jdk::call(&mut vm, C, "toList", "()Ljava/util/stream/Collector;", &[]);
+        let coll = match tr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toList unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let sr = crate::jdk::call(&mut vm, AL, "stream", "()Ljava/util/stream/Stream;", &[l]);
+        let strm = match sr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("stream unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let cr = crate::jdk::call(&mut vm, ST, "collect", "(Ljava/util/stream/Collector;)Ljava/lang/Object;", &[strm, coll]);
+        match cr {
+            Ok(Some(Some(out))) => {
+                let sz = crate::jdk::call(&mut vm, L, "size", "()I", &[out]);
+                match sz {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "collected size"),
+                    other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("collect unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

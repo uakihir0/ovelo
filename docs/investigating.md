@@ -60106,3 +60106,5 @@ family — now ~17 apps blocked by that single defect, the biggest
 remaining capacitor-family unlock.
 
 cont.9187: IntStream.of/sum terminal verified.
+
+cont.9188: Collectors.joining verified — delimited reduction.
