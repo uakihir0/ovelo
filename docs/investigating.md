@@ -59057,3 +59057,7 @@ step-typed walker handles child/descendant/parent/self steps uniformly.
 
 cont.9027: Date comparison triad consistency verified — before/after/
 compareTo never contradict.
+
+## cont.9027 — F-Droid regression FIXED (fp-lane revert works); install download wedge persists post-socket-fixes, state machine reaches Starting but zero bytes
+
+Two findings with the 03:15 binary: (1) REGRESSION FIXED — the fp-lane stage-20 revert restores F-Droid: full boot, Discover/search/detail all render again, zero AnimatedSceneKey errors. Lane response confirmed effective. (2) The install download wedge is UNCHANGED by the socket fixes: Install tap → 'Preparing installation…' + DetailsPresenter installState transitions Unknown→Starting(LeanType Keyboard 4.4.3) — the state machine ADVANCES correctly — but zero APK bytes flow for 90+ seconds (data dir frozen at 197MB, no cache files). The wedge is specifically in worker-side download execution AFTER state machine start: not the socket layer, not the state machine. Next narrowest suspects: the actual HTTP fetch inside the download worker never runs/completes, or its output never lands in the cache. Same family signature as expreval async-compute wedge — background worker body doesn't execute.
