@@ -11457,3 +11457,54 @@ mod ltarith_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod leap_probe_tests {
+
+    /// LocalDate leap-year oracle matrix: lengthOfMonth across leap/
+    /// non-leap/century/century-leap years — the full Gregorian rule.
+    #[test]
+    fn probe_leap_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        let feb_len = |vm: &mut crate::Vm, year: i32| -> i32 {
+            let or = crate::jdk::call(vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(year), V::I32(2), V::I32(1)]);
+            let d = match or {
+                Ok(Some(Some(v))) => v,
+                _ => return -999,
+            };
+            match crate::jdk::call(vm, LD, "lengthOfMonth", "", &[d]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -999,
+            }
+        };
+        assert_eq!(feb_len(&mut vm, 2024), 29, "2024 leap");
+        assert_eq!(feb_len(&mut vm, 2023), 28, "2023 not");
+        assert_eq!(feb_len(&mut vm, 1900), 28, "1900 century non-leap");
+        assert_eq!(feb_len(&mut vm, 2000), 29, "2000 divisible-by-400 leap");
+        // isLeapYear consistent
+        let leap = |vm: &mut crate::Vm, year: i32| -> i32 {
+            let or = crate::jdk::call(vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(year), V::I32(1), V::I32(1)]);
+            let d = match or {
+                Ok(Some(Some(v))) => v,
+                _ => return -999,
+            };
+            match crate::jdk::call(vm, LD, "isLeapYear", "", &[d]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -999,
+            }
+        };
+        assert_eq!(leap(&mut vm, 2024), 1, "leap flag 2024");
+        assert_eq!(leap(&mut vm, 1900), 0, "leap flag 1900");
+    }
+
+}

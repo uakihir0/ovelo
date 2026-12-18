@@ -57564,3 +57564,5 @@ logic shared through collect::iter_hasnext_lane). Pin verifies indexOf hit+miss,
 whitespace true/false/nbsp-exclusion, map get, fresh-iterator hasNext — 7 lane
 hits. Kill switch OVELO_NO_INDEXOF_LANE. 3016 tests green, clippy 0.
 
+
+cont.8757: leap-year matrix pin — Gregorian rule exact incl century.
