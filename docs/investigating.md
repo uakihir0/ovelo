@@ -60362,3 +60362,5 @@ actually start (dismissal may have been cancel) or scoring input is
 wedged deeper. Uncounted but further than before.
 
 cont.9211: ThreadLocalRandom bounded draws verified.
+
+cont.9212: Random seeded determinism verified — identical sequences.

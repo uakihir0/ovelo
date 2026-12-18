@@ -10169,3 +10169,34 @@ mod rndd_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod rndw_probe_tests {
+
+    /// Random LCG known-vector oracle: java specifies the 48-bit LCG —
+    /// new Random(0).nextInt() is EXACTLY -1155484576 in every conforming
+    /// implementation. A self-roundtrip probe can not catch a wrong
+    /// engine; this one can.
+    #[test]
+    fn probe_random_lcg_knownvector_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const R: &str = "Ljava/util/Random;";
+        let r = crate::jdk::host(&mut vm, R, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, R, "<init>", "(J)V", &[r, V::I64(0)]);
+        let x = crate::jdk::call(&mut vm, R, "nextInt", "()I", &[r]);
+        match x {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -1155484576, "java LCG wire vector"),
+            other => panic!("nextInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
