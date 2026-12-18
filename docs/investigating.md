@@ -60602,3 +60602,5 @@ cont.9282: arraycopy type-mismatch rejection verified.
 cont.9283: Thread.currentThread identity singleton verified.
 
 cont.9284: Arrays.toString contents rendering verified.
+
+cont.9285: string strip probe collided — removed.

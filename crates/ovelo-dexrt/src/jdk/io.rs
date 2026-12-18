@@ -69273,3 +69273,41 @@ mod canon_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod tfmt_probe_tests {
+
+    /// Formatter %tF/%tT oracle: a java.time LocalDateTime formats
+    /// ISO-style — %tF is yyyy-MM-dd, %tT is HH:mm:ss.
+    #[test]
+    fn probe_temporal_format_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LDT: &str = "Ljava/time/LocalDateTime;";
+        const ST: &str = "Ljava/lang/String;";
+        // build 2024-03-05T09:08:07 via of
+        let r = crate::jdk::call(&mut vm, LDT, "of", "(IIIIII)Ljava/time/LocalDateTime;", &[
+            V::I32(2024), V::I32(3), V::I32(5), V::I32(9), V::I32(8), V::I32(7),
+        ]);
+        let ldt = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let fmt = crate::jdk::jstr(&mut vm, "%tF %tT");
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![ldt, ldt]);
+        let out = crate::jdk::call(&mut vm, ST, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fmt, arr]);
+        match out {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "2024-03-05 09:08:07", "temporal formatted"),
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
