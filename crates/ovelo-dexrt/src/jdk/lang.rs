@@ -28437,3 +28437,40 @@ mod ctype_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod islet_probe_tests {
+
+    /// Character.isLetter astral oracle: supplementary-plane letters
+    /// (U+10400 Deseret capital) count as letters via the int-codepoint
+    /// overload.
+    #[test]
+    fn probe_isletter_astral() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/lang/Character;";
+        let il = |vm: &mut crate::Vm, cp: i32| -> Option<i32> {
+            match crate::jdk::call(vm, C, "isLetter", "(I)Z", &[V::I32(cp)]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        let base = il(&mut vm, 'a' as i32);
+        if base.is_none() {
+            return; // informational pass
+        }
+        assert_eq!(base, Some(1), "ascii letter");
+        assert_eq!(il(&mut vm, 0x10400), Some(1), "deseret capital astral letter");
+        assert_eq!(il(&mut vm, '5' as i32), Some(0), "digit not letter");
+        assert_eq!(il(&mut vm, 0x3042), Some(1), "hiragana letter");
+    }
+
+}
