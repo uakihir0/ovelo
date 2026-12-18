@@ -25071,3 +25071,46 @@ mod strip_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod repchar_probe_tests {
+
+    /// String replace(char,char) oracle: ALL occurrences replaced,
+    /// absent char returns equal string.
+    #[test]
+    fn probe_replace_char_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let rep = |vm: &mut crate::Vm, inp: &str, from: i32, to: i32| -> String {
+            let ij = crate::jdk::jstr(vm, inp);
+            match crate::jdk::call(vm, S, "replace", "(CC)Ljava/lang/String;", &[ij, V::I32(from), V::I32(to)]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        assert_eq!(rep(&mut vm, "banana", 'a' as i32, 'o' as i32), "bonono", "all occurrences");
+        assert_eq!(rep(&mut vm, "hello", 'z' as i32, 'y' as i32), "hello", "absent unchanged");
+        assert_eq!(rep(&mut vm, "", 'a' as i32, 'b' as i32), "", "empty unchanged");
+        // replace(CharSequence,CharSequence) variant
+        let rep2 = |vm: &mut crate::Vm, inp: &str, from: &str, to: &str| -> String {
+            let ij = crate::jdk::jstr(vm, inp);
+            let fj = crate::jdk::jstr(vm, from);
+            let tj = crate::jdk::jstr(vm, to);
+            match crate::jdk::call(vm, S, "replace", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;", &[ij, fj, tj]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        assert_eq!(rep2(&mut vm, "aabaa", "aa", "x"), "xbx", "charseq literal replace");
+    }
+
+}

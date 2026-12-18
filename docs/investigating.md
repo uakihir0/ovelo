@@ -57542,3 +57542,5 @@ cont.8752: strip/trim distinction pin — strip removes unicode
 whitespace, trim only <=U+0020.
 
 cont.8753: Collections.frequency/disjoint oracle pin.
+
+cont.8754: replace char/charseq oracle pin — all occurrences exact.
