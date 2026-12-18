@@ -2364,6 +2364,42 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     return r as i64;
                 }
             }
+            // fp==84 — String.startsWith(String): byte-prefix through the
+            // representation chase, exact for all unicode (host zero-
+            // toffset path is the same byte check).
+            if fp == 84 && nargs == 2 && !null_receiver {
+                let h = lane_str_handle(vm, raw[0] as u32);
+                let nh = lane_str_handle(vm, raw[1] as u32);
+                if let (Some(Obj::Str(t)), Some(Obj::Str(n))) = (vm.heap.get(h), vm.heap.get(nh)) {
+                    let r = t.starts_with(n.as_str());
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return r as i64;
+                }
+            }
+            // fp==85 — String.equalsIgnoreCase: ascii-both envelope, the
+            // host fold degenerates to ascii lowercase byte comparison.
+            if fp == 85 && nargs == 2 && !null_receiver {
+                let h = lane_str_handle(vm, raw[0] as u32);
+                let nh = lane_str_handle(vm, raw[1] as u32);
+                if let (Some(Obj::Str(t)), Some(Obj::Str(n))) = (vm.heap.get(h), vm.heap.get(nh)) {
+                    if t.is_ascii() && n.is_ascii() {
+                        let r = t.len() == n.len()
+                            && t.bytes()
+                                .map(|b| b.to_ascii_lowercase())
+                                .eq(n.bytes().map(|b| b.to_ascii_lowercase()));
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return r as i64;
+                    }
+                }
+            }
             // fp==21 — StateFlowImpl.getValue: the atomicfu field read plus
             // NULL-sentinel unbox, shared with the invoke-side fastpath
             // through sf_unbox_shared. Any shape mismatch falls through.
@@ -13667,6 +13703,19 @@ impl Vm {
         // pos < len read through the same live_list_len helper.
         if s.0 == "Ljava/util/Iterator;" && s.1 == "hasNext" && s.2 == "()Z" {
             return 83;
+        }
+        // String.startsWith(String): the zero-toffset host path is a
+        // byte-prefix check valid for ALL unicode content (UTF-8 prefix of
+        // complete scalars), so no ascii envelope is needed — only the
+        // Obj::Str representation chase.
+        if s.0 == "Ljava/lang/String;" && s.1 == "startsWith" && s.2 == "(Ljava/lang/String;)Z" {
+            return 84;
+        }
+        // String.equalsIgnoreCase: the host arm folds per-char; for ascii
+        // receivers AND ascii candidates the fold is exactly ascii
+        // lowercase, replicated byte-wise without either allocation.
+        if s.0 == "Ljava/lang/String;" && s.1 == "equalsIgnoreCase" && s.2 == "(Ljava/lang/String;)Z" {
+            return 85;
         }
         // Thread.getId: pure read once the tid is minted; the lane
         // falls through on the minting first call.
@@ -54002,6 +54051,127 @@ mod aot_invoke_tests {
             "getObjectVolatile(arr, 4) must read element 1: {got:?}"
         );
         assert!(vm.aot_fp_lane_hits.get() >= 1, "getObjectVolatile must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_stage17_starts_with_eic() {
+        method_flags("LFp17Runner;", "probeSw", 0x9);
+        method_flags("LFp17Runner;", "probeEic", 0x9);
+        let string = C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "startsWith",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/String;"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "equalsIgnoreCase",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/String;"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+            ],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp17Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "probeSw",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/String;", "Ljava/lang/String;"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x206e, 0x0000, 0x0021, // invoke-virtual {v1,v2},startsWith (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeEic",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/String;", "Ljava/lang/String;"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x206e, 0x0000, 0x0021, // invoke-virtual {v1,v2},equalsIgnoreCase (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[string, runner]);
+        let sm = ix.m("Ljava/lang/String;", "startsWith") as u16;
+        let em = ix.m("Ljava/lang/String;", "equalsIgnoreCase") as u16;
+        let mut vi = 0u32;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x206e {
+                vi += 1;
+                let m = if vi == 1 { sm } else { em };
+                bytes[i + 2..i + 4].copy_from_slice(&m.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 2, "stub and runner must compile");
+        let hello = vm.heap.alloc(Obj::Str("hello".into()));
+        let he = vm.heap.alloc(Obj::Str("he".into()));
+        let zz = vm.heap.alloc(Obj::Str("zz".into()));
+        let upper = vm.heap.alloc(Obj::Str("HELLO".into()));
+        let uni = vm.heap.alloc(Obj::Str("héllo".into()));
+        let he2 = vm.heap.alloc(Obj::Str("hé".into()));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let sw_t = vm.run("LFp17Runner;", "probeSw", &[V::Ref(hello), V::Ref(he)]);
+        let sw_f = vm.run("LFp17Runner;", "probeSw", &[V::Ref(hello), V::Ref(zz)]);
+        // non-ascii receiver: exact for startsWith too (byte prefix is unicode-valid)
+        let sw_u = vm.run("LFp17Runner;", "probeSw", &[V::Ref(uni), V::Ref(he2)]);
+        let ei_t = vm.run("LFp17Runner;", "probeEic", &[V::Ref(hello), V::Ref(upper)]);
+        let ei_f = vm.run("LFp17Runner;", "probeEic", &[V::Ref(hello), V::Ref(zz)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(sw_t, Ok(Some(V::I32(1)))), "hello startsWith he: {sw_t:?}");
+        assert!(matches!(sw_f, Ok(Some(V::I32(0)))), "hello !startsWith zz: {sw_f:?}");
+        assert!(matches!(sw_u, Ok(Some(V::I32(1)))), "héllo startsWith hé: {sw_u:?}");
+        assert!(matches!(ei_t, Ok(Some(V::I32(1)))), "hello eic HELLO: {ei_t:?}");
+        assert!(matches!(ei_f, Ok(Some(V::I32(0)))), "hello !eic zz: {ei_f:?}");
+        assert!(
+            vm.aot_fp_lane_hits.get() >= 5,
+            "stage-17 lanes must hit: {}",
+            vm.aot_fp_lane_hits.get()
+        );
     }
 
     #[test]

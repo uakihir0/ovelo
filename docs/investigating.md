@@ -57651,3 +57651,13 @@ reuse exact.
 ## cont.8769 VERIFIED 179 fr.fdesousa.bikesharinghub — live Barcelona AMBici station data
 
 Interactive chain: clickview OK hit=true dismissed welcome dialog → worldwide bike-network list loaded (real CityBikes networks: Abu Dhabi Careem BIKE, 阿克苏市 Aksu with correct Chinese, AthensBikes, AMBici — alphabetical ordering correct) → clickview Barcelona hit=true → station view "Av. Barcelona - Goytisolo / AMBici" with live counts: mechanical bikes 0, e-bikes 14, free parking 12. FRESHNESS SIGNAL: small dead networks (Auxerre) display a red "101 days ago" staleness warning; Barcelona shows NO staleness text = feed current at API level. Caveats: "Last update:" footer stays empty (field only populates on manual refresh which needs the textless toolbar icon — same dead-icon class as oeffi, cont.8768); layout overlap on welcome screen (title text overlaps dialog — z-order defect). Per-station availability counts cannot be bundled — dynamic data committed. Evidence: app-bikesharinghub-barcelona-live, app-bikesharinghub-network-list.
+### cont.8758 fp lane stage 17: String.startsWith virtual + equalsIgnoreCase
+fp84 startsWith(Ljava/lang/String;)Z — the pre-existing fp4 was the kotlin
+static StringsKt.startsWith(String,String,boolean); the virtual java.lang.String
+form (26k misses/window in feeder) was never laned. The zero-toffset host path
+is a byte-prefix check valid for all unicode content, so the lane needs no
+ascii envelope. fp85 equalsIgnoreCase (36k/window) — ascii-both envelope where
+the host per-char fold degenerates to ascii lowercase byte comparison. Pin
+verifies true/false/unicode-prefix/eic-hit/eic-miss (5 lane hits incl. the
+non-ascii startsWith case). 3024 tests green, clippy 0.
+
