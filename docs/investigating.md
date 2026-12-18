@@ -58775,3 +58775,7 @@ Vitosha Decision Maker: ROLL dead at exact position, fires with +56 shift — wh
 - svarka.odds.calculator: CALCULATE (TOP-positioned in-content button) fires at EXACT position — no shift needed. Refines cont.8956: the +56px offset applies to frames positioned relative to layout BOTTOM, while top-anchored frames are correct. Strong evidence the frame computation double-counts actionbar height for bottom-relative positioning. However svarka inputs (card selectors) don't render — can't verify end-to-end.
 - tuty.fruty.slot: canvas slot machine partially renders (casino chrome, € symbol in reel frame) but BET/LINES/CREDIT values blank and reel symbols incomplete — canvas partial-render defect. Center click dead.
 - com.emmanuelmess.itsdicey: blank content below actionbar (collapse).
+
+## cont.8968 pin — vitosha.blackjack buttons dead even with shift
+
+Blackjack: layout severely broken (all buttons compressed overlapping at top-left), DEAL dead at both exact and +56 positions. Different from bottom-anchored case — the whole layout miscompressed suggests a measure pass collapse, not just frame offset.
