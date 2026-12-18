@@ -32926,3 +32926,34 @@ mod acpytype_probe_tests {
         assert!(r2.is_ok(), "same-type copy works");
     }
 }
+
+#[cfg(test)]
+mod thid_probe_tests {
+
+    /// Thread.currentThread identity oracle (hard-won lesson family):
+    /// repeated calls answer the SAME object — kotlin/coroutines cache
+    /// keys and thread-confinement checks compare identity.
+    #[test]
+    fn probe_currentthread_identity_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TH: &str = "Ljava/lang/Thread;";
+        let r1 = crate::jdk::call(&mut vm, TH, "currentThread", "()Ljava/lang/Thread;", &[]);
+        let r2 = crate::jdk::call(&mut vm, TH, "currentThread", "()Ljava/lang/Thread;", &[]);
+        match (r1, r2) {
+            (Ok(Some(Some(V::Ref(a)))), Ok(Some(Some(V::Ref(b))))) => {
+                assert_eq!(a, b, "same thread object across calls");
+            }
+            _ => panic!("currentThread unresolved — non-vacuous"),
+        }
+    }
+}
