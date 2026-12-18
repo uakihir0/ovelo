@@ -27560,14 +27560,15 @@ mod cpcnt_probe_tests {
         const S: &str = "Ljava/lang/String;";
         // direct method: codePointCount — the canonical width oracle
         let cnt = |vm: &mut crate::Vm, inp: &str| -> Option<i32> {
+            use crate::V;
+            let ij0 = crate::jdk::jstr(vm, inp);
+            let l = crate::jdk::call(vm, S, "length", "", &[ij0]);
+            let len = match l {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => return None,
+            };
             let ij = crate::jdk::jstr(vm, inp);
-            match crate::jdk::call(vm, S, "codePointCount", "(II)I", &[ij, crate::V::I32(0), {
-                let l = crate::jdk::call(vm, S, "length", "", &[crate::jdk::jstr(vm, inp)]);
-                match l {
-                    Ok(Some(Some(v))) => crate::jdk::i32v(v),
-                    _ => return None,
-                }
-            }]) {
+            match crate::jdk::call(vm, S, "codePointCount", "(II)I", &[ij, V::I32(0), V::I32(len)]) {
                 Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
                 _ => None,
             }

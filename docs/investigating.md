@@ -57808,3 +57808,5 @@ Boots to game screen, tip text renders, bottom-right timer ticks live (0:21 at c
 cont.8816: isBlank unicode oracle pin.
 
 cont.8817: String.lines oracle pin.
+
+cont.8818: codePointCount width oracle pin.
