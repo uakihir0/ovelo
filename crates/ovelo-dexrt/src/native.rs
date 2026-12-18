@@ -3164,6 +3164,33 @@ extern "C" fn sh_accept(fd: i32, addr: usize, len_out: usize) -> i32 {
     sh_accept4(fd, addr, len_out, 0)
 }
 
+/// glibc __gnu_strerror_r: the GNU-flavored strerror_r returns char*
+/// (the buffer, or a static string for unknown errnums) instead of the
+/// POSIX int macOS's strerror_r returns, so the host symbol cannot be
+/// bound directly. Format through strerror(3) and copy into the guest
+/// buffer — sqlcipher links this symbol and fails to load without it.
+extern "C" fn sh_gnu_strerror_r(errnum: i32, buf: usize, buflen: usize) -> usize {
+    unsafe extern "C" {
+        fn strerror(errnum: i32) -> *const std::ffi::c_char;
+    }
+    if buf == 0 || buflen == 0 {
+        return buf;
+    }
+    let msg = unsafe { strerror(errnum) };
+    if msg.is_null() {
+        return buf;
+    }
+    let bytes = unsafe { std::ffi::CStr::from_ptr(msg) }.to_bytes_with_nul();
+    let n = bytes.len().min(buflen);
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf as *mut u8, n);
+    }
+    if n == buflen {
+        unsafe { ((buf + buflen - 1) as *mut u8).write(0) };
+    }
+    buf
+}
+
 extern "C" fn sh_socketpair(domain: i32, typ: i32, protocol: i32, fds_out: usize) -> i32 {
     unsafe extern "C" {
         fn socketpair(domain: i32, typ: i32, protocol: i32, fds: *mut i32) -> i32;
@@ -5430,6 +5457,34 @@ extern "C" fn sh_mremap(
     new_size: usize,
     _flags: i32,
 ) -> *mut c_void {
+    let file_backed = FILE_MMAPS
+        .lock()
+        .unwrap()
+        .as_mut()
+        .and_then(|m| m.remove(&(old as usize)));
+    if let Some((_olen, fd, off, prot, keep)) = file_backed {
+        // File-backed regions are views onto the file — no copy needed;
+        // just map a fresh window of the new size at the same fd/offset
+        // and drop the old one. sqlite WAL shm growth depends on the
+        // replacement staying file-shared rather than a heap copy.
+        unsafe extern "C" {
+            fn mmap(addr: *mut c_void, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> *mut c_void;
+            fn munmap(addr: *mut c_void, len: usize) -> i32;
+        }
+        let np = unsafe { mmap(std::ptr::null_mut(), new_size.max(1), prot, keep, fd, off) };
+        if np.is_null() || np as usize == usize::MAX {
+            return usize::MAX as *mut c_void;
+        }
+        if !old.is_null() {
+            unsafe { munmap(old, _olen) };
+        }
+        FILE_MMAPS
+            .lock()
+            .unwrap()
+            .get_or_insert_with(HashMap::new)
+            .insert(np as usize, (new_size.max(1), fd, off, prot, keep));
+        return np;
+    }
     let np = unsafe { malloc_zone_malloc(guest_zone(), new_size.max(1)) };
     if np.is_null() {
         return usize::MAX as *mut c_void; // MAP_FAILED
@@ -5445,18 +5500,52 @@ extern "C" fn sh_mremap(
 /// plain buffer (sqlite's shm/remap). `mmap` hands out a zone block —
 /// no file mapping; `munmap` frees it.
 #[cfg(target_os = "macos")]
+/// File-backed mmap regions handed out to guest code, keyed by base
+/// address with their length — munmap must route these to the real
+/// munmap instead of the zone free used for anonymous allocations.
+static FILE_MMAPS: Mutex<Option<HashMap<usize, (usize, i32, i64, i32, i32)>>> = Mutex::new(None);
+
 extern "C" fn sh_guest_mmap(
     _addr: *mut c_void,
     len: usize,
-    _prot: i32,
-    _flags: i32,
+    prot: i32,
+    flags: i32,
     fd: i32,
-    _off: i64,
+    off: i64,
 ) -> *mut c_void {
     if fd >= 0 {
-        // File-backed mappings are not emulated — shared-memory
-        // consumers (sqlite WAL) fall back to heap when we fail.
-        return usize::MAX as *mut c_void;
+        // File-backed mappings pass through to the host mmap directly:
+        // guest file descriptors ARE host file descriptors, and the
+        // Linux/macos constant layouts agree for MAP_SHARED/MAP_PRIVATE/
+        // PROT_*. sqlcipher's WAL shared memory genuinely needs the
+        // shared file semantics — failing the mapping makes sqlite
+        // report a disk I/O error and refuse the whole database open.
+        unsafe extern "C" {
+            fn mmap(addr: *mut c_void, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> *mut c_void;
+        }
+        const LINUX_MAP_FIXED: i32 = 0x10;
+        // Strip flags with divergent or unsupported meanings across the
+        // hosts; keep the shared/private/fixed core intact.
+        let keep = flags & (0x1 | 0x2 | LINUX_MAP_FIXED);
+        let p = unsafe {
+            mmap(
+                if flags & LINUX_MAP_FIXED != 0 { _addr } else { std::ptr::null_mut() },
+                len.max(1),
+                prot,
+                keep,
+                fd,
+                off,
+            )
+        };
+        if p.is_null() || p as usize == usize::MAX {
+            return usize::MAX as *mut c_void;
+        }
+        FILE_MMAPS
+            .lock()
+            .unwrap()
+            .get_or_insert_with(HashMap::new)
+            .insert(p as usize, (len.max(1), fd, off, prot, keep));
+        return p;
     }
     let p = unsafe { malloc_zone_calloc(guest_zone(), 1, len.max(1)) };
     if p.is_null() {
@@ -5469,6 +5558,17 @@ extern "C" fn sh_guest_mmap(
 #[cfg(target_os = "macos")]
 extern "C" fn sh_guest_munmap(addr: *mut c_void, _len: usize) -> i32 {
     if !addr.is_null() && addr as usize != usize::MAX {
+        let file_len = FILE_MMAPS
+            .lock()
+            .unwrap()
+            .as_mut()
+            .and_then(|m| m.remove(&(addr as usize)));
+        if let Some((len, _, _, _, _)) = file_len {
+            unsafe extern "C" {
+                fn munmap(addr: *mut c_void, len: usize) -> i32;
+            }
+            return unsafe { munmap(addr, len) };
+        }
         sh_free(addr);
     }
     0
@@ -9940,6 +10040,7 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "connect" => sh_connect as *const () as usize,
         "accept" => sh_accept as *const () as usize,
         "accept4" => sh_accept4 as *const () as usize,
+        "__gnu_strerror_r" => sh_gnu_strerror_r as *const () as usize,
         "setsockopt" => sh_setsockopt as *const () as usize,
         "getsockopt" => sh_getsockopt as *const () as usize,
         "getaddrinfo" => sh_getaddrinfo as *const () as usize,
