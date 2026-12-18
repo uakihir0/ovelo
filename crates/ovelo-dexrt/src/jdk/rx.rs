@@ -391,6 +391,41 @@ const PS_RANGES: [(char, char); 75] = [
     ('\u{fe5b}', '\u{fe5b}'), ('\u{fe5d}', '\u{fe5d}'), ('\u{ff08}', '\u{ff08}'), ('\u{ff3b}', '\u{ff3b}'), 
     ('\u{ff5b}', '\u{ff5b}'), ('\u{ff5f}', '\u{ff5f}'), ('\u{ff62}', '\u{ff62}'), 
 ];
+const NL_RANGES: [(char, char); 13] = [
+    ('\u{16ee}', '\u{16f0}'), ('\u{2160}', '\u{2182}'), ('\u{2185}', '\u{2188}'), ('\u{3007}', '\u{3007}'), ('\u{3021}', '\u{3029}'), ('\u{3038}', '\u{303a}'),
+    ('\u{a6e6}', '\u{a6ef}'), ('\u{10140}', '\u{10174}'), ('\u{10341}', '\u{10341}'), ('\u{1034a}', '\u{1034a}'), ('\u{103d1}', '\u{103d5}'), ('\u{12400}', '\u{1246e}'),
+    ('\u{16ff4}', '\u{16ff6}'),
+];
+const NO_RANGES: [(char, char); 72] = [
+    ('\u{b2}', '\u{b3}'), ('\u{b9}', '\u{b9}'), ('\u{bc}', '\u{be}'), ('\u{9f4}', '\u{9f9}'), ('\u{b72}', '\u{b77}'), ('\u{bf0}', '\u{bf2}'),
+    ('\u{c78}', '\u{c7e}'), ('\u{d58}', '\u{d5e}'), ('\u{d70}', '\u{d78}'), ('\u{f2a}', '\u{f33}'), ('\u{1369}', '\u{137c}'), ('\u{17f0}', '\u{17f9}'),
+    ('\u{19da}', '\u{19da}'), ('\u{2070}', '\u{2070}'), ('\u{2074}', '\u{2079}'), ('\u{2080}', '\u{2089}'), ('\u{2150}', '\u{215f}'), ('\u{2189}', '\u{2189}'),
+    ('\u{2460}', '\u{249b}'), ('\u{24ea}', '\u{24ff}'), ('\u{2776}', '\u{2793}'), ('\u{2cfd}', '\u{2cfd}'), ('\u{3192}', '\u{3195}'), ('\u{3220}', '\u{3229}'),
+    ('\u{3248}', '\u{324f}'), ('\u{3251}', '\u{325f}'), ('\u{3280}', '\u{3289}'), ('\u{32b1}', '\u{32bf}'), ('\u{a830}', '\u{a835}'), ('\u{10107}', '\u{10133}'),
+    ('\u{10175}', '\u{10178}'), ('\u{1018a}', '\u{1018b}'), ('\u{102e1}', '\u{102fb}'), ('\u{10320}', '\u{10323}'), ('\u{10858}', '\u{1085f}'), ('\u{10879}', '\u{1087f}'),
+    ('\u{108a7}', '\u{108af}'), ('\u{108fb}', '\u{108ff}'), ('\u{10916}', '\u{1091b}'), ('\u{109bc}', '\u{109bd}'), ('\u{109c0}', '\u{109cf}'), ('\u{109d2}', '\u{109ff}'),
+    ('\u{10a40}', '\u{10a48}'), ('\u{10a7d}', '\u{10a7e}'), ('\u{10a9d}', '\u{10a9f}'), ('\u{10aeb}', '\u{10aef}'), ('\u{10b58}', '\u{10b5f}'), ('\u{10b78}', '\u{10b7f}'),
+    ('\u{10ba9}', '\u{10baf}'), ('\u{10cfa}', '\u{10cff}'), ('\u{10e60}', '\u{10e7e}'), ('\u{10f1d}', '\u{10f26}'), ('\u{10f51}', '\u{10f54}'), ('\u{10fc5}', '\u{10fcb}'),
+    ('\u{11052}', '\u{11065}'), ('\u{111e1}', '\u{111f4}'), ('\u{1173a}', '\u{1173b}'), ('\u{118ea}', '\u{118f2}'), ('\u{11c5a}', '\u{11c6c}'), ('\u{11fc0}', '\u{11fd4}'),
+    ('\u{16b5b}', '\u{16b61}'), ('\u{16e80}', '\u{16e96}'), ('\u{1d2c0}', '\u{1d2d3}'), ('\u{1d2e0}', '\u{1d2f3}'), ('\u{1d360}', '\u{1d378}'), ('\u{1e8c7}', '\u{1e8cf}'),
+    ('\u{1ec71}', '\u{1ecab}'), ('\u{1ecad}', '\u{1ecaf}'), ('\u{1ecb1}', '\u{1ecb4}'), ('\u{1ed01}', '\u{1ed2d}'), ('\u{1ed2f}', '\u{1ed3d}'), ('\u{1f100}', '\u{1f10c}'),
+];
+
+const ND_RANGES: [(char, char); 72] = [
+    ('\u{30}', '\u{39}'), ('\u{660}', '\u{669}'), ('\u{6f0}', '\u{6f9}'), ('\u{7c0}', '\u{7c9}'), ('\u{966}', '\u{96f}'), ('\u{9e6}', '\u{9ef}'),
+    ('\u{a66}', '\u{a6f}'), ('\u{ae6}', '\u{aef}'), ('\u{b66}', '\u{b6f}'), ('\u{be6}', '\u{bef}'), ('\u{c66}', '\u{c6f}'), ('\u{ce6}', '\u{cef}'),
+    ('\u{d66}', '\u{d6f}'), ('\u{de6}', '\u{def}'), ('\u{e50}', '\u{e59}'), ('\u{ed0}', '\u{ed9}'), ('\u{f20}', '\u{f29}'), ('\u{1040}', '\u{1049}'),
+    ('\u{1090}', '\u{1099}'), ('\u{17e0}', '\u{17e9}'), ('\u{1810}', '\u{1819}'), ('\u{1946}', '\u{194f}'), ('\u{19d0}', '\u{19d9}'), ('\u{1a80}', '\u{1a89}'),
+    ('\u{1a90}', '\u{1a99}'), ('\u{1b50}', '\u{1b59}'), ('\u{1bb0}', '\u{1bb9}'), ('\u{1c40}', '\u{1c49}'), ('\u{1c50}', '\u{1c59}'), ('\u{a620}', '\u{a629}'),
+    ('\u{a8d0}', '\u{a8d9}'), ('\u{a900}', '\u{a909}'), ('\u{a9d0}', '\u{a9d9}'), ('\u{a9f0}', '\u{a9f9}'), ('\u{aa50}', '\u{aa59}'), ('\u{abf0}', '\u{abf9}'),
+    ('\u{ff10}', '\u{ff19}'), ('\u{104a0}', '\u{104a9}'), ('\u{10d30}', '\u{10d39}'), ('\u{10d40}', '\u{10d49}'), ('\u{11066}', '\u{1106f}'), ('\u{110f0}', '\u{110f9}'),
+    ('\u{11136}', '\u{1113f}'), ('\u{111d0}', '\u{111d9}'), ('\u{112f0}', '\u{112f9}'), ('\u{11450}', '\u{11459}'), ('\u{114d0}', '\u{114d9}'), ('\u{11650}', '\u{11659}'),
+    ('\u{116c0}', '\u{116c9}'), ('\u{116d0}', '\u{116e3}'), ('\u{11730}', '\u{11739}'), ('\u{118e0}', '\u{118e9}'), ('\u{11950}', '\u{11959}'), ('\u{11bf0}', '\u{11bf9}'),
+    ('\u{11c50}', '\u{11c59}'), ('\u{11d50}', '\u{11d59}'), ('\u{11da0}', '\u{11da9}'), ('\u{11de0}', '\u{11de9}'), ('\u{11f50}', '\u{11f59}'), ('\u{16130}', '\u{16139}'),
+    ('\u{16a60}', '\u{16a69}'), ('\u{16ac0}', '\u{16ac9}'), ('\u{16b50}', '\u{16b59}'), ('\u{16d70}', '\u{16d79}'), ('\u{1ccf0}', '\u{1ccf9}'), ('\u{1d7ce}', '\u{1d7ff}'),
+    ('\u{1e140}', '\u{1e149}'), ('\u{1e2f0}', '\u{1e2f9}'), ('\u{1e4f0}', '\u{1e4f9}'), ('\u{1e5f1}', '\u{1e5fa}'), ('\u{1e950}', '\u{1e959}'), ('\u{1fbf0}', '\u{1fbf9}'),
+];
+
 const ZSEP_RANGES: [(char, char); 8] = [
     ('\u{20}', '\u{20}'), ('\u{a0}', '\u{a0}'), ('\u{1680}', '\u{1680}'), ('\u{2000}', '\u{200a}'), ('\u{2028}', '\u{2029}'), ('\u{202f}', '\u{202f}'), ('\u{205f}', '\u{205f}'), ('\u{3000}', '\u{3000}')
 ];
@@ -544,7 +579,14 @@ fn uclass_hit(k: u8, c: char) -> bool {
         b'u' => c.is_uppercase(),
         b'l' => c.is_lowercase(),
         b't' => c.is_uppercase(), // titlecase approximated
-        b'N' | b'd' => c.is_numeric(),
+        // java \p{Nd} is the DECIMAL-digit category — roman numerals
+        // (Nl) and superscripts (No) excluded, though rust is_numeric
+        // includes them.
+        b'N' | b'd' => in_ranges(&ND_RANGES, c),
+        0x90 => c.is_ascii_digit(),
+        0x91 => {
+            in_ranges(&ND_RANGES, c) || in_ranges(&NL_RANGES, c) || in_ranges(&NO_RANGES, c)
+        }
         // java \p{Z} is the separator category Zs+Zl+Zp — tab/newline
         // are Cc controls and must NOT match, though rust's
         // is_whitespace includes them.
@@ -2131,7 +2173,11 @@ fn parse_uclass(p: &mut Parser) -> Option<ClassItem> {
         "Lu" | "Uppercase" | "UppercaseLetter" => b'u',
         "Ll" | "Lowercase" | "LowercaseLetter" => b'l',
         "Lt" | "TitlecaseLetter" => b't',
-        "N" | "Nd" | "Digit" | "DecimalDigit" => b'N',
+        "Nd" | "DecimalDigit" => b'N',
+        // \p{N} is the full number category Nd+Nl+No.
+        "N" => 0x91,
+        // POSIX \p{Digit} is ASCII 0-9 only.
+        "Digit" => 0x90,
         "Z" | "Zs" | "SpaceSeparator" => b'Z',
         // POSIX space/Whitespace is ASCII whitespace incl tab/newline —
         // distinct from the unicode separator category.
@@ -6035,5 +6081,34 @@ mod zsep_probe_tests {
             let t: Vec<char> = [c].into_iter().collect();
             assert_eq!(rx.find(&t, 0, 0, t.len()).is_some(), want, "\\p{{Z}} of {c:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod ndd_probe_tests {
+
+    /// \\p{Nd} category exactness oracle: Nd is DECIMAL digits only —
+    /// roman numerals (Nl) and superscripts (No) must NOT match, while
+    /// fullwidth and arabic-indic digits must. POSIX \\p{Digit} is
+    /// ASCII-only.
+    #[test]
+    fn probe_nd_exactness_oracle() {
+        let rx = super::Rx::compile("\\p{Nd}").expect("compile");
+        for (c, want) in [
+            ('5', true),
+            ('\u{ff15}', true),  // fullwidth 5 — Nd
+            ('\u{665}', true),   // arabic-indic 5 — Nd
+            ('\u{216b}', false), // Ⅻ roman twelve — Nl NOT Nd
+            ('\u{b2}', false),   // ² superscript — No NOT Nd
+            ('a', false),
+        ] {
+            let t: Vec<char> = [c].into_iter().collect();
+            assert_eq!(rx.find(&t, 0, 0, t.len()).is_some(), want, "\\p{{Nd}} of {c:?}");
+        }
+        let posix = super::Rx::compile("\\p{Digit}").expect("compile");
+        let t: Vec<char> = ['\u{ff15}'].into_iter().collect();
+        assert!(posix.find(&t, 0, 0, t.len()).is_none(), "POSIX Digit rejects fullwidth");
+        let t2: Vec<char> = ['5'].into_iter().collect();
+        assert!(posix.find(&t2, 0, 0, t2.len()).is_some(), "POSIX Digit ascii");
     }
 }
