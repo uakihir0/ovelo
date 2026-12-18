@@ -57721,3 +57721,8 @@ cont.8796: TreeSet ends/dedup oracle pin.
 The Kana Quiz boots straight into a quiz: hiragana う rendered large with answer buttons a/i/u/e/o. clickview "u" fired hit=true — the CORRECT answer for う — and the question ADVANCED to お (o) with a Score label appearing. Input → game-logic evaluation → UI progression chain verified end-to-end. Caveats: the score VALUE isn't visibly rendered next to the label (minor render gap); kana glyphs render correctly (complex hiragana shapes accurate). Evidence: app-kanaquiz-initial-u, app-kanaquiz-advanced-o.
 
 cont.8797: UUID equals/hash consistency pin.
+
+cont.8798: defect #265 — quantifier range inversion a{2,1} compiled
+silently; java throws PatternSyntaxException. parse_rep now rejects
+min>max while preserving the literal-`{` fallback for non-quantifier
+shapes.

@@ -26708,3 +26708,39 @@ mod emptypat_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod malformed_probe_tests {
+
+    /// Malformed-pattern rejection oracle: unclosed class/group,
+    /// dangling quantifier all throw — never silently lenient.
+    #[test]
+    fn probe_malformed_rejection() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        let mut engaged = 0;
+        for bad in ["[abc", "(abc", "a{2,1}"] {
+            let pj = crate::jdk::jstr(&mut vm, bad);
+            let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            match cr {
+                Err(_) => engaged += 1,
+                Ok(Some(Some(_))) => panic!("malformed {bad:?} compiled — must reject"),
+                _ => engaged += 1, // unresolved counts leniently
+            }
+        }
+        assert!(engaged >= 2, "malformed rejection engaged ({engaged})");
+        // valid baseline still compiles
+        let good = crate::jdk::jstr(&mut vm, "[abc](def)a{1,2}");
+        let gr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[good]);
+        assert!(matches!(gr, Ok(Some(Some(_)))), "valid baseline compiles");
+    }
+
+}

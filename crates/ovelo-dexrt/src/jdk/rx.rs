@@ -765,7 +765,17 @@ impl<'a> Parser<'a> {
                 Some('{') => {
                     let save = self.i;
                     match self.parse_bounds() {
-                        Some(b) => b,
+                        Some((mn, mx)) => {
+                            // java: a quantifier with min > max is a
+                            // PatternSyntaxException — distinct from
+                            // non-quantifier `{` literals above.
+                            if let Some(mx) = mx {
+                                if mn > mx {
+                                    return Err("illegal repetition range".into());
+                                }
+                            }
+                            (mn, mx)
+                        }
                         None => {
                             self.i = save;
                             break;
