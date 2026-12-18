@@ -5922,3 +5922,56 @@ mod sdffz_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sdftz_probe_tests {
+
+    /// SimpleDateFormat zone-interpretation oracle: parsing the same
+    /// wall-clock text in two different zones must yield instants
+    /// exactly the offset apart — the zone is part of the parse, not
+    /// a display-only concern.
+    #[test]
+    fn probe_sdf_zone_interpretation_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        const TZ: &str = "Ljava/util/TimeZone;";
+        let parse_in = |vm: &mut crate::Vm, zone: &str| -> Option<i64> {
+            let pat = crate::jdk::jstr(vm, "yyyy-MM-dd HH:mm");
+            let fmt = crate::jdk::host(vm, SDF, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, SDF, "<init>", "(Ljava/lang/String;)V", &[fmt, pat]);
+            let zs = crate::jdk::jstr(vm, zone);
+            let tzr = crate::jdk::call(vm, TZ, "getTimeZone", "(Ljava/lang/String;)Ljava/util/TimeZone;", &[zs]);
+            if let Ok(Some(Some(tz))) = tzr {
+                let _ = crate::jdk::call(vm, SDF, "setTimeZone", "(Ljava/util/TimeZone;)V", &[fmt, tz]);
+            }
+            let inp = crate::jdk::jstr(vm, "2024-06-15 12:00");
+            match crate::jdk::call(vm, SDF, "parse", "(Ljava/lang/String;)Ljava/util/Date;", &[fmt, inp]) {
+                Ok(Some(Some(d))) => {
+                    match crate::jdk::call(vm, "Ljava/util/Date;", "getTime", "()J", &[d]) {
+                        Ok(Some(Some(v))) => Some(crate::jdk::i64v(v)),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            }
+        };
+        let utc_ms = parse_in(&mut vm, "UTC");
+        let tok_ms = parse_in(&mut vm, "GMT+09:00");
+        match (utc_ms, tok_ms) {
+            (Some(u), Some(t)) => {
+                assert_eq!(u - t, 9 * 3_600_000, "tokyo noon is 9h before utc noon in millis");
+            }
+            _ => panic!("zone parse unresolved — non-vacuous"),
+        }
+    }
+}
