@@ -66854,3 +66854,43 @@ mod urieq_probe_tests {
         assert_eq!(eq(&mut vm, a1, c1), 0, "path case-sensitive");
     }
 }
+
+#[cfg(test)]
+mod csenc_probe_tests {
+
+    /// Charset encode unmappable oracle: encoding japanese text to
+    /// ISO-8859-1 must REPLACE unmappables with the charset default
+    /// (java REPLACE action is the implicit default) — never panic,
+    /// never silently drop.
+    #[test]
+    fn probe_charset_unmappable_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        // "ab日本cd" in ISO-8859-1: a,b,?,? per char? Actually each
+        // unmappable CHAR maps to one replacement byte (0x3F '?').
+        let input = crate::jdk::jstr(&mut vm, "ab日本cd");
+        let cs = crate::jdk::jstr(&mut vm, "ISO-8859-1");
+        let r = crate::jdk::call(&mut vm, STR, "getBytes", "(Ljava/lang/String;)[B", &[input, cs]);
+        match r {
+            Ok(Some(Some(V::Ref(ah)))) => {
+                if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                    let got: Vec<i32> = data.iter().map(|v| crate::jdk::i32v(*v)).collect();
+                    assert_eq!(got, vec![97, 98, 63, 63, 99, 100], "unmappables replace as 0x3F");
+                } else {
+                    panic!("getBytes result not array — non-vacuous");
+                }
+            }
+            other => panic!("getBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

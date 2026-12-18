@@ -58561,3 +58561,7 @@ exponent -6 threshold, scale-preserved zeros, plain large integers.
 ## cont.8940 VERIFIED 205 — org.fossify.notes (top-download): interactive note editing
 
 Click text area → type "hello" → text lands exactly replacing placeholder, AND toolbar reacts with undo button appearing (edit-state awareness). Input→text-editing→toolbar-state chain verified in a top-download app. HONEST CAVEAT: persistence fails — kill+restart shows placeholder again ("hello" gone) — note save path broken (consistent with file-write/SharedPreferences wedge family); verification covers live editing only.
+
+cont.8967: charset unmappable replacement verified — ISO-8859-1
+encode of japanese text yields per-char 0x3F replacements, never
+drops, never panics.
