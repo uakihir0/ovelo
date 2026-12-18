@@ -1452,6 +1452,57 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                                 }
                                 return r as i64;
                             }
+                        } else if idx >= 0 {
+                            // Non-ASCII: Java indexes UTF-16 units. Walk
+                            // the chars once tracking the unit position —
+                            // BMP chars one unit, non-BMP a standard
+                            // surrogate pair — with no allocation and no
+                            // full-string encode pass. PUA scalars are
+                            // ovelo's smuggled isolated surrogates whose
+                            // exact unit mapping the host owns: any PUA
+                            // char in the scan falls through, as do
+                            // out-of-range indexes (the host throw
+                            // contract). Feeder's dominant miss family
+                            // (~115k/window unicode charAt).
+                            let want = idx as usize;
+                            let mut pos = 0usize;
+                            let mut answer = None;
+                            let mut pua = false;
+                            for c in t.chars() {
+                                let cu = c as u32;
+                                if (0xE000..=0xF8FF).contains(&cu) {
+                                    pua = true;
+                                    break;
+                                }
+                                let w = if cu >= 0x10000 { 2usize } else { 1usize };
+                                if want >= pos && want < pos + w {
+                                    answer = Some(if w == 1 {
+                                        cu as i32
+                                    } else {
+                                        let u = cu - 0x10000;
+                                        if want == pos {
+                                            0xD800 + ((u >> 10) as i32)
+                                        } else {
+                                            0xDC00 + ((u & 0x3FF) as i32)
+                                        }
+                                    });
+                                    break;
+                                }
+                                pos += w;
+                                if pos > want {
+                                    break;
+                                }
+                            }
+                            if !pua {
+                                if let Some(r) = answer {
+                                    fp_note(vm);
+                                    #[cfg(test)]
+                                    {
+                                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                                    }
+                                    return r as i64;
+                                }
+                            }
                         }
                     }
                 }
@@ -2074,6 +2125,28 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // primitive element types, fully in-bounds. The staging copy
             // mirrors the host arm byte-for-byte including overlap-safe
             // memmove ordering; every other shape falls through.
+            // fp==95 — String.intern(): identical interner operation as
+            // the host arm — intern_handle canonicalizes by content,
+            // inserting the receiver's own handle when the text is new,
+            // exactly as the host does. Any string-backed receiver is
+            // admitted; non-string shapes cannot occur (final class,
+            // exact static type).
+            if swtm && fp == 95 && nargs == 1 && !null_receiver {
+                let h = lane_str_handle(vm, raw[0] as u32);
+                let text = match vm.heap.get(h) {
+                    Some(Obj::Str(t)) => Some(t.clone()),
+                    _ => None,
+                };
+                if let Some(t) = text {
+                    let ih = vm.heap.intern_handle(&t, raw[0] as u32);
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return aot_v_bits(V::Ref(ih));
+                }
+            }
             // fp==94 — String.toLowerCase() ascii identity: every byte
             // ASCII and none in A-Z means Rust's to_lowercase reproduces
             // the input exactly, so the host arm would return args[0]
@@ -2200,6 +2273,29 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                             vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                         }
                         return t.len() as i64;
+                    }
+                    // Non-ASCII: the UTF-16 unit count is one scan away
+                    // — BMP chars one unit, non-BMP two — with no
+                    // allocation. PUA scalars (smuggled isolated
+                    // surrogates) fall through: the host owns their
+                    // exact unit accounting.
+                    let mut units = 0usize;
+                    let mut pua = false;
+                    for c in t.chars() {
+                        let cu = c as u32;
+                        if (0xE000..=0xF8FF).contains(&cu) {
+                            pua = true;
+                            break;
+                        }
+                        units += if cu >= 0x10000 { 2 } else { 1 };
+                    }
+                    if !pua {
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return units as i64;
                     }
                 }
             }
@@ -3181,14 +3277,64 @@ fn fp_exact_dynamic(vm: &Vm, midx: u64, kind_tag: u64, h: u32) -> bool {
         1 => false,
         0 | 4 => match vm.heap.get(h) {
             Some(Obj::Host { .. }) => true,
-            Some(Obj::Instance { class_idx, .. }) => matches!(
-                vm.resolve_virtual(midx, *class_idx, true),
-                Ok(loc) if loc.midx == midx
-            ),
+            Some(Obj::Instance { class_idx, .. }) => {
+                fp_resolution_exact(vm, midx, *class_idx)
+            }
             _ => false,
         },
         _ => true,
     }
+}
+
+/// Does virtual/interface dispatch of `midx` on a receiver whose exact
+/// class is `start_class` land on the implementation the proof-gated fp
+/// lanes mirror? Mirrors resolve_virtual's superclass scan with one
+/// extension the cached resolver cannot express: when the chain leaves
+/// dex-defined classes (a host-class terminal), no dex override exists
+/// anywhere in the receiver's hierarchy — for host-family methods the
+/// implementation is whatever host dispatch answers, exactly what the
+/// lanes mirror. A dex-referenced method escaping the dex chain means
+/// the receiver does not implement it at all, never exact.
+fn fp_resolution_exact(vm: &Vm, midx: u64, start_class: u64) -> bool {
+    let key = (midx, start_class);
+    if let Some(hit) = vm.fp_exact_cache.borrow().get(&key) {
+        return *hit;
+    }
+    let out = fp_resolution_exact_uncached(vm, midx, start_class);
+    if let Ok(mut g) = vm.fp_exact_cache.try_borrow_mut() {
+        g.insert(key, out);
+    }
+    out
+}
+
+fn fp_resolution_exact_uncached(vm: &Vm, midx: u64, start_class: u64) -> bool {
+    let Ok(ms) = vm.method_sig(midx) else {
+        return false;
+    };
+    let (owner, name, sig) = &*ms;
+    let mut cur = Some(start_class);
+    for _ in 0..64 {
+        let Some(ci) = cur else { return false };
+        let Some((cg, def)) = vm.def_loc_of(ci) else {
+            return !vm.defs.contains_key(owner.as_str());
+        };
+        let Some(d) = vm.dex_of(cg) else { return false };
+        if let Ok(cd) = d.class_data_rc(def) {
+            for m in &cd.virtual_methods {
+                let Ok(om) = d.method(m.method_idx) else {
+                    continue;
+                };
+                let oname = d.string_rc(om.name_idx).unwrap_or_else(|_| "".into());
+                if oname.as_ref() == name.as_str()
+                    && proto_sig(d, om.proto_idx as u32).unwrap_or_default() == sig.as_str()
+                {
+                    return crate::gx(crate::gd(cg), m.method_idx) == midx;
+                }
+            }
+        }
+        cur = (def.superclass_idx != u32::MAX).then(|| crate::gx(crate::gd(cg), def.superclass_idx));
+    }
+    false
 }
 
 fn aot_v_bits(v: V) -> i64 {
@@ -4244,6 +4390,11 @@ pub struct Vm {
     /// dispatch `Loc` — `resolve_virtual` re-walked the superclass chain
     /// decoding every candidate's name+proto on every invoke.
     resolve_cache: std::cell::RefCell<hashbrown::HashMap<(GIdx, GIdx, bool), Option<Loc>>>,
+    /// `(midx, receiver class)` → dispatch-exactness proof result for
+    /// the proof-gated fp lanes — the host-terminal-aware walk decodes
+    /// every candidate's name+proto per step, so memoize negative AND
+    /// positive results alike.
+    fp_exact_cache: std::cell::RefCell<hashbrown::HashMap<(GIdx, GIdx), bool>>,
     /// `field GIdx` → canonical `field GIdx` — `canon_field` rebuilt the
     /// `(owner,name,type)` sig strings for every iget/iput.
     canon_field_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, GIdx>>,
@@ -5681,6 +5832,7 @@ impl Vm {
             fp_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             main_getter_cache: std::cell::RefCell::new(HashMap::new()),
             resolve_cache: std::cell::RefCell::new(HashMap::new()),
+            fp_exact_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             canon_field_cache: std::cell::RefCell::new(HashMap::new()),
             field_layout_cache: std::cell::RefCell::new(HashMap::new()),
             field_slot_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
@@ -5763,6 +5915,7 @@ impl Vm {
         self.method_desc_cache.borrow_mut().clear();
         self.main_getter_cache.borrow_mut().clear();
         self.resolve_cache.borrow_mut().clear();
+        self.fp_exact_cache.borrow_mut().clear();
         self.canon_field_cache.borrow_mut().clear();
         self.host_named_cache.borrow_mut().clear();
         self.named_chain_cache.borrow_mut().clear();
@@ -14116,6 +14269,12 @@ impl Vm {
         // lane proves that shape without allocating (feeder ~44k/window).
         if s.0 == "Ljava/lang/String;" && s.1 == "toLowerCase" && s.2 == "()Ljava/lang/String;" {
             return 94;
+        }
+        // String.intern(): the interner operation itself dominates the
+        // host arm's cost — the lane performs it verbatim and skips only
+        // the scaffolding (feeder ~29k/window).
+        if s.0 == "Ljava/lang/String;" && s.1 == "intern" && s.2 == "()Ljava/lang/String;" {
+            return 95;
         }
         // SfKind family (encoded 20+kind) — same order as the original memo.
         // TAG SPACE RESERVATION: fp 21..=31 belong to this family
@@ -56201,6 +56360,34 @@ mod aot_invoke_tests {
         let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let m = ix.m("Ljava/lang/String;", "toLowerCase");
         assert_eq!(vm.fastpath_of(crate::gx(0, m)), 94, "fp94 allocation");
+    }
+
+    #[test]
+    fn aot_fp_stage30_intern_tag() {
+        let classes: Vec<C> = vec![C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "intern",
+                lits: &[],
+                ret: "Ljava/lang/String;",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        }];
+        let (bytes, ix) = build(&classes);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let m = ix.m("Ljava/lang/String;", "intern");
+        assert_eq!(vm.fastpath_of(crate::gx(0, m)), 95, "fp95 allocation");
     }
 
     #[test]
