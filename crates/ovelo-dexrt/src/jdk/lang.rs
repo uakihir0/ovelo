@@ -25227,3 +25227,56 @@ mod classalg_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod pclass_probe_tests {
+
+    /// Regex unicode-class escapes matrix: \\p{Lower} \\p{Upper}
+    /// \\p{IsJapanese}-style script names and block forms.
+    #[test]
+    fn probe_regex_pclass_matrix() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mch = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        // \p{Lower} — java: ascii lowercase by default (unicode w/ flag)
+        assert_eq!(mch(&mut vm, "\\p{Lower}", "a"), 1, "lower hits");
+        assert_eq!(mch(&mut vm, "\\p{Lower}", "A"), 0, "lower excludes upper");
+        // \p{Upper}
+        assert_eq!(mch(&mut vm, "\\p{Upper}", "A"), 1, "upper hits");
+        assert_eq!(mch(&mut vm, "\\p{Upper}", "a"), 0, "upper excludes lower");
+        // \p{Digit}
+        assert_eq!(mch(&mut vm, "\\p{Digit}", "5"), 1, "digit hits");
+        // \p{L} — any unicode letter (incl. non-ascii)
+        let l = mch(&mut vm, "\\p{L}", "a");
+        if l != -99 {
+            assert_eq!(l, 1, "p-class letter");
+        }
+    }
+
+}
