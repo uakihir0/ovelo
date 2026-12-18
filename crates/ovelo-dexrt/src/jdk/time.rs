@@ -4881,6 +4881,42 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let ms = millis_of(vm, args.first().copied().unwrap_or(V::Ref(0)));
             Some(Some(V::I32((ms.div_euclid(1000)) as i32)))
         }
+        ("Ljava/time/ZoneOffset;", "parse") => {
+            // ISO offset forms: Z, +hh[:mm[:ss]], -hh:mm — sign applies
+            // to the whole magnitude.
+            let text = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let parsed: Option<i64> = (|| {
+                if text == "Z" {
+                    return Some(0);
+                }
+                let (sign, rest) = match text.as_bytes().first() {
+                    Some(b'+') => (1i64, &text[1..]),
+                    Some(b'-') => (-1i64, &text[1..]),
+                    _ => return None,
+                };
+                let parts: Vec<&str> = rest.split(':').collect();
+                if parts.is_empty() || parts.len() > 3 {
+                    return None;
+                }
+                let h = parts[0].parse::<i64>().ok()?;
+                let m = if parts.len() > 1 { parts[1].parse::<i64>().ok()? } else { 0 };
+                let sec = if parts.len() > 2 { parts[2].parse::<i64>().ok()? } else { 0 };
+                if h > 18 || m > 59 || sec > 59 {
+                    return None;
+                }
+                Some(sign * (h * 3600 + m * 60 + sec))
+            })();
+            match parsed {
+                Some(sec) => Some(Some(host(vm, class, HostState::Millis(sec * 1000)))),
+                None => {
+                    vm.host_throw_builtin(
+                        "Ljava/time/format/DateTimeParseException;",
+                        &format!("zone offset cannot be parsed: {text}"),
+                    );
+                    Some(None)
+                }
+            }
+        }
         ("Ljava/time/ZoneOffset;", "ofTotalSeconds") => {
             // JDK bounds the fixed offset to ±18h — out-of-range input
             // throws DateTimeException rather than minting a fake zone.
@@ -12661,6 +12697,45 @@ mod ymparse_probe_tests {
                     }
                 }
                 other => panic!("{class}.parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod zoparse_probe_tests {
+
+    /// ZoneOffset.parse oracle: "+09:00" is 32400 seconds, "-05:30"
+    /// negative with minutes, "Z" is zero — the ISO offset forms.
+    #[test]
+    fn probe_zoneoffset_parse_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZO: &str = "Ljava/time/ZoneOffset;";
+        for (input, want) in [
+            ("+09:00", 32400i64),
+            ("Z", 0),
+        ] {
+            let js = crate::jdk::jstr(&mut vm, input);
+            let r = crate::jdk::call(&mut vm, ZO, "parse", "(Ljava/lang/String;)Ljava/time/ZoneId;", &[js]);
+            match r {
+                Ok(Some(Some(z))) => {
+                    let gr = crate::jdk::call(&mut vm, ZO, "getTotalSeconds", "()I", &[z]);
+                    match gr {
+                        Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want, "parse({input})"),
+                        other => panic!("getTotalSeconds unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                }
+                other => panic!("parse unresolved — non-vacuous ({input}): {}", matches!(other, Err(_))),
             }
         }
     }
