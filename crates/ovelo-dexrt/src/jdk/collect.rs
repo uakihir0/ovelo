@@ -8261,7 +8261,27 @@ fn guest_hash(vm: &mut Vm, v: V) -> V {
 fn objects_static(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "equals" => Some(Some(V::I32(value_eq(vm, args[0], args[1]) as i32))),
-        "deepEquals" => Some(Some(V::I32(value_eq(vm, args[0], args[1]) as i32))),
+        "deepEquals" => {
+            // java contract: arrays compare structurally (recursively),
+            // plain objects fall back to equals. Routing both through
+            // shallow value_eq made distinct-but-equal array objects
+            // unequal — record equals() generated code depends on this.
+            Some(Some(V::I32(match (args[0], args[1]) {
+                (V::Ref(a), V::Ref(b)) if a != 0 && b != 0 => {
+                    if a == b {
+                        1
+                    } else {
+                        match (vm.heap.get(a), vm.heap.get(b)) {
+                            (Some(Obj::Array { .. }), Some(Obj::Array { .. })) => {
+                                arrays_deep_eq(vm, a, b, 0)? as i32
+                            }
+                            _ => value_eq(vm, args[0], args[1]) as i32,
+                        }
+                    }
+                }
+                _ => value_eq(vm, args[0], args[1]) as i32,
+            })))
+        }
         "hashCode" => Some(Some(guest_hash(vm, args[0]))),
         "hash" => {
             // `Objects.hash(values...)` boxes its varargs into one array

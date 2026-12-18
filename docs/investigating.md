@@ -60399,3 +60399,10 @@ now isolated to rendering only. ODR: libodr_jni.so lacks JNI_OnLoad
 by design (direct JNI naming) — onload=None is correct, not a defect.
 
 cont.9216: collections rotate probe collided (same module name) — removed.
+
+cont.9217: defect #295 — Objects.deepEquals routed both arrays and
+objects through shallow value_eq, making structurally-equal distinct
+array objects unequal. Kotlin/data-record equals() generated code uses
+Objects.deepEquals for array fields, so data classes carrying arrays
+never compared equal. Fixed: arrays route through arrays_deep_eq
+(recursive structural), plain objects keep value_eq fallback.
