@@ -1901,8 +1901,14 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
             }
             }
+            // Master lane kill switch for the pure lanes below: every
+            // family-specific gate already includes OVELO_NO_SWTFAST but
+            // the single-fp lanes keyed it nothing — a regression bisect
+            // with the master switch would silently leave them armed.
+            static SWTM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            let swtm = *SWTM.get_or_init(|| std::env::var_os("OVELO_NO_SWTFAST").is_none());
             // fp==42/43 — Math/StrictMath min/max int forms.
-            if fp == 42 && nargs == 2 {
+            if swtm && fp == 42 && nargs == 2 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1912,7 +1918,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
             // fp==88 — Boolean.valueOf(Z): identity-cached boxing through
             // the exact helper the host arm uses.
-            if fp == 88 && nargs == 1 {
+            if swtm && fp == 88 && nargs == 1 {
                 let v = crate::jdk::boxed_boolean(vm, raw[0] != 0);
                 fp_note(vm);
                 #[cfg(test)]
@@ -1921,7 +1927,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
                 return aot_v_bits(v);
             }
-            if fp == 43 && nargs == 2 {
+            if swtm && fp == 43 && nargs == 2 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1930,7 +1936,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 return (raw[0] as i32).max(raw[1] as i32) as i64;
             }
             // fp==44/45 — Boolean/Integer unboxing on host slot receivers.
-            if fp == 44 && nargs == 1 && !null_receiver {
+            if swtm && fp == 44 && nargs == 1 && !null_receiver {
                 if let Some(V::I32(x)) = lane_slot_read(vm, raw[0] as u32) {
                     fp_note(vm);
                     #[cfg(test)]
@@ -1940,7 +1946,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     return (x != 0) as i64;
                 }
             }
-            if fp == 45 && nargs == 1 && !null_receiver {
+            if swtm && fp == 45 && nargs == 1 && !null_receiver {
                 if let Some(V::I32(x)) = lane_slot_read(vm, raw[0] as u32) {
                     fp_note(vm);
                     #[cfg(test)]
@@ -1953,7 +1959,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // fp==46 — String.length ascii fast case, same backing chase
             // as fp19: byte length is the exact UTF-16 unit count for
             // ascii; non-ascii falls through to the host utf16 count.
-            if fp == 46 && nargs == 1 && !null_receiver {
+            if swtm && fp == 46 && nargs == 1 && !null_receiver {
                 let h = lane_str_handle(vm, raw[0] as u32);
                 if let Some(Obj::Str(t)) = vm.heap.get(h) {
                     if t.is_ascii() {
@@ -1967,7 +1973,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
             }
             // fp==47/48 — wrapper hashCode statics.
-            if fp == 47 && nargs == 1 {
+            if swtm && fp == 47 && nargs == 1 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1975,7 +1981,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 }
                 return raw[0] as i32 as i64;
             }
-            if fp == 48 && nargs == 2 {
+            if swtm && fp == 48 && nargs == 2 {
                 fp_note(vm);
                 #[cfg(test)]
                 {
@@ -1985,7 +1991,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
             // fp==61 — AtomicInteger.get: same host-slot read shape as
             // fp45 intValue; non-slot or non-I32 receivers fall through.
-            if fp == 61 && nargs == 1 && !null_receiver {
+            if swtm && fp == 61 && nargs == 1 && !null_receiver {
                 if let Some(V::I32(x)) = lane_slot_read(vm, raw[0] as u32) {
                     fp_note(vm);
                     #[cfg(test)]
@@ -1997,7 +2003,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
             // fp==64 — AtomicReference.get: the same slot read, untyped —
             // aot_v_bits encodes refs and zero exactly as the typed path.
-            if fp == 64 && nargs == 1 && !null_receiver {
+            if swtm && fp == 64 && nargs == 1 && !null_receiver {
                 if let Some(v) = lane_slot_read(vm, raw[0] as u32) {
                     fp_note(vm);
                     #[cfg(test)]
@@ -2011,7 +2017,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // P_THREAD_TID on first query, so the lane only answers the
             // already-minted case; unminted receivers fall through and
             // the host mints exactly as before (bit-exact either way).
-            if fp == 62 && nargs == 1 && !null_receiver {
+            if swtm && fp == 62 && nargs == 1 && !null_receiver {
                 if let Some(V::I64(t)) = crate::jdk::pseudo_get(vm, raw[0] as u32, crate::jdk::P_THREAD_TID) {
                     fp_note(vm);
                     #[cfg(test)]
@@ -2316,7 +2322,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
             // fp==76 — Enum.ordinal: P_FLAGS pseudo read with the host
             // arm's exact I32(0) default for non-receiver shapes.
-            if fp == 76 && nargs == 1 && !null_receiver {
+            if swtm && fp == 76 && nargs == 1 && !null_receiver {
                 let ord = crate::jdk::pseudo_get(vm, raw[0] as u32, crate::jdk::P_FLAGS)
                     .unwrap_or(V::I32(0));
                 if let V::I32(x) = ord {
@@ -2396,7 +2402,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
             // fp==81 — HashMap.get: map_get through the certified read
             // path; absent keys answer Ref(0) exactly as the host arm.
-            if fp == 81 && nargs == 2 && !null_receiver {
+            if swtm && fp == 81 && nargs == 2 && !null_receiver {
                 // Instance-receiver exclusion (see fp36).
                 let recv_host = matches!(
                     vm.heap.get(raw[0] as u32),
@@ -2418,7 +2424,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
             // fp==82 — Character.isWhitespace: same expression as the
             // host arm, valid for every codepoint (no envelope needed).
-            if fp == 82 && nargs == 1 {
+            if swtm && fp == 82 && nargs == 1 {
                 let cp = raw[0] as u32;
                 let c = char::from_u32(cp).unwrap_or(' ');
                 let r = c.is_whitespace() && !matches!(cp, 0xA0 | 0x2007 | 0x202F);
@@ -2432,7 +2438,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // fp==83 — Iterator.hasNext: forward Host::Iter shape only;
             // cme and descending iterators fall through to the exact host
             // path (the former throws there).
-            if fp == 83 && nargs == 1 && !null_receiver {
+            if swtm && fp == 83 && nargs == 1 && !null_receiver {
                 if let Some(r) = crate::jdk::collect::iter_hasnext_lane(vm, raw[0] as u32) {
                     fp_note(vm);
                     #[cfg(test)]
@@ -2445,7 +2451,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // fp==84 — String.startsWith(String): byte-prefix through the
             // representation chase, exact for all unicode (host zero-
             // toffset path is the same byte check).
-            if fp == 84 && nargs == 2 && !null_receiver {
+            if swtm && fp == 84 && nargs == 2 && !null_receiver {
                 let h = lane_str_handle(vm, raw[0] as u32);
                 let nh = lane_str_handle(vm, raw[1] as u32);
                 if let (Some(Obj::Str(t)), Some(Obj::Str(n))) = (vm.heap.get(h), vm.heap.get(nh)) {
@@ -2460,7 +2466,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
             // fp==85 — String.equalsIgnoreCase: ascii-both envelope, the
             // host fold degenerates to ascii lowercase byte comparison.
-            if fp == 85 && nargs == 2 && !null_receiver {
+            if swtm && fp == 85 && nargs == 2 && !null_receiver {
                 let h = lane_str_handle(vm, raw[0] as u32);
                 let nh = lane_str_handle(vm, raw[1] as u32);
                 if let (Some(Obj::Str(t)), Some(Obj::Str(n))) = (vm.heap.get(h), vm.heap.get(nh)) {

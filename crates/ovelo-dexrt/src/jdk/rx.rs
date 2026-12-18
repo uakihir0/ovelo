@@ -1458,7 +1458,7 @@ impl<'a> Parser<'a> {
                         }
                         return Err("bad \\p in class".into());
                     }
-                    Some(c) => {
+                    Some(_) => {
                         // un-consume the escape letter and resolve
                         // uniformly through the class-escape helper —
                         // hex/unicode/octal/control all apply.

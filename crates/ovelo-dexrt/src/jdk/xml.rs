@@ -863,6 +863,7 @@ fn dom_parts(vm: &Vm, h: u32) -> Option<DomParts> {
     }
 }
 
+#[cfg(test)]
 fn build_dom(vm: &mut Vm, text: &str) -> V {
     build_dom_events(vm, parse_text_xml(text))
 }
