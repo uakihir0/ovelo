@@ -60334,3 +60334,5 @@ cont.9204 — regression sweep PASS post-clippy-wave: yatoo/voyager/
 onespend/superproductivity/opensecretsanta all boot with content.
 (First sweep used wrong package names — 449742-byte captures are the
 PKG_INVALID signature, not a regression.)
+
+cont.9209: ZipFile.entries size verified — central-directory count exact.

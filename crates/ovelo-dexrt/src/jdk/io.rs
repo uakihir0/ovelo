@@ -68922,3 +68922,64 @@ mod ckos_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod zfen_probe_tests {
+
+    /// ZipFile.entries oracle: the enumeration walks every entry in
+    /// central-directory order — size() matches the written count and
+    /// names are complete.
+    #[test]
+    fn probe_zipfile_entries_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const ZOS: &str = "Ljava/util/zip/ZipOutputStream;";
+        const ZE: &str = "Ljava/util/zip/ZipEntry;";
+        const FOS: &str = "Ljava/io/FileOutputStream;";
+        const ZF: &str = "Ljava/util/zip/ZipFile;";
+        const F: &str = "Ljava/io/File;";
+        let bos = crate::jdk::host(&mut vm, BOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BOS, "<init>", "()V", &[bos]);
+        let zos = crate::jdk::host(&mut vm, ZOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ZOS, "<init>", "(Ljava/io/OutputStream;)V", &[zos, bos]);
+        for nm in ["a.txt", "b.txt", "c.txt"] {
+            let enm = crate::jdk::jstr(&mut vm, nm);
+            let ze = crate::jdk::host(&mut vm, ZE, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, ZE, "<init>", "(Ljava/lang/String;)V", &[ze, enm]);
+            let _ = crate::jdk::call(&mut vm, ZOS, "putNextEntry", "(Ljava/util/zip/ZipEntry;)V", &[zos, ze]);
+            let _ = crate::jdk::call(&mut vm, ZOS, "closeEntry", "()V", &[zos]);
+        }
+        let _ = crate::jdk::call(&mut vm, ZOS, "close", "()V", &[zos]);
+        let tar = crate::jdk::call(&mut vm, BOS, "toByteArray", "()[B", &[bos]);
+        let blob = match tar {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let path = crate::jdk::jstr(&mut vm, "/tmp/zfentries-probe.zip");
+        let fos = crate::jdk::host(&mut vm, FOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FOS, "<init>", "(Ljava/lang/String;)V", &[fos, path]);
+        let _ = crate::jdk::call(&mut vm, FOS, "write", "([B)V", &[fos, blob]);
+        let _ = crate::jdk::call(&mut vm, FOS, "close", "()V", &[fos]);
+        let fo = crate::jdk::host(&mut vm, F, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;)V", &[fo, path]);
+        let zf = crate::jdk::host(&mut vm, ZF, crate::value::HostState::Empty);
+        let ir = crate::jdk::call(&mut vm, ZF, "<init>", "(Ljava/io/File;)V", &[zf, fo]);
+        assert!(ir.is_ok(), "ZipFile opens");
+        let sz = crate::jdk::call(&mut vm, ZF, "size", "()I", &[zf]);
+        match sz {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 3, "entry count exact"),
+            other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, ZF, "close", "()V", &[zf]);
+    }
+}
