@@ -59175,3 +59175,6 @@ gpgapp/audioanchor negatives: gpgapp keygen form-complete but result never commi
 
 ## cont.9049 clipboard import direction verified + coerceToText gap fixed
 Reverse bridge LIVE VERIFIED: com.trianguloy.clipboardeditor displays exact macOS pasteboard content "ovelo-bridge-test-42" in its Content field, and accepts typed edits. Diagnosis chain: import fired correctly on first probe (popdbg empty=false) but app read via ClipData$Item.coerceToText — an UNIMPLEMENTED arm — so it saw empty. coerceToText now implemented (text, else flattened uri, else empty). ClipboardEditor NOT counted: write-back on exit did not fire (host paste unchanged after edit+back) — core mutation chain unproven, possibly app-design. Both bridge directions now independently verified (passwordgenerator export + clipboardeditor import).
+
+## cont.9050 VERIFIED 226 de.cryptobitch.muelli.barcodegen
+Chain: input field edit (typed digits) → barcode regenerates → structurally correct CODE_128 bar pattern rendered with quiet zones; digit change produces DIFFERENT barcode pattern (input-dependent compute). Honest caveat: bar pattern not machine-decoded — validation is structural + input-dependence; initial boot content "12345" renders no barcode until first edit (initial-generation trigger missing, minor). Evidence: app-barcodegen-12345678-code128.
