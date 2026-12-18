@@ -69024,13 +69024,13 @@ mod brln_probe_tests {
 }
 
 #[cfg(test)]
-mod rab_probe_tests {
+mod pipe_probe_tests {
 
-    /// InputStream.readAllBytes oracle (java 9): drains the stream
-    /// completely — the resulting array length matches the source
-    /// byte count exactly.
+    /// PipedOutputStream/InputStream oracle: bytes written to the
+    /// output end read back from the connected input end in order —
+    /// the producer/consumer pipe contract.
     #[test]
-    fn probe_readallbytes_oracle() {
+    fn probe_piped_streams_oracle() {
         use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -69042,20 +69042,18 @@ mod rab_probe_tests {
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        const BAI: &str = "Ljava/io/ByteArrayInputStream;";
-        let feed: Vec<V> = b"0123456789".iter().map(|x| V::I32(*x as i8 as i32)).collect();
-        let arr = crate::jdk::arr(&mut vm, "B", feed);
-        let bai = crate::jdk::host(&mut vm, BAI, crate::value::HostState::Empty);
-        let _ = crate::jdk::call(&mut vm, BAI, "<init>", "([B)V", &[bai, arr]);
-        let r = crate::jdk::call(&mut vm, BAI, "readAllBytes", "()[B", &[bai]);
-        let out = match r {
-            Ok(Some(Some(v))) => v,
-            other => panic!("readAllBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
-        };
-        let len = match vm.heap.get(match out { V::Ref(h) => h, _ => 0 }) {
-            Some(crate::Obj::Array { data, .. }) => data.len(),
-            _ => 0,
-        };
-        assert_eq!(len, 10, "all bytes drained");
+        const PO: &str = "Ljava/io/PipedOutputStream;";
+        const PI: &str = "Ljava/io/PipedInputStream;";
+        let po = crate::jdk::host(&mut vm, PO, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, PO, "<init>", "()V", &[po]);
+        let pi = crate::jdk::host(&mut vm, PI, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, PI, "<init>", "(Ljava/io/PipedOutputStream;)V", &[pi, po]);
+        assert!(cr.is_ok(), "pipe connects");
+        let _ = crate::jdk::call(&mut vm, PO, "write", "(I)V", &[po, V::I32(65)]);
+        let r = crate::jdk::call(&mut vm, PI, "read", "()I", &[pi]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 65, "piped byte reads through"),
+            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
     }
 }
