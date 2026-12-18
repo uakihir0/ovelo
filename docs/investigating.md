@@ -58761,3 +58761,7 @@ Onboarding bypassed again via swipe-walk+shifted-OKAY. Main game renders (5 dice
 ## cont.8965 VERIFIED 211 — de.duenndns.gmdice: multi-dice rolls (was 'dice button dead' — it was misregistration!)
 
 GameMaster Dice: 1D6 click rolls "1d6: 5", then 3D20 click rolls "10·6·4" — three independent valid d20 results, history lines accumulate correctly, big result display updates. Previously pinned dead — the +56px shifted aim fires it: another confirmation of the frame-misregistration wedge (cont.8956). Input→RNG→history→render chain verified.
+
+## cont.8966 VERIFIED 212 — eu.veldsoft.vitoshadm: decision wheel rolls (misregistration victim #3)
+
+Vitosha Decision Maker: ROLL dead at exact position, fires with +56 shift — wheel spin animation runs and lands with sector highlighted solid green (LATER confirmed). Second click re-spins. Input→RNG→wheel-highlight chain verified. Pattern now strong: bottom-anchored in-content buttons are uniformly +56px-shifted (likely frame includes actionbar height but render doesn't).
