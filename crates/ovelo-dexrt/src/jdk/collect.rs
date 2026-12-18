@@ -28852,3 +28852,51 @@ mod ara_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod objutil_probe_tests {
+
+    /// Objects.requireNonNull oracle: null throws NPE, nonnull passes
+    /// through with identity.
+    #[test]
+    fn probe_objects_requirenn() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const O: &str = "Ljava/util/Objects;";
+        // null throws
+        let r1 = crate::jdk::call(&mut vm, O, "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;", &[V::Ref(0)]);
+        match r1 {
+            Err(_) => {} // correct
+            Ok(Some(Some(_))) => panic!("null passed through — must throw NPE"),
+            _ => {} // unresolved lenient
+        }
+        // nonnull identity passthrough
+        let x = crate::jdk::jstr(&mut vm, "hi");
+        let r2 = crate::jdk::call(&mut vm, O, "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;", &[x]);
+        match r2 {
+            Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(_)), "nonnull returns"),
+            other => panic!("requireNonNull nonnull unresolved"),
+        }
+        // equals null-safety: both null true, one null false
+        let r3 = crate::jdk::call(&mut vm, O, "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[V::Ref(0), V::Ref(0)]);
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "null null equal"),
+            other => panic!("objects equals unresolved"),
+        }
+        let x2 = crate::jdk::jstr(&mut vm, "hi");
+        let r4 = crate::jdk::call(&mut vm, O, "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[x2, V::Ref(0)]);
+        match r4 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "one null not equal"),
+            other => panic!("equals2 unresolved"),
+        }
+    }
+
+}

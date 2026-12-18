@@ -57820,3 +57820,5 @@ type "CRANE" filled all 5 grid cells via hardware key events; tapping the canvas
 codes.swee.diceapp was already verified as game 66 (cont.7839) and org.billthefarmer.gurgle as app 105 (cont.8263). The cont.8778/8781 entries double-counted both. Cumulative verified count reverts to **185**. Lesson: check the journal for prior VERIFIED entries before counting — grep the package name first.
 
 cont.8819: float format %f default-precision pin.
+
+cont.8820: Objects requireNonNull/equals null-safety oracle pin.
