@@ -58606,3 +58606,7 @@ expreval retest on current main: field focus+typing now works (2+2 enters correc
 ## cont.8947 pin — AntennaPod toolbar input still dead on current main
 
 Retest: boots to Home fine, but search toolbar icon click does nothing (identical frame). Toolbar/nav-icon input dispatch remains dead — unchanged. deadhash: renders but file-mode only reachable, nav drawer dead class.
+
+## cont.8948 pins — connectfourstudio: game LOGIC alive, two defects
+
+io.github.patrickric.connectfourstudio: tap column 4 → disc registers → AI engine responds ("Computer played 6 in 0.00 s" status), solver panel updates (Value:Yellow(38), Time:3ms, Source:Book 2d). Input→move→AI-response chain ALIVE. Two defects: (1) **NEW PIN: asset reading truncates** — dialog "The book could not be loaded: java.lang.IllegalArgumentException: Truncated book file" — opening-book asset read is truncated; affects apps bundling binary assets. (2) Board pieces don't persist visually — after the move the board renders empty; piece-render state lost. Dialog OK button dead (dialog-layer input class). NOT counted — visual game state broken.
