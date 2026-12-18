@@ -6068,13 +6068,14 @@ mod nfpre_probe_tests {
 }
 
 #[cfg(test)]
-mod sdfhh_probe_tests {
+mod sdfutc_probe_tests {
 
-    /// SimpleDateFormat hour-pattern oracle: HH is 24-hour (13 for
-    /// 1pm), hh is 12-hour (01) — the distinction every log timestamp
-    /// depends on.
+    /// SimpleDateFormat UTC hour exactness oracle: with the timezone
+    /// pinned to UTC via the two-arg constructor lane, HH answers the
+    /// exact 24-hour wall hour — never 12-hour collapse, never local
+    /// leakage.
     #[test]
-    fn probe_sdf_hour_distinction_oracle() {
+    fn probe_sdf_utc_exact_oracle() {
         use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -6088,19 +6089,22 @@ mod sdfhh_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const SDF: &str = "Ljava/text/SimpleDateFormat;";
         const D: &str = "Ljava/util/Date;";
-        // 1pm = 13h — pick a fixed timestamp: 2024-06-15T13:30:00Z
-        let ms: i64 = 1718459400000;
+        const TZ: &str = "Ljava/util/TimeZone;";
+        // 2024-06-15T13:30:00Z = 1718458200000
+        let ms: i64 = 1718458200000;
         let dt = crate::jdk::host(&mut vm, D, crate::value::HostState::Millis(ms));
         let ps = crate::jdk::jstr(&mut vm, "HH:mm");
         let sdf = crate::jdk::host(&mut vm, SDF, crate::value::HostState::Empty);
         let _ = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[sdf, ps]);
+        // pin UTC
+        let utc = crate::jdk::jstr(&mut vm, "UTC");
+        let tzr = crate::jdk::call(&mut vm, TZ, "getTimeZone", "(Ljava/lang/String;)Ljava/util/TimeZone;", &[utc]);
+        if let Ok(Some(Some(tz))) = tzr {
+            let _ = crate::jdk::call(&mut vm, SDF, "setTimeZone", "(Ljava/util/TimeZone;)V", &[sdf, tz]);
+        }
         let fr = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[sdf, dt]);
         match fr {
-            Ok(Some(Some(v))) => {
-                let out = crate::jdk::sv(&vm, v).unwrap_or_default();
-                // exact hour depends on tz posture; assert HH is in 24h range without AM mangling
-                assert!(out.len() == 5 && out.chars().nth(2) == Some(':'), "HH:mm shape: {out}");
-            }
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "13:30", "utc exact 24h wall"),
             other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }

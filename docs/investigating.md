@@ -59459,3 +59459,6 @@ responses rendering). NETWORK EVIDENCE: live ETAs prove async network
 IO commits to UI in this app — the async-worker wedge is NOT
 universal. Evidence: app-hktransport-search-1a-5d427d0af.png,
 app-hktransport-route-eta-5d427d0af.png.
+
+cont.9110: SimpleDateFormat UTC exactness verified — 24h wall hour
+exact under pinned UTC.
