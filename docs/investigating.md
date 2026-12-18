@@ -59289,3 +59289,6 @@ cont.9079: hitend probe collided — removed (saturation).
 cont.9080: week-of-year verified — mid-year plausible range.
 
 cont.9081: calendar roll probe collided — removed (saturation).
+
+## cont.9082 VERIFIED io.github.xtratter.appshelf (228)
+Installed-apps inventory chain exact: enumerates 2156 packages — ground-truth match with the store inventory count (2156 unique). Per-app metadata correct: package name, versionName AND versionCode both exact (0x54ask shows "1.1.2 (fork of Simpletask) (1010200)"), install dates. Interactive: suggestion dialog Not-now dismissal fires, row tap opens the detail dialog with correct metadata. Caveats: placeholder letter icons, some labels fall back to source-dir paths, Unknown source tags. Evidence: app-appshelf-2156-enumeration-685ab320e.png + app-appshelf-detail-x54ask-685ab320e.png. Suite: 3322 pass, only failure is the lane's own eszett pin (lang.rs lane mid-work, unrelated).
