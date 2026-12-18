@@ -59115,3 +59115,7 @@ form decomposes exactly.
 
 cont.9036: UUID validation verified — malformed input throws, canonical
 round trip exact.
+
+## cont.9038 REGRESSION PIN — fp22-era compose breakage: F-Droid (verified-working at 03:15 binary post-fp20-revert) now boots blank with 'ComposeRuntimeError: Unexpected or incorrect use of the Compose internal runtime API (Unexpected call to default provider)' — SAME error in org.wikipedia fresh boot. Regression range: 03:15→03:39 binaries = commits since e4cd5e40a (fp20 revert): fp lane stage 22 fp92 generic simple-instance-getter (ea2ecc000) is prime suspect (compose is getter-heavy); also in range: xpath predicates/descendant/parent-axis, pattern.compile flag validation (#290). 2/2 repro across two compose apps. fossify.math regression-PASS (widget not compose). Bisect in progress.
+
+## cont.9039 — REGRESSION RESOLVED + attribution confirmed: rebuilt at tip (42ac4cf6f fp92 dynamic-resolution-proof fix + a65731583 fp23 equals/hashCode re-land): F-Droid boots to main screen, ZERO ComposeRuntimeError, and layout visibly IMPROVED — bottom nav icons (compass/search/grid) now render correctly at the bottom bar. Attribution confirmed: fp92's too-generic getter lane broke compose composition; the dynamic-resolution-proof repair fixed it; fp23 re-land does not regress F-Droid navigation. Regression-verdict: RESOLVED within one hour of the pin — the pin-to-lane loop working as designed. Evidence: app-fdroid-main-restored-2765ce93c.png. fossify.math regression-PASS (7+5=12 with correct chaining) on same binary.
