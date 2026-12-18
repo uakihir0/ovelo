@@ -57661,3 +57661,7 @@ the host per-char fold degenerates to ascii lowercase byte comparison. Pin
 verifies true/false/unicode-prefix/eic-hit/eic-miss (5 lane hits incl. the
 non-ascii startsWith case). 3024 tests green, clippy 0.
 
+
+## cont.8770 VERIFIED 180 ca.leradar.app — live multi-source student media data
+
+LE-RADAR.ca (Université de Montréal student media) boots directly into a fully-populated live interface: header "JEUDI 17 DÉCEMBRE 2026 20 h 30" — correct weekday for the date + live clock; weather chips "Montréal -3° Max -1° Min -7° / Rimouski -5°" (plausible December values); sports ticker "PROCHAIN VEN. 15 JANV. — Carabins (UdeM) reçoit Vert & Or, volleyball universitaire féminin" (real UdeM teams/schedule); headline "La Victoire de Montréal surprise à Boston — Par Olivier Boivin, aujourd'hui 17h41" — timestamped TODAY hours before capture, article image decoded, real PWHL team+rival; "Le fil étudiant — 1434 articles" counter. Multiple independent live data sources (clock, weather, sports schedule, news feed) all committed to UI — passive verification, no interaction needed. Evidence: app-leradar-live-udem.
