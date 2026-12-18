@@ -58205,3 +58205,7 @@ eu.webdragon.storygame: wordlist renders but rows overlap vertically (measure co
 ## cont.8911 pin — libresudoku boots again (blank was boot variance) but compose input wall
 
 com.kaajjo.libresudoku: menu renders correctly on retry (Easy/9x9 selectors, Play) — the earlier blank was boot variance, NOT a regression (cont.8899 note corrected). But Play clicks dead — compose input wall. All compose-app interactions remain gated behind the compose input defect.
+
+## cont.8912 pin — aeropayout blank
+
+com.aeropayout.game: boots blank white. Not counted.
