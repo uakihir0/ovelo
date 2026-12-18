@@ -31869,3 +31869,38 @@ mod clscast_probe_tests {
         assert!(bad.is_err(), "incompatible cast throws ClassCastException (compile+cast)");
     }
 }
+
+#[cfg(test)]
+mod hexneg_probe_tests {
+
+    /// Integer hex/octal oracle: negative ints render as unsigned
+    /// two's-complement bit patterns — Integer.toHexString(-1) is
+    /// "ffffffff" (NO minus sign), toOctalString(-1) is "37777777777".
+    #[test]
+    fn probe_hex_negative_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const INT: &str = "Ljava/lang/Integer;";
+        for (mname, want) in [
+            ("toHexString", "ffffffff"),
+            ("toOctalString", "37777777777"),
+        ] {
+            let r = crate::jdk::call(&mut vm, INT, mname, "(I)Ljava/lang/String;", &[V::I32(-1)]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "{mname}(-1)");
+                }
+                other => panic!("{mname} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
