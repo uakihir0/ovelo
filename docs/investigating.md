@@ -59137,3 +59137,5 @@ reversed resolves.
 
 cont.9041: flake sweep — full lib suite green twice consecutively
 (3300 tests, no flakes).
+
+## cont.9043 — fp23 regression sweep PASS (binary 03:52, post Object.equals/hashCode re-land): vitoshadm ROLL → wheel spins + correct sector highlight (LATER green); gmdice 1D6 → valid result 5; fossify.math 7+5=12 with chaining (earlier same binary); F-Droid full navigation intact (cont.9040). 4/4 verified-app regression pass — fp23 re-land is clean on this evidence set.
