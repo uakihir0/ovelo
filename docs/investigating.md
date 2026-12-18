@@ -58468,3 +58468,6 @@ back negative. Accounting-format correctness.
 - io.github.dorumrr.de1984: NO-WINDOW boot — app's lsposed HiddenApiBypass reflective workaround fails (`Cannot find matching method HiddenApiBypass.invoke`) — framework hidden-api reflection surface pin.
 - groomiac.voicemailplayer: renders info dialog + background UI correctly, but dialog OK dead (container-wall consistent).
 - HARNESS NOTE: after VM restart, winposbin must match owner with `contains("ovelo")` — exact-equality matching breaks when probe binary is renamed (false NO-WINDOW negatives risk).
+
+cont.8960: MessageFormat quoting (`''` collapse, quoted-brace literals)
+and `{0,number,#.##}` typed substitution both java-exact.

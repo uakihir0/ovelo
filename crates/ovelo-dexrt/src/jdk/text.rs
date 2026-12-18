@@ -5788,3 +5788,76 @@ mod dfneg_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod mfq_probe_tests {
+
+    /// MessageFormat quoting oracle: `''` collapses to a literal
+    /// apostrophe and quoted braces stay literal — java MessageFormat's
+    /// most-misimplemented lexical rule.
+    #[test]
+    fn probe_messageformat_quoting_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MF: &str = "Ljava/text/MessageFormat;";
+        // it''s "{0}" — doubled quote collapses, quoted brace literal
+        let pat = crate::jdk::jstr(&mut vm, "it''s '{0}' ok {0}");
+        let mf = crate::jdk::host(&mut vm, MF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, MF, "<init>", "(Ljava/lang/String;)V", &[mf, pat]);
+        let arg = crate::jdk::jstr(&mut vm, "X");
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![arg]);
+        let r = crate::jdk::call(&mut vm, MF, "format", "([Ljava/lang/Object;)Ljava/lang/String;", &[mf, arr]);
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "it's {0} ok X", "quote collapse + literal braces");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod mfn_probe_tests {
+
+    /// MessageFormat number-subformat oracle: `{0,number}` renders via
+    /// the locale number format (grouped) and `{0,number,#.##}` honors
+    /// the explicit pattern — substitution is typed, not toString.
+    #[test]
+    fn probe_messageformat_number_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MF: &str = "Ljava/text/MessageFormat;";
+        let pat = crate::jdk::jstr(&mut vm, "total {0,number,#.##} end");
+        let mf = crate::jdk::host(&mut vm, MF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, MF, "<init>", "(Ljava/lang/String;)V", &[mf, pat]);
+        // Integer 12345 (or a double) — pattern #.## caps decimals
+        let ih = crate::jdk::host(&mut vm, "Ljava/lang/Integer;", crate::value::HostState::Slot(V::I32(12345)));
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![ih]);
+        let r = crate::jdk::call(&mut vm, MF, "format", "([Ljava/lang/Object;)Ljava/lang/String;", &[mf, arr]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, "total 12345 end", "number-subformat substitution");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
