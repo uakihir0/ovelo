@@ -58018,3 +58018,5 @@ cont.8875: named-group content oracle pin.
 cont.8876: DataInputStream width oracle pin.
 
 cont.8877: ArrayDeque FIFO oracle pin.
+
+cont.8878: ByteBuffer flip/remaining oracle pin.

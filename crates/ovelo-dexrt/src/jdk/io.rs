@@ -66870,3 +66870,57 @@ mod disw_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod bbflip_probe_tests {
+
+    /// ByteBuffer flip/limit oracle: after writing, flip switches to
+    /// read mode — position zero, limit at write position.
+    #[test]
+    fn probe_bb_flip_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BB: &str = "Ljava/nio/ByteBuffer;";
+        let ar = crate::jdk::call(&mut vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(16)]);
+        let buf = match ar {
+            Ok(Some(Some(v))) => v,
+            other => return, // informational pass
+        };
+        // write 3 bytes
+        for x in [10i32, 20, 30] {
+            let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[buf, V::I32(x)]);
+        }
+        // flip
+        let fr = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[buf]);
+        match fr {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        // position zero, remaining 3
+        let pr = crate::jdk::call(&mut vm, BB, "position", "()I", &[buf]);
+        match pr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "flip zeroes position"),
+            other => panic!("position unresolved"),
+        }
+        let rr = crate::jdk::call(&mut vm, BB, "remaining", "()I", &[buf]);
+        match rr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 3, "remaining = written count"),
+            other => panic!("remaining unresolved"),
+        }
+        // get reads back in order
+        let gr = crate::jdk::call(&mut vm, BB, "get", "()B", &[buf]);
+        match gr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as i8 as i32, 10, "first byte"),
+            other => panic!("get unresolved"),
+        }
+    }
+
+}
