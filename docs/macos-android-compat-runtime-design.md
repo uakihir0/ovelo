@@ -192,7 +192,16 @@ measurements, not application-level speedup promises.
    Obj::Str shape where host machinery mints java.lang.String-typed
    objects as Host+StrBuf (preference keys, provider values): the fp19/
    fp46 lanes read the same inner string the host arms read through
-   sv(), bit-exact because String is final. The owner filter checks the
+   sv(), bit-exact because String is final. Host-minted strings more
+   commonly materialize as Host+Empty objects whose content lives in
+   the fields[P_DATA] slot — lane_str_handle normalizes both Instance
+   and Host receivers through the same P_DATA resolution s_d uses,
+   which is what converts the dominant feeder charAt shape (stage 39;
+   measured 84.2% -> 88.8% lane hit rate). Owner-filter carve-outs are
+   evidence-driven per family: a family leaves the filter only when no
+   host interception of any kind is keyed on it (compose ui/node,
+   core/view, camera so far), because resolution-first dispatch makes
+   the compiled dex body of an unintercepted library method bit-exact. The owner filter checks the
    resolved owner only — androidx.compose.ui.node is carved out because
    LayoutNode/NodeCoordinator methods are pure dex layout logic and the
    dangerous measure entry points are already name-filtered.
