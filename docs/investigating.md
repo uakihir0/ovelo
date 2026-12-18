@@ -58939,3 +58939,6 @@ answer false never throw.
 
 cont.9009: malformed UTF-8 decode verified — replacement chars, valid
 segments survive, truncated sequences replace (REPLACE contract).
+
+cont.9010: overlong UTF-8 rejection verified — 0xC0 0x80 never decodes
+to NUL (security contract), replacement char instead.

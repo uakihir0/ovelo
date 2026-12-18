@@ -32168,3 +32168,19 @@ mod ovrlng_probe_tests {
         assert!(out.contains('\u{FFFD}'), "overlong becomes replacement: {out:?}");
     }
 }
+
+#[cfg(test)]
+mod surrrej_probe_tests {
+
+    /// UTF-8 surrogate rejection oracle: encoded surrogates
+    /// (0xED 0xA0..0xBF lead) are invalid in standard UTF-8 — java
+    /// replaces them, never yields lone surrogate chars (the other
+    /// half of the security-critical UTF-8 strictness contract).
+    #[test]
+    fn probe_surrogate_rejection_oracle() {
+        // 0xED 0xA0 0x80 = encoded high surrogate U+D800
+        let out = super::charset_decode(&[0xED, 0xA0, 0x80], "UTF-8");
+        assert!(out.contains('\u{FFFD}'), "encoded surrogate replaces: {out:?}");
+        assert!(!out.chars().any(|c| (0xD800..0xE000).contains(&(c as u32))), "no lone surrogate output: {out:?}");
+    }
+}
