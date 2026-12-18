@@ -32761,3 +32761,36 @@ mod cpbnd_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod uint_probe_tests {
+
+    /// Integer.compareUnsigned oracle: -1 compares GREATER than 1 in
+    /// unsigned interpretation — the bit-pattern ordering contract
+    /// underlying hash-trie and proto serialization code.
+    #[test]
+    fn probe_integer_compareunsigned_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const I: &str = "Ljava/lang/Integer;";
+        let r = crate::jdk::call(&mut vm, I, "compareUnsigned", "(II)I", &[V::I32(-1), V::I32(1)]);
+        match r {
+            Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) > 0, "-1 unsigned > 1"),
+            other => panic!("compareUnsigned unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let r2 = crate::jdk::call(&mut vm, I, "compareUnsigned", "(II)I", &[V::I32(1), V::I32(-1)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "1 unsigned < -1"),
+            other => panic!("compareUnsigned unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

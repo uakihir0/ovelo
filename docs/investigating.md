@@ -60482,3 +60482,5 @@ cont.9236: localdate plusdays probe collided — removed.
 cont.9237: BigDecimal negate/signum composition verified.
 
 cont.9238: BigDecimal movePointLeft exactness verified.
+
+cont.9239: BigInteger.gcd verified.
