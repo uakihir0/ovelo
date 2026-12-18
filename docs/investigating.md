@@ -59161,3 +59161,6 @@ removed (io lane saturation).
 
 cont.9045: BigDecimal lossy setScale rejection verified — throws without
 rounding mode.
+
+cont.9046: substring bounds verified — beyond-length/inverted throw,
+exact-fit empty.

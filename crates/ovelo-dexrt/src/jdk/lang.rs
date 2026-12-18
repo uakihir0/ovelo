@@ -32357,3 +32357,39 @@ mod subbnd_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod iofp_probe_tests {
+
+    /// indexOf fromIndex oracle: negative fromIndex behaves as 0,
+    /// beyond-length yields -1 never throws — the lenient-start
+    /// contract scanning loops depend on.
+    #[test]
+    fn probe_indexof_fromindex_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        let t = crate::jdk::jstr(&mut vm, "abcabc");
+        // negative fromIndex as 0 — finds first 'b' at 1
+        let r = crate::jdk::call(&mut vm, STR, "indexOf", "(II)I", &[t, V::I32(98), V::I32(-5)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "negative fromIndex as 0"),
+            other => panic!("indexOf unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // beyond length — never found
+        let r2 = crate::jdk::call(&mut vm, STR, "indexOf", "(II)I", &[t, V::I32(98), V::I32(100)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -1, "beyond-length never found"),
+            other => panic!("indexOf unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
