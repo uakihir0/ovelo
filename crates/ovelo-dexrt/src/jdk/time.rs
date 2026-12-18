@@ -13099,3 +13099,38 @@ mod ldw_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ltparse_probe_tests {
+
+    /// LocalTime.parse oracle: "23:45:30" parses into hour/minute/
+    /// second accessors exactly — ISO time wire format.
+    #[test]
+    fn probe_localtime_parse_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LT: &str = "Ljava/time/LocalTime;";
+        let iso = crate::jdk::jstr(&mut vm, "23:45:30");
+        let r = crate::jdk::call(&mut vm, LT, "parse", "(Ljava/lang/CharSequence;)Ljava/time/LocalTime;", &[iso]);
+        let t = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        for (m, want) in [("getHour", 23), ("getMinute", 45), ("getSecond", 30)] {
+            let g = crate::jdk::call(&mut vm, LT, m, "()I", &[t]);
+            match g {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "{m}"),
+                other => panic!("{m} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
