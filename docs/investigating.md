@@ -58968,3 +58968,7 @@ beyond-radix rejection, overflow boundary exactness.
 ## cont.9012 pin — cointrend: socket wedge FIXED (socket fixes work!); new failure layer is retrofit converter creation
 
 cointrend fresh-boot with 02:30 binary: the cont.5472 SocketFactory ClassCastException is GONE — the network layer now progresses past socket creation. New failure: retrofit fails with 'IllegalArgumentException: Unable to create converter for java/lang/reflect/ParameterizedType' for method hr.d, caused by 'NoClassDefFoundError: class initialization previously failed' inside the converter factory lookup chain (Lis0;.b → Lhs0;.e). The ORIGINAL clinit failure is not in the log (only the poisoned re-reference) — a serializer/converter factory class (kotlinx-serialization or moshi retrofit converter) throws in its static initializer on first use. Lanes: capture the first clinit failure with OVELO_TRACE_THROW=1 — the poisoned-class rethrow hides the origin. Network-socket wedge confirmed cleared though — verify other network-wedged apps (omweather family, ukweather) against the new binary.
+
+## cont.9013 confirm — expreval async-eval wedge persists post-socket-fixes (02:30 binary)
+
+Retested expreval with the fresh binary: input '2+2' types, EVALUATE consumes it (field clears = synchronous handler runs), result never renders — identical to cont.8975. The async-compute-commit wedge is therefore NOT socket-related; it survives the java-socket implementation. Still the cleanest minimal repro for the worker-compute wedge family.
