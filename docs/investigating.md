@@ -58072,3 +58072,15 @@ cont.8890: charAt boundary oracle pin.
 cont.8891: regex compile fuzz lane — 120 rounds no panic.
 
 cont.8892: differential truth matrix pin — python re oracle agreement.
+
+## cont.8889 qonvert input-chain positive, conversion-output wedge (lane evidence)
+
+org.tessoft.qonvert (number-base converter, sdk-era classic): rich custom-keypad render — all digit/symbol keys, COMPLEMENT/DMS toggles, format checkbox rows all correct. INTERACTIVE INPUT VERIFIED: tapview digit keys hit=true and digits land IN ORDER in the input field ("1_3/5" → "71_3/5" after one tap, then "421_3/5" after 4,2 — multi-digit input chain commits synchronously, cursor positioned at insertion point). BUT the conversion output area stays EMPTY despite valid numeric input — conversion result never renders. Sharp wedge evidence: the input field commit path works synchronously (same process, direct view update) while the conversion pipeline (even though base conversion is pure trivial arithmetic) never commits — consistent with the background-compute-commit wedge family. IMPORTANT METHODOLOGY NOTE: OVELO_WORKER_QUANTUM=100000000 STARVES the input pump almost completely (1 of 5 taps fired); without it 2-4 of 5 fire. Interactive probes must NOT set WORKER_QUANTUM/MAINCORO — those are boot-capture-only settings. Not counted (output wedged).
+
+## cont.8890 batch pins — hashdroid starvation, waterreminder/whohasmystuff/babydots/mymood
+
+- com.hobbyone.HashDroid: clean classic render (three tabs, MD5 spinner, input field, CALCULATE button all correct) but input pump starves after the FIRST tap across three boots — type/clickview never fire (4 inputdbg lines only). App-specific starvation (other apps fire 2-4). Not counted.
+- com.david.waterreminder: magenta blob measure-collapse.
+- de.freewarepoint.whohasmystuff: title bar correct, body empty dark.
+- com.serwylo.babydots: high-contrast shapes render (heart/triangle/circle vectors correct shapes) but massively OVERSCALED (shapes should fit screen, they overflow 2-3x) — scale-calculation defect on canvas sizedrawing. Shape arrangement changes across captures (animation loop alive). Tap attribution inconclusive since animation is autonomous. Not counted.
+- com.nima.mymood: blank white.
