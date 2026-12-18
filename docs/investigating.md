@@ -58451,3 +58451,6 @@ Feb 30 throws). Lenient rollover (Feb 30 → Mar 1) unchanged.
 
 cont.8957: BigInteger.modPow KAT verified (4^13 mod 497 = 445,
 zero-exponent → 1) — RSA primitive correct.
+
+cont.8958: BigDecimal divide rounding matrix verified — sign-aware
+CEILING/FLOOR, HALF_UP/DOWN/EVEN midpoints all java-exact.

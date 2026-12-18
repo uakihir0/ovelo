@@ -3544,3 +3544,69 @@ mod modpow_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bdivrnd_probe_tests {
+
+    /// BigDecimal divide rounding-mode matrix oracle: sign-aware
+    /// CEILING/FLOOR and the HALF family midpoints — financial math
+    /// correctness against java semantics.
+    #[test]
+    fn probe_bigdecimal_rounding_matrix_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        let mk = |vm: &mut crate::Vm, s: &str| -> V {
+            let js = crate::jdk::jstr(vm, s);
+            let h = crate::jdk::host(vm, BD, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, BD, "<init>", "(Ljava/lang/String;)V", &[h, js]);
+            h
+        };
+        let str_of = |vm: &mut crate::Vm, v: V| -> String {
+            match crate::jdk::call(vm, BD, "toString", "()Ljava/lang/String;", &[v]) {
+                Ok(Some(Some(tv))) => crate::jdk::sv(vm, tv).unwrap_or_default(),
+                _ => panic!("toString unresolved — non-vacuous"),
+            }
+        };
+        // divide(divisor, scale, roundingMode) — (dividend, divisor, scale, mode, want)
+        const UP: i32 = 0;
+        const DOWN: i32 = 1;
+        const CEIL: i32 = 2;
+        const FLOOR: i32 = 3;
+        const HUP: i32 = 4;
+        const HDOWN: i32 = 5;
+        const HEVEN: i32 = 6;
+        for (a, b, scale, mode, want) in [
+            ("1", "3", 2, HUP, "0.33"),
+            ("1", "3", 2, UP, "0.34"),
+            ("1", "3", 2, DOWN, "0.33"),
+            ("1", "3", 2, CEIL, "0.34"),
+            ("1", "3", 2, FLOOR, "0.33"),
+            ("-1", "3", 2, CEIL, "-0.33"),
+            ("-1", "3", 2, FLOOR, "-0.34"),
+            ("5", "2", 0, HUP, "3"),
+            ("5", "2", 0, HDOWN, "2"),
+            ("5", "2", 0, HEVEN, "2"),
+            ("7", "2", 0, HEVEN, "4"),
+        ] {
+            let x = mk(&mut vm, a);
+            let y = mk(&mut vm, b);
+            let r = crate::jdk::call(&mut vm, BD, "divide", "(Ljava/math/BigDecimal;II)Ljava/math/BigDecimal;", &[x, y, V::I32(scale), V::I32(mode)]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(str_of(&mut vm, v), want, "{a}/{b} scale{scale} mode{mode}");
+                }
+                other => panic!("divide unresolved — non-vacuous ({a}/{b}): {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
