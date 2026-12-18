@@ -58501,3 +58501,9 @@ cont.8963: split regex semantics verified (escaped-dot literal vs
 bare-dot any-char); format string-precision truncation (`%.3s` → 3
 chars, width+precision combos) — the existing precision pin lacked
 string-truncation coverage, both retained.
+
+## cont.8932 pins — gravityplay/stoptheballs inconclusive, kaeruct.gotosleep partial
+
+- com.gravityplay: live gravity sim renders beautifully (asteroids physics, heart counter ticking down, orb collection counting) BUT input attribution impossible — counters change autonomously, pause-button tap produced no pause. INCONCLUSIVE, not counted.
+- com.stoptheballs: STUNNING render — coastal fortress town, stone balls rolling in, full game loop runs autonomously to game-over with persistent "Results Saved on This Device" record table. BUT game-over screen input dead (restart click no-op) and in-game tap attribution unproven. INCONCLUSIVE — input-wall pin: game-over overlay is exactly the container/dialog-layer class.
+- com.kaeruct.gotosleep: WebView-based sheep game — checkbox toggle inside web content WORKS (input positive) but Start Game link navigation dead — same webview-navigation wedge family as smartcookie.
