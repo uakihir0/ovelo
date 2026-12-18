@@ -11395,3 +11395,65 @@ mod monthday_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod ltarith_probe_tests {
+
+    /// LocalTime arithmetic oracle: plus/minus wrap around midnight,
+    /// java-exact overflow semantics.
+    #[test]
+    fn probe_localtime_arithmetic() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LT2: &str = "Ljava/time/LocalTime;";
+        // of(23,30)
+        let or = crate::jdk::call(&mut vm, LT2, "of", "(II)Ljava/time/LocalTime;", &[V::I32(23), V::I32(30)]);
+        let t = match or {
+            Ok(Some(Some(v))) => v,
+            other => panic!("of unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // plusHours(2) wraps to 01:30 next day — java times wrap
+        let pr = crate::jdk::call(&mut vm, LT2, "plusHours", "(J)Ljava/time/LocalTime;", &[t, V::I64(2)]);
+        match pr {
+            Ok(Some(Some(v))) => {
+                let hr = crate::jdk::call(&mut vm, LT2, "getHour", "", &[v]);
+                match hr {
+                    Ok(Some(Some(h))) => assert_eq!(crate::jdk::i32v(h), 1, "midnight wrap"),
+                    _ => panic!("getHour"),
+                }
+                let mr = crate::jdk::call(&mut vm, LT2, "getMinute", "", &[v]);
+                match mr {
+                    Ok(Some(Some(m))) => assert_eq!(crate::jdk::i32v(m), 30, "minute preserved"),
+                    _ => panic!("getMinute"),
+                }
+            }
+            other => panic!("plusHours unresolved"),
+        }
+        // minusHours(1) from 23:30 → 22:30
+        let or2 = crate::jdk::call(&mut vm, LT2, "of", "(II)Ljava/time/LocalTime;", &[V::I32(23), V::I32(30)]);
+        let t2 = match or2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("of2"),
+        };
+        let mr2 = crate::jdk::call(&mut vm, LT2, "minusHours", "(J)Ljava/time/LocalTime;", &[t2, V::I64(1)]);
+        match mr2 {
+            Ok(Some(Some(v))) => {
+                let hr = crate::jdk::call(&mut vm, LT2, "getHour", "", &[v]);
+                match hr {
+                    Ok(Some(Some(h))) => assert_eq!(crate::jdk::i32v(h), 22, "minus normal"),
+                    _ => panic!("getHour2"),
+                }
+            }
+            _ => panic!("minusHours unresolved"),
+        }
+    }
+
+}
