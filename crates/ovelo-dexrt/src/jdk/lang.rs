@@ -28697,3 +28697,50 @@ mod deepn_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod cguard_probe_tests {
+
+    /// Catastrophic-backtracking guard oracle: nested-quantifier
+    /// pathological input terminates quickly (depth guard or pike
+    /// linearity) — never exponential hang.
+    #[test]
+    fn probe_catastrophic_guard() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "(a+)+$");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let inp = "a".repeat(24) + "X";
+        let ij = crate::jdk::jstr(&mut vm, &inp);
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let start = std::time::Instant::now();
+        let mm = crate::jdk::call(&mut vm, M, "matches", "", &[mobj]);
+        let el = start.elapsed();
+        match mm {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::i32v(v), 0, "X rejects");
+                assert!(el.as_secs() < 8, "terminates quickly: {el:?}");
+            }
+            other => panic!("matches unresolved"),
+        }
+    }
+
+}

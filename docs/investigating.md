@@ -57913,3 +57913,5 @@ cont.8843: String uppercase expansion oracle pin (sharp-s to SS).
 cont.8844: illegal-state-before-match oracle pin.
 
 cont.8845: lookingAt prefix-anchor oracle pin.
+
+cont.8846: deep-nesting robustness fuzz pin.
