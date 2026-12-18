@@ -312,6 +312,26 @@ fn live_list_get(vm: &Vm, h: u32, at: usize) -> Option<V> {
 /// the failure direction is a missed detection on size-neutral
 /// modification sequences, never a wrong throw at correct code.
 /// Copy-on-write sources are exempt by spec (snapshot iteration).
+/// Lane-visible hasNext: the compiled-invoke lane reproduces the host
+/// iterator arm's forward Host::Iter shape exactly — cme-positives and
+/// descending iterators return None so the lane falls through to the
+/// full host path (the former throws there).
+pub(crate) fn iter_hasnext_lane(vm: &Vm, h: u32) -> Option<bool> {
+    if matches!(pseudo_get(vm, h, P_ITER_DESC), Some(V::I32(1))) || iter_cme(vm, h) {
+        return None;
+    }
+    match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::Iter(items, pos),
+            ..
+        }) => {
+            let len = live_list_len(vm, h).unwrap_or(items.len());
+            Some(*pos < len)
+        }
+        _ => None,
+    }
+}
+
 fn iter_cme(vm: &Vm, h: u32) -> bool {
     let Some(V::I32(exp)) = pseudo_get(vm, h, P_ITER_EXP_SIZE) else {
         return false;

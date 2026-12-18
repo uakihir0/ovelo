@@ -57551,3 +57551,16 @@ cont.8755: Matcher span oracle — start/end positions and group text
 exact across iterations.
 
 cont.8756: LocalTime arithmetic pin — midnight wrap exact.
+### cont.8750 fp lane stage 16: String.indexOf, Character.isWhitespace, HashMap.get, Iterator.hasNext
+Post-stage-15 feeder census (75.6% lane hit rate; stage-14/15 converts confirmed —
+compareAndSwapObject/fill/put/Integer.init/volatile reads all gone from the miss
+list) drove the batch: fp77-80 indexOf four variants (ascii Obj::Str envelope,
+expression-identical replication of the host ascii path), fp81 HashMap.get
+(int_valued is structurally false for this owner; null keys included — no
+envelope needed), fp82 isWhitespace (host expression verbatim, all codepoints),
+fp83 Iterator.hasNext (host iterators are minted under the interface descriptor
+itself, so exact identity covers every Host::Iter; cme/descending fall through;
+logic shared through collect::iter_hasnext_lane). Pin verifies indexOf hit+miss,
+whitespace true/false/nbsp-exclusion, map get, fresh-iterator hasNext — 7 lane
+hits. Kill switch OVELO_NO_INDEXOF_LANE. 3016 tests green, clippy 0.
+

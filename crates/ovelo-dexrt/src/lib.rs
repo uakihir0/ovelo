@@ -2261,6 +2261,109 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     return x as i64;
                 }
             }
+            // fp 77-80 — String.indexOf lanes: ascii Obj::Str receivers
+            // only, replicating the host arm's exact expressions. The
+            // search itself is identical work to the host path — the lane
+            // saves the dispatch scaffolding around it.
+            {
+                static IOLC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                let iol = *IOLC.get_or_init(|| {
+                    std::env::var_os("OVELO_NO_SWTFAST").is_none()
+                        && std::env::var_os("OVELO_NO_INDEXOF_LANE").is_none()
+                });
+                if iol && (fp == 77 || fp == 78) && !null_receiver {
+                    let expect_nargs = if fp == 77 { 2 } else { 3 };
+                    if nargs == expect_nargs {
+                        let h = lane_str_handle(vm, raw[0] as u32);
+                        if let Some(Obj::Str(t)) = vm.heap.get(h) {
+                            if t.is_ascii() {
+                                let from = if fp == 78 {
+                                    (raw[2] as i32).max(0) as usize
+                                } else {
+                                    0
+                                };
+                                let start = from.min(t.len());
+                                let ch = raw[1] as i32;
+                                let idx = t[start..].find(char::from_u32(ch as u32).unwrap_or('\0'));
+                                let r = idx.map(|i| (from + i) as i32).unwrap_or(-1);
+                                fp_note(vm);
+                                #[cfg(test)]
+                                {
+                                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                                }
+                                return r as i64;
+                            }
+                        }
+                    }
+                }
+                if iol && (fp == 79 || fp == 80) && !null_receiver {
+                    let expect_nargs = if fp == 79 { 2 } else { 3 };
+                    if nargs == expect_nargs {
+                        let h = lane_str_handle(vm, raw[0] as u32);
+                        let nh = lane_str_handle(vm, raw[1] as u32);
+                        let needle = match vm.heap.get(nh) {
+                            Some(Obj::Str(n)) => n.clone(),
+                            _ => String::new(),
+                        };
+                        let needle_ok = matches!(vm.heap.get(nh), Some(Obj::Str(_)));
+                        if let Some(Obj::Str(t)) = vm.heap.get(h) {
+                            if t.is_ascii() && needle_ok {
+                                let from = if fp == 80 {
+                                    (raw[2] as i32).max(0) as usize
+                                } else {
+                                    0
+                                };
+                                let start = from.min(t.len());
+                                let idx = t[start..].find(&needle);
+                                let r = idx.map(|i| (from + i) as i32).unwrap_or(-1);
+                                fp_note(vm);
+                                #[cfg(test)]
+                                {
+                                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                                }
+                                return r as i64;
+                            }
+                        }
+                    }
+                }
+            }
+            // fp==81 — HashMap.get: map_get through the certified read
+            // path; absent keys answer Ref(0) exactly as the host arm.
+            if fp == 81 && nargs == 2 && !null_receiver {
+                let v = crate::jdk::map_get(vm, raw[0] as u32, V::Ref(raw[1] as u32));
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return aot_v_bits(v.unwrap_or(V::Ref(0)));
+            }
+            // fp==82 — Character.isWhitespace: same expression as the
+            // host arm, valid for every codepoint (no envelope needed).
+            if fp == 82 && nargs == 1 {
+                let cp = raw[0] as u32;
+                let c = char::from_u32(cp).unwrap_or(' ');
+                let r = c.is_whitespace() && !matches!(cp, 0xA0 | 0x2007 | 0x202F);
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return r as i64;
+            }
+            // fp==83 — Iterator.hasNext: forward Host::Iter shape only;
+            // cme and descending iterators fall through to the exact host
+            // path (the former throws there).
+            if fp == 83 && nargs == 1 && !null_receiver {
+                if let Some(r) = crate::jdk::collect::iter_hasnext_lane(vm, raw[0] as u32) {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return r as i64;
+                }
+            }
             // fp==21 — StateFlowImpl.getValue: the atomicfu field read plus
             // NULL-sentinel unbox, shared with the invoke-side fastpath
             // through sf_unbox_shared. Any shape mismatch falls through.
@@ -13526,6 +13629,44 @@ impl Vm {
         // I32(0) default — same lane shape as Thread.getId.
         if s.0 == "Ljava/lang/Enum;" && s.1 == "ordinal" && s.2 == "()I" {
             return 76;
+        }
+        // String.indexOf: String is final so exact identity covers all
+        // receivers; the lane replicates the host arm's ascii fast path
+        // expression-for-expression (byte index == char index), falling
+        // through for non-ascii content, non-Str representations and
+        // exotic needle shapes.
+        if s.0 == "Ljava/lang/String;" && s.1 == "indexOf" && s.2 == "(I)I" {
+            return 77;
+        }
+        if s.0 == "Ljava/lang/String;" && s.1 == "indexOf" && s.2 == "(II)I" {
+            return 78;
+        }
+        if s.0 == "Ljava/lang/String;" && s.1 == "indexOf" && s.2 == "(Ljava/lang/String;)I" {
+            return 79;
+        }
+        if s.0 == "Ljava/lang/String;" && s.1 == "indexOf" && s.2 == "(Ljava/lang/String;I)I" {
+            return 80;
+        }
+        // HashMap.get: for this exact owner the int_valued branch is
+        // structurally false (it keys on SparseArray owner strings), so
+        // the host arm is exactly map_get + Ref(0) default — including
+        // null keys, which map_get handles.
+        if s.0 == "Ljava/util/HashMap;" && s.1 == "get" && s.2 == "(Ljava/lang/Object;)Ljava/lang/Object;" {
+            return 81;
+        }
+        // Character.isWhitespace: the host arm is exactly
+        // c.is_whitespace() minus the three non-breaking spaces — the lane
+        // replicates that expression verbatim for every codepoint.
+        if s.0 == "Ljava/lang/Character;" && s.1 == "isWhitespace" && s.2 == "(C)Z" {
+            return 82;
+        }
+        // Iterator.hasNext: host-minted iterators carry the interface
+        // descriptor itself, so exact identity covers every Host::Iter
+        // receiver. The lane falls through on cme (host throws) and on
+        // descending iterators; the forward Host::Iter shape is a pure
+        // pos < len read through the same live_list_len helper.
+        if s.0 == "Ljava/util/Iterator;" && s.1 == "hasNext" && s.2 == "()Z" {
+            return 83;
         }
         // Thread.getId: pure read once the tid is minted; the lane
         // falls through on the minting first call.
@@ -53861,6 +54002,229 @@ mod aot_invoke_tests {
             "getObjectVolatile(arr, 4) must read element 1: {got:?}"
         );
         assert!(vm.aot_fp_lane_hits.get() >= 1, "getObjectVolatile must hit the fastpath lane");
+    }
+
+    #[test]
+    fn aot_fp_lane_stage16_string_char_map_iter() {
+        method_flags("LFp16Runner;", "probeIndexOf", 0x9);
+        method_flags("LFp16Runner;", "probeWs", 0x9);
+        method_flags("LFp16Runner;", "probeGet", 0x9);
+        method_flags("LFp16Runner;", "probeHasNext", 0x9);
+        let string = C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "indexOf",
+                lits: &[],
+                ret: "I",
+                params: &["I"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let character = C {
+            ext: false,
+            class: "Ljava/lang/Character;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "isWhitespace",
+                lits: &[],
+                ret: "Z",
+                params: &["C"],
+                is_virtual: false,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let hashmap = C {
+            ext: false,
+            class: "Ljava/util/HashMap;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "get",
+                lits: &[],
+                ret: "Ljava/lang/Object;",
+                params: &["Ljava/lang/Object;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0011],
+                tries: vec![],
+            }],
+        };
+        let iterator = C {
+            ext: false,
+            class: "Ljava/util/Iterator;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "hasNext",
+                lits: &[],
+                ret: "Z",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp16Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "probeIndexOf",
+                    lits: &[],
+                    ret: "I",
+                    params: &["Ljava/lang/String;", "I"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x206e, 0x0000, 0x0010, // invoke-virtual {v0,v1},indexOf (patched)
+                        0x000a, // move-result v0
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeWs",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["C"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x1071, 0x0000, 0x0001, // invoke-static {v1},isWhitespace (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeGet",
+                    lits: &[],
+                    ret: "Ljava/lang/Object;",
+                    params: &["Ljava/util/HashMap;", "Ljava/lang/Object;"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x206e, 0x0000, 0x0021, // invoke-virtual {v1,v2},get (patched)
+                        0x000c,
+                        0x0011,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "probeHasNext",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/util/Iterator;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x106e, 0x0000, 0x0001, // invoke-virtual {v1},hasNext (patched)
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[string, character, hashmap, iterator, runner]);
+        let im = ix.m("Ljava/lang/String;", "indexOf") as u16;
+        let wm = ix.m("Ljava/lang/Character;", "isWhitespace") as u16;
+        let gm = ix.m("Ljava/util/HashMap;", "get") as u16;
+        let hm2 = ix.m("Ljava/util/Iterator;", "hasNext") as u16;
+        let mut vi = 0u32;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x206e => {
+                    vi += 1;
+                    // first 0x206e is probeIndexOf, second is probeGet
+                    let m = if vi == 1 { im } else { gm };
+                    bytes[i + 2..i + 4].copy_from_slice(&m.to_le_bytes());
+                }
+                0x1071 => bytes[i + 2..i + 4].copy_from_slice(&wm.to_le_bytes()),
+                0x106e => bytes[i + 2..i + 4].copy_from_slice(&hm2.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 4, "stubs and runner must compile");
+        // ascii haystack "hello" — indexOf('l') = 2, indexOf('z') = -1
+        let hs = vm.heap.alloc(Obj::Str("hello".into()));
+        let hm = match crate::jdk::host(&mut vm, "Ljava/util/HashMap;", crate::value::HostState::Map(vec![])) {
+            V::Ref(h) => h,
+            _ => panic!("host map ref"),
+        };
+        let k = vm.heap.alloc(Obj::Str("k".into()));
+        let v = vm.heap.alloc(Obj::Str("v".into()));
+        crate::jdk::map_put(&mut vm, hm, V::Ref(k), V::Ref(v));
+        // host iterator over two items — forward, no cme stamp
+        let it = match crate::jdk::host(&mut vm, "Ljava/util/Iterator;", crate::value::HostState::Iter(std::rc::Rc::new(vec![V::Ref(k), V::Ref(v)]), 0)) {
+            V::Ref(h) => h,
+            _ => panic!("host iter ref"),
+        };
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let r_idx = vm.run("LFp16Runner;", "probeIndexOf", &[V::Ref(hs), V::I32('l' as i32)]);
+        let r_miss = vm.run("LFp16Runner;", "probeIndexOf", &[V::Ref(hs), V::I32('z' as i32)]);
+        let r_ws_t = vm.run("LFp16Runner;", "probeWs", &[V::I32(' ' as i32)]);
+        let r_ws_f = vm.run("LFp16Runner;", "probeWs", &[V::I32('a' as i32)]);
+        let r_ws_nb = vm.run("LFp16Runner;", "probeWs", &[V::I32(0xA0)]);
+        let r_get = vm.run("LFp16Runner;", "probeGet", &[V::Ref(hm), V::Ref(k)]);
+        let r_hn = vm.run("LFp16Runner;", "probeHasNext", &[V::Ref(it)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(r_idx, Ok(Some(V::I32(2)))), "indexOf('l') in hello = 2: {r_idx:?}");
+        assert!(matches!(r_miss, Ok(Some(V::I32(-1)))), "indexOf('z') = -1: {r_miss:?}");
+        assert!(matches!(r_ws_t, Ok(Some(V::I32(1)))), "space is whitespace: {r_ws_t:?}");
+        assert!(matches!(r_ws_f, Ok(Some(V::I32(0)))), "a is not whitespace: {r_ws_f:?}");
+        assert!(matches!(r_ws_nb, Ok(Some(V::I32(0)))), "nbsp is not java whitespace: {r_ws_nb:?}");
+        assert!(
+            matches!(r_get, Ok(Some(V::Ref(h))) if h == v),
+            "get returns the stored value: {r_get:?}"
+        );
+        assert!(matches!(r_hn, Ok(Some(V::I32(1)))), "fresh iterator hasNext true: {r_hn:?}");
+        assert!(
+            vm.aot_fp_lane_hits.get() >= 7,
+            "stage-16 lanes must hit: {}",
+            vm.aot_fp_lane_hits.get()
+        );
     }
 
     #[test]
