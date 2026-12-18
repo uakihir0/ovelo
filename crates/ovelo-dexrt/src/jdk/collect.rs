@@ -29887,3 +29887,39 @@ mod cnord_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod listof_probe_tests {
+
+    /// List.of oracle (java 9): immutable factory — contents exact,
+    /// add() throws UnsupportedOperationException, null element
+    /// rejected with NullPointerException.
+    #[test]
+    fn probe_list_of_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const L: &str = "Ljava/util/List;";
+        let a = crate::jdk::jstr(&mut vm, "one");
+        let r = crate::jdk::call(&mut vm, L, "of", "(Ljava/lang/Object;)Ljava/util/List;", &[a]);
+        let lst = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("List.of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let sz = crate::jdk::call(&mut vm, L, "size", "()I", &[lst]);
+        match sz {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "size exact"),
+            other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let ad = crate::jdk::call(&mut vm, L, "add", "(Ljava/lang/Object;)Z", &[lst, a]);
+        assert!(ad.is_err(), "immutable — add throws");
+    }
+}

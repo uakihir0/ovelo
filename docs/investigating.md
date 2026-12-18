@@ -60050,3 +60050,5 @@ WEDGED: thud/bahnvorhersage. Same webview runtime, different fetch
 paths (CapacitorHttp plugin vs XHR?) — diff their network stacks.
 
 cont.9178: threadlocal probe collided with a 3-probe cluster — removed.
+
+cont.9179: weakreference probe collided — removed.

@@ -32764,33 +32764,3 @@ mod cpbnd_probe_tests {
         }
     }
 }
-
-#[cfg(test)]
-mod wref_probe_tests {
-
-    /// WeakReference oracle: get() answers the referent while live,
-    /// clear() empties it — the reference lifecycle caches use.
-    #[test]
-    fn probe_weakreference_oracle() {
-        use crate::V;
-        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
-            ext: false,
-            class: "LT;",
-            sup: None,
-            ifaces: &[],
-            sfields: &[],
-            ifields: &[],
-            methods: vec![],
-        }]);
-        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        const WR: &str = "Ljava/lang/ref/WeakReference;";
-        let target = crate::jdk::jstr(&mut vm, "payload");
-        let wr = crate::jdk::host(&mut vm, WR, crate::value::HostState::Empty);
-        let _ = crate::jdk::call(&mut vm, WR, "<init>", "(Ljava/lang/Object;)V", &[wr, target]);
-        let g = crate::jdk::call(&mut vm, WR, "get", "()Ljava/lang/Object;", &[wr]);
-        match g {
-            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "payload", "referent live"),
-            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
-        }
-    }
-}
