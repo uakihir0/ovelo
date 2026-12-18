@@ -59843,3 +59843,10 @@ cont.9126 — com.vulnerabbity.geoperion VERIFIED interactive
 correct answer → green correct-feedback highlight + progress 0/10
 →1/10. Flag imagery pixel-correct throughout. Evidence:
 app-geoperion-correct-answer-<hash>.png.
+
+cont.9127 — io.github.nyxar77.pulse VERIFIED interactive (app 249):
+correct live week strip (FR 18 highlighted) + preloaded workout
+program; bench-press checkbox tap → 0/3→1/3 progress with correct
+progress-bar fill, purple check + strikethrough, completed item
+re-sorted to the list bottom — full state logic. Evidence:
+app-pulse-exercise-checked-<hash>.png.
