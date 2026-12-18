@@ -4884,9 +4884,21 @@ fn boxed_call(
         }
         "toUpperCase" | "toLowerCase" | "toTitleCase" => {
             let c = char::from_u32(i32v(args[0]) as u32).unwrap_or('\0');
+            // defect #293: char-level case mapping is WIDTH-PRESERVING
+            // — java returns the original char whenever the full
+            // mapping expands to multiple chars (ß → SS can't fit, so
+            // Character.toUpperCase('ß') IS 'ß' while the string level
+            // expands). Taking the expansion's first char silently
+            // corrupted ß into S.
+            let width1 = |it: &mut dyn Iterator<Item = char>| -> Option<char> {
+                match it.next() {
+                    Some(first) if it.next().is_none() => Some(first),
+                    _ => None,
+                }
+            };
             let out = match name {
-                "toLowerCase" => c.to_lowercase().next().unwrap_or(c),
-                _ => c.to_uppercase().next().unwrap_or(c),
+                "toLowerCase" => width1(&mut c.to_lowercase()).unwrap_or(c),
+                _ => width1(&mut c.to_uppercase()).unwrap_or(c),
             };
             Some(Some(V::I32(out as i32)))
         }

@@ -59259,3 +59259,7 @@ round trip.
 
 cont.9069: UTF-16 endianness verified — bare UTF-16 BE default,
 explicit LE/BE reversed correctly.
+
+cont.9070: defect #293 — char-level case mapping took the expansion's
+FIRST char (ß → 'S'); java is width-preserving: multi-char expansions
+return the original char. String-level expansion was already correct.
