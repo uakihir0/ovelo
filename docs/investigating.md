@@ -58733,3 +58733,6 @@ sources transparently.
 ## cont.8960 harness calibration — EXACT screen→logical conversion established
 
 touchdbg-confirmed: a CGEvent click at screen (sx,sy) arrives in the guest as logical (sx-620, sy-131) for the standard portrait window at (620,99) — i.e. logical_x = sx-winx exactly (1:1), logical_y = sy-winy-32 (32px titlebar chrome). Capture→logical: x=capx*0.762, y=capy*0.879-32. Verified to the pixel on two independent taps. This removes probe-side measurement error: remaining tap failures are runtime-side. Sudoku note: board taps DO arrive at the game canvas (j3) at correct coordinates but the game's touch processing doesn't respond consistently (selection moved in one boot, zero response in another with identical input) — canvas touch-processing instability, not misregistration, in this app.
+
+cont.8986: java-11 String API verified — isBlank whitespace semantics,
+repeat(0/3) exactness.

@@ -67162,3 +67162,48 @@ mod seqin_probe_tests {
         assert_eq!(got, vec![65, 66, 67], "concatenated reads roll across sources");
     }
 }
+
+#[cfg(test)]
+mod zwrep_probe_tests {
+
+    /// Zero-width replaceAll oracle: replacing a zero-width match
+    /// (`x*`) must terminate and interleave the replacement BETWEEN
+    /// every char — java's exact output for "ab" replaceAll("x*","-")
+    /// is "-a-b-" — the infinite-loop guard contract.
+    #[test]
+    fn probe_zero_width_replace_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PAT: &str = "Ljava/util/regex/Pattern;";
+        const MAT: &str = "Ljava/util/regex/Matcher;";
+        let ps = crate::jdk::jstr(&mut vm, "x*");
+        let r = crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[ps]);
+        let pat = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let txt = crate::jdk::jstr(&mut vm, "ab");
+        let mr = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, txt]);
+        let m = match mr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("matcher unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let rep = crate::jdk::jstr(&mut vm, "-");
+        let rr = crate::jdk::call(&mut vm, MAT, "replaceAll", "(Ljava/lang/String;)Ljava/lang/String;", &[m, rep]);
+        match rr {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "-a-b-", "zero-width interleave (terminates)");
+            }
+            other => panic!("replaceAll unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
