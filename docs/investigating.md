@@ -60504,3 +60504,5 @@ cont.9236 [probe-session] wedge battery extended + baseline: tools/regression/we
 cont.9245: readallbytes probe collided — removed.
 
 cont.9246: Piped streams byte passthrough verified.
+
+cont.9247: SequenceInputStream concatenation verified.

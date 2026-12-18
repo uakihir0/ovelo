@@ -69102,3 +69102,43 @@ mod seqis_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod lnr_probe_tests {
+
+    /// LineNumberReader oracle: getLineNumber increments per readLine —
+    /// 0 before the first line, N after reading N lines.
+    #[test]
+    fn probe_linenumberreader_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SR: &str = "Ljava/io/StringReader;";
+        const LNR: &str = "Ljava/io/LineNumberReader;";
+        let src = crate::jdk::jstr(&mut vm, "l1\nl2");
+        let sr = crate::jdk::host(&mut vm, SR, crate::value::HostState::Chars(std::rc::Rc::new("l1\nl2".encode_utf16().collect()), 0, 0));
+        let _ = crate::jdk::call(&mut vm, SR, "<init>", "(Ljava/lang/String;)V", &[sr, src]);
+        let lnr = crate::jdk::host(&mut vm, LNR, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, LNR, "<init>", "(Ljava/io/Reader;)V", &[lnr, sr]);
+        assert!(cr.is_ok(), "constructs");
+        let g0 = crate::jdk::call(&mut vm, LNR, "getLineNumber", "()I", &[lnr]);
+        match g0 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "zero before first line"),
+            other => panic!("getLineNumber unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, LNR, "readLine", "()Ljava/lang/String;", &[lnr]);
+        let g1 = crate::jdk::call(&mut vm, LNR, "getLineNumber", "()I", &[lnr]);
+        match g1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "one after first line"),
+            other => panic!("getLineNumber unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
