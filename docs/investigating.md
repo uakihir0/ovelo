@@ -59100,3 +59100,5 @@ cont.9033: ZoneOffset.parse implemented — Z/+hh:mm/-hh:mm:ss ISO forms
 with whole-magnitude sign.
 
 ## cont.9034 — scroll-bridge progress evidence + hashdroid residual wedges: post-#157 binary (rebuilt 03:39) — the in-scrollview CHECKBOX 'RESULT IN UPPER CASE' now FIRES from host clicks (green check toggles — scroll children receive touches, previously impossible). BUT two residual wedges block verification: (1) the layout DUPLICATES the entire form after text input (window-resize measure family — two stacked copies, corrupting all coordinates), (2) clickview CALCULATE fired but no result committed (can't isolate targeting vs async wedge due to duplication). hashdroid still NOT counted.
+
+## cont.9035 pin — de.nproth.pin: note field accepts typed text; pin-FAB-area tap triggers correct pin-and-finish behavior (activity finishes itself — proven control: without the tap the app stays alive) BUT the note insert never commits — NotificationService logs '0 notes changed' at every tick. Insert path wedged (async/SQL). NOT counted despite correct interaction chain up to the commit point.
