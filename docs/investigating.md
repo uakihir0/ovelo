@@ -57992,3 +57992,7 @@ com.github.gianlucanitti.expreval: input chain perfect — coordinate tap focuse
 ## cont.8796 lifecounter layout-collapse pin
 
 com.marceljurtz.lifecounter: SKIP onboarding chain works (hit=true → main screen), correct MTG starting life 20/20 displayed, BUT severe layout collapse — player panels squashed into thin distorted ellipses with overlapping control buttons (measure/weight defect family), and coordinate taps on panels produce no life change. Not counted.
+
+## cont.8797 vouchercalc interactive-input upgrade evidence (not double-counted — verified cont.6267)
+
+The previously-untested typed-input chain now confirmed working: typed digits into the Price field (12.51 → 192.51) and the ENTIRE computation recomputed with exact arithmetic: 33×5.77=190.41 exact, floor(192.51/5.77)=33 correct, 196.18-192.51=3.67 exact, tip 3.67/192.51=1.91% exact. Interactive input → recompute → exact output chain — the compute-commit wedge does NOT affect this app (another wedge-is-app-specific data point, cf weatherusa/bitac). Evidence: app-vouchercalc-19251-exact.
