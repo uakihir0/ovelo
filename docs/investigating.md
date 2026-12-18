@@ -58769,3 +58769,6 @@ zone-rendering pin covering the format direction).
 ## cont.8966 VERIFIED 212 — eu.veldsoft.vitoshadm: decision wheel rolls (misregistration victim #3)
 
 Vitosha Decision Maker: ROLL dead at exact position, fires with +56 shift — wheel spin animation runs and lands with sector highlighted solid green (LATER confirmed). Second click re-spins. Input→RNG→wheel-highlight chain verified. Pattern now strong: bottom-anchored in-content buttons are uniformly +56px-shifted (likely frame includes actionbar height but render doesn't).
+
+cont.8990: File.createNewFile atomic-creation contract verified —
+true only on actual creation, false when existing.

@@ -67207,3 +67207,82 @@ mod zwrep_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod cnf_probe_tests {
+
+    /// File.createNewFile oracle: returns TRUE only when it actually
+    /// created the file — FALSE when it already existed (never an
+    /// overwrite). The atomic-creation contract lockfiles depend on.
+    #[test]
+    fn probe_createnewfile_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const F: &str = "Ljava/io/File;";
+        let path = format!("/tmp/ovelo-cnf-{}-probe", std::process::id());
+        let _ = std::fs::remove_file(&path);
+        let ps = crate::jdk::jstr(&mut vm, &path);
+        let f = crate::jdk::host(&mut vm, F, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;)V", &[f, ps]);
+        let r = crate::jdk::call(&mut vm, F, "createNewFile", "()Z", &[f]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "first creation true"),
+            other => panic!("createNewFile unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let r2 = crate::jdk::call(&mut vm, F, "createNewFile", "()Z", &[f]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "existing file false — never overwrites"),
+            other => panic!("createNewFile unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
+#[cfg(test)]
+mod fwr_probe_tests {
+
+    /// Files.write default-options oracle: without options the write
+    /// TRUNCATES existing content (CREATE+TRUNCATE_EXISTING+WRITE) —
+    /// never appends, never fails on existing files.
+    #[test]
+    fn probe_files_write_truncate_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FILES: &str = "Ljava/nio/file/Files;";
+        const PATHS: &str = "Ljava/nio/file/Paths;";
+        let path = format!("/tmp/ovelo-fwr-{}-probe", std::process::id());
+        std::fs::write(&path, b"long-original-content").unwrap();
+        let ps = crate::jdk::jstr(&mut vm, &path);
+        let empty = crate::jdk::arr(&mut vm, "Ljava/lang/String;", vec![]);
+        let pr = crate::jdk::call(&mut vm, PATHS, "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[ps, empty]);
+        let pth = match pr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("Paths.get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let content = crate::jdk::arr(&mut vm, "B", b"abc".iter().map(|x| V::I32(*x as i8 as i32)).collect());
+        let wr = crate::jdk::call(&mut vm, FILES, "write", "(Ljava/nio/file/Path;[B[Ljava/nio/file/OpenOption;)Ljava/nio/file/Path;", &[pth, content, V::Ref(0)]);
+        // read back through the host — truncation means exactly 3 bytes
+        let back = std::fs::read(&path).unwrap_or_default();
+        let _ = std::fs::remove_file(&path);
+        assert!(wr.is_ok(), "write resolves (compile+write)");
+        assert_eq!(back, b"abc", "default write truncates");
+    }
+}
