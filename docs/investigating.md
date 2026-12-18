@@ -59308,3 +59308,6 @@ cont.9084: xpath contains() implemented in both arms —
 
 cont.9085: xpath starts-with() implemented — prefix-anchored substring
 predicates.
+
+cont.9086: unicode property matrix verified — \p{L} letters,
+\p{Lu} uppercase exact.

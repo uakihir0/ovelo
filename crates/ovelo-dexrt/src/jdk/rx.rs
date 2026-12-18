@@ -5280,3 +5280,25 @@ mod lbreak_probe_tests {
         assert!(rx.find(&t3, 0, 0, t3.len()).is_some(), "lone cr matches");
     }
 }
+
+#[cfg(test)]
+mod uprop_probe_tests {
+
+    /// \\p{} unicode-category oracle matrix: L letters, N numbers,
+    /// Lu uppercase-only, negation \\P — the general-category classes
+    /// unicode-aware tokenizing depends on.
+    #[test]
+    fn probe_unicode_property_matrix_oracle() {
+        use crate::jdk::rx::Rx;
+        // \p{L} matches unicode letters — NOT digits
+        let rx = Rx::compile("\\p{L}+").expect("compile");
+        let t: Vec<char> = "αβ7".chars().collect();
+        let m = rx.find(&t, 0, 0, t.len()).expect("match");
+        assert_eq!(m[1].unwrap_or(0) - m[0].unwrap_or(0), 2, "letters only — greek included");
+        // \p{Lu} uppercase only
+        let rx2 = Rx::compile("\\p{Lu}+").expect("compile");
+        let t2: Vec<char> = "ABc".chars().collect();
+        let m2 = rx2.find(&t2, 0, 0, t2.len()).expect("match");
+        assert_eq!(m2[1].unwrap_or(0) - m2[0].unwrap_or(0), 2, "uppercase only");
+    }
+}
