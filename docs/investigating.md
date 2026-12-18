@@ -58233,3 +58233,7 @@ fish.rings: puzzle renders correctly — concentric rings of colored balls (blue
 - eu.veldsoft.politrics: board renders RICHLY and correctly (7x7 grid with red/pink/blue cells, dark-blue cross formation, purple vs orange piece panels) but piece/cell taps produce zero state change — board hit-wall (pieces are not fullscreen-canvas hit targets; same family as ithaka).
 - eu.veldsoft.scribe4: boots directly into "Game mode: Majority / It's your turn!" but the BOARD itself never renders (blank dark) — board measure/draw collapse.
 PATTERN: veldsoft custom-board games fall into two buckets — fullscreen-canvas games that verify (dice.overflow, fish.rings) vs piece/board games whose hit targets or layout collapse (ithaka/politrics/scribe4/kechi/broker). The renderer handles the drawing; the hit-frame traversal for small embedded canvas regions is the blocker.
+
+## cont.8918 VERIFIED 200 com.vecturagames.android.app.passwordgenerator — RNG regeneration chain
+
+Password Generator: renders with generated password "GFtrmoe7U3QGXNIFEP22" (20 chars). GENERATE click → NEW password "3tsUX6OHITXagSPxbQle" — correct length and charset matching checked options (lower+upper+numbers, no symbols). Input→RNG→UI commit chain live. NOTE: entropy label shows "%s (~%d bits)" — unformatted string defect (lane pin: String.format varargs family). Layout partially overlapping but functional. Evidence: app-passwordgen-regenerated-e6451df69.png. Verified count 200 — round milestone.
