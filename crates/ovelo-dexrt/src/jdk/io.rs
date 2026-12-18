@@ -68821,5 +68821,27 @@ mod infl_probe_tests {
         // the constructor may be absent on object-level zip classes —
         // probe must fail non-vacuously rather than skipping silently
         assert!(cr.is_ok(), "Deflater constructor resolves");
+        let payload: Vec<V> = b"hellohellohello".iter().map(|x| V::I32(*x as i8 as i32)).collect();
+        let inp = crate::jdk::arr(&mut vm, "B", payload);
+        let _ = crate::jdk::call(&mut vm, D, "setInput", "([B)V", &[d, inp]);
+        let _ = crate::jdk::call(&mut vm, D, "finish", "()V", &[d]);
+        let outbuf = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 128]);
+        let df = crate::jdk::call(&mut vm, D, "deflate", "([B)I", &[d, outbuf]);
+        let n = match df {
+            Ok(Some(Some(v))) => crate::jdk::i64v(v),
+            other => panic!("deflate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        assert!(n > 0, "compressed bytes produced");
+        // inflate back
+        let iv = crate::jdk::host(&mut vm, I, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, I, "<init>", "()V", &[iv]);
+        let _ = crate::jdk::call(&mut vm, I, "setInput", "([BII)V", &[iv, outbuf, V::I32(0), V::I32(n as i32)]);
+        let rbuf = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 128]);
+        let ir2 = crate::jdk::call(&mut vm, I, "inflate", "([B)I", &[iv, rbuf]);
+        let m = match ir2 {
+            Ok(Some(Some(v))) => crate::jdk::i64v(v),
+            other => panic!("inflate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        assert_eq!(m, 15, "exact byte recovery");
     }
 }

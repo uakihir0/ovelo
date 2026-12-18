@@ -60300,3 +60300,6 @@ onStop/onDestroy (generation crash or content-collapse). Uncounted.
 torchlight2: splash freeze. ruler: static render, overflow dead.
 
 cont.9205: chararrayreader probe collided — removed.
+
+cont.9206: Deflater/Inflater object-level round-trip verified — exact
+byte recovery through the low-level API.
