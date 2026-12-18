@@ -26603,3 +26603,51 @@ mod subedge_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod subw_probe_tests {
+
+    /// substring UTF-16 width oracle: indices count UTF-16 units, so
+    /// a supplementary character occupies TWO positions — slicing
+    /// across it never splits the pair in valid use.
+    #[test]
+    fn probe_substring_utf16_width() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let inp = "a\u{1F600}b"; // units: a(0) hi(1) lo(2) b(3), len 4
+        let ij0 = crate::jdk::jstr(&mut vm, inp);
+        // length counts units = 4
+        let lr = crate::jdk::call(&mut vm, S, "length", "", &[ij0]);
+        match lr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 4, "length in utf16 units"),
+            other => panic!("length unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // substring(0,3) = "a😀" (whole pair included)
+        let ij = crate::jdk::jstr(&mut vm, inp);
+        let r = crate::jdk::call(&mut vm, S, "substring", "(II)Ljava/lang/String;", &[ij, V::I32(0), V::I32(3)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "a\u{1F600}", "pair-inclusive slice"),
+            other => panic!("substring unresolved"),
+        }
+        // charAt(1) is the HIGH surrogate half in utf16 indexing
+        let ij2 = crate::jdk::jstr(&mut vm, inp);
+        let r2 = crate::jdk::call(&mut vm, S, "charAt", "(I)C", &[ij2, V::I32(1)]);
+        match r2 {
+            Ok(Some(Some(v))) => {
+                let cp = crate::jdk::i32v(v);
+                assert!((0xD800..0xDC00).contains(&(cp as u32)), "charAt returns raw surrogate half: {cp:#x}");
+            }
+            other => panic!("charAt unresolved"),
+        }
+    }
+
+}

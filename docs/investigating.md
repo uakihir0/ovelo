@@ -57704,3 +57704,8 @@ exact.
 
 cont.8791: substring edge oracle — empty windows legal, reversed/
 negative/beyond throw.
+
+cont.8792: substring UTF-16 width pin — indexes count units, charAt
+returns raw surrogate halves.
+
+cont.8793: HashMap dense-key fuzz — 50 sequential keys all read exact.

@@ -28657,3 +28657,55 @@ mod minmax_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod hmdense_fuzz_tests {
+
+    /// HashMap dense-key fuzz: many small integer keys (worst-case
+    /// hash clustering) — every put/get exact, no key loss.
+    #[test]
+    fn fuzz_hashmap_dense_keys() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HM: &str = "Ljava/util/HashMap;";
+        let m = crate::jdk::host(&mut vm, HM, crate::value::HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[m]);
+        // dense integer keys 0..50 — sequential hashes stress buckets
+        for x in 0..50 {
+            let k = super::boxed_integer(&mut vm, x);
+            let v = super::boxed_integer(&mut vm, x * 100);
+            let _ = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, v]);
+        }
+        // every key reads back exact
+        for x in 0..50 {
+            let k = super::boxed_integer(&mut vm, x);
+            let gr = crate::jdk::call(&mut vm, HM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k]);
+            match gr {
+                Ok(Some(Some(v))) => {
+                    let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
+                    match iv {
+                        Ok(Some(Some(val))) => assert_eq!(crate::jdk::i32v(val), x * 100, "key {x} reads exact"),
+                        _ => panic!("intvalue {x}"),
+                    }
+                }
+                other => panic!("key {x} lost in dense map"),
+            }
+        }
+        // absent key reads null
+        let ka = super::boxed_integer(&mut vm, 999);
+        let ga = crate::jdk::call(&mut vm, HM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, ka]);
+        match ga {
+            Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "absent null"),
+            _ => panic!("absent read"),
+        }
+    }
+
+}
