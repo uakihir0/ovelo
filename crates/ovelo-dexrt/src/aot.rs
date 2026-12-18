@@ -306,7 +306,7 @@ impl Aot {
         let hotness = std::env::var("OVELO_AOT_HOTNESS")
             .ok()
             .and_then(|v| v.parse::<u16>().ok())
-            .unwrap_or(32)
+            .unwrap_or(128)
             .clamp(1, 0x3fff);
         Some(Self {
             fns: HashMap::new(),
