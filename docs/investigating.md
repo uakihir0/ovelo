@@ -58907,3 +58907,7 @@ objects (java contract).
 ## cont.8986 VERIFIED 219 — org.fossify.musicplayer: PLAYBACK — track tap starts playback, position advances realtime, pause-state correct
 
 Fossify Music Player: media scan indexes all audio with EXACT per-file durations (qso-again 05:00, seed-tone-1/2/3 00:10, testtone 00:01 — wav+m4a metadata correct). Track-row tap (exact position) opens player AND STARTS PLAYBACK: position advances 00:00→00:07/00:10 with progress bar tracking, play icon correctly becomes PAUSE, queue preview 'Next: seed-tone-2'. Audio decode→playback→position-track→state-machine chain verified live. Note: the in-player transport buttons (play/pause/prev) are dead at exact AND shifted (nested-container hit family) — but playback itself starts from the track-list tap, which is the primary user path. Physical speaker output can't be screenshot-verified; pipeline state fully correct.
+
+cont.9004: Base64 MIME wire verified — 76-char wrap, CRLF separators
+with NO trailing terminator (oracle initially expected the trailing
+CRLF; java's actual contract is separator-only — runtime correct).

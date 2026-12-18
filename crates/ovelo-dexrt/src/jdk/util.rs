@@ -9248,7 +9248,10 @@ mod b64mime_probe_tests {
                 let out = crate::jdk::sv(&vm, v).unwrap_or_default();
                 let lines: Vec<&str> = out.split("\r\n").collect();
                 assert_eq!(lines.first().map(|l| l.len()), Some(76), "first line exactly 76: {:?}", &out[..80.min(out.len())]);
-                assert!(out.ends_with("\r\n"), "mime output ends with crlf");
+                // java emits CRLF as a SEPARATOR only — no trailing
+                // terminator after the final line.
+                assert!(!out.ends_with("\r\n"), "mime output has no trailing crlf");
+                assert!(out.contains("\r\n"), "lines separated by crlf");
             }
             other => panic!("encodeToString unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
