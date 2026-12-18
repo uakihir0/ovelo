@@ -28064,3 +28064,48 @@ mod xesc_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod cicl_probe_tests {
+
+    /// Case-insensitive class oracle: (?i)[a-z] matches uppercase;
+    /// (?i)[^a-z] excludes uppercase too.
+    #[test]
+    fn probe_ci_class_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        assert_eq!(mat(&mut vm, "(?i)[a-z]", "A"), Some(true), "ci class folds upper");
+        assert_eq!(mat(&mut vm, "(?i)[a-z]", "z"), Some(true), "ci class lower");
+        assert_eq!(mat(&mut vm, "(?i)[^a-z]", "A"), Some(false), "negated ci excludes folded");
+        assert_eq!(mat(&mut vm, "(?i)[^a-z]", "0"), Some(true), "negated ci allows non-letter");
+        assert_eq!(mat(&mut vm, "[a-z]", "A"), Some(false), "case-sensitive baseline");
+    }
+
+}
