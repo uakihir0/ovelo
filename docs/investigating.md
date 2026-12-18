@@ -58786,3 +58786,7 @@ Blackjack: layout severely broken (all buttons compressed overlapping at top-lef
 ## cont.8969 pin — torchlight2: onboarding beaten (swipe-walk + shifted OKAY), main screen reached, but power button dead
 
 Torchlight: secuso onboarding completed via established technique, main screen renders correctly (power icon + instructions). Center power button dead at BOTH exact and +56 — inconsistent with the bottom-anchor-only model; possibly center-positioned frames in this layout path are shifted differently, or torch toggle path itself is broken (hardware-dependent). NOT counted.
+
+## cont.8970 pin — privacyfriendlyshoppinglist: onboarding beaten via SKIP (+56), main screen + FAB render, but FAB dead across y-sweep (exact..+66)
+
+Shopping List: SKIP fires with shifted aim, main screen renders correctly (title bar, FAB shape). FAB never fires at any y in 790-866 — different defect from vitoshadm/gmdice bottom buttons. Matches shopwithmom entry-form wedge family (secuso main-screen interaction dead). NOT counted.
