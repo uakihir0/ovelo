@@ -60291,3 +60291,10 @@ available: 0' — level generation is async-worker wedge family.
 ruler: boots straight to correct measurement scale render.
 
 cont.9204: CharArrayWriter accumulation verified — StrBuf lane.
+
+cont.9201 — privacyfriendlypin PARTIAL: boots direct to PIN pad,
+digit entry PERFECT at exact aim (2580 typed flawlessly, no +56
+needed for mid-screen keys), SHOW MNEMONICS fires and navigates —
+but the mnemonic display activity renders blank and lifecycle shows
+onStop/onDestroy (generation crash or content-collapse). Uncounted.
+torchlight2: splash freeze. ruler: static render, overflow dead.
