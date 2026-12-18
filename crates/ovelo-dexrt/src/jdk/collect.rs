@@ -28900,3 +28900,39 @@ mod objutil_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod objhash_probe_tests {
+
+    /// Objects.hashCode null oracle: null object hashes to 0 (java
+    /// contract) — distinct from identity-hash fallback.
+    #[test]
+    fn probe_objects_hashcode_null() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const O: &str = "Ljava/util/Objects;";
+        let r = crate::jdk::call(&mut vm, O, "hashCode", "(Ljava/lang/Object;)I", &[V::Ref(0)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "null hashes zero"),
+            other => panic!("hashCode unresolved"),
+        }
+        // string content hash consistency — same content same hash
+        let a = crate::jdk::jstr(&mut vm, "hello");
+        let h1 = crate::jdk::call(&mut vm, O, "hashCode", "(Ljava/lang/Object;)I", &[a]);
+        let b = crate::jdk::jstr(&mut vm, "hello");
+        let h2 = crate::jdk::call(&mut vm, O, "hashCode", "(Ljava/lang/Object;)I", &[b]);
+        match (h1, h2) {
+            (Ok(Some(Some(x))), Ok(Some(Some(y)))) => assert_eq!(crate::jdk::i32v(x), crate::jdk::i32v(y), "content hash consistent"),
+            _ => panic!("hash consistency unresolved"),
+        }
+    }
+
+}

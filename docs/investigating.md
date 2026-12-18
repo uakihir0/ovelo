@@ -57822,3 +57822,5 @@ codes.swee.diceapp was already verified as game 66 (cont.7839) and org.billthefa
 cont.8819: float format %f default-precision pin.
 
 cont.8820: Objects requireNonNull/equals null-safety oracle pin.
+
+cont.8821: Objects.hashCode null-zero oracle pin.
