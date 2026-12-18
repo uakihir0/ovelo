@@ -5503,7 +5503,8 @@ extern "C" fn sh_mremap(
 /// File-backed mmap regions handed out to guest code, keyed by base
 /// address with their length — munmap must route these to the real
 /// munmap instead of the zone free used for anonymous allocations.
-static FILE_MMAPS: Mutex<Option<HashMap<usize, (usize, i32, i64, i32, i32)>>> = Mutex::new(None);
+type FileMmapEntry = (usize, i32, i64, i32, i32);
+static FILE_MMAPS: Mutex<Option<HashMap<usize, FileMmapEntry>>> = Mutex::new(None);
 
 extern "C" fn sh_guest_mmap(
     _addr: *mut c_void,
