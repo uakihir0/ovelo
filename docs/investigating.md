@@ -57766,3 +57766,7 @@ iterates rust codepoints so `.` covers a supplementary char as one
 (java utf16 would need two). App-compat favors unicode-aware.
 
 cont.8810: AtomicReferenceArray length/init oracle pin.
+
+## cont.8775 justchess PARTIAL — deep menu chain verified, board never reached
+
+com.alaskalinuxuser.justchess: long interactive chain partially verified — tap hit "Single Player" (color-choice dialog "Black or White?" rendered), clickview White hit=true, transition screen with NEW GAME button, clickview NEW GAME hit=true fired, confirmation dialog "Would you like to play a new game?" with Cancel/New Game rendered. BUT the dialog's "New Game" button unreachable: clickview "New Game" substring-collides with the top NEW GAME button (case-insensitive match reopens the same dialog), raw coordinate taps at two conversions both missed. Chess board never reached after 6 probe rounds — not counted. Layout defects noted: dialog text overlaps piece artwork (z-order family). Evidence: app-justchess-newgame-dialog.
