@@ -58939,3 +58939,7 @@ answer false never throw.
 
 cont.9009: malformed UTF-8 decode verified — replacement chars, valid
 segments survive, truncated sequences replace (REPLACE contract).
+
+## cont.8990 pin — markor AppIntro pagination stalls at QuickNote page (mid-tutorial wedge)
+
+markor tutorial (AppIntroBase lib): horizontal CGEvent swipes paginate Main View → To-Do → QuickNote (multiple pages deep, log shows 'Change request will be allowed' per swipe = input reaches the pager), but past QuickNote neither swipes (fast/slow/various y) nor bottom-right taps (exact/shifted) advance or finish. AppIntro's next/done buttons are not visibly rendered in the bottom bar — possibly unrendered (compose/vector) or genuinely absent in this layout. Either way the intro cannot be completed, blocking the editor. NOT counted.
