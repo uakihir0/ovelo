@@ -57750,3 +57750,6 @@ cont.8804: class subtraction [a-z&&[^aeiou]] oracle pin.
 ## cont.8774 VERIFIED 184 com.example.dozenalclock — live dozenal time conversion verified arithmetically
 
 Dozenal Clock displays "16;3215" at host time 18:15:54. VERIFICATION: 18 decimal = 16 dozenal exactly (1×12+6) ✓; the minute fraction 15.9/60 = 0.265 of the hour × 144 dozenal-minutes/hour = 38.2 → "32" dozenal ✓ — two independent base-conversion computations consistent with the host clock at capture time. Live clock + base-conversion arithmetic chain verified. Caveat: the trailing "15" digits' exact semantics unexplained (sub-minute dozenal fraction doesn't match naive interpretations — either a different subdivision or minor defect); layout is barebones. Evidence: app-dozenalclock-live-1632.
+
+cont.8805: CASE_INSENSITIVE folding oracle pin — ascii fold exact,
+kelvin informational.
