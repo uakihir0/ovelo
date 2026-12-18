@@ -10200,3 +10200,37 @@ mod rndw_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod tzid_probe_tests {
+
+    /// TimeZone.getTimeZone("GMT+05:30") oracle: a fixed-offset id
+    /// resolves to +19800000 ms raw offset — the two-digit minute
+    /// parsing contract config-driven apps depend on.
+    #[test]
+    fn probe_timezone_gmt_offset_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TZ: &str = "Ljava/util/TimeZone;";
+        let jid = crate::jdk::jstr(&mut vm, "GMT+05:30");
+        let g = crate::jdk::call(&mut vm, TZ, "getTimeZone", "(Ljava/lang/String;)Ljava/util/TimeZone;", &[jid]);
+        let tz = match g {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getTimeZone unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ro = crate::jdk::call(&mut vm, TZ, "getRawOffset", "()I", &[tz]);
+        match ro {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 19_800_000, "5h30m in ms"),
+            other => panic!("getRawOffset unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

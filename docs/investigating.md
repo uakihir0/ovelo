@@ -60510,3 +60510,7 @@ cont.9247: SequenceInputStream concatenation verified.
 cont.9248: LineNumberReader counting verified.
 
 cont.9249: defect #298 — PrintStream/PrintWriter print(boolean) printed "1"/"0" and print(char) printed the numeric code instead of "true"/"false"/the character. The io lanes are signature-blind (jdk lanes never receive the overload signature), so dex dispatch fidelity was lost at the print boundary — every kotlin/java log line carrying a boolean or char rendered wrong. Fixed by rewriting the argument to canonical text in call_inner when sig discriminates (Z)/(C) BEFORE lanes fire. Probe verifies print(true)+print(42) composes "true42".
+
+cont.9250: scanner probe collided — removed; append/valueOf boolean/char discrimination audit closed (already exact).
+
+cont.9251: TimeZone GMT+hh:mm raw offset parsing verified.
