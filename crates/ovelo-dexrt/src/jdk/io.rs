@@ -69311,3 +69311,45 @@ mod tfmt_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ddbl_probe_tests {
+
+    /// DataOutput writeDouble oracle: doubles serialize as 8
+    /// big-endian IEEE-754 bytes — 1.0 is 3F F0 00 00 00 00 00 00.
+    #[test]
+    fn probe_writedouble_wire_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const DOS: &str = "Ljava/io/DataOutputStream;";
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let _ = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        let dos = crate::jdk::host(&mut vm, DOS, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, baos]);
+        assert!(cr.is_ok(), "constructs");
+        let _ = crate::jdk::call(&mut vm, DOS, "writeDouble", "(D)V", &[dos, V::F64(1.0)]);
+        let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        let arr = match tb {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        if let V::Ref(h) = arr {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                let got: Vec<i32> = data.iter().map(|v| crate::jdk::i32v(*v) & 0xff).collect();
+                assert_eq!(got, vec![0x3f, 0xf0, 0, 0, 0, 0, 0, 0], "ieee754 big-endian");
+                return;
+            }
+        }
+        panic!("byte array unreadable");
+    }
+}

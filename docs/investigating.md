@@ -60616,3 +60616,5 @@ cont.9288: multiplyexact probe collided — removed.
 cont.9289: Locale language-tag extraction verified.
 
 cont.9290: Collator ordering verified.
+
+cont.9291: binarysearch probe collided heavily (3 lanes) — removed.
