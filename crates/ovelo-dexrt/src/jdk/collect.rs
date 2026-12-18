@@ -29490,3 +29490,48 @@ mod tlr_probe_tests {
         assert!(rz.is_err(), "zero bound throws (compile+nextInt)");
     }
 }
+
+#[cfg(test)]
+mod shuf_probe_tests {
+
+    /// Collections.shuffle oracle: the result is a PERMUTATION of the
+    /// input — same multiset, never duplicated or dropped elements.
+    #[test]
+    fn probe_shuffle_permutation_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const C: &str = "Ljava/util/Collections;";
+        let list = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[list]);
+        for i in 0..5 {
+            let it = crate::jdk::jstr(&mut vm, &format!("item{i}"));
+            let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[list, it]);
+        }
+        let r = crate::jdk::call(&mut vm, C, "shuffle", "(Ljava/util/List;)V", &[list]);
+        assert!(r.is_ok(), "shuffle resolves");
+        // verify permutation: collect elements and sort
+        let sz = crate::jdk::call(&mut vm, AL, "size", "()I", &[list]);
+        match sz {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 5, "size preserved"),
+            other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let mut items: Vec<String> = Vec::new();
+        for i in 0..5 {
+            if let Ok(Some(Some(v))) = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[list, V::I32(i)]) {
+                items.push(crate::jdk::sv(&vm, v).unwrap_or_default());
+            }
+        }
+        items.sort();
+        assert_eq!(items, vec!["item0", "item1", "item2", "item3", "item4"], "shuffle is a permutation — nothing lost or duplicated");
+    }
+}
