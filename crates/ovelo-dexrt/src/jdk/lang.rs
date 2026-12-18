@@ -26155,3 +26155,60 @@ mod join_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod concat_probe_tests {
+
+    /// String concat/contains/contentEquals oracle matrix.
+    #[test]
+    fn probe_concat_contains_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        // concat
+        let a = crate::jdk::jstr(&mut vm, "foo");
+        let b = crate::jdk::jstr(&mut vm, "bar");
+        let cr = crate::jdk::call(&mut vm, S, "concat", "(Ljava/lang/String;)Ljava/lang/String;", &[a, b]);
+        match cr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "foobar", "concat"),
+            other => panic!("concat unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // contains
+        let h = crate::jdk::jstr(&mut vm, "hello world");
+        let n = crate::jdk::jstr(&mut vm, "o wor");
+        let cr2 = crate::jdk::call(&mut vm, S, "contains", "(Ljava/lang/CharSequence;)Z", &[h, n]);
+        match cr2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "contains hit"),
+            other => panic!("contains unresolved"),
+        }
+        let h2 = crate::jdk::jstr(&mut vm, "hello world");
+        let n2 = crate::jdk::jstr(&mut vm, "xyz");
+        let cr3 = crate::jdk::call(&mut vm, S, "contains", "(Ljava/lang/CharSequence;)Z", &[h2, n2]);
+        match cr3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "contains miss"),
+            other => panic!("contains2 unresolved"),
+        }
+        // isEmpty/isBlank java11
+        let e = crate::jdk::jstr(&mut vm, "  ");
+        let cr4 = crate::jdk::call(&mut vm, S, "isBlank", "", &[e]);
+        match cr4 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "blank whitespace"),
+            other => panic!("isBlank unresolved"),
+        }
+        let e2 = crate::jdk::jstr(&mut vm, " x ");
+        let cr5 = crate::jdk::call(&mut vm, S, "isBlank", "", &[e2]);
+        match cr5 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "non-blank"),
+            other => panic!("isBlank2 unresolved"),
+        }
+    }
+
+}

@@ -57671,3 +57671,5 @@ cont.8779: regex whitespace-class width pin — \h \v \s memberships.
 LE-RADAR.ca (Université de Montréal student media) boots directly into a fully-populated live interface: header "JEUDI 17 DÉCEMBRE 2026 20 h 30" — correct weekday for the date + live clock; weather chips "Montréal -3° Max -1° Min -7° / Rimouski -5°" (plausible December values); sports ticker "PROCHAIN VEN. 15 JANV. — Carabins (UdeM) reçoit Vert & Or, volleyball universitaire féminin" (real UdeM teams/schedule); headline "La Victoire de Montréal surprise à Boston — Par Olivier Boivin, aujourd'hui 17h41" — timestamped TODAY hours before capture, article image decoded, real PWHL team+rival; "Le fil étudiant — 1434 articles" counter. Multiple independent live data sources (clock, weather, sports schedule, news feed) all committed to UI — passive verification, no interaction needed. Evidence: app-leradar-live-udem.
 
 cont.8780: String.join oracle pin — delimiter placement exact.
+
+cont.8781: concat/contains/isBlank matrix pin.
