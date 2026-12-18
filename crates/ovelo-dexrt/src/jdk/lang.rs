@@ -24463,3 +24463,62 @@ mod sbmut_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod splitlim2_probe_tests {
+
+    /// String.split limit semantics matrix: positive limit caps fields
+    /// and keeps the remainder; negative limit keeps trailing empties;
+    /// zero drops them.
+    #[test]
+    fn probe_split_limit_matrix2() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let splitn = |vm: &mut crate::Vm, inp: &str, re: &str, limit: i32| -> Option<Vec<String>> {
+            let ij = crate::jdk::jstr(vm, inp);
+            let rj = crate::jdk::jstr(vm, re);
+            match crate::jdk::call(vm, S, "split", "(Ljava/lang/String;I)[Ljava/lang/String;", &[ij, rj, V::I32(limit)]) {
+                Ok(Some(Some(crate::V::Ref(h)))) => {
+                    let items = match vm.heap.get(h) {
+                        Some(crate::value::Obj::Array { data, .. }) => data.clone(),
+                        _ => return None,
+                    };
+                    let mut out = Vec::new();
+                    for v in items {
+                        out.push(crate::jdk::sv(vm, v).unwrap_or_default());
+                    }
+                    Some(out)
+                }
+                _ => None,
+            }
+        };
+        // limit 2: first split only, rest in tail
+        let r = splitn(&mut vm, "a,b,c,d", ",", 2);
+        match r {
+            Some(parts) => assert_eq!(parts, vec!["a", "b,c,d"], "limit 2 caps"),
+            None => panic!("split limit unresolved"),
+        }
+        // negative limit: trailing empties KEPT
+        let r2 = splitn(&mut vm, "a,b,,", ",", -1);
+        match r2 {
+            Some(parts) => assert_eq!(parts, vec!["a", "b", "", ""], "negative limit keeps empties"),
+            None => panic!("split negative unresolved"),
+        }
+        // zero limit: trailing empties dropped
+        let r3 = splitn(&mut vm, "a,b,,", ",", 0);
+        match r3 {
+            Some(parts) => assert_eq!(parts, vec!["a", "b"], "zero limit drops empties"),
+            None => panic!("split zero unresolved"),
+        }
+    }
+
+}

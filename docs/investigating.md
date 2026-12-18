@@ -57459,3 +57459,6 @@ out-of-range throws.
 
 cont.8733: UUID layout oracle — canonical 8-4-4-4-12 format, msb/lsb
 round-trip exact.
+
+cont.8734: split limit matrix pin — positive caps+remainder, negative
+keeps empties, zero drops.
