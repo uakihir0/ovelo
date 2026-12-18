@@ -58863,3 +58863,7 @@ Install tap on LeanType detail: 'Preparing installation…' appears with live an
 ## cont.8981 pin — privacyfriendlyminesweeper: NEW GAME exact-hit works, board renders, timer starts on first tap, but cells never reveal
 
 Minesweeper: menu NEW GAME fires at EXACT position (mid-screen top-anchored — consistent with refined model), game board renders fully (5-col grid, mine count 7, MARK MINES button). First board tap starts the timer widget (gray box appears in top bar = game logic registered a first click!) but the tapped cell never reveals and subsequent cell taps produce nothing — cell reveal doesn't visually commit (board-state render wedge family: 2048 tile-freeze, connectfour pieces). NOT counted.
+
+## cont.8982 VERIFIED 216 — org.secuso.privacyfriendlymemory: full memory loop — flip, mismatch flipback, turn alternation
+
+Memo Game: NEW GAME (exact hit) → cards render → card1 tap flips to viking face → card2 tap flips → third tap shows: Tries0→1 on player 1, BOTH mismatched cards correctly flipped back to globe backs, third card (red devil) face-up, and dual-player TURN ALTERNATION visibly advanced. Input→flip→mismatch-detection→flipback→turn-switch chain all live. Caveat: board layout broken (cards single-column instead of grid) — counted on game-logic correctness per the gate. Timer dilation observed (00:02→00:24 in ~2s wall — timer not wall-clock).
