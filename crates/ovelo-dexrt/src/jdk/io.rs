@@ -68042,3 +68042,90 @@ mod strw_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod strr_probe_tests {
+
+    /// StringReader oracle: reads characters from the backing string
+    /// in order, EOF at the end — the in-memory parse input shape.
+    #[test]
+    fn probe_stringreader_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SR: &str = "Ljava/io/StringReader;";
+        let src = crate::jdk::jstr(&mut vm, "xy");
+        // backing lane is HostState::Chars (utf16 units, pos, mark)
+        let sr = crate::jdk::host(&mut vm, SR, crate::value::HostState::Chars(std::rc::Rc::new(vec!['x' as u16, 'y' as u16]), 0, 0));
+        let _ = src;
+        // read two chars then EOF
+        for (i, want) in [(0, 'x' as i32), (1, 'y' as i32)] {
+            let r = crate::jdk::call(&mut vm, SR, "read", "()I", &[sr]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "char {i}"),
+                other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        let r = crate::jdk::call(&mut vm, SR, "read", "()I", &[sr]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -1, "eof after content"),
+            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod mregion_probe_tests {
+
+    /// Matcher.region oracle: bounding the scan to a sub-region makes
+    /// anchors apply to the region edges — matches outside the region
+    /// are invisible even though the input is longer.
+    #[test]
+    fn probe_matcher_region_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PAT: &str = "Ljava/util/regex/Pattern;";
+        const MAT: &str = "Ljava/util/regex/Matcher;";
+        let ps = crate::jdk::jstr(&mut vm, "\\d+");
+        let r = crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[ps]);
+        let pat = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let txt = crate::jdk::jstr(&mut vm, "ab12cd34");
+        let mr = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, txt]);
+        let m = match mr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("matcher unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        // region to only positions 6..8 ("34")
+        let _ = crate::jdk::call(&mut vm, MAT, "region", "(II)Ljava/util/regex/Matcher;", &[m, V::I32(6), V::I32(8)]);
+        let fr = crate::jdk::call(&mut vm, MAT, "find", "()Z", &[m]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "find inside region"),
+            other => panic!("find unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let sr = crate::jdk::call(&mut vm, MAT, "start", "()I", &[m]);
+        match sr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 6, "match starts at region content not earlier digits"),
+            other => panic!("start unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

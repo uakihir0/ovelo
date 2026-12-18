@@ -59323,3 +59323,8 @@ tomtasche OPEN A FILE: touch down/up both claimed=true at the exact button cente
 
 cont.9088: StringWriter accumulation verified — writes never a black
 hole (StrBuf lane; Empty-state construction is not the write lane).
+
+cont.9089: StringReader sequential read verified — chars in order,
+EOF exact.
+
+cont.9090: pushback probe collided — removed (saturation).
