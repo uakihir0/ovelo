@@ -1004,7 +1004,7 @@ fn send_package_added(vm: &mut Vm, pkg: &str) {
     send_action_broadcast(vm, "android.intent.action.PACKAGE_ADDED", intent);
 }
 
-fn install_guest_apk(vm: &mut Vm, guest: &str) -> std::result::Result<(), String> {
+fn install_guest_apk(vm: &mut Vm, guest: &str) -> std::result::Result<String, String> {
     let path = super::io::fspath(vm, guest);
     let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
     let home = std::env::var_os("HOME").ok_or_else(|| "missing HOME".to_string())?;
@@ -1032,7 +1032,7 @@ fn install_guest_apk(vm: &mut Vm, guest: &str) -> std::result::Result<(), String
         .borrow_mut()
         .remove(&info.manifest.package);
     vm.installed_apk_res.remove(&info.manifest.package);
-    Ok(())
+    Ok(info.manifest.package.clone())
 }
 
 /// AOSP delivers install-session verdicts through the caller-supplied
@@ -11183,10 +11183,16 @@ pub(crate) fn call(
                     })
                     .unwrap_or_default();
                 let pkg = vm.install_sessions.get(&id).cloned().unwrap_or_default();
-                let ok = install_guest_apk(vm, &guest).is_ok();
+                let installed_pkg = install_guest_apk(vm, &guest).unwrap_or_default();
+                let ok = !installed_pkg.is_empty();
                 let _ = std::fs::remove_file(super::io::fspath(vm, &guest));
                 let status = if ok { 0 } else { 1 };
                 let msg = if ok { "" } else { "install failed" };
+                // Sessions created without setAppPackageName fall back to
+                // the installer's own package — the completion broadcast
+                // must carry the APK's real package or consumers launch
+                // the installer instead of the installed app.
+                let pkg = if ok { installed_pkg } else { pkg };
                 let sender = args.get(1).copied().and_then(|v| match v {
                     V::Ref(h) => Some(h),
                     _ => None,
