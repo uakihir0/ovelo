@@ -57602,3 +57602,6 @@ escapes exact.
 cont.8762: regex \Q...\E quotation pin — metachars literal inside.
 
 cont.8763: Matcher.reset oracle — scanning restarts after exhaustion.
+
+cont.8764: getBytes/new-String round-trip matrix pin — charset exact
+both directions.

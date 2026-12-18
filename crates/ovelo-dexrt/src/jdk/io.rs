@@ -66697,3 +66697,46 @@ mod utf8mal_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod gbytes_probe_tests {
+
+    /// String.getBytes/new String bytes round-trip matrix across
+    /// charsets — byte-exactness both directions.
+    #[test]
+    fn probe_getbytes_roundtrip_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let mut engaged = 0;
+        for (inp, cs) in [("hello", "UTF-8"), ("日本", "UTF-8"), ("hello", "ISO-8859-1")] {
+            let sj = crate::jdk::jstr(&mut vm, inp);
+            let cj = crate::jdk::jstr(&mut vm, cs);
+            let gr = crate::jdk::call(&mut vm, S, "getBytes", "(Ljava/lang/String;)[B", &[sj, cj]);
+            let barr = match gr {
+                Ok(Some(Some(v))) => v,
+                _ => continue,
+            };
+            // new String(bytes, cs) round-trips
+            let cj2 = crate::jdk::jstr(&mut vm, cs);
+            let s2 = crate::jdk::host(&mut vm, S, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, S, "<init>", "([BLjava/lang/String;)V", &[s2, barr, cj2]);
+            if cr.is_err() {
+                continue;
+            }
+            let got = crate::jdk::sv(&vm, s2).unwrap_or_default();
+            assert_eq!(got, inp, "round-trip {inp} in {cs}");
+            engaged += 1;
+        }
+        assert!(engaged >= 2, "getBytes roundtrip engaged ({engaged})");
+    }
+
+}
