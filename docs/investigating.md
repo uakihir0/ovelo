@@ -59029,3 +59029,7 @@ All probed with the Dec-18-era binaries; none counted.
 
 cont.9024: XML attribute-value normalization verified — literal
 whitespace normalizes to spaces per spec.
+
+## cont.9020 pin — recknoningskills: onboarding beaten, NEW GAME fires, but game screen content collapses (text/fields missing)
+
+privacyfriendlyrecknoningskills: swipe-paginate onboarding → OKAY shifted (screen y=876 recalibrated — capture 820 maps to exact screen 820, shift +56 = 876) reaches main (Number Range/operators/NEW GAME all correct). NEW GAME fires exact — but the game screen renders only fragments: '=' sign, answer underline, one small button remnant — question text, keypad, and most layout missing. Game is unplayable blind. Same visual-commit/content-collapse family as minesweeper cells. NOT counted.
