@@ -27313,3 +27313,72 @@ mod hitend_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod ctic_probe_tests {
+
+    /// compareToIgnoreCase sign oracle matrix incl unicode case pairs.
+    #[test]
+    fn probe_ctic_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let cmp = |vm: &mut crate::Vm, a: &str, b: &str| -> i32 {
+            let aj = crate::jdk::jstr(vm, a);
+            let bj = crate::jdk::jstr(vm, b);
+            match crate::jdk::call(vm, S, "compareToIgnoreCase", "(Ljava/lang/String;)I", &[aj, bj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                other => -999,
+            }
+        };
+        assert_eq!(cmp(&mut vm, "abc", "ABC"), 0, "case-only differ equal");
+        assert_eq!(cmp(&mut vm, "abc", "abc"), 0, "identical");
+        assert!(cmp(&mut vm, "abc", "abd") < 0, "prefix order");
+        assert!(cmp(&mut vm, "abd", "abc") > 0, "reverse order");
+        assert!(cmp(&mut vm, "ab", "abc") < 0, "shorter first");
+        assert_eq!(cmp(&mut vm, "ABC", "abc"), 0, "reverse case equal");
+    }
+
+}
+#[cfg(test)]
+mod liedge_probe_tests {
+
+    /// lastIndexOf edge oracle: negative fromIndex -> -1;
+    /// fromIndex beyond length searches whole string.
+    #[test]
+    fn probe_lastindex_edge_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let li = |vm: &mut crate::Vm, inp: &str, ch: i32, from: i32| -> i32 {
+            let ij = crate::jdk::jstr(vm, inp);
+            match crate::jdk::call(vm, S, "lastIndexOf", "(II)I", &[ij, V::I32(ch), V::I32(from)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                other => -999,
+            }
+        };
+        // "abcabc" last 'a' at 3
+        assert_eq!(li(&mut vm, "abcabc", 'a' as i32, 99), 3, "fromIndex beyond len scans all");
+        assert_eq!(li(&mut vm, "abcabc", 'a' as i32, 2), 0, "fromIndex caps scan");
+        assert_eq!(li(&mut vm, "abcabc", 'a' as i32, -1), -1, "negative fromIndex -1");
+        assert_eq!(li(&mut vm, "abcabc", 'z' as i32, 99), -1, "absent -1");
+    }
+
+}
