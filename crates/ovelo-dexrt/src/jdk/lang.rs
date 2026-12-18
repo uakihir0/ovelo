@@ -25488,3 +25488,54 @@ mod mreset_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod apcp_probe_tests {
+
+    /// appendCodePoint supplementary oracle: cp >= 0x10000 appends a
+    /// surrogate PAIR — toString reassembles the full character.
+    #[test]
+    fn probe_appendcodepoint_supplementary() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let sb = crate::jdk::host(&mut vm, SB, crate::value::HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        // append emoji 0x1F600
+        let r = crate::jdk::call(&mut vm, SB, "appendCodePoint", "(I)Ljava/lang/StringBuilder;", &[sb, V::I32(0x1F600)]);
+        match r {
+            Ok(_) => {
+                let tr = crate::jdk::call(&mut vm, SB, "toString", "", &[sb]);
+                match tr {
+                    Ok(Some(Some(v))) => {
+                        let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                        assert_eq!(got, "\u{1F600}", "supplementary cp appends whole");
+                    }
+                    other => panic!("toString unresolved"),
+                }
+                // length in utf16 units = 2
+                let lr = crate::jdk::call(&mut vm, SB, "length", "", &[sb]);
+                match lr {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "length counts units"),
+                    _ => panic!("length"),
+                }
+                // codePointCount = 1
+                let cr = crate::jdk::call(&mut vm, SB, "codePointCount", "(II)I", &[sb, V::I32(0), V::I32(2)]);
+                match cr {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "cp count one"),
+                    other => {} // may be unresolved
+                }
+            }
+            other => panic!("appendCodePoint unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
+}

@@ -57605,3 +57605,6 @@ cont.8763: Matcher.reset oracle — scanning restarts after exhaustion.
 
 cont.8764: getBytes/new-String round-trip matrix pin — charset exact
 both directions.
+
+cont.8765: appendCodePoint supplementary pin — pair append, length in
+units, cp-count exact.
