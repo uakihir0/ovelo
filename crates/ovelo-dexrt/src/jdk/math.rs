@@ -4002,3 +4002,32 @@ mod bigcd_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod mex_probe_tests {
+
+    /// Math.multiplyExact oracle: in-range multiplication answers the
+    /// product; overflow throws ArithmeticException instead of wrapping.
+    #[test]
+    fn probe_multiplyexact_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljava/lang/Math;";
+        let ok = crate::jdk::call(&mut vm, M, "multiplyExact", "(II)I", &[V::I32(6), V::I32(7)]);
+        match ok {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 42, "in-range exact"),
+            other => panic!("multiplyExact unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let bad = crate::jdk::call(&mut vm, M, "multiplyExact", "(II)I", &[V::I32(i32::MAX), V::I32(2)]);
+        assert!(bad.is_err(), "overflow throws");
+    }
+}

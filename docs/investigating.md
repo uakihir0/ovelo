@@ -60608,3 +60608,5 @@ cont.9285: string strip probe collided — removed.
 cont.9271 [probe-session] count 280->281: (281) com.ndev.moodyroutine VERIFIED — modes list -> Sleep detail (trigger 22:30 daily, DND/dark-mode/brightness actions) -> 'Turn on' fires and button state flips to purple 'Turn off'. Full navigation + state mutation loop.
 
 cont.9286: %tF/%tT temporal format verified.
+
+cont.9287: unmodifiable probe collided — removed.
