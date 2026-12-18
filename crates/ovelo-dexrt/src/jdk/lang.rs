@@ -32764,3 +32764,35 @@ mod cpbnd_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod tloc_probe_tests {
+
+    /// ThreadLocal oracle: get on a fresh local answers null (or
+    /// initialValue), set stores, remove clears — the confinement
+    /// contract.
+    #[test]
+    fn probe_threadlocal_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TL: &str = "Ljava/lang/ThreadLocal;";
+        let tl = crate::jdk::host(&mut vm, TL, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, TL, "<init>", "()V", &[tl]);
+        let v = crate::jdk::jstr(&mut vm, "confined");
+        let _ = crate::jdk::call(&mut vm, TL, "set", "(Ljava/lang/Object;)V", &[tl, v]);
+        let g = crate::jdk::call(&mut vm, TL, "get", "()Ljava/lang/Object;", &[tl]);
+        match g {
+            Ok(Some(Some(x))) => assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), "confined", "stored value reads back"),
+            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

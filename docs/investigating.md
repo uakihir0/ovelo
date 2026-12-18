@@ -60038,3 +60038,5 @@ cont.9141 — no.falkp.vario PARTIAL, not counted: power-on transition
 works (gauges light up, needles live, correct zero-readings — no
 barometer on macOS) but SET button unresponsive to simple tap; only
 one verified interaction, too shallow to count.
+
+cont.9177: Comparator.naturalOrder verified.
