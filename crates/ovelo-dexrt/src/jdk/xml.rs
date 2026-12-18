@@ -2449,6 +2449,41 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 // serializing a manifest. Implement that useful subset;
                 // other expressions conservatively produce an empty nodeset.
                 let expr = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                // substring('abc',2[,len]) — 1-based positional
+                // extraction; xpath positions are 1-based!
+                if let Some(inner) = expr.strip_prefix("substring(").and_then(|x| x.strip_suffix(')')) {
+                    // distinguish from substring-before/after which are
+                    // handled above — substring( has no dash.
+                    let parts: Vec<&str> = inner.split(',').collect();
+                    if parts.len() >= 2 {
+                        let body = parts[0].trim().trim_matches(|c| c == '\'' || c == '"');
+                        if let Ok(start) = parts[1].trim().parse::<f64>() {
+                            let chars: Vec<char> = body.chars().collect();
+                            // xpath: positions start at 1; chars before
+                            // start are dropped — fraction rounds per spec
+                            let start_i = start.round() as usize;
+                            let out: String = if parts.len() == 3 {
+                                if let Ok(len) = parts[2].trim().parse::<f64>() {
+                                    let end_i = (start + len).round() as usize;
+                                    chars
+                                        .iter()
+                                        .enumerate()
+                                        .filter(|(i, _)| {
+                                            let pos = i + 1;
+                                            pos >= start_i && pos < end_i
+                                        })
+                                        .map(|(_, c)| c)
+                                        .collect()
+                                } else {
+                                    chars.iter().skip(start_i.saturating_sub(1)).collect()
+                                }
+                            } else {
+                                chars.iter().skip(start_i.saturating_sub(1)).collect()
+                            };
+                            return Ok(Some(Some(crate::jdk::jstr(vm, &out))));
+                        }
+                    }
+                }
                 // translate('abc','abc','xyz') — positional character
                 // substitution; excess source chars delete.
                 if let Some(inner) = expr.strip_prefix("translate(").and_then(|x| x.strip_suffix(')')) {
@@ -6670,6 +6705,62 @@ mod xptrans_probe_tests {
         match r {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "BAr", "positional substitution"),
             other => panic!("translate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod xpsubstr_probe_tests {
+    use super::*;
+    use crate::V;
+
+    /// XPath substring() oracle: substring('abcd',2) is 'bcd' and
+    /// substring('abcd',2,2) is 'bc' — 1-BASED positions, not 0-based.
+    #[test]
+    fn probe_xpath_substring_positional_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"<root/>".to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpathfactory unresolved"),
+        };
+        let x = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newXPath unresolved"),
+        };
+        for (expr, want) in [
+            ("substring('abcd',2)", "bcd"),
+            ("substring('abcd',2,2)", "bc"),
+        ] {
+            let q = jstr(&mut vm, expr);
+            let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), want, "{expr}"),
+                other => panic!("substring() unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
         }
     }
 }

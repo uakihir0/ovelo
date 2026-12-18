@@ -59367,3 +59367,6 @@ cont.9098: xpath string-length() implemented — character count.
 
 cont.9099: xpath translate() implemented — positional char substitution
 with deletion.
+
+cont.9100: xpath substring() implemented — 1-based positional
+extraction.
