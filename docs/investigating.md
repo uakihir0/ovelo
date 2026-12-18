@@ -60170,3 +60170,9 @@ service dashboard grid → tips dialog dismissible → Translate tap opens
 in-app webview loading the REAL live libretranslate.disroot.org page
 (shutdown announcement — network content). Fidelity caveat: page not
 viewport-fitted (horizontal overflow). shelfly broken/blank layout.
+
+cont.9153 — com.fsck.k9 (K-9 Mail, TOP-DOWNLOAD target) wedged at
+'Upgrading databases…' — upgrade activity launches, main thread grinds,
+but the background migration never completes/commits: async-worker
+wedge family, same as expreval/F-Droid-install. Highest-value target
+for that wedge's fix — K-9 is among the most-downloaded F-Droid apps.
