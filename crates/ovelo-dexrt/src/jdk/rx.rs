@@ -391,6 +391,15 @@ const PS_RANGES: [(char, char); 75] = [
     ('\u{fe5b}', '\u{fe5b}'), ('\u{fe5d}', '\u{fe5d}'), ('\u{ff08}', '\u{ff08}'), ('\u{ff3b}', '\u{ff3b}'), 
     ('\u{ff5b}', '\u{ff5b}'), ('\u{ff5f}', '\u{ff5f}'), ('\u{ff62}', '\u{ff62}'), 
 ];
+const CCAT_RANGES: [(char, char); 26] = [
+    ('\u{0}', '\u{1f}'), ('\u{7f}', '\u{9f}'), ('\u{ad}', '\u{ad}'), ('\u{600}', '\u{605}'), ('\u{61c}', '\u{61c}'), ('\u{6dd}', '\u{6dd}'),
+    ('\u{70f}', '\u{70f}'), ('\u{890}', '\u{891}'), ('\u{8e2}', '\u{8e2}'), ('\u{180e}', '\u{180e}'), ('\u{200b}', '\u{200f}'), ('\u{202a}', '\u{202e}'),
+    ('\u{2060}', '\u{2064}'), ('\u{2066}', '\u{206f}'), ('\u{e000}', '\u{f8ff}'), ('\u{feff}', '\u{feff}'), ('\u{fff9}', '\u{fffb}'), ('\u{110bd}', '\u{110bd}'),
+    ('\u{110cd}', '\u{110cd}'), ('\u{13430}', '\u{1343f}'), ('\u{1bca0}', '\u{1bca3}'), ('\u{1d173}', '\u{1d17a}'), ('\u{e0001}', '\u{e0001}'), ('\u{e0020}', '\u{e007f}'),
+    ('\u{f0000}', '\u{ffffd}'), ('\u{100000}', '\u{10fffd}'),
+];
+
+
 const NL_RANGES: [(char, char); 13] = [
     ('\u{16ee}', '\u{16f0}'), ('\u{2160}', '\u{2182}'), ('\u{2185}', '\u{2188}'), ('\u{3007}', '\u{3007}'), ('\u{3021}', '\u{3029}'), ('\u{3038}', '\u{303a}'),
     ('\u{a6e6}', '\u{a6ef}'), ('\u{10140}', '\u{10174}'), ('\u{10341}', '\u{10341}'), ('\u{1034a}', '\u{1034a}'), ('\u{103d1}', '\u{103d5}'), ('\u{12400}', '\u{1246e}'),
@@ -612,7 +621,10 @@ fn uclass_hit(k: u8, c: char) -> bool {
                 || in_ranges(&SK_RANGES, c)
                 || in_ranges(&SO_RANGES, c)
         }
-        b'C' => c.is_control(),
+        // java \p{C} is the "other" supercategory — Cc+ Cf+Cs+Co:
+        // format chars (ZWJ, bidi controls), surrogates and private-use
+        // count, though rust is_control covers only Cc.
+        b'C' => in_ranges(&CCAT_RANGES, c),
         b'M' => is_mn(c) || is_mc(c) || is_me(c),
         b'n' => is_mn(c),
         b'c' => is_mc(c),
@@ -6110,5 +6122,27 @@ mod ndd_probe_tests {
         assert!(posix.find(&t, 0, 0, t.len()).is_none(), "POSIX Digit rejects fullwidth");
         let t2: Vec<char> = ['5'].into_iter().collect();
         assert!(posix.find(&t2, 0, 0, t2.len()).is_some(), "POSIX Digit ascii");
+    }
+}
+
+#[cfg(test)]
+mod ccat_probe_tests {
+
+    /// \\p{C} oracle: format characters (ZWJ, soft hyphen), private-use
+    /// and controls match; ordinary letters do not.
+    #[test]
+    fn probe_other_category_oracle() {
+        let rx = super::Rx::compile("\\p{C}").expect("compile");
+        for (c, want) in [
+            ('\u{200d}', true),  // ZWJ — Cf
+            ('\u{ad}', true),    // soft hyphen — Cf
+            ('\u{e000}', true),  // private use — Co
+            ('\t', true),        // Cc
+            ('a', false),
+            (' ', false),        // Zs not C
+        ] {
+            let t: Vec<char> = [c].into_iter().collect();
+            assert_eq!(rx.find(&t, 0, 0, t.len()).is_some(), want, "\\p{{C}} of {c:?}");
+        }
     }
 }

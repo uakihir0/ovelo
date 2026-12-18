@@ -60564,3 +60564,5 @@ cont.9250 [probe-session] RUNTIME FIX LANDED (host glue): Rect::new overflow pan
 cont.9268: defect #301 — \p{Z} matched tab/newline via rust is_whitespace though java's separator category is Zs+Zl+Zp only. Fixed with exact UCD table; POSIX \p{Space}/space/Whitespace split out as ASCII whitespace. rx lanes green.
 
 cont.9269: defect #302 — \p{Nd} matched roman numerals and superscripts via rust is_numeric (Nl/No leak), and \p{Digit} wasn't POSIX ASCII. Fixed with exact UCD Nd table; \p{N} re-keyed as the Nd+Nl+No union with exact Nl/No tables; \p{Digit} ASCII-only.
+
+cont.9270: defect #303 — \p{C} matched only Cc controls, missing format chars (ZWJ/bidi controls/soft hyphen) and private-use. Fixed with exact UCD Cc+Cf+Co table (surrogates excluded — unrepresentable as scalar chars in the engine).
