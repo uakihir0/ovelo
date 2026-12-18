@@ -12740,3 +12740,72 @@ mod zoparse_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod zdtparse_probe_tests {
+
+    /// ZonedDateTime/OffsetDateTime ISO parse oracle: server-timestamp
+    /// forms "2024-06-15T10:30:00Z" and "+09:00" offsets decompose
+    /// exactly — the most common wire-temporal entry points.
+    #[test]
+    fn probe_zoned_iso_parse_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ODT: &str = "Ljava/time/OffsetDateTime;";
+        let js = crate::jdk::jstr(&mut vm, "2024-06-15T10:30:00+09:00");
+        let r = crate::jdk::call(&mut vm, ODT, "parse", "(Ljava/lang/CharSequence;)Ljava/time/OffsetDateTime;", &[js]);
+        match r {
+            Ok(Some(Some(d))) => {
+                let gr = crate::jdk::call(&mut vm, ODT, "getHour", "()I", &[d]);
+                match gr {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 10, "wall hour preserved"),
+                    other => panic!("getHour unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("odt parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod zfullparse_probe_tests {
+
+    /// ZonedDateTime full-ISO oracle: "2024-06-15T10:30:00+09:00" —
+    /// the offset-bearing zoned form apps receive from servers.
+    #[test]
+    fn probe_zoned_full_iso_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZDT: &str = "Ljava/time/ZonedDateTime;";
+        let js = crate::jdk::jstr(&mut vm, "2024-06-15T10:30:00+09:00");
+        let r = crate::jdk::call(&mut vm, ZDT, "parse", "(Ljava/lang/CharSequence;)Ljava/time/ZonedDateTime;", &[js]);
+        match r {
+            Ok(Some(Some(d))) => {
+                let gr = crate::jdk::call(&mut vm, ZDT, "getHour", "()I", &[d]);
+                match gr {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 10, "wall hour preserved in zoned parse"),
+                    other => panic!("getHour unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("zdt parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
