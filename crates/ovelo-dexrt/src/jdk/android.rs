@@ -1225,11 +1225,109 @@ pub(crate) fn clipboard_set_plain_text(vm: &mut Vm, text: &str) {
     if let V::Ref(clip) = new_clip_data(vm, label, item) {
         vm.clipboard_clip = Some(clip);
     }
+    host_pasteboard_write(text);
+}
+
+/// Write plain text to the macOS pasteboard so guest copies are
+/// paste-able into real Mac apps. Best-effort: pbcopy failure is silent
+/// because the guest clipboard is the authoritative state.
+#[cfg(target_os = "macos")]
+fn host_pasteboard_write(text: &str) {
+    use std::io::Write;
+    let child = std::process::Command::new("pbcopy")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    if let Ok(mut child) = child {
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(text.as_bytes());
+        }
+        let _ = child.wait();
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn host_pasteboard_write(_text: &str) {}
+
+/// Read plain text from the macOS pasteboard so Mac copies are
+/// paste-able into guests. Returns None when empty or unreadable.
+#[cfg(target_os = "macos")]
+fn host_pasteboard_read() -> Option<String> {
+    // Rate-limit the pbpaste spawn: text fields poll hasPrimaryClip on
+    // every focus/change event and a process spawn per poll is waste.
+    // 500ms is well inside human copy-then-paste latency.
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+    static CACHE: OnceLock<Mutex<(Instant, Option<String>)>> = OnceLock::new();
+    let epoch = Instant::now()
+        .checked_sub(Duration::from_secs(1))
+        .unwrap_or_else(Instant::now);
+    let cache = CACHE.get_or_init(|| Mutex::new((epoch, None)));
+    {
+        let guard = cache.lock().ok()?;
+        if guard.0.elapsed() < Duration::from_millis(500) {
+            return guard.1.clone();
+        }
+    }
+    let out = std::process::Command::new("pbpaste")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let text = if out.status.success() {
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        if text.is_empty() {
+            None
+        } else {
+            Some(text)
+        }
+    } else {
+        None
+    };
+    if let Ok(mut guard) = cache.lock() {
+        *guard = (Instant::now(), text.clone());
+    }
+    text
+}
+
+#[cfg(not(target_os = "macos"))]
+fn host_pasteboard_read() -> Option<String> {
+    None
+}
+
+/// Import host pasteboard text into the guest clipboard when the guest
+/// clipboard is empty — the Mac→Android half of the bridge. Once the
+/// guest owns a clip it stays authoritative until cleared.
+fn clipboard_import_host(vm: &mut Vm) {
+    if vm.clipboard_clip.is_some() {
+        return;
+    }
+    if let Some(text) = host_pasteboard_read() {
+        let v = jdynstr(vm, &text);
+        let item = new_clip_item(vm, v, V::Ref(0), V::Ref(0));
+        let label = jstr(vm, "text");
+        if let V::Ref(clip) = new_clip_data(vm, label, item) {
+            vm.clipboard_clip = Some(clip);
+        }
+    }
+}
+
+/// Export the current guest clip's plain text to the macOS pasteboard —
+/// the Android→Mac half of the bridge.
+fn clipboard_export_host(vm: &mut Vm, clip: u32) {
+    if let Some(v) = clip_coerced_text_value(vm, clip) {
+        let text = v_to_s(vm, v);
+        if !text.is_empty() {
+            host_pasteboard_write(&text);
+        }
+    }
 }
 
 /// Plain-text read for the ctrl+V editing shortcut — falls back to the
 /// coerced uri text like ClipboardManager.getText consumers do.
 pub(crate) fn clipboard_plain_text(vm: &mut Vm) -> Option<String> {
+    clipboard_import_host(vm);
     let clip = vm.clipboard_clip?;
     clip_coerced_text_value(vm, clip).map(|v| v_to_s(vm, v))
 }
@@ -11384,6 +11482,9 @@ pub(crate) fn call(
                     },
                     _ => None,
                 };
+                if let Some(clip) = vm.clipboard_clip {
+                    clipboard_export_host(vm, clip);
+                }
                 Some(None)
             }
             "setText" => {
@@ -11392,6 +11493,7 @@ pub(crate) fn call(
                 let label = jstr(vm, "text");
                 if let V::Ref(clip) = new_clip_data(vm, label, item) {
                     vm.clipboard_clip = Some(clip);
+                    clipboard_export_host(vm, clip);
                 }
                 Some(None)
             }
@@ -11400,6 +11502,7 @@ pub(crate) fn call(
                 Some(None)
             }
             "getPrimaryClip" => {
+                clipboard_import_host(vm);
                 if crate::hotflags().popdbg {
                     eprintln!("[popdbg] getPrimaryClip empty={}", vm.clipboard_clip.is_none());
                 }
@@ -11413,6 +11516,7 @@ pub(crate) fn call(
                     };
                     Some(Some(pseudo_get(vm, this, P_CLIP_TEXT).unwrap_or(V::Ref(0))))
                 } else {
+                    clipboard_import_host(vm);
                     let text = vm
                         .clipboard_clip
                         .and_then(|clip| clip_coerced_text_value(vm, clip))
@@ -11441,12 +11545,14 @@ pub(crate) fn call(
                 Some(Some(desc.unwrap_or(V::Ref(0))))
             }
             "hasPrimaryClip" => {
+                clipboard_import_host(vm);
                 if crate::hotflags().popdbg {
                     eprintln!("[popdbg] hasPrimaryClip");
                 }
                 Some(Some(V::I32(vm.clipboard_clip.is_some() as i32)))
             }
             "hasText" => {
+                clipboard_import_host(vm);
                 let has = vm
                     .clipboard_clip
                     .and_then(|clip| clip_text_value(vm, clip))

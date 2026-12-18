@@ -2446,12 +2446,6 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     if !tag.is_empty() {
                         // absolute path /a/b/... — root element then child
                         // axis steps (the most common literal xpath shape).
-                        let segs: Vec<String> = tag
-                            .split('/')
-                            .map(str::trim)
-                            .filter(|t| !t.is_empty())
-                            .map(str::to_string)
-                            .collect();
                         // typed steps preserve mid-expression `//` —
                         // the plain split loses descendant markers.
                         let steps = parse_typed_steps(tag);
