@@ -24522,3 +24522,53 @@ mod splitlim2_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod wordb_probe_tests {
+
+    /// Regex word-boundary oracle: \b positions exact — start, end,
+    /// around punctuation transitions.
+    #[test]
+    fn probe_regex_wordboundary() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let find_in = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "find", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        // \bcat\b — matches whole word
+        assert_eq!(find_in(&mut vm, "\\bcat\\b", "the cat sat"), 1, "whole word");
+        // doesn't match inside "cats" — boundary fails after 'cat'
+        assert_eq!(find_in(&mut vm, "\\bcat\\b", "cats"), 0, "no boundary in cats");
+        // matches in "cat." — boundary before punctuation
+        assert_eq!(find_in(&mut vm, "\\bcat\\b", "cat."), 1, "boundary before punctuation");
+        // \Bcat — non-boundary position: matches inside "scat" not standalone
+        assert_eq!(find_in(&mut vm, "\\Bcat", "scat"), 1, "non-boundary inside");
+        assert_eq!(find_in(&mut vm, "\\Bcat", "cat"), 0, "no non-boundary at start");
+    }
+
+}

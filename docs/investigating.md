@@ -57465,3 +57465,5 @@ keeps empties, zero drops.
 
 cont.8735: TreeMap navigation oracle — floor/ceiling/higher/lower
 inclusive-exclusive exactness.
+
+cont.8736: regex word-boundary oracle — \b/\B position exactness.
