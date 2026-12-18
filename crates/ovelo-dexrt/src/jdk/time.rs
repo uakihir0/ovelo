@@ -13061,3 +13061,45 @@ mod odt_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dow_probe_tests {
+
+    /// DayOfWeek oracle: MONDAY.getValue() == 1 and plus(2) wraps
+    /// cyclically — ISO-8601 day numbering.
+    #[test]
+    fn probe_dayofweek_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DOW: &str = "Ljava/time/DayOfWeek;";
+        let r = crate::jdk::call(&mut vm, DOW, "of", "(I)Ljava/time/DayOfWeek;", &[V::I32(1)]);
+        let dow = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let gv = crate::jdk::call(&mut vm, DOW, "getValue", "()I", &[dow]);
+        match gv {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "monday is 1"),
+            other => panic!("getValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let pl = crate::jdk::call(&mut vm, DOW, "plus", "(J)Ljava/time/DayOfWeek;", &[dow, V::I64(8)]);
+        let d8 = match pl {
+            Ok(Some(Some(v))) => v,
+            other => panic!("plus unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let gv2 = crate::jdk::call(&mut vm, DOW, "getValue", "()I", &[d8]);
+        match gv2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "monday+8 wraps to tuesday"),
+            other => panic!("getValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
