@@ -12960,3 +12960,39 @@ mod woy_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dtfp_probe_tests {
+
+    /// DateTimeFormatter custom-pattern oracle: ofPattern("yyyy/MM/dd")
+    /// formats a LocalDate with slashes — pattern letters assemble in
+    /// order with literals verbatim.
+    #[test]
+    fn probe_datetimeformatter_pattern_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DTF: &str = "Ljava/time/format/DateTimeFormatter;";
+        const LD: &str = "Ljava/time/LocalDate;";
+        let ps = crate::jdk::jstr(&mut vm, "yyyy/MM/dd");
+        let r = crate::jdk::call(&mut vm, DTF, "ofPattern", "(Ljava/lang/String;)Ljava/time/format/DateTimeFormatter;", &[ps]);
+        let fmt = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("ofPattern unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ld = crate::jdk::host(&mut vm, LD, crate::value::HostState::Millis(crate::jdk::time::civil_ms(2024, 6, 15)));
+        let fr = crate::jdk::call(&mut vm, DTF, "format", "(Ljava/time/temporal/TemporalAccessor;)Ljava/lang/String;", &[fmt, ld]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "2024/06/15", "custom pattern formats"),
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

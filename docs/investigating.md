@@ -59444,3 +59444,5 @@ app-studydesk-course-input-02581175a.png, app-studydesk-main-nextup-02581175a.pn
 NOTE: input harness click.py takes GLOBAL coords (logical+620/+131,
 with capture-crop coords needing -32px chrome adjustment) — recorded
 in cont.9099.
+
+cont.9108: unicode block class verified — InGreek script scoping exact.
