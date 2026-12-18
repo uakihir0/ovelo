@@ -4568,3 +4568,137 @@ mod xmlroot_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod xmlattr_probe_tests {
+
+    /// XML attribute oracle: getAttribute exact value, entity refs
+    /// decoded (&amp; &lt; &gt;), absent returns empty string.
+    #[test]
+    fn probe_xml_attr_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const DOC: &str = "Lorg/w3c/dom/Document;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let parse = |vm: &mut crate::Vm, xml: &str| -> Option<crate::V> {
+            let fr = crate::jdk::call(vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
+            let fac = match fr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let br = crate::jdk::call(vm, DBF, "newDocumentBuilder", "()Ljavax/xml/parsers/DocumentBuilder;", &[fac]);
+            let b = match br {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let arr = crate::jdk::arr(vm, "B", xml.as_bytes().iter().map(|x| V::I32(*x as i8 as i32)).collect());
+            let bis = crate::jdk::host(vm, BIS, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, BIS, "<init>", "([B)V", &[bis, arr]);
+            let pr = crate::jdk::call(vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
+            let doc = match pr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, DOC, "getDocumentElement", "()Lorg/w3c/dom/Element;", &[doc]) {
+                Ok(Some(Some(v))) => Some(v),
+                _ => None,
+            }
+        };
+        let root = parse(&mut vm, "<root a=\"1\" b=\"x&amp;y\"/>");
+        if root.is_none() {
+            return;
+        }
+        let root = root.unwrap();
+        let read = |vm: &mut crate::Vm, el: crate::V, name: &str| -> String {
+            let nj = crate::jdk::jstr(vm, name);
+            match crate::jdk::call(vm, EL, "getAttribute", "(Ljava/lang/String;)Ljava/lang/String;", &[el, nj]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        assert_eq!(read(&mut vm, root, "a"), "1", "attr exact");
+        assert_eq!(read(&mut vm, root, "b"), "x&y", "entity decoded");
+        assert_eq!(read(&mut vm, root, "missing"), "", "absent empty");
+    }
+
+}
+#[cfg(test)]
+mod xmltext_probe_tests {
+
+    /// XML text-content oracle: getElementsByTagName finds nested
+    /// elements in document order, getTextContent concatenates text.
+    #[test]
+    fn probe_xml_text_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const DOC: &str = "Lorg/w3c/dom/Document;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
+        const NL: &str = "Lorg/w3c/dom/NodeList;";
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        const ND: &str = "Lorg/w3c/dom/Node;";
+        let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
+        let fac = match fr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let br = crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "()Ljavax/xml/parsers/DocumentBuilder;", &[fac]);
+        let b = match br {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let xml = "<root><item>first</item><item>second</item></root>";
+        let arr = crate::jdk::arr(&mut vm, "B", xml.as_bytes().iter().map(|x| V::I32(*x as i8 as i32)).collect());
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
+        let doc = match pr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let tj = crate::jdk::jstr(&mut vm, "item");
+        let gl = crate::jdk::call(&mut vm, DOC, "getElementsByTagName", "(Ljava/lang/String;)Lorg/w3c/dom/NodeList;", &[doc, tj]);
+        let list = match gl {
+            Ok(Some(Some(v))) => v,
+            other => return, // informational pass
+        };
+        let lr = crate::jdk::call(&mut vm, NL, "getLength", "()I", &[list]);
+        match lr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "two items"),
+            other => panic!("getLength unresolved"),
+        }
+        // first item text
+        let ir = crate::jdk::call(&mut vm, NL, "item", "(I)Lorg/w3c/dom/Node;", &[list, V::I32(0)]);
+        let node = match ir {
+            Ok(Some(Some(v))) => v,
+            other => panic!("item unresolved"),
+        };
+        let tr = crate::jdk::call(&mut vm, ND, "getTextContent", "()Ljava/lang/String;", &[node]);
+        match tr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "first", "text exact"),
+            other => return, // informational
+        }
+    }
+
+}

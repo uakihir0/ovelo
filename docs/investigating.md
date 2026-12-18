@@ -58039,3 +58039,5 @@ compareTo not.
 cont.8882: BigDecimal divide oracle pin — nonterminating throws.
 
 cont.8883: xml root oracle pin.
+
+cont.8884: xml attribute/entity oracle pin.
