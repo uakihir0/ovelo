@@ -5783,33 +5783,3 @@ mod grfuzz_probe_tests {
         }
     }
 }
-
-#[cfg(test)]
-mod scanpos_probe_tests {
-
-    /// isolate: does find with a nonzero scan-start hang?
-    #[test]
-    fn probe_scanstart_nonzero() {
-        let rx = super::Rx::compile("\\X").expect("compile");
-        let t: Vec<char> = "ab".chars().collect();
-        let m = rx.find(&t, 1, 0, t.len()).expect("match at pos1");
-        eprintln!("spans: {:?}", m);
-        assert_eq!(m[1].unwrap_or(0) - m[0].unwrap_or(0), 1, "one char");
-    }
-}
-
-#[cfg(test)]
-mod scanhang_probe_tests {
-
-    /// isolate: find on text containing hangul jamo
-    #[test]
-    fn probe_scanstart_hangul() {
-        let rx = super::Rx::compile("\\X").expect("compile");
-        let t: Vec<char> = "a\u{1112}".chars().collect();
-        eprintln!("len {}", t.len());
-        let m = rx.find(&t, 0, 0, t.len()).expect("match at pos0");
-        eprintln!("spans0: {:?}", m);
-        let m2 = rx.find(&t, 1, 0, t.len()).expect("match at pos1");
-        eprintln!("spans1: {:?}", m2);
-    }
-}
