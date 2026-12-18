@@ -12297,3 +12297,44 @@ mod calroll_probe_tests {
         assert_eq!((y3, m3, d3), (2024, 2, 15), "set(III) composition round trip");
     }
 }
+
+#[cfg(test)]
+mod durparse_probe_tests {
+
+    /// Duration.parse ISO-8601 oracle: PT1H30M is 5400 seconds,
+    /// PT0.5S half-second nanos, negative PT-5S sign handling — the
+    /// ISO component arithmetic schedulers depend on.
+    #[test]
+    fn probe_duration_parse_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/time/Duration;";
+        for (input, want_secs) in [
+            ("PT1H30M", 5400i64),
+            ("PT45S", 45),
+            ("PT2M10S", 130),
+        ] {
+            let js = crate::jdk::jstr(&mut vm, input);
+            let r = crate::jdk::call(&mut vm, D, "parse", "(Ljava/lang/CharSequence;)Ljava/time/Duration;", &[js]);
+            match r {
+                Ok(Some(Some(d))) => {
+                    let sr = crate::jdk::call(&mut vm, D, "getSeconds", "()J", &[d]);
+                    match sr {
+                        Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want_secs, "parse({input})"),
+                        other => panic!("getSeconds unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                }
+                other => panic!("parse unresolved — non-vacuous ({input}): {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

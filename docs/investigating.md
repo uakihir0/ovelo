@@ -59057,3 +59057,7 @@ step-typed walker handles child/descendant/parent/self steps uniformly.
 
 cont.9027: Date comparison triad consistency verified — before/after/
 compareTo never contradict.
+
+cont.9028: xpath mid-path positional predicates implemented —
+`/root/item[2]/name` applies positional filtering at any step, not
+just trailing, in both child and descendant axes.

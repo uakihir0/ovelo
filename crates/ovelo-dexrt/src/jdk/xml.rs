@@ -2167,9 +2167,31 @@ fn walk_steps(vm: &Vm, h: u32, steps: &[(bool, String)], found: &mut Vec<V>, dep
         walk_steps(vm, h, &steps[1..], found, depth + 1);
         return;
     }
+    // positional predicate `name[N]` — 1-based among same-named
+    // siblings, exactly as the descendant arm implements it. Peel
+    // before matching either axis.
+    let mut pos: usize = 0;
+    let mut base: &str = name;
+    if let Some(open) = name.find('[') {
+        if name.ends_with(']') {
+            let inner = &name[open + 1..name.len() - 1];
+            if !inner.is_empty() && inner.chars().all(|c| c.is_ascii_digit()) {
+                pos = inner.parse::<usize>().unwrap_or(0);
+                base = &name[..open];
+            } else if inner == "last()" {
+                pos = usize::MAX;
+                base = &name[..open];
+            }
+        }
+    }
     if *desc {
         let mut hits = Vec::new();
-        walk_elements_scoped(vm, h, name, &mut hits, depth);
+        walk_elements_scoped(vm, h, base, &mut hits, depth);
+        if pos != 0 {
+            let pick = if pos == usize::MAX { hits.len().saturating_sub(1) } else { pos - 1 };
+            let chosen: Vec<V> = hits.get(pick).copied().into_iter().collect();
+            hits = chosen;
+        }
         for hit in hits {
             if let V::Ref(hh) = hit {
                 walk_steps(vm, hh, &steps[1..], found, depth + 1);
@@ -2181,14 +2203,25 @@ fn walk_steps(vm: &Vm, h: u32, steps: &[(bool, String)], found: &mut Vec<V>, dep
         if ty != 1 && ty != 9 {
             return;
         }
+        // positional filtering counts same-named siblings — collect
+        // matches first, then emit either all or just the picked one.
+        let mut matched: Vec<u32> = Vec::new();
         for child in children {
             if let V::Ref(ch) = child {
                 if let Some((cty, cname, _, _, _, _, _)) = dom_parts(vm, ch) {
-                    if cty == 1 && (name == "*" || &cname == name) {
-                        walk_steps(vm, ch, &steps[1..], found, depth + 1);
+                    if cty == 1 && (base == "*" || cname == base) {
+                        matched.push(ch);
                     }
                 }
             }
+        }
+        if pos != 0 {
+            let pick = if pos == usize::MAX { matched.len().saturating_sub(1) } else { pos - 1 };
+            let chosen: Vec<u32> = matched.get(pick).copied().into_iter().collect();
+            matched = chosen;
+        }
+        for ch in matched {
+            walk_steps(vm, ch, &steps[1..], found, depth + 1);
         }
     }
 }
@@ -2402,7 +2435,7 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             && steps.iter().all(|(_, sg)| {
                                 sg == ".." || sg == "."
                                     || sg.chars()
-                                        .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*')
+                                        .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*' || c == '[' || c == ']' || c == '(' || c == ')')
                             });
                         if valid {
                             if let Some(V::Ref(doc)) = args.get(2).copied() {
@@ -5895,6 +5928,60 @@ mod xpmid_probe_tests {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "hit", "mid-descendant reaches any depth");
             }
             other => panic!("mid-descendant evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod xpmidp_probe_tests {
+    use super::*;
+    use crate::V;
+
+    /// XPath mid-path positional predicate oracle: `/root/item[2]/name`
+    /// — the positional filter applies at the item step and the child
+    /// navigation continues into the SURVIVING node only.
+    #[test]
+    fn probe_xpath_midpath_predicate_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"<root><item><name>first</name></item><item><name>second</name></item></root>".to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpathfactory unresolved"),
+        };
+        let x = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newXPath unresolved"),
+        };
+        let q = jstr(&mut vm, "/root/item[2]/name");
+        let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&vm, v).unwrap_or_default(), "second", "positional filter applies mid-path");
+            }
+            other => panic!("mid-path predicate unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }
