@@ -57477,3 +57477,6 @@ cont.8738: null-concatenation pin — valueOf/append yield "null" literal.
 
 cont.8739: indexOf/lastIndexOf edge matrix — negative fromIndex,
 beyond-length, absent.
+
+cont.8740: base64 strictness pin — basic decoder rejects illegal
+alphabet chars.

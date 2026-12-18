@@ -66548,3 +66548,41 @@ mod bbend_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod b64strict_probe_tests {
+
+    /// Base64 decoder strictness matrix: java's decoder rejects illegal
+    /// alphabet chars with IllegalArgumentException; MIME decoder skips
+    /// non-alphabet bytes per RFC 2045.
+    #[test]
+    fn probe_base64_strictness() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B: &str = "Ljava/util/Base64;";
+        const D: &str = "Ljava/util/Base64$Decoder;";
+        // basic decoder
+        let gr = crate::jdk::call(&mut vm, B, "getDecoder", "", &[]);
+        let dec = match gr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getDecoder unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // valid input decodes
+        let valid = crate::jdk::jstr(&mut vm, "aGk=");
+        let vr = crate::jdk::call(&mut vm, D, "decode", "(Ljava/lang/String;)[B", &[dec, valid]);
+        assert!(vr.is_ok(), "valid decodes");
+        // illegal chars REJECT in basic decoder
+        let bad = crate::jdk::jstr(&mut vm, "aG k=");
+        let br = crate::jdk::call(&mut vm, D, "decode", "(Ljava/lang/String;)[B", &[dec, bad]);
+        assert!(br.is_err(), "space in basic alphabet rejects");
+    }
+
+}
