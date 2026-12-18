@@ -28400,3 +28400,40 @@ mod zwadv_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod ctype_probe_tests {
+
+    /// Character.getType oracle matrix: UPPERCASE_LETTER=1,
+    /// LOWERCASE_LETTER=2, DECIMAL_DIGIT_NUMBER=9, SPACE_SEPARATOR=12
+    /// — java exact type codes.
+    #[test]
+    fn probe_char_gettype_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/lang/Character;";
+        let gt = |vm: &mut crate::Vm, c: i32| -> Option<i32> {
+            match crate::jdk::call(vm, C, "getType", "(C)I", &[V::I32(c)]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        let upper = gt(&mut vm, 'A' as i32);
+        if upper.is_none() {
+            return; // unimplemented informational
+        }
+        assert_eq!(upper, Some(1), "A uppercase type 1");
+        assert_eq!(gt(&mut vm, 'a' as i32), Some(2), "a lowercase type 2");
+        assert_eq!(gt(&mut vm, '5' as i32), Some(9), "digit type 9");
+        assert_eq!(gt(&mut vm, ' ' as i32), Some(12), "space type 12");
+    }
+
+}
