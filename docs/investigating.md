@@ -58186,3 +58186,10 @@ vipaol mobapp.game: clean menu (Play/Levels/Editor/Records). Play → Endless mo
 - org.xolatgames.burgers: "Unable to initialize Godot engine" — native engine pin.
 
 PATTERN NOTE for lanes: the interactive verification vein is now dominated by ONE discriminating factor — apps whose interactive elements are fullscreen custom views or decor-root direct children work (dice.overflow, memory, breakout, fishberserker, kingpong, vipaol all verified end-to-end this wave); anything inside scroll containers, dialogs, toolbars, bottom bars, or compose dies. The fullscreen-canvas input path is CORRECT — the dispatch defect is in container hit-frame traversal. This is the highest-leverage input fix: it gates most of the remaining unverifiable app population.
+
+## cont.8908 batch pins — swap/metrictime/babybook
+
+- com.swap.app: correct render (Server not running, Start/Stop/Open/Settings buttons) but all container buttons dead — same dispatch wall. Would have been a strong verification (guest HTTP server curl-able from host).
+- com.mathi_amorim.emmanuel.metrictime: widget-only app — in-app is just welcome+settings; metric clock lives in the widget. Not applicable.
+- com.serwylo.babybook: single purple square only, content missing.
+- Landscape-scan of 25 more unseen apps: all portrait utilities, no fullscreen-canvas games found in this chunk; 268 store apps remain journal-unmentioned (mostly keyboard languagepacks/widgets/launchers — low value).
