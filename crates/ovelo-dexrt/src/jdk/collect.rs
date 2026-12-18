@@ -30497,3 +30497,52 @@ mod optf_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod opti_probe_tests {
+
+    /// OptionalInt oracle: of(v) is present with getAsInt answering v,
+    /// empty() answers isPresent false — the primitive-optional
+    /// contract stream terminals return.
+    #[test]
+    fn probe_optionalint_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const OI: &str = "Ljava/util/OptionalInt;";
+        let r = crate::jdk::call(&mut vm, OI, "of", "(I)Ljava/util/OptionalInt;", &[V::I32(7)]);
+        let oi = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("OptionalInt.of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ip = crate::jdk::call(&mut vm, OI, "isPresent", "()Z", &[oi]);
+        match ip {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "present"),
+            other => panic!("isPresent unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let gv = crate::jdk::call(&mut vm, OI, "getAsInt", "()I", &[oi]);
+        match gv {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 7, "value exact"),
+            other => panic!("getAsInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let er = crate::jdk::call(&mut vm, OI, "empty", "()Ljava/util/OptionalInt;", &[]);
+        match er {
+            Ok(Some(Some(e))) => {
+                let ip2 = crate::jdk::call(&mut vm, OI, "isPresent", "()Z", &[e]);
+                match ip2 {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "empty"),
+                    other => panic!("isPresent unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("empty unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

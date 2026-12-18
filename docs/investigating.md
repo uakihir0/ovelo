@@ -60216,3 +60216,5 @@ cont.9158 — justchess PARTIAL: menu → color chooser → NEW GAME screen
 all navigate, but NEW GAME button dead at exact AND +56 — board never
 opens. mentalmath Start dead at both positions too (possibly disabled-
 until-configured). Both pinned for hit-frame lane.
+
+cont.9194: StringJoiner prefix/suffix wrap verified.
