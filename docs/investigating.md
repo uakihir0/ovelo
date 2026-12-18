@@ -58084,3 +58084,5 @@ org.tessoft.qonvert (number-base converter, sdk-era classic): rich custom-keypad
 - de.freewarepoint.whohasmystuff: title bar correct, body empty dark.
 - com.serwylo.babydots: high-contrast shapes render (heart/triangle/circle vectors correct shapes) but massively OVERSCALED (shapes should fit screen, they overflow 2-3x) — scale-calculation defect on canvas sizedrawing. Shape arrangement changes across captures (animation loop alive). Tap attribution inconclusive since animation is autonomous. Not counted.
 - com.nima.mymood: blank white.
+
+cont.8893: span-level differential matrix pin.

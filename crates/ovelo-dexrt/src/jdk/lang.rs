@@ -29653,3 +29653,44 @@ mod diffspan_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod capiter_probe_tests {
+
+    /// Capture-in-repetition oracle: (a|b)+ on "ab" — group 1 holds
+    /// the LAST iteration "b" in java (not the first).
+    #[test]
+    fn probe_capture_iteration_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "(a|b)+");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "ab");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let _ = crate::jdk::call(&mut vm, M, "matches", "", &[mobj]);
+        let gr = crate::jdk::call(&mut vm, M, "group", "(I)Ljava/lang/String;", &[mobj, V::I32(1)]);
+        match gr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "b", "last iteration captured"),
+            other => panic!("group unresolved"),
+        }
+    }
+
+}
