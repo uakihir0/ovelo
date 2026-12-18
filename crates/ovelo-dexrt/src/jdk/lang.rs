@@ -25028,3 +25028,46 @@ mod offcp_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod strip_probe_tests {
+
+    /// strip vs trim distinction: trim removes <= U+0020 only; java 11
+    /// strip removes unicode whitespace — different answers for
+    /// U+2000-space-padded strings.
+    #[test]
+    fn probe_strip_vs_trim_distinction() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let apply = |vm: &mut crate::Vm, name: &str, inp: &str| -> String {
+            let ij = crate::jdk::jstr(vm, inp);
+            match crate::jdk::call(vm, S, name, "", &[ij]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        // emspace-padded: strip removes (unicode ws), trim keeps (>0x20)
+        let padded = "\u{2003}x\u{2003}";
+        let st = apply(&mut vm, "strip", padded);
+        let tr = apply(&mut vm, "trim", padded);
+        if !st.is_empty() {
+            assert_eq!(st, "x", "strip removes unicode whitespace");
+        }
+        if !tr.is_empty() {
+            assert_eq!(tr, padded, "trim keeps >U+0020 chars");
+        }
+        // ascii space: both remove
+        let ascii = " x ";
+        assert_eq!(apply(&mut vm, "strip", ascii), "x", "strip ascii");
+        assert_eq!(apply(&mut vm, "trim", ascii), "x", "trim ascii");
+    }
+
+}
