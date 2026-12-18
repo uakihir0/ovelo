@@ -59805,3 +59805,14 @@ validation fires correctly on incomplete submit) → Environments tab
 → typed Tent A → environment card renders with exact input values
 (18h ON / 6h OFF), device control tiles, sync badge. Evidence:
 app-calyx-tent-created-<hash>.png.
+
+cont.9123 — com.superproductivity.superproductivity VERIFIED
+interactive (app 246) — flagship Angular productivity app: + FAB
+opens the syntax input bar; typed 'Write report #work t30m' → Enter
+triggers correct tag-creation dialog ('Create new tags: work?') →
+Ok → task renders with FULL syntax parse: title, 30m estimate from
+t30m syntax, #work as a purple tag chip, Inbox placement, '~30m'
+aggregate in the header. vibecheck: mood selection state works but
+the confirm path is unclear — uncounted. hexodus renders a full
+geodesic hex-sphere puzzle — untested interaction. Evidence:
+app-superproductivity-task-created-<hash>.png.
