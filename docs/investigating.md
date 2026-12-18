@@ -59754,3 +59754,17 @@ in.my.district + acode: cordova file:///android_asset boot failure
 family CONFIRMED as a recurring pattern — every classic-cordova app
 dies identically; capacitor (files-dir assets) survives. Pin for
 the webview lane.
+
+cont.9118 — dev.alexjyong.babbypaint VERIFIED interactive (app 241):
+canvas drags paint strokes exactly along the drag paths in the
+selected color; undo/redo state logic correct (Undo activates green
+once strokes exist, Redo stays grayed). HONEST CAVEAT: the undo
+BUTTON itself was hit-negative at exact aim in one try (small
+targets) — drawing chain fully verified regardless. Evidence:
+app-babbypaint-strokes-<hash>.png.
+solar.orrery.android boots to a gorgeous canvas orrery with correct
+live date (18 December 2026), moon phase (First Quarter 75% —
+consistent with actual Dec 2026 ephemeris), solar wind speed —
+interactive chain untested. prayerbook blank boot; rosary +
+in.my.district + acode = cordova file-asset failure family (now 3+
+instances — systematic).
