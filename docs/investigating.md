@@ -59408,3 +59408,6 @@ cont.9105: descendant-arm mid-path attr predicates fixed —
 `//item[@id='x']/n` filters at the item step. The trailing single-var
 pred/pospred retain previously re-filtered final nodes (which carry no
 attributes) and emptied every result.
+
+cont.9106: xpath normalize-space() implemented — whitespace collapse
+and trim.
