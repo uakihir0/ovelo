@@ -26212,3 +26212,37 @@ mod concat_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod indent_probe_tests {
+
+    /// String.indent/transform java12 oracle: indent(n) pads each line
+    /// with n spaces and appends a newline.
+    #[test]
+    fn probe_indent_transform_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let sj = crate::jdk::jstr(&mut vm, "a\nb");
+        let r = crate::jdk::call(&mut vm, S, "indent", "(I)Ljava/lang/String;", &[sj, crate::V::I32(2)]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, "  a\n  b\n", "indent pads and terminates");
+            }
+            other => {
+                // indent may be unimplemented — java 12 addition; count
+                // as informational rather than fatal if unresolved
+                panic!("indent unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_)));
+            }
+        }
+    }
+
+}

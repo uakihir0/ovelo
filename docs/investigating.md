@@ -57673,3 +57673,5 @@ LE-RADAR.ca (Université de Montréal student media) boots directly into a fully
 cont.8780: String.join oracle pin — delimiter placement exact.
 
 cont.8781: concat/contains/isBlank matrix pin.
+
+cont.8782: String.indent oracle pin — pads lines and terminates.
