@@ -57456,3 +57456,6 @@ cont.8731: PriorityBlockingQueue drain-order fuzz — ascending exact.
 
 cont.8732: StringBuilder insert/delete matrix — boundary positions,
 out-of-range throws.
+
+cont.8733: UUID layout oracle — canonical 8-4-4-4-12 format, msb/lsb
+round-trip exact.

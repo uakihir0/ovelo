@@ -9067,3 +9067,51 @@ mod atomicref_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod uuidlay_probe_tests {
+
+    /// UUID layout oracle: msb/lsb decomposition and reconstruction
+    /// exact, string format 8-4-4-4-12 canonical lowercase.
+    #[test]
+    fn probe_uuid_layout_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const U: &str = "Ljava/util/UUID;";
+        // construct with known msb/lsb
+        let msb: i64 = 0x1234567890abcdef_u64 as i64;
+        let lsb: i64 = 0xfedcba0987654321_u64 as i64;
+        let u = crate::jdk::host(&mut vm, U, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, U, "<init>", "(JJ)V", &[u, V::I64(msb), V::I64(lsb)]);
+        assert!(cr.is_ok(), "uuid ctor");
+        // toString canonical
+        let tr = crate::jdk::call(&mut vm, U, "toString", "", &[u]);
+        match tr {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, "12345678-90ab-cdef-fedc-ba0987654321", "canonical layout: {got}");
+            }
+            other => panic!("toString unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // getters round-trip
+        let gr = crate::jdk::call(&mut vm, U, "getMostSignificantBits", "", &[u]);
+        match gr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), msb, "msb round-trip"),
+            _ => panic!("msb unresolved"),
+        }
+        let gr2 = crate::jdk::call(&mut vm, U, "getLeastSignificantBits", "", &[u]);
+        match gr2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), lsb, "lsb round-trip"),
+            _ => panic!("lsb unresolved"),
+        }
+    }
+
+}
