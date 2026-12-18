@@ -60635,3 +60635,5 @@ DISK STRUCTURAL FIX: target/debug/deps deleted and rebuilt — target shrank 14G
 cont.9294: new String(bytes, charset) decode verified — audit of the #307 shape closed on the constructor lane.
 
 cont.9295: getBytes(charset) encode verified — charset conversion lanes consistent both directions.
+
+cont.9296: OutputStreamWriter charset encoding verified.
