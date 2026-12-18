@@ -59910,3 +59910,9 @@ captures spanning 7s at 60bpm all show beat 1 lit — should cycle
 1→2→3→4 each second). Visual beat scheduling wedged — consistent with
 the rAF/audio-clock pin (countforme family): setInterval-driven apps
 tick fine but audio-visual sync scheduling does not.
+
+cont.9137 — com.bombfork.opensecretsanta VERIFIED interactive
+(app 258): participant entry (multi-line textarea, validation bubble
+confirmed working) → seeded assignment generation → admin link +
+per-participant links all emitted. Deterministic offline crypto chain.
+paynoway/luke.kfz cordova file-asset family.
