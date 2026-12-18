@@ -58619,3 +58619,11 @@ tilde encoded (java ≠ RFC3986), `.-*_` unencoded, UTF-8 triples.
 
 cont.8973: URLDecoder inverse matrix verified — '+' → space, UTF-8
 triples, malformed percent throws.
+
+cont.8974: defect #286 — two-layer array-class defect: (a)
+isAssignableFrom had no covariance — Object[].class never accepted
+String[].class (java arrays covary in the element type; primitive
+elements must be identical); (b) forName stored array binary names
+with their DOTS unnormalized (`[Ljava.lang.String;` IS java's
+canonical input) while every descriptor walker expects slashes.
+Both fixed; 490 lang-lane tests green.

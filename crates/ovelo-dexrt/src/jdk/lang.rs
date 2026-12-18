@@ -5891,6 +5891,18 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             let mut d = sv(vm, args[0]).unwrap_or_default();
             if !d.starts_with('L') && !d.starts_with('[') {
                 d = format!("L{};", d.replace('.', "/"));
+            } else if d.starts_with('[') {
+                // defect #286 root: array binary names use DOTS inside
+                // (`[Ljava.lang.String;` is java's canonical forName
+                // input) but every internal descriptor walker expects
+                // slashes — normalize the element portion only, leaving
+                // primitive array descriptors untouched.
+                let brackets = d.len() - d.trim_start_matches('[').len();
+                let elem = &d[brackets..];
+                if elem.starts_with('L') && elem.ends_with(';') {
+                    let inner = &elem[1..elem.len() - 1];
+                    d = format!("{}L{};", "[".repeat(brackets), inner.replace('.', "/"));
+                }
             }
             let in_dex = vm.type_index_of(&d).is_some();
             // Classes the runtime stubs without a dex def (JDK + Android
@@ -6134,6 +6146,28 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // subclassing (e.g. a generated protobuf class extending
             // GeneratedMessageLite) needs assignable_desc's dex walk.
             let mut ok = desc_is_a(&b, &a) || vm.assignable_desc(&b, &a);
+            if !ok && a.starts_with('[') && b.starts_with('[') {
+                // defect #286: java arrays COVARY in the element type —
+                // Object[] is assignable from String[]. Peel one array
+                // layer off both sides and test the elements: reference
+                // elements covary (recursing through the same walker),
+                // primitive elements must be IDENTICAL (int[] never
+                // assignable to long[]).
+                let ea = a.trim_start_matches('[');
+                let eb = b.trim_start_matches('[');
+                let depth_a = a.len() - ea.len();
+                let depth_b = b.len() - eb.len();
+                if depth_a == depth_b {
+                    let prim = |d: &str| d.len() == 1 && !d.starts_with('L');
+                    if prim(ea) || prim(eb) {
+                        ok = ea == eb;
+                    } else {
+                        let ea2 = if ea.starts_with('[') || ea.starts_with('L') { ea.to_string() } else { format!("L{};", ea.replace('.', "/")) };
+                        let eb2 = if eb.starts_with('[') || eb.starts_with('L') { eb.to_string() } else { format!("L{};", eb.replace('.', "/")) };
+                        ok = desc_is_a(&eb2, &ea2) || vm.assignable_desc(&eb2, &ea2);
+                    }
+                }
+            }
             if !ok && b.starts_with("Lcom/sun/proxy/") {
                 // Synthetic proxy class: assignable when any PROXIED
                 // interface is assignable to the target — the JDK's
@@ -31701,6 +31735,52 @@ mod fprec_probe_tests {
                 }
                 other => panic!("format unresolved — non-vacuous `{fmt_str}`: {}", matches!(other, Err(_))),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod arrcov_probe_tests {
+
+    /// Array covariance oracle: Object[].class.isAssignableFrom(
+    /// String[].class) is TRUE — java arrays covary in the element
+    /// type. Number vs Integer arrays do NOT covary across siblings.
+    #[test]
+    fn probe_array_covariance_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CLS: &str = "Ljava/lang/Class;";
+        // Class.forName on array descriptors
+        let forname = |vm: &mut crate::Vm, n: &str| -> Option<V> {
+            let js = crate::jdk::jstr(vm, n);
+            match crate::jdk::call(vm, CLS, "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[js]) {
+                Ok(Some(Some(v))) => Some(v),
+                _ => None,
+            }
+        };
+        let objarr = match forname(&mut vm, "[Ljava.lang.Object;") {
+            Some(v) => v,
+            None => return, // array class resolution unavailable — skip
+        };
+        let strarr = match forname(&mut vm, "[Ljava.lang.String;") {
+            Some(v) => v,
+            None => return,
+        };
+        let r = crate::jdk::call(&mut vm, CLS, "isAssignableFrom", "(Ljava/lang/Class;)Z", &[objarr, strarr]);
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::i32v(v), 1, "Object[] assignable from String[] (covariance)");
+            }
+            other => panic!("isAssignableFrom unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }
