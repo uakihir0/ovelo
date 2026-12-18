@@ -58650,3 +58650,7 @@ getComponentType resolves the element class correctly.
 ## cont.8952 batch negatives — zephyrlogger/dcnnt/hamfisted/socks5/dapnetmobile
 
 dapnetmobile: long GDPR privacy text renders fully (scroll content present). zephyrlogger: heart-monitor UI renders (Status/HR/Battery/RRi/Speed + CONNECT) — bluetooth-hardware dependent, unverifiable. dcnnt: minimal dark shell. hamfisted/socks5: blank. Tail of unseen list is dominated by hardware/system-dependent utilities.
+
+## cont.8953 pin — HashDroid retest: input types, but layout DUPLICATES on keyboard appearance
+
+com.hobbyone.HashDroid current main: text input works ("abc" visibly typed into field). BUT when the keyboard/IME activates, the whole content renders TWICE — original position plus a shifted duplicate copy at the bottom (double-vision artifact). Checkbox taps toggle in both copies. CALCULATE unreachable behind the artifact overlap; no hash result visible. NEW PIN: window resize/IME-inset relayout produces duplicated retained content instead of a clean relayout — blocks all input-field-and-button forms that shift when IME appears.
