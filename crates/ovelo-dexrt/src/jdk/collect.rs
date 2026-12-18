@@ -30791,3 +30791,37 @@ mod objeq_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod freq_probe_tests {
+
+    /// Collections.frequency oracle: counts occurrences exactly —
+    /// duplicates counted, non-members zero.
+    #[test]
+    fn probe_collections_frequency_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const C: &str = "Ljava/util/Collections;";
+        let a = crate::jdk::jstr(&mut vm, "x");
+        let b = crate::jdk::jstr(&mut vm, "x");
+        let c2 = crate::jdk::jstr(&mut vm, "y");
+        let l = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![a, b, c2]));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let needle = crate::jdk::jstr(&mut vm, "x");
+        let f = crate::jdk::call(&mut vm, C, "frequency", "(Ljava/util/Collection;Ljava/lang/Object;)I", &[l, needle]);
+        match f {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "two occurrences"),
+            other => panic!("frequency unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
