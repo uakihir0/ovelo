@@ -59050,3 +59050,7 @@ privacyfriendlydame: SKIP shifted → opponent select → NEW GAME exact fires �
 ## cont.9026 pin — privacyfriendlynotes: onboarding beaten, main UI collapses to blank
 
 privacyfriendlynotes: SKIP shifted passes onboarding but main screen renders only a small sort-icon fragment — the notes list/empty-state/fab scaffold all missing. Content-collapse family. NOT counted.
+
+cont.9026: xpath mid-expression descendant `a//b` implemented — typed
+step parsing preserves descendant markers the plain split collapsed;
+step-typed walker handles child/descendant/parent/self steps uniformly.

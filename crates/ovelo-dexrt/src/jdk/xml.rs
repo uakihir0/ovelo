@@ -2140,6 +2140,78 @@ fn walk_path_scoped(vm: &Vm, h: u32, segs: &[String], found: &mut Vec<V>, depth:
     }
 }
 
+/// Step-typed xpath walker: each step is (descendant, name) — a
+/// descendant step matches at any depth below the current node, a
+/// child step matches direct children only. `//` mid-expression
+/// marks the FOLLOWING step descendant.
+fn walk_steps(vm: &Vm, h: u32, steps: &[(bool, String)], found: &mut Vec<V>, depth: usize) {
+    if depth > 256 {
+        return;
+    }
+    if steps.is_empty() {
+        found.push(V::Ref(h));
+        return;
+    }
+    let (desc, name) = &steps[0];
+    if name == ".." {
+        if let Some((_, _, _, _, _, parent, _)) = dom_parts(vm, h) {
+            if let V::Ref(ph) = parent {
+                if ph != 0 {
+                    walk_steps(vm, ph, &steps[1..], found, depth + 1);
+                }
+            }
+        }
+        return;
+    }
+    if name == "." {
+        walk_steps(vm, h, &steps[1..], found, depth + 1);
+        return;
+    }
+    if *desc {
+        let mut hits = Vec::new();
+        walk_elements_scoped(vm, h, name, &mut hits, depth);
+        for hit in hits {
+            if let V::Ref(hh) = hit {
+                walk_steps(vm, hh, &steps[1..], found, depth + 1);
+            }
+        }
+        return;
+    }
+    if let Some((ty, _, _, _, children, _, _)) = dom_parts(vm, h) {
+        if ty != 1 && ty != 9 {
+            return;
+        }
+        for child in children {
+            if let V::Ref(ch) = child {
+                if let Some((cty, cname, _, _, _, _, _)) = dom_parts(vm, ch) {
+                    if cty == 1 && (name == "*" || &cname == name) {
+                        walk_steps(vm, ch, &steps[1..], found, depth + 1);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Parse an xpath body into typed steps: `a//b/c` becomes
+/// [(false,a),(true,b),(false,c)] — empty split segments mark the
+/// next step descendant. Leading empty segments (absolute-path
+/// artifacts) are skipped.
+fn parse_typed_steps(body: &str) -> Vec<(bool, String)> {
+    let mut out = Vec::new();
+    let mut desc_next = false;
+    for piece in body.split('/') {
+        let piece = piece.trim();
+        if piece.is_empty() {
+            desc_next = true;
+            continue;
+        }
+        out.push((desc_next, piece.to_string()));
+        desc_next = false;
+    }
+    out
+}
+
 fn walk_child_axis(vm: &Vm, h: u32, segs: &[String], found: &mut Vec<V>, depth: usize) {
     if depth > 256 {
         return;
@@ -2323,22 +2395,26 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             .filter(|t| !t.is_empty())
                             .map(str::to_string)
                             .collect();
-                        let valid = !segs.is_empty()
-                            && segs.iter().all(|sg| {
+                        // typed steps preserve mid-expression `//` —
+                        // the plain split loses descendant markers.
+                        let steps = parse_typed_steps(tag);
+                        let valid = !steps.is_empty()
+                            && steps.iter().all(|(_, sg)| {
                                 sg == ".." || sg == "."
                                     || sg.chars()
                                         .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*')
                             });
                         if valid {
                             if let Some(V::Ref(doc)) = args.get(2).copied() {
-                                // root element must match the first segment
+                                // root element must match the first step
+                                // (always a child step off the document)
                                 let mut roots = Vec::new();
                                 if let Some((ty, _, _, _, children, _, _)) = dom_parts(vm, doc) {
                                     let _ = ty;
                                     for child in children {
                                         if let V::Ref(ch) = child {
                                             if let Some((cty, cname, _, _, _, _, _)) = dom_parts(vm, ch) {
-                                                if cty == 1 && (segs[0] == "*" || cname == segs[0]) {
+                                                if cty == 1 && (steps[0].1 == "*" || cname == steps[0].1) {
                                                     roots.push(ch);
                                                 }
                                             }
@@ -2346,7 +2422,7 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                     }
                                 }
                                 for r in roots {
-                                    walk_child_axis(vm, r, &segs[1..], &mut found, 0);
+                                    walk_steps(vm, r, &steps[1..], &mut found, 0);
                                 }
                             }
                         }
@@ -5765,6 +5841,60 @@ mod xppar_probe_tests {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "deep", "parent of b is a — its text content");
             }
             other => panic!("parent-axis evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod xpmid_probe_tests {
+    use super::*;
+    use crate::V;
+
+    /// XPath mid-descendant oracle: `/root//deep` — the double slash
+    /// mid-expression means any-depth descent from that point (not
+    /// just leading). Common in real-world xpaths.
+    #[test]
+    fn probe_xpath_mid_descendant_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"<root><mid><wrap><deep>hit</deep></wrap></mid></root>".to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpathfactory unresolved"),
+        };
+        let x = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newXPath unresolved"),
+        };
+        let q = jstr(&mut vm, "/root//deep");
+        let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&vm, v).unwrap_or_default(), "hit", "mid-descendant reaches any depth");
+            }
+            other => panic!("mid-descendant evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }
