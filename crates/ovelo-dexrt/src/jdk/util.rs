@@ -9378,3 +9378,43 @@ mod stok_probe_tests {
         assert_eq!(tokens, vec!["a", "b"], "consecutive delimiters skip — no empty tokens");
     }
 }
+
+#[cfg(test)]
+mod datecmp_probe_tests {
+
+    /// java.util.Date comparison-consistency oracle: before/after/
+    /// compareTo agree on ordering AND equality — the triad must never
+    /// contradict (a.before(b) iff compareTo < 0).
+    #[test]
+    fn probe_date_comparison_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/util/Date;";
+        let d1 = crate::jdk::host(&mut vm, D, crate::value::HostState::Millis(1000));
+        let d2 = crate::jdk::host(&mut vm, D, crate::value::HostState::Millis(2000));
+        let r = crate::jdk::call(&mut vm, D, "before", "(Ljava/util/Date;)Z", &[d1, d2]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "earlier is before"),
+            other => panic!("before unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let r2 = crate::jdk::call(&mut vm, D, "compareTo", "(Ljava/util/Date;)I", &[d1, d2]);
+        match r2 {
+            Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "compareTo agrees with before"),
+            other => panic!("compareTo unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let r3 = crate::jdk::call(&mut vm, D, "after", "(Ljava/util/Date;)Z", &[d1, d1]);
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "equal is neither after nor before"),
+            other => panic!("after unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

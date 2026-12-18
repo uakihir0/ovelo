@@ -59054,3 +59054,6 @@ privacyfriendlynotes: SKIP shifted passes onboarding but main screen renders onl
 cont.9026: xpath mid-expression descendant `a//b` implemented — typed
 step parsing preserves descendant markers the plain split collapsed;
 step-typed walker handles child/descendant/parent/self steps uniformly.
+
+cont.9027: Date comparison triad consistency verified — before/after/
+compareTo never contradict.
