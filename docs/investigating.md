@@ -57510,3 +57510,6 @@ Unicode matrix pin verifies both directions.
 
 cont.8747: defect #260 — isIdeographic constant-false corrected with
 CJK ideograph ranges (unicode Ideographic property).
+
+cont.8748: defect #261 — Character.digit was ASCII-only; java accepts
+unicode Nd digits (fullwidth etc). Same-block offset logic added.

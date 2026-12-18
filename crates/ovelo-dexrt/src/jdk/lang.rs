@@ -4610,11 +4610,26 @@ fn boxed_call(
                     .and_then(|t| t.chars().next())
                     .unwrap_or('\0'),
             };
-            Some(Some(V::I32(
-                c.to_digit(i32v(args[1]) as u32)
-                    .map(|d| d as i32)
-                    .unwrap_or(-1),
-            )))
+            let radix = i32v(args[1]) as u32;
+            let ascii = c.to_digit(radix).map(|d| d as i32);
+            // java also accepts unicode Nd digits — fullwidth ５ digit(10)
+            // is 5; each Nd block is a contiguous run of 10 ordered digits.
+            let v = ascii.or_else(|| {
+                let cp = c as u32;
+                let nd_blocks: &[(u32, u32)] = &[
+                    (0x0660, 0x0669), (0x06F0, 0x06F9), (0x0966, 0x096F),
+                    (0x09E6, 0x09EF), (0x0A66, 0x0A6F), (0x0AE6, 0x0AEF),
+                    (0x0B66, 0x0B6F), (0x0BE6, 0x0BEF), (0x0C66, 0x0C6F),
+                    (0x0CE6, 0x0CEF), (0x0D66, 0x0D6F), (0x0E50, 0x0E59),
+                    (0x0ED0, 0x0ED9), (0x1040, 0x1049), (0x17E0, 0x17E9),
+                    (0xFF10, 0xFF19),
+                ];
+                nd_blocks.iter().find(|&&(lo, hi)| (lo..=hi).contains(&cp)).map(|&(lo, _)| {
+                    let d = (cp - lo) as i32;
+                    if (d as u32) < radix { d } else { -1 }
+                }).filter(|&d| d >= 0)
+            }).unwrap_or(-1);
+            Some(Some(V::I32(v)))
         }
         // Character.codePointAt/codePointBefore(CharSequence, int) — the
         // two-arg static overloads. compose's WordIterator reads every
@@ -24892,6 +24907,43 @@ mod charuni_probe_tests {
         assert_eq!(cls(&mut vm, "isSpaceChar", 0xA0), 1, "nbsp IS spacechar");
         assert_eq!(cls(&mut vm, "isSpaceChar", ' ' as i32), 1, "space yes");
         assert_eq!(cls(&mut vm, "isSpaceChar", 'a' as i32), 0, "letter no");
+    }
+
+}
+#[cfg(test)]
+mod digitnd_probe_tests {
+
+    /// Character.digit unicode-Nd regression pin (#261): fullwidth
+    /// digits parse to their values.
+    #[test]
+    fn probe_digit_unicode_nd() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/lang/Character;";
+        let dg = |vm: &mut crate::Vm, ch: i32, radix: i32| -> i32 {
+            match crate::jdk::call(vm, C, "digit", "(CI)I", &[V::I32(ch), V::I32(radix)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -999,
+            }
+        };
+        // ascii baseline
+        assert_eq!(dg(&mut vm, '5' as i32, 10), 5, "ascii digit");
+        assert_eq!(dg(&mut vm, 'a' as i32, 16), 10, "hex letter");
+        // fullwidth ５ U+FF15 → 5
+        assert_eq!(dg(&mut vm, 0xFF15, 10), 5, "fullwidth digit parses");
+        // arabic-indic ٣ U+0663 → 3
+        assert_eq!(dg(&mut vm, 0x0663, 10), 3, "arabic-indic digit");
+        // invalid → -1
+        assert_eq!(dg(&mut vm, 'x' as i32, 10), -1, "invalid -1");
     }
 
 }
