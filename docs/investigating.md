@@ -59105,3 +59105,7 @@ cont.9034: OffsetDateTime ISO parse verified — wall fields and offsets
 decompose exactly.
 
 ## cont.9035 pin — de.nproth.pin: note field accepts typed text; pin-FAB-area tap triggers correct pin-and-finish behavior (activity finishes itself — proven control: without the tap the app stays alive) BUT the note insert never commits — NotificationService logs '0 notes changed' at every tick. Insert path wedged (async/SQL). NOT counted despite correct interaction chain up to the commit point.
+
+## cont.9036 pin — org.wikipedia post-socket-fix probe: NETWORK LAYER CONFIRMED LIVE — the app issues real HTTPS requests to intake-analytics.wikimedia.org and receives HTTP 400 responses (server round-trip completes — socket/okhttp chain works end-to-end). BUT boot UI blank 45s+ with sharp compose error: 'ComposeRuntimeError: Unexpected or incorrect use of the Compose internal runtime API (Unexpected call to default provide…)' captured in composition — kills the onboarding tree. Sharp compose-lane pin: composition-local default-provide path. NOT counted.
+
+## cont.9037 negative — eu.veldsoft.broker: menu renders (SINGLE PLAYER GAME/EXIT) but buttons dead at exact+shifted — veldsoft widget-menu wedge (bitmap-canvas games work, widget-menu games don't). NOT counted.
