@@ -58471,3 +58471,9 @@ back negative. Accounting-format correctness.
 
 cont.8960: MessageFormat quoting (`''` collapse, quoted-brace literals)
 and `{0,number,#.##}` typed substitution both java-exact.
+
+## cont.8928 pins — veldsoft wave 2 + misc batch
+
+- eu.veldsoft.tri.peaks: menu NEW GAME click WORKS (navigation positive), game table renders green felt with correct card art (Q♦), BUT the tri-peaks board layout never materializes — only a single corner card + overlapping score text. Board-layout-collapse pattern (same as scribe4/politrics). Not counted.
+- eu.veldsoft.vitoshadm: decision wheel renders over forest bg but ROLL bottom button dead (container wall). eu.veldsoft.colors.overflow: menu collapsed to top strip. eu.veldsoft.svarka.odds.calculator: renders input+CALCULATE+results scaffolding.
+- de.anderdonau.hackersdiet: broken near-blank layout. dev.scarf.gc: single PIN GC button, mostly blank.
