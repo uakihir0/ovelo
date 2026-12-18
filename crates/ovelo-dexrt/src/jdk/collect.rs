@@ -28709,3 +28709,51 @@ mod hmdense_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod cowidx_probe_tests {
+
+    /// CopyOnWriteArrayList indexOf/lastIndexOf oracle: position-based
+    /// lookup uses equals — first and last positions distinct.
+    #[test]
+    fn probe_cow_indexof_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const COW: &str = "Ljava/util/concurrent/CopyOnWriteArrayList;";
+        let l = crate::jdk::host(&mut vm, COW, crate::value::HostState::List(vec![]));
+        let cr = crate::jdk::call(&mut vm, COW, "<init>", "()V", &[l]);
+        assert!(cr.is_ok(), "cow ctor");
+        for x in [7, 3, 7] {
+            let e = super::boxed_integer(&mut vm, x);
+            let _ = crate::jdk::call(&mut vm, COW, "add", "(Ljava/lang/Object;)Z", &[l, e]);
+        }
+        let probe = super::boxed_integer(&mut vm, 7);
+        let ir = crate::jdk::call(&mut vm, COW, "indexOf", "(Ljava/lang/Object;)I", &[l, probe]);
+        match ir {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "first position"),
+            other => panic!("indexOf unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        let probe2 = super::boxed_integer(&mut vm, 7);
+        let lr = crate::jdk::call(&mut vm, COW, "lastIndexOf", "(Ljava/lang/Object;)I", &[l, probe2]);
+        match lr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "last position"),
+            other => panic!("lastIndexOf unresolved"),
+        }
+        // absent -1
+        let probe3 = super::boxed_integer(&mut vm, 99);
+        let ar = crate::jdk::call(&mut vm, COW, "indexOf", "(Ljava/lang/Object;)I", &[l, probe3]);
+        match ar {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -1, "absent -1"),
+            other => panic!("absent unresolved"),
+        }
+    }
+
+}

@@ -57711,3 +57711,5 @@ returns raw surrogate halves.
 cont.8793: HashMap dense-key fuzz — 50 sequential keys all read exact.
 
 cont.8794: empty-pattern edge oracle — zero-width semantics exact.
+
+cont.8795: COW indexOf/lastIndexOf oracle pin.
