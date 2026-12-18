@@ -5095,3 +5095,18 @@ mod unirxfz_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bkrefval_probe_tests {
+
+    /// Backreference validation oracle: \1 with no group 1 in the
+    /// pattern is a compile-time error in java — never silently
+    /// matches a literal byte or nothing.
+    #[test]
+    fn probe_backref_validation_oracle() {
+        // valid: group exists
+        assert!(super::Rx::compile("(a)\\1").is_ok(), "valid backref compiles");
+        // invalid: no group 1 — java rejects at compile time
+        assert!(super::Rx::compile("\\1").is_err(), "orphan backref rejected at compile");
+    }
+}
