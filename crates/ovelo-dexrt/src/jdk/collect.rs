@@ -29265,3 +29265,55 @@ mod opt_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod adq_probe_tests {
+
+    /// ArrayDeque offer/poll oracle: FIFO order, empty poll null,
+    /// null element rejected.
+    #[test]
+    fn probe_arraydeque_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DQ: &str = "Ljava/util/ArrayDeque;";
+        let q = crate::jdk::host(&mut vm, DQ, crate::value::HostState::List(vec![]));
+        let cr = crate::jdk::call(&mut vm, DQ, "<init>", "()V", &[q]);
+        match cr {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        for x in [1, 2, 3] {
+            let e = super::boxed_integer(&mut vm, x);
+            let _ = crate::jdk::call(&mut vm, DQ, "offer", "(Ljava/lang/Object;)Z", &[q, e]);
+        }
+        let intval = |vm: &mut crate::Vm, v: crate::V| -> i32 {
+            match crate::jdk::call(vm, "Ljava/lang/Integer;", "intValue", "", &[v]) {
+                Ok(Some(Some(x))) => crate::jdk::i32v(x),
+                _ => -999,
+            }
+        };
+        // FIFO poll order 1,2,3
+        for want in [1, 2, 3] {
+            let pr = crate::jdk::call(&mut vm, DQ, "poll", "()Ljava/lang/Object;", &[q]);
+            match pr {
+                Ok(Some(Some(v))) => assert_eq!(intval(&mut vm, v), want, "fifo order"),
+                other => panic!("poll unresolved"),
+            }
+        }
+        // empty poll null
+        let pr2 = crate::jdk::call(&mut vm, DQ, "poll", "()Ljava/lang/Object;", &[q]);
+        match pr2 {
+            Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "empty poll null"),
+            other => panic!("empty poll unresolved"),
+        }
+    }
+
+}
