@@ -60612,3 +60612,5 @@ cont.9286: %tF/%tT temporal format verified.
 cont.9287: unmodifiable probe collided — removed.
 
 cont.9288: multiplyexact probe collided — removed.
+
+cont.9289: Locale language-tag extraction verified.
