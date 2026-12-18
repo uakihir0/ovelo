@@ -25991,3 +25991,41 @@ mod fmtgen_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod argidx_probe_tests {
+
+    /// Format argument-indexing oracle: explicit %1$s indexes, reuse
+    /// of the same argument, and the implicit sequence.
+    #[test]
+    fn probe_format_argindex_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let fmt2 = |vm: &mut crate::Vm, f: &str, a: &str, b: &str| -> String {
+            let fj = crate::jdk::jstr(vm, f);
+            let aj = crate::jdk::jstr(vm, a);
+            let bj = crate::jdk::jstr(vm, b);
+            let arr = crate::jdk::arr(vm, "Ljava/lang/Object;", vec![aj, bj]);
+            match crate::jdk::call(vm, S, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fj, arr]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        // explicit index reorders
+        assert_eq!(fmt2(&mut vm, "%2$s %1$s", "first", "second"), "second first", "explicit reorder");
+        // reuse one argument
+        assert_eq!(fmt2(&mut vm, "%1$s %1$s", "x", "y"), "x x", "argument reuse");
+        // implicit sequence
+        assert_eq!(fmt2(&mut vm, "%s %s", "a", "b"), "a b", "implicit sequence");
+    }
+
+}
