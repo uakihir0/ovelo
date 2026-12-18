@@ -66586,3 +66586,68 @@ mod b64strict_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod crcincr_fuzz_tests {
+
+    /// CRC32 incremental consistency fuzz: chunked updates produce the
+    /// same value as a single whole-buffer update.
+    #[test]
+    fn fuzz_crc32_incremental_consistency() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CRC: &str = "Ljava/util/zip/CRC32;";
+        let mut seed = 0xc2c32u64;
+        let mut rng = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let mut engaged = 0;
+        for round in 0..8 {
+            let len = 10 + rng() as usize % 50;
+            let payload: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
+            // whole update
+            let whole = {
+                let c = crate::jdk::host(&mut vm, CRC, crate::value::HostState::Empty);
+                let _ = crate::jdk::call(&mut vm, CRC, "<init>", "()V", &[c]);
+                let arr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i32)).collect());
+                let _ = crate::jdk::call(&mut vm, CRC, "update", "([B)V", &[c, arr]);
+                match crate::jdk::call(&mut vm, CRC, "getValue", "", &[c]) {
+                    Ok(Some(Some(v))) => Some(crate::jdk::i64v(v)),
+                    _ => None,
+                }
+            };
+            // chunked update — split at random point
+            let split = 1 + (rng() as usize) % (len - 1);
+            let chunked = {
+                let c = crate::jdk::host(&mut vm, CRC, crate::value::HostState::Empty);
+                let _ = crate::jdk::call(&mut vm, CRC, "<init>", "()V", &[c]);
+                let arr1 = crate::jdk::arr(&mut vm, "B", payload[..split].iter().map(|b| V::I32(*b as i32)).collect());
+                let arr2 = crate::jdk::arr(&mut vm, "B", payload[split..].iter().map(|b| V::I32(*b as i32)).collect());
+                let _ = crate::jdk::call(&mut vm, CRC, "update", "([B)V", &[c, arr1]);
+                let _ = crate::jdk::call(&mut vm, CRC, "update", "([B)V", &[c, arr2]);
+                match crate::jdk::call(&mut vm, CRC, "getValue", "", &[c]) {
+                    Ok(Some(Some(v))) => Some(crate::jdk::i64v(v)),
+                    _ => None,
+                }
+            };
+            match (whole, chunked) {
+                (Some(w), Some(c)) => {
+                    assert_eq!(w, c, "crc32 chunk-consistent round {round} split {split}");
+                    engaged += 1;
+                }
+                _ => continue,
+            }
+        }
+        assert!(engaged >= 4, "crc32 consistency engaged ({engaged})");
+    }
+
+}
