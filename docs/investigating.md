@@ -59350,3 +59350,6 @@ cont.9095: xpath count() implemented — nodeset cardinality for
 descendant shapes.
 
 cont.9096: xpath concat() implemented — literal string composition.
+
+cont.9097: xpath substring-before/after implemented — needle split
+helpers.

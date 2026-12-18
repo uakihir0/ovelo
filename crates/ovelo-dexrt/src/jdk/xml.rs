@@ -2449,6 +2449,24 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 // serializing a manifest. Implement that useful subset;
                 // other expressions conservatively produce an empty nodeset.
                 let expr = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                // substring-before/after('haystack','needle') — the
+                // split helpers parsing xpaths use constantly.
+                for (fname, before) in [("substring-before", true), ("substring-after", false)] {
+                    let probe_prefix = format!("{fname}(");
+                    if let Some(inner) = expr.strip_prefix(&probe_prefix).and_then(|x| x.strip_suffix(')')) {
+                        let parts: Vec<&str> = inner.splitn(2, ',').collect();
+                        if parts.len() == 2 {
+                            let hay = parts[0].trim().trim_matches(|c| c == '\'' || c == '"').to_string();
+                            let needle = parts[1].trim().trim_matches(|c| c == '\'' || c == '"');
+                            if let Some(i) = hay.find(&needle) {
+                                let out = if before { &hay[..i] } else { &hay[i + needle.len()..] };
+                                return Ok(Some(Some(crate::jdk::jstr(vm, out))));
+                            }
+                            // needle absent — before answers empty, after too
+                            return Ok(Some(Some(crate::jdk::jstr(vm, ""))));
+                        }
+                    }
+                }
                 // concat('a','b',...) — string composition of quoted
                 // literal arguments (path arguments are the general
                 // expression machinery's scope cut).
@@ -6458,6 +6476,62 @@ mod xpconcat_probe_tests {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "abcd", "concat joins");
             }
             other => panic!("concat evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod xpsub_probe_tests {
+    use super::*;
+    use crate::V;
+
+    /// XPath substring-before/after oracle: split helpers extract the
+    /// piece around the needle — empty when the needle is absent.
+    #[test]
+    fn probe_xpath_substring_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"<root/>".to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpathfactory unresolved"),
+        };
+        let x = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newXPath unresolved"),
+        };
+        for (expr, want) in [
+            ("substring-before('key=value','=')", "key"),
+            ("substring-after('key=value','=')", "value"),
+        ] {
+            let q = jstr(&mut vm, expr);
+            let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), want, "{expr}"),
+                other => panic!("substring fn unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
         }
     }
 }
