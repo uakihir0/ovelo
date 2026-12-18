@@ -59614,3 +59614,18 @@ window content ends at global y=911 — clicks beyond it hit whatever
 window is behind, so bottom-anchored FABs whose +56 hit-frame shift
 extends past the window bottom are STRUCTURALLY unreachable by
 synthetic clicks; the lane hit-frame fix is the only path for those.
+
+cont.9110: expreval async-worker wedge SMOKING GUN (fresh binary,
+current main): typed '2+3*4' and '2+3' — the app log shows BOTH
+evaluations completing with CORRECT results: '(2.0+(3.0*4.0))
+evaluates to 14.0' and '(2.0+3.0) evaluates to 5.0'. The full chain
+input→submit→parse→evaluate→log-output works end-to-end. But NO
+result row EVER appears in the UI (verified 9s+ post-submit — not a
+frame-pump delay). The wedge is therefore precisely: worker-computed
+results never commit to the visible list UI, while the computation
+itself is perfect. Same signature as F-Droid install (state machine
+reaches Starting, zero worker bytes) and gpgapp keygen. This is the
+highest-leverage wedge in the store: expreval + F-Droid install +
+gpgapp + shareviahttp family all gated on it. LANE REQUEST: the
+handoff from worker completion back to UI-list invalidation —
+coroutine result resumption on the main loop is the prime suspect.
