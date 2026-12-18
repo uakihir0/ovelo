@@ -59201,3 +59201,6 @@ Root cause chain: SAF pick delivered correct bytes but FileInputStream-over-PFD 
 com.codedead.deadhash: folder icon fires the SAF chain end-to-end — OVELO_PICKER_FILE document lands and the path field shows the copied document name (65ff93144f2c3c2d-hashtest-pick.txt). Picker/file-load chain CONFIRMED working post-9051. But CALCULATE button dead at exact/+56/multiple recomputed aims — nested-container hit-frame family; hash compute itself untested. NOT verified.
 
 cont.9053: XML adversarial fuzz — 13 malformed inputs never panic.
+
+## cont.9053 shareviahttp accept-wedge pin (sharp, lane-actionable)
+com.MarcosDiez.shareviahttp: SAF picker chain works (PICK FILES → override file → listed as "19bf0d901023bfc0-sharetest.txt"). Server BINDS at host level: lsof shows guest process LISTEN on *:9999 and app logs "Ready, Waiting for requests...". GROUND TRUTH TEST: python TCP connect to 127.0.0.1:9999 SUCCEEDS (host handshake completes) but recv times out — guest accept() never delivers. Analysis: accept() pops a shared queue filled by the host acceptor thread, pacing empty spins through suspend_worker_until(+5ms). Either the acceptor thread never runs or — more consistent with the wedge family — the worker never resumes after suspension, so queued connections are never consumed. Sharp repro: boot with OVELO_PICKER_FILE, pick, connect. NOT verified.
