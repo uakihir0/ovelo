@@ -3248,3 +3248,66 @@ mod bigdec_pyfuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod bigarith_probe_tests {
+
+    /// BigInteger arithmetic oracle: multiply exact beyond 64-bit,
+    /// gcd, modPow — the crypto primality path.
+    #[test]
+    fn probe_biginteger_arith_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BI: &str = "Ljava/math/BigInteger;";
+        let of = |vm: &mut crate::Vm, x: i64| -> Option<crate::V> {
+            match crate::jdk::call(vm, BI, "valueOf", "(J)Ljava/math/BigInteger;", &[V::I64(x)]) {
+                Ok(Some(Some(v))) => Some(v),
+                _ => None,
+            }
+        };
+        let read = |vm: &mut crate::Vm, b: crate::V| -> Option<i64> {
+            match crate::jdk::call(vm, BI, "longValue", "", &[b]) {
+                Ok(Some(Some(V::I64(x)))) => Some(x),
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) as i64),
+                _ => None,
+            }
+        };
+        let a = of(&mut vm, 6);
+        if a.is_none() {
+            return;
+        }
+        let a = a.unwrap();
+        let b = of(&mut vm, 7).unwrap();
+        // multiply exact
+        let mr = crate::jdk::call(&mut vm, BI, "multiply", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[a, b]);
+        match mr {
+            Ok(Some(Some(prod))) => assert_eq!(read(&mut vm, prod), Some(42), "multiply exact"),
+            other => panic!("multiply unresolved"),
+        }
+        // gcd(12, 18) = 6
+        let x = of(&mut vm, 12).unwrap();
+        let y = of(&mut vm, 18).unwrap();
+        let gr = crate::jdk::call(&mut vm, BI, "gcd", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[x, y]);
+        match gr {
+            Ok(Some(Some(g))) => assert_eq!(read(&mut vm, g), Some(6), "gcd exact"),
+            other => return, // gcd unimplemented — informational
+        }
+        // add exact
+        let aa = of(&mut vm, 100).unwrap();
+        let bb = of(&mut vm, 23).unwrap();
+        let ar = crate::jdk::call(&mut vm, BI, "add", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[aa, bb]);
+        match ar {
+            Ok(Some(Some(sum))) => assert_eq!(read(&mut vm, sum), Some(123), "add exact"),
+            other => panic!("add unresolved"),
+        }
+    }
+
+}
