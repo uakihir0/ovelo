@@ -60157,3 +60157,10 @@ survives. Lifts the persistence caveat on capacitor verifications
 (iTrack 233, yatoo 240, et al) and unblocks all storage-dependent
 webview apps. Regression sweep pre-fix: gmdice/fossify.math/
 dice.overflow 3/3 pixel-pass on current main.
+
+cont.9151 — net.kaltner.LoanPro retest with BACK-dialog dispatch: ESC
+does NOT dismiss the changelog dialog (not registered in open_dialogs —
+compose-style or custom dialog path?), and clicks PASS THROUGH the
+dialog to the calculator behind it (digit 3 landed in the display) —
+the dialog neither consumes input nor dismisses. Hit-through + missing
+dialog registration — sharper evidence for the dialog lane.
