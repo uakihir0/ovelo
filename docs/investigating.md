@@ -59289,3 +59289,8 @@ cont.9079: hitend probe collided — removed (saturation).
 cont.9080: week-of-year verified — mid-year plausible range.
 
 cont.9081: calendar roll probe collided — removed (saturation).
+
+cont.9082: \X grapheme clusters implemented (partial UAX#29) — CRLF as
+one unit, base+combining-mark runs, ZWJ/variation-selector glue. Full
+ZWJ emoji sequence pairing remains documented scope cut. Backtracking
+engine only.

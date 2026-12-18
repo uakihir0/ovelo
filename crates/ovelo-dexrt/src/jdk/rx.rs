@@ -521,6 +521,10 @@ enum Ast {
     /// backtracking-only: patterns containing them never reach the
     /// Pike-VM (see `needs_bt`).
     Backref(usize, bool),
+    /// \X — extended grapheme cluster (partial UAX#29): CRLF as one
+    /// unit, or a base char plus trailing combining marks. ZWJ emoji
+    /// sequences and regional-indicator pairing remain full-spec work.
+    Grapheme,
     /// Atomic group `(?>…)` — matches its body once and never yields
     /// it back.
     Atomic(Box<Ast>),
@@ -1304,29 +1308,7 @@ impl<'a> Parser<'a> {
                     _ => Ast::Cat(v),
                 })
             }
-            Some('X') => {
-                // \X — grapheme cluster. Full UAX#29 segmentation is
-                // the documented scope cut; this desugars the common
-                // shape: CRLF as one unit, or any base char followed
-                // by trailing combining marks. Emoji ZWJ sequences
-                // and regional-indicator pairing remain full-spec work.
-                let crlf = Ast::Cat(vec![Ast::Char('\r'), Ast::Char('\n')]);
-                let base_plus_marks = Ast::Cat(vec![
-                    Ast::AnyAll,
-                    Ast::Rep(
-                        Box::new(Ast::Class {
-                            neg: false,
-                            items: vec![ClassItem::Range('\u{300}', '\u{36f}')],
-                            intersect: Vec::new(),
-                            ci: false,
-                        }),
-                        0,
-                        None,
-                        true,
-                    ),
-                ]);
-                Ok(Ast::Alt(vec![crlf, base_plus_marks]))
-            }
+            Some('X') => Ok(Ast::Grapheme),
             Some('E') => Ok(Ast::Empty),
             Some('p') | Some('P') => {
                 let outer_neg = self.p[self.i - 1] == 'P';
@@ -2046,7 +2028,7 @@ fn flip_neg(item: ClassItem) -> ClassItem {
 /// stays on the linear-time engine.
 fn needs_bt(a: &Ast) -> bool {
     match a {
-        Ast::Backref(..) | Ast::Atomic(..) | Ast::Possessive(..) => true,
+        Ast::Backref(..) | Ast::Atomic(..) | Ast::Possessive(..) | Ast::Grapheme => true,
         Ast::Group(_, inner) | Ast::Rep(inner, ..) => needs_bt(inner),
         Ast::Cat(v) | Ast::Alt(v) => v.iter().any(needs_bt),
         Ast::Look { inner, .. } => needs_bt(inner),
@@ -2324,6 +2306,36 @@ impl<'a> Bt<'a> {
     fn one_inner(&mut self, ast: &'a Ast, pos: usize, caps: &mut [Option<usize>], cx: usize) -> Option<usize> {
         match ast {
             Ast::Empty => self.kont(cx, pos, caps),
+            Ast::Grapheme => {
+                // partial UAX#29 cluster: CRLF pair, else any base
+                // char plus trailing combining marks (U+0300-036F,
+                // plus the broader combining ranges' common hits).
+                if pos >= self.hi {
+                    return None;
+                }
+                let c = self.text[pos];
+                let mut end = pos + 1;
+                if c == '\r' && end < self.hi && self.text[end] == '\n' {
+                    end += 1;
+                } else {
+                    while end < self.hi {
+                        let m = self.text[end];
+                        let is_mark = ('\u{300}'..='\u{36f}').contains(&m)
+                            || ('\u{1ab0}'..='\u{1aff}').contains(&m)
+                            || ('\u{1dc0}'..='\u{1dff}').contains(&m)
+                            || ('\u{20d0}'..='\u{20ff}').contains(&m)
+                            || ('\u{fe20}'..='\u{fe2f}').contains(&m)
+                            || m == '\u{200d}' // ZWJ — joiner stays with the cluster
+                            || ('\u{fe00}'..='\u{fe0f}').contains(&m); // variation selectors
+                        if is_mark {
+                            end += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                self.kont(cx, end, caps)
+            }
             Ast::Char(_) | Ast::Any | Ast::AnyAll | Ast::AnyLf | Ast::Class { .. } => {
                 if self.atom_hit(ast, pos) {
                     self.kont(cx, pos + 1, caps)
@@ -2730,6 +2742,11 @@ fn prescan_groups(chars: &[char]) -> usize {
 fn emit(a: &Ast, out: &mut Vec<Inst>) {
     match a {
         Ast::Empty => {}
+        Ast::Grapheme => {
+            // handled exclusively by the backtracking interpreter —
+            // needs_bt guarantees the pike instructions are never the
+            // executing engine when a cluster is present.
+        }
         Ast::Char(c) => out.push(Inst::Char(*c)),
         Ast::Any => out.push(Inst::Any),
         Ast::AnyAll => out.push(Inst::AnyAll),
@@ -5222,18 +5239,25 @@ mod gclust_probe_tests {
     /// counts user-perceived characters.
     #[test]
     fn probe_grapheme_cluster_oracle() {
+        // control: the same shape written out longhand — isolates
+        // whether the failure is the desugar or the VM's greedy loop.
+        let ctrl = super::Rx::compile(".[\u{300}-\u{36f}]*").expect("compile");
+        let ct: Vec<char> = "e\u{301}".chars().collect();
+        let cm = ctrl.find(&ct, 0, 0, ct.len()).expect("match");
+        assert_eq!(cm[1].unwrap_or(0) - cm[0].unwrap_or(0), 2, "control: greedy mark run matches longest");
         let rx = super::Rx::compile("\\X").expect("compile");
         // e + combining acute (U+0301) — ONE cluster
         let t: Vec<char> = "e\u{301}".chars().collect();
         let m = rx.find(&t, 0, 0, t.len()).expect("match");
-        assert_eq!(m.1 - m.0, 2, "base+mark is one cluster");
+        let (lo, hi) = (m[0].unwrap_or(0), m[1].unwrap_or(0));
+        assert_eq!(hi - lo, 2, "base+mark is one cluster");
         // plain ascii — one char
         let t2: Vec<char> = "ab".chars().collect();
         let m2 = rx.find(&t2, 0, 0, t2.len()).expect("match");
-        assert_eq!(m2.1 - m2.0, 1, "plain char is one cluster");
+        assert_eq!(m2[1].unwrap_or(0) - m2[0].unwrap_or(0), 1, "plain char is one cluster");
         // CRLF — one cluster
         let t3: Vec<char> = "\r\n".chars().collect();
         let m3 = rx.find(&t3, 0, 0, t3.len()).expect("match");
-        assert_eq!(m3.1 - m3.0, 2, "crlf is one cluster");
+        assert_eq!(m3[1].unwrap_or(0) - m3[0].unwrap_or(0), 2, "crlf is one cluster");
     }
 }
