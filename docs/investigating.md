@@ -57871,3 +57871,7 @@ cont.8831: charset encoder unmappable oracle pin.
 - app.agneldev.kochitransitgo: clickview "FIND METROS" hit=true but no navigation — both stations default to same value so validation no-ops, or result wedge. Layout heavily overlapping (title/field collision). Uncounted.
 
 cont.8832: utf-8 width oracle pin — astral 4-byte exact.
+
+## cont.8786 VERIFIED 187 com.antonok.warpclock — interactive increment arithmetic
+
+Sleep-duration picker: default state 8h/0m. Three clickview "+" hits fired hit=true; minutes field advanced 0m → 30m with hours unchanged at 8h — consistent with exact 10-minute steps × 3 clicks (no drops). Input → arithmetic → UI commit chain. Previously only render-noted (cont.6083/6839); this upgrades it to interactive verification. Evidence: app-warpclock-incremented.
