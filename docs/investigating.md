@@ -57792,3 +57792,15 @@ cont.8814: regionMatches oracle matrix pin.
 clickview "ROLL" fired hit=true → display changed from "Roll the Dice!" prompt to a rolled value "5" (1 die × 6 sides default config). Input → RNG → UI update chain. Trivial app but full interactive loop. Evidence: app-diceapp-rolled-5.
 
 cont.8815: String.repeat oracle pin.
+
+## cont.8778 VERIFIED 186 codes.swee.diceapp — interactive dice roll committed
+
+clickview "ROLL" fired hit=true twice; result text changed from prompt "Roll the Dice!" to rolled value "6" (1 die, 6 sides default). Input → RNG → UI commit loop. Evidence: app-diceapp-roll6.
+
+## cont.8779 tobiasbielefeld.solitaire PIN — menu card rows render literal "ERROR" bitmap text
+
+Menu renders rows of green cards each labeled "ERROR ERROR ERROR" — card-face thumbnails fail to decode (asset-loading leaf, same family as solitaire ERROR-cards pin). clickview "Klondike" hit=false. Not counted.
+
+## cont.8780 solitaire_cg PIN — live timer but card tableau never draws
+
+Boots to game screen, tip text renders, bottom-right timer ticks live (0:21 at capture) — but the card tableau area is blank: canvas/bitmap draw chain never emits card faces. Same broad class as other custom-canvas game pins.
