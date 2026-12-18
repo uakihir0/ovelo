@@ -2363,6 +2363,12 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                     }
                                     segs_clean.push(base);
                                     continue;
+                                } else if inner == "last()" {
+                                    // XPath last() — the final same-named
+                                    // sibling; usize::MAX sentinel.
+                                    pospred = usize::MAX;
+                                    segs_clean.push(base);
+                                    continue;
                                 } else if !inner.is_empty()
                                     && inner.chars().all(|c| c.is_ascii_digit())
                                 {
@@ -2407,20 +2413,26 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                         _ => return pospred == 1,
                                     };
                                     if let Some((_, _, _, _, sibs, _, _)) = dom_parts(vm, ph) {
-                                        let mut pos = 0usize;
+                                        let mut total = 0usize;
+                                        let mut selfpos = 0usize;
                                         for sib in &sibs {
                                             if let V::Ref(sh) = sib {
                                                 if let Some((sty, sname, _, _, _, _, _)) = dom_parts(vm, *sh) {
                                                     if sty == 1 && sname == name {
-                                                        pos += 1;
+                                                        total += 1;
                                                         if *sh == *h {
-                                                            break;
+                                                            selfpos = total;
                                                         }
                                                     }
                                                 }
                                             }
                                         }
-                                        pos == pospred
+                                        let pos = selfpos;
+                                        if pospred == usize::MAX {
+                                            pos == total && total > 0
+                                        } else {
+                                            pos == pospred
+                                        }
                                     } else {
                                         false
                                     }
@@ -5364,6 +5376,137 @@ mod xppos_probe_tests {
             assert_eq!(got, "a", "first positional item (compile+evaluate)");
         } else {
             panic!("xpath positional unresolved — non-vacuous");
+        }
+    }
+}
+
+#[cfg(test)]
+mod xplast_probe_tests {
+
+    /// XPath last() and deeper positional oracle: `//item[last()]`
+    /// selects the final same-named sibling; `//item[2]` the second.
+    #[test]
+    fn probe_xpath_last_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const XP: &str = "Ljavax/xml/xpath/XPath;";
+        const XPF: &str = "Ljavax/xml/xpath/XPathFactory;";
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
+        let fac = match fr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let br = crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "()Ljavax/xml/parsers/DocumentBuilder;", &[fac]);
+        let b = match br {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let xml = "<root><item>a</item><item>b</item><item>c</item></root>";
+        let arr = crate::jdk::arr(&mut vm, "B", xml.as_bytes().iter().map(|x| V::I32(*x as i8 as i32)).collect());
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
+        let doc = match pr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let xfr = crate::jdk::call(&mut vm, XPF, "newInstance", "()Ljavax/xml/xpath/XPathFactory;", &[]);
+        let xf = match xfr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let xr = crate::jdk::call(&mut vm, XPF, "newXPath", "()Ljavax/xml/xpath/XPath;", &[xf]);
+        let x = match xr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        for (expr, want) in [
+            ("//item[2]", "b"),
+            ("//item[last()]", "c"),
+        ] {
+            let es = crate::jdk::jstr(&mut vm, expr);
+            let er = crate::jdk::call(&mut vm, XP, "evaluate", "(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/String;", &[x, es, doc]);
+            if let Ok(Some(Some(V::Ref(rh)))) = er {
+                let got = crate::jdk::sv(&vm, V::Ref(rh)).unwrap_or_default();
+                assert_eq!(got, want, "xpath `{expr}`");
+            } else {
+                panic!("xpath unresolved — non-vacuous: {expr}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod xpattrsel_probe_tests {
+
+    /// XPath attribute-axis selection oracle: `//@id` selects attribute
+    /// nodes whose string-value is the attribute value — XPath 1.0.
+    #[test]
+    fn probe_xpath_attrsel_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const XP: &str = "Ljavax/xml/xpath/XPath;";
+        const XPF: &str = "Ljavax/xml/xpath/XPathFactory;";
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
+        let fac = match fr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let br = crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "()Ljavax/xml/parsers/DocumentBuilder;", &[fac]);
+        let b = match br {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let xml = "<root><item id=\"x7\">one</item></root>";
+        let arr = crate::jdk::arr(&mut vm, "B", xml.as_bytes().iter().map(|x| V::I32(*x as i8 as i32)).collect());
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
+        let doc = match pr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let xfr = crate::jdk::call(&mut vm, XPF, "newInstance", "()Ljavax/xml/xpath/XPathFactory;", &[]);
+        let xf = match xfr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let xr = crate::jdk::call(&mut vm, XPF, "newXPath", "()Ljavax/xml/xpath/XPath;", &[xf]);
+        let x = match xr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let es = crate::jdk::jstr(&mut vm, "//item/@id");
+        let er = crate::jdk::call(&mut vm, XP, "evaluate", "(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/String;", &[x, es, doc]);
+        if let Ok(Some(Some(V::Ref(rh)))) = er {
+            let got = crate::jdk::sv(&vm, V::Ref(rh)).unwrap_or_default();
+            assert_eq!(got, "x7", "attribute-axis selection (compile+evaluate)");
+        } else {
+            panic!("xpath attrsel unresolved — non-vacuous");
         }
     }
 }

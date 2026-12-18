@@ -58418,3 +58418,7 @@ Also: xpath attribute-predicate pin (`//item[@k='v2']`) passes.
 cont.8950: defect #279 — XPath positional predicates `tag[N]` silently
 matched nothing (the bracket chars failed segment validation). Now
 1-based positional filtering among same-named siblings per XPath 1.0.
+
+cont.8951: xpath `//item[2]` verified; `last()` implemented — the
+predicate parser now recognizes the last() node-test as a sentinel
+positional filter (final same-named sibling).
