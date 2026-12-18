@@ -58167,3 +58167,9 @@ King Pong: rich correct menu (PLAY ONLINE/CAMPAIGN/Level Select/Local Play). CAM
 ## cont.8905 VERIFIED 198 io.github.vipaol.mobapp.game — physics driving loop: accelerate-hold, airborne jumps, score
 
 vipaol mobapp.game: clean menu (Play/Levels/Editor/Records). Play → Endless mode: procedurally-generated blue terrain, car at rest on track. Press-and-hold right side (accelerate) → car drives: captured AIRBORNE mid-jump off a ramp with rotation physics, terrain scrolled and regenerated ahead, score counter "2" visible. Complete chain: input→acceleration physics→jump/airborne rotation→terrain streaming→score. NOTE: org.xolatgames.burgers dies at boot with clean "Unable to initialize Godot engine" error dialog — Godot native-engine family pin for native-engine lane. crypto blackjack renders fully (bankroll 10000$, Place Bet) but bottom-bar custom button dead to clicks. Evidence: app-vipaol-airborne-02373518b.png. Verified count 198.
+
+## cont.8906 batch pins — flowit blank, smartcookie webview-asset wedge
+
+- com.bytehamster.flowitgame: boots blank grey, no content. Not counted.
+- com.cookiegames.smartcookie: WebView shows error page "Oh crumbs! That site can't be loaded — THE REQUESTED URL WAS NOT FOUND ON THIS SERVER" — html5-game-in-webview asset loading failure, same family as paynoway cordova pin (file:///android_asset resolution defect). Affects the large html5-games-in-webview class.
+- com.covertwogames.dozeoff.foss: onboarding renders correctly with root-level GET STARTED; not probed deeper (low-value utility).
