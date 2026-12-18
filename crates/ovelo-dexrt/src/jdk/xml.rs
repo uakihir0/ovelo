@@ -2478,6 +2478,28 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             }
                         }
                     }
+                } else if expr.contains('|')
+                    && expr
+                        .split('|')
+                        .all(|b| {
+                            let t = b.trim();
+                            t.strip_prefix("//")
+                                .map(|x| !x.is_empty()
+                                    && x.chars().all(|c| {
+                                        c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*'
+                                    }))
+                                .unwrap_or(false)
+                        })
+                {
+                    // union of simple descendant branches — collect
+                    // each branch's nodeset; document-order is the
+                    // parse order approximation.
+                    if let Some(V::Ref(doc)) = args.get(2).copied() {
+                        for b in expr.split('|') {
+                            let t = b.trim().trim_start_matches("//");
+                            walk_elements_scoped(vm, doc, t, &mut found, 0);
+                        }
+                    }
                 } else if let Some(tag) = expr.strip_prefix("//") {
                     // Useful-subset extension: //tagname collects every
                     // descendant element with that tag — the most common
