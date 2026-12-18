@@ -3487,3 +3487,60 @@ mod bddiv_probe_tests {
     }
 
 }
+
+#[cfg(test)]
+mod modpow_probe_tests {
+
+    /// BigInteger.modPow oracle: the classic KAT 4^13 mod 497 = 445,
+    /// zero-exponent yields 1 mod m — RSA primitive correctness.
+    #[test]
+    fn probe_bigint_modpow_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BI: &str = "Ljava/math/BigInteger;";
+        let mk = |vm: &mut crate::Vm, s: &str| -> V {
+            let js = crate::jdk::jstr(vm, s);
+            let h = crate::jdk::host(vm, BI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, BI, "<init>", "(Ljava/lang/String;)V", &[h, js]);
+            h
+        };
+        let b4 = mk(&mut vm, "4");
+        let e13 = mk(&mut vm, "13");
+        let m497 = mk(&mut vm, "497");
+        let r = crate::jdk::call(&mut vm, BI, "modPow", "(Ljava/math/BigInteger;Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[b4, e13, m497]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let ts = crate::jdk::call(&mut vm, BI, "toString", "()Ljava/lang/String;", &[v]);
+                if let Ok(Some(Some(tv))) = ts {
+                    assert_eq!(crate::jdk::sv(&vm, tv).unwrap_or_default(), "445", "4^13 mod 497");
+                } else {
+                    panic!("toString unresolved — non-vacuous");
+                }
+            }
+            other => panic!("modPow unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // zero exponent: x^0 mod m = 1
+        let e0 = mk(&mut vm, "0");
+        let r2 = crate::jdk::call(&mut vm, BI, "modPow", "(Ljava/math/BigInteger;Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[b4, e0, m497]);
+        match r2 {
+            Ok(Some(Some(v))) => {
+                let ts = crate::jdk::call(&mut vm, BI, "toString", "()Ljava/lang/String;", &[v]);
+                if let Ok(Some(Some(tv))) = ts {
+                    assert_eq!(crate::jdk::sv(&vm, tv).unwrap_or_default(), "1", "x^0 mod m = 1");
+                } else {
+                    panic!("toString unresolved — non-vacuous");
+                }
+            }
+            other => panic!("modPow zero-exp unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
