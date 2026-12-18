@@ -58060,3 +58060,5 @@ cont.8886: DecimalFormat pattern/rounding oracle pin.
 - eu.veldsoft.complica4: splash-only render (roleri.net logo), game screen not reached.
 - com.mkulesh.micromath.plus: worksheet shell renders but iconless magenta FABs (custom-FAB input wall).
 - org.olgsoft.apipepanic / pitch_pipe: blank/audio-only respectively.
+
+cont.8887: SimpleDateFormat roundtrip oracle pin.

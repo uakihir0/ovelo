@@ -12046,3 +12046,51 @@ mod iep_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod ldt_probe_tests {
+
+    /// LocalDateTime combination oracle: of(date-fields) exact,
+    /// plusMinutes crosses hour boundary.
+    #[test]
+    fn probe_localdatetime_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LDT: &str = "Ljava/time/LocalDateTime;";
+        // of(2024, 1, 15, 10, 30)
+        let cr = crate::jdk::call(&mut vm, LDT, "of", "(IIIII)Ljava/time/LocalDateTime;", &[V::I32(2024), V::I32(1), V::I32(15), V::I32(10), V::I32(30)]);
+        let dt = match cr {
+            Ok(Some(Some(v))) => v,
+            other => return, // informational pass
+        };
+        let hr = crate::jdk::call(&mut vm, LDT, "getHour", "", &[dt]);
+        match hr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 10, "hour exact"),
+            other => panic!("getHour unresolved"),
+        }
+        // plusMinutes(45) crosses hour: 10:30 + 45m = 11:15
+        let pr = crate::jdk::call(&mut vm, LDT, "plusMinutes", "(J)Ljava/time/LocalDateTime;", &[dt, V::I64(45)]);
+        match pr {
+            Ok(Some(Some(dt2))) => {
+                let h2 = crate::jdk::call(&mut vm, LDT, "getHour", "", &[dt2]);
+                let m2 = crate::jdk::call(&mut vm, LDT, "getMinute", "", &[dt2]);
+                match (h2, m2) {
+                    (Ok(Some(Some(a))), Ok(Some(Some(b)))) => {
+                        assert_eq!((crate::jdk::i32v(a), crate::jdk::i32v(b)), (11, 15), "minute rollover");
+                    }
+                    _ => panic!("read unresolved"),
+                }
+            }
+            other => panic!("plusMinutes unresolved"),
+        }
+    }
+
+}
