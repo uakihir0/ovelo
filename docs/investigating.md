@@ -57516,3 +57516,16 @@ unicode Nd digits (fullwidth etc). Same-block offset logic added.
 
 cont.8749: Character.digit Nd regression pin — fullwidth/arabic-indic
 exact.
+### cont.8710 notes-persist gate was passing vacuously — harness redesign, not a regression
+r79 failed notes-persist with "placeholder visible (49 dark px)". Evidence chain:
+the relaunch capture shows the persisted text rendering perfectly; failure
+reproduces with OVELO_NO_SWTFAST=1 (all fp lanes off); upstream delta was
+test-only. Root cause is harness design: the x165-195 placeholder-tail
+discriminator assumed the marker never reaches x165, but "pw gate check" inks
+to x179 at current font metrics — meaning historical PASSes were vacuous (an
+incomplete relaunch render scores 0 tail px). The perf work plausibly made the
+relaunch render complete inside the capture window, flipping the vacuous pass
+into a false fail. Fix: short marker ("pwq9") + positive head-ink check
+(x73-95 must have ink — catches blank renders) + the tail discriminator.
+Verified PASS with correct rendering (head 71, tail 0).
+
