@@ -13419,3 +13419,41 @@ mod zoffh_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod lchain_probe_tests {
+
+    /// LocalDate composition oracle: parse("2024-02-29") then
+    /// plusDays(1) rolls into March — leap-year-aware chaining.
+    #[test]
+    fn probe_localdate_chain_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        let js = crate::jdk::jstr(&mut vm, "2024-02-29");
+        let p = crate::jdk::call(&mut vm, LD, "parse", "(Ljava/lang/CharSequence;)Ljava/time/LocalDate;", &[js]);
+        let d = match p {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let plus = crate::jdk::call(&mut vm, LD, "plusDays", "(J)Ljava/time/LocalDate;", &[d, V::I64(1)]);
+        let d2 = match plus {
+            Ok(Some(Some(v))) => v,
+            other => panic!("plusDays unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ts = crate::jdk::call(&mut vm, LD, "toString", "()Ljava/lang/String;", &[d2]);
+        match ts {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "2024-03-01", "leap rollover"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

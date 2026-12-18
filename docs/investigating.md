@@ -60586,3 +60586,5 @@ cont.9276: urldecoder probe collided — removed.
 cont.9277: compat.md snapshot refreshed (3520 tests, 304 defects).
 
 cont.9278: ZoneOffset.ofHours ±18 range validation verified.
+
+cont.9279: LocalDate leap rollover chaining verified.
