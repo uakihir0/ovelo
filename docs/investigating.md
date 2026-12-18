@@ -60061,3 +60061,9 @@ detail card with correct real data (G2V, 695,700 km, 1.989e30 kg,
 socialdeductiongame black-screen.
 
 cont.9180: List.of probe collided with a 5-probe cluster — removed.
+
+cont.9144 — open_pros_cons PARTIAL, not counted: list creation/navi/
+pros-cons view all work, but TEXT INPUT wedges app-wide — typing never
+lands in either the list-name field or the reason field (list got
+created with default placeholder name via Enter). Different input
+mechanism from other capacitor apps — contenteditable? Worth a look.
