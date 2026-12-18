@@ -60318,3 +60318,19 @@ cont.9207: Adler32 wire-exact known vector verified.
 
 cont.9208: CheckedOutputStream checksum tracking verified — Adler32
 known-vector exact through the write filter.
+
+cont.9203 — libresudoku RETEST post-clippy-wave: boots and renders
+main screen BEAUTIFULLY (no more bus error — title, difficulty/size
+pickers, Play button, bottom nav all correct) but Play dead at BOTH
+exact and +56 aim — compose-clickable gap wedge confirmed unchanged.
+boardgameclock: SKIP onboarding → NEW GAME → setup form (heavy
+overlap defects) → CONFIRM fires → player setup reached, but
+'Add a player' expandable dead. Regression sweep post-clippy-wave:
+gmdice/fossify.math boot PASS. SECUSO onboarding wedge fully gone
+family-wide (tapemeasure/aktivpause/battleship/foodtracker/sketching
+all render welcome pages).
+
+cont.9204 — regression sweep PASS post-clippy-wave: yatoo/voyager/
+onespend/superproductivity/opensecretsanta all boot with content.
+(First sweep used wrong package names — 449742-byte captures are the
+PKG_INVALID signature, not a regression.)
