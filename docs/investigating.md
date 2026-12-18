@@ -60442,3 +60442,5 @@ cont.9226 [probe-session] SECUSO ASYNC-WRITE WEDGE OPEN — sudoku GeneratorServ
 cont.9227 [probe-session] regression sweep 22/22 boot-ok on current main (post deepEquals #295 + fp pins): yatoo/voyager/onespend/superproductivity/opensecretsanta/hexodus/how2vote/leradar/subz/openear/boky/ghest/chogan/orrery/blackbox/gmdice/fossify.math/chess.clock/StudyDesk/hkTransport/zaksudoku/opensudoku — zero PKG_INVALID signatures, zero boot regressions in the verified capacitor/game/misc batch.
 
 cont.9227: OffsetDateTime ISO parse + epoch offset verified.
+
+cont.9228: dayofweek probe collided — removed.

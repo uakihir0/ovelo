@@ -13063,12 +13063,12 @@ mod odt_probe_tests {
 }
 
 #[cfg(test)]
-mod dow_probe_tests {
+mod ldw_probe_tests {
 
-    /// DayOfWeek oracle: MONDAY.getValue() == 1 and plus(2) wraps
-    /// cyclically — ISO-8601 day numbering.
+    /// LocalDate.getDayOfWeek oracle: 2024-01-15 is a Monday (1) —
+    /// the civil calendar computation is end-to-end correct.
     #[test]
-    fn probe_dayofweek_oracle() {
+    fn probe_localdate_dayofweek_oracle() {
         use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -13080,25 +13080,21 @@ mod dow_probe_tests {
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
         const DOW: &str = "Ljava/time/DayOfWeek;";
-        let r = crate::jdk::call(&mut vm, DOW, "of", "(I)Ljava/time/DayOfWeek;", &[V::I32(1)]);
-        let dow = match r {
+        let r = crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(1), V::I32(15)]);
+        let d = match r {
             Ok(Some(Some(v))) => v,
             other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))),
         };
+        let dw = crate::jdk::call(&mut vm, LD, "getDayOfWeek", "()Ljava/time/DayOfWeek;", &[d]);
+        let dow = match dw {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getDayOfWeek unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
         let gv = crate::jdk::call(&mut vm, DOW, "getValue", "()I", &[dow]);
         match gv {
-            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "monday is 1"),
-            other => panic!("getValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
-        }
-        let pl = crate::jdk::call(&mut vm, DOW, "plus", "(J)Ljava/time/DayOfWeek;", &[dow, V::I64(8)]);
-        let d8 = match pl {
-            Ok(Some(Some(v))) => v,
-            other => panic!("plus unresolved — non-vacuous: {}", matches!(other, Err(_))),
-        };
-        let gv2 = crate::jdk::call(&mut vm, DOW, "getValue", "()I", &[d8]);
-        match gv2 {
-            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "monday+8 wraps to tuesday"),
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "2024-01-15 is monday"),
             other => panic!("getValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
