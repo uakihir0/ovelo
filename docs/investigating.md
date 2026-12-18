@@ -59560,3 +59560,5 @@ unknown -1.
 cont.9127: column type fidelity verified — REAL/INTEGER exactness.
 
 cont.9128: cursor NULL detection verified — null distinct from zero.
+
+cont.9129: SQL LIKE verified — prefix wildcard exactness.
