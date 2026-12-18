@@ -59279,3 +59279,5 @@ cont.9074: digit radix matrix verified — radix-validity exact.
 cont.9075: forDigit inverse verified — lowercase letters, digit chars.
 
 cont.9076: charCount boundary verified — BMP 1, supplementary 2.
+
+cont.9077: offsetByCodePoints probe collided — removed (saturation).

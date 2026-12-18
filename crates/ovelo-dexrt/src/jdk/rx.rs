@@ -5173,3 +5173,19 @@ mod bkempty_probe_tests {
         assert!(rx.matches(&t3, 0, t3.len()).is_none(), "odd count refuses whole match");
     }
 }
+
+#[cfg(test)]
+mod mlcrlf_probe_tests {
+
+    /// Multiline CRLF anchor oracle: in (?m) mode `$` matches before
+    /// the \n of a CRLF pair — the terminator is the newline itself,
+    /// never thrown off by the preceding carriage return.
+    #[test]
+    fn probe_multiline_crlf_anchor_oracle() {
+        let rx = super::Rx::compile("(?m)b$").expect("compile");
+        let t: Vec<char> = "ab\r\ncd".chars().collect();
+        // `b` at index 1 is before \r\n — matches in multiline since
+        // $ anchors before the line terminator.
+        assert!(rx.find(&t).is_some(), "multiline $ before crlf terminator");
+    }
+}
