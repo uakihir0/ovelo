@@ -11543,13 +11543,36 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 Some(ft)
             }
             "createTempDirectory" => {
-                // java nio: unique real directory — crash-recovery scratch
-                // space and atomic-write staging both allocate here.
-                let prefix = sv(vm, args[0]).unwrap_or_else(|| "tmp".to_string());
-                let dir = args
-                    .get(1)
-                    .and_then(|v| stream_arg_path(vm, *v))
-                    .unwrap_or_else(|| "/data/local/ovelo/cache".to_string());
+                // java nio overloads come in BOTH orders:
+                //   createTempDirectory(String prefix, attrs...)
+                //   createTempDirectory(Path dir, String prefix, attrs...)
+                // Discriminate on the first argument's object shape — a
+                // genuine String means prefix-first, anything else (a
+                // Path host object) means dir-first. Reading them in one
+                // fixed order stringified the Path INTO the prefix and
+                // built scrambled root-anchored names like
+                // `_data_local_ovelo_cache_cache-<pid>-0`, landing temp
+                // output outside every FileProvider-configured root
+                // (at.tomtasche.reader's document cache chain).
+                let first_is_str = matches!(
+                    args.first().copied(),
+                    Some(V::Ref(h)) if matches!(vm.heap.get(h), Some(Obj::Str(_)))
+                );
+                let (prefix, dir) = if first_is_str {
+                    (
+                        sv(vm, args[0]).unwrap_or_else(|| "tmp".to_string()),
+                        "/data/local/ovelo/cache".to_string(),
+                    )
+                } else {
+                    (
+                        args.get(1)
+                            .and_then(|v| sv(vm, *v))
+                            .unwrap_or_else(|| "tmp".to_string()),
+                        args.first()
+                            .and_then(|v| stream_arg_path(vm, *v))
+                            .unwrap_or_else(|| "/data/local/ovelo/cache".to_string()),
+                    )
+                };
                 static NEXTD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
                 let n = NEXTD.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let safe = format!("{}-{}-{}", prefix, std::process::id(), n).replace('/', "_");
