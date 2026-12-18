@@ -59345,3 +59345,6 @@ not boundaries.
 
 cont.9094: bitset probe collided with a 13-probe cluster — removed
 (deep saturation).
+
+cont.9095: xpath count() implemented — nodeset cardinality for
+descendant shapes.

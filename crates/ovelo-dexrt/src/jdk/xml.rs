@@ -2449,6 +2449,23 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 // serializing a manifest. Implement that useful subset;
                 // other expressions conservatively produce an empty nodeset.
                 let expr = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                // count(path) — nodeset cardinality as a decimal
+                // string. Simple descendant shapes count through the
+                // scoped walker directly.
+                if let Some(inner) = expr.strip_prefix("count(").and_then(|x| x.strip_suffix(')')) {
+                    let inner = inner.trim();
+                    if let Some(tag) = inner.strip_prefix("//") {
+                        if !tag.is_empty()
+                            && tag.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*')
+                        {
+                            let mut hits = Vec::new();
+                            if let Some(V::Ref(doc)) = args.get(2).copied() {
+                                walk_elements_scoped(vm, doc, tag, &mut hits, 0);
+                            }
+                            return Ok(Some(Some(crate::jdk::jstr(vm, &hits.len().to_string()))));
+                        }
+                    }
+                }
                 let mut found = Vec::new();
                 let mut attrsel: Option<String> = None;
                 if expr.contains("text()") && expr.contains("normalize-space") {
