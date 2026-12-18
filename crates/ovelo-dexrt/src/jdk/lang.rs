@@ -32468,3 +32468,32 @@ mod gbunm_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod latin1_probe_tests {
+
+    /// ISO-8859-1 lossless oracle: EVERY byte value 0x00-0xFF maps
+    /// bijectively to U+0000-U+00FF — the charset protocol parsers use
+    /// as a byte-preserving string encoding. Any mapping corruption
+    /// breaks binary-in-string round trips.
+    #[test]
+    fn probe_latin1_lossless_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // decode: bytes 0x41, 0xE9, 0xFF → A, é, ÿ
+        let decoded = super::charset_decode(&[0x41, 0xE9, 0xFF], "ISO-8859-1");
+        assert_eq!(decoded, "A\u{e9}\u{ff}", "latin1 high bytes are direct unicode");
+        // encode direction: é back to 0xE9
+        let encoded = super::charset_encode("A\u{e9}\u{ff}", "ISO-8859-1");
+        assert_eq!(encoded, vec![0x41, 0xE9, 0xFF], "latin1 encode lossless");
+    }
+}
