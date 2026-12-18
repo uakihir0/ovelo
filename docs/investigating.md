@@ -57877,3 +57877,7 @@ cont.8832: utf-8 width oracle pin — astral 4-byte exact.
 Sleep-duration picker: default state 8h/0m. Three clickview "+" hits fired hit=true; minutes field advanced 0m → 30m with hours unchanged at 8h — consistent with exact 10-minute steps × 3 clicks (no drops). Input → arithmetic → UI commit chain. Previously only render-noted (cont.6083/6839); this upgrades it to interactive verification. Evidence: app-warpclock-incremented.
 
 cont.8833: case-insensitive class folding oracle pin.
+
+## cont.8787 pastebin wedge evidence — input chain perfect, async POST never commits
+
+com.anoopknr.pastebin: tapview "Your Code" resolved the EditText exactly, typed "ovelotest42" landed verbatim, clickview "PASTE !" hit=true twice — but no result ever appears (no toast/dialog/URL) after 30+s. Clean single-app demonstration: synchronous input chain fully working, asynchronous network POST result never commits back to UI. Same wedge family as deadhash/opencalculator.
