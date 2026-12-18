@@ -6401,3 +6401,40 @@ mod chf_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pctf_probe_tests {
+
+    /// NumberFormat.getPercentInstance oracle: formats fractions as
+    /// percentages — 0.5 renders "50%"-ish (the % sign present, digits
+    /// scaled by 100) — the percent contract.
+    #[test]
+    fn probe_percentformat_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const NF: &str = "Ljava/text/NumberFormat;";
+        let r = crate::jdk::call(&mut vm, NF, "getPercentInstance", "()Ljava/text/NumberFormat;", &[]);
+        let fmt = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getPercentInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let f = crate::jdk::call(&mut vm, NF, "format", "(D)Ljava/lang/String;", &[fmt, V::F64(0.5)]);
+        match f {
+            Ok(Some(Some(v))) => {
+                let s = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(s.contains("50"), "scaled by 100: {s:?}");
+                assert!(s.contains('%'), "percent sign: {s:?}");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
