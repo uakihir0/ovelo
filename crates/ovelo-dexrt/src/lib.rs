@@ -1934,21 +1934,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 // reference fires for every receiver class). Direct and
                 // static invokes are exact by construction; invoke-super
                 // (kind 1) is excluded entirely above.
-                let exact = if matches!(kind_tag, 0 | 4) {
-                    let rc = match vm.heap.get(h) {
-                        Some(Obj::Instance { class_idx, .. }) => Some(*class_idx),
-                        _ => None,
-                    };
-                    match rc {
-                        Some(ci) => matches!(
-                            vm.resolve_virtual(callee_midx, ci, true),
-                            Ok(loc) if loc.midx == callee_midx
-                        ),
-                        None => false,
-                    }
-                } else {
-                    true
-                };
+                let exact = fp_exact_dynamic(vm, callee_midx, kind_tag, h);
                 if exact {
                     if let Some(f) = vm.simple_getter_midx(callee_midx) {
                         let stored = match vm.heap.get(h) {
@@ -1978,21 +1964,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // AbstractList's override as resolvable.
             if swtm && fp == 89 && nargs == 2 && !null_receiver && kind_tag != 1 {
                 let h = raw[0] as u32;
-                let exact = if matches!(kind_tag, 0 | 4) {
-                    let rc = match vm.heap.get(h) {
-                        Some(Obj::Instance { class_idx, .. }) => Some(*class_idx),
-                        _ => None,
-                    };
-                    match rc {
-                        Some(ci) => matches!(
-                            vm.resolve_virtual(callee_midx, ci, true),
-                            Ok(loc) if loc.midx == callee_midx
-                        ),
-                        None => false,
-                    }
-                } else {
-                    true
-                };
+                let exact = fp_exact_dynamic(vm, callee_midx, kind_tag, h);
                 if exact
                     && matches!(
                         vm.heap.get(h),
@@ -2014,21 +1986,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // bit-identical once override-shadowing is excluded.
             if swtm && fp == 90 && nargs == 1 && !null_receiver && kind_tag != 1 {
                 let h = raw[0] as u32;
-                let exact = if matches!(kind_tag, 0 | 4) {
-                    let rc = match vm.heap.get(h) {
-                        Some(Obj::Instance { class_idx, .. }) => Some(*class_idx),
-                        _ => None,
-                    };
-                    match rc {
-                        Some(ci) => matches!(
-                            vm.resolve_virtual(callee_midx, ci, true),
-                            Ok(loc) if loc.midx == callee_midx
-                        ),
-                        None => false,
-                    }
-                } else {
-                    true
-                };
+                let exact = fp_exact_dynamic(vm, callee_midx, kind_tag, h);
                 if exact
                     && matches!(
                         vm.heap.get(h),
@@ -2042,6 +2000,63 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                         vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                     }
                     return aot_v_bits(V::I32(h as i32));
+                }
+            }
+            // fp==93 — System.arraycopy primitive envelope: identical
+            // primitive element types, fully in-bounds. The staging copy
+            // mirrors the host arm byte-for-byte including overlap-safe
+            // memmove ordering; every other shape falls through.
+            if swtm && fp == 93 && nargs == 5 {
+                let (sh, dh) = (raw[0] as u32, raw[2] as u32);
+                if sh != 0 && dh != 0 {
+                    let (spi, dpi, leni) = (raw[1] as i32, raw[3] as i32, raw[4] as i32);
+                    let meta = (|vm: &Vm| {
+                        let (selem, slen) = match vm.heap.get(sh) {
+                            Some(Obj::Array { elem, data, .. }) => (elem.clone(), data.len() as i64),
+                            _ => return None,
+                        };
+                        let (delem, dlen) = match vm.heap.get(dh) {
+                            Some(Obj::Array { elem, data, .. }) => (elem.clone(), data.len() as i64),
+                            _ => return None,
+                        };
+                        // primitive-only envelope: neither element type is
+                        // a reference type, and both are identical.
+                        let sref = selem.starts_with('L') || selem.starts_with('[');
+                        let dref = delem.starts_with('L') || delem.starts_with('[');
+                        if sref || dref || selem != delem {
+                            return None;
+                        }
+                        Some((slen, dlen))
+                    })(vm);
+                    if let Some((slen, dlen)) = meta {
+                        let in_bounds = spi >= 0
+                            && dpi >= 0
+                            && leni >= 0
+                            && spi as i64 + leni as i64 <= slen
+                            && dpi as i64 + leni as i64 <= dlen;
+                        if in_bounds {
+                            let (sp, dp, len) = (spi as usize, dpi as usize, leni as usize);
+                            let vals: Vec<V> = match vm.heap.get(sh) {
+                                Some(Obj::Array { data, .. }) => {
+                                    data.iter().skip(sp).take(len).copied().collect()
+                                }
+                                _ => vec![],
+                            };
+                            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(dh) {
+                                for (i, v) in vals.into_iter().enumerate() {
+                                    if dp + i < data.len() {
+                                        data[dp + i] = v;
+                                    }
+                                }
+                                fp_note(vm);
+                                #[cfg(test)]
+                                {
+                                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                                }
+                                return 0;
+                            }
+                        }
+                    }
                 }
             }
             if swtm && fp == 88 && nargs == 1 {
@@ -2117,7 +2132,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
             // fp==61 — AtomicInteger.get: same host-slot read shape as
             // fp45 intValue; non-slot or non-I32 receivers fall through.
-            if swtm && fp == 61 && nargs == 1 && !null_receiver {
+            if swtm && fp == 61 && nargs == 1 && !null_receiver && fp_exact_dynamic(vm, callee_midx, kind_tag, raw[0] as u32) {
                 if let Some(V::I32(x)) = lane_slot_read(vm, raw[0] as u32) {
                     fp_note(vm);
                     #[cfg(test)]
@@ -2129,7 +2144,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
             // fp==64 — AtomicReference.get: the same slot read, untyped —
             // aot_v_bits encodes refs and zero exactly as the typed path.
-            if swtm && fp == 64 && nargs == 1 && !null_receiver {
+            if swtm && fp == 64 && nargs == 1 && !null_receiver && fp_exact_dynamic(vm, callee_midx, kind_tag, raw[0] as u32) {
                 if let Some(v) = lane_slot_read(vm, raw[0] as u32) {
                     fp_note(vm);
                     #[cfg(test)]
@@ -2143,7 +2158,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // P_THREAD_TID on first query, so the lane only answers the
             // already-minted case; unminted receivers fall through and
             // the host mints exactly as before (bit-exact either way).
-            if swtm && fp == 62 && nargs == 1 && !null_receiver {
+            if swtm && fp == 62 && nargs == 1 && !null_receiver && fp_exact_dynamic(vm, callee_midx, kind_tag, raw[0] as u32) {
                 if let Some(V::I64(t)) = crate::jdk::pseudo_get(vm, raw[0] as u32, crate::jdk::P_THREAD_TID) {
                     fp_note(vm);
                     #[cfg(test)]
@@ -3061,6 +3076,29 @@ fn object_get_class_shared(vm: &mut Vm, this: V) -> V {
         return jdk::class_obj(vm, desc);
     }
     V::Ref(vm.class_mirror(ci))
+}
+
+/// Dynamic-resolution proof for virtual fastpath lanes: the callee midx
+/// at the trampoline is the STATIC callsite reference, so for
+/// virtual/interface kinds a receiver whose class overrides the method
+/// resolves elsewhere — a lane keyed on the reference would shadow that
+/// override (the gate-r86 silent-corruption mechanism). Host-backed
+/// receivers are minted by host code and cannot carry dex overrides;
+/// instance-backed receivers must resolve exactly. invoke-super is
+/// excluded outright, direct/static are exact by construction.
+fn fp_exact_dynamic(vm: &Vm, midx: u64, kind_tag: u64, h: u32) -> bool {
+    match kind_tag {
+        1 => false,
+        0 | 4 => match vm.heap.get(h) {
+            Some(Obj::Host { .. }) => true,
+            Some(Obj::Instance { class_idx, .. }) => matches!(
+                vm.resolve_virtual(midx, *class_idx, true),
+                Ok(loc) if loc.midx == midx
+            ),
+            _ => false,
+        },
+        _ => true,
+    }
 }
 
 fn aot_v_bits(v: V) -> i64 {
@@ -13975,6 +14013,13 @@ impl Vm {
         }
         if s.0 == "Ljava/lang/Object;" && s.1 == "hashCode" && s.2 == "()I" {
             return 90;
+        }
+        // System.arraycopy: static, so no dispatch shadowing is possible;
+        // the lane replicates the primitive same-type in-bounds memmove
+        // exactly and leaves every throw contract to the host arm
+        // (feeder ~22k/window miss family).
+        if s.0 == "Ljava/lang/System;" && s.1 == "arraycopy" && s.2 == "(Ljava/lang/Object;ILjava/lang/Object;II)V" {
+            return 93;
         }
         // SfKind family (encoded 20+kind) — same order as the original memo.
         // TAG SPACE RESERVATION: fp 21..=31 belong to this family
@@ -56004,6 +56049,34 @@ mod aot_invoke_tests {
         };
         assert_eq!(tag("Ljava/lang/Object;", "equals"), 89, "fp89 allocation");
         assert_eq!(tag("Ljava/lang/Object;", "hashCode"), 90, "fp90 allocation");
+    }
+
+    #[test]
+    fn aot_fp_stage25_arraycopy_tag() {
+        let classes: Vec<C> = vec![C {
+            ext: false,
+            class: "Ljava/lang/System;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "arraycopy",
+                lits: &[],
+                ret: "V",
+                params: &["Ljava/lang/Object;", "I", "Ljava/lang/Object;", "I", "I"],
+                is_virtual: false,
+                regs: 5,
+                ins: 5,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        }];
+        let (bytes, ix) = build(&classes);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let m = ix.m("Ljava/lang/System;", "arraycopy");
+        assert_eq!(vm.fastpath_of(crate::gx(0, m)), 93, "fp93 allocation");
     }
 
     #[test]
