@@ -7248,6 +7248,19 @@ fn print_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Optio
             if let Some(&V::Ref(w)) = args.get(1) {
                 pseudo_set(vm, h_of(args[0]), P_DATA, V::Ref(w));
             }
+            // PrintStream(out, autoflush, charsetName) — capture the
+            // encoding: the chain lookup in push_strbuf keys on
+            // P_WRITER_CS, and the constructor never planted it before
+            // (defect #309), so every non-utf8 print wrote mojibake.
+            if args.len() > 3 {
+                if let Some(cs_v) = args.get(3).copied() {
+                    let cs_name = v_to_s(vm, cs_v);
+                    if !cs_name.is_empty() && cs_supported(&cs_name) {
+                        let cs_h = jstr(vm, &cs_name);
+                        pseudo_set(vm, h_of(args[0]), P_WRITER_CS, cs_h);
+                    }
+                }
+            }
             Some(None)
         }
         _ => None,
@@ -69558,5 +69571,50 @@ mod isrcs_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 'A' as i32, "decoded char"),
             other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
+    }
+}
+
+#[cfg(test)]
+mod pscs_probe_tests {
+
+    /// PrintStream(stream, autoflush, charset) oracle: println text
+    /// encodes through the named charset — UTF-16BE emits wide bytes.
+    #[test]
+    fn probe_printstream_charset_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const PS: &str = "Ljava/io/PrintStream;";
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let _ = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        let cs = crate::jdk::jstr(&mut vm, "UTF-16BE");
+        let ps = crate::jdk::host(&mut vm, PS, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, PS, "<init>", "(Ljava/io/OutputStream;ZLjava/lang/String;)V", &[ps, baos, V::I32(1), cs]);
+        assert!(cr.is_ok(), "constructs");
+        let js = crate::jdk::jstr(&mut vm, "A");
+        let _ = crate::jdk::call(&mut vm, PS, "print", "(Ljava/lang/String;)V", &[ps, js]);
+        let _ = crate::jdk::call(&mut vm, PS, "flush", "()V", &[ps]);
+        let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        let arr = match tb {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        if let V::Ref(h) = arr {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                let got: Vec<i32> = data.iter().map(|v| crate::jdk::i32v(*v) & 0xff).collect();
+                assert_eq!(got, vec![0, 0x41], "utf16be encoded");
+                return;
+            }
+        }
+        panic!("byte array unreadable");
     }
 }

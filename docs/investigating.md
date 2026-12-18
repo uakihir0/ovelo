@@ -60639,3 +60639,5 @@ cont.9295: getBytes(charset) encode verified — charset conversion lanes consis
 cont.9296: OutputStreamWriter charset encoding verified.
 
 cont.9297: defect #308 — InputStreamReader's charset constructor argument was never read: every arm decoded lossy UTF-8, so InputStreamReader(stream, "UTF-16BE"/"Shift_JIS") produced NULs/mojibake for all non-UTF8 text (properties files, csv imports, hsqldb scripts in non-default encodings). Fixed: charset extracted and applied in all three materialization arms.
+
+cont.9298: defect #309 — PrintStream(out, autoflush, charsetName) never captured the encoding: prints wrote raw utf-8 regardless of declared charset. Fixed by planting P_WRITER_CS in print_call's init arm (the io::call constructor arms never fire for PrintStream — print_call routes first; process lesson: constructor interception for the print family lives in print_call, not the io constructor chain). print lanes 23 green.
