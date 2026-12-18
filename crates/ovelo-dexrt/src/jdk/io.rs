@@ -4459,6 +4459,8 @@ pub(crate) fn call(
         || class == "Landroid/util/Base64;"
     {
         base64_call(vm, name, args)
+    } else if class == "Ljava/util/HexFormat;" {
+        hexformat_call(vm, name, args)?
     } else if class == "Ljava/util/Formatter;"
         || class == "Ljava/util/Scanner;"
         || class == "Ljava/util/Locale;"
@@ -23155,6 +23157,90 @@ fn b64w_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
             _ => return Ok(None),
         }
     })
+}
+
+fn hexformat_call(vm: &mut Vm, name: &str, args: &[V]) -> crate::Rt<Option<Option<V>>> {
+    const HEXD: &str = "Ljava/util/HexFormat;";
+    let delimiter_of = |vm: &Vm, h: u32| -> String {
+        match vm.heap.get(h) {
+            Some(Obj::Host {
+                state: HostState::StrBuf(d),
+                desc,
+                ..
+            }) if desc == HEXD => d.clone(),
+            _ => String::new(),
+        }
+    };
+    match name {
+        "of" => Ok(Some(Some(host(vm, HEXD, HostState::StrBuf(String::new()))))),
+        "ofDelimiter" => {
+            let d = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            Ok(Some(Some(host(vm, HEXD, HostState::StrBuf(d)))))
+        }
+        "formatHex" => {
+            let hf = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let data = match args.get(1).copied().unwrap_or(V::Ref(0)) {
+                V::Ref(h) => match vm.heap.get(h) {
+                    Some(Obj::Array { data, .. }) => {
+                        data.iter().map(|v| i32v(*v) as u8).collect::<Vec<u8>>()
+                    }
+                    _ => vec![],
+                },
+                _ => vec![],
+            };
+            let (mut lo, mut hi) = (0usize, data.len());
+            if args.len() >= 4 {
+                lo = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                hi = i32v(args.get(3).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                hi = hi.min(data.len());
+                lo = lo.min(hi);
+            }
+            let delim = delimiter_of(vm, hf);
+            let mut out = String::new();
+            for (i, b) in data[lo..hi].iter().enumerate() {
+                if i > 0 && !delim.is_empty() {
+                    out.push_str(&delim);
+                }
+                out.push_str(&format!("{b:02x}"));
+            }
+            Ok(Some(Some(jdynstr(vm, &out))))
+        }
+        "parseHex" => {
+            let hf = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let mut text = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let delim = delimiter_of(vm, hf);
+            if !delim.is_empty() {
+                text = text.replace(&delim, "");
+            }
+            if args.len() >= 4 {
+                let lo = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                let hi = i32v(args.get(3).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                let hi = hi.min(text.len());
+                let lo = lo.min(hi);
+                text = text[lo..hi].to_string();
+            }
+            if !text.len().is_multiple_of(2) || !text.chars().all(|c| c.is_ascii_hexdigit()) {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    "invalid hexadecimal input string",
+                ));
+            }
+            let mut bytes = Vec::with_capacity(text.len() / 2);
+            let tb = text.as_bytes();
+            for pair in tb.chunks(2) {
+                let hi = (pair[0] as char).to_digit(16).unwrap_or(0) as u8;
+                let lo = (pair[1] as char).to_digit(16).unwrap_or(0) as u8;
+                bytes.push((hi << 4) | lo);
+            }
+            Ok(Some(Some(byte_arr(vm, &bytes))))
+        }
+        "toHexDigits" => {
+            let b = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as u8;
+            Ok(Some(Some(jdynstr(vm, &format!("{b:02x}")))))
+        }
+        "isHexFormat" => Ok(Some(Some(V::I32(1)))),
+        _ => Ok(None),
+    }
 }
 
 fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
