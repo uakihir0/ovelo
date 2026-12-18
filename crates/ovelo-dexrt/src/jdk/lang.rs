@@ -32235,7 +32235,7 @@ mod radix_probe_tests {
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const INT: &str = "Ljava/lang/Integer;";
-        let parse = |vm: &mut crate::Vm, t: &str, radix: i32| -> crate::jdk::R {
+        let parse = |vm: &mut crate::Vm, t: &str, radix: i32| -> Result<Option<Option<crate::V>>, crate::E> {
             let js = crate::jdk::jstr(vm, t);
             crate::jdk::call(vm, INT, "parseInt", "(Ljava/lang/String;I)I", &[js, V::I32(radix)])
         };

@@ -58961,3 +58961,6 @@ without throwing (ParsePosition is the strict variant).
 ## cont.8991 REGRESSION PIN — fresh binary (post-00:16 commits): F-Droid dies in composition with AnimatedSceneKey NoSuchElementException, 2/2 repro
 
 F-Droid with binary built 02:30 (includes lane commits since Dec 18 00:16: array covariance #286, zipentry #287-289, fp lane stage 20 Object.equals/hashCode identity lanes): Discover never renders — screen stays blank white and log shows 'ComposeInternal Error was captured in composition. Ljava/util/NoSuchElementException;: Key AnimatedSceneKey(clazz=class org.fdroid.ui.navigation.ResponsiveNavigationScene...'. Reproducible 2/2 boots. The 00:16 binary boots the same app data fine (full Discover/search/detail verified earlier this window). Suspect the fp-lane stage-20 Object.equals/hashCode identity change or array covariance — navigation3 Scene keys are data objects keyed by equality; a broken equals/hashCode contract on key classes exactly produces 'Key X not found' in scene lookups. HIGH PRIORITY — regression on a verified app.
+
+cont.9015: radix-parse matrix verified — radix-36 letters, negative hex,
+beyond-radix rejection, overflow boundary exactness.
