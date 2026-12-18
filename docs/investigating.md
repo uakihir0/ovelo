@@ -58414,3 +58414,7 @@ Also: xpath attribute-predicate pin (`//item[@k='v2']`) passes.
 - gal.sli.singal: dictionary UI renders (Dicionario SinGal, search box). INPUT CHAIN WORKS — "casa" typed into the box lands exactly. But no search results ever render — dictionary DB either not loaded or query chain wedged. Not counted (input positive, output negative).
 - dev.melonpan.kotori: GPS speedometer renders correctly with all fields empty/0 — correct-negative without GPS hardware.
 - fr.pierre.randogpx: blank. fr.bux.rollingdashboard: renders but needs account config. io.github.dkter.aaaaa: broken-layout keyboard test app. dev.davidv.translator: NO-WINDOW boot.
+
+cont.8950: defect #279 — XPath positional predicates `tag[N]` silently
+matched nothing (the bracket chars failed segment validation). Now
+1-based positional filtering among same-named siblings per XPath 1.0.
