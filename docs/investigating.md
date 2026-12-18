@@ -59471,3 +59471,5 @@ muestras de mala educación."). NOTE: row clicks needed the +56px
 hit-frame offset (bottom-ish list rows). Evidence:
 app-jergascolombia-definition-3eabb5856.png. usbDeviceEnumerator/nicotind
 batch-probe caps in /tmp (bp2-*) — unchecked.
+
+cont.9111: Math.pow matrix verified — integer powers exact, 0^0=1.

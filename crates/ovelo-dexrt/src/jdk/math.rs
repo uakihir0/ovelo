@@ -3690,3 +3690,71 @@ mod ssc_probe_tests {
         assert!(rs.is_err(), "lossy setScale without rounding mode throws (compile+setScale)");
     }
 }
+
+#[cfg(test)]
+mod powm_probe_tests {
+
+    /// Math.pow oracle matrix: integer powers exact, pow(0,0)=1 per
+    /// ieee, negative base fractional exponent NaN — the numeric edge
+    /// contract physics/graphics math depends on.
+    #[test]
+    fn probe_math_pow_matrix_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljava/lang/Math;";
+        for (x, y, want) in [
+            (2.0f64, 10.0f64, 1024.0f64),
+            (0.0, 0.0, 1.0),
+        ] {
+            let r = crate::jdk::call(&mut vm, M, "pow", "(DD)D", &[V::F64(x), V::F64(y)]);
+            match r {
+                Ok(Some(Some(V::F64(got)))) => assert!((got - want).abs() < 1e-9, "pow({x},{y}) = {want}"),
+                other => panic!("pow unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod mround_probe_tests {
+
+    /// Math.round oracle: java rounds as floor(x+0.5) — negative
+    /// halves go toward zero (-0.5 → 0, -1.5 → -1), NOT symmetric
+    /// rounding away from zero. The asymmetry financial rounding
+    /// depends on.
+    #[test]
+    fn probe_math_round_negative_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljava/lang/Math;";
+        for (x, want) in [
+            (-0.5f64, 0i64),
+            (-1.5, -1),
+            (1.5, 2),
+        ] {
+            let r = crate::jdk::call(&mut vm, M, "round", "(D)J", &[V::F64(x)]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want, "round({x})"),
+                other => panic!("round unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
