@@ -4460,8 +4460,6 @@ pub(crate) fn call(
     {
         base64_call(vm, name, args)
     } else if class == "Ljava/util/HexFormat;" {
-        hexformat_call(vm, name, args)
-    } else if class == "Ljava/util/HexFormat;" {
         hexformat_call(vm, name, args)?
     } else if class == "Ljava/util/Formatter;"
         || class == "Ljava/util/Scanner;"
@@ -23159,72 +23157,6 @@ fn b64w_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
             _ => return Ok(None),
         }
     })
-}
-
-/// java.util.HexFormat — java 17 hex utility. Delimiter/prefix/suffix
-/// carriers use the StrBuf flavor slot for the delimiter string.
-fn hexformat_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
-    match name {
-        "of" | "ofDelimiter" => {
-            let delim = if name == "ofDelimiter" {
-                sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default()
-            } else {
-                String::new()
-            };
-            Some(Some(host(vm, "Ljava/util/HexFormat;", HostState::StrBuf(delim))))
-        }
-        "formatHex" => {
-            // formatHex(byte[]) — lowercase pairs with the delimiter
-            // interleaved when set.
-            let delim = match args.first() {
-                Some(V::Ref(h)) => match vm.heap.get(*h) {
-                    Some(Obj::Host {
-                        state: HostState::StrBuf(d),
-                        ..
-                    }) => d.clone(),
-                    _ => String::new(),
-                },
-                _ => String::new(),
-            };
-            let mut out = String::new();
-            if let Some(V::Ref(ah)) = args.get(1) {
-                if let Some(Obj::Array { data, .. }) = vm.heap.get(*ah) {
-                    for (i, x) in data.iter().enumerate() {
-                        if i > 0 {
-                            out.push_str(&delim);
-                        }
-                        out.push_str(&format!("{:02x}", i64v(*x) as u8));
-                    }
-                }
-            }
-            Some(Some(jstr(vm, &out)))
-        }
-        "parseHex" => {
-            // parseHex(CharSequence) — strict pairs, hex digits only;
-            // IllegalArgumentException on malformed input.
-            let t = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
-            let t = t.replace(':', ""); // delimiter-agnostic subset
-            if t.len() % 2 != 0 || !t.chars().all(|c| c.is_ascii_hexdigit()) {
-                vm.host_throw_builtin(
-                    "Ljava/lang/IllegalArgumentException;",
-                    "malformed hex string",
-                );
-                return Some(None);
-            }
-            let mut out = Vec::new();
-            let chars: Vec<char> = t.chars().collect();
-            for pair in chars.chunks(2) {
-                let byte = u8::from_str_radix(&pair.iter().collect::<String>(), 16).unwrap_or(0);
-                out.push(V::I32(byte as i8 as i32));
-            }
-            Some(Some(arr(vm, "B", out)))
-        }
-        "toHexDigits" => {
-            let b = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u8;
-            Some(Some(jstr(vm, &format!("{b:02x}"))))
-        }
-        _ => None,
-    }
 }
 
 fn hexformat_call(vm: &mut Vm, name: &str, args: &[V]) -> crate::Rt<Option<Option<V>>> {

@@ -29743,3 +29743,42 @@ mod whm_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod crev_probe_tests {
+
+    /// Collections.reverseOrder oracle: the comparator inverts natural
+    /// ordering — sort with it yields descending, the comparator
+    /// contract everywhere sorting appears.
+    #[test]
+    fn probe_collections_reverseorder_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/util/Collections;";
+        const CMP: &str = "Ljava/util/Comparator;";
+        let r = crate::jdk::call(&mut vm, C, "reverseOrder", "()Ljava/util/Comparator;", &[]);
+        let cmp = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("reverseOrder unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        // compare(2,1) under reverseOrder must be NEGATIVE (2 sorts first)
+        let i2 = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(2)]);
+        let i1 = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(1)]);
+        if let (Ok(Some(Some(a))), Ok(Some(Some(b)))) = (i2, i1) {
+            let cr = crate::jdk::call(&mut vm, CMP, "compare", "(Ljava/lang/Object;Ljava/lang/Object;)I", &[cmp, a, b]);
+            match cr {
+                Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "reversed: 2 before 1"),
+                other => panic!("compare unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

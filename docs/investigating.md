@@ -60018,3 +60018,7 @@ clock (advances while watching), text input works, but station
 autocomplete never appears after typing — lookup API call wedged or
 debounce never fires. Worth retesting when webview network/timer
 lanes land.
+
+cont.9174: cross-session HexFormat collision resolved — both sessions
+implemented it; kept theirs (Rt-error lane with delimiter carrier),
+dropped my Option-shaped duplicate + its shadowing dispatch arm.
