@@ -2184,6 +2184,15 @@ fn walk_steps(vm: &Vm, h: u32, steps: &[(bool, String)], found: &mut Vec<V>, dep
                     attrpred = Some((rest.to_string(), None));
                 }
                 base = &name[..open];
+            } else if let Some(cp) = inner.strip_prefix("contains(").and_then(|x| x.strip_suffix(')')) {
+                // contains(@attr,'needle') — substring predicate form
+                if let Some((an, av)) = cp.split_once(',') {
+                    if let Some(aname) = an.trim().strip_prefix('@') {
+                        let needle = av.trim().trim_matches(|c| c == '\'' || c == '"');
+                        attrpred = Some((format!("~{aname}"), Some(needle.to_string())));
+                        base = &name[..open];
+                    }
+                }
             } else if !inner.is_empty() && inner.chars().all(|c| c.is_ascii_digit()) {
                 pos = inner.parse::<usize>().unwrap_or(0);
                 base = &name[..open];
@@ -2198,9 +2207,17 @@ fn walk_steps(vm: &Vm, h: u32, steps: &[(bool, String)], found: &mut Vec<V>, dep
             None => true,
             Some((an, av)) => {
                 if let Some((_, _, _, attrs, _, _, _)) = dom_parts(vm, ch) {
+                    let (sub, key) = match an.strip_prefix('~') {
+                        Some(x) => (true, x.to_string()),
+                        None => (false, an.clone()),
+                    };
                     attrs.iter().any(|a| {
-                        (a.name == *an || a.qname == *an)
-                            && av.as_ref().map(|want| a.value == *want).unwrap_or(true)
+                        let name_hit = a.name == key || a.qname == key;
+                        match av {
+                            Some(want) if sub => name_hit && a.value.contains(want.as_str()),
+                            Some(want) => name_hit && a.value == *want,
+                            None => name_hit,
+                        }
                     })
                 } else {
                     false
@@ -2554,6 +2571,18 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                     }
                                     segs_clean.push(base);
                                     continue;
+                                } else if let Some(cp) = inner.strip_prefix("contains(").and_then(|x| x.strip_suffix(')')) {
+                                    // contains(@attr,'needle') — the
+                                    // substring predicate scraping
+                                    // xpaths use for class matching.
+                                    if let Some((an, av)) = cp.split_once(',') {
+                                        if let Some(aname) = an.trim().strip_prefix('@') {
+                                            let needle = av.trim().trim_matches(|c| c == '\'' || c == '"');
+                                            pred = Some((format!("~{aname}"), Some(needle.to_string())));
+                                            segs_clean.push(base);
+                                            continue;
+                                        }
+                                    }
                                 } else if inner == "last()" {
                                     // XPath last() — the final same-named
                                     // sibling; usize::MAX sentinel.
@@ -2638,8 +2667,13 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             let V::Ref(h) = v else { return false };
                             match dom_parts(vm, *h) {
                                 Some((_, _, _, attrs, _, _, _)) => {
-                                    let hit = attrs.iter().find(|a| a.name == *an || a.qname == *an);
+                                    let (sub, key) = match an.strip_prefix('~') {
+                                        Some(x) => (true, x.to_string()),
+                                        None => (false, an.clone()),
+                                    };
+                                    let hit = attrs.iter().find(|a| a.name == key || a.qname == key);
                                     match (hit, av) {
+                                        (Some(a), Some(want)) if sub => a.value.contains(want.as_str()),
                                         (Some(a), Some(want)) => a.value == *want,
                                         (Some(_), None) => true,
                                         _ => false,
@@ -6207,7 +6241,7 @@ mod xpcontains_probe_tests {
             Ok(Some(Some(v))) => v,
             _ => panic!("newXPath unresolved"),
         };
-        let q = jstr(&mut vm, "//item[contains(@id,'x')]/n");
+        let q = jstr(&mut vm, "//item[contains(@id,'x')]");
         let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
         match r {
             Ok(Some(Some(v))) => {

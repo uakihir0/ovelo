@@ -59302,3 +59302,6 @@ Installed-apps inventory chain exact: enumerates 2156 packages — ground-truth 
 cont.8047 (line ~52076) already recorded "APPSHELF VERIFIED system-integration (app 80)" — the entry used the shorthand APPSHELF without the full package name io.github.xtratter.appshelf, so the unprobed-scan (which greps package names) missed it and I counted it again as 228. Count reverts to 227. The fresh evidence screenshots stay in the repo as regression-pass evidence (the enumeration chain still exact at 2156/2156 on current main). Scan rule tightened: match the shorthand after the last package segment too, not only the full package id. Remaining assistral: terms sheet dismiss fired but content is a remote WebView wrapper — not countable. meshkachoutility: ESC kills the root activity before the notice dialog is consumable — pinned.
 
 cont.9083: \R linebreak class verified — crlf as unit, lone cr/lf.
+
+cont.9084: xpath contains() implemented in both arms —
+`//item[contains(@id,'x')]` substring predicates.
