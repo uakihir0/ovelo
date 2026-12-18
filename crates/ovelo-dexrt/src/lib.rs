@@ -1198,7 +1198,16 @@ fn lane_slot_read(vm: &Vm, h: u32) -> Option<V> {
 }
 
 fn lane_str_handle(vm: &Vm, h: u32) -> u32 {
-    if matches!(vm.heap.get(h), Some(Obj::Instance { .. })) {
+    // Instance AND Host receivers: s_d extracts string content for both
+    // shapes through the same fields[P_DATA] recursion (host-minted
+    // java.lang.String objects are Host+Empty with the content string in
+    // P_DATA — the dominant feeder charAt receiver shape). Normalizing
+    // only when the target is directly an Obj::Str keeps multi-level
+    // chains on the exact host path.
+    if matches!(
+        vm.heap.get(h),
+        Some(Obj::Instance { .. }) | Some(Obj::Host { .. })
+    ) {
         if let Some(V::Ref(bh)) = jdk::pseudo_get(vm, h, jdk::P_DATA) {
             if matches!(vm.heap.get(bh), Some(Obj::Str(_))) {
                 return bh;
@@ -58130,6 +58139,92 @@ mod aot_invoke_tests {
         assert_eq!(
             vm.aot_fp_lane_hits.get(), 2,
             "host-backed java.lang.String receivers must convert through fp19/fp46"
+        );
+    }
+
+    #[test]
+    fn aot_fp_stage39_host_empty_pdata_string_lane() {
+        // Host-minted java.lang.String objects are Host+Empty with the
+        // content in the P_DATA pseudo slot (the dominant feeder charAt
+        // receiver shape — probe evidence: every fp19 miss was host-empty
+        // desc String). lane_str_handle must normalize Host receivers
+        // exactly as s_d resolves them, or no string lane ever converts
+        // the shape.
+        method_flags("Ljava/lang/String;", "charAt", 0x1);
+        method_flags("LFp39Runner;", "callCharAt", 0x9);
+        let string_stub = C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "charAt",
+                lits: &[],
+                ret: "C",
+                params: &["I"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp39Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "callCharAt",
+                lits: &[],
+                ret: "I",
+                params: &["Ljava/lang/String;", "I"],
+                is_virtual: false,
+                regs: 3,
+                ins: 2,
+                outs: 2,
+                insns: vec![
+                    0x206e, 0x9999, 0x0021, // invoke-virtual {v1, v2}, String;.charAt
+                    0x000a,
+                    0x000f,
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[string_stub, runner]);
+        let cam = ix.m("Ljava/lang/String;", "charAt") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x9999 {
+                bytes[i..i + 2].copy_from_slice(&cam.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 1, "runner must compile");
+        let hoststr = jdk::host(
+            &mut vm,
+            "Ljava/lang/String;",
+            crate::value::HostState::Empty,
+        );
+        let V::Ref(hoststr) = hoststr else { panic!("host string ref") };
+        let content = jdk::jdynstr(&mut vm, "hello");
+        jdk::pseudo_set(&mut vm, hoststr, jdk::P_DATA, content);
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let rc = vm.run("LFp39Runner;", "callCharAt", &[V::Ref(hoststr), V::I32(1)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(
+            matches!(rc, Ok(Some(V::I32(101)))),
+            "host-empty P_DATA charAt(1)=e: {rc:?}"
+        );
+        assert_eq!(
+            vm.aot_fp_lane_hits.get(), 1,
+            "host-empty P_DATA-backed java.lang.String must convert through fp19"
         );
     }
 
