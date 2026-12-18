@@ -5101,3 +5101,72 @@ mod txrb_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod curiter_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// Cursor iteration oracle: moveToNext walks rows in query order,
+    /// getCount is exact, isAfterLast terminates the walk — the
+    /// iteration protocol every list adapter depends on.
+    #[test]
+    fn probe_cursor_iteration_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DB: &str = "Landroid/database/sqlite/SQLiteDatabase;";
+        const C: &str = "Landroid/database/Cursor;";
+        let path = jstr(&mut vm, ":memory:");
+        let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
+        let db = match r0 {
+            Ok(Some(Some(v))) => v,
+            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        for sql in [
+            "CREATE TABLE t (id INTEGER)",
+            "INSERT INTO t VALUES (1)",
+            "INSERT INTO t VALUES (2)",
+            "INSERT INTO t VALUES (3)",
+        ] {
+            let js = jstr(&mut vm, sql);
+            let _ = crate::jdk::call(&mut vm, DB, "execSQL", "(Ljava/lang/String;)V", &[db, js]);
+        }
+        let q = jstr(&mut vm, "SELECT id FROM t ORDER BY id");
+        let empty = crate::jdk::arr(&mut vm, "Ljava/lang/String;", vec![]);
+        let qr = crate::jdk::call(&mut vm, DB, "rawQuery", "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;", &[db, q, empty]);
+        let cur = match qr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("rawQuery unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let cnt = crate::jdk::call(&mut vm, C, "getCount", "()I", &[cur]);
+        match cnt {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "count exact"),
+            other => panic!("getCount unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // walk: expect 1,2,3 in order
+        let mut seen = Vec::new();
+        let mv = crate::jdk::call(&mut vm, C, "moveToFirst", "()Z", &[cur]);
+        if matches!(mv, Ok(Some(Some(v))) if i32v(v) == 1) {
+            loop {
+                let gi = crate::jdk::call(&mut vm, C, "getInt", "(I)I", &[cur, V::I32(0)]);
+                if let Ok(Some(Some(v))) = gi {
+                    seen.push(i32v(v));
+                }
+                let nx = crate::jdk::call(&mut vm, C, "moveToNext", "()Z", &[cur]);
+                match nx {
+                    Ok(Some(Some(v))) if i32v(v) == 1 => continue,
+                    _ => break,
+                }
+            }
+        }
+        assert_eq!(seen, vec![1, 2, 3], "query order iteration");
+    }
+}

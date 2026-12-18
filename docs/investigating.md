@@ -59551,3 +59551,5 @@ yacguide: boot stalls pre-window. TTime: severe layout overlap.
 CENSUS: unprobed remainder after exclusion filtering is 203, almost
 all system/IME/hardware/network-account-bound — probe vein exhausted;
 count growth is wedge-gated.
+
+cont.9125: cursor iteration verified — query-order walk, exact count.
