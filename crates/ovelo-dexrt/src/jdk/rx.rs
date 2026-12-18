@@ -5135,3 +5135,21 @@ mod bkrefval_probe_tests {
         assert!(super::Rx::compile("\\1").is_err(), "orphan backref rejected at compile");
     }
 }
+
+#[cfg(test)]
+mod qopen_probe_tests {
+
+    /// Open-quote oracle: `\Q` without `\E` quotes everything to the
+    /// pattern end in java — never an error, never a partial quote.
+    #[test]
+    fn probe_open_quote_oracle() {
+        let rx = match super::Rx::compile("x\\Qa.b") {
+            Ok(r) => r,
+            Err(e) => panic!("open quote must compile: {e}"),
+        };
+        let t: Vec<char> = "xa.b".chars().collect();
+        assert!(rx.matches(&t, 0, t.len()).is_some(), "quoted tail literal");
+        let t2: Vec<char> = "xaXb".chars().collect();
+        assert!(rx.matches(&t2, 0, t2.len()).is_none(), "quoted dot is literal");
+    }
+}

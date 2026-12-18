@@ -6057,3 +6057,33 @@ mod xpamid_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod xfuzz_probe_tests {
+
+    /// XML adversarial parse fuzz: malformed/truncated/entity-bomb-ish
+    /// inputs must never panic the parser — they either parse or yield
+    /// malformed events, never crash the runtime.
+    #[test]
+    fn probe_xml_adversarial_fuzz() {
+        let inputs = [
+            "<",
+            "<r>",
+            "</r>",
+            "<r a=",
+            "<r><!-- unterminated",
+            "<![CDATA[",
+            "&lt;",
+            "<r>&#xD800;</r>",
+            "<r><![CDATA[x]]",
+            "\u{feff}<r/>",
+            "<r><r><r><r><r><r><r><r><r><r>",
+            "<r a='1' a='2'/>",
+            "<r>\u{0}</r>",
+        ];
+        for inp in inputs {
+            // must never panic
+            let _ = super::parse_text_xml(inp);
+        }
+    }
+}

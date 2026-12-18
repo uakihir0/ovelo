@@ -59191,3 +59191,5 @@ compile time — AST validation pass added.
 cont.9051: defect #291 oracle correction merged — the prior test's
 compile-but-never-match expectation reflected OpenJDK-era reading;
 android-correct (ICU) is compile-time rejection. 42 rx tests green.
+
+cont.9052: open-ended \Q quote verified — extends to pattern end.
