@@ -59462,3 +59462,12 @@ app-hktransport-route-eta-5d427d0af.png.
 
 cont.9110: SimpleDateFormat UTC exactness verified — 24h wall hour
 exact under pinned UTC.
+
+cont.9102: VERIFIED app.tujice.jergasColombia (app 230) at 3eabb5856 —
+Colombian slang dictionary: menu → Palabras → alphabetized word list
+(A-section slang terms render) → row click EXPANDS inline definition
+accordion ("arrabalero" → "Persona que en su porte o modales da
+muestras de mala educación."). NOTE: row clicks needed the +56px
+hit-frame offset (bottom-ish list rows). Evidence:
+app-jergascolombia-definition-3eabb5856.png. usbDeviceEnumerator/nicotind
+batch-probe caps in /tmp (bp2-*) — unchecked.
