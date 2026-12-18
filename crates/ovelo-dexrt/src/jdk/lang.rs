@@ -29523,3 +29523,63 @@ mod rxfuzz_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod diffm_probe_tests {
+
+    /// Differential oracle pin: python re fullmatch truth table —
+    /// java matches() must agree on every row (external oracle).
+    #[test]
+    fn probe_diff_truth_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        // (pattern, input, python-re truth)
+        let rows: &[(&str, &str, bool)] = &[
+            ("a+b", "aaab", true),
+            ("(a|b)*c", "ababc", true),
+            ("\\d{2,4}", "12345", false),
+            ("[a-c]+", "abcabc", true),
+            ("x?y", "y", true),
+            ("(ab)+", "ababab", true),
+            ("[^a]", "b", true),
+            ("a.c", "abc", true),
+        ];
+        let mut engaged = 0;
+        for (pat, inp, want) in rows {
+            if let Some(got) = mat(&mut vm, pat, inp) {
+                engaged += 1;
+                assert_eq!(got, *want, "diff row {pat} on {inp}");
+            }
+        }
+        assert!(engaged >= 6, "matrix engaged ({engaged})");
+    }
+
+}

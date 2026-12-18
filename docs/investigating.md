@@ -58068,3 +58068,5 @@ cont.8888: LocalDateTime minute rollover oracle pin.
 cont.8889: java identifier oracle pin.
 
 cont.8890: charAt boundary oracle pin.
+
+cont.8891: regex compile fuzz lane — 120 rounds no panic.
