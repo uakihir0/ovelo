@@ -9257,3 +9257,40 @@ mod b64mime_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod b64url_probe_tests {
+
+    /// Base64 URL-alphabet oracle: bytes 0xFB 0xFF encode with '-'/'_'
+    /// not '+'/'/' — JWT segments depend on the exact substitution.
+    #[test]
+    fn probe_base64_url_alphabet_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B64: &str = "Ljava/util/Base64;";
+        let er = crate::jdk::call(&mut vm, B64, "getUrlEncoder", "()Ljava/util/Base64$Encoder;", &[]);
+        let enc = match er {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getUrlEncoder unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let arr = crate::jdk::arr(&mut vm, "B", vec![V::I32(-5), V::I32(-1), V::I32(-2)]); // 0xFB 0xFF 0xFE
+        let rr = crate::jdk::call(&mut vm, "Ljava/util/Base64$Encoder;", "encodeToString", "([B)Ljava/lang/String;", &[enc, arr]);
+        match rr {
+            Ok(Some(Some(v))) => {
+                let out = crate::jdk::sv(&vm, v).unwrap_or_default();
+                // basic alphabet would be +//+ ; url alphabet is -__-
+                assert_eq!(out, "-__-", "url alphabet substitution: {out}");
+            }
+            other => panic!("encodeToString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

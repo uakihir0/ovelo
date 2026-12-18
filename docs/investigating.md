@@ -58911,3 +58911,6 @@ Fossify Music Player: media scan indexes all audio with EXACT per-file durations
 cont.9004: Base64 MIME wire verified — 76-char wrap, CRLF separators
 with NO trailing terminator (oracle initially expected the trailing
 CRLF; java's actual contract is separator-only — runtime correct).
+
+cont.9005: Base64 URL alphabet verified — 0xFB 0xFF 0xFE encodes as
+-__- (JWT-exact substitution).
