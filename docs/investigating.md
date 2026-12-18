@@ -60406,3 +60406,5 @@ array objects unequal. Kotlin/data-record equals() generated code uses
 Objects.deepEquals for array fields, so data classes carrying arrays
 never compared equal. Fixed: arrays route through arrays_deep_eq
 (recursive structural), plain objects keep value_eq fallback.
+
+cont.9218: Map.getOrDefault verified — stored wins, default on miss.

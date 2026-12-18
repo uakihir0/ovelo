@@ -30713,3 +30713,44 @@ mod objde_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod cifa_probe_tests {
+
+    /// Map.getOrDefault oracle: a missing key answers the supplied
+    /// default without inserting, a present key answers the stored
+    /// value — the read-side defaulting contract.
+    #[test]
+    fn probe_map_getordefault_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HM: &str = "Ljava/util/HashMap;";
+        const M: &str = "Ljava/util/Map;";
+        let m = crate::jdk::host(&mut vm, HM, crate::value::HostState::Map(Vec::new()));
+        let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[m]);
+        let k = crate::jdk::jstr(&mut vm, "present");
+        let v = crate::jdk::jstr(&mut vm, "stored");
+        let _ = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, v]);
+        let absent = crate::jdk::jstr(&mut vm, "absent");
+        let dflt = crate::jdk::jstr(&mut vm, "fallback");
+        let g1 = crate::jdk::call(&mut vm, M, "getOrDefault", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, absent, dflt]);
+        match g1 {
+            Ok(Some(Some(x))) => assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), "fallback", "default on miss"),
+            other => panic!("getOrDefault unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let g2 = crate::jdk::call(&mut vm, M, "getOrDefault", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, dflt]);
+        match g2 {
+            Ok(Some(Some(x))) => assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), "stored", "stored wins"),
+            other => panic!("getOrDefault unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
