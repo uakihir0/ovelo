@@ -59534,3 +59534,20 @@ onboarding SKIP NOW FIRES (contradicts older pin — input calibration
 fix) but the game screen itself is content-collapse fragments.
 
 cont.9124: SQLite rollback verified — uncommitted writes vanish.
+
+cont.9106: batch results — butterfly (Flutter): BLANK white, log
+shows SurfaceView getHolder — Flutter engine surface does not
+composite; all Flutter apps expected same (lichess mobileV2 likely).
+OPMT: PLAY WITH COMPUTER fires, first-move dialog fires, but game
+board renders blank white (game-surface wedge). LoanPro: changelog
+dialog OK dead (dialog-button wedge), ESC kills root. klingonassistant:
+renders but toolbar search icon dead (nested hit-frame). shelfly:
+bottom nav collapsed concatenated. USTravelConverter: renders rich
+photo cards but conversion form fidelity broken. ical: layout overlap,
+empty provider correct. ImapNotes3: FAB fires editor transition but
+editor body blank (content collapse). audioanchor/simpleframe/
+passwordmaster/jsonlist/murinelauncher: content-collapse or blank.
+yacguide: boot stalls pre-window. TTime: severe layout overlap.
+CENSUS: unprobed remainder after exclusion filtering is 203, almost
+all system/IME/hardware/network-account-bound — probe vein exhausted;
+count growth is wedge-gated.
