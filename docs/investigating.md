@@ -58936,3 +58936,6 @@ MJ PDF: onboarding SKIP (exact hit!) → what's-new → ESC → main UI (Recent/
 
 cont.9008: regionMatches lenient bounds verified — beyond-end regions
 answer false never throw.
+
+cont.9009: malformed UTF-8 decode verified — replacement chars, valid
+segments survive, truncated sequences replace (REPLACE contract).

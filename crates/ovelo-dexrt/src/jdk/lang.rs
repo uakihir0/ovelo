@@ -32153,3 +32153,18 @@ mod malfdec_probe_tests {
         assert!(out2.contains('\u{FFFD}'), "truncated sequence replaces: {out2:?}");
     }
 }
+
+#[cfg(test)]
+mod ovrlng_probe_tests {
+
+    /// Overlong-encoding rejection oracle: 0xC0 0x80 (overlong NUL)
+    /// and 0xE0 0x80 0x80 are security-critical malformed input in
+    /// standard UTF-8 — java decodes them as replacement chars, NEVER
+    /// as the short character (the tomcat/aspnet overlong-attack class).
+    #[test]
+    fn probe_overlong_rejection_oracle() {
+        let out = super::charset_decode(&[0xC0, 0x80], "UTF-8");
+        assert!(!out.contains('\0'), "overlong NUL must not decode to NUL: {out:?}");
+        assert!(out.contains('\u{FFFD}'), "overlong becomes replacement: {out:?}");
+    }
+}
