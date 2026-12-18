@@ -59877,3 +59877,10 @@ entry → My trails collection → MAP tab renders live Leaflet/OSM tiles,
 zoom control drills world view down to street level (scale bar
 3000km→5km correct). huallet splash-stuck; phosphor camera-dependent;
 jellodog account-bound.
+
+cont.9132 — io.github.double77x.radioscout VERIFIED interactive
+(app 254): live radio-browser data (69.3K stations), search 'jazz' →
+50 results with bitrate/votes, station detail sheet with full live
+metadata (checked-date is live). Play-button state toggle unconfirmed
+visually — audio streaming untested. kasette needs file import;
+listentogether/darknetcrawler consent-gated (Tor dep for the latter).
