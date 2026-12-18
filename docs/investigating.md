@@ -57846,3 +57846,12 @@ cont.8826: StringBuilder insert matrix oracle pin.
 cont.8827: StringBuilder replace window oracle pin.
 
 cont.8828: LocalTime plusHours wrap oracle pin.
+
+## cont.8784 batch pins — bahnhofsfotos/hkTransport/tasks/mastodon/etar/usagedirectplus
+
+- de.bahnhoefe.deutschlands.bahnhofsfotos PARTIAL: full onboarding chain breakthrough (NEXT hit=true advancing carousel pages, START hit=true → main screen with actionbar+search) but map tiles never load and control buttons render as broken-image magenta-X placeholders — bitmap decode failures. Not counted.
+- app.hkTransport PIN: language-selection buttons visible but clickview hit=false AND tapview None — full raster/compose input blackout, same class as libresudoku.
+- org.tasks PIN: onboarding text buttons visible, clickview "Continue without sync" hit=false — compose input wall.
+- org.joinmastodon.android PIN: full onboarding illustration renders correctly (artwork fidelity good) but all buttons hit=false — compose/custom-canvas input wall.
+- ws.xsoh.etar PARTIAL: actionbar shows correct current month "December 2026" + FAB, but month grid area completely blank — calendar grid custom-draw never emits. Not counted.
+- aah.mozart.usagedirectplus PARTIAL: UsageStats chain alive — lists itself as foreground app "currently in use" (correct!), but duration "19:01:01" bogus for an app running seconds. UsageStats time accounting wrong.
