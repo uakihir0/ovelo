@@ -60482,3 +60482,5 @@ cont.9236: localdate plusdays probe collided — removed.
 cont.9237: BigDecimal negate/signum composition verified.
 
 cont.9238: BigDecimal movePointLeft exactness verified.
+
+cont.9234 [probe-session] F-DROID see-all list surface verified — NEW depth on flagship. From Discover, "New apps" see-all arrow fires at exact aim → full list view materializes with correct rows (icons decoded, names+descriptions: Pancake counter/OmniMorse/Runny/ThystTV/Armbat/TG Spyglass/Kwik EFIS/Sponka/Peek) → "Filter" coachmark ESC-dismissible → swipe-up SCROLLS the list correctly (rows shift, new entries appear — compose LazyColumn scroll chain works). Offline boot note: Discover re-populates from existing db in ~25s cold (slow but completes; first-boot dialog reappears because ESC-dismissal doesn't persist the onboarding pref — correct Android behavior would persist; minor). Evidence: app-fdroid-newapps-list-scrolled-*.png. F-Droid verified surface now: browse/search/detail/list/scroll + repo sync. Install remains the only broken chain (cont.9223).
