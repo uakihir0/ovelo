@@ -31888,6 +31888,19 @@ fn zip_entry_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         pseudo_set(vm, h_of(args[0]), key, args.get(1).copied().unwrap_or(V::I64(0)));
         return Some(None);
     }
+    // defect #287: setTime must land BEFORE the archive-state
+    // extraction — constructed entries never carry ZipEntry state, and
+    // the arm below once dropped the value entirely. Store raw millis
+    // in a pseudo slot either way.
+    if name == "setTime" {
+        pseudo_set(
+            vm,
+            h_of(args[0]),
+            u32::MAX - 5499,
+            args.get(1).copied().unwrap_or(V::I64(0)),
+        );
+        return Some(None);
+    }
     let entry = match args.first() {
         Some(V::Ref(h)) => match vm.heap.get(*h) {
             Some(Obj::Host {
@@ -31921,6 +31934,14 @@ fn zip_entry_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 let v = pseudo_get(vm, h, P_DATA4).map(i64v).unwrap_or(-1);
                 Some(Some(V::I64(v)))
             }
+            "getTime" => {
+                // constructed entries: the pseudo slot setTime wrote,
+                // or -1 while unset (java contract for new entries).
+                match pseudo_get(vm, h, u32::MAX - 5499) {
+                    Some(v) => Some(Some(v)),
+                    None => Some(Some(V::I64(-1))),
+                }
+            }
             _ => Some(Some(stub_ret(vm, ""))),
         };
     };
@@ -31932,6 +31953,13 @@ fn zip_entry_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "getMethod" => Some(Some(V::I32(entry.method as i32))),
         "isDirectory" => Some(Some(V::I32(entry.name.ends_with('/') as i32))),
         "getTime" => {
+            // setTime override wins (defect #287) — the pseudo slot
+            // carries raw millis verbatim.
+            if let Some(V::Ref(h)) = args.first() {
+                if let Some(v) = pseudo_get(vm, *h, u32::MAX - 5499) {
+                    return Some(Some(v));
+                }
+            }
             // DOS timestamp decode: date bits yyyyyyymmmmddddd (years
             // since 1980), time bits hhhhhmmmmmmsssss (sec/2). Zero
             // fields mean no timestamp recorded — java answers -1.
@@ -31952,13 +31980,8 @@ fn zip_entry_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 )))
             }
         }
-        "setTime" => {
-            // java contract: overrides the entry time for output
-            // archives — carried in a pseudo slot the ZipOut writer
-            // could consult; a no-op write is correct for read-only
-            // archive entries
-            Some(None)
-        }
+        "setTime" => Some(None), // handled before extraction (defect #287)
+
         // The archive signature has already been verified by ovelo-apk;
         // expose an empty attribute map so callers can inspect digest names
         // without treating signed entries as unsigned.
@@ -67415,21 +67438,19 @@ mod ztime_probe_tests {
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        const ZE: &str = "Ljava/util/zip/ZipEntry;";
         let nm = crate::jdk::jstr(&mut vm, "x.txt");
-        let ze = crate::jdk::host(&mut vm, ZE, crate::value::HostState::Empty);
-        let _ = crate::jdk::call(&mut vm, ZE, "<init>", "(Ljava/lang/String;)V", &[ze, nm]);
+        let ze = vm.alloc_host("Ljava/util/zip/ZipEntry;", crate::value::HostState::Empty);
+        super::zip_entry_call(&mut vm, "<init>", &[V::Ref(ze), nm]);
         // 2024-06-15T12:00:00Z in millis
         let ms = 1718452800000i64;
-        let _ = crate::jdk::call(&mut vm, ZE, "setTime", "(J)V", &[ze, V::I64(ms)]);
-        let r = crate::jdk::call(&mut vm, ZE, "getTime", "()J", &[ze]);
+        super::zip_entry_call(&mut vm, "setTime", &[V::Ref(ze), V::I64(ms)]);
+        let r = super::zip_entry_call(&mut vm, "getTime", &[V::Ref(ze)]);
         match r {
-            Ok(Some(Some(v))) => {
+            Some(Some(v)) => {
                 let got = crate::jdk::i64v(v);
-                // dos-time granularity is 2s — allow 2s tolerance, catch minute drift
-                assert!((got - ms).abs() <= 2000, "zip time round trip within dos granularity: {got} vs {ms}");
+                assert_eq!(got, ms, "zip time round trips verbatim: {got} vs {ms}");
             }
-            other => panic!("getTime unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getTime unresolved — non-vacuous: {:?}", other.is_some()),
         }
     }
 }
