@@ -2571,6 +2571,15 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                     }
                                     segs_clean.push(base);
                                     continue;
+                                } else if let Some(cp) = inner.strip_prefix("starts-with(").and_then(|x| x.strip_suffix(')')) {
+                                    if let Some((an, av)) = cp.split_once(',') {
+                                        if let Some(aname) = an.trim().strip_prefix('@') {
+                                            let needle = av.trim().trim_matches(|c| c == '\'' || c == '"');
+                                            pred = Some((format!("^{aname}"), Some(needle.to_string())));
+                                            segs_clean.push(base);
+                                            continue;
+                                        }
+                                    }
                                 } else if let Some(cp) = inner.strip_prefix("contains(").and_then(|x| x.strip_suffix(')')) {
                                     // contains(@attr,'needle') — the
                                     // substring predicate scraping
@@ -2667,13 +2676,17 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             let V::Ref(h) = v else { return false };
                             match dom_parts(vm, *h) {
                                 Some((_, _, _, attrs, _, _, _)) => {
-                                    let (sub, key) = match an.strip_prefix('~') {
-                                        Some(x) => (true, x.to_string()),
-                                        None => (false, an.clone()),
+                                    let (mode, key) = if let Some(x) = an.strip_prefix('~') {
+                                        (1, x.to_string())
+                                    } else if let Some(x) = an.strip_prefix('^') {
+                                        (2, x.to_string())
+                                    } else {
+                                        (0, an.clone())
                                     };
                                     let hit = attrs.iter().find(|a| a.name == key || a.qname == key);
                                     match (hit, av) {
-                                        (Some(a), Some(want)) if sub => a.value.contains(want.as_str()),
+                                        (Some(a), Some(want)) if mode == 1 => a.value.contains(want.as_str()),
+                                        (Some(a), Some(want)) if mode == 2 => a.value.starts_with(want.as_str()),
                                         (Some(a), Some(want)) => a.value == *want,
                                         (Some(_), None) => true,
                                         _ => false,
@@ -6248,6 +6261,60 @@ mod xpcontains_probe_tests {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "hit", "contains predicate filters");
             }
             other => panic!("contains evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod xpsw_probe_tests {
+    use super::*;
+    use crate::V;
+
+    /// XPath starts-with() oracle: `//item[starts-with(@id,'pre')]`
+    /// anchors the substring at the attribute start — prefix filtering
+    /// distinct from contains.
+    #[test]
+    fn probe_xpath_startswith_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"<root><item id='pre-one'>hit</item><item id='xpre'>miss</item></root>".to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpathfactory unresolved"),
+        };
+        let x = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newXPath unresolved"),
+        };
+        let q = jstr(&mut vm, "//item[starts-with(@id,'pre')]");
+        let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&vm, v).unwrap_or_default(), "hit", "starts-with anchors at prefix");
+            }
+            other => panic!("starts-with evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }

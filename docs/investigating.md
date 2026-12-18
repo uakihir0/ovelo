@@ -59305,3 +59305,6 @@ cont.9083: \R linebreak class verified — crlf as unit, lone cr/lf.
 
 cont.9084: xpath contains() implemented in both arms —
 `//item[contains(@id,'x')]` substring predicates.
+
+cont.9085: xpath starts-with() implemented — prefix-anchored substring
+predicates.
