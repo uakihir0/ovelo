@@ -599,6 +599,10 @@ struct Parser<'a> {
     dotall: bool,
     /// UNIX_LINES `(?d)` — only `\n` counts as a line terminator.
     unix: bool,
+    /// COMMENTS `(?x)` free-spacing — unescaped whitespace is ignored
+    /// and `#` starts a comment to end-of-line, EXCEPT inside char
+    /// classes (which scan raw).
+    fs: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -644,6 +648,31 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Free-spacing skipper: in `(?x)` mode consume unescaped
+    /// whitespace and `#`-to-EOL comments between tokens. Char classes
+    /// scan raw so they never see this.
+    fn skip_fs(&mut self) {
+        if !self.fs {
+            return;
+        }
+        loop {
+            match self.peek() {
+                Some(c) if c.is_whitespace() => {
+                    self.i += 1;
+                }
+                Some('#') => {
+                    while let Some(c) = self.peek() {
+                        self.i += 1;
+                        if c == '\n' {
+                            break;
+                        }
+                    }
+                }
+                _ => return,
+            }
+        }
+    }
+
     fn parse_alt(&mut self) -> Result<Ast, String> {
         let mut arms = vec![self.parse_seq()?];
         while self.eat('|') {
@@ -658,7 +687,12 @@ impl<'a> Parser<'a> {
 
     fn parse_seq(&mut self) -> Result<Ast, String> {
         let mut v = Vec::new();
-        while let Some(c) = self.peek() {
+        loop {
+            self.skip_fs();
+            let Some(c) = self.peek() else {
+                break;
+            };
+            {
             if c == ')' || c == '|' {
                 break;
             }
@@ -672,6 +706,7 @@ impl<'a> Parser<'a> {
                 continue;
             }
             v.push(self.parse_rep()?);
+            }
         }
         Ok(match v.len() {
             0 => Ast::Empty,
@@ -692,6 +727,7 @@ impl<'a> Parser<'a> {
         let mut dotall_delta: Option<bool> = None;
         let mut ml_delta: Option<bool> = None;
         let mut unix_delta: Option<bool> = None;
+        let mut fs_delta: Option<bool> = None;
         loop {
             match self.peek() {
                 Some('i') => {
@@ -714,8 +750,13 @@ impl<'a> Parser<'a> {
                     unix_delta = Some(!negate);
                     self.i += 1;
                 }
-                Some('u') | Some('x') => {
+                Some('u') => {
                     saw = true;
+                    self.i += 1;
+                }
+                Some('x') => {
+                    saw = true;
+                    fs_delta = Some(!negate);
                     self.i += 1;
                 }
                 Some('-') if !negate => {
@@ -736,6 +777,9 @@ impl<'a> Parser<'a> {
                     if let Some(v) = unix_delta {
                         self.unix = v;
                     }
+                    if let Some(v) = fs_delta {
+                        self.fs = v;
+                    }
                     return true;
                 }
                 _ => {
@@ -750,6 +794,7 @@ impl<'a> Parser<'a> {
         let mut a = self.parse_atom()?;
         let mut quantified = false;
         loop {
+            self.skip_fs();
             let (min, max) = match self.peek() {
                 Some('*') => {
                     self.i += 1;
@@ -849,9 +894,9 @@ impl<'a> Parser<'a> {
     /// snapshotted on entry and restored here, however the body left
     /// it. Scoped `(?flags:…)` groups layer their own restore on top.
     fn parse_group_body(&mut self) -> Result<Ast, String> {
-        let outer = (self.ci, self.ml, self.dotall, self.unix);
+        let outer = (self.ci, self.ml, self.dotall, self.unix, self.fs);
         let inner = self.parse_alt()?;
-        (self.ci, self.ml, self.dotall, self.unix) = outer;
+        (self.ci, self.ml, self.dotall, self.unix, self.fs) = outer;
         Ok(inner)
     }
 
@@ -866,6 +911,7 @@ impl<'a> Parser<'a> {
                     let save = self.i;
                     let mut negate = false;
                     let mut ci_delta: Option<bool> = None;
+                    let mut fs_delta: Option<bool> = None;
                     let mut ml_delta: Option<bool> = None;
                     let mut dotall_delta: Option<bool> = None;
                     let mut unix_delta: Option<bool> = None;
@@ -894,8 +940,13 @@ impl<'a> Parser<'a> {
                                 unix_delta = Some(!negate);
                                 j += 1;
                             }
-                            'u' | 'x' => {
+                            'u' => {
                                 saw_flag = true;
+                                j += 1;
+                            }
+                            'x' => {
+                                saw_flag = true;
+                                fs_delta = Some(!negate);
                                 j += 1;
                             }
                             '-' if !negate => {
@@ -912,7 +963,7 @@ impl<'a> Parser<'a> {
                     }
                     if flags_ok {
                         self.i = j;
-                        let outer = (self.ci, self.ml, self.dotall, self.unix);
+                        let outer = (self.ci, self.ml, self.dotall, self.unix, self.fs);
                         if let Some(v) = ci_delta {
                             self.ci = v;
                         }
@@ -925,8 +976,11 @@ impl<'a> Parser<'a> {
                         if let Some(v) = unix_delta {
                             self.unix = v;
                         }
+                        if let Some(v) = fs_delta {
+                            self.fs = v;
+                        }
                         let inner = self.parse_alt()?;
-                        (self.ci, self.ml, self.dotall, self.unix) = outer;
+                        (self.ci, self.ml, self.dotall, self.unix, self.fs) = outer;
                         if !self.eat(')') {
                             return Err("unclosed (?flags:)".into());
                         }
@@ -2698,6 +2752,7 @@ impl Rx {
             ml,
             dotall,
             unix,
+            fs: false,
         };
         let ast = p.parse_alt()?;
         if p.i < chars.len() {

@@ -57846,3 +57846,8 @@ cont.8826: StringBuilder insert matrix oracle pin.
 cont.8827: StringBuilder replace window oracle pin.
 
 cont.8828: LocalTime plusHours wrap oracle pin.
+
+cont.8829: defect #267 — COMMENTS flag (?x) parsed but ignored;
+free-spacing now implemented (whitespace/comment skipping in parse_seq
+and quantifier scan, classes scan raw, scoped/bare flag forms both wire
+through the parser state tuple).
