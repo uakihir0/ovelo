@@ -31833,3 +31833,39 @@ mod arrmeta_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod clscast_probe_tests {
+
+    /// Class.cast oracle: casting an incompatible object throws
+    /// ClassCastException; compatible passes through — reflection-
+    /// driven dependency injection keys on exactly this.
+    #[test]
+    fn probe_class_cast_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CLS: &str = "Ljava/lang/Class;";
+        let sn = crate::jdk::jstr(&mut vm, "java.lang.String");
+        let scls = match crate::jdk::call(&mut vm, CLS, "forName", "(Ljava/lang/String;)Ljava/lang/Class;", &[sn]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("forName unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        // compatible: a string casts fine
+        let str_obj = crate::jdk::jstr(&mut vm, "hello");
+        let ok = crate::jdk::call(&mut vm, CLS, "cast", "(Ljava/lang/Object;)Ljava/lang/Object;", &[scls, str_obj]);
+        assert!(ok.is_ok(), "compatible cast passes (compile+cast)");
+        // incompatible: an Integer object must throw
+        let int_obj = crate::jdk::host(&mut vm, "Ljava/lang/Integer;", crate::value::HostState::Slot(V::I32(5)));
+        let bad = crate::jdk::call(&mut vm, CLS, "cast", "(Ljava/lang/Object;)Ljava/lang/Object;", &[scls, int_obj]);
+        assert!(bad.is_err(), "incompatible cast throws ClassCastException (compile+cast)");
+    }
+}
