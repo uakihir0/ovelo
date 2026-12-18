@@ -57491,3 +57491,5 @@ padding exact.
 cont.8743: regex lookaround matrix pin — positive/negative ahead/behind
 zero-width exactness. Oracle lesson: matches() requires FULL input —
 lookaround pins must pair the zero-width group with consuming atoms.
+
+cont.8519 — VERIFIED 173 dev.obfusk.jiten_webview (interactive + live WebView): first boot shows a "Choose a Jiten server" dialog prefilled with https://jiten.obfusk.dev; clickview OK hit=true navigated and the WebView loaded the ACTUAL live Jiten Japanese Dictionary web app — 辞典 header and kanji logo, regex search input, Search JMDict dropdown, jlpt level spinners, language checkboxes (eng/dut/ger/fre/spa/swe), the +random tooltip. The full real webapp UI rendered after network fetch — input-driven navigation + live render chain. Screenshot: docs/app-screenshots/app-jiten-webview-live-dict-5d0b001f0.png.
