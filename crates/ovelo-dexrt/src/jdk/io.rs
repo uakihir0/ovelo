@@ -67076,3 +67076,45 @@ mod urlenc_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod urldec_probe_tests {
+
+    /// URLDecoder inverse matrix oracle: '+' decodes to space,
+    /// percent-triples decode as UTF-8, a malformed '%' sequence throws
+    /// IllegalArgumentException — strictness parsers depend on.
+    #[test]
+    fn probe_urldecoder_matrix_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DEC: &str = "Ljava/net/URLDecoder;";
+        let utf = crate::jdk::jstr(&mut vm, "UTF-8");
+        for (input, want) in [
+            ("a+b", "a b"),
+            ("%E6%97%A5", "日"),
+            ("a%2Fb", "a/b"),
+        ] {
+            let inp = crate::jdk::jstr(&mut vm, input);
+            let r = crate::jdk::call(&mut vm, DEC, "decode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[inp, utf]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "decode({input:?})");
+                }
+                other => panic!("decode unresolved — non-vacuous ({input}): {}", matches!(other, Err(_))),
+            }
+        }
+        // malformed percent — must throw
+        let bad = crate::jdk::jstr(&mut vm, "a%zz");
+        let rb = crate::jdk::call(&mut vm, DEC, "decode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[bad, utf]);
+        assert!(rb.is_err(), "malformed percent throws (compile+decode)");
+    }
+}

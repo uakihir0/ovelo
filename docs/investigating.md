@@ -58616,3 +58616,6 @@ io.github.patrickric.connectfourstudio: tap column 4 → disc registers → AI e
 
 cont.8972: URLEncoder form-encoding matrix verified — space→'+',
 tilde encoded (java ≠ RFC3986), `.-*_` unencoded, UTF-8 triples.
+
+cont.8973: URLDecoder inverse matrix verified — '+' → space, UTF-8
+triples, malformed percent throws.
