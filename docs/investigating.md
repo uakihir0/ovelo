@@ -58511,3 +58511,8 @@ string-truncation coverage, both retained.
 ## cont.8933 pins — batch negatives
 
 - com.games.boardgames.aeonsend: title bar only, blank content. at.h4x.amsprung: sparse scaffold (transit app, needs config). com.shinydiscoballsdev.kifossk: kiosk setup form renders correctly (needs dashboard URL). com.covertwogames.dozeoff.foss: onboarding renders perfectly but doze-bypass meaningless off-Android. com.zappbrannigan34.runnnpebridge: treadmill sensor bridge — correct-negative no hardware.
+
+## cont.8934 pins — mines3d partial, solitaire bitmap-decode failure
+
+- cos.premy.mines (Mines 3D): menu START click WORKS, game boots with correct grid render, timer wall-clock live (2.052→15.859). BUT grid cell taps never register — board input dead (menu-level clicks fine). Partial, not counted.
+- de.tobiasbielefeld.solitaire (Simple Solitaire Collection, popular): game select screen renders BUT every card/button bitmap shows black "ERROR" text on green — bitmap decode failure for the game's card spritesheet assets. High-value decode pin (large popular app).
