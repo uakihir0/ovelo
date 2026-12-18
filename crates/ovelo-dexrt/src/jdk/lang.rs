@@ -25114,3 +25114,61 @@ mod repchar_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod mspan_probe_tests {
+
+    /// Matcher span oracle: start()/end() positions and group text
+    /// exact across find iterations.
+    #[test]
+    fn probe_matcher_span_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "\\d+");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "ab12cd345");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher unresolved"),
+        };
+        // first find: "12" at [2,4)
+        let f1 = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        match f1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "first found"),
+            _ => panic!("find1"),
+        }
+        let g = |vm: &mut crate::Vm, name: &str| -> i32 {
+            match crate::jdk::call(vm, M, name, "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -999,
+            }
+        };
+        assert_eq!(g(&mut vm, "start"), 2, "start of 12");
+        assert_eq!(g(&mut vm, "end"), 4, "end of 12");
+        // group text
+        let gr = crate::jdk::call(&mut vm, M, "group", "", &[mobj]);
+        match gr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "12", "group text"),
+            _ => panic!("group unresolved"),
+        }
+        // second find: "345" at [6,9)
+        let _ = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        assert_eq!(g(&mut vm, "start"), 6, "start of 345");
+        assert_eq!(g(&mut vm, "end"), 9, "end of 345");
+    }
+
+}
