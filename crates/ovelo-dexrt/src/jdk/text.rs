@@ -6024,3 +6024,45 @@ mod brkw_probe_tests {
         assert!(!bounds.contains(&1) && !bounds.contains(&4), "never mid-word: {bounds:?}");
     }
 }
+
+#[cfg(test)]
+mod nfpre_probe_tests {
+
+    /// NumberFormat prefix-parse oracle: parse("123abc") answers 123
+    /// WITHOUT throwing — java parses the longest valid prefix and
+    /// ignores trailing garbage (only a leading-unparseable input
+    /// throws ParseException). ParsePosition is the strict variant.
+    #[test]
+    fn probe_numberformat_prefix_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const NF: &str = "Ljava/text/NumberFormat;";
+        let fr = crate::jdk::call(&mut vm, NF, "getInstance", "()Ljava/text/NumberFormat;", &[]);
+        let nf = match fr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let inp = crate::jdk::jstr(&mut vm, "123abc");
+        let r = crate::jdk::call(&mut vm, NF, "parse", "(Ljava/lang/String;)Ljava/lang/Number;", &[nf, inp]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let nr = crate::jdk::call(&mut vm, "Ljava/lang/Number;", "longValue", "()J", &[v]);
+                if let Ok(Some(Some(lv))) = nr {
+                    assert_eq!(crate::jdk::i64v(lv), 123, "prefix parse answers 123 ignoring trailing");
+                } else {
+                    panic!("longValue unresolved — non-vacuous");
+                }
+            }
+            other => panic!("parse must not throw on trailing garbage — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
