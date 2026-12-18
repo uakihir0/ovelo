@@ -58451,3 +58451,7 @@ Feb 30 throws). Lenient rollover (Feb 30 → Mar 1) unchanged.
 
 cont.8957: BigInteger.modPow KAT verified (4^13 mod 497 = 445,
 zero-exponent → 1) — RSA primitive correct.
+
+## cont.8926 VERIFIED 202 — eu.imouto.hupl (file uploader): list-item navigation + preference toggle
+
+Uploaders list renders (x0.at, last-used timestamp). Tap item → uploader editor opens with full form (Host/Name/Upload URL/File Parameter/Response Regex/Headers/User/Password + chunked-transfer/cert toggles). Tap "Disable Chunked Transfer" OFF → toggles to ON. Input→navigation→state-mutation→redraw chain verified. Honest note: actual file upload flow untested (needs share-sheet integration); ADD UPLOADER bottom button dead to taps.
