@@ -5616,3 +5616,23 @@ mod xptext_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod xcref_probe_tests {
+
+    /// XML character-reference oracle: decimal &#65; and hex &#x41;
+    /// both decode to 'A' in text content — the two numeric reference
+    /// forms alongside the named entities.
+    #[test]
+    fn probe_xml_charref_oracle() {
+        let evs = super::parse_text_xml("<r>&#65;&#x42;&lt;</r>");
+        let text: String = evs
+            .iter()
+            .filter_map(|e| match e {
+                super::TextXmlEvent::Text(t) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(text, "AB<", "numeric refs and named entities decode: {text:?}");
+    }
+}

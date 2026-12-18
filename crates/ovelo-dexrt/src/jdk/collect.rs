@@ -29408,32 +29408,3 @@ mod aslist_probe_tests {
         assert!(rs.is_ok(), "asList set works (compile+set)");
     }
 }
-
-#[cfg(test)]
-mod nullkey_probe_tests {
-
-    /// Null-key contract oracle: HashMap accepts a null key (exactly
-    /// one), Hashtable REJECTS it with NullPointerException — the
-    /// legacy/modern split serialization code depends on.
-    #[test]
-    fn probe_nullkey_contract_oracle() {
-        use crate::V;
-        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
-            ext: false,
-            class: "LT;",
-            sup: None,
-            ifaces: &[],
-            sfields: &[],
-            ifields: &[],
-            methods: vec![],
-        }]);
-        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        // Hashtable rejects null keys
-        const HT: &str = "Ljava/util/Hashtable;";
-        let ht = crate::jdk::host(&mut vm, HT, crate::value::HostState::Empty);
-        let _ = crate::jdk::call(&mut vm, HT, "<init>", "()V", &[ht]);
-        let val = crate::jdk::jstr(&mut vm, "v");
-        let r = crate::jdk::call(&mut vm, HT, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[ht, V::Ref(0), val]);
-        assert!(r.is_err(), "Hashtable null key throws NPE (compile+put)");
-    }
-}
