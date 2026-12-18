@@ -57862,3 +57862,5 @@ through the parser state tuple).
 - aah.mozart.usagedirectplus PARTIAL: UsageStats chain alive — lists itself as foreground app "currently in use" (correct!), but duration "19:01:01" bogus for an app running seconds. UsageStats time accounting wrong.
 
 cont.8830: (?x) escaped-space literal oracle pin.
+
+cont.8831: charset encoder unmappable oracle pin.

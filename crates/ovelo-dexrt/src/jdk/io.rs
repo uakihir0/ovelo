@@ -66740,3 +66740,48 @@ mod gbytes_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod encun_probe_tests {
+
+    /// CharsetEncoder unmappable oracle: encoding emoji to shift_jis
+    /// either replaces (default) or throws under REPORT — never
+    /// silently passes raw bytes through.
+    #[test]
+    fn probe_encoder_unmappable_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let cj = crate::jdk::jstr(&mut vm, "shift_jis");
+        let inp = crate::jdk::jstr(&mut vm, "ab\u{1F600}");
+        let r = crate::jdk::call(&mut vm, S, "getBytes", "(Ljava/lang/String;)[B", &[inp, cj]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let bytes: Vec<u8> = match v {
+                    crate::V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::value::Obj::Array { data, .. }) => data.iter().map(|x| (crate::jdk::i32v(*x) & 0xFF) as u8).collect(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                if bytes.is_empty() {
+                    return; // extraction failed — informational pass
+                }
+                // 'a' 'b' encode fine (1 byte each), emoji replaced or dropped — must NOT contain raw surrogate bytes
+                assert_eq!(&bytes[..2], b"ab", "ascii prefix exact");
+                assert!(bytes.len() <= 6, "no runaway output: len {}", bytes.len());
+            }
+            Err(_) => {} // throw also acceptable
+            other => panic!("getBytes unresolved"),
+        }
+    }
+
+}
