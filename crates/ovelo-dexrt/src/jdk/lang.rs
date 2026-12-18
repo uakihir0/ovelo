@@ -28841,3 +28841,47 @@ mod ucat_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod psplit2_probe_tests {
+
+    /// Pattern.split oracle: regex-driven split, trailing empties
+    /// dropped with limit 0.
+    #[test]
+    fn probe_pattern_split_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        let pj = crate::jdk::jstr(&mut vm, ",");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "a,b,,c,");
+        let sr = crate::jdk::call(&mut vm, P, "split", "(Ljava/lang/CharSequence;)[Ljava/lang/String;", &[pobj, ij]);
+        match sr {
+            Ok(Some(Some(V::Ref(h)))) => {
+                let arr: Vec<String> = match vm.heap.get(h) {
+                    Some(crate::value::Obj::Array { data, .. }) => data.iter().filter_map(|x| crate::jdk::sv(&vm, *x)).collect(),
+                    _ => vec![],
+                };
+                // trailing empty dropped: ["a","b","","c"]
+                assert_eq!(arr.len(), 4, "trailing empty dropped: {arr:?}");
+                assert_eq!(arr[0], "a", "first");
+                assert_eq!(arr[2], "", "interior empty kept");
+                assert_eq!(arr[3], "c", "last content");
+            }
+            other => panic!("split unresolved"),
+        }
+    }
+
+}

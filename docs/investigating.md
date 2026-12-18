@@ -57964,3 +57964,5 @@ cont.8858: getOrDefault oracle pin.
 cont.8859: ConcurrentHashMap putIfAbsent atomic oracle pin.
 
 cont.8860: CHM null rejection oracle pin.
+
+cont.8861: Optional matrix oracle pin.
