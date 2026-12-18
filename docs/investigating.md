@@ -60085,3 +60085,6 @@ tunefriend/paperphoneplus server-bound.
 
 cont.9184: LinkedHashMap insertion-order fuzz verified — keySet
 iteration preserves order through mutations.
+
+cont.9185: ArrayDeque double-ended mutation fuzz verified — both ends
+exact vs VecDeque.

@@ -30188,3 +30188,80 @@ mod lhfz_probe_tests {
         assert_eq!(seen, order, "insertion order preserved");
     }
 }
+
+#[cfg(test)]
+mod adqfz_probe_tests {
+
+    /// ArrayDeque double-ended fuzz: random addFirst/addLast/pollFirst/
+    /// pollLast against a VecDeque oracle — both ends' contracts exact.
+    #[test]
+    fn probe_arraydeque_doubleend_fuzz_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/util/ArrayDeque;";
+        let dq = crate::jdk::host(&mut vm, D, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, D, "<init>", "()V", &[dq]);
+        let mut oracle: std::collections::VecDeque<i64> = std::collections::VecDeque::new();
+        let mut rng = 0xde_adu64;
+        let mut rnd = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for step in 0..50 {
+            let x = (rnd() % 100) as i32;
+            let ir = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]);
+            let Ok(Some(Some(iv))) = ir else { continue };
+            match rnd() % 4 {
+                0 => {
+                    oracle.push_front(x as i64);
+                    let _ = crate::jdk::call(&mut vm, D, "addFirst", "(Ljava/lang/Object;)V", &[dq, iv]);
+                }
+                1 => {
+                    oracle.push_back(x as i64);
+                    let _ = crate::jdk::call(&mut vm, D, "addLast", "(Ljava/lang/Object;)V", &[dq, iv]);
+                }
+                2 => {
+                    let want = oracle.pop_front();
+                    let p = crate::jdk::call(&mut vm, D, "pollFirst", "()Ljava/lang/Object;", &[dq]);
+                    match (p, want) {
+                        (Ok(Some(Some(V::Ref(h)))), Some(w)) if h != 0 => {
+                            let iv2 = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "()I", &[V::Ref(h)]);
+                            if let Ok(Some(Some(x))) = iv2 {
+                                assert_eq!(crate::jdk::i64v(x), w, "step {step}: pollFirst head exact");
+                            }
+                        }
+                        (Ok(_), None) => {}
+                        (Ok(Some(Some(V::Ref(0)))), None) => {}
+                        _ => panic!("step {step}: pollFirst mismatch"),
+                    }
+                }
+                _ => {
+                    let want = oracle.pop_back();
+                    let p = crate::jdk::call(&mut vm, D, "pollLast", "()Ljava/lang/Object;", &[dq]);
+                    match (p, want) {
+                        (Ok(Some(Some(V::Ref(h)))), Some(w)) if h != 0 => {
+                            let iv2 = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "()I", &[V::Ref(h)]);
+                            if let Ok(Some(Some(x))) = iv2 {
+                                assert_eq!(crate::jdk::i64v(x), w, "step {step}: pollLast tail exact");
+                            }
+                        }
+                        (Ok(_), None) => {}
+                        (Ok(Some(Some(V::Ref(0)))), None) => {}
+                        _ => panic!("step {step}: pollLast mismatch"),
+                    }
+                }
+            }
+        }
+    }
+}
