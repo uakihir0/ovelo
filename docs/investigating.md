@@ -57516,3 +57516,6 @@ unicode Nd digits (fullwidth etc). Same-block offset logic added.
 
 cont.8749: Character.digit Nd regression pin — fullwidth/arabic-indic
 exact.
+
+cont.8750: codePointAt combining pin — surrogate pairs read as one cp,
+codePointCount exact.
