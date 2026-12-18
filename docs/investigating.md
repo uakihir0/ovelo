@@ -58514,3 +58514,17 @@ guard read p.len()==4, a signature shape java does not have, so the
 converted wall time through the zone — dates landed a day early in
 positive-offset zones. Both fixed; roll no-carry semantics verified
 (wraps within month, no carry). 163 time-lane tests green.
+
+## cont.8933 pins — batch negatives
+
+- com.games.boardgames.aeonsend: title bar only, blank content. at.h4x.amsprung: sparse scaffold (transit app, needs config). com.shinydiscoballsdev.kifossk: kiosk setup form renders correctly (needs dashboard URL). com.covertwogames.dozeoff.foss: onboarding renders perfectly but doze-bypass meaningless off-Android. com.zappbrannigan34.runnnpebridge: treadmill sensor bridge — correct-negative no hardware.
+
+## cont.8934 pins — mines3d partial, solitaire bitmap-decode failure
+
+- cos.premy.mines (Mines 3D): menu START click WORKS, game boots with correct grid render, timer wall-clock live (2.052→15.859). BUT grid cell taps never register — board input dead (menu-level clicks fine). Partial, not counted.
+- de.tobiasbielefeld.solitaire (Simple Solitaire Collection, popular): game select screen renders BUT every card/button bitmap shows black "ERROR" text on green — bitmap decode failure for the game's card spritesheet assets. High-value decode pin (large popular app).
+
+## cont.8935 pins — joeld.minesweeper COMPOSE INPUT POSITIVE / render negative (important evidence)
+
+- com.joeld.minesweeper: difficulty menu click WORKS (Easy New Game → game screen). Board renders as solid tan block (no gridlines/cells visible — compose canvas render defect). BUT board tap STARTS THE TIMER (0s→1s) — the game's first-click timer logic fired, proving input reaches the compose board hit region. CONTRADICTS the 'compose input always dies' assumption: compose pointer input partially works; the failure is canvas cell rendering. Not counted (unplayable visually).
+- net.sourceforge.solitaire_cg: boots to empty dark table, timer live (0:11), cards never render — same bitmap/asset class as tobiasbielefeld ERROR cards.
