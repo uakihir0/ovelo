@@ -59566,3 +59566,15 @@ cont.9129: SQL LIKE verified — prefix wildcard exactness.
 cont.9130: case-folding spec verified — bare (?i) ascii-only, (?u)(?i)
 unicode folding (oracle corrected: initial expectation misread the
 java spec).
+
+cont.9107: BACK-key dialog dispatch implemented (pushed) —
+vm.open_dialogs registry, keycode-4 dismisses topmost showing dialog
+before falling to onBackPressed. LIVE VERIFIED on meshkachoutility:
+disclaimer dialog ESC-dismisses cleanly, app survives to full main
+UI (previously ESC killed the root activity). LoanPro needed 2 ESCs
+— its changelog appears double-shown (stacked identical dialogs),
+each ESC tearing one layer; the third ESC then finished the activity
+per contract. Dialog-blocked onboarding apps are now passable via
+ESC. NOTE: dialog visual teardown was clean in meshka but LoanPro's
+first dismissal left pixels — possibly a redraw/invalidation gap in
+the dismiss lane when multiple dialogs stack.
