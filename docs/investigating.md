@@ -58933,3 +58933,6 @@ requires HostState::List construction, not Empty.
 ## cont.8989 pin — MjPdfReader: Pdfium native-lib dependent (modpdfium/jniPdfium), playback blocked at native engine
 
 MJ PDF: onboarding SKIP (exact hit!) → what's-new → ESC → main UI (Recent/Library/Folders + FAB) renders, but PDF rendering requires Pdfium native libs ('loadLibrary modpdfium: no arm64 .so in apk'). Same native-engine wedge family as VLC. Any PDF reader using android.graphics.pdf.PdfRenderer (host-implementable) instead of bundled Pdfium could still work.
+
+cont.9008: regionMatches lenient bounds verified — beyond-end regions
+answer false never throw.

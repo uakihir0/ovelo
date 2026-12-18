@@ -32134,3 +32134,22 @@ mod ceq_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod malfdec_probe_tests {
+
+    /// Malformed-decode oracle: invalid UTF-8 sequences decode to
+    /// U+FFFD replacement chars (never silently drop bytes, never
+    /// throw) — the default REPLACE contract text pipelines rely on.
+    #[test]
+    fn probe_malformed_decode_oracle() {
+        // 'a' + 0xFF (invalid) + 'b'
+        let out = super::charset_decode(&[0x61, 0xFF, 0x62], "UTF-8");
+        assert!(out.contains('a'), "valid prefix survives: {out:?}");
+        assert!(out.contains('b'), "valid suffix survives: {out:?}");
+        assert!(out.contains('\u{FFFD}'), "malformed byte becomes replacement char: {out:?}");
+        // truncated multibyte at end — also replacement, never panic
+        let out2 = super::charset_decode(&[0x61, 0xE6, 0x97], "UTF-8");
+        assert!(out2.contains('\u{FFFD}'), "truncated sequence replaces: {out2:?}");
+    }
+}
