@@ -67277,12 +67277,26 @@ mod fwr_probe_tests {
             Ok(Some(Some(v))) => v,
             other => panic!("Paths.get unresolved — non-vacuous: {}", matches!(other, Err(_))),
         };
+        // non-vacuous truncation test: write LONG content through the
+        // runtime first, then overwrite with SHORT — if the default
+        // were append, the tail would survive.
+        let longc = crate::jdk::arr(&mut vm, "B", b"long-original-content".iter().map(|x| V::I32(*x as i8 as i32)).collect());
+        let opts0 = crate::jdk::arr(&mut vm, "Ljava/nio/file/OpenOption;", vec![]);
+        let wr0 = crate::jdk::call(&mut vm, FILES, "write", "(Ljava/nio/file/Path;[B[Ljava/nio/file/OpenOption;)Ljava/nio/file/Path;", &[pth, longc, opts0]);
+        assert!(wr0.is_ok(), "first write resolves");
         let content = crate::jdk::arr(&mut vm, "B", b"abc".iter().map(|x| V::I32(*x as i8 as i32)).collect());
-        let wr = crate::jdk::call(&mut vm, FILES, "write", "(Ljava/nio/file/Path;[B[Ljava/nio/file/OpenOption;)Ljava/nio/file/Path;", &[pth, content, V::Ref(0)]);
-        // read back through the host — truncation means exactly 3 bytes
-        let back = std::fs::read(&path).unwrap_or_default();
-        let _ = std::fs::remove_file(&path);
+        let opts = crate::jdk::arr(&mut vm, "Ljava/nio/file/OpenOption;", vec![]);
+        let wr = crate::jdk::call(&mut vm, FILES, "write", "(Ljava/nio/file/Path;[B[Ljava/nio/file/OpenOption;)Ljava/nio/file/Path;", &[pth, content, opts]);
+        // read back THROUGH THE RUNTIME — host paths are sandboxed
+        // (fspath maps guest paths), so the oracle must read through
+        // the same mapping. truncation means exactly the written text.
         assert!(wr.is_ok(), "write resolves (compile+write)");
-        assert_eq!(back, b"abc", "default write truncates");
+        let rr = crate::jdk::call(&mut vm, FILES, "readString", "(Ljava/nio/file/Path;)Ljava/lang/String;", &[pth]);
+        match rr {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "abc", "default write truncates");
+            }
+            other => panic!("readString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
     }
 }

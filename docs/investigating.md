@@ -58786,3 +58786,8 @@ Blackjack: layout severely broken (all buttons compressed overlapping at top-lef
 ## cont.8969 pin — torchlight2: onboarding beaten (swipe-walk + shifted OKAY), main screen reached, but power button dead
 
 Torchlight: secuso onboarding completed via established technique, main screen renders correctly (power icon + instructions). Center power button dead at BOTH exact and +56 — inconsistent with the bottom-anchor-only model; possibly center-positioned frames in this layout path are shifted differently, or torch toggle path itself is broken (hardware-dependent). NOT counted.
+
+cont.8991: Files.write truncation verified non-vacuously — two-stage
+write (long then short) through the runtime reads back exactly the
+short content. Oracle-mirror lesson recurred: guest paths are
+fspath-sandboxed, so host-side reads of the "same" path verify nothing.
