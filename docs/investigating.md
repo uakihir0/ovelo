@@ -58713,3 +58713,6 @@ touchdbg frame harvest in fossify.contacts new-contact form:
 2. **ACTION-BAR/TOOLBAR MENU ITEMS ARE ABSENT FROM THE HIT TREE ENTIRELY** — the save checkmark (an action-mode menu item) never appears in any `try`/hits line no matter where tapped; only content views and ImageViews materialize. This is the unified explanation for ALL dead toolbar icons (AntennaPod search, Öffi toolbar, fossify bottom-nav strip items): menu-item/action views are not materialized as hit-testable nodes. Separate defect from frame misregistration.
 
 Verification implication: apps whose critical actions live in toolbars/action modes remain unverifiable until menu-item materialization lands; apps with in-content buttons/FABs are verifiable NOW (aim precisely, frames mostly correct).
+
+cont.8983: \h/\v whitespace class partition verified — horizontal
+(space/tab) vs vertical (newline/vt/ff) with complements.

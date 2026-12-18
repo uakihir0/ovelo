@@ -5030,3 +5030,23 @@ mod hvws_probe_tests {
         assert!(hc.matches(&[' '], 0, 1).is_none(), "\\H refuses space");
     }
 }
+
+#[cfg(test)]
+mod grppos_probe_tests {
+
+    /// Group-quantifier oracle: (ab)+ repeats the GROUP as a unit —
+    /// "ababab" matches but "abba" does not beyond the first pair.
+    /// Possessive (ab)++ never backtracks into the group.
+    #[test]
+    fn probe_group_quantifier_oracle() {
+        let rx = super::Rx::compile("(ab)+").expect("compile");
+        let t: Vec<char> = "ababab".chars().collect();
+        assert!(rx.matches(&t, 0, t.len()).is_some(), "group repeats as unit");
+        let t2: Vec<char> = "abba".chars().collect();
+        assert!(rx.matches(&t2, 0, t2.len()).is_none(), "non-unit repetition refuses");
+        // possessive: (a+)++ style catastrophic shape terminates
+        let rx2 = super::Rx::compile("(ab)++b").expect("compile");
+        let t3: Vec<char> = "abab".chars().collect();
+        assert!(rx2.matches(&t3, 0, t3.len()).is_none(), "possessive never yields the last ab");
+    }
+}
