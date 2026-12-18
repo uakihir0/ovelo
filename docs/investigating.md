@@ -58496,3 +58496,9 @@ com.shatteredpixel.shatteredpixeldungeon: window opens, EGL config enumeration r
 ## cont.8931 VERIFIED 204 — dk.dustytales.sixshooter: revolver-cylinder spin interaction
 
 Beautiful skeuomorphic render: parchment background, revolver cylinder with 6 chambers (colored bullet cartridges with readable inscriptions), correct western typography. Spin! click → cylinder rotates to new chamber arrangement (bullets visibly rearranged) AND button greys out during the spin — input→rotation-animation→button-state chain verified end-to-end. Honest note: bullet outcome logic (empty vs live chamber) untested.
+
+## cont.8932 pins — gravityplay/stoptheballs inconclusive, kaeruct.gotosleep partial
+
+- com.gravityplay: live gravity sim renders beautifully (asteroids physics, heart counter ticking down, orb collection counting) BUT input attribution impossible — counters change autonomously, pause-button tap produced no pause. INCONCLUSIVE, not counted.
+- com.stoptheballs: STUNNING render — coastal fortress town, stone balls rolling in, full game loop runs autonomously to game-over with persistent "Results Saved on This Device" record table. BUT game-over screen input dead (restart click no-op) and in-game tap attribution unproven. INCONCLUSIVE — input-wall pin: game-over overlay is exactly the container/dialog-layer class.
+- com.kaeruct.gotosleep: WebView-based sheep game — checkbox toggle inside web content WORKS (input positive) but Start Game link navigation dead — same webview-navigation wedge family as smartcookie.
