@@ -59034,3 +59034,19 @@ cont.9025: xpath parent/self axes implemented — `..` steps up through
 the dom parent links, `.` is a no-op continuation. Root cause of the
 silent failure: step validation rejected `.` characters so the whole
 expression fell to the conservative empty nodeset.
+
+## cont.9020 pin — recknoningskills: onboarding beaten, NEW GAME fires, but game screen content collapses (text/fields missing)
+
+privacyfriendlyrecknoningskills: swipe-paginate onboarding → OKAY shifted (screen y=876 recalibrated — capture 820 maps to exact screen 820, shift +56 = 876) reaches main (Number Range/operators/NEW GAME all correct). NEW GAME fires exact — but the game screen renders only fragments: '=' sign, answer underline, one small button remnant — question text, keypad, and most layout missing. Game is unplayable blind. Same visual-commit/content-collapse family as minesweeper cells. NOT counted.
+
+## cont.9022 pin — privacyfriendlypin: keypad input exact and correct, mnemonic result screen collapses blank
+
+privacyfriendlypin: no onboarding — direct keypad. Four digit taps (1,2,3,4) ALL land exactly producing correct '1234' in the field (small grid buttons are exact-hit). SHOW MNEMONICS fires shifted — screen transitions but the mnemonic word content never renders (blank body). The mnemonic wordlist lookup (asset load?) or result-list rendering is wedged — same content-collapse family as recknoningskills/minesweeper. NOT counted — but note the keypad-input exactness is a useful positive control: small grid buttons at exact positions DO hit when they're direct content children.
+
+## cont.9025 pin — privacyfriendlydame: full chain to game start, board never renders
+
+privacyfriendlydame: SKIP shifted → opponent select → NEW GAME exact fires → game screen with correct 'Black player's turn' state text — but the checkers board itself never renders (blank white body). Board-visual-commit wedge family (minesweeper/2048/connectfour/battleship/recknoningskills/pin-mnemonic). This wedge now blocks the entire secuso board-game family — highest-value single fix for game verification. NOT counted.
+
+## cont.9026 pin — privacyfriendlynotes: onboarding beaten, main UI collapses to blank
+
+privacyfriendlynotes: SKIP shifted passes onboarding but main screen renders only a small sort-icon fragment — the notes list/empty-state/fab scaffold all missing. Content-collapse family. NOT counted.
