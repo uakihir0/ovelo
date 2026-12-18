@@ -59649,3 +59649,28 @@ termux-bootstrap wrapper (system-bound), Sommerlichter.social boots
 to a blank dark screen — both uncounted. triplecamel is working AS
 DESIGNED (its own info page says nothing more will happen — it's a
 share-target-only app) — not countable as interactive.
+
+cont.9112: CAPACITOR/CORDOVA VEIN — apk scan of the whole store found
+84 capacitor/cordova apps (iTrack/StudyDesk/hkTransport — all recent
+verifications — are capacitor; webview hit-testing is exact, which is
+WHY their input chains verified cleanly). New vein for count growth.
+com.debojitsantra.backlogtracker VERIFIED interactive (app 234):
+3-step onboarding tour (Next/Next/Done all fire, layout re-flows
+correctly per step) → Custom list editor → 'Add your first item' →
+type 'Zelda' → Save → full item card renders with Backlog counter,
+action icons, More options. High fidelity throughout (emoji tiles,
+scrim dimming, tour overlay all correct). Evidence:
+app-backlogtracker-zelda-entry-<hash>.png. HONEST counter-notes:
+countforme interval timer renders a gorgeous live-computed config
+('10:00 · 10 cycles · 1 round / 30 sec work / 30 sec rest') and
+START fires into the timer screen, but the countdown NEVER TICKS
+(frozen at READY 10 across 10s — webview JS-timer wedge, distinct
+from the dex async wedge: iTrack's event-driven commits work, so JS
+itself runs; setInterval specifically appears dead) — uncounted.
+toberquizz navigates country select but challenge list is empty
+(remote-fetched) — uncounted. acode FAILS with 'The connection to
+the server was unsuccessful (file:///android_asset/host/index.html)'
+— classic cordova file-asset boot failure, lane pin: cordova apps
+loading via file:///android_asset die at boot while capacitor's
+copied-assets flow (iTrack) works. drinkable blank dark boot,
+open_pros_cons appbar-only — both uncounted.
