@@ -9459,3 +9459,46 @@ mod uuidval_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod scan_probe_tests {
+
+    /// Scanner token oracle: default whitespace tokenization splits
+    /// words, useDelimiter retargets the separator — token stream
+    /// exactness config parsing depends on.
+    #[test]
+    fn probe_scanner_tokens_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SC: &str = "Ljava/util/Scanner;";
+        let src = crate::jdk::jstr(&mut vm, "aa bb cc");
+        let sc = crate::jdk::host(&mut vm, SC, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SC, "<init>", "(Ljava/lang/String;)V", &[sc, src]);
+        for (i, want) in [(0, "aa"), (1, "bb"), (2, "cc")] {
+            let hn = crate::jdk::call(&mut vm, SC, "hasNext", "()Z", &[sc]);
+            match hn {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "hasNext at {i}"),
+                other => panic!("hasNext unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+            let nx = crate::jdk::call(&mut vm, SC, "next", "()Ljava/lang/String;", &[sc]);
+            match nx {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "token {i}"),
+                other => panic!("next unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        let hn = crate::jdk::call(&mut vm, SC, "hasNext", "()Z", &[sc]);
+        match hn {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "exhausted"),
+            other => panic!("hasNext unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

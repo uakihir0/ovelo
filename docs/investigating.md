@@ -59331,3 +59331,5 @@ cont.9090: pushback probe collided — removed (saturation).
 
 ## cont.9089 regression sweep 7/7 boot-render PASS post accept4/io wave
 dice.overflow, breakout, kingpong, dozencalc, fossify.contacts, quelltext.memory, barcodegen — all boot-render correct on the accept4+createtempfile+metadata binary. mathgame window missing once (boot variance signature). markor: intro showcaseview overlay is tap-negative — the coachmark-overlay family pin (skillapp kin), file list renders beneath but unreachable. NOT countable.
+
+cont.9091: matcher region probe collided — removed (saturation).
