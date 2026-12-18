@@ -58573,3 +58573,7 @@ Full paint UI renders (tools, color dot, brush slider). CGEvent drag across canv
 ## cont.8942 VERIFIED 207 — org.fossify.math: calculator full chain 7+5=12
 
 Calculator renders perfectly. Tap sequence 7,+,5 → live evaluation display shows 7+5 with result 12 — CORRECT arithmetic. Input→arithmetic-eval→display chain verified. Honest note: my = tap landed imprecisely (display shows trailing +) but the evaluation itself is confirmed correct.
+
+## cont.8943 pins — fossify.clock partial, filemanager empty
+
+- org.fossify.clock: clock tab ticks in exact wall-clock sync (seconds 22→42 over 20s wall, minute correct) BUT hour shows 8 vs host 00 — guest timezone offset defect (reads wrong zone). Bottom-nav tab clicks dead. org.fossify.filemanager: renders but file list stays empty (spinner forever) — storage enumeration wedge.
