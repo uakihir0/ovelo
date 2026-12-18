@@ -58580,3 +58580,11 @@ normally with a zero-filled tail (wire-protocol parsers fed phantom
 zeros instead of looping until EOFException); the file-backed lane
 computed fully_eof and then discarded it (`let _ = fully_eof`).
 Both throw EOFException now. 672 io-lane tests green.
+
+## cont.8943 pins — fossify.clock partial, filemanager empty
+
+- org.fossify.clock: clock tab ticks in exact wall-clock sync (seconds 22→42 over 20s wall, minute correct) BUT hour shows 8 vs host 00 — guest timezone offset defect (reads wrong zone). Bottom-nav tab clicks dead. org.fossify.filemanager: renders but file list stays empty (spinner forever) — storage enumeration wedge.
+
+## cont.8944 pin — fossify.contacts input dead
+
+Renders perfectly (empty state, dialpad, FAB, tabs) but FAB add-contact click does nothing — same input-dead class as fossify.clock bottom-nav. fossify input works in notes/paint/math (decor-root level editing) but dies in toolbar/nav-level buttons of other fossify apps.
