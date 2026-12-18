@@ -60490,3 +60490,5 @@ cont.9234 [probe-session] F-DROID see-all list surface verified — NEW depth on
 cont.9240: Integer.compareUnsigned bit-pattern ordering verified.
 
 cont.9235 [probe-session] F-DROID category-browse chain verified — full depth. Categories section expands inline at exact aim (Communication → subcategory chips Contact/Email/Forum/Messaging/Phone & SMS/Social Network with correct icons, expand arrow state flips) → Email chip fires → filtered list view renders correct email apps: FairEmail, Meron Mail, Aster Mail, Sterna Mail, Thunderbird Beta, K-9 Mail, Tuta Mail — each with accurate summary + decoded icon. The category-filter query chain against the synced 5152-row index is fully correct. F-Droid verified surface now: browse/search/detail/list/scroll/sync/categories — install is the only broken chain. Evidence: app-fdroid-category-email-filtered-*.png.
+
+cont.9241: Integer.toUnsignedLong zero-extension verified.

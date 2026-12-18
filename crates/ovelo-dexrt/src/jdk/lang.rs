@@ -32826,3 +32826,34 @@ mod toul_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pbyt_probe_tests {
+
+    /// Byte.parseByte oracle: 127 parses, 128 throws — the byte-width
+    /// boundary contract.
+    #[test]
+    fn probe_byte_parsebyte_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B: &str = "Ljava/lang/Byte;";
+        let j127 = crate::jdk::jstr(&mut vm, "127");
+        let r = crate::jdk::call(&mut vm, B, "parseByte", "(Ljava/lang/String;)B", &[j127]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 127, "max byte parses"),
+            other => panic!("parseByte unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let j128 = crate::jdk::jstr(&mut vm, "128");
+        let r2 = crate::jdk::call(&mut vm, B, "parseByte", "(Ljava/lang/String;)B", &[j128]);
+        assert!(r2.is_err(), "overflow throws");
+    }
+}
