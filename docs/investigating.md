@@ -59532,3 +59532,5 @@ app-bodhitimer-countdown-e6c8e0e54.png. Regression sweep PASS: gmdice,
 dozencalc render-identical on current main. recknoningskills: SECUSO
 onboarding SKIP NOW FIRES (contradicts older pin — input calibration
 fix) but the game screen itself is content-collapse fragments.
+
+cont.9124: SQLite rollback verified — uncommitted writes vanish.
