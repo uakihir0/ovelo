@@ -58193,3 +58193,7 @@ PATTERN NOTE for lanes: the interactive verification vein is now dominated by ON
 - com.mathi_amorim.emmanuel.metrictime: widget-only app — in-app is just welcome+settings; metric clock lives in the widget. Not applicable.
 - com.serwylo.babybook: single purple square only, content missing.
 - Landscape-scan of 25 more unseen apps: all portrait utilities, no fullscreen-canvas games found in this chunk; 268 store apps remain journal-unmentioned (mostly keyboard languagepacks/widgets/launchers — low value).
+
+## cont.8909 pin — secuso 2048 SKIP dead: viewpager-onboarding wall persists
+
+org.secuso.privacyfriendly2048: onboarding renders correctly (Welcome, 2048 logo grid, SKIP/NEXT). SKIP click at correct coordinates dead — the secuso viewpager-onboarding wall persists on current main (same wall as privacyfriendlymemory/dame era). All secuso games remain gated behind this. High value if fixed: battleship/2048/dame/sudoku cluster.
