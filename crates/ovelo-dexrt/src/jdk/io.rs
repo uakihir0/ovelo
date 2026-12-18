@@ -67853,3 +67853,53 @@ mod jsonfz_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod nopart_probe_tests {
+
+    /// Non-participating group oracle: a group skipped by alternation
+    /// answers start/end -1 and group() null — never zero-width-at-zero
+    /// confusion. Quantifier-skipped groups behave the same.
+    #[test]
+    fn probe_nonparticipating_group_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PAT: &str = "Ljava/util/regex/Pattern;";
+        const MAT: &str = "Ljava/util/regex/Matcher;";
+        let ps = crate::jdk::jstr(&mut vm, "(a)|(b)");
+        let r = crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[ps]);
+        let pat = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let txt = crate::jdk::jstr(&mut vm, "a");
+        let mr = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, txt]);
+        let m = match mr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("matcher unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let fm = crate::jdk::call(&mut vm, MAT, "matches", "()Z", &[m]);
+        assert!(matches!(fm, Ok(Some(Some(_)))), "matches resolves");
+        // group 2 never participated — start(2) is -1
+        let st = crate::jdk::call(&mut vm, MAT, "start", "(I)I", &[m, V::I32(2)]);
+        match st {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -1, "non-participating start is -1"),
+            other => panic!("start unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // group(2) null
+        let g = crate::jdk::call(&mut vm, MAT, "group", "(I)Ljava/lang/String;", &[m, V::I32(2)]);
+        match g {
+            Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "non-participating group null"),
+            other => panic!("group unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
