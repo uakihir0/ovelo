@@ -2385,10 +2385,31 @@ pub(crate) fn call(
                         .map(|b| ovelo_dex::utf16_units(&String::from_utf8_lossy(&b)))
                 })
             } else if class.ends_with("FileReader;") {
+                // java11 FileReader(file, charsetName/Charset): decode
+                // through the declared charset — the lossy-utf8 reading
+                // broke every Shift_JIS/UTF-16 file load (same family
+                // as #308).
+                let fcs = args
+                    .get(2)
+                    .and_then(|v| sv(vm, *v))
+                    .or_else(|| {
+                        args.get(2).and_then(|v| {
+                            if let V::Ref(ch) = v {
+                                if *ch != 0 { Some(charset_name(vm, *ch)) } else { None }
+                            } else { None }
+                        })
+                    })
+                    .unwrap_or_else(|| "UTF-8".to_string());
                 stream_arg_path(vm, arg).and_then(|p| {
                     std::fs::read(fspath(vm, &p))
                         .ok()
-                        .map(|b| ovelo_dex::utf16_units(&String::from_utf8_lossy(&b)))
+                        .map(|b| {
+                            if fcs.eq_ignore_ascii_case("utf-8") || fcs.eq_ignore_ascii_case("utf8") {
+                                ovelo_dex::utf16_units(&String::from_utf8_lossy(&b))
+                            } else {
+                                ovelo_dex::utf16_units(&super::lang::charset_decode(&b, &fcs))
+                            }
+                        })
                 })
             } else if class == "Ljava/io/InputStreamReader;" {
                 // the charset constructor argument — never read before
@@ -69710,5 +69731,46 @@ mod oswfile_probe_tests {
             }
         }
         panic!("byte array unreadable");
+    }
+}
+
+#[cfg(test)]
+mod pbk_probe_tests {
+
+    /// PushbackReader oracle: unread(int) pushes a char back so the
+    /// next read returns it — lexers rely on single-char lookahead.
+    #[test]
+    fn probe_pushback_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SR: &str = "Ljava/io/StringReader;";
+        const PB: &str = "Ljava/io/PushbackReader;";
+        let js = crate::jdk::jstr(&mut vm, "ab");
+        let sr = crate::jdk::host(&mut vm, SR, crate::value::HostState::Chars(std::rc::Rc::new(vec!['a' as u16, 'b' as u16]), 0, 2));
+        let _ = crate::jdk::call(&mut vm, SR, "<init>", "(Ljava/lang/String;)V", &[sr, js]);
+        let pb = crate::jdk::host(&mut vm, PB, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, PB, "<init>", "(Ljava/io/Reader;)V", &[pb, sr]);
+        assert!(cr.is_ok(), "constructs");
+        let r1 = crate::jdk::call(&mut vm, PB, "read", "()I", &[pb]);
+        let first = match r1 {
+            Ok(Some(Some(v))) => crate::jdk::i32v(v),
+            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        assert_eq!(first, 'a' as i32, "first char");
+        let _ = crate::jdk::call(&mut vm, PB, "unread", "(I)V", &[pb, V::I32('a' as i32)]);
+        let r2 = crate::jdk::call(&mut vm, PB, "read", "()I", &[pb]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 'a' as i32, "unread char returns"),
+            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
     }
 }
