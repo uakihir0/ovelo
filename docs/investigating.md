@@ -58949,3 +58949,6 @@ markor tutorial (AppIntroBase lib): horizontal CGEvent swipes paginate Main View
 
 cont.9011: UTF-8 encoded-surrogate rejection verified — 0xED 0xA0 0x80
 replaces, never yields lone surrogates.
+
+cont.9012: UTF-16 BOM detection verified — FE FF selects BE, FF FE
+selects LE, both consumed.

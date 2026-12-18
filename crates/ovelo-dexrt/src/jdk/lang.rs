@@ -32201,3 +32201,16 @@ mod bom_probe_tests {
         assert_eq!(out2, "a", "LE BOM consumed, content little-endian: {out2:?}");
     }
 }
+
+#[cfg(test)]
+mod u16sp_probe_tests {
+
+    /// UTF-16 surrogate-pair decode oracle: a proper pair combines
+    /// into the astral character — never two lone replacements.
+    #[test]
+    fn probe_utf16_surrogate_pair_oracle() {
+        // U+1F600 = D83D DE00 → LE bytes 3D D8 00 DE
+        let out = super::charset_decode(&[0x3D, 0xD8, 0x00, 0xDE], "UTF-16LE");
+        assert_eq!(out, "\u{1F600}", "surrogate pair combines: {out:?}");
+    }
+}
