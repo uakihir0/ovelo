@@ -2427,6 +2427,14 @@ impl<'a> Bt<'a> {
                         // classes as Extend.
                         is_mn(m)
                             || is_mc(m)
+                            // Me — enclosing marks: keycap U+20E3 and
+                            // the combining enclosures travel with their
+                            // base (GB9 counts Me as Extend).
+                            || ('\u{488}'..='\u{489}').contains(&m)
+                            || m == '\u{1abe}'
+                            || ('\u{20dd}'..='\u{20e0}').contains(&m)
+                            || ('\u{20e2}'..='\u{20e4}').contains(&m)
+                            || ('\u{a670}'..='\u{a672}').contains(&m)
                             || m == '\u{200d}'
                             || ('\u{fe00}'..='\u{fe0f}').contains(&m)
                     }
@@ -5600,6 +5608,14 @@ mod uax29_probe_tests {
         let t9: Vec<char> = "\u{1f3f3}\u{fe0f}\u{200d}\u{1f308}".chars().collect();
         let m9 = rx.find(&t9, 0, 0, t9.len()).expect("match");
         assert_eq!(m9[1].unwrap_or(0) - m9[0].unwrap_or(0), 4, "vs16 zwj chain one cluster");
+        // keycap sequence — digit + VS16 + enclosing keycap is one
+        // cluster (oracle: len 3); bare digit+keycap len 2.
+        let t10: Vec<char> = "1\u{fe0f}\u{20e3}".chars().collect();
+        let m10 = rx.find(&t10, 0, 0, t10.len()).expect("match");
+        assert_eq!(m10[1].unwrap_or(0) - m10[0].unwrap_or(0), 3, "keycap sequence one cluster");
+        let t11: Vec<char> = "1\u{20e3}".chars().collect();
+        let m11 = rx.find(&t11, 0, 0, t11.len()).expect("match");
+        assert_eq!(m11[1].unwrap_or(0) - m11[0].unwrap_or(0), 2, "bare keycap one cluster");
     }
 }
 
