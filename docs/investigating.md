@@ -58106,3 +58106,7 @@ com.tmendes.dadosd: partial render (monster icon + Portuguese text). eth.mattelj
 ## cont.8893 VERIFIED 191 com.thomaskuenneth.mintime — interactive increment arithmetic
 
 Min Time (presentation-section timer): rich render — three sections with -/+ steppers, colored progress bars, COUNT buttons. Host-CGEvent clicks on the + stepper: 3 clicks → display increments 0→"3 min" — synchronous input→arithmetic→UI commit chain verified. Fidelity caveats (honest): a strikethrough-text dialog overlapping the top row, duplicated COUNT labels, bars bleeding under the + buttons, magenta-tinted FAB (icon tint defect) — layout fidelity is imperfect but the interactive chain is correct. Evidence: app-mintime-3min-increment-fc2f80e5e.png. Verified count 191.
+
+## cont.8894 VERIFIED 192 org.getdisconnected.libreipsum — interactive text regeneration
+
+Libre Ipsum: lorem-ipsum generator renders formatted pseudo-Latin at boot. Host-injected click on the Paragraphs bottom-nav → text COMPLETELY REGENERATES with different generated content ("Imperdietinvenire aperiri…" → "Moderatiusmauris euismod noster tristique…") and toolbar gains back-arrow — input→generation-algorithm→UI commit chain verified. Batch pins: recknoningskills onboarding renders perfectly but SKIP/NEXT clicks no-op (viewpager/scroll-container dispatch class); ua.bossly.tools.translit blank. Evidence: app-libreipsum-regenerated-e7d2564ae.png. Verified count 192.
