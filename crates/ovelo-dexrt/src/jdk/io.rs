@@ -66711,3 +66711,88 @@ mod rline_probe_tests {
         assert_eq!(lines, vec!["a", "b", "c", "d"], "mixed terminator lines");
     }
 }
+
+#[cfg(test)]
+mod rline2_probe_tests {
+
+    /// BufferedReader.readLine EOF-edge oracle: a final line with NO
+    /// terminator is still returned; trailing terminator yields no
+    /// phantom empty line; empty input is immediate null.
+    #[test]
+    fn probe_readline_eof_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BR: &str = "Ljava/io/BufferedReader;";
+        const SR: &str = "Ljava/io/StringReader;";
+        for (content, want) in [
+            ("x\ny", vec!["x", "y"]),       // unterminated tail
+            ("x\n", vec!["x"]),             // trailing terminator: no phantom
+            ("", vec![]),                    // empty: immediate EOF
+            ("\n", vec![""]),               // one empty line then EOF
+        ] {
+            let cs = crate::jdk::jstr(&mut vm, content);
+            let sr = crate::jdk::host(&mut vm, SR, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, SR, "<init>", "(Ljava/lang/String;)V", &[sr, cs]);
+            let br = crate::jdk::host(&mut vm, BR, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BR, "<init>", "(Ljava/io/Reader;)V", &[br, sr]);
+            let mut lines = Vec::new();
+            for _ in 0..8 {
+                match crate::jdk::call(&mut vm, BR, "readLine", "()Ljava/lang/String;", &[br]) {
+                    Ok(Some(Some(V::Ref(0)))) | Ok(Some(None)) => break,
+                    Ok(Some(Some(v))) => lines.push(crate::jdk::sv(&vm, v).unwrap_or_default()),
+                    _ => break,
+                }
+            }
+            assert_eq!(lines, want, "eof-edge lines for {content:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod scanrx_probe_tests {
+
+    /// Scanner regex-delimiter oracle: `useDelimiter(",\\s*")` splits
+    /// csv-with-spaces by pattern (not literally) — defect #179 family
+    /// regression net at the behavioral level.
+    #[test]
+    fn probe_scanner_regexdelim_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SC: &str = "Ljava/util/Scanner;";
+        let input = crate::jdk::jstr(&mut vm, "alpha, beta,  gamma");
+        let sc = crate::jdk::host(&mut vm, SC, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SC, "<init>", "(Ljava/lang/String;)V", &[sc, input]);
+        let ds = crate::jdk::jstr(&mut vm, ",\\s*");
+        let _ = crate::jdk::call(&mut vm, SC, "useDelimiter", "(Ljava/lang/String;)Ljava/util/Scanner;", &[sc, ds]);
+        let mut toks = Vec::new();
+        for _ in 0..8 {
+            match crate::jdk::call(&mut vm, SC, "hasNext", "()Z", &[sc]) {
+                Ok(Some(Some(V::I32(1)))) => {}
+                _ => break,
+            }
+            match crate::jdk::call(&mut vm, SC, "next", "()Ljava/lang/String;", &[sc]) {
+                Ok(Some(Some(v))) => toks.push(crate::jdk::sv(&vm, v).unwrap_or_default()),
+                _ => break,
+            }
+        }
+        assert_eq!(toks, vec!["alpha", "beta", "gamma"], "regex-delim csv tokens");
+    }
+}

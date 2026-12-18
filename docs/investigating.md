@@ -58438,3 +58438,8 @@ terminator then yielded a phantom empty line ("a\\r\\nb\\rc\\nd"
 parsed as [a, bc, "", d] instead of [a,b,c,d]). Lookahead now rewinds
 the inner cursor. Every line-oriented parse (config/headers/csv) of
 classic-mac or mixed-ending input was corrupt.
+
+cont.8955: readLine EOF edges verified (unterminated tail, no phantom
+after trailing terminator, empty input, single empty line); Scanner
+regex-delimiter behavioral pin (`,\s*` csv shape) passes — defect
+#179's net holds end-to-end.
