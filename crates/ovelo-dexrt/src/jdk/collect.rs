@@ -29932,8 +29932,13 @@ mod pbqfz_probe_tests {
                 // poll — must answer oracle min
                 let p = crate::jdk::call(&mut vm, Q, "poll", "()Ljava/lang/Object;", &[q]);
                 let oracle_min = oracle.iter().next().map(|(k, _)| *k);
-                match (p, oracle_min) {
-                    (Ok(Some(Some(v))), Some(want)) => {
+                let pval = match &p {
+                    Ok(Some(Some(V::Ref(h)))) if *h != 0 => Some(*h),
+                    _ => None,
+                };
+                match (pval, oracle_min) {
+                    (Some(h), Some(want)) => {
+                        let v = V::Ref(h);
                         let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "()I", &[v]);
                         match iv {
                             Ok(Some(Some(x))) => {
@@ -29947,8 +29952,8 @@ mod pbqfz_probe_tests {
                             oracle.remove(&want);
                         }
                     }
-                    (Ok(Some(Some(_))), None) => panic!("step {step}: polled from empty oracle"),
-                    (Ok(_), Some(_)) => panic!("step {step}: empty poll but oracle nonempty"),
+                    (Some(_), None) => panic!("step {step}: polled from empty oracle"),
+                    (None, Some(_)) => panic!("step {step}: empty poll but oracle nonempty"),
                     _ => {}
                 }
             }

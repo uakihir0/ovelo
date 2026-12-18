@@ -60067,3 +60067,6 @@ pros-cons view all work, but TEXT INPUT wedges app-wide — typing never
 lands in either the list-name field or the reason field (list got
 created with default placeholder name via Enter). Different input
 mechanism from other capacitor apps — contenteditable? Worth a look.
+
+cont.9181: PriorityBlockingQueue mutation fuzz verified — 60-step
+offer/poll sequence matches BTreeMap oracle exactly.
