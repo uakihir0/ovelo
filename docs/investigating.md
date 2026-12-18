@@ -60584,3 +60584,5 @@ cont.9268 [probe-session] count 278->279: (279) dev.safi.largetext VERIFIED — 
 cont.9276: urldecoder probe collided — removed.
 
 cont.9277: compat.md snapshot refreshed (3520 tests, 304 defects).
+
+cont.9278: ZoneOffset.ofHours ±18 range validation verified.
