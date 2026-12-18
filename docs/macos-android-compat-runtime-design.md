@@ -181,7 +181,21 @@ measurements, not application-level speedup promises.
    virtual dispatches the static-reference fp lanes cannot answer. Only
    resolution onto the fp-tagged method itself stays excluded (that
    method's fp lane or host implementation is the authoritative
-   semantics), along with the host-interception checks.
+   semantics), along with the host-interception checks. Compilation of
+   lane targets is demand-driven: lane attempts feed the same
+   heat_for_compile hotness counter the interpreter dispatch path uses
+   (same eligibility evaluation, same OVELO_AOT_HOTNESS threshold),
+   because trampoline-only callees — exactly the hottest ones —
+   otherwise never accumulate the heat lanes need to arm. The compile
+   cache self-marks attempts, keeping uncompilable methods to one try.
+   Receiver-representation envelopes extend beyond the canonical
+   Obj::Str shape where host machinery mints java.lang.String-typed
+   objects as Host+StrBuf (preference keys, provider values): the fp19/
+   fp46 lanes read the same inner string the host arms read through
+   sv(), bit-exact because String is final. The owner filter checks the
+   resolved owner only — androidx.compose.ui.node is carved out because
+   LayoutNode/NodeCoordinator methods are pure dex layout logic and the
+   dangerous measure entry points are already name-filtered.
 
 
 ## Verification model
