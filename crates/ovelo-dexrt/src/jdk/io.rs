@@ -68120,3 +68120,42 @@ mod dsync_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pwrn_probe_tests {
+
+    /// PrintWriter println oracle: println appends the line separator
+    /// after the content — the exact byte layout text-file writers
+    /// produce.
+    #[test]
+    fn probe_printwriter_println_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SW: &str = "Ljava/io/StringWriter;";
+        const PW: &str = "Ljava/io/PrintWriter;";
+        let sw = crate::jdk::host(&mut vm, SW, crate::value::HostState::StrBuf(String::new()));
+        let pw = crate::jdk::host(&mut vm, PW, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, PW, "<init>", "(Ljava/io/Writer;)V", &[pw, sw]);
+        let line = crate::jdk::jstr(&mut vm, "content");
+        let _ = crate::jdk::call(&mut vm, PW, "println", "(Ljava/lang/String;)V", &[pw, line]);
+        let r = crate::jdk::call(&mut vm, SW, "toString", "()Ljava/lang/String;", &[sw]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let out = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(out.starts_with("content"), "content first: {out:?}");
+                assert!(out.len() > 7, "separator appended: {out:?}");
+                assert!(out.ends_with('\n') || out.ends_with("\r\n"), "line separator at end: {out:?}");
+            }
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
