@@ -57500,3 +57500,10 @@ cont.8519 — VERIFIED 173 dev.obfusk.jiten_webview (interactive + live WebView)
 cont.8520 — VERIFIED 174 com.chessclock.android (interactive real-time): raw tap on the upper clock face started the LOWER clock's countdown — correct chess-clock turn alternation (tapping your side ends your turn; opponent's clock runs). Evidence: lower clock 10:00 → 9:22 with active underline, upper clock frozen at 10:00 and dimmed, pause button replaced the reset icon. Rate check: ~38 game-seconds elapsed over ~35-40s wall clock — wall-clock accurate (unlike hourglass's 40% rate). Interactive input + synchronous game logic + accurate real-time countdown. Screenshot: docs/app-screenshots/app-chessclock-countdown-922-832b6ffbf.png.
 
 cont.8745: regex CASE_INSENSITIVE pin — embedded (?i) folds ASCII.
+
+cont.8746: defects #258+#259 — Character.isDigit was ASCII-only (java
+covers all Nd-category digits incl. fullwidth/Arabic-Indic: parsers
+of non-ASCII numerics failed); isWhitespace included non-breaking
+spaces and isSpaceChar was merged with it (java: NBSP excluded from
+isWhitespace but INCLUDED in isSpaceChar — opposite membership).
+Unicode matrix pin verifies both directions.
