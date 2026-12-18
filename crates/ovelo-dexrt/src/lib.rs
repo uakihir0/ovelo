@@ -1918,6 +1918,30 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
             // fp==88 — Boolean.valueOf(Z): identity-cached boxing through
             // the exact helper the host arm uses.
+            // fp==92 — generic simple instance getter: the lane fires
+            // only when the receiver carries the field in its instance
+            // map, exactly replicating the interpreter fast iget's
+            // stored-field answer. Missing fields (builtin/stub/default
+            // semantics) and non-instance receivers fall through.
+            if swtm && fp == 92 && nargs == 1 && !null_receiver {
+                let h = raw[0] as u32;
+                if let Some(f) = vm.simple_getter_midx(callee_midx) {
+                    let stored = match vm.heap.get(h) {
+                        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                            fields.get(&f).copied()
+                        }
+                        _ => None,
+                    };
+                    if let Some(v) = stored {
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return aot_v_bits(v);
+                    }
+                }
+            }
             if swtm && fp == 88 && nargs == 1 {
                 let v = crate::jdk::boxed_boolean(vm, raw[0] != 0);
                 fp_note(vm);
@@ -5636,6 +5660,17 @@ impl Vm {
             cache_guard.insert(loc.midx, out);
         }
         out
+    }
+
+    /// `simple_getter_field` keyed on the method alone — resolves the
+    /// defined body first so the fp-lane dispatcher (which only carries
+    /// callee_midx) can share the same cache.
+    fn simple_getter_midx(&self, midx: GIdx) -> Option<GIdx> {
+        if let Some(hit) = self.simple_getter_cache.borrow().get(&midx) {
+            return *hit;
+        }
+        let loc = self.resolve_defined(midx).ok()?;
+        self.simple_getter_field(loc)
     }
 
     pub(crate) fn canon_field(&self, g: GIdx) -> GIdx {
@@ -13891,6 +13926,25 @@ impl Vm {
         };
         if sfk != 0 {
             return 20 + sfk;
+        }
+        // fp92 — generic simple instance getter: exact resolution of a
+        // method whose body is exactly `iget* this; return*` means the
+        // invocation is one field read. Only when no host implementation
+        // is registered (host answers own those methods), and only for
+        // short bodies so the one-time decode never touches large
+        // methods. Covers compose snapshot getters, ArrayDeque.getSize,
+        // MenuHostHelper.get etc — the largest remaining K-9 miss family
+        // (~110k/window aggregate).
+        if let Ok(loc) = self.resolve_defined(midx) {
+            if loc.em.code_off != 0 && self.host_named(midx).ok().flatten().is_none() {
+                if let Some(d) = self.dex_of(loc.midx) {
+                    if let Ok(Some(code)) = d.code_item(loc.em.code_off) {
+                        if code.insns.len() <= 4 && self.simple_getter_field(loc).is_some() {
+                            return 92;
+                        }
+                    }
+                }
+            }
         }
         0
     }
@@ -55761,6 +55815,38 @@ mod aot_invoke_tests {
         };
         assert_eq!(tag("Ljava/util/AbstractMap;", "<init>"), 87, "fp87 allocation");
         assert_eq!(tag("Ljava/lang/Boolean;", "valueOf"), 88, "fp88 allocation");
+    }
+
+    #[test]
+    fn aot_fp_stage22_getter_tag() {
+        // fp92 generic instance getter — a method whose body is exactly
+        // `iget v0, v1, field@0; return v0` must tag 92. The encoding:
+        // 22c unit0 = op | (A<<8) | (B<<12), so iget v0, v1, @0 is
+        // 0x52|0x1000 = 0x1052; return v0 (11x) is 0x000f.
+        let classes: Vec<C> = vec![C {
+            ext: false,
+            class: "LGetHolder;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[("I", "x")],
+            methods: vec![M {
+                name: "getX",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x1052, 0x0000, 0x000f],
+                tries: vec![],
+            }],
+        }];
+        let (bytes, ix) = build(&classes);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let m = ix.m("LGetHolder;", "getX");
+        assert_eq!(vm.fastpath_of(crate::gx(0, m)), 92, "fp92 getter allocation");
     }
 
     #[test]
