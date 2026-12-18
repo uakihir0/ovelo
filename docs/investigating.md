@@ -59865,3 +59865,9 @@ Malagasy liturgy/hymnbook, fully offline — 3-level navigation chain
 (menu → liturgy index → prayer index → full psalm text) with correct
 serif typography and verse layout. Evidence: app-boky-psalm-text.
 diadem server-bound; screeps/habsgleich cordova file-asset family.
+
+cont.9130 — org.freemaps.datum VERIFIED interactive (app 252): two
+onboarding dialogs dismissed → live Leaflet map with real satellite+topo
+tiles from network, compass strip, GPS readout, Public Land Ownership
+overlay — hamburger menu expands 7 action buttons. moroway.oc is a
+remote-web wrapper (dead server); lona cordova file-asset family.
