@@ -59553,3 +59553,6 @@ all system/IME/hardware/network-account-bound — probe vein exhausted;
 count growth is wedge-gated.
 
 cont.9125: cursor iteration verified — query-order walk, exact count.
+
+cont.9126: cursor column-index resolution verified — projection order,
+unknown -1.
