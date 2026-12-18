@@ -59175,3 +59175,6 @@ gpgapp/audioanchor negatives: gpgapp keygen form-complete but result never commi
 
 cont.9048: lastIndexOf backward-scan verified — last occurrence,
 fromIndex backward semantics.
+
+## cont.9049 clipboard import direction verified + coerceToText gap fixed
+Reverse bridge LIVE VERIFIED: com.trianguloy.clipboardeditor displays exact macOS pasteboard content "ovelo-bridge-test-42" in its Content field, and accepts typed edits. Diagnosis chain: import fired correctly on first probe (popdbg empty=false) but app read via ClipData$Item.coerceToText — an UNIMPLEMENTED arm — so it saw empty. coerceToText now implemented (text, else flattened uri, else empty). ClipboardEditor NOT counted: write-back on exit did not fire (host paste unchanged after edit+back) — core mutation chain unproven, possibly app-design. Both bridge directions now independently verified (passwordgenerator export + clipboardeditor import).

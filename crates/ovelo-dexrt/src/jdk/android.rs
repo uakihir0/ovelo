@@ -11524,6 +11524,27 @@ pub(crate) fn call(
                     Some(Some(text))
                 }
             }
+            "coerceToText" => {
+                // ClipData$Item.coerceToText: the text itself when present,
+                // otherwise the uri flattened to a string (content-uri
+                // resolution is out of scope), else empty.
+                let this = match args.first().copied() {
+                    Some(V::Ref(h)) => h,
+                    _ => 0,
+                };
+                let text = pseudo_get(vm, this, P_CLIP_TEXT).unwrap_or(V::Ref(0));
+                if text != V::Ref(0) {
+                    Some(Some(text))
+                } else {
+                    let uri = pseudo_get(vm, this, P_CLIP_URI).unwrap_or(V::Ref(0));
+                    if uri != V::Ref(0) {
+                        let s = v_to_s(vm, uri);
+                        Some(Some(jdynstr(vm, &s)))
+                    } else {
+                        Some(Some(jstr(vm, "")))
+                    }
+                }
+            }
             "getUri" => {
                 let this = match args.first().copied() {
                     Some(V::Ref(h)) => h,
