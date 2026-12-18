@@ -58918,3 +58918,7 @@ cont.9005: Base64 URL alphabet verified — 0xFB 0xFF 0xFE encodes as
 ## cont.8987 pin — VLC deep-probe: libvlcjni.so native lib can't load; media library stays empty; playback native-blocked
 
 VLC: onboarding SKIP (shifted) reaches main UI (VIDEOS/PLAYLISTS tabs, bottom nav — matches the earlier partial verification) but the video list never populates even with seeded mp4 in shared storage: VLC uses its OWN native medialibrary via libvlcjni.so, which fails to load ('Can't find shared library', 'cannot check device ABI'). Video playback is native-engine-blocked, not MediaStore-blocked. fossify players work precisely because they use pure-java MediaStore+MediaPlayer paths.
+
+## cont.8988 VERIFIED 220 — org.fossify.voicerecorder: record→encode→save→list loop, valid AAC file (silence-capture caveat)
+
+Voice Recorder: mic button (shifted) starts recording — timer counts, pause/cancel/confirm state machine correct. Confirm writes a real file Music/Recordings/20261218_021202.m4a (correct timestamped naming). Player tab lists it with correct date '18 December 2026, 02:12 AM', duration 00:20, size 12kB. ffprobe ground-truth: VALID AAC 48kHz mono, duration 20.14s — matches the label exactly. HONEST CAVEATS: (1) volumedetect shows max -91dB = digital silence — mic capture feeds silence (host audio input not captured); (2) duration dilation — ~7s wall produced 20s of 'recorded' audio (timer runs ~3x fast, same family as 2048/memory timer dilation). Pipeline mechanics fully verified; capture source silent.
