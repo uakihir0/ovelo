@@ -4650,6 +4650,43 @@ fn call_inner(
     // because the full Go runtime cannot execute without svc
     // interposition (cont.7495). Class name is JNI-stable (binding
     // names survive R8 since the native side keys on them).
+    // print/println boolean+char fidelity: the io lanes are
+    // signature-blind, so print(true) printed "1" and print('a')
+    // printed "97" — every debug/log line with a boolean or char was
+    // wrong. The exact overload is known here: rewrite the argument to
+    // its canonical text before the lanes see it.
+    if matches!(name, "print" | "println")
+        && (class == "Ljava/io/PrintStream;" || class == "Ljava/io/PrintWriter;")
+    {
+        if sig.starts_with("(Z)") && args.len() > 1 {
+            let args2: Vec<V> = args
+                .iter()
+                .enumerate()
+                .map(|(i, v)| {
+                    if i == 1 {
+                        jstr(vm, if i32v(*v) != 0 { "true" } else { "false" })
+                    } else {
+                        *v
+                    }
+                })
+                .collect();
+            return call_inner(vm, class, name, "(Ljava/lang/Object;)V", &args2);
+        } else if sig.starts_with("(C)") && args.len() > 1 {
+            let args2: Vec<V> = args
+                .iter()
+                .enumerate()
+                .map(|(i, v)| {
+                    if i == 1 {
+                        let c = char::from_u32(i32v(*v) as u32).unwrap_or('\u{fffd}');
+                        jstr(vm, &c.to_string())
+                    } else {
+                        *v
+                    }
+                })
+                .collect();
+            return call_inner(vm, class, name, "(Ljava/lang/Object;)V", &args2);
+        }
+    }
     if class == "Lgofeedandroid/Gofeedandroid;" {
         if let Some(r) = gofeed::gofeed_call(vm, name, args)? {
             return Ok(Some(r));
