@@ -57647,3 +57647,7 @@ cont.8776: format general matrix pin — %s/%S width alignment exact.
 
 cont.8777: format argument-indexing oracle — explicit %1$s reorder and
 reuse exact.
+
+## cont.8769 VERIFIED 179 fr.fdesousa.bikesharinghub — live Barcelona AMBici station data
+
+Interactive chain: clickview OK hit=true dismissed welcome dialog → worldwide bike-network list loaded (real CityBikes networks: Abu Dhabi Careem BIKE, 阿克苏市 Aksu with correct Chinese, AthensBikes, AMBici — alphabetical ordering correct) → clickview Barcelona hit=true → station view "Av. Barcelona - Goytisolo / AMBici" with live counts: mechanical bikes 0, e-bikes 14, free parking 12. FRESHNESS SIGNAL: small dead networks (Auxerre) display a red "101 days ago" staleness warning; Barcelona shows NO staleness text = feed current at API level. Caveats: "Last update:" footer stays empty (field only populates on manual refresh which needs the textless toolbar icon — same dead-icon class as oeffi, cont.8768); layout overlap on welcome screen (title text overlaps dialog — z-order defect). Per-station availability counts cannot be bundled — dynamic data committed. Evidence: app-bikesharinghub-barcelona-live, app-bikesharinghub-network-list.
