@@ -58702,3 +58702,6 @@ IMMEDIATE EXPLOITATION for verification: aim taps ~56px BELOW the visible button
 - fossify.contacts: FAB opened the full new-contact form using the +56px-shifted aim (was completely dead at rendered position); typing into First name works. Save checkmark not yet hit (frame positions inside action-mode strip differ — the strip frames at logical y 8-51 are NOT shifted in this app, suggesting the offset is layout-path-dependent, not global).
 - AntennaPod: +58px-shifted click on search icon still nothing — offset heuristic does not apply there (compose/material3 toolbar paths likely register differently).
 - VERDICT for lanes: the misregistration is real but its sign/magnitude varies by layout path — the fix must be in frame-vs-render registration, not a constant.
+
+cont.8982: \R unicode linebreak verified — \r\n matches as a unit,
+lone \r/\n match.

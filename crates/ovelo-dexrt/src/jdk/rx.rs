@@ -5008,3 +5008,25 @@ mod uni_lb_probe_tests {
         assert!(rx.matches(&t3, 0, t3.len()).is_some(), "lone \\r");
     }
 }
+
+#[cfg(test)]
+mod hvws_probe_tests {
+
+    /// \h/\v whitespace-class oracle: \h matches space/tab (NOT
+    /// newline), \v matches newline/vertical-tab/FF (NOT space) —
+    /// the horizontal/vertical partition log parsers depend on.
+    #[test]
+    fn probe_hv_whitespace_oracle() {
+        let h = super::Rx::compile("\\h").expect("compile");
+        assert!(h.matches(&[' '], 0, 1).is_some(), "\\h matches space");
+        assert!(h.matches(&['\t'], 0, 1).is_some(), "\\h matches tab");
+        assert!(h.matches(&['\n'], 0, 1).is_none(), "\\h refuses newline");
+        let v = super::Rx::compile("\\v").expect("compile");
+        assert!(v.matches(&['\n'], 0, 1).is_some(), "\\v matches newline");
+        assert!(v.matches(&[' '], 0, 1).is_none(), "\\v refuses space");
+        // complements
+        let hc = super::Rx::compile("\\H").expect("compile");
+        assert!(hc.matches(&['x'], 0, 1).is_some(), "\\H matches non-hws");
+        assert!(hc.matches(&[' '], 0, 1).is_none(), "\\H refuses space");
+    }
+}
