@@ -67903,3 +67903,38 @@ mod nopart_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ptostr_probe_tests {
+
+    /// Pattern.toString oracle: echoes the exact original pattern
+    /// text — logging and debugging surfaces depend on it never
+    /// being a recompiled/normalized form.
+    #[test]
+    fn probe_pattern_tostring_echo_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PAT: &str = "Ljava/util/regex/Pattern;";
+        let orig = "\\d{2,4}-[a-z]+";
+        let ps = crate::jdk::jstr(&mut vm, orig);
+        let r = crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[ps]);
+        let pat = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let tr = crate::jdk::call(&mut vm, PAT, "toString", "()Ljava/lang/String;", &[pat]);
+        match tr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), orig, "toString echoes exact original"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

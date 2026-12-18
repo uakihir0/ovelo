@@ -59240,3 +59240,6 @@ zero bound throws.
 cont.9062: shuffle permutation verified — multiset preserved exactly.
 
 cont.9063: rotate probe collided — removed (saturation).
+
+cont.9064: entity_encoding matrix verified — gzip/identity/multi-token
+posture exact.
