@@ -29439,3 +29439,40 @@ mod jident_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod cabound_probe_tests {
+
+    /// String.charAt negative-boundary oracle: index len throws,
+    /// len-1 legal last char.
+    #[test]
+    fn probe_charat_boundary_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let ij = crate::jdk::jstr(&mut vm, "abc");
+        // len-1 legal
+        let r1 = crate::jdk::call(&mut vm, S, "charAt", "(I)C", &[ij, V::I32(2)]);
+        match r1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 'c' as i32, "last char"),
+            other => panic!("charAt unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // len throws
+        let ij2 = crate::jdk::jstr(&mut vm, "abc");
+        let r2 = crate::jdk::call(&mut vm, S, "charAt", "(I)C", &[ij2, V::I32(3)]);
+        assert!(r2.is_err(), "index len throws");
+        // negative throws
+        let ij3 = crate::jdk::jstr(&mut vm, "abc");
+        let r3 = crate::jdk::call(&mut vm, S, "charAt", "(I)C", &[ij3, V::I32(-1)]);
+        assert!(r3.is_err(), "negative throws");
+    }
+
+}
