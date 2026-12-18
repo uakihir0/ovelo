@@ -2349,6 +2349,14 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     // attribute axis — the string-value answers the first
                     // matched element's attribute value.
                     let mut segs: Vec<String> = segs;
+                    // defect #281: trailing `/text()` node-test — the
+                    // string-value of text children IS the element's
+                    // concatenated text, so the step is a no-op for the
+                    // string variant once peeled (validation otherwise
+                    // rejects the parens).
+                    if segs.last().map(|l| l == "text()").unwrap_or(false) {
+                        segs.pop();
+                    }
                     if let Some(last) = segs.last().cloned() {
                         if let Some(an) = last.strip_prefix('@') {
                             if !an.is_empty()
@@ -5541,6 +5549,69 @@ mod xpattrsel_probe_tests {
             assert_eq!(got, "x7", "attribute-axis selection (compile+evaluate)");
         } else {
             panic!("xpath attrsel unresolved — non-vacuous");
+        }
+    }
+}
+
+#[cfg(test)]
+mod xptext_probe_tests {
+
+    /// XPath text() node-test oracle: `//item/text()` selects the text
+    /// children — the standard scraping shape for leaf extraction.
+    #[test]
+    fn probe_xpath_textnode_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const XP: &str = "Ljavax/xml/xpath/XPath;";
+        const XPF: &str = "Ljavax/xml/xpath/XPathFactory;";
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
+        let fac = match fr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let br = crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "()Ljavax/xml/parsers/DocumentBuilder;", &[fac]);
+        let b = match br {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let xml = "<root><item>leaf</item></root>";
+        let arr = crate::jdk::arr(&mut vm, "B", xml.as_bytes().iter().map(|x| V::I32(*x as i8 as i32)).collect());
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
+        let doc = match pr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let xfr = crate::jdk::call(&mut vm, XPF, "newInstance", "()Ljavax/xml/xpath/XPathFactory;", &[]);
+        let xf = match xfr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let xr = crate::jdk::call(&mut vm, XPF, "newXPath", "()Ljavax/xml/xpath/XPath;", &[xf]);
+        let x = match xr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let es = crate::jdk::jstr(&mut vm, "//item/text()");
+        let er = crate::jdk::call(&mut vm, XP, "evaluate", "(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/String;", &[x, es, doc]);
+        if let Ok(Some(Some(V::Ref(rh)))) = er {
+            let got = crate::jdk::sv(&vm, V::Ref(rh)).unwrap_or_default();
+            assert_eq!(got, "leaf", "text() node selection (compile+evaluate)");
+        } else {
+            panic!("xpath textnode unresolved — non-vacuous");
         }
     }
 }

@@ -58427,3 +58427,7 @@ cont.8952: defect #280 — trailing attribute-axis step `//item/@id`
 silently answered empty (the @-segment failed element validation).
 Now the final `@name` step is peeled off before validation and the
 string variant answers the first matched element's attribute value.
+
+cont.8953: defect #281 — trailing `/text()` node-test failed validation
+(parens not valid segment chars). Peeled as a no-op for the string
+variant since an element's string-value IS its concatenated text.
