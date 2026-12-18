@@ -68006,3 +68006,39 @@ mod ptostr_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod strw_probe_tests {
+
+    /// StringWriter oracle: write accumulates into an in-memory buffer
+    /// readable through toString — never a black hole, the in-memory
+    /// text building apps use for template assembly.
+    #[test]
+    fn probe_stringwriter_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SW: &str = "Ljava/io/StringWriter;";
+        // HostState::StrBuf is the lane's backing variant (mirror of
+        // the existing buffer-access probe — constructing with Empty
+        // never reaches the write lane).
+        let sw = crate::jdk::host(&mut vm, SW, crate::value::HostState::StrBuf(String::new()));
+        let part = crate::jdk::jstr(&mut vm, "hello ");
+        let _ = crate::jdk::call(&mut vm, SW, "write", "(Ljava/lang/String;)V", &[sw, part]);
+        let part2 = crate::jdk::jstr(&mut vm, "world");
+        let _ = crate::jdk::call(&mut vm, SW, "write", "(Ljava/lang/String;)V", &[sw, part2]);
+        let r = crate::jdk::call(&mut vm, SW, "toString", "()Ljava/lang/String;", &[sw]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "hello world", "writes accumulate"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

@@ -59320,3 +59320,6 @@ accept/accept4 shims land: libodr_jni.so loads FULLY (8097 exports, zero unresol
 
 ## cont.9087 ODR open-file click pinned to hit-dispatch semantics + regression pass
 tomtasche OPEN A FILE: touch down/up both claimed=true at the exact button center (inputdbg) yet onClick never fires on 4/4 boots — NOT boot variance, NOT input regression (com.simplemobiletools.flashlight torch toggle fires pixel-verified on the same binary, regression-pass post accept4/createtempfile/meta-data wave). The claimed-but-not-fired shape = the wrong view consumes the sequence in the intro layout's nested container — same family as the bottom-anchored/nested hit-frame wedge. Meanwhile the native engine is ALIVE: odrcore spawns 8 guest pthreads after the accept4 shim — once the click lane is fixed the conversion chain is fully positioned.
+
+cont.9088: StringWriter accumulation verified — writes never a black
+hole (StrBuf lane; Empty-state construction is not the write lane).
