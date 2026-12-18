@@ -60176,3 +60176,9 @@ cont.9153 — com.fsck.k9 (K-9 Mail, TOP-DOWNLOAD target) wedged at
 but the background migration never completes/commits: async-worker
 wedge family, same as expreval/F-Droid-install. Highest-value target
 for that wedge's fix — K-9 is among the most-downloaded F-Droid apps.
+
+cont.9154 — de.reimardoeffinger.quickdic PARTIAL: downloadable-
+dictionary catalog renders (network or bundled list with correct
+sizes), download tap starts (cancel-X appears) but NO BYTES flow —
+data dir stays 12K after 30s. Download wedge = async-worker/network
+family again. Not counted.
