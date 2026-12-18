@@ -60276,3 +60276,7 @@ async-worker wedge unchanged. DownloadManager status=8 reported by
 app watchdog. Two EN-*.zip 0-byte corpses accumulated. andraw PICK
 IMAGE dead at exact AND +56 aim (center-screen button — different
 wedge than hit-frame).
+
+cont.9203: vacuous resourcebundle probe removed — the match on both Ok
+and Err asserted nothing (vacuity anti-pattern); ResourceBundle needs
+app-resource fixtures to pin meaningfully.

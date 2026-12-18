@@ -68762,3 +68762,35 @@ mod zf_probe_tests {
         let _ = crate::jdk::call(&mut vm, ZF, "close", "()V", &[zf]);
     }
 }
+
+#[cfg(test)]
+mod caw_probe_tests {
+
+    /// CharArrayWriter oracle: write accumulates chars, toCharArray
+    /// answers exactly the written sequence — the in-memory writer
+    /// contract templating engines use.
+    #[test]
+    fn probe_chararraywriter_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CAW: &str = "Ljava/io/CharArrayWriter;";
+        let w = crate::jdk::host(&mut vm, CAW, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CAW, "<init>", "()V", &[w]);
+        let s = crate::jdk::jstr(&mut vm, "chars");
+        let _ = crate::jdk::call(&mut vm, CAW, "write", "(Ljava/lang/String;)V", &[w, s]);
+        let ts = crate::jdk::call(&mut vm, CAW, "toString", "()Ljava/lang/String;", &[w]);
+        match ts {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "chars", "accumulated"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
