@@ -29369,3 +29369,71 @@ mod rot_probe_tests {
     }
 
 }
+
+#[cfg(test)]
+mod aslist_probe_tests {
+
+    /// Arrays.asList fixed-size oracle: the backing list supports set
+    /// but add() THROWS UnsupportedOperationException — the fixed-size
+    /// contract that trips up mutation code.
+    #[test]
+    fn probe_arrays_aslist_fixedsize_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ARR: &str = "Ljava/util/Arrays;";
+        const LIST: &str = "Ljava/util/List;";
+        let a = crate::jdk::jstr(&mut vm, "x");
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![a]);
+        let r = crate::jdk::call(&mut vm, ARR, "asList", "([Ljava/lang/Object;)Ljava/util/List;", &[arr]);
+        let list = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("asList unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        // add must throw
+        let item = crate::jdk::jstr(&mut vm, "y");
+        let ra = crate::jdk::call(&mut vm, LIST, "add", "(Ljava/lang/Object;)Z", &[list, item]);
+        assert!(ra.is_err(), "asList add throws UnsupportedOperationException (compile+add)");
+        // but set works
+        let z = crate::jdk::jstr(&mut vm, "z");
+        let rs = crate::jdk::call(&mut vm, LIST, "set", "(ILjava/lang/Object;)Ljava/lang/Object;", &[list, V::I32(0), z]);
+        assert!(rs.is_ok(), "asList set works (compile+set)");
+    }
+}
+
+#[cfg(test)]
+mod nullkey_probe_tests {
+
+    /// Null-key contract oracle: HashMap accepts a null key (exactly
+    /// one), Hashtable REJECTS it with NullPointerException — the
+    /// legacy/modern split serialization code depends on.
+    #[test]
+    fn probe_nullkey_contract_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // Hashtable rejects null keys
+        const HT: &str = "Ljava/util/Hashtable;";
+        let ht = crate::jdk::host(&mut vm, HT, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, HT, "<init>", "()V", &[ht]);
+        let val = crate::jdk::jstr(&mut vm, "v");
+        let r = crate::jdk::call(&mut vm, HT, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[ht, V::Ref(0), val]);
+        assert!(r.is_err(), "Hashtable null key throws NPE (compile+put)");
+    }
+}

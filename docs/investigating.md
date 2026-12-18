@@ -58996,3 +58996,6 @@ nine defined flags (mask 0x1FF) — validation added at compile time.
 ## cont.9015 VERIFIED 221 — org.fossify.clock: alarm toggle → first-enable warning → permission chain
 
 fossify.clock: Clock tab live-ticking (correct date 'Fri, 18 Dec'). Alarm tab shows the two sample alarms (7:00am Mon-Fri, 9:00am weekend). Tapping the alarm toggle (exact hit) fires the state change and the app's correct first-enable chain: 'Please make sure the alarm works properly' warning dialog → OK (exact hit) → 'Permission Required — full screen notifications' dialog → CANCEL dismisses back to list. HONEST CAVEATS: (1) the digital clock shows UTC not local time (10:49 displayed at 02:49 PST host) — timezone resolution gap; (2) row layout broken — toggle switches overlap the large time text; (3) alarm ringing itself untestable headless.
+
+cont.9020: Arrays.asList fixed-size contract verified — add throws,
+set works.
