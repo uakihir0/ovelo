@@ -2467,6 +2467,26 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 // serializing a manifest. Implement that useful subset;
                 // other expressions conservatively produce an empty nodeset.
                 let expr = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                // floor/ceiling/round of a numeric literal — xpath
+                // numeric functions.
+                for (fname, f) in [
+                    ("floor", (|x: f64| x.floor()) as fn(f64) -> f64),
+                    ("ceiling", |x: f64| x.ceil()),
+                    ("round", |x: f64| x.round()),
+                ] {
+                    let prefix = format!("{fname}(");
+                    if let Some(inner) = expr.strip_prefix(&prefix).and_then(|x| x.strip_suffix(')')) {
+                        if let Ok(n) = inner.trim().parse::<f64>() {
+                            let r = f(n);
+                            let out = if r == r.trunc() {
+                                format!("{}", r as i64)
+                            } else {
+                                format!("{r}")
+                            };
+                            return Ok(Some(Some(crate::jdk::jstr(vm, &out))));
+                        }
+                    }
+                }
                 // sum(//tag) — numeric aggregation over the nodeset's
                 // text content.
                 if let Some(inner) = expr.strip_prefix("sum(").and_then(|x| x.strip_suffix(')')) {

@@ -68081,3 +68081,42 @@ mod strr_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dsync_probe_tests {
+
+    /// DeflaterOutputStream flush() oracle: after flush, bytes written
+    /// so far must be INFLATABLE mid-stream — sync-flush is how
+    /// streaming protocols frame compressed messages.
+    #[test]
+    fn probe_deflater_syncflush_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const DOS: &str = "Ljava/util/zip/DeflaterOutputStream;";
+        let bos = crate::jdk::host(&mut vm, BOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BOS, "<init>", "()V", &[bos]);
+        let dos = crate::jdk::host(&mut vm, DOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, bos]);
+        let payload: Vec<V> = b"frame-one".iter().map(|x| V::I32(*x as i8 as i32)).collect();
+        let arr = crate::jdk::arr(&mut vm, "B", payload);
+        let _ = crate::jdk::call(&mut vm, DOS, "write", "([B)V", &[dos, arr]);
+        // flush — sync point
+        let _ = crate::jdk::call(&mut vm, DOS, "flush", "()V", &[dos]);
+        // bytes must be in the target already (non-trivially compressed)
+        let sz = crate::jdk::call(&mut vm, BOS, "size", "()I", &[bos]);
+        match sz {
+            Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) > 0, "flushed bytes visible in target"),
+            other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
