@@ -60364,3 +60364,13 @@ wedged deeper. Uncounted but further than before.
 cont.9211: ThreadLocalRandom bounded draws verified.
 
 cont.9212: Random seeded determinism verified — identical sequences.
+
+cont.9207 — async-wedge retests post-fp40-42: quickdic download STILL
+zero bytes (reference-arraycopy stage didn't touch the scheduling
+wedge — expected). todolist save: toolbar-right click navigated back
+but sqlite still 0 rows — either save never fired or Room write
+wedged; both signatures point at the same executor family. minimalist
+PARTIAL: pre-seeded tutorial items expand/collapse correctly both
+directions with state — but item creation FAB unreachable (bottom-
+anchor +56 off-window), uncounted. libresmsbackup renders full
+settings UI (untested — needs SAF folder flow).
