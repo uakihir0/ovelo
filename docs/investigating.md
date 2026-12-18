@@ -57623,3 +57623,5 @@ cont.8525 — VERIFIED 178 app.weatheroverview (passive live, zero interaction):
 cont.8769: reluctant quantifier oracle — minimal span vs greedy.
 
 cont.8770: DOTALL oracle — dot excludes newline by default, (?s) flips.
+
+cont.8771: possessive quantifier oracle — a++ never yields.
