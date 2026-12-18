@@ -13160,3 +13160,39 @@ mod zidof_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dtiso_probe_tests {
+
+    /// DateTimeFormatter ISO parse oracle: the built-in ISO_LOCAL_DATE
+    /// formatter parses "2024-01-15" into LocalDate fields — the
+    /// standard wire format path.
+    #[test]
+    fn probe_datetimeformatter_iso_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        let iso = crate::jdk::jstr(&mut vm, "2024-01-15");
+        let r = crate::jdk::call(&mut vm, LD, "parse", "(Ljava/lang/CharSequence;)Ljava/time/LocalDate;", &[iso]);
+        let d = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        for (m, want) in [("getYear", 2024), ("getMonthValue", 1), ("getDayOfMonth", 15)] {
+            let g = crate::jdk::call(&mut vm, LD, m, "()I", &[d]);
+            match g {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "{m}"),
+                other => panic!("{m} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
