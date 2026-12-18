@@ -59871,3 +59871,9 @@ onboarding dialogs dismissed → live Leaflet map with real satellite+topo
 tiles from network, compass strip, GPS readout, Public Land Ownership
 overlay — hamburger menu expands 7 action buttons. moroway.oc is a
 remote-web wrapper (dead server); lona cordova file-asset family.
+
+cont.9131 — trailence.org VERIFIED interactive (app 253): no-account
+entry → My trails collection → MAP tab renders live Leaflet/OSM tiles,
+zoom control drills world view down to street level (scale bar
+3000km→5km correct). huallet splash-stuck; phosphor camera-dependent;
+jellodog account-bound.
