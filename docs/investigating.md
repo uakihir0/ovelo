@@ -59408,3 +59408,21 @@ cont.9105: descendant-arm mid-path attr predicates fixed —
 `//item[@id='x']/n` filters at the item step. The trailing single-var
 pred/pospred retain previously re-filtered final nodes (which carry no
 attributes) and emptied every result.
+
+cont.9099: CORRECTION to cont.9098's window-offscreen pin — it was a
+probe artifact, not a runtime defect. click.py posts RAW GLOBAL
+screen coordinates (no offset baked in): clicking "logical" coords
+(218,205) actually lands at global (218,205), OUTSIDE the window —
+hitting the desktop wallpaper triggers macOS's click-wallpaper-to-
+show-desktop feature, which shoves ALL windows offscreen (y=-770 =
+the ovelo window parked above the screen top). With correct globals
+(logical+620, +131) the window never moves (verified same-window-id
+before/after). Verdict: NO window-management defect; the pin is
+retracted. REAL findings that survive: DartChecker START fires with
+correct coordinates and the match activity runs its full lifecycle
+(onCreate..onResume) but renders BLACK — same game-screen-black wedge
+as S.N.A.K.E (2 apps now). DartChecker config screen renders with
+fidelity caveats (radio dots invisible, label/checkbox overlap).
+INPUT HARNESS RULE: click.py/type.py/key.py take GLOBAL screen
+coordinates — always add the window origin offset (+620/+131 for the
+standard position) yourself.
