@@ -5186,6 +5186,6 @@ mod mlcrlf_probe_tests {
         let t: Vec<char> = "ab\r\ncd".chars().collect();
         // `b` at index 1 is before \r\n — matches in multiline since
         // $ anchors before the line terminator.
-        assert!(rx.find(&t).is_some(), "multiline $ before crlf terminator");
+        assert!(rx.find(&t, 0, 0, t.len()).is_some(), "multiline $ before crlf terminator");
     }
 }
