@@ -59158,3 +59158,6 @@ com.ashkanrafiee.librecontactsbackup: full settings UI renders (backup folder/sc
 
 cont.9044: split-multibyte probe collided with existing coverage —
 removed (io lane saturation).
+
+cont.9045: BigDecimal lossy setScale rejection verified — throws without
+rounding mode.

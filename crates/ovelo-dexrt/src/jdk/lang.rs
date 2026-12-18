@@ -32321,3 +32321,39 @@ mod dstr_probe_tests {
         assert_eq!(ts(&mut vm, 3.0), "3.0", "integral doubles print with .0");
     }
 }
+
+#[cfg(test)]
+mod subbnd_probe_tests {
+
+    /// substring bounds oracle: begin>end, negative, or beyond-length
+    /// indices throw StringIndexOutOfBoundsException — never clamp
+    /// silently (silent clamping hides parsing offsets bugs upstream).
+    #[test]
+    fn probe_substring_bounds_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        let t = crate::jdk::jstr(&mut vm, "hello");
+        // beyond length throws
+        let r = crate::jdk::call(&mut vm, STR, "substring", "(II)Ljava/lang/String;", &[t, V::I32(2), V::I32(10)]);
+        assert!(r.is_err(), "beyond-length substring throws (compile+substring)");
+        // begin>end throws
+        let r2 = crate::jdk::call(&mut vm, STR, "substring", "(II)Ljava/lang/String;", &[t, V::I32(4), V::I32(2)]);
+        assert!(r2.is_err(), "inverted substring throws (compile+substring)");
+        // exact-fit is fine — empty string
+        let r3 = crate::jdk::call(&mut vm, STR, "substring", "(II)Ljava/lang/String;", &[t, V::I32(5), V::I32(5)]);
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "", "empty exact-fit substring"),
+            other => panic!("substring unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
