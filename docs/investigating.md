@@ -59519,3 +59519,12 @@ column fidelity.
 
 cont.9121: SQLite bind parameters verified — literal binding, no
 injection interpretation.
+
+cont.9105: VERIFIED org.yuttadhammo.BodhiTimer (app 232) at e6c8e0e54 —
+play button starts meditation timer, 2:00 → 1:55 counting in
+wall-clock time, controls morph to pause+stop. Caveat: toolbar/control
+icons render as faint outlines (vector alpha/tint fidelity). Evidence:
+app-bodhitimer-countdown-e6c8e0e54.png. Regression sweep PASS: gmdice,
+dozencalc render-identical on current main. recknoningskills: SECUSO
+onboarding SKIP NOW FIRES (contradicts older pin — input calibration
+fix) but the game screen itself is content-collapse fragments.
