@@ -58032,3 +58032,6 @@ cont.8880: BigInteger bit oracle pin.
 - com.github.samotari.paynoway: cordova app fails at boot — "The connection to the server was unsuccessful (file:///android_asset/www/...)" — WebView bundled-asset loading gap, affects all cordova/phonegap apps. Lane pin.
 - io.github.z3r0c00l_2k.aquadroid: GET STARTED hit=true advances onboarding but heavy overlap layout defects.
 - com.minar.birday: welcome screen renders correctly (vector logo + text).
+
+cont.8881: BigDecimal scale semantics oracle pin — equals sensitive,
+compareTo not.

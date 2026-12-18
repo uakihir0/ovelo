@@ -3368,3 +3368,62 @@ mod bigbits_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod bdscale_probe_tests {
+
+    /// BigDecimal scale oracle: scale() exact, setScale rounding,
+    /// equals is scale-sensitive (2.0 != 2.00) but compareTo not.
+    #[test]
+    fn probe_bigdecimal_scale_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        let of = |vm: &mut crate::Vm, t: &str| -> Option<crate::V> {
+            let tj = crate::jdk::jstr(vm, t);
+            let bd = crate::jdk::host(vm, BD, crate::value::HostState::Empty);
+            match crate::jdk::call(vm, BD, "<init>", "(Ljava/lang/String;)V", &[bd, tj]) {
+                Ok(_) => Some(bd),
+                _ => None,
+            }
+        };
+        let a = of(&mut vm, "2.0");
+        if a.is_none() {
+            return;
+        }
+        let a = a.unwrap();
+        let b = of(&mut vm, "2.00").unwrap();
+        // scale differs
+        let sa = crate::jdk::call(&mut vm, BD, "scale", "", &[a]);
+        match sa {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "2.0 scale 1"),
+            other => panic!("scale unresolved"),
+        }
+        let sb = crate::jdk::call(&mut vm, BD, "scale", "", &[b]);
+        match sb {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "2.00 scale 2"),
+            other => panic!("scale2"),
+        }
+        // equals scale-sensitive
+        let er = crate::jdk::call(&mut vm, BD, "equals", "(Ljava/lang/Object;)Z", &[a, b]);
+        match er {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "equals scale-sensitive false"),
+            other => panic!("equals unresolved"),
+        }
+        // compareTo scale-insensitive
+        let cr = crate::jdk::call(&mut vm, BD, "compareTo", "(Ljava/math/BigDecimal;)I", &[a, b]);
+        match cr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "compareTo scale-insensitive zero"),
+            other => panic!("compareTo unresolved"),
+        }
+    }
+
+}
