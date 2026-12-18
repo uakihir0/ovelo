@@ -58981,3 +58981,10 @@ integral doubles print .0.
 
 cont.9018: StringTokenizer verified — consecutive delimiters skip with
 no empty tokens (distinct from split).
+
+## cont.9014 batch pins — warmongr/triplecamel/showapicture/androidvideoplayer negatives (fresh 02:30 binary)
+
+- org.sirekanyan.warmongr: renders + search FAB (shifted) opens field, typing lands, but wikidata search results never return — async-network wedge family. Not counted.
+- com.ebaschiera.triplecamel: share-target helper, standalone info page only by design — nothing to verify. Not counted.
+- com.gtp.showapicturetoyourfriend: rate-dialog buttons (LATER/NO THANKS/RATE NOW) dead both exact and shifted; ESC kills the whole activity (BACK passes to root, dialog doesn't consume it) — compose-rate-dialog family. Not counted.
+- com.drejo.androidvideoplayer.fdroid: PICK A FOLDER (shifted) fires WITHOUT any picker UI and scans some default folder, toasting 'No playable videos found in this folder' — the scan chain works but (a) SAF folder picker UI never appears (unimplemented?), (b) the seeded Movies/ovelotest.mp4 is not found — video media indexing gap (music indexing works, video apparently not). Lane pin: MediaStore video indexing + SAF picker UI absence.
