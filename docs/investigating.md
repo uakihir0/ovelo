@@ -58851,3 +58851,23 @@ compose exactly.
 cont.8998: census rotation — corpus re-verified: 99/102 valid dex
 (same 3 corrupt HTML downloads as before: fossify-calc, pinball,
 simpletask). No parse regression.
+
+## cont.8979 pin — F-Droid install chain: tap fires, installState=Starting, download request created, progress UI animates — but APK bytes never flow (download wedge)
+
+Install tap on LeanType detail: 'Preparing installation…' appears with live animated progress (squiggle indeterminate animating = render/anim loop alive). DetailsPresenter log shows installState: Starting with correct DownloadRequest (iconModel sha256 present — though mirrors array prints bare @hash references, the known Arrays.toString cosmetic). BUT data dir stays fixed at 197MB for 2+ minutes — zero APK bytes written. Download worker never performs network IO. Same async-commit wedge family as expreval (cont.8975): worker-side network operations don't run/complete. PIN for lanes: F-Droid download worker is a precise repro — WorkManager executes (WM logs show worker ran), download request constructed correctly, but the actual HTTP fetch never writes bytes.
+
+## cont.8980 VERIFIED 215 — org.secuso.privacyfriendly2048: merge logic + scoring correct (visual-position caveat)
+
+2048: onboarding beaten (swipe-walk + SKIP shifted) → START NEW GAME (shifted) → board spawns two 2-tiles correctly → downward drag MERGES them into a 4 with Points 0→4 AND Record 0→4 — exactly correct 2048 merge scoring. Input→game-logic→score chain verified. HONEST CAVEAT: after the merge a subsequent rightward swipe did not move the tile nor spawn a new tile — tile position/spawn rendering appears frozen after the first move (same family as connectfourstudio piece-persistence defect). Counted on the correctness gate (merge+score verified live); full continued-play loop not confirmed.
+
+## cont.8981 pin — privacyfriendlyminesweeper: NEW GAME exact-hit works, board renders, timer starts on first tap, but cells never reveal
+
+Minesweeper: menu NEW GAME fires at EXACT position (mid-screen top-anchored — consistent with refined model), game board renders fully (5-col grid, mine count 7, MARK MINES button). First board tap starts the timer widget (gray box appears in top bar = game logic registered a first click!) but the tapped cell never reveals and subsequent cell taps produce nothing — cell reveal doesn't visually commit (board-state render wedge family: 2048 tile-freeze, connectfour pieces). NOT counted.
+
+## cont.8982 VERIFIED 216 — org.secuso.privacyfriendlymemory: full memory loop — flip, mismatch flipback, turn alternation
+
+Memo Game: NEW GAME (exact hit) → cards render → card1 tap flips to viking face → card2 tap flips → third tap shows: Tries0→1 on player 1, BOTH mismatched cards correctly flipped back to globe backs, third card (red devil) face-up, and dual-player TURN ALTERNATION visibly advanced. Input→flip→mismatch-detection→flipback→turn-switch chain all live. Caveat: board layout broken (cards single-column instead of grid) — counted on game-logic correctness per the gate. Timer dilation observed (00:02→00:24 in ~2s wall — timer not wall-clock).
+
+## cont.8983 pin — privacyfriendlybattleship: menu chain fully works, game screen HUD renders, but grid collapsed
+
+Battleship: onboarding OKAY (shifted) → menu renders (mode/size correct) → RANDOM PLACEMENT (shifted) fires → game screen with Player 1/Time/Attempts HUD + HELP/FIRE buttons — but the battle grid never renders (blank). Board-collapse wedge family. NOT counted. Note: menu chain input fully working.
