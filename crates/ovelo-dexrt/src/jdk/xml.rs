@@ -2449,6 +2449,25 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 // serializing a manifest. Implement that useful subset;
                 // other expressions conservatively produce an empty nodeset.
                 let expr = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                // concat('a','b',...) — string composition of quoted
+                // literal arguments (path arguments are the general
+                // expression machinery's scope cut).
+                if let Some(inner) = expr.strip_prefix("concat(").and_then(|x| x.strip_suffix(')')) {
+                    let mut acc = String::new();
+                    let mut ok = true;
+                    for part in inner.split(',') {
+                        let t = part.trim();
+                        if t.len() >= 2 && (t.starts_with('\'') || t.starts_with('"')) {
+                            acc.push_str(t.trim_matches(|c| c == '\'' || c == '"'));
+                        } else {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    if ok {
+                        return Ok(Some(Some(crate::jdk::jstr(vm, &acc))));
+                    }
+                }
                 // count(path) — nodeset cardinality as a decimal
                 // string. Simple descendant shapes count through the
                 // scoped walker directly.
@@ -6386,6 +6405,59 @@ mod xpcount_probe_tests {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "3", "count(//item) is 3");
             }
             other => panic!("count evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod xpconcat_probe_tests {
+    use super::*;
+    use crate::V;
+
+    /// XPath concat() oracle: concat('a','b') joins string arguments —
+    /// string composition inside expressions.
+    #[test]
+    fn probe_xpath_concat_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"<root/>".to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpathfactory unresolved"),
+        };
+        let x = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newXPath unresolved"),
+        };
+        let q = jstr(&mut vm, "concat('ab','cd')");
+        let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&vm, v).unwrap_or_default(), "abcd", "concat joins");
+            }
+            other => panic!("concat evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }

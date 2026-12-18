@@ -59348,3 +59348,5 @@ cont.9094: bitset probe collided with a 13-probe cluster — removed
 
 cont.9095: xpath count() implemented — nodeset cardinality for
 descendant shapes.
+
+cont.9096: xpath concat() implemented — literal string composition.
