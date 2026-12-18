@@ -60326,3 +60326,8 @@ overlap defects) → CONFIRM fires → player setup reached, but
 gmdice/fossify.math boot PASS. SECUSO onboarding wedge fully gone
 family-wide (tapemeasure/aktivpause/battleship/foodtracker/sketching
 all render welcome pages).
+
+cont.9204 — regression sweep PASS post-clippy-wave: yatoo/voyager/
+onespend/superproductivity/opensecretsanta all boot with content.
+(First sweep used wrong package names — 449742-byte captures are the
+PKG_INVALID signature, not a regression.)
