@@ -25909,3 +25909,45 @@ mod anchord_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod fmtint_probe_tests {
+
+    /// Format integer conversions matrix: %x lowercase hex, %X upper,
+    /// %o octal, %05d zero-padding, %+d forced sign.
+    #[test]
+    fn probe_format_int_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        const I: &str = "Ljava/lang/Integer;";
+        let fmt = |vm: &mut crate::Vm, f: &str, x: i32| -> String {
+            let fj = crate::jdk::jstr(vm, f);
+            let ib = match crate::jdk::call(vm, I, "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]) {
+                Ok(Some(Some(v))) => v,
+                _ => return String::new(),
+            };
+            let arr = crate::jdk::arr(vm, "Ljava/lang/Object;", vec![ib]);
+            match crate::jdk::call(vm, S, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fj, arr]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        assert_eq!(fmt(&mut vm, "%x", 255), "ff", "hex lower");
+        assert_eq!(fmt(&mut vm, "%X", 255), "FF", "hex upper");
+        assert_eq!(fmt(&mut vm, "%o", 8), "10", "octal");
+        assert_eq!(fmt(&mut vm, "%05d", 42), "00042", "zero pad");
+        assert_eq!(fmt(&mut vm, "%+d", 42), "+42", "forced sign");
+        assert_eq!(fmt(&mut vm, "%+d", -42), "-42", "negative keeps sign");
+        assert_eq!(fmt(&mut vm, "%-5d", 42).len(), 5, "left-justified width");
+    }
+
+}

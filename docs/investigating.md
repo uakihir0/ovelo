@@ -57640,3 +57640,5 @@ de.schildbach.oeffi (Öffi, top-download transit app): first-boot region picker 
 
 cont.8774: Duration negative-normalization pin — java canonical form
 exact.
+
+cont.8775: format integer matrix pin — %x/%X/%o/%05d/%+d exact.
