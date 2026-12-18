@@ -57842,3 +57842,5 @@ unmatched -1.
 cont.8825: StringBuilder delete matrix oracle pin.
 
 cont.8826: StringBuilder insert matrix oracle pin.
+
+cont.8827: StringBuilder replace window oracle pin.

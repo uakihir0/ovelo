@@ -27911,3 +27911,54 @@ mod sbins_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod sbrep_probe_tests {
+
+    /// StringBuilder.replace oracle: window substitution incl
+    /// length-changing replacement, out-of-range throws.
+    #[test]
+    fn probe_sbreplace_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let mk = |vm: &mut crate::Vm, t: &str| -> crate::V {
+            let sj = crate::jdk::jstr(vm, t);
+            let sb = crate::jdk::host(vm, SB, crate::value::HostState::StrBuf(String::new()));
+            let _ = crate::jdk::call(vm, SB, "<init>", "(Ljava/lang/String;)V", &[sb, sj]);
+            sb
+        };
+        let text = |vm: &mut crate::Vm, sb: crate::V| -> String {
+            match crate::jdk::call(vm, SB, "toString", "", &[sb]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        // replace middle with longer
+        let sb = mk(&mut vm, "abcdef");
+        let rj = crate::jdk::jstr(&mut vm, "XYZ");
+        let r = crate::jdk::call(&mut vm, SB, "replace", "(IILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb, V::I32(1), V::I32(3), rj]);
+        assert!(matches!(r, Ok(_)), "replace resolves");
+        assert_eq!(text(&mut vm, sb), "aXYZdef", "longer replacement expands");
+        // replace with empty deletes
+        let sb2 = mk(&mut vm, "abcdef");
+        let ej = crate::jdk::jstr(&mut vm, "");
+        let r2 = crate::jdk::call(&mut vm, SB, "replace", "(IILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb2, V::I32(1), V::I32(3), ej]);
+        assert!(matches!(r2, Ok(_)), "empty replace resolves");
+        assert_eq!(text(&mut vm, sb2), "adef", "empty replacement deletes");
+        // out of range throws
+        let sb3 = mk(&mut vm, "abc");
+        let zj = crate::jdk::jstr(&mut vm, "z");
+        let r3 = crate::jdk::call(&mut vm, SB, "replace", "(IILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb3, V::I32(5), V::I32(6), zj]);
+        assert!(r3.is_err(), "out-of-range replace throws");
+    }
+
+}
