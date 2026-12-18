@@ -60452,3 +60452,9 @@ cont.9229 [probe-session] K-9 Mail retest post-deepEquals/fp-waves: STILL wedged
 cont.9229: LocalDate weekday computation verified end-to-end.
 
 cont.9230: localtime parse probe collided — removed.
+
+cont.9231: ZoneId.getId defect fixed — fixed-offset zones minted by
+ZoneId.of() collapsed into the millis model and lost their source id
+text, so getId answered "" instead of the canonical id. Zones now carry
+their source text in a pseudo; getId reads it (and zero-offset millis
+zones answer "Z").

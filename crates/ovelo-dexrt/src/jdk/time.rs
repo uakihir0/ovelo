@@ -229,6 +229,7 @@ pub(crate) const P_INSTANT_NANO: u32 = u32::MAX - 7001;
 // (Period.of(1, 14, 0).getMonths() is 14, not normalized), so each
 // part needs its own slot. The 510-512 range sits inside the
 // crate-wide free gap 504..600 — the 5060+ range is fully allocated.
+const P_ZONE_ID_TEXT: u32 = u32::MAX - 7060;
 const P_PERIOD_Y: u32 = u32::MAX - 510;
 const P_PERIOD_M: u32 = u32::MAX - 511;
 const P_PERIOD_D: u32 = u32::MAX - 512;
@@ -5161,13 +5162,28 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 // ZoneId.getId returns the id text; named zones minted
                 // with StrBuf hand it back, others get a fresh host.
                 match args.first() {
-                    Some(V::Ref(h)) => match vm.heap.get(*h) {
-                        Some(Obj::Host {
-                            state: HostState::StrBuf(s),
-                            ..
-                        }) => Some(Some(jstr(vm, &s.clone()))),
-                        _ => Some(Some(host(vm, class, HostState::Empty))),
-                    },
+                    Some(V::Ref(h)) => {
+                        // minted fixed zones carry their source id text in
+                        // a pseudo — getId answers it (java: canonical id).
+                        if let Some(txt) = pseudo_get(vm, *h, P_ZONE_ID_TEXT) {
+                            if let Some(t) = sv(vm, txt) {
+                                return Ok(Some(Some(jstr(vm, &t))));
+                            }
+                        }
+                        match vm.heap.get(*h) {
+                            Some(Obj::Host {
+                                state: HostState::StrBuf(s),
+                                ..
+                            }) => Some(Some(jstr(vm, &s.clone()))),
+                            Some(Obj::Host {
+                                state: HostState::Millis(0),
+                                ..
+                            }) if class.contains("ZoneOffset") || class.contains("ZoneId") => {
+                                Some(Some(jstr(vm, "Z")))
+                            }
+                            _ => Some(Some(host(vm, class, HostState::Empty))),
+                        }
+                    }
                     _ => Some(Some(host(vm, class, HostState::Empty))),
                 }
             } else if name == "systemDefault" {
@@ -5197,7 +5213,16 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                     None => None,
                 };
                 match fixed {
-                    Some(off) => Some(Some(host(vm, class, HostState::Millis(off)))),
+                    Some(off) => {
+                        let z = host(vm, class, HostState::Millis(off));
+                        if let V::Ref(zh) = z {
+                            if zh != 0 {
+                                let idj = jstr(vm, &id);
+                                pseudo_set(vm, zh, P_ZONE_ID_TEXT, idj);
+                            }
+                        }
+                        Some(Some(z))
+                    }
                     // IANA zones present in the host tzdata keep their
                     // id — downstream resolution computes real at-time
                     // offsets through the TZif database (zeroing the id
