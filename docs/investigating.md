@@ -59768,3 +59768,15 @@ consistent with actual Dec 2026 ephemeris), solar wind speed —
 interactive chain untested. prayerbook blank boot; rosary +
 in.my.district + acode = cordova file-asset failure family (now 3+
 instances — systematic).
+
+cont.9119 — de.huepping.wortmuehle VERIFIED interactive (app 242):
+letter-tile taps register perfectly (8/8 clicks consumed letters in
+order), the word bar builds live, the grid reflows consumed tiles
+correctly, and Enter on an invalid word triggers correct rejection —
+bar clears and all letters restore to the grid. Full game-mechanics
+chain verified (no valid-word completion — same standard as memory).
+Evidence: app-wortmuehle-word-building-<hash>.png.
+pendulums + waist.line + rosary — cordova file-asset boot failures
+(family count now 5+). localcrop renders a LIVE MAP underneath its
+welcome dialog (OSM tiles with correct city labels, network tile
+fetch works) — interaction test next.
