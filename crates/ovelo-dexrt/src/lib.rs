@@ -1796,39 +1796,34 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // fp==36/37 — List.size/ArrayList.size on host-list receivers:
             // len is exactly what list_len computes for the same shape.
             if clc && (fp == 36 || fp == 37) && nargs == 1 && !null_receiver {
-                if let Some(crate::value::Obj::Host {
-                    state: crate::value::HostState::List(l),
-                    ..
-                }) = vm.heap.get(raw[0] as u32)
+                // The host size arm answers list_len().unwrap_or(0) for
+                // EVERY receiver shape — representation-chasing through
+                // the same helper is bit-exact unconditionally, covering
+                // array-backed and instance-backed lists as well.
+                let n = crate::jdk::list_len(vm, raw[0] as u32).unwrap_or(0);
+                fp_note(vm);
+                #[cfg(test)]
                 {
-                    fp_note(vm);
-                    #[cfg(test)]
-                    {
-                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
-                    }
-                    return l.len() as i64;
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                 }
+                return n as i64;
             }
             // fp==38/39 — ArrayList.get/List.get: in-bounds reads are the
             // host arm's exact answer; out-of-bounds must throw, which the
             // lane cannot do — fall through so the host arm raises.
             if clc && (fp == 38 || fp == 39) && nargs == 2 && !null_receiver {
-                if let Some(crate::value::Obj::Host {
-                    state: crate::value::HostState::List(l),
-                    ..
-                }) = vm.heap.get(raw[0] as u32)
-                {
-                    let idx = raw[1] as i32;
-                    if idx >= 0 {
-                        if let Some(v) = l.get(idx as usize) {
-                            let v = *v;
-                            fp_note(vm);
-                            #[cfg(test)]
-                            {
-                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
-                            }
-                            return aot_v_bits(v);
+                // Broadened to every backing representation through the
+                // shared list_get: an in-bounds answer is the host arm's
+                // exact answer; out-of-range and non-list shapes fall
+                // through (the former must throw, the latter defers dex).
+                if raw[1] as i32 >= 0 {
+                    if let Some(v) = crate::jdk::list_get(vm, raw[0] as u32, raw[1] as usize) {
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                         }
+                        return aot_v_bits(v);
                     }
                 }
             }
@@ -1836,32 +1831,34 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // host arm); fp==41 — Collection.isEmpty on host-list receivers
             // (list_len-driven isEmpty is len==0 for the same shape).
             if clc && fp == 40 && nargs == 1 && !null_receiver {
-                if let Some(crate::value::Obj::Host {
-                    state: crate::value::HostState::Map(m),
-                    ..
-                }) = vm.heap.get(raw[0] as u32)
+                // map_len already chases every map representation — the
+                // host isEmpty arm is len==0 over exactly that helper.
+                fp_note(vm);
+                #[cfg(test)]
                 {
-                    fp_note(vm);
-                    #[cfg(test)]
-                    {
-                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
-                    }
-                    return m.is_empty() as i64;
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                 }
+                return (crate::jdk::map_len(vm, raw[0] as u32) == 0) as i64;
+            }
+            // fp==86 — Map.size: same unconditional exactness as fp40.
+            if clc && fp == 86 && nargs == 1 && !null_receiver {
+                fp_note(vm);
+                #[cfg(test)]
+                {
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                }
+                return crate::jdk::map_len(vm, raw[0] as u32) as i64;
             }
             if clc && (fp == 41 || fp == 49 || fp == 50) && nargs == 1 && !null_receiver {
-                if let Some(crate::value::Obj::Host {
-                    state: crate::value::HostState::List(l),
-                    ..
-                }) = vm.heap.get(raw[0] as u32)
+                // Host isEmpty answers list_len().unwrap_or(0)==0 for every
+                // receiver shape — exact unconditionally through the helper.
+                let n = crate::jdk::list_len(vm, raw[0] as u32).unwrap_or(0);
+                fp_note(vm);
+                #[cfg(test)]
                 {
-                    fp_note(vm);
-                    #[cfg(test)]
-                    {
-                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
-                    }
-                    return l.is_empty() as i64;
+                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                 }
+                return (n == 0) as i64;
             }
             }
             // fp==42/43 — Math/StrictMath min/max int forms.
@@ -13689,6 +13686,10 @@ impl Vm {
         // null keys, which map_get handles.
         if s.0 == "Ljava/util/HashMap;" && s.1 == "get" && s.2 == "(Ljava/lang/Object;)Ljava/lang/Object;" {
             return 81;
+        }
+        // Map.size: the host arm is exactly map_len — see fp40.
+        if s.0 == "Ljava/util/Map;" && s.1 == "size" && s.2 == "()I" {
+            return 86;
         }
         // Character.isWhitespace: the host arm is exactly
         // c.is_whitespace() minus the three non-breaking spaces — the lane
