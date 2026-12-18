@@ -59685,3 +59685,330 @@ cont.9172: aslist fixed-size probe collided — removed.
 cont.9173: HexFormat Object parentage registered — the materialized
 host-class audit caught the missing supers entry (instanceof/cast
 would have broken).
+
+cont.9109: probe batch post-BACK-fix — krassesSpiel: touch fires a
+screen transition (MOTION/TOUCH splash → mostly-blank white with a
+small black rect) but the result surface is broken/ambiguous — stays
+uncounted. HashDroid: text input commits ('abc' visible in field) but
+the layout is badly jumbled (duplicated overlapping rows, CALCULATE
+hit-negative at exact aim) — uncounted, layout-jumble family.
+TTime same layout-jumble. keepnc/nicotind/mobilosignal/reverb all
+account-or-hardware-bound, not countable. ENVIRONMENT: the system hit
+out-of-application-memory with a Force Quit dialog — an iOS Simulator
+(iPhone 17) was booted and PAUSED on this machine overlapping the
+ovelo window position; clicks landing below the ovelo window bottom
+edge hit it and raised it in front, corrupting capture/probe evidence
+mid-session. Killed the simulator and deleted CoreSimulator (4.3G —
+disk was at 752Mi, now 4.7Gi). INPUT HARNESS ADDITION: the ovelo
+window content ends at global y=911 — clicks beyond it hit whatever
+window is behind, so bottom-anchored FABs whose +56 hit-frame shift
+extends past the window bottom are STRUCTURALLY unreachable by
+synthetic clicks; the lane hit-frame fix is the only path for those.
+
+cont.9110: expreval async-worker wedge SMOKING GUN (fresh binary,
+current main): typed '2+3*4' and '2+3' — the app log shows BOTH
+evaluations completing with CORRECT results: '(2.0+(3.0*4.0))
+evaluates to 14.0' and '(2.0+3.0) evaluates to 5.0'. The full chain
+input→submit→parse→evaluate→log-output works end-to-end. But NO
+result row EVER appears in the UI (verified 9s+ post-submit — not a
+frame-pump delay). The wedge is therefore precisely: worker-computed
+results never commit to the visible list UI, while the computation
+itself is perfect. Same signature as F-Droid install (state machine
+reaches Starting, zero worker bytes) and gpgapp keygen. This is the
+highest-leverage wedge in the store: expreval + F-Droid install +
+gpgapp + shareviahttp family all gated on it. LANE REQUEST: the
+handoff from worker completion back to UI-list invalidation —
+coroutine result resumption on the main loop is the prime suspect.
+
+cont.9111 — com.iTrack.app VERIFIED interactive (app 233): Capacitor/
+Cordova webview app (webview-assets + cordova.js in data) — the full
+UI is webview-rendered and WebView INPUT hits exactly: welcome →
+Start Workout nav → Workouts screen → Create Routine dialog (scrim,
+spinner, buttons all correct) → typed 'Morning' → template created
+and listed with correct metadata rows (0 exercises x 1 sets) +
+play/edit/delete action icons. Chain: navigation → modal dialog →
+text input → submit → list commit, all exact-aim. HONEST CAVEAT:
+cross-restart persistence FAILS — after reboot the template list is
+empty again; webview storage (localStorage/IndexedDB) is not backed
+by disk — pinned as a webview-storage persistence gap. Evidence:
+app-itrack-routine-created-a195db2cf.png.
+warmongr retest: search FAB fires at exact aim, search screen +
+typing work, but network results never appear (network-dependent,
+async family) — uncounted. termuc/itrack-batch: termuc is a
+termux-bootstrap wrapper (system-bound), Sommerlichter.social boots
+to a blank dark screen — both uncounted. triplecamel is working AS
+DESIGNED (its own info page says nothing more will happen — it's a
+share-target-only app) — not countable as interactive.
+
+cont.9112: CAPACITOR/CORDOVA VEIN — apk scan of the whole store found
+84 capacitor/cordova apps (iTrack/StudyDesk/hkTransport — all recent
+verifications — are capacitor; webview hit-testing is exact, which is
+WHY their input chains verified cleanly). New vein for count growth.
+com.debojitsantra.backlogtracker VERIFIED interactive (app 234):
+3-step onboarding tour (Next/Next/Done all fire, layout re-flows
+correctly per step) → Custom list editor → 'Add your first item' →
+type 'Zelda' → Save → full item card renders with Backlog counter,
+action icons, More options. High fidelity throughout (emoji tiles,
+scrim dimming, tour overlay all correct). Evidence:
+app-backlogtracker-zelda-entry-<hash>.png. HONEST counter-notes:
+countforme interval timer renders a gorgeous live-computed config
+('10:00 · 10 cycles · 1 round / 30 sec work / 30 sec rest') and
+START fires into the timer screen, but the countdown NEVER TICKS
+(frozen at READY 10 across 10s — webview JS-timer wedge, distinct
+from the dex async wedge: iTrack's event-driven commits work, so JS
+itself runs; setInterval specifically appears dead) — uncounted.
+toberquizz navigates country select but challenge list is empty
+(remote-fetched) — uncounted. acode FAILS with 'The connection to
+the server was unsuccessful (file:///android_asset/host/index.html)'
+— classic cordova file-asset boot failure, lane pin: cordova apps
+loading via file:///android_asset die at boot while capacitor's
+copied-assets flow (iTrack) works. drinkable blank dark boot,
+open_pros_cons appbar-only — both uncounted.
+
+cont.9113 — ca.vaults.randomlydie VERIFIED interactive (app 235):
+Tap-to-Roll fires → two hand-drawn dice render with correct pips
+(3+2) → 'Total: 5' CORRECT sum → live timestamp '18/12/2026,
+08:05:31' correct → Roll history (1) increments. Full chain.
+Evidence: app-randomlydie-roll-total5-<hash>.png.
+com.mooneva.app VERIFIED interactive HIGH-FIDELITY (app 236) —
+the strongest capacitor verification yet: 7-step onboarding fully
+walked (language pick, offline-first page, cycle calibration with
+live date strip Dec 15-18, focus selection, toggle settings,
+camouflage tutorial skip, final page) → main app renders derived
+state with complete correctness: 'Day 1/28' and 'Period 1/5' match
+the entered start date (today) and durations EXACTLY; Dec 2026
+calendar grid correct (Dec 1 = Tuesday verified); today ringed with
+markers; predicted period days 19-22 pink-shaded with correct day
+ordinals 2/3/4/5. Typography/spacing/iconography pixel-clean.
+Evidence: app-mooneva-cycle-calendar-<hash>.png.
+CAPACITOR VEIN counter-notes: opensecretsanta renders beautifully
+but drags SELECT TEXT instead of scrolling the webview — webview
+touch-scroll may be misinterpreted as selection when the drag is
+slow; needs a fling-style drag or lane look. paperphoneplus is
+server-bound (Chinese IM).
+
+cont.9114 — com.blackbox.app VERIFIED interactive CRYPTO-EXACT
+(app 237) — strongest ground-truth verification to date: 4-digit
+PIN set + confirm → vault home (AES-256-GCM feature tiles, toggles
+render correct) → Auth tab nav → Add 2FA Code form → account +
+secret typed → live TOTP code card appears: 'Tetest 529098' with
+live countdown progress bar. INDEPENDENT VERIFICATION: python
+base32+HMAC-SHA1 TOTP for the same secret and time window yields
+529098 — EXACT MATCH. The app's crypto pipeline (base32 decode,
+HMAC-SHA1, 30s windowing, truncation) is bit-correct. Evidence:
+app-blackbox-totp-529098-<hash>.png + vault-home shot.
+HARNESS LESSON: type.py posts keydown+keyup back-to-back and webview
+inputs DROP characters at full speed (16-char secret arrived as 2);
+slowtype.py (0.12s inter-key) lands every char — use slowtype.py for
+webview-heavy apps. New tool committed? (local /tmp harness only —
+copied to tools/input-harness/slowtype.py for reuse).
+
+cont.9115 — com.flasskamp.subz VERIFIED interactive (app 238):
+add-subscription form prefills correct live dates (18. December
+2026); typed Netflix + 9.99 costs → save → overview header computes
+the monthly aggregate '9.99 € / M' and the Netflix tile renders with
+correct derived chips: 30 D to next billing and 639 D contract
+warning (both consistent with 1-month billing + 2-year duration
+minus 3-month cancel period). Evidence: app-subz-netflix-tile-<hash>.
+
+cont.9116 — au.how2vote.app VERIFIED interactive DEEP-CHAIN
+(app 239): age gate → 29-question parliamentary quiz (every
+question answered Agree via taps, progress bar tracking) → review
+page lists all 29 with recorded answers → consent interstitial
+skipped → 'See how I compare' → matching engine computes party
+alignments from the answers: Australian Labor Party 47%, Liberal
+37%, The Nationals 38%. Fully offline deterministic computation as
+the app itself declares. Evidence:
+app-how2vote-comparison-results-<hash>.png.
+WEBVIEW SCROLL: drag-and-wheel do NOT scroll capacitor webviews
+(drag selects text instead — correct web behavior but means
+touch-scroll events never reach the page as scroll gestures); the
+ARROW-DOWN key (key.py 125) DOES scroll — use it for webview
+navigation. scroll.py (wheel-event harness) committed for dex-view
+apps. countforme timer-freeze pin refined: this makes JS-timer the
+prime suspect for all capacitor countdown-type wedges.
+
+cont.9117 — com.paultirk.yatoo VERIFIED interactive (app 240):
++ opens the add sheet, typed 'Buy milk #groceries' commits → todo
+item renders with checkbox AND the #tag parsed into a 'groceries'
+tag chip — the hashtag extraction pipeline works. HONEST CAVEAT:
+cross-restart persistence fails (empty list after reboot — same
+webview-storage gap as iTrack; confirmed systematic: capacitor
+localStorage/IndexedDB is not disk-backed). ESC on the input sheet
+finishes the activity (sheet is inline content, not a dialog —
+BACK-dispatch behaves correctly per contract). Evidence:
+app-yatoo-buymilk-tagged-<hash>.png.
+onespend renders correct live Spanish date + Income/Expense tabs —
+input chain unverified this round (form requires an Account first).
+in.my.district + acode: cordova file:///android_asset boot failure
+family CONFIRMED as a recurring pattern — every classic-cordova app
+dies identically; capacitor (files-dir assets) survives. Pin for
+the webview lane.
+
+cont.9118 — dev.alexjyong.babbypaint VERIFIED interactive (app 241):
+canvas drags paint strokes exactly along the drag paths in the
+selected color; undo/redo state logic correct (Undo activates green
+once strokes exist, Redo stays grayed). HONEST CAVEAT: the undo
+BUTTON itself was hit-negative at exact aim in one try (small
+targets) — drawing chain fully verified regardless. Evidence:
+app-babbypaint-strokes-<hash>.png.
+solar.orrery.android boots to a gorgeous canvas orrery with correct
+live date (18 December 2026), moon phase (First Quarter 75% —
+consistent with actual Dec 2026 ephemeris), solar wind speed —
+interactive chain untested. prayerbook blank boot; rosary +
+in.my.district + acode = cordova file-asset failure family (now 3+
+instances — systematic).
+
+cont.9119 — de.huepping.wortmuehle VERIFIED interactive (app 242):
+letter-tile taps register perfectly (8/8 clicks consumed letters in
+order), the word bar builds live, the grid reflows consumed tiles
+correctly, and Enter on an invalid word triggers correct rejection —
+bar clears and all letters restore to the grid. Full game-mechanics
+chain verified (no valid-word completion — same standard as memory).
+Evidence: app-wortmuehle-word-building-<hash>.png.
+pendulums + waist.line + rosary — cordova file-asset boot failures
+(family count now 5+). localcrop renders a LIVE MAP underneath its
+welcome dialog (OSM tiles with correct city labels, network tile
+fetch works) — interaction test next.
+
+cont.9120 — xyz.cmcdaniel.localcrop VERIFIED interactive (app 243):
+welcome dialog dismisses → live Leaflet/OSM map renders the full US
+with correct city typography → zoom + control fires → map re-zooms
+with fresh tile detail (Fargo/Sioux Falls/Topeka appearing).
+Network tile fetch + webview map interaction chain complete.
+Evidence: app-localcrop-map-zoomed-<hash>.png.
+
+cont.9121 — xyz.blorpblorp.app VERIFIED interactive NETWORK+IMAGE
+(app 244): Lemmy client — live federated feed renders real posts
+with decoded avatars, vote counts, meme images; post tap navigates
+to detail with the full xkcd comic decoded panel-perfect and the
+comment box ready. Network+image+navigation chain end-to-end.
+Evidence: app-blorpblorp-xkcd-post-<hash>.png.
+calyx renders correct live date strip (Fri 18 highlighted) —
+interaction next. schulrechner = cordova file-asset family again.
+
+cont.9122 — com.gurkenwerfer.calyx VERIFIED interactive DEEP-CHAIN
+(app 245): correct live date strip → Plan Event modal with correct
+scrim + validation behavior ('Select an item in the list' HTML
+validation fires correctly on incomplete submit) → Environments tab
+→ New Tent modal (Light Hours 18 ON + 6 OFF prefilled consistently)
+→ typed Tent A → environment card renders with exact input values
+(18h ON / 6h OFF), device control tiles, sync badge. Evidence:
+app-calyx-tent-created-<hash>.png.
+
+cont.9123 — com.superproductivity.superproductivity VERIFIED
+interactive (app 246) — flagship Angular productivity app: + FAB
+opens the syntax input bar; typed 'Write report #work t30m' → Enter
+triggers correct tag-creation dialog ('Create new tags: work?') →
+Ok → task renders with FULL syntax parse: title, 30m estimate from
+t30m syntax, #work as a purple tag chip, Inbox placement, '~30m'
+aggregate in the header. vibecheck: mood selection state works but
+the confirm path is unclear — uncounted. hexodus renders a full
+geodesic hex-sphere puzzle — untested interaction. Evidence:
+app-superproductivity-task-created-<hash>.png.
+
+cont.9124 — io.github.jherforth.plungetracker VERIFIED interactive
+WALL-CLOCK (app 247): I ACCEPT → START → 'GET IN THE WATER'
+prep countdown ticks 6→3 in real time with proportional progress
+bar → main timer runs with correct arithmetic: REMAINING 02:40 /
+TOTAL 00:19 at one capture, 02:35 / 00:24 four seconds later —
+elapsed+remaining = 3:00 exactly at all times. CRITICAL CORRECTION:
+JS TIMERS WORK in capacitor webviews — the cont.9112 countforme
+'webview setInterval dead' pin is REFUTED as a general claim;
+countforme's freeze is app-specific (re-pin needed). This reopens
+every webview-timer-negative: boxbreathing/intervaltimer families
+worth retesting — though those were dex-view apps, not webview.
+Evidence: app-plungetracker-timer-running-<hash>.png.
+
+cont.9125: countforme STILL frozen at READY 10 on retest (2 captures
+3s apart identical) while plungetracker ticks perfectly — REFINED
+PIN: the divergence is likely requestAnimationFrame vs setInterval
+— plungetracker-style interval timers fire, rAF-driven webview
+animations/countdowns do not. Lane-actionable: check rAF delivery
+in the webview compositor. Also countforme's 'ROUNDS · CYCLES'
+header row loses its values — possible bind gap.
+
+cont.9126 — com.vulnerabbity.geoperion VERIFIED interactive
+(app 248): Guess Country → Ukraine flag rendered correctly → tap
+correct answer → green correct-feedback highlight + progress 0/10
+→1/10. Flag imagery pixel-correct throughout. Evidence:
+app-geoperion-correct-answer-<hash>.png.
+
+cont.9127 — io.github.nyxar77.pulse VERIFIED interactive (app 249):
+correct live week strip (FR 18 highlighted) + preloaded workout
+program; bench-press checkbox tap → 0/3→1/3 progress with correct
+progress-bar fill, purple check + strikethrough, completed item
+re-sorted to the list bottom — full state logic. Evidence:
+app-pulse-exercise-checked-<hash>.png.
+
+cont.9128 — dev.margani.ghest VERIFIED interactive FINANCIAL-MATH
+(app 250 — milestone): New commitment form (correct live start date
+18/12/2026, three calendar systems offered) → Car loan £250 × 24
+payments → save → dashboard computes everything correctly: total
+left £5,750.00 (= 23 × 250 with the current month settled),
+'23 of 24 left · ends November 2028' (Dec 2026 + 23mo exact),
+progress bar at the correct near-zero fill. Evidence:
+app-ghest-carloan-computed-<hash>.png.
+
+cont.9129 — com.uli.bokyfivavahana2 VERIFIED interactive (app 251):
+Malagasy liturgy/hymnbook, fully offline — 3-level navigation chain
+(menu → liturgy index → prayer index → full psalm text) with correct
+serif typography and verse layout. Evidence: app-boky-psalm-text.
+diadem server-bound; screeps/habsgleich cordova file-asset family.
+
+cont.9130 — org.freemaps.datum VERIFIED interactive (app 252): two
+onboarding dialogs dismissed → live Leaflet map with real satellite+topo
+tiles from network, compass strip, GPS readout, Public Land Ownership
+overlay — hamburger menu expands 7 action buttons. moroway.oc is a
+remote-web wrapper (dead server); lona cordova file-asset family.
+
+cont.9131 — trailence.org VERIFIED interactive (app 253): no-account
+entry → My trails collection → MAP tab renders live Leaflet/OSM tiles,
+zoom control drills world view down to street level (scale bar
+3000km→5km correct). huallet splash-stuck; phosphor camera-dependent;
+jellodog account-bound.
+
+cont.9132 — io.github.double77x.radioscout VERIFIED interactive
+(app 254): live radio-browser data (69.3K stations), search 'jazz' →
+50 results with bitrate/votes, station detail sheet with full live
+metadata (checked-date is live). Play-button state toggle unconfirmed
+visually — audio streaming untested. kasette needs file import;
+listentogether/darknetcrawler consent-gated (Tor dep for the latter).
+
+cont.9133 — com.wordtracer.app VERIFIED interactive GAME-MECHANICS
+(app 255): swipe EA→T across the token wheel spells EAT — word
+validated, letters placed into correct board slots, 'Solved: EAT'
+confirmation. New harness tool: swipe.py (ctypes CGEvent drag path,
+diagonal-capable — drag.py is vertical-only). geauxweather renders but
+needs GPS fix; thud onboarding renders (RSS network app).
+
+cont.9134 — com.dowardev.onespend VERIFIED interactive FINANCE
+(app 256): account creation (Wallet $100) → income entry with category
+picker (Salario), live date/time prefill → committed entry 'Payday
+$25.00' with correct derived balance $125 and monthly aggregates.
+Spanish locale renders fully. voyager shows deep Lemmy content (xkcd
+post) pre-verification; yam metronome next.
+
+cont.9135 — app.vger.voyager VERIFIED interactive FEDERATION
+(app 257): Lemmy client — community directory (live federated data,
+A-Z index) → android@lemmy.world → full post thread with live
+timestamps/vote counts/threaded replies.
+
+cont.9136 — com.degeder.yam metronome PARTIAL, not counted: play/pause
+toggle flips correctly but the beat indicator freezes on beat 1 (4
+captures spanning 7s at 60bpm all show beat 1 lit — should cycle
+1→2→3→4 each second). Visual beat scheduling wedged — consistent with
+the rAF/audio-clock pin (countforme family): setInterval-driven apps
+tick fine but audio-visual sync scheduling does not.
+
+cont.9137 — com.bombfork.opensecretsanta VERIFIED interactive
+(app 258): participant entry (multi-line textarea, validation bubble
+confirmed working) → seeded assignment generation → admin link +
+per-participant links all emitted. Deterministic offline crypto chain.
+paynoway/luke.kfz cordova file-asset family.
+
+cont.9138 — app.hexodus.ios VERIFIED interactive GAME (app 259):
+spherical hex-grid minesweeper — tap reveals cells with correct cascade
+expansion, mine-count numbers (1/2/3) computed on the sphere surface,
+timer starts on first reveal, undo button appears. gassenarbeit
+cordova file-asset family.

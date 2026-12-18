@@ -1440,7 +1440,21 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 if cac && fp == 19 && nargs == 2 && !null_receiver {
                     let h = lane_str_handle(vm, raw[0] as u32);
                     let idx = raw[1] as i32;
-                    if let Some(Obj::Str(t)) = vm.heap.get(h) {
+                    // Host-backed strings: host machinery mints
+                    // java.lang.String-typed objects as Host+StrBuf
+                    // (preference keys, provider values). String is final
+                    // so dispatch lands on String.charAt regardless, and
+                    // the host arm reads the same inner string via sv().
+                    let t_ext = match vm.heap.get(h) {
+                        Some(Obj::Str(t)) => Some(t),
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(t),
+                            desc,
+                            ..
+                        }) if desc == "Ljava/lang/String;" => Some(t),
+                        _ => None,
+                    };
+                    if let Some(t) = t_ext {
                         if t.is_ascii() {
                             let len = t.len();
                             if idx >= 0 && (idx as usize) < len {
@@ -2263,9 +2277,50 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // fp==46 — String.length ascii fast case, same backing chase
             // as fp19: byte length is the exact UTF-16 unit count for
             // ascii; non-ascii falls through to the host utf16 count.
+            if swtm && fp == 96 && nargs == 2 && !null_receiver {
+                let u = raw[1] as i32 as u32;
+                if !(0xD800..0xE000).contains(&u) {
+                    let no_pending = crate::jdk::pseudo_get(vm, raw[0] as u32, u32::MAX - 401)
+                        .map(|v| matches!(v, V::I32(0)))
+                        .unwrap_or(true);
+                    if no_pending {
+                        let pushed = if let Some(Obj::Host {
+                            state: HostState::StrBuf(b),
+                            ..
+                        }) = vm.heap.get_mut(raw[0] as u32)
+                        {
+                            if let Some(c) = char::from_u32(u) {
+                                b.push(c);
+                                true
+                            } else {
+                                false
+                            }
+                        } else {
+                            false
+                        };
+                        if pushed {
+                            fp_note(vm);
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return raw[0];
+                        }
+                    }
+                }
+            }
             if swtm && fp == 46 && nargs == 1 && !null_receiver {
                 let h = lane_str_handle(vm, raw[0] as u32);
-                if let Some(Obj::Str(t)) = vm.heap.get(h) {
+                let t_ext = match vm.heap.get(h) {
+                    Some(Obj::Str(t)) => Some(t),
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(t),
+                        desc,
+                        ..
+                    }) if desc == "Ljava/lang/String;" => Some(t),
+                    _ => None,
+                };
+                if let Some(t) = t_ext {
                     if t.is_ascii() {
                         fp_note(vm);
                         #[cfg(test)]
@@ -14237,6 +14292,9 @@ impl Vm {
         }
         // Thread.getId: pure read once the tid is minted; the lane
         // falls through on the minting first call.
+        if s.0 == "Ljava/lang/StringBuilder;" && s.1 == "append" && s.2 == "(C)Ljava/lang/StringBuilder;" {
+            return 96;
+        }
         if s.0 == "Ljava/lang/Thread;" && s.1 == "getId" && s.2 == "()J" {
             return 62;
         }
@@ -20818,7 +20876,7 @@ impl Vm {
                 return None;
             }};
         }
-        let declared_ms = self.method_sig(callee_midx).ok()?;
+        let _declared_ms = self.method_sig(callee_midx).ok()?;
         let loc = if matches!(kind_tag, 0 | 4) {
             self.resolve_virtual(callee_midx, receiver_class, true).ok()?
         } else {
@@ -20857,6 +20915,13 @@ impl Vm {
             if owner.starts_with("Landroidx/compose/runtime/") {
                 return owner.starts_with("Landroidx/compose/runtime/collection/");
             }
+            if owner.starts_with("Landroidx/compose/ui/node/") {
+                // LayoutNode/NodeCoordinator methods are pure dex layout
+                // logic; the host measure/layout re-drive operates at the
+                // framework level, not through dispatch interception, and
+                // the dangerous measure entry points are name-filtered.
+                return false;
+            }
             owner.starts_with("Ljava/")
                 || owner.starts_with("Ljavax/")
                 || owner.starts_with("Landroid/")
@@ -20892,7 +20957,16 @@ impl Vm {
         // resolution as well as on the resolved implementation owner.
         // ART-visible subclass references to framework implementations
         // must therefore be filtered through both names.
-        if owner_filtered(declared_ms.0.as_str()) || owner_filtered(ms.0.as_str()) {
+        // Only the RESOLVED owner participates in the family filter:
+        // normal dispatch resolves first and only falls to host
+        // interception when resolution fails, so whatever the static
+        // reference's owner family, running the resolved dex
+        // implementation's compiled body mirrors the interpreter
+        // exactly. Filtering on the declared owner (always the
+        // interface itself for typed callsites — Ljava/util/Iterator;
+        // and friends) permanently barred every interface dispatch to a
+        // dex implementation, the dominant remaining miss families.
+        if owner_filtered(ms.0.as_str()) {
             permanent_miss!();
         }
         // Host interception is correctness-critical: a host
@@ -20918,6 +20992,40 @@ impl Vm {
         }
         if !self.class_initialized(loc.class_idx) {
             return None;
+        }
+        // A lane attempt is the same hotness evidence as an interpreter
+        // dispatch — the call arrived through a compiled caller — and
+        // methods invoked exclusively through compiled trampolines
+        // never accumulate interpreter heat: without counting here the
+        // lane never arms for exactly the hottest dex implementations
+        // (probe evidence: dex iterator hasNext stayed uncompiled
+        // indefinitely post-stage-32). Same counter, same threshold,
+        // same cost model as the interpreter path.
+        if self.aot.as_ref().is_some_and(|a| a.get(loc.midx).is_none())
+            && !self.aot.as_ref().is_some_and(|a| a.attempted(loc.midx))
+        {
+            let needs_eligibility = self
+                .aot
+                .as_ref()
+                .is_some_and(|a| a.heat_needs_eligibility(loc.midx));
+            let eligible = needs_eligibility.then(|| self.sig_int_typed(loc.midx));
+            let hot = self
+                .aot
+                .as_mut()
+                .is_some_and(|a| a.heat_for_compile(loc.midx, || eligible.unwrap_or(false)));
+            if hot {
+                let code = self
+                    .dex_of(loc.midx)
+                    .and_then(|d| d.code_item(loc.em.code_off).ok().flatten());
+                if let Some(code) = code {
+                    let ret_tag = self.aot_return_tag(loc.midx);
+                    if let Some(aot) = self.aot.as_mut() {
+                        aot.compile_with_ret(loc.midx, &code, ret_tag);
+                    }
+                } else if let Some(aot) = self.aot.as_mut() {
+                    aot.mark_attempted(loc.midx);
+                }
+            }
         }
         let aot = self.aot.as_ref()?;
         let f = aot.get(loc.midx)?;
@@ -57732,6 +57840,73 @@ mod aot_invoke_tests {
         assert_eq!(vm.aot_lane_fallbacks.get(), 1, "runtime/collection must stay filtered");
     }
 
+    #[test]
+    fn aot_lane_compose_ui_node_carveout() {
+        method_flags("Landroidx/compose/ui/node/LayoutNode;", "leaf", 0x9);
+        method_flags("Lbench/UiNodeRunner;", "call", 0x9);
+        let node = C {
+            ext: false,
+            class: "Landroidx/compose/ui/node/LayoutNode;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "leaf",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![0x5012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "Lbench/UiNodeRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "call",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: false,
+                regs: 1,
+                ins: 0,
+                outs: 0,
+                insns: vec![
+                    0x0071, 0xeeee, 0x0000,
+                    0x000a,
+                    0x000f,
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[node, runner]);
+        let leafm = ix.m("Landroidx/compose/ui/node/LayoutNode;", "leaf") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0xeeee {
+                bytes[i..i + 2].copy_from_slice(&leafm.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert_eq!(vm.enable_aot(), 2, "leaf and runner must compile");
+        assert!(matches!(vm.run("Lbench/UiNodeRunner;", "call", &[]), Ok(Some(V::I32(5)))));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_lane_hits.set(0);
+        let got = vm.run("Lbench/UiNodeRunner;", "call", &[]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(5)))), "ui/node leaf: {got:?}");
+        assert_eq!(vm.aot_lane_hits.get(), 1, "compose ui/node dex leaf must lane");
+    }
+
     /// Receiver-class keyed virtual lane pin: a positive decision for one
     /// implementation must not leak into another receiver class, while a
     /// dynamically pseudo-marked object must keep the exact dispatcher.
@@ -57844,6 +58019,295 @@ mod aot_invoke_tests {
 
     /// Interface invokes resolve through the receiver's concrete virtual
     /// table and can use the same receiver-class keyed compiled lane.
+    #[test]
+    fn aot_fp_stage35_host_backed_string_lanes() {
+        method_flags("Ljava/lang/String;", "charAt", 0x1);
+        method_flags("Ljava/lang/String;", "length", 0x1);
+        method_flags("LFp35Runner;", "callCharAt", 0x9);
+        method_flags("LFp35Runner;", "callLength", 0x9);
+        let string_stub = C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "charAt",
+                    lits: &[],
+                    ret: "C",
+                    params: &["I"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "length",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+            ],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp35Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "callCharAt",
+                    lits: &[],
+                    ret: "I",
+                    params: &["Ljava/lang/String;", "I"],
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![
+                        0x206e, 0x9999, 0x0021, // invoke-virtual {v1, v2}, String;.charAt
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "callLength",
+                    lits: &[],
+                    ret: "I",
+                    params: &["Ljava/lang/String;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x106e, 0x8888, 0x0001, // invoke-virtual {v1}, String;.length
+                        0x000a,
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[string_stub, runner]);
+        let cam = ix.m("Ljava/lang/String;", "charAt") as u16;
+        let lem = ix.m("Ljava/lang/String;", "length") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            match u16::from_le_bytes([bytes[i], bytes[i + 1]]) {
+                0x9999 => bytes[i..i + 2].copy_from_slice(&cam.to_le_bytes()),
+                0x8888 => bytes[i..i + 2].copy_from_slice(&lem.to_le_bytes()),
+                _ => {}
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 2, "runner methods must compile");
+        let hoststr = jdk::host(
+            &mut vm,
+            "Ljava/lang/String;",
+            crate::value::HostState::StrBuf("hello".to_string()),
+        );
+        let V::Ref(hoststr) = hoststr else { panic!("host string ref") };
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let rc = vm.run("LFp35Runner;", "callCharAt", &[V::Ref(hoststr), V::I32(1)]);
+        let rl = vm.run("LFp35Runner;", "callLength", &[V::Ref(hoststr)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(rc, Ok(Some(V::I32(101)))), "host-backed charAt(1)=e: {rc:?}");
+        assert!(matches!(rl, Ok(Some(V::I32(5)))), "host-backed length=5: {rl:?}");
+        assert_eq!(
+            vm.aot_fp_lane_hits.get(), 2,
+            "host-backed java.lang.String receivers must convert through fp19/fp46"
+        );
+    }
+
+    #[test]
+    fn aot_fp_stage36_append_char_lane() {
+        method_flags("Ljava/lang/StringBuilder;", "append", 0x1);
+        method_flags("LFp96Runner;", "callAppend", 0x9);
+        let sb_stub = C {
+            ext: false,
+            class: "Ljava/lang/StringBuilder;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "append",
+                lits: &[],
+                ret: "Ljava/lang/StringBuilder;",
+                params: &["C"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp96Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "callAppend",
+                lits: &[],
+                ret: "Ljava/lang/StringBuilder;",
+                params: &["Ljava/lang/StringBuilder;", "C"],
+                is_virtual: false,
+                regs: 3,
+                ins: 2,
+                outs: 2,
+                insns: vec![
+                    0x206e, 0x9999, 0x0021, // invoke-virtual {v1, v2}, StringBuilder;.append
+                    0x000c,
+                    0x0011,
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[sb_stub, runner]);
+        let apm = ix.m("Ljava/lang/StringBuilder;", "append") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x9999 {
+                bytes[i..i + 2].copy_from_slice(&apm.to_le_bytes());
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 1, "runner must compile");
+        let sb = jdk::host(
+            &mut vm,
+            "Ljava/lang/StringBuilder;",
+            crate::value::HostState::StrBuf("abc".to_string()),
+        );
+        let V::Ref(sbh) = sb else { panic!("builder ref") };
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let got = vm.run("LFp96Runner;", "callAppend", &[V::Ref(sbh), V::I32(120)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::Ref(h))) if h == sbh), "append returns receiver: {got:?}");
+        assert_eq!(
+            vm.aot_fp_lane_hits.get(), 1,
+            "BMP append(C) on a host builder must lane"
+        );
+        let text = match vm.heap.get(sbh) {
+            Some(Obj::Host { state: crate::value::HostState::StrBuf(b), .. }) => b.clone(),
+            _ => String::new(),
+        };
+        assert_eq!(text, "abcx", "lane mutation must push exactly the char");
+    }
+
+    #[test]
+    fn aot_lane_fp_tagged_interface_dex_implementation_lanes() {
+        method_flags("Ljava/util/Iterator;", "hasNext", 0x401);
+        method_flags("LDexIter;", "hasNext", 0x1);
+        method_flags("LFpIterRunner;", "call", 0x9);
+        let iface = C {
+            ext: false,
+            class: "Ljava/util/Iterator;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "hasNext",
+                lits: &[],
+                ret: "Z",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let imp = C {
+            ext: false,
+            class: "LDexIter;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/Iterator;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "hasNext",
+                lits: &[],
+                ret: "Z",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x1012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFpIterRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "call",
+                lits: &[],
+                ret: "I",
+                params: &["Ljava/util/Iterator;"],
+                is_virtual: false,
+                regs: 2,
+                ins: 1,
+                outs: 1,
+                insns: vec![
+                    0x1072, 0x9999, 0x0001, // invoke-interface {v1}, Iterator;.hasNext
+                    0x000a,
+                    0x000f,
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[iface, imp, runner]);
+        let mut hits = 0;
+        let hm = ix.m("Ljava/util/Iterator;", "hasNext") as u16;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x9999 {
+                bytes[i..i + 2].copy_from_slice(&hm.to_le_bytes());
+                hits += 1;
+            }
+        }
+        assert_eq!(hits, 1, "interface method placeholder");
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 2, "implementation and runner must compile");
+        let it = vm.alloc_instance_raw("LDexIter;").unwrap();
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_lane_hits.set(0);
+        vm.aot_lane_fallbacks.set(0);
+        let got = vm.run("LFpIterRunner;", "call", &[V::Ref(it)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(got, Ok(Some(V::I32(1)))), "dex iterator hasNext: {got:?}");
+        assert_eq!(
+            vm.aot_lane_hits.get(), 1,
+            "fp-tagged interface callsite resolving to a dex implementation must lane (stages 31+32)"
+        );
+    }
+
     #[test]
     fn aot_interface_lane_dispatches_to_implementation() {
         fn patch_method(bytes: &mut [u8], needle: u16, value: u16) {

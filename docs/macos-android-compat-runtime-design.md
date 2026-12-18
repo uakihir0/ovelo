@@ -144,9 +144,9 @@ measurements, not application-level speedup promises.
    `list_len`/`map_len`/`list_get` helpers unconditionally for the laneable
    receiver shapes, the lanes call the same helpers and are bit-exact within
    that envelope. Measured effect in the feeder/K-9 census windows: 42-82%
-   of compiled invokes resolve through lanes, with single hot methods
-   (Intrinsics.compare, AtomicInteger.get, Thread.getId) reaching 100k+
-   lane hits per window.
+   of compiled invokes resolve through lanes (post-stage-30 census:
+   feeder 84%, K-9 71%), with single hot methods (Intrinsics.compare,
+   AtomicInteger.get, Thread.getId) reaching 100k+ lane hits per window.
 
    CRITICAL — static reference, not dynamic resolution: the callee midx the
    trampoline receives is the static callsite reference emitted verbatim
@@ -158,11 +158,44 @@ measurements, not application-level speedup promises.
    through Object/Any-typed callsites for kotlin data classes carrying dex
    overrides, corrupting state with no exception divergence. Lanes on
    non-final virtual methods (fp89/90 equals/hashCode, fp92 generic
-   getters) must prove `resolve_virtual` lands exactly on the referenced
-   midx before firing, and exclude invoke-super. Lanes are only inherently
-   immune when the method is final, the owner is a final class, or the
-   receiver-representation envelope (host-backed only) cannot be satisfied
-   by any dex implementation.
+   getters) must prove dispatch exactness before firing, and exclude
+   invoke-super. The proof walk (fp_resolution_exact) mirrors
+   resolve_virtual's superclass scan with one extension the cached
+   resolver cannot express: when the chain leaves dex-defined classes (a
+   host-class terminal), no dex override can exist anywhere below it, so
+   for host-family methods the dispatch necessarily lands on the host
+   implementation the lane mirrors — without this, no receiver whose
+   hierarchy contains any host class (exact AtomicInteger/Thread
+   instances included) could ever prove exactness. Final-class receivers
+   need no resolution reasoning at all: a String receiver's dispatch of
+   equals/hashCode/toLowerCase lands on String's override by construction,
+   so the fp89/90 arms answer content semantics for string receivers
+   directly. Lanes are only inherently immune when the method is final,
+   the owner is a final class, or the receiver-representation envelope
+   (host-backed only) cannot be satisfied by any dex implementation.
+   Envelope misses are not the end of the fast path: the tier-3 compiled
+   lane remains available for fp-tagged callsites whose resolution lands
+   on a plain dex implementation, because running the callee's own
+   compiled code is always semantically correct — this is what converts
+   dex iterator hasNext, data-class equals/hashCode overrides, and other
+   virtual dispatches the static-reference fp lanes cannot answer. Only
+   resolution onto the fp-tagged method itself stays excluded (that
+   method's fp lane or host implementation is the authoritative
+   semantics), along with the host-interception checks. Compilation of
+   lane targets is demand-driven: lane attempts feed the same
+   heat_for_compile hotness counter the interpreter dispatch path uses
+   (same eligibility evaluation, same OVELO_AOT_HOTNESS threshold),
+   because trampoline-only callees — exactly the hottest ones —
+   otherwise never accumulate the heat lanes need to arm. The compile
+   cache self-marks attempts, keeping uncompilable methods to one try.
+   Receiver-representation envelopes extend beyond the canonical
+   Obj::Str shape where host machinery mints java.lang.String-typed
+   objects as Host+StrBuf (preference keys, provider values): the fp19/
+   fp46 lanes read the same inner string the host arms read through
+   sv(), bit-exact because String is final. The owner filter checks the
+   resolved owner only — androidx.compose.ui.node is carved out because
+   LayoutNode/NodeCoordinator methods are pure dex layout logic and the
+   dangerous measure entry points are already name-filtered.
 
 
 ## Verification model
