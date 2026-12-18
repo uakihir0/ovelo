@@ -539,8 +539,8 @@ pub struct ManifestInfo {
     /// FLAG_DEBUGGABLE bit (used by package inspectors as a star badge).
     pub debuggable: bool,
     /// `<meta-data>` entries: (owner, name, value) — owner is the
-    /// qualified activity name for activity-scoped entries, "" for
-    /// application-scoped ones. Provider meta-data is not collected.
+    /// qualified component name for activity/service/provider-scoped
+    /// entries, "" for application-scoped ones.
     pub meta_data: Vec<(String, String, Value)>,
     /// androidx.startup initializers: `meta-data` names under the
     /// `androidx.startup.InitializationProvider` whose value is
@@ -850,7 +850,7 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     info.startup_initializers.push(n.to_string());
                 }
             }
-            "meta-data" if cur_provider.is_none() => {
+            "meta-data" => {
                 if let Some(n) = el.android_str("name") {
                     // `android:value` carries literals; resource
                     // references arrive through `android:resource`.
@@ -862,13 +862,17 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                         // Service-scoped entries key on the qualified
                         // service name exactly like activities — CameraX
                         // discovers its camera2 config provider through
-                        // the MetadataHolderService meta-data.
+                        // the MetadataHolderService meta-data. Provider-
+                        // scoped entries key on the qualified provider
+                        // name — androidx FileProvider discovers its
+                        // FILE_PROVIDER_PATHS xml resource through the
+                        // provider meta-data Bundle.
                         let owner = if component_is_activity {
                             cur_activity_for_filter.clone().unwrap_or_default()
                         } else if component_is_service {
                             cur_service_for_filter.clone().unwrap_or_default()
                         } else {
-                            String::new()
+                            cur_provider.clone().unwrap_or_default()
                         };
                         info.meta_data.push((owner, n.to_string(), value));
                     }
