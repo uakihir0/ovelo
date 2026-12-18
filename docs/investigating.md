@@ -60052,3 +60052,10 @@ paths (CapacitorHttp plugin vs XHR?) — diff their network stacks.
 cont.9178: threadlocal probe collided with a 3-probe cluster — removed.
 
 cont.9179: weakreference probe collided — removed.
+
+cont.9143 — solar.orrery.android VERIFIED interactive ASTRONOMY
+(app 261): live ephemeris (correct date/moon phase/orbital speed) →
+tour skip → zoom into inner system → planet labels appear → tap Sun →
+detail card with correct real data (G2V, 695,700 km, 1.989e30 kg,
+5,778 K) + textured solar surface. prayerbook blank;
+socialdeductiongame black-screen.
