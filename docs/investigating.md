@@ -60088,3 +60088,9 @@ iteration preserves order through mutations.
 
 cont.9185: ArrayDeque double-ended mutation fuzz verified — both ends
 exact vs VecDeque.
+
+cont.9146 — ca.leradar.app VERIFIED interactive NEWS (app 263):
+live-updating student-news aggregation (correct live date/clock
+advancing, rotating weather/hero/radio program, 1439 articles) →
+Explorer tab → media directory with real Quebec student media →
+Suivre→Suivi follow state toggle. nicotind/solyto server-account-bound.
