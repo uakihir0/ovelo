@@ -2444,6 +2444,14 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     }
                     return 0;
                 }
+                if alic && fp == 91 && !null_receiver {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return 0;
+                }
             }
             // fp==65..=68 — mutating atomic family (feeder ~250k/window
             // combined): each lane performs the identical heap mutation
@@ -7043,6 +7051,8 @@ impl Vm {
             return 0;
         };
         self.aot = Some(aot);
+        self.aot_lane_cache.borrow_mut().clear();
+        self.aot_lane_neg_cache.borrow_mut().clear();
         self.compile_aot_defined()
     }
 
@@ -7054,6 +7064,8 @@ impl Vm {
     pub fn enable_aot_lazy(&mut self) {
         if self.aot.is_none() {
             self.aot = Aot::new();
+            self.aot_lane_cache.borrow_mut().clear();
+            self.aot_lane_neg_cache.borrow_mut().clear();
         }
     }
 
@@ -14322,6 +14334,14 @@ impl Vm {
         if s.0 == "Ljava/util/AbstractMap;" && s.1 == "<init>" && s.2 == "()V" {
             return 87;
         }
+        // OutputStream.<init>()V: abstract framework constructor with no
+        // dex body and no host arm — subclass host constructors wire all
+        // state themselves, so the chained super-call is observably empty
+        // (fp63/fp87 no-op proof shape). invoke-special: no override
+        // divergence possible.
+        if s.0 == "Ljava/io/OutputStream;" && s.1 == "<init>" && s.2 == "()V" {
+            return 91;
+        }
         // Boolean.valueOf(Z) — the host arm answers boxed_boolean(z!=0)
         // unconditionally; the lane calls the same shared helper so the
         // identity cache is populated/observed identically.
@@ -21035,6 +21055,17 @@ impl Vm {
                     aot.mark_attempted(loc.midx);
                 }
             }
+        }
+        if self
+            .aot
+            .as_ref()
+            .is_some_and(|a| a.attempted(loc.midx) && a.get(loc.midx).is_none())
+        {
+            // Compilation was attempted and produced no function; since
+            // compile() self-marks attempted at entry, no path ever retries
+            // — the miss is permanent, so cache it instead of re-running
+            // the audit chain on every invoke.
+            permanent_miss!();
         }
         let aot = self.aot.as_ref()?;
         let f = aot.get(loc.midx)?;
@@ -56319,6 +56350,26 @@ mod aot_invoke_tests {
         let classes: Vec<C> = vec![
             C {
                 ext: false,
+                class: "Ljava/io/OutputStream;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "<init>",
+                    lits: &[],
+                    ret: "V",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                }],
+            },
+            C {
+                ext: false,
                 class: "Ljava/util/AbstractMap;",
                 sup: Some("Ljava/lang/Object;"),
                 ifaces: &[],
@@ -56366,6 +56417,7 @@ mod aot_invoke_tests {
         };
         assert_eq!(tag("Ljava/util/AbstractMap;", "<init>"), 87, "fp87 allocation");
         assert_eq!(tag("Ljava/lang/Boolean;", "valueOf"), 88, "fp88 allocation");
+        assert_eq!(tag("Ljava/io/OutputStream;", "<init>"), 91, "fp91 allocation");
     }
 
     #[test]
