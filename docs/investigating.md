@@ -60188,3 +60188,11 @@ cont.9155 — com.atul.musicplayer PARTIAL: MediaStore indexing WORKS
 but list rows are input-dead at exact positions — nested hit wedge.
 retromusic stuck on fullbleed image; pulsemusic renders Home but never
 indexes media (scan wedge).
+
+cont.9156 — littlemusicplayer/pitch_pipe not countable: lmp OPEN
+buttons dead at exact AND +56 positions (nested hit wedge); pitch_pipe
+renders but is audio-only with no visual feedback chain — unverifiable
+visually. fedilab.openmaps + retromusic: WINDOW NEVER PAINTS — macOS
+desktop wallpaper shows through the fully transparent window (not a
+black screen — compositing never happens). Distinct wedge from the
+capacitor blank-paint: window-level transparency.
