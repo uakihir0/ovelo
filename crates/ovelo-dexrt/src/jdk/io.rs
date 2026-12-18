@@ -8934,7 +8934,15 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     }) => d.clone(),
                     _ => std::rc::Rc::new(Vec::new()),
                 };
-                let t = String::from_utf8_lossy(&bytes).into_owned();
+                // toString(charsetName) decodes through the NAMED
+                // charset — the lossy-utf8 reading turned every
+                // UTF-16/Shift_JIS byte payload into mojibake (defect
+                // #307). The no-arg form keeps the platform default.
+                let csname = args.get(1).and_then(|v| sv(vm, *v));
+                let t = match csname.as_deref() {
+                    Some(n) if !n.is_empty() => super::lang::charset_decode(&bytes, n),
+                    _ => String::from_utf8_lossy(&bytes).into_owned(),
+                };
                 if crate::hotflags().baosdbg {
                     eprintln!("[baosdbg] toString this={this} len={} out={t:?}", bytes.len());
                 }
@@ -69422,5 +69430,38 @@ mod ddbl_probe_tests {
             return;
         }
         panic!("byte array unreadable");
+    }
+}
+
+#[cfg(test)]
+mod baostcs_probe_tests {
+
+    /// ByteArrayOutputStream.toString(charset) oracle: bytes decode
+    /// through the NAMED charset — UTF-16BE bytes of "AB" (00 41 00 42)
+    /// read back as "AB" under that charset name, not mojibake.
+    #[test]
+    fn probe_baos_charset_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let _ = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        let arr = crate::jdk::arr(&mut vm, "B", vec![V::I32(0x00), V::I32(0x41), V::I32(0x00), V::I32(0x42)]);
+        let _ = crate::jdk::call(&mut vm, BAOS, "write", "([BII)V", &[baos, arr, V::I32(0), V::I32(4)]);
+        let cs = crate::jdk::jstr(&mut vm, "UTF-16BE");
+        let r = crate::jdk::call(&mut vm, BAOS, "toString", "(Ljava/lang/String;)Ljava/lang/String;", &[baos, cs]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "AB", "decoded through charset"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
     }
 }
