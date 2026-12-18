@@ -57786,3 +57786,7 @@ cont.8813: lastIndexOf edge oracle pin — negative/capping semantics.
 Simple Solitaire Collection's main menu renders every game card as a green tile with literal "ERROR" text — the card-preview bitmaps fail to load and the app falls back to error placeholder text. Clean repro of a bitmap/resource-loading leaf: the app is otherwise up (action bar, layout, colors correct). Not input-related. Evidence: app-solitaire-error-cards.
 
 cont.8814: regionMatches oracle matrix pin.
+
+## cont.8778 VERIFIED 186 codes.swee.diceapp — interactive dice roll
+
+clickview "ROLL" fired hit=true → display changed from "Roll the Dice!" prompt to a rolled value "5" (1 die × 6 sides default config). Input → RNG → UI update chain. Trivial app but full interactive loop. Evidence: app-diceapp-rolled-5.
