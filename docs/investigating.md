@@ -60163,3 +60163,49 @@ applied ~740 mechanical fixes across probe code, manual cleanup of
 redundant guards, unreachable arms, dead consts, missing #[test]
 attribute on aot_fp_tag_space_no_collision, collapsed match/if-let
 nesting, PI literals, needless range loop. Suite re-verified green.
+
+cont.9151 — net.kaltner.LoanPro retest with BACK-dialog dispatch: ESC
+does NOT dismiss the changelog dialog (not registered in open_dialogs —
+compose-style or custom dialog path?), and clicks PASS THROUGH the
+dialog to the calculator behind it (digit 3 landed in the display) —
+the dialog neither consumes input nor dismisses. Hit-through + missing
+dialog registration — sharper evidence for the dialog lane.
+
+cont.9152 — org.disroot.disrootapp VERIFIED interactive (app 264):
+service dashboard grid → tips dialog dismissible → Translate tap opens
+in-app webview loading the REAL live libretranslate.disroot.org page
+(shutdown announcement — network content). Fidelity caveat: page not
+viewport-fitted (horizontal overflow). shelfly broken/blank layout.
+
+cont.9153 — com.fsck.k9 (K-9 Mail, TOP-DOWNLOAD target) wedged at
+'Upgrading databases…' — upgrade activity launches, main thread grinds,
+but the background migration never completes/commits: async-worker
+wedge family, same as expreval/F-Droid-install. Highest-value target
+for that wedge's fix — K-9 is among the most-downloaded F-Droid apps.
+
+cont.9154 — de.reimardoeffinger.quickdic PARTIAL: downloadable-
+dictionary catalog renders (network or bundled list with correct
+sizes), download tap starts (cancel-X appears) but NO BYTES flow —
+data dir stays 12K after 30s. Download wedge = async-worker/network
+family again. Not counted.
+
+cont.9155 — com.atul.musicplayer PARTIAL: MediaStore indexing WORKS
+(fossify voicerecorder's file correctly listed with duration/folder)
+but list rows are input-dead at exact positions — nested hit wedge.
+retromusic stuck on fullbleed image; pulsemusic renders Home but never
+indexes media (scan wedge).
+
+cont.9156 — littlemusicplayer/pitch_pipe not countable: lmp OPEN
+buttons dead at exact AND +56 positions (nested hit wedge); pitch_pipe
+renders but is audio-only with no visual feedback chain — unverifiable
+visually. fedilab.openmaps + retromusic: WINDOW NEVER PAINTS — macOS
+desktop wallpaper shows through the fully transparent window (not a
+black screen — compositing never happens). Distinct wedge from the
+capacitor blank-paint: window-level transparency.
+
+cont.9157 — com.chess.clock VERIFIED interactive GAME (app 265): tap
+activates opponent clock (green highlight) ticking in wall-clock time,
+tap back switches sides with correct per-player time preservation and
+Moves counter increment. FIDELITY CAVEAT: top clock is NOT rotated
+180° (real chess clocks flip the top display for the opponent) — the
+glyph-rotation gap lanes already knew.
