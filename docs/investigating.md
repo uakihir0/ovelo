@@ -59373,3 +59373,14 @@ extraction.
 
 cont.9101: xpath name()/local-name() implemented — node-name
 introspection.
+
+cont.9097: markor probe — behind the coachmark overlay the real file
+browser renders correctly (folders with accurate dates, bottom nav,
+FAB). http intent bridging to host browser VERIFIED live: tapping a
+link in the tutorial opened the URL in Safari. Overlay is AppIntro
+slide format — ESC does not dismiss it (BACK is consumed/ignored by
+the intro pager). Wedge unchanged: showcaseview tap-negative.
+AudioTrack routing listener no-op'd (musicplayer stub). STUBDBG scans
+across fossify suite now produce ~zero unimplemented surface —
+coverage of that family is effectively complete; remaining failures
+are wedge-dependent, not surface gaps.
