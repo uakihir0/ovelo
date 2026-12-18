@@ -58673,3 +58673,7 @@ keeply blank, shelfly wedged on loading sheet, shopwithmom renders full shell bu
 
 cont.8978: hex floating-point parse verified — 0x1.0p3=8.0,
 0x1.8p1=3.0 exact.
+
+cont.8979: full workspace suite re-verified green (3459 passed).
+floorDiv/floorMod probe collided with existing coverage — removed
+per dedup discipline (saturation evidence).

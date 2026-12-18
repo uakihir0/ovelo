@@ -31941,3 +31941,45 @@ mod hexfp_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod cpnav_probe_tests {
+
+    /// UTF-16 code-point navigation oracle: an astral character counts
+    /// as ONE code point but TWO UTF-16 units — codePointCount of
+    /// "a"+emoji+"b" is 3, and offsetByCodePoints navigates in POINTS
+    /// not units.
+    #[test]
+    fn probe_codepoint_navigation_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        let t = crate::jdk::jstr(&mut vm, "a\u{1F600}b");
+        // length in UTF-16 units = 4; codePointCount = 3
+        let r = crate::jdk::call(&mut vm, STR, "length", "()I", &[t]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 4, "utf16 length"),
+            other => panic!("length unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let r2 = crate::jdk::call(&mut vm, STR, "codePointCount", "(II)I", &[t, V::I32(0), V::I32(4)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 3, "codePointCount astral=1"),
+            other => panic!("codePointCount unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // offsetByCodePoints(0, 2) — two POINTS in = after the emoji = unit index 3
+        let r3 = crate::jdk::call(&mut vm, STR, "offsetByCodePoints", "(II)I", &[t, V::I32(0), V::I32(2)]);
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 3, "2 points in lands at unit 3"),
+            other => panic!("offsetByCodePoints unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
