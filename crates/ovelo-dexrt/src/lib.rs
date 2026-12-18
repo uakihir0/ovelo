@@ -1964,6 +1964,56 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // AbstractList's override as resolvable.
             if swtm && fp == 89 && nargs == 2 && !null_receiver && kind_tag != 1 {
                 let h = raw[0] as u32;
+                // String receivers need no resolution proof: String is
+                // final, so any dispatch of equals on a string receiver
+                // lands on String.equals and the content comparison IS
+                // the override — the fp20 lane semantics exactly.
+                // Instance-backed strings are admitted only when the
+                // instance's class is exactly java.lang.String (P_DATA
+                // pseudos are reused across host object kinds, so the
+                // backing alone proves nothing for Object-typed
+                // receivers).
+                let rec_str = match vm.heap.get(h) {
+                    Some(Obj::Str(t)) => Some(t.clone()),
+                    Some(Obj::Instance { class_idx, .. })
+                        if vm.type_desc_rc(*class_idx).ok().as_deref()
+                            == Some("Ljava/lang/String;") =>
+                    {
+                        let bh = lane_str_handle(vm, h);
+                        if bh != h {
+                            match vm.heap.get(bh) {
+                                Some(Obj::Str(t)) => Some(t.clone()),
+                                _ => None,
+                            }
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                };
+                if let Some(a) = rec_str {
+                    if raw[1] as u32 == 0 {
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return 0;
+                    }
+                    let h2 = lane_str_handle(vm, raw[1] as u32);
+                    let arg_str = match vm.heap.get(h2) {
+                        Some(Obj::Str(b)) => Some(b.clone()),
+                        _ => None,
+                    };
+                    if let Some(b) = arg_str {
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return (a == b) as i64;
+                    }
+                }
                 let exact = fp_exact_dynamic(vm, callee_midx, kind_tag, h);
                 if exact
                     && matches!(
@@ -1986,6 +2036,24 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // bit-identical once override-shadowing is excluded.
             if swtm && fp == 90 && nargs == 1 && !null_receiver && kind_tag != 1 {
                 let h = raw[0] as u32;
+                // Obj::Str receiver: the dispatch lands on String.hashCode
+                // (final class) and the host hashcode() helper answers
+                // exactly java_str_hash of the content for this shape.
+                // Instance-backed strings are NOT admitted here — the
+                // same helper answers them by identity hash, so they must
+                // keep the identity path below.
+                let rec_str = match vm.heap.get(h) {
+                    Some(Obj::Str(t)) => Some(t.clone()),
+                    _ => None,
+                };
+                if let Some(t) = rec_str {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return aot_v_bits(V::I32(jdk::lang::java_str_hash(&t)));
+                }
                 let exact = fp_exact_dynamic(vm, callee_midx, kind_tag, h);
                 if exact
                     && matches!(
@@ -2006,6 +2074,28 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // primitive element types, fully in-bounds. The staging copy
             // mirrors the host arm byte-for-byte including overlap-safe
             // memmove ordering; every other shape falls through.
+            // fp==94 — String.toLowerCase() ascii identity: every byte
+            // ASCII and none in A-Z means Rust's to_lowercase reproduces
+            // the input exactly, so the host arm would return args[0]
+            // itself — the lane answers the same handle without the
+            // allocation. Non-ASCII falls through to the unicode path.
+            if swtm && fp == 94 && nargs == 1 && !null_receiver {
+                let h = lane_str_handle(vm, raw[0] as u32);
+                let ascii_lower = match vm.heap.get(h) {
+                    Some(Obj::Str(t)) => {
+                        t.bytes().all(|b| b < 0x80 && !(b'A'..=b'Z').contains(&b))
+                    }
+                    _ => false,
+                };
+                if ascii_lower {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return raw[0];
+                }
+            }
             if swtm && fp == 93 && nargs == 5 {
                 let (sh, dh) = (raw[0] as u32, raw[2] as u32);
                 if sh != 0 && dh != 0 {
@@ -14020,6 +14110,12 @@ impl Vm {
         // (feeder ~22k/window miss family).
         if s.0 == "Ljava/lang/System;" && s.1 == "arraycopy" && s.2 == "(Ljava/lang/Object;ILjava/lang/Object;II)V" {
             return 93;
+        }
+        // String.toLowerCase(): final class, and the host arm returns the
+        // receiver itself when lowercasing is a no-op — the ascii scan
+        // lane proves that shape without allocating (feeder ~44k/window).
+        if s.0 == "Ljava/lang/String;" && s.1 == "toLowerCase" && s.2 == "()Ljava/lang/String;" {
+            return 94;
         }
         // SfKind family (encoded 20+kind) — same order as the original memo.
         // TAG SPACE RESERVATION: fp 21..=31 belong to this family
@@ -56077,6 +56173,34 @@ mod aot_invoke_tests {
         let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let m = ix.m("Ljava/lang/System;", "arraycopy");
         assert_eq!(vm.fastpath_of(crate::gx(0, m)), 93, "fp93 allocation");
+    }
+
+    #[test]
+    fn aot_fp_stage27_lowercase_tag() {
+        let classes: Vec<C> = vec![C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "toLowerCase",
+                lits: &[],
+                ret: "Ljava/lang/String;",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        }];
+        let (bytes, ix) = build(&classes);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let m = ix.m("Ljava/lang/String;", "toLowerCase");
+        assert_eq!(vm.fastpath_of(crate::gx(0, m)), 94, "fp94 allocation");
     }
 
     #[test]
