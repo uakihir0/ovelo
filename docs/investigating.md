@@ -59069,3 +59069,7 @@ Two findings with the 03:15 binary: (1) REGRESSION FIXED — the fp-lane stage-2
 ## cont.9028 pin — intervaltimer: SHARP tick-source discrimination — START-IN countdown completes but WORKOUT phase timer frozen at 60
 
 privacyfriendlyintervaltimer: SKIP shifted → config UI correct (01:00 work/00:30 rest/6 sets) → PLAY shifted starts session: 'START IN 8' countdown appears and COMPLETES (phase transitions), WORKOUT phase renders with correct blue bg + 60 (=configured 01:00 exactly) + Set 1/6 — but the workout counter never ticks down (frozen at 60 for 21+ seconds of wall time). DISCRIMINATING EVIDENCE for the tick wedge family: the pre-start countdown timer mechanism works end-to-end, the phase timer does not — two different tick sources inside one app, one alive one dead. Same family as boxbreathing 'Get ready 3' freeze. NOT counted despite reaching correct phase state.
+
+cont.9029: Duration.parse implemented — full ISO-8601 PnDTnHnMnS with
+fractional seconds, negative sign, DateTimeParseException on malformed
+input (previously entirely unimplemented).

@@ -3909,6 +3909,66 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             };
             Some(Some(V::I64(v)))
         }
+        ("Ljava/time/Duration;", "parse") => {
+            // ISO-8601 duration: [-]P[nD][T[nH][nM][n[.fff]S]] — java
+            // throws DateTimeParseException on malformed input; the
+            // seconds fraction carries nano precision.
+            let text = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let parsed: Option<i64> = (|| {
+                let mut t = text.as_str();
+                let neg = t.starts_with('-');
+                if neg {
+                    t = &t[1..];
+                }
+                let t = t.strip_prefix('P')?;
+                let (days_part, time_part) = match t.find('T') {
+                    Some(i) => (&t[..i], &t[i + 1..]),
+                    None => (t, ""),
+                };
+                fn num(s: &str) -> Option<(f64, &str)> {
+                    let end = s
+                        .find(|c: char| c.is_ascii_alphabetic())
+                        .unwrap_or(s.len());
+                    if end == 0 {
+                        return None;
+                    }
+                    let (n, rest) = s.split_at(end);
+                    Some((n.parse::<f64>().ok()?, rest))
+                }
+                let mut ms: f64 = 0.0;
+                if !days_part.is_empty() {
+                    let (n, rest) = num(days_part)?;
+                    if !rest.starts_with('D') {
+                        return None;
+                    }
+                    ms += n * 86_400_000.0;
+                }
+                let mut tp = time_part;
+                while !tp.is_empty() {
+                    let (n, rest) = num(tp)?;
+                    let unit = rest.chars().next()?;
+                    ms += match unit {
+                        'H' => n * 3_600_000.0,
+                        'M' => n * 60_000.0,
+                        'S' => n * 1000.0,
+                        _ => return None,
+                    };
+                    tp = &rest[1..];
+                }
+                let out = ms as i64;
+                Some(if neg { -out } else { out })
+            })();
+            match parsed {
+                Some(ms) => Some(Some(host(vm, class, HostState::Millis(ms)))),
+                None => {
+                    vm.host_throw_builtin(
+                        "Ljava/time/format/DateTimeParseException;",
+                        &format!("duration cannot be parsed: {text}"),
+                    );
+                    Some(None)
+                }
+            }
+        }
         ("Ljava/time/Duration;", "between") => {
             // Duration.between(startInclusive, endExclusive): the amount of
             // time between two temporals. For Instant/LocalDateTime-like
