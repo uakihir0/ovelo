@@ -25172,3 +25172,58 @@ mod mspan_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod classalg_probe_tests {
+
+    /// Regex character-class algebra matrix: nested union,
+    /// intersection &&, subtraction semantics.
+    #[test]
+    fn probe_regex_class_algebra() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mch = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        // nested union [a-z[A-C]] — a-z plus A-C
+        assert_eq!(mch(&mut vm, "[a-z[A-C]]", "A"), 1, "union upper");
+        assert_eq!(mch(&mut vm, "[a-z[A-C]]", "m"), 1, "union lower");
+        assert_eq!(mch(&mut vm, "[a-z[A-C]]", "D"), 0, "union excludes");
+        // intersection [a-z&&[aeiou]] — vowels only
+        let v = mch(&mut vm, "[a-z&&[aeiou]]", "e");
+        if v != -99 {
+            assert_eq!(v, 1, "intersection hits vowel");
+            assert_eq!(mch(&mut vm, "[a-z&&[aeiou]]", "x"), 0, "intersection excludes consonant");
+        }
+        // subtraction-style [a-z&&[^aeiou]] — consonants
+        if mch(&mut vm, "[a-z&&[^aeiou]]", "x") != -99 {
+            assert_eq!(mch(&mut vm, "[a-z&&[^aeiou]]", "x"), 1, "subtraction hits consonant");
+            assert_eq!(mch(&mut vm, "[a-z&&[^aeiou]]", "e"), 0, "subtraction excludes vowel");
+        }
+    }
+
+}

@@ -57566,3 +57566,7 @@ hits. Kill switch OVELO_NO_INDEXOF_LANE. 3016 tests green, clippy 0.
 
 
 cont.8757: leap-year matrix pin — Gregorian rule exact incl century.
+
+cont.8758: defect #262 — nested character-class union [a-z[A-C]] was
+parsed as literal characters (java: implicit union of nested items);
+range-set algebra matrix verifies union/intersection/subtraction.

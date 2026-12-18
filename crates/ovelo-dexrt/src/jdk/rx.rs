@@ -1213,6 +1213,25 @@ impl<'a> Parser<'a> {
                 }
                 continue;
             }
+            // bare nested class `[a-z[A-C]]` — java's implicit UNION:
+            // the nested class's items join the outer item list (its
+            // negation flips the merged membership).
+            if self.peek() == Some('[') {
+                self.i += 1;
+                if let Ast::Class {
+                    neg: nneg,
+                    items: nitems,
+                    intersect: ninter,
+                    ..
+                } = self.parse_class()?
+                {
+                    for it in nitems {
+                        items.push(if nneg { flip_neg(it) } else { it });
+                    }
+                    intersect.extend(ninter);
+                }
+                continue;
+            }
             let Some(mut lo) = self.next() else {
                 return Err("unclosed class".into());
             };
