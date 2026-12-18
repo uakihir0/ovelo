@@ -58010,3 +58010,5 @@ cont.8873: unclosed-brace literal oracle pin.
 ## cont.8798 devinettes partial — list→detail navigation verified, guess-field input dead
 
 com.workingagenda.devinettes: clickview riddle title hit=true → detail screen with correct riddle text (Sphinx riddle exact). Navigation chain solid. BUT the "enter guess" EditText never accepts focus/input across two probe rounds with calibrated coordinates (tap lands, no focus, typed text never lands) — unlike zola.bmi/stdatmosphere/expreval fields which focus fine. Field-focus inconsistency evidence for lanes. Not counted.
+
+cont.8874: class intersection oracle pin.

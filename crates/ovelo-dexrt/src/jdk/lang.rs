@@ -29302,3 +29302,48 @@ mod ubrace_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod cinter_probe_tests {
+
+    /// Class intersection oracle: [a-z&&[def]] intersects to exactly
+    /// [def]; empty intersection rejects everything.
+    #[test]
+    fn probe_class_intersection_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                other => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        assert_eq!(mat(&mut vm, "[a-z&&[def]]", "d"), Some(true), "intersection member");
+        assert_eq!(mat(&mut vm, "[a-z&&[def]]", "a"), Some(false), "outside intersection");
+        assert_eq!(mat(&mut vm, "[a-z&&[def]]", "f"), Some(true), "boundary member");
+        assert_eq!(mat(&mut vm, "[a-z&&[def]]", "z"), Some(false), "range-only rejected");
+    }
+
+}
