@@ -60030,3 +60030,6 @@ Scale Degrees exercise — intro → key establishment (B) → answer
 buttons → tap '1' graded CORRECT with 1/1 100% counter update. Audio
 output itself unverifiable visually (caveat) but grading logic real.
 drinkable black-screen; geoportail tiles not loading (blank map).
+
+cont.9176: Objects.checkIndex bounds verified — in-range returns,
+boundaries throw.

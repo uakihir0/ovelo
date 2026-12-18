@@ -29819,3 +29819,71 @@ mod rnne_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ckidx_probe_tests {
+
+    /// Objects.checkIndex oracle (java 9): in-range returns the index,
+    /// out-of-range throws IndexOutOfBoundsException — the bounds
+    /// check modern code uses instead of manual ifs.
+    #[test]
+    fn probe_objects_checkindex_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const O: &str = "Ljava/util/Objects;";
+        let r = crate::jdk::call(&mut vm, O, "checkIndex", "(II)I", &[V::I32(2), V::I32(5)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "in-range returns index"),
+            other => panic!("checkIndex unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let r2 = crate::jdk::call(&mut vm, O, "checkIndex", "(II)I", &[V::I32(5), V::I32(5)]);
+        assert!(r2.is_err(), "at-length index throws");
+        let r3 = crate::jdk::call(&mut vm, O, "checkIndex", "(II)I", &[V::I32(-1), V::I32(5)]);
+        assert!(r3.is_err(), "negative index throws");
+    }
+}
+
+#[cfg(test)]
+mod cnord_probe_tests {
+
+    /// Comparator.naturalOrder oracle: compare(a,b) answers the
+    /// natural sign — the identity comparator sort chains start from.
+    #[test]
+    fn probe_comparator_naturalorder_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CMP: &str = "Ljava/util/Comparator;";
+        let r = crate::jdk::call(&mut vm, CMP, "naturalOrder", "()Ljava/util/Comparator;", &[]);
+        let cmp = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("naturalOrder unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let i1 = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(1)]);
+        let i2 = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(2)]);
+        if let (Ok(Some(Some(a))), Ok(Some(Some(b)))) = (i1, i2) {
+            let cr = crate::jdk::call(&mut vm, CMP, "compare", "(Ljava/lang/Object;Ljava/lang/Object;)I", &[cmp, a, b]);
+            match cr {
+                Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "natural: 1 before 2"),
+                other => panic!("compare unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
