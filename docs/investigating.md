@@ -59311,3 +59311,6 @@ predicates.
 
 cont.9086: unicode property matrix verified — \p{L} letters,
 \p{Lu} uppercase exact.
+
+## cont.9084 accept4 shim + nio createTempFile + rx compile repair — ODR native wall removed
+accept/accept4 shims land: libodr_jni.so loads FULLY (8097 exports, zero unresolved) in at.tomtasche.reader. The document-open chain is now: meta-data ✓ → tempdir ✓ → FileProvider ✓ → native lib loads ✓ — remaining proof blocked by hit-frame boot variance (OPEN A FILE touch claimed=true but click doesn't fire on most boots; lane hit-dispatch territory). nio Files.createTempFile implemented (both overload orders). Lane broke test compile with the grapheme-cluster pin (tuple indexing on flat vec) — repaired minimally; suite 3332 pass, only red = lane's own grapheme pin (their mid-work; eszett now green — lane active in lang/rx). Census scan with suffix-matching shows only 21 truly-unprobed store apps remain, nearly all system/IME/exploit non-launchables — the census is EXHAUSTED; further count growth requires wedge fixes (async-worker, nested hit-frame, content-collapse) more than probing.
