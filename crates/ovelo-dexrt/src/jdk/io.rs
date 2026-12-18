@@ -67816,3 +67816,40 @@ mod rnb_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod jsonfz_probe_tests {
+
+    /// org.json adversarial fuzz: malformed JSON inputs must throw
+    /// JSONException cleanly or parse — never panic the runtime.
+    #[test]
+    fn probe_json_adversarial_fuzz() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const JO: &str = "Lorg/json/JSONObject;";
+        for inp in [
+            "{",
+            "{\"a\":}",
+            "{\"a\":1,}",
+            "{'single':1}",
+            "{\"a\":01}",
+            "{\"deep\":".repeat(1).as_str(),
+            "",
+            "null",
+            "[]",
+        ] {
+            let js = crate::jdk::jstr(&mut vm, inp);
+            // must never panic — Err or Ok both acceptable
+            let _ = crate::jdk::call(&mut vm, JO, "<init>", "(Ljava/lang/String;)V", &[V::Ref(0), js]);
+        }
+    }
+}

@@ -59199,3 +59199,5 @@ Root cause chain: SAF pick delivered correct bytes but FileInputStream-over-PFD 
 
 ## cont.9052 deadhash SAF progress pin + calculate wedge
 com.codedead.deadhash: folder icon fires the SAF chain end-to-end — OVELO_PICKER_FILE document lands and the path field shows the copied document name (65ff93144f2c3c2d-hashtest-pick.txt). Picker/file-load chain CONFIRMED working post-9051. But CALCULATE button dead at exact/+56/multiple recomputed aims — nested-container hit-frame family; hash compute itself untested. NOT verified.
+
+cont.9053: XML adversarial fuzz — 13 malformed inputs never panic.
