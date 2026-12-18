@@ -59112,3 +59112,6 @@ form decomposes exactly.
 ## cont.9036 pin — org.wikipedia post-socket-fix probe: NETWORK LAYER CONFIRMED LIVE — the app issues real HTTPS requests to intake-analytics.wikimedia.org and receives HTTP 400 responses (server round-trip completes — socket/okhttp chain works end-to-end). BUT boot UI blank 45s+ with sharp compose error: 'ComposeRuntimeError: Unexpected or incorrect use of the Compose internal runtime API (Unexpected call to default provide…)' captured in composition — kills the onboarding tree. Sharp compose-lane pin: composition-local default-provide path. NOT counted.
 
 ## cont.9037 negative — eu.veldsoft.broker: menu renders (SINGLE PLAYER GAME/EXIT) but buttons dead at exact+shifted — veldsoft widget-menu wedge (bitmap-canvas games work, widget-menu games don't). NOT counted.
+
+cont.9036: UUID validation verified — malformed input throws, canonical
+round trip exact.

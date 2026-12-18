@@ -67652,3 +67652,48 @@ mod rxflag_probe_tests {
         assert!(r2.is_ok(), "valid flags compile");
     }
 }
+
+#[cfg(test)]
+mod rall_probe_tests {
+
+    /// InputStream.readAllBytes oracle (java 9): drains the entire
+    /// stream into one array — the convenience method every modern
+    /// app uses instead of manual drain loops.
+    #[test]
+    fn probe_readallbytes_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let src: Vec<V> = b"drain-me-fully".iter().map(|x| V::I32(*x as i8 as i32)).collect();
+        let n = src.len();
+        let arr = crate::jdk::arr(&mut vm, "B", src);
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        let r = crate::jdk::call(&mut vm, BIS, "readAllBytes", "()[B", &[bis]);
+        match r {
+            Ok(Some(Some(v))) => {
+                if let V::Ref(h) = v {
+                    if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let got: Vec<u8> = data.iter().map(|x| crate::jdk::i64v(*x) as u8).collect();
+                        assert_eq!(got, b"drain-me-fully", "readAllBytes drains fully");
+                    } else {
+                        panic!("not an array — non-vacuous");
+                    }
+                } else {
+                    panic!("not a ref — non-vacuous");
+                }
+            }
+            other => panic!("readAllBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = n;
+    }
+}
