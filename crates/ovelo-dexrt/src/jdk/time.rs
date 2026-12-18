@@ -4176,9 +4176,10 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let civil = |ms: i64| -> (i64, i64, i64) {
                 civil_from_days(ms.div_euclid(86_400_000))
             };
-            let minus_months = |y: i64, m: i64, d: i64, n: i64| -> i64 {
-                // shift back n months with day clamped to target month
-                let total = (y * 12 + (m - 1)) - n;
+            let plus_months = |y: i64, m: i64, d: i64, n: i64| -> i64 {
+                // shift forward n months with day clamped to target month
+                // (java plusMonths semantics: Jan 31 + 1 = Feb 28/29)
+                let total = (y * 12 + (m - 1)) + n;
                 let ny = total.div_euclid(12);
                 let nm = total.rem_euclid(12) + 1;
                 let leap = (ny % 4 == 0 && ny % 100 != 0) || ny % 400 == 0;
@@ -4194,10 +4195,14 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let mut days = ed - sd;
             if total_months > 0 && days < 0 {
                 total_months -= 1;
-                days = edays(ems) - minus_months(ey, em, ed, total_months);
+                // JDK: anchor at start.plusMonths(totalMonths), days are
+                // the epoch remainder — Jan 31 -> Mar 1 is 1m 1d.
+                let anchor = plus_months(sy, sm, sd, total_months);
+                days = edays(ems) - anchor;
             } else if total_months < 0 && days > 0 {
                 total_months += 1;
-                days = edays(ems) - minus_months(ey, em, ed, total_months);
+                let anchor = plus_months(sy, sm, sd, total_months);
+                days = edays(ems) - anchor;
             }
             let years = total_months / 12;
             let months = total_months % 12;
@@ -13275,6 +13280,67 @@ mod pbtw_probe_tests {
             let g = crate::jdk::call(&mut vm, P, m, "()I", &[p]);
             match g {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "{m}"),
+                other => panic!("{m} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod pbtw2_probe_tests {
+
+    /// Period.between reverse oracle: Apr 20 → Jan 15 is 0y -3m -5d —
+    /// negative direction signs mirror java exactly, and the borrow
+    /// edge Jan 31 → Mar 1 lands 0y 1m 1d (31-day month clamping).
+    #[test]
+    fn probe_period_between_reverse_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        const P: &str = "Ljava/time/Period;";
+        let mk = |vm: &mut crate::Vm, y: i32, mo: i32, d: i32| -> V {
+            let r = crate::jdk::call(vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(y), V::I32(mo), V::I32(d)]);
+            match r {
+                Ok(Some(Some(v))) => v,
+                _ => V::Ref(0),
+            }
+        };
+        // reverse direction
+        let a = mk(&mut vm, 2024, 4, 20);
+        let b = mk(&mut vm, 2024, 1, 15);
+        let r = crate::jdk::call(&mut vm, P, "between", "(Ljava/time/LocalDate;Ljava/time/LocalDate;)Ljava/time/Period;", &[a, b]);
+        let p = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("between unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        for (m, want) in [("getYears", 0), ("getMonths", -3), ("getDays", -5)] {
+            let g = crate::jdk::call(&mut vm, P, m, "()I", &[p]);
+            match g {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "reverse {m}"),
+                other => panic!("{m} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        // month-end clamp edge: Jan 31 → Mar 1 is 0y 1m 1d in java
+        let c = mk(&mut vm, 2024, 1, 31);
+        let d2 = mk(&mut vm, 2024, 3, 1);
+        let r2 = crate::jdk::call(&mut vm, P, "between", "(Ljava/time/LocalDate;Ljava/time/LocalDate;)Ljava/time/Period;", &[c, d2]);
+        let p2 = match r2 {
+            Ok(Some(Some(v))) => v,
+            other => panic!("between unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        for (m, want) in [("getMonths", 1), ("getDays", 1)] {
+            let g = crate::jdk::call(&mut vm, P, m, "()I", &[p2]);
+            match g {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "clamp {m}"),
                 other => panic!("{m} unresolved — non-vacuous: {}", matches!(other, Err(_))),
             }
         }

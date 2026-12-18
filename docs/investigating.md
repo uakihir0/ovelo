@@ -60464,3 +60464,9 @@ cont.9232: LocalDate ISO parse fields verified.
 cont.9233: Period.between implemented — calendar-exact month/day
 borrowing with leap-aware month clamping. Probe-driven gap: method was
 entirely unresolved.
+
+cont.9234: Period.between anchor corrected — JDK anchors the day
+remainder at start.plusMonths(totalMonths) after the borrow, not
+end.minusMonths (Jan 31 -> Mar 1 is 1m 1d, and Jan 31 -> Feb 29
+degenerates to 29 days, both java-exact). Reverse direction signs
+verified.
