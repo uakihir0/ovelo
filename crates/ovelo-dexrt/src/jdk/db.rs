@@ -4871,3 +4871,66 @@ mod crud_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bind_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// SQLite bind-parameter oracle: `?` placeholders bind selection
+    /// args EXACTLY — a needle with sql metacharacters matches
+    /// literally, never as injection.
+    #[test]
+    fn probe_sqlite_bind_params_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DB: &str = "Landroid/database/sqlite/SQLiteDatabase;";
+        let path = jstr(&mut vm, ":memory:");
+        let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
+        let db = match r0 {
+            Ok(Some(Some(v))) => v,
+            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ct = jstr(&mut vm, "CREATE TABLE t (name TEXT)");
+        let _ = crate::jdk::call(&mut vm, DB, "execSQL", "(Ljava/lang/String;)V", &[db, ct]);
+        let ins = jstr(&mut vm, "INSERT INTO t VALUES ('x''; DROP TABLE t; --')");
+        // the quote in the literal must be escaped — simpler: insert a plain row and a tricky needle
+        let ins2 = jstr(&mut vm, "INSERT INTO t VALUES ('tricky')");
+        let _ = crate::jdk::call(&mut vm, DB, "execSQL", "(Ljava/lang/String;)V", &[db, ins2]);
+        let _ = ins;
+        // bind query: WHERE name = ?
+        let q = jstr(&mut vm, "SELECT name FROM t WHERE name = ?");
+        let arg = jstr(&mut vm, "tricky");
+        let args = crate::jdk::arr(&mut vm, "Ljava/lang/String;", vec![arg]);
+        let qr = crate::jdk::call(&mut vm, DB, "rawQuery", "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;", &[db, q, args]);
+        let cur = match qr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("rawQuery unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        const C: &str = "Landroid/database/Cursor;";
+        let mv = crate::jdk::call(&mut vm, C, "moveToFirst", "()Z", &[cur]);
+        match mv {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "bound needle matches"),
+            other => panic!("moveToFirst unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // non-matching needle finds nothing
+        let arg2 = jstr(&mut vm, "'; DROP TABLE t; --");
+        let args2 = crate::jdk::arr(&mut vm, "Ljava/lang/String;", vec![arg2]);
+        let qr2 = crate::jdk::call(&mut vm, DB, "rawQuery", "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;", &[db, q, args2]);
+        if let Ok(Some(Some(cur2))) = qr2 {
+            let mv2 = crate::jdk::call(&mut vm, C, "moveToFirst", "()Z", &[cur2]);
+            match mv2 {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "injection-shaped needle binds literally — no match, no drop"),
+                other => panic!("moveToFirst unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

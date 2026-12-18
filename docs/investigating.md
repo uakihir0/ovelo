@@ -59513,3 +59513,6 @@ app-simplevoicetool-main-0bfca955b.png, app-simplevoicetool-theme-0bfca955b.png.
 cont.9118: addexact probe collided — removed (saturation).
 
 cont.9119: PrintWriter println verified — content then line separator.
+
+cont.9120: SQLite CRUD round trip verified — create/insert/query
+column fidelity.
