@@ -58145,3 +58145,9 @@ Memory: mode-select card click → board of 6 face-down parchment cards on wood 
 ## cont.8900 VERIFIED 195 me.lecaro.breakout — full physics game loop with correct wall-clock statistics
 
 Breakout: rich correct render (brick layout, paddle, ball on paddle, "press and hold here to play"). Host CGEvent press-and-HOLD (2.5s down/up at the play area) → game starts: "level 1/7" appears, ball launches into flight (physics simulation running — ball captured mid-field), paddle movable. 4s later: GAME OVER screen — "you caught 0 coins out of 1 (0%) in 4 seconds. The ball missed the bricks 0 time(s). You dropped the ball, ending your run." — correct statistics: elapsed time matches wall clock, ball-drop fail-state correctly detected, upgrade system ("Hit streak") + Restart render. Complete chain: input → game start → physics → fail detection → statistics → game-over flow. NOTE: the press-and-hold interaction required actual hold duration — quick clicks insufficient; host CGEvent down/sleep/up works. Evidence: app-breakout-ballflight-104253a71.png, app-breakout-gameover-104253a71.png. Verified count 195.
+
+## cont.8901 batch pins — consoleflow input-chain/wedge, broker board wedge
+
+- space.karrarnazim.ConsoleFlow: rich correct browser render (GitHub/Stack/MDN/Kotlin bookmark logos all correct bitmap decodes). INPUT CHAIN WORKS: url bar tap focuses and typed "example.com" lands exactly. But enter key never navigates — key-event delivery or navigation-commit wedge (compare Lightning 172 where the same chain completed in an earlier era — possible regression or app-specific). Not counted.
+- eu.veldsoft.broker: SINGLE PLAYER GAME click navigates away from menu but board renders blank white — same canvas-board wedge as no.thanks. Not counted.
+- com.quaap.launchtime blank, org.afhdownloader stuck at Loading (network wedge), me.iacn.mbestyle/org.xphnx.ameixa iconpack partial.
