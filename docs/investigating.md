@@ -58859,3 +58859,7 @@ Install tap on LeanType detail: 'Preparing installation…' appears with live an
 ## cont.8980 VERIFIED 215 — org.secuso.privacyfriendly2048: merge logic + scoring correct (visual-position caveat)
 
 2048: onboarding beaten (swipe-walk + SKIP shifted) → START NEW GAME (shifted) → board spawns two 2-tiles correctly → downward drag MERGES them into a 4 with Points 0→4 AND Record 0→4 — exactly correct 2048 merge scoring. Input→game-logic→score chain verified. HONEST CAVEAT: after the merge a subsequent rightward swipe did not move the tile nor spawn a new tile — tile position/spawn rendering appears frozen after the first move (same family as connectfourstudio piece-persistence defect). Counted on the correctness gate (merge+score verified live); full continued-play loop not confirmed.
+
+## cont.8981 pin — privacyfriendlyminesweeper: NEW GAME exact-hit works, board renders, timer starts on first tap, but cells never reveal
+
+Minesweeper: menu NEW GAME fires at EXACT position (mid-screen top-anchored — consistent with refined model), game board renders fully (5-col grid, mine count 7, MARK MINES button). First board tap starts the timer widget (gray box appears in top bar = game logic registered a first click!) but the tapped cell never reveals and subsequent cell taps produce nothing — cell reveal doesn't visually commit (board-state render wedge family: 2048 tile-freeze, connectfour pieces). NOT counted.
