@@ -60350,3 +60350,11 @@ setInterval is never even installed. Lane probe: evaluate
 `window.AudioContext` state + whether any setInterval callbacks fire
 in a page after a synthetic click (user-activation state after
 CGEvent injection is the prime suspect for audio resume gating).
+
+cont.9206 — archerystats PROGRESS: keypad tap raises 'Start New
+Session' dialog (as before) but the YES button (clipped offscreen
+right in the layout-overflowing dialog) IS clickable at (330,470cap)
+— dialog dismisses, chain advances past prior pin. However score
+taps afterward don't increment Shots: 0 — either the session didn't
+actually start (dismissal may have been cancel) or scoring input is
+wedged deeper. Uncounted but further than before.
