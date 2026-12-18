@@ -58705,3 +58705,11 @@ IMMEDIATE EXPLOITATION for verification: aim taps ~56px BELOW the visible button
 
 cont.8982: \R unicode linebreak verified — \r\n matches as a unit,
 lone \r/\n match.
+
+## cont.8958 REFINED ROOT-CAUSE SPLIT — two distinct input defects, not one
+
+touchdbg frame harvest in fossify.contacts new-contact form:
+1. **In-form widget frames are CORRECT** — camera icon frame (304,244)-(352,292) matches its rendered position exactly; FAB (MyFloatingActionButton h7487) IS in the hit tree and fires. The shopwithmom +56px offset was real there but is NOT a global constant — frame correctness is layout-path-dependent.
+2. **ACTION-BAR/TOOLBAR MENU ITEMS ARE ABSENT FROM THE HIT TREE ENTIRELY** — the save checkmark (an action-mode menu item) never appears in any `try`/hits line no matter where tapped; only content views and ImageViews materialize. This is the unified explanation for ALL dead toolbar icons (AntennaPod search, Öffi toolbar, fossify bottom-nav strip items): menu-item/action views are not materialized as hit-testable nodes. Separate defect from frame misregistration.
+
+Verification implication: apps whose critical actions live in toolbars/action modes remain unverifiable until menu-item materialization lands; apps with in-content buttons/FABs are verifiable NOW (aim precisely, frames mostly correct).
