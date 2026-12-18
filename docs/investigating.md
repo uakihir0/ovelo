@@ -58851,3 +58851,7 @@ compose exactly.
 cont.8998: census rotation — corpus re-verified: 99/102 valid dex
 (same 3 corrupt HTML downloads as before: fossify-calc, pinball,
 simpletask). No parse regression.
+
+## cont.8979 pin — F-Droid install chain: tap fires, installState=Starting, download request created, progress UI animates — but APK bytes never flow (download wedge)
+
+Install tap on LeanType detail: 'Preparing installation…' appears with live animated progress (squiggle indeterminate animating = render/anim loop alive). DetailsPresenter log shows installState: Starting with correct DownloadRequest (iconModel sha256 present — though mirrors array prints bare @hash references, the known Arrays.toString cosmetic). BUT data dir stays fixed at 197MB for 2+ minutes — zero APK bytes written. Download worker never performs network IO. Same async-commit wedge family as expreval (cont.8975): worker-side network operations don't run/complete. PIN for lanes: F-Droid download worker is a precise repro — WorkManager executes (WM logs show worker ran), download request constructed correctly, but the actual HTTP fetch never writes bytes.
