@@ -57984,3 +57984,11 @@ cont.8868: reluctant deep oracle pin.
 
 cont.8869: Instant epoch matrix oracle pin. (baos dupe removed —
 coverage saturation confirmed again.)
+
+## cont.8795 expreval clean evaluation-wedge repro (lane evidence)
+
+com.github.gianlucanitti.expreval: input chain perfect — coordinate tap focuses field, typed "2+2" lands exactly (shift-symbol + correct). clickview EVALUATE hit=true and the field CLEARS back to the hint — proof the button handler ran synchronously and consumed the input — but no evaluation result ever renders. Same wedge signature as opencalculator cont.8789: synchronous consumption works, evaluation result commit missing. expreval is tiny and dependency-free — possibly the cleanest minimal repro of the compute-commit wedge yet.
+
+## cont.8796 lifecounter layout-collapse pin
+
+com.marceljurtz.lifecounter: SKIP onboarding chain works (hit=true → main screen), correct MTG starting life 20/20 displayed, BUT severe layout collapse — player panels squashed into thin distorted ellipses with overlapping control buttons (measure/weight defect family), and coordinate taps on panels produce no life change. Not counted.
