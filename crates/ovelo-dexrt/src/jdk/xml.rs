@@ -2169,13 +2169,22 @@ fn walk_steps(vm: &Vm, h: u32, steps: &[(bool, String)], found: &mut Vec<V>, dep
     }
     // positional predicate `name[N]` — 1-based among same-named
     // siblings, exactly as the descendant arm implements it. Peel
-    // before matching either axis.
+    // before matching either axis. Attribute predicates `[@name]` /
+    // `[@name='v']` peel into a filter the matches must satisfy.
     let mut pos: usize = 0;
+    let mut attrpred: Option<(String, Option<String>)> = None;
     let mut base: &str = name;
     if let Some(open) = name.find('[') {
         if name.ends_with(']') {
             let inner = &name[open + 1..name.len() - 1];
-            if !inner.is_empty() && inner.chars().all(|c| c.is_ascii_digit()) {
+            if let Some(rest) = inner.strip_prefix('@') {
+                if let Some((an, av)) = rest.split_once('=') {
+                    attrpred = Some((an.to_string(), Some(av.trim_matches(|c| c == ''' || c == '"').to_string())));
+                } else {
+                    attrpred = Some((rest.to_string(), None));
+                }
+                base = &name[..open];
+            } else if !inner.is_empty() && inner.chars().all(|c| c.is_ascii_digit()) {
                 pos = inner.parse::<usize>().unwrap_or(0);
                 base = &name[..open];
             } else if inner == "last()" {
@@ -2184,6 +2193,21 @@ fn walk_steps(vm: &Vm, h: u32, steps: &[(bool, String)], found: &mut Vec<V>, dep
             }
         }
     }
+    let attr_ok = |vm: &Vm, ch: u32| -> bool {
+        match &attrpred {
+            None => true,
+            Some((an, av)) => {
+                if let Some((_, _, _, attrs, _, _, _)) = dom_parts(vm, ch) {
+                    attrs.iter().any(|a| {
+                        (a.name == *an || a.qname == *an)
+                            && av.as_ref().map(|want| a.value == *want).unwrap_or(true)
+                    })
+                } else {
+                    false
+                }
+            }
+        }
+    };
     if *desc {
         let mut hits = Vec::new();
         walk_elements_scoped(vm, h, base, &mut hits, depth);
@@ -2209,7 +2233,7 @@ fn walk_steps(vm: &Vm, h: u32, steps: &[(bool, String)], found: &mut Vec<V>, dep
         for child in children {
             if let V::Ref(ch) = child {
                 if let Some((cty, cname, _, _, _, _, _)) = dom_parts(vm, ch) {
-                    if cty == 1 && (base == "*" || cname == base) {
+                    if cty == 1 && (base == "*" || cname == base) && attr_ok(vm, ch) {
                         matched.push(ch);
                     }
                 }
@@ -2435,7 +2459,7 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             && steps.iter().all(|(_, sg)| {
                                 sg == ".." || sg == "."
                                     || sg.chars()
-                                        .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*' || c == '[' || c == ']' || c == '(' || c == ')')
+                                        .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*' || c == '[' || c == ']' || c == '(' || c == ')' || c == '@' || c == '=' || c == '\'' || c == '"')
                             });
                         if valid {
                             if let Some(V::Ref(doc)) = args.get(2).copied() {
