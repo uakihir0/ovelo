@@ -2286,6 +2286,7 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 // other expressions conservatively produce an empty nodeset.
                 let expr = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
                 let mut found = Vec::new();
+                let mut attrsel: Option<String> = None;
                 if expr.contains("text()") && expr.contains("normalize-space") {
                     if let Some(V::Ref(doc)) = args.get(2).copied() {
                         collect_whitespace_text_nodes(vm, doc, &mut found, 0);
@@ -2344,6 +2345,20 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                         .filter(|t| !t.is_empty())
                         .map(str::to_string)
                         .collect();
+                    // defect #280: a trailing `/@name` step selects the
+                    // attribute axis — the string-value answers the first
+                    // matched element's attribute value.
+                    let mut segs: Vec<String> = segs;
+                    if let Some(last) = segs.last().cloned() {
+                        if let Some(an) = last.strip_prefix('@') {
+                            if !an.is_empty()
+                                && an.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':')
+                            {
+                                attrsel = Some(an.to_string());
+                                segs.pop();
+                            }
+                        }
+                    }
                     // bounded attribute predicates: tag[@name] /
                     // tag[@name='value'] — split off before validation.
                     let mut pred: Option<(String, Option<String>)> = None;
@@ -2456,6 +2471,25 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                 _ => false,
                             }
                         });
+                    }
+                }
+                if attrsel.is_some() {
+                    // attribute-axis selection: replace the found set with
+                    // the attribute VALUES so the string variant below
+                    // answers the first attribute value in document order.
+                    let an = attrsel.clone().unwrap_or_default();
+                    let mut vals: Vec<String> = Vec::new();
+                    for v in &found {
+                        if let V::Ref(h) = v {
+                            if let Some((_, _, _, attrs, _, _, _)) = dom_parts(vm, *h) {
+                                if let Some(a) = attrs.iter().find(|a| a.name == an || a.qname == an) {
+                                    vals.push(a.value.clone());
+                                }
+                            }
+                        }
+                    }
+                    if args.len() <= 3 {
+                        return Ok(Some(Some(jstr(vm, vals.first().cloned().unwrap_or_default().as_str()))));
                     }
                 }
                 // java has two evaluate shapes: evaluate(expr, item)

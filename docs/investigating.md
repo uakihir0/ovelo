@@ -58422,3 +58422,8 @@ matched nothing (the bracket chars failed segment validation). Now
 cont.8951: xpath `//item[2]` verified; `last()` implemented — the
 predicate parser now recognizes the last() node-test as a sentinel
 positional filter (final same-named sibling).
+
+cont.8952: defect #280 — trailing attribute-axis step `//item/@id`
+silently answered empty (the @-segment failed element validation).
+Now the final `@name` step is peeled off before validation and the
+string variant answers the first matched element's attribute value.
