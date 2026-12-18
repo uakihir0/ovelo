@@ -57709,3 +57709,5 @@ cont.8792: substring UTF-16 width pin — indexes count units, charAt
 returns raw surrogate halves.
 
 cont.8793: HashMap dense-key fuzz — 50 sequential keys all read exact.
+
+cont.8794: empty-pattern edge oracle — zero-width semantics exact.

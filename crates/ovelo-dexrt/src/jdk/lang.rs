@@ -26651,3 +26651,60 @@ mod subw_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod emptypat_probe_tests {
+
+    /// Empty-pattern edge oracle: empty regex matches everywhere
+    /// zero-width; matches() true only for empty input.
+    #[test]
+    fn probe_empty_pattern_edge() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile empty unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // empty input matches
+        let ij = crate::jdk::jstr(&mut vm, "");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let r = crate::jdk::call(&mut vm, M, "matches", "", &[mobj]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "empty matches empty"),
+            other => panic!("matches unresolved"),
+        }
+        // non-empty input: matches() false, find() true (zero-width everywhere)
+        let ij2 = crate::jdk::jstr(&mut vm, "x");
+        let mr2 = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij2]);
+        let mobj2 = match mr2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher2"),
+        };
+        let r2 = crate::jdk::call(&mut vm, M, "matches", "", &[mobj2]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "nonempty not full-matched"),
+            other => panic!("matches2"),
+        }
+        let r3 = crate::jdk::call(&mut vm, M, "find", "", &[mobj2]);
+        match r3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "zero-width finds"),
+            other => panic!("find unresolved"),
+        }
+    }
+
+}
