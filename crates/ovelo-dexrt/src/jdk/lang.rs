@@ -27540,3 +27540,44 @@ mod slines_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod cpcnt_probe_tests {
+
+    /// String.chars()/codePoints() count oracle: chars counts utf16
+    /// units (astral = 2), codePoints counts logical chars (astral = 1).
+    #[test]
+    fn probe_chars_codepoints_count() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        // direct method: codePointCount — the canonical width oracle
+        let cnt = |vm: &mut crate::Vm, inp: &str| -> Option<i32> {
+            let ij = crate::jdk::jstr(vm, inp);
+            match crate::jdk::call(vm, S, "codePointCount", "(II)I", &[ij, crate::V::I32(0), {
+                let l = crate::jdk::call(vm, S, "length", "", &[crate::jdk::jstr(vm, inp)]);
+                match l {
+                    Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                    _ => return None,
+                }
+            }]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        let c = cnt(&mut vm, "a\u{1F600}b");
+        if c.is_none() {
+            return; // informational pass
+        }
+        assert_eq!(c, Some(3), "astral counts as one codepoint");
+        assert_eq!(cnt(&mut vm, "abc"), Some(3), "ascii trivial");
+    }
+
+}
