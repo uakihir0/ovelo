@@ -10234,3 +10234,101 @@ mod tzid_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod cur_probe_tests {
+
+    /// Currency oracle: USD resolves with currency code "USD" and 2
+    /// fraction digits; JPY has zero fraction digits — the
+    /// money-formatting contract.
+    #[test]
+    fn probe_currency_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CU: &str = "Ljava/util/Currency;";
+        let jusd = crate::jdk::jstr(&mut vm, "USD");
+        let g = crate::jdk::call(&mut vm, CU, "getInstance", "(Ljava/lang/String;)Ljava/util/Currency;", &[jusd]);
+        let usd = match g {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let fd = crate::jdk::call(&mut vm, CU, "getDefaultFractionDigits", "()I", &[usd]);
+        match fd {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "usd 2 digits"),
+            other => panic!("getDefaultFractionDigits unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let jjpy = crate::jdk::jstr(&mut vm, "JPY");
+        let g2 = crate::jdk::call(&mut vm, CU, "getInstance", "(Ljava/lang/String;)Ljava/util/Currency;", &[jjpy]);
+        let jpy = match g2 {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let fd2 = crate::jdk::call(&mut vm, CU, "getDefaultFractionDigits", "()I", &[jpy]);
+        match fd2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "jpy 0 digits"),
+            other => panic!("getDefaultFractionDigits unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod bset_probe_tests {
+
+    /// BitSet oracle: set bits at scattered positions — cardinality
+    /// counts exactly, nextSetBit walks in order, get answers truthfully
+    /// for set and unset positions. Protocol bitmap code leans on this.
+    #[test]
+    fn probe_bitset_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BS: &str = "Ljava/util/BitSet;";
+        let bs = crate::jdk::host(&mut vm, BS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BS, "<init>", "()V", &[bs]);
+        for pos in [3i32, 5, 100] {
+            let _ = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[bs, V::I32(pos)]);
+        }
+        let c = crate::jdk::call(&mut vm, BS, "cardinality", "()I", &[bs]);
+        match c {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 3, "three bits set"),
+            other => panic!("cardinality unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let mut want = [3i32, 5, 100].iter().copied();
+        let mut from = 0i32;
+        while let Some(w) = want.next() {
+            let n = crate::jdk::call(&mut vm, BS, "nextSetBit", "(I)I", &[bs, V::I32(from)]);
+            match n {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), w, "walk order"),
+                other => panic!("nextSetBit unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+            from = w + 1;
+        }
+        let done = crate::jdk::call(&mut vm, BS, "nextSetBit", "(I)I", &[bs, V::I32(from)]);
+        match done {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -1, "exhausted -1"),
+            other => panic!("nextSetBit unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let g4 = crate::jdk::call(&mut vm, BS, "get", "(I)Z", &[bs, V::I32(4)]);
+        match g4 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "bit 4 unset"),
+            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
