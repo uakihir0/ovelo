@@ -57625,3 +57625,7 @@ cont.8769: reluctant quantifier oracle — minimal span vs greedy.
 cont.8770: DOTALL oracle — dot excludes newline by default, (?s) flips.
 
 cont.8771: possessive quantifier oracle — a++ never yields.
+
+cont.8772: anchor \z/\Z distinction pin — lenient end before final
+terminator vs absolute. Oracle lesson: matches() requires full
+consumption so leniency probes need find().

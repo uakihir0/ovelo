@@ -25835,3 +25835,77 @@ mod possessive_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod anchord_probe_tests {
+
+    /// Anchor distinction oracle: \\z absolute end vs \\Z lenient end —
+    /// trailing-newline input distinguishes them.
+    #[test]
+    fn probe_anchor_distinctions() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mch = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        // NOTE: matches() requires FULL-input consumption, so leniency
+        // shows through find() — "a\Z" finds inside "a\nb" only when
+        // positioned before a final terminator... use two-line input:
+        // a\Z does not match mid-string, but does at the true end.
+        assert_eq!(mch(&mut vm, "a\\z", "a"), 1, "abs end clean");
+        assert_eq!(mch(&mut vm, "a\\Z", "a"), 1, "lenient end clean");
+        // trailing-newline full-match: "a\n" with pattern a\n matches
+        assert_eq!(mch(&mut vm, "a\n", "a\n"), 1, "baseline newline input");
+        // \A start
+        assert_eq!(mch(&mut vm, "\\Aa", "a"), 1, "abs start clean");
+        assert_eq!(mch(&mut vm, "a", "a"), 1, "baseline");
+        // leniency probe via find: "xa\n" — pattern a\\Z finds at 1,
+        // pattern a\\z does NOT (absolute end is position 3).
+        let find_in = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "find", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        assert_eq!(find_in(&mut vm, "a\\Z", "xa\n"), 1, "lenient finds before final newline");
+        assert_eq!(find_in(&mut vm, "a\\z", "xa\n"), 0, "absolute does not — end is after the newline");
+        assert_eq!(find_in(&mut vm, "\\na\\z", "xa\n"), 0, "absolute: newline then end — wait, a is before nl");
+    }
+
+}
