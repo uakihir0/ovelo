@@ -29694,3 +29694,62 @@ mod capiter_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod relexp_probe_tests {
+
+    /// Reluctant expansion oracle: a+?b on "aab" — lazy tries minimal
+    /// first but EXPANDS as needed: matches "aab" fully (end 3).
+    #[test]
+    fn probe_reluctant_expansion() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "a+?b");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "aab");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let mm = crate::jdk::call(&mut vm, M, "matches", "", &[mobj]);
+        match mm {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "reluctant expands to match"),
+            other => panic!("matches unresolved"),
+        }
+        // on "ab" lazy takes minimal single a
+        let pj2 = crate::jdk::jstr(&mut vm, "a+?b");
+        let cr2 = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj2]);
+        let pobj2 = match cr2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("compile2"),
+        };
+        let ij2 = crate::jdk::jstr(&mut vm, "ab");
+        let mr2 = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj2, ij2]);
+        let mobj2 = match mr2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher2"),
+        };
+        let _ = crate::jdk::call(&mut vm, M, "matches", "", &[mobj2]);
+        let er = crate::jdk::call(&mut vm, M, "end", "", &[mobj2]);
+        match er {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "minimal exact"),
+            other => panic!("end unresolved"),
+        }
+    }
+
+}
