@@ -28466,3 +28466,67 @@ mod tmnav_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod arrcopy_probe_tests {
+
+    /// Arrays.copyOfRange/copyOf oracle matrix: expansion zero-pads,
+    /// range copies exact window.
+    #[test]
+    fn probe_arrays_copy_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const A: &str = "Ljava/util/Arrays;";
+        let ints = crate::jdk::arr(&mut vm, "I", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        // copyOf(arr, 5) — zero-padded expansion
+        let cr = crate::jdk::call(&mut vm, A, "copyOf", "([II)[I", &[ints, V::I32(5)]);
+        match cr {
+            Ok(Some(Some(crate::V::Ref(h)))) => {
+                let data = match vm.heap.get(h) {
+                    Some(crate::value::Obj::Array { data, .. }) => data.clone(),
+                    _ => vec![],
+                };
+                assert_eq!(data.len(), 5, "expanded length");
+                let vals: Vec<i32> = data.iter().map(|v| crate::jdk::i32v(*v)).collect();
+                assert_eq!(vals, vec![1, 2, 3, 0, 0], "zero-padded expansion");
+            }
+            other => panic!("copyOf unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // copyOf(arr, 2) — truncation
+        let ints2 = crate::jdk::arr(&mut vm, "I", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let cr2 = crate::jdk::call(&mut vm, A, "copyOf", "([II)[I", &[ints2, V::I32(2)]);
+        match cr2 {
+            Ok(Some(Some(crate::V::Ref(h)))) => {
+                let data = match vm.heap.get(h) {
+                    Some(crate::value::Obj::Array { data, .. }) => data.clone(),
+                    _ => vec![],
+                };
+                assert_eq!(data.len(), 2, "truncated length");
+            }
+            _ => panic!("copyOf trunc unresolved"),
+        }
+        // copyOfRange(arr, 1, 3) — window [2,3]
+        let ints3 = crate::jdk::arr(&mut vm, "I", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let cr3 = crate::jdk::call(&mut vm, A, "copyOfRange", "([III)[I", &[ints3, V::I32(1), V::I32(3)]);
+        match cr3 {
+            Ok(Some(Some(crate::V::Ref(h)))) => {
+                let data = match vm.heap.get(h) {
+                    Some(crate::value::Obj::Array { data, .. }) => data.clone(),
+                    _ => vec![],
+                };
+                let vals: Vec<i32> = data.iter().map(|v| crate::jdk::i32v(*v)).collect();
+                assert_eq!(vals, vec![2, 3], "range window");
+            }
+            _ => panic!("copyOfRange unresolved"),
+        }
+    }
+
+}
