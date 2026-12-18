@@ -2843,7 +2843,27 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                         }
                     } else if valid {
                         if let Some(V::Ref(doc)) = args.get(2).copied() {
-                            walk_path_scoped(vm, doc, &segs, &mut found, 0);
+                            // mid-path predicates route through the
+                            // typed-step walker — the descendant arm's
+                            // positional/attr single-vars only ever
+                            // applied to the FINAL node, so
+                            // `//item[@id='x']/n` silently lost the
+                            // filter at the item step.
+                            let body = expr.trim().trim_start_matches("//");
+                            let raw_steps = parse_typed_steps(body);
+                            let has_mid_pred = raw_steps.len() > 1
+                                && raw_steps[..raw_steps.len() - 1]
+                                    .iter()
+                                    .any(|(_, sg)| sg.contains('['));
+                            if has_mid_pred {
+                                let mut steps = raw_steps;
+                                if let Some(first) = steps.first_mut() {
+                                    first.0 = true; // step 0 is the descendant axis
+                                }
+                                walk_steps(vm, doc, &steps, &mut found, 0);
+                            } else {
+                                walk_path_scoped(vm, doc, &segs, &mut found, 0);
+                            }
                         }
                     }
                     if pospred > 0 {
@@ -6954,6 +6974,60 @@ mod xpsum_probe_tests {
         match r {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "6", "sum totals text content"),
             other => panic!("sum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod xpdmid_probe_tests {
+    use super::*;
+    use crate::V;
+
+    /// Descendant-arm mid-path attr predicate oracle:
+    /// `//item[@id='x']/n` filters at the item step — the filter must
+    /// not slide onto the final n node (which has no id).
+    #[test]
+    fn probe_xpath_descendant_midpred_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"<root><item id='x'><n>hit</n></item><item id='y'><n>miss</n></item></root>".to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpathfactory unresolved"),
+        };
+        let x = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newXPath unresolved"),
+        };
+        let q = jstr(&mut vm, "//item[@id='x']/n");
+        let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&vm, v).unwrap_or_default(), "hit", "mid-path attr filter at item step");
+            }
+            other => panic!("mid-path desc evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }

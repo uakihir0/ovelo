@@ -59389,3 +59389,6 @@ cont.9102: xpath sum() implemented — numeric aggregation over nodeset
 text content.
 
 cont.9103: xpath floor/ceiling/round implemented.
+
+cont.9104: deflater sync-flush verified — flushed bytes visible
+mid-stream.
