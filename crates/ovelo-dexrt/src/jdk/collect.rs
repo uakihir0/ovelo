@@ -30298,3 +30298,47 @@ mod istrm_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod cjng_probe_tests {
+
+    /// Collectors.joining oracle: collect with joining("-") renders
+    /// elements delimited — the string-reduction contract.
+    #[test]
+    fn probe_collectors_joining_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const C: &str = "Ljava/util/stream/Collectors;";
+        const ST: &str = "Ljava/util/stream/Stream;";
+        let a = crate::jdk::jstr(&mut vm, "x");
+        let b = crate::jdk::jstr(&mut vm, "y");
+        let l = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![a, b]));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let d = crate::jdk::jstr(&mut vm, "-");
+        let jr = crate::jdk::call(&mut vm, C, "joining", "(Ljava/lang/CharSequence;)Ljava/util/stream/Collector;", &[d]);
+        let coll = match jr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("joining unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let sr = crate::jdk::call(&mut vm, AL, "stream", "()Ljava/util/stream/Stream;", &[l]);
+        let strm = match sr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("stream unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let cr = crate::jdk::call(&mut vm, ST, "collect", "(Ljava/util/stream/Collector;)Ljava/lang/Object;", &[strm, coll]);
+        match cr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "x-y", "delimited join"),
+            other => panic!("collect unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
