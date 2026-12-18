@@ -57780,3 +57780,7 @@ cont.8812: compareToIgnoreCase sign matrix pin.
 Block Puzzle boots to a menu with animated starfield background. clickview "OLD GAME" fired hit=true (second attempt — boot variance) → game screen opened: 10x10 empty grid, Score: 0, New Game button, three draggable pieces rendered below (brown-L, orange-I, blue square-ish). PERSISTENCE-WRITE EVIDENCE: a JSON prefs dump appeared in the log at click time — {"gameType":"OLD_GAME","currentPlanet":1,...} — the app wrote the selection to SharedPreferences synchronously. HONEST CAVEAT: piece placement unverified (requires drag gestures — the hard input class); counted on navigation chain + prefs write + correct game-board render. Evidence: app-blockpuzzle-game-screen.
 
 cont.8813: lastIndexOf edge oracle pin — negative/capping semantics.
+
+## cont.8777 tobiasbielefeld.solitaire PIN — menu card bitmaps render literal "ERROR" text
+
+Simple Solitaire Collection's main menu renders every game card as a green tile with literal "ERROR" text — the card-preview bitmaps fail to load and the app falls back to error placeholder text. Clean repro of a bitmap/resource-loading leaf: the app is otherwise up (action bar, layout, colors correct). Not input-related. Evidence: app-solitaire-error-cards.
