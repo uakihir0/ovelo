@@ -60364,3 +60364,6 @@ wedged deeper. Uncounted but further than before.
 cont.9211: ThreadLocalRandom bounded draws verified.
 
 cont.9212: Random seeded determinism verified — identical sequences.
+
+cont.9213: Random java LCG wire vector verified — seed-0 first draw
+exactly -1155484576.

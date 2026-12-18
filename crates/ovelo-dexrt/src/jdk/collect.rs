@@ -30593,3 +30593,35 @@ mod iss_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod arrd_probe_tests {
+
+    /// Arrays.deepEquals oracle: nested arrays compare structurally —
+    /// equal-content nested arrays are deepEquals-true even as distinct
+    /// objects; shallow equals would be false.
+    #[test]
+    fn probe_arrays_deepequals_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ARR: &str = "Ljava/util/Arrays;";
+        let inner1 = crate::jdk::arr(&mut vm, "I", vec![V::I32(1), V::I32(2)]);
+        let inner2 = crate::jdk::arr(&mut vm, "I", vec![V::I32(1), V::I32(2)]);
+        let outer1 = crate::jdk::arr(&mut vm, "[I", vec![inner1]);
+        let outer2 = crate::jdk::arr(&mut vm, "[I", vec![inner2]);
+        let r = crate::jdk::call(&mut vm, ARR, "deepEquals", "([Ljava/lang/Object;[Ljava/lang/Object;)Z", &[outer1, outer2]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "structural equality true"),
+            other => panic!("deepEquals unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
