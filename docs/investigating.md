@@ -58045,3 +58045,7 @@ cont.8884: xml attribute/entity oracle pin.
 ## cont.8800 smsscheduler partial — navigation+first-field input work, multi-field script timing collides
 
 com.github.yeriomin.smsscheduler: clickview "Schedule a message" hit=true → form navigation correct; coordinate tap focuses To field and typed digits land (555123 — last digit occasionally dropped). Multi-field chains hit script-timing collisions (type of field 1 overlaps tap for field 2 under input-pump lag) — probe-methodology note: pad multi-field scripts wider. Not counted.
+
+## cont.8801 multi-field form focus pin (lane evidence)
+
+smsscheduler repro across 3 rounds with wide padding: To field focuses and receives all 7 typed digits exactly, but the Message field NEVER accepts focus regardless of calibrated y (139/152) — same signature as devinettes guess-field (cont.8798). Contrast: zola.bmi second field DOES focus fine (cont.8793). Second-EditText focus is inconsistent across apps — likely depends on field type/flags. Worth a focused investigation: dump focusability of the message EditText vs zola.bmi's cm field.
