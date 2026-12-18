@@ -59449,3 +59449,13 @@ cont.9108: unicode block class verified — InGreek script scoping exact.
 
 cont.9109: DateTimeFormatter custom pattern verified — letters assemble
 with literals.
+
+cont.9101: VERIFIED app.hkTransport (app 229) at 5d427d0af — language
+onboarding (ENGLISH click) → Bus Routes main → typed "1A" → live
+search results with correct KMB route branding (1A Star Ferry, 1A
+Sau Mau Ping Central) → route detail with full stop list and LIVE
+NETWORK ETA data (1,21,41 min per stop — real-time HK bus ETA API
+responses rendering). NETWORK EVIDENCE: live ETAs prove async network
+IO commits to UI in this app — the async-worker wedge is NOT
+universal. Evidence: app-hktransport-search-1a-5d427d0af.png,
+app-hktransport-route-eta-5d427d0af.png.
