@@ -58996,3 +58996,7 @@ nine defined flags (mask 0x1FF) — validation added at compile time.
 ## cont.9015 VERIFIED 221 — org.fossify.clock: alarm toggle → first-enable warning → permission chain
 
 fossify.clock: Clock tab live-ticking (correct date 'Fri, 18 Dec'). Alarm tab shows the two sample alarms (7:00am Mon-Fri, 9:00am weekend). Tapping the alarm toggle (exact hit) fires the state change and the app's correct first-enable chain: 'Please make sure the alarm works properly' warning dialog → OK (exact hit) → 'Permission Required — full screen notifications' dialog → CANCEL dismisses back to list. HONEST CAVEATS: (1) the digital clock shows UTC not local time (10:49 displayed at 02:49 PST host) — timezone resolution gap; (2) row layout broken — toggle switches overlap the large time text; (3) alarm ringing itself untestable headless.
+
+## cont.9016 VERIFIED 222 — org.fossify.calendar: correct calendar math + date-tap navigation (hit-offset caveat)
+
+fossify.calendar: month grid renders December 2026 with CORRECT weekday alignment (Dec 1=Tue, Dec 18=Fri highlighted as today). Tapping date cells opens the daily view with correct weekday labels (Dec 17=Thu verified; Jan 8 2027=Fri cross-check consistent). ESC returns to month. HONEST CAVEATS: (1) hit-frame offset mis-targets — visual tap on the 25 cell registers as ~17/18 (one grid row up, consistent with the +56px hit-shift defect); (2) the + FAB is dead at both exact and shifted aim (compose FAB, nested-container family) so event creation is untestable; (3) no events exist to verify event rendering.
