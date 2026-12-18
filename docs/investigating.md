@@ -58799,3 +58799,8 @@ Shopping List: SKIP fires with shifted aim, main screen renders correctly (title
 ## cont.8971 VERIFIED 213 — com.wbpxre150.shoppinglist: full create-list loop
 
 Shopping List: + FAB fires with +56 shift → "Create New Shopping List" dialog → text field types "Groceries" correctly → SAVE (shifted) → list persists and renders in main list with correct name + "Empty list" subtitle. Input→dialog→text-input→save→persistence→list-render chain fully verified. Pin: list row tap does NOT open detail at exact or shifted positions (rows may be container-internal hit-walk victims — different from bottom-anchor buttons).
+
+## cont.8972 batch negatives — linkasanote/delist
+
+- com.bytesforge.linkasanote: renders (actionbar blank title + empty list + FAB) but FAB dead at exact AND shifted — yet another hit-frame family (or the FAB is container-internal). Not counted.
+- ca.ramzan.delist: blank content collapse.
