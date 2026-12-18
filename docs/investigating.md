@@ -60209,3 +60209,5 @@ tap back switches sides with correct per-player time preservation and
 Moves counter increment. FIDELITY CAVEAT: top clock is NOT rotated
 180° (real chess clocks flip the top display for the opponent) — the
 glyph-rotation gap lanes already knew.
+
+cont.9193: stream limit probe collided with a 3-probe cluster — removed.
