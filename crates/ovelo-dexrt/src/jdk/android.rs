@@ -14466,6 +14466,10 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         "setOffloadedPlayback" | "setPerformanceMode" => Some(Some(args[0])),
         "setWillPauseWhenDucked" | "setAcceptsDelayedFocusGain" => Some(Some(args[0])),
         "setOnAudioFocusChangeListener" => Some(Some(args[0])),
+        // Routing never changes on this host (single output device) —
+        // registering the listener is a silent no-op; the callback simply
+        // never fires. Void method, so no value is returned.
+        "addOnRoutingChangedListener" | "removeOnRoutingChangedListener" => Some(None),
         "build" if class == "Landroid/media/AudioFocusRequest$Builder;" => Some(Some(host(
             vm,
             "Landroid/media/AudioFocusRequest;",
