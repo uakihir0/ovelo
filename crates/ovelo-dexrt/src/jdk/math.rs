@@ -3890,3 +3890,40 @@ mod mxnan_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bdneg_probe_tests {
+
+    /// BigDecimal.negate+signum oracle: signs compose exactly —
+    /// negate(x).signum() == -x.signum() for positive, negative, zero.
+    #[test]
+    fn probe_bigdecimal_signum_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        for (txt, want) in [("5", -1), ("-5", 1), ("0.00", 0)] {
+            let js = crate::jdk::jstr(&mut vm, txt);
+            let bd = crate::jdk::host(&mut vm, BD, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BD, "<init>", "(Ljava/lang/String;)V", &[bd, js]);
+            let neg = crate::jdk::call(&mut vm, BD, "negate", "()Ljava/math/BigDecimal;", &[bd]);
+            let n = match neg {
+                Ok(Some(Some(v))) => v,
+                other => panic!("negate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            };
+            let sg = crate::jdk::call(&mut vm, BD, "signum", "()I", &[n]);
+            match sg {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "negated signum of {txt}"),
+                other => panic!("signum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
