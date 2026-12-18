@@ -60225,3 +60225,5 @@ input placement, CORRECTNESS VALIDATION (wrong 2 placed → red +
 error counter ×1), digit inventory decrement, live timer. Complete
 game loop. opensudoku: changelog dialog blocking; solitaire_cg black;
 andstatus.2048 blank.
+
+cont.9195: OptionalInt present/empty verified.

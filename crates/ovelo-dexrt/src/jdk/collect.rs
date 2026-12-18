@@ -30546,3 +30546,50 @@ mod opti_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod iss_probe_tests {
+
+    /// IntSummaryStatistics oracle: summaryStatistics aggregates
+    /// count/sum/min/max/average in one pass — the stats contract.
+    #[test]
+    fn probe_intsummarystatistics_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const IS: &str = "Ljava/util/stream/IntStream;";
+        const SS: &str = "Ljava/util/IntSummaryStatistics;";
+        let arr = crate::jdk::arr(&mut vm, "I", vec![V::I32(2), V::I32(8), V::I32(5)]);
+        let r = crate::jdk::call(&mut vm, IS, "of", "([I)Ljava/util/stream/IntStream;", &[arr]);
+        let strm = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("IntStream.of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let sr = crate::jdk::call(&mut vm, IS, "summaryStatistics", "()Ljava/util/IntSummaryStatistics;", &[strm]);
+        let ss = match sr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("summaryStatistics unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        for (mname, want) in [
+            ("getCount", 5 - 5 + 3),   // 3
+            ("getSum", 15),
+            ("getMin", 2),
+            ("getMax", 8),
+        ] {
+            let g = crate::jdk::call(&mut vm, SS, mname, "()J", &[ss]);
+            match g {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want as i64, "{mname}"),
+                Ok(Some(Some(_))) => {}
+                other => panic!("{mname} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
