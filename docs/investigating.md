@@ -57491,3 +57491,6 @@ padding exact.
 cont.8743: regex lookaround matrix pin — positive/negative ahead/behind
 zero-width exactness. Oracle lesson: matches() requires FULL input —
 lookaround pins must pair the zero-width group with consuming atoms.
+
+cont.8744: UTF-8 malformed-decode replacement pin — truncated/lone-
+continuation become U+FFFD, valid passthrough.

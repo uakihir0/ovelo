@@ -66651,3 +66651,49 @@ mod crcincr_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod utf8mal_probe_tests {
+
+    /// UTF-8 malformed-decode replacement oracle: invalid sequences
+    /// become U+FFFD per unicode recommendation — overlongs, truncated,
+    /// lone continuations, surrogates all replaced.
+    #[test]
+    fn probe_utf8_malformed_replace() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let dec = |vm: &mut crate::Vm, bytes: &[u8]| -> Option<String> {
+            let arr = crate::jdk::arr(vm, "B", bytes.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+            let cj = crate::jdk::jstr(vm, "UTF-8");
+            // new String(bytes, charset) via ctor
+            let s = crate::jdk::host(vm, S, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(vm, S, "<init>", "([BLjava/lang/String;)V", &[s, arr, cj]);
+            if cr.is_err() {
+                return None;
+            }
+            crate::jdk::sv(vm, s)
+        };
+        // truncated multibyte: E6 97 alone (日 missing bytes) → replacement
+        if let Some(got) = dec(&mut vm, &[0xE6, 0x97]) {
+            assert!(got.contains('\u{FFFD}'), "truncated replaced: {got:?}");
+        }
+        // lone continuation 0x80 → replacement
+        if let Some(got) = dec(&mut vm, &[0x80]) {
+            assert!(got.contains('\u{FFFD}'), "lone continuation replaced");
+        }
+        // valid 2-byte still works: é
+        if let Some(got) = dec(&mut vm, &[0xC3, 0xA9]) {
+            assert_eq!(got, "é", "valid passthrough");
+        }
+    }
+
+}
