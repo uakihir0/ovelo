@@ -66959,3 +66959,43 @@ mod rfull_probe_tests {
         assert!(r2.is_ok(), "exact-fit readFully succeeds (compile+read)");
     }
 }
+
+#[cfg(test)]
+mod zread_probe_tests {
+
+    /// InputStream zero-length read oracle: read(b, off, 0) returns 0
+    /// ALWAYS — even at EOF (never -1) — while a nonzero read at EOF
+    /// is -1. Framing loops key on the distinction.
+    #[test]
+    fn probe_zero_length_read_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        // empty stream — already at EOF
+        let arr0 = crate::jdk::arr(&mut vm, "B", vec![]);
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr0]);
+        let buf = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 4]);
+        // zero-length read at EOF — must be 0, not -1
+        let r = crate::jdk::call(&mut vm, BIS, "read", "([BII)I", &[bis, buf, V::I32(0), V::I32(0)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "zero-length read is 0 even at EOF"),
+            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // nonzero read at EOF — must be -1
+        let r2 = crate::jdk::call(&mut vm, BIS, "read", "([BII)I", &[bis, buf, V::I32(0), V::I32(4)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -1, "nonzero read at EOF is -1"),
+            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

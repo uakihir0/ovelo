@@ -58592,3 +58592,6 @@ Renders perfectly (empty state, dialpad, FAB, tabs) but FAB add-contact click do
 ## cont.8945 VERIFIED 208 — opencalculator COMPUTE-COMMIT WEDGE BROKEN
 
 com.darkempire78.opencalculator: hardware-keyboard input types 2+2, expression displays live AND evaluates to correct result 4 (gray result line). The compute-commit wedge that blocked this app since cont.8517 era is GONE on current main — evaluation results now commit to the UI. Input chain works end-to-end. Honest notes: (1) CGEvent click coordinates land misaligned in this app (row-off errors) but hardware-keyboard input path works perfectly; (2) layout has render artifacts (stray clipboard-icon overlays) — fidelity imperfect.
+
+cont.8969: zero-length read contract verified — read(b,off,0) is 0 even
+at EOF while nonzero reads are -1.
