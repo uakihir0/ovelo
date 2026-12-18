@@ -59020,3 +59020,9 @@ expansion, parsing resumes after terminator.
 ## cont.9018 deep-verify — fossify.gallery VIDEO playback: transport state machine correct end-to-end, frames never render
 
 Seeded Movies/ovelotest.mp4 (8s h264): gallery indexes the video (Movies folder count '1'), opens VideoActivity with correct filename, play tap starts playback — pause icon appears, speed/mute controls appear, progress bar advances in real time, and after the 8s duration the transport returns to play-icon with a FULL progress bar = completion detection correct. MediaPlayer position/completion state machine works end-to-end. HONEST CAVEATS: (1) video frames NEVER render — the surface stays white throughout playback; the missing piece is narrowly the video frame output path (Surface/texture), not timing or control; (2) video duration reads 00:00 in the grid (metadata extraction gap); (3) folder thumbnail shows a warning triangle (no video frame decode for thumbs either). Lane pin: MediaPlayer video surface output — audio pipeline works (musicplayer), video timing works (this), only frame presentation missing.
+
+## cont.9019 backfill — previously-unjournaled negatives from the verification sweep
+
+- sketching (com.divyanshu.sketching?): stuck at 'Generating keys..' crypto keygen for 45s+ — cryptographic key generation never completes (possibly SecureRandom/KeyPairGenerator wedge or pure interpreter slowness). Abandoned.
+- flip_a_coin: dead — no interaction response. tsukanov.counter: dead. filemanager Internal row: dead (list-row family). phonefonefun: audio-dependent, unverifiable headless.
+All probed with the Dec-18-era binaries; none counted.
