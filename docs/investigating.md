@@ -57507,3 +57507,6 @@ of non-ASCII numerics failed); isWhitespace included non-breaking
 spaces and isSpaceChar was merged with it (java: NBSP excluded from
 isWhitespace but INCLUDED in isSpaceChar — opposite membership).
 Unicode matrix pin verifies both directions.
+
+cont.8747: defect #260 — isIdeographic constant-false corrected with
+CJK ideograph ranges (unicode Ideographic property).
