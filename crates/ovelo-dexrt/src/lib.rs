@@ -1923,23 +1923,125 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // map, exactly replicating the interpreter fast iget's
             // stored-field answer. Missing fields (builtin/stub/default
             // semantics) and non-instance receivers fall through.
-            if swtm && fp == 92 && nargs == 1 && !null_receiver {
+            if swtm && fp == 92 && nargs == 1 && !null_receiver && kind_tag != 1 {
                 let h = raw[0] as u32;
-                if let Some(f) = vm.simple_getter_midx(callee_midx) {
-                    let stored = match vm.heap.get(h) {
-                        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                            fields.get(&f).copied()
-                        }
+                // Dynamic-resolution proof: callee_midx is the STATIC
+                // reference at the callsite — for virtual/interface kinds
+                // a receiver whose class overrides the getter with a
+                // non-trivial body resolves elsewhere, and answering the
+                // base field read would shadow that override (the fp89/90
+                // silent-corruption mechanism: any Object-typed static
+                // reference fires for every receiver class). Direct and
+                // static invokes are exact by construction; invoke-super
+                // (kind 1) is excluded entirely above.
+                let exact = if matches!(kind_tag, 0 | 4) {
+                    let rc = match vm.heap.get(h) {
+                        Some(Obj::Instance { class_idx, .. }) => Some(*class_idx),
                         _ => None,
                     };
-                    if let Some(v) = stored {
-                        fp_note(vm);
-                        #[cfg(test)]
-                        {
-                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
-                        }
-                        return aot_v_bits(v);
+                    match rc {
+                        Some(ci) => matches!(
+                            vm.resolve_virtual(callee_midx, ci, true),
+                            Ok(loc) if loc.midx == callee_midx
+                        ),
+                        None => false,
                     }
+                } else {
+                    true
+                };
+                if exact {
+                    if let Some(f) = vm.simple_getter_midx(callee_midx) {
+                        let stored = match vm.heap.get(h) {
+                            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                                fields.get(&f).copied()
+                            }
+                            _ => None,
+                        };
+                        if let Some(v) = stored {
+                            fp_note(vm);
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return aot_v_bits(v);
+                        }
+                    }
+                }
+            }
+            // fp==89 — Object.equals: reference equality, but only under
+            // BOTH proofs: (1) dynamic resolution genuinely lands on
+            // Object.equals — callee_midx is the STATIC reference, so
+            // without this every Object-typed callsite would shadow dex
+            // overrides; (2) the receiver is not an abstract-collection
+            // descendant, the family ovelo deliberately answers
+            // content-wise in the universal arm without modeling
+            // AbstractList's override as resolvable.
+            if swtm && fp == 89 && nargs == 2 && !null_receiver && kind_tag != 1 {
+                let h = raw[0] as u32;
+                let exact = if matches!(kind_tag, 0 | 4) {
+                    let rc = match vm.heap.get(h) {
+                        Some(Obj::Instance { class_idx, .. }) => Some(*class_idx),
+                        _ => None,
+                    };
+                    match rc {
+                        Some(ci) => matches!(
+                            vm.resolve_virtual(callee_midx, ci, true),
+                            Ok(loc) if loc.midx == callee_midx
+                        ),
+                        None => false,
+                    }
+                } else {
+                    true
+                };
+                if exact
+                    && matches!(
+                        vm.heap.get(h),
+                        Some(Obj::Instance { .. }) | Some(Obj::Array { .. })
+                    )
+                    && !jdk::dex_instance_extends_abstract_coll(vm, h)
+                {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return aot_v_bits(V::I32(if raw[0] == raw[1] { 1 } else { 0 }));
+                }
+            }
+            // fp==90 — Object.hashCode: identity hash under the same
+            // resolution proof. For Instance receivers every pre-lane
+            // host path already answered the handle bits, so the lane is
+            // bit-identical once override-shadowing is excluded.
+            if swtm && fp == 90 && nargs == 1 && !null_receiver && kind_tag != 1 {
+                let h = raw[0] as u32;
+                let exact = if matches!(kind_tag, 0 | 4) {
+                    let rc = match vm.heap.get(h) {
+                        Some(Obj::Instance { class_idx, .. }) => Some(*class_idx),
+                        _ => None,
+                    };
+                    match rc {
+                        Some(ci) => matches!(
+                            vm.resolve_virtual(callee_midx, ci, true),
+                            Ok(loc) if loc.midx == callee_midx
+                        ),
+                        None => false,
+                    }
+                } else {
+                    true
+                };
+                if exact
+                    && matches!(
+                        vm.heap.get(h),
+                        Some(Obj::Instance { .. }) | Some(Obj::Array { .. })
+                    )
+                    && !jdk::dex_instance_extends_abstract_coll(vm, h)
+                {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return aot_v_bits(V::I32(h as i32));
                 }
             }
             if swtm && fp == 88 && nargs == 1 {
@@ -13865,6 +13967,14 @@ impl Vm {
         // identity cache is populated/observed identically.
         if s.0 == "Ljava/lang/Boolean;" && s.1 == "valueOf" && s.2 == "(Z)Ljava/lang/Boolean;" {
             return 88;
+        }
+        // Object.equals / hashCode: identity lanes WITH dynamic-resolution
+        // proof — see the fp89/90 lane arms for the full correctness argument.
+        if s.0 == "Ljava/lang/Object;" && s.1 == "equals" && s.2 == "(Ljava/lang/Object;)Z" {
+            return 89;
+        }
+        if s.0 == "Ljava/lang/Object;" && s.1 == "hashCode" && s.2 == "()I" {
+            return 90;
         }
         // SfKind family (encoded 20+kind) — same order as the original memo.
         // TAG SPACE RESERVATION: fp 21..=31 belong to this family
@@ -55847,6 +55957,53 @@ mod aot_invoke_tests {
         let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let m = ix.m("LGetHolder;", "getX");
         assert_eq!(vm.fastpath_of(crate::gx(0, m)), 92, "fp92 getter allocation");
+    }
+
+    #[test]
+    fn aot_fp_stage23_tags() {
+        // fp89/90 re-land allocation pins (cont.8602 collision guard).
+        let classes: Vec<C> = vec![C {
+            ext: false,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "equals",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "hashCode",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+            ],
+        }];
+        let (bytes, ix) = build(&classes);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let tag = |c: &str, n: &str| {
+            let m = ix.m(c, n);
+            vm.fastpath_of(crate::gx(0, m))
+        };
+        assert_eq!(tag("Ljava/lang/Object;", "equals"), 89, "fp89 allocation");
+        assert_eq!(tag("Ljava/lang/Object;", "hashCode"), 90, "fp90 allocation");
     }
 
     #[test]

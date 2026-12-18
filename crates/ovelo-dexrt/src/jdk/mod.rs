@@ -4871,7 +4871,7 @@ fn dex_instance_equals_defers(vm: &mut Vm, args: &[V]) -> bool {
 /// it reads virtual size()/get(i), which for snapshot-backed state objects
 /// records a composition read inside the observation map's own key probing
 /// — infinite mutual recursion (F-Droid recompose loop, depth overflow).
-fn dex_instance_extends_abstract_coll(vm: &mut Vm, h: u32) -> bool {
+pub(crate) fn dex_instance_extends_abstract_coll(vm: &mut Vm, h: u32) -> bool {
     let ci = match vm.heap.get(h) {
         Some(Obj::Instance { class_idx, .. }) => *class_idx,
         _ => return false,
