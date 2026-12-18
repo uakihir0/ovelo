@@ -59095,3 +59095,5 @@ DateTimeParseException on malformed input (MonthDay anchored at a leap
 year so Feb 29 survives).
 
 ## cont.9033 pin — deadhash probe: typed file path input lands in the File field BUT app logic requires SAF picker Uri (toast 'No file was selected!' after CALCULATE fires at EXACT aim — toast mechanism works). Focus leak artifact: typed text ALSO appeared in the Compare field below. Hash verification blocked by SAF document picker absence, not by hash machinery.
+
+## cont.9034 — scroll-bridge progress evidence + hashdroid residual wedges: post-#157 binary (rebuilt 03:39) — the in-scrollview CHECKBOX 'RESULT IN UPPER CASE' now FIRES from host clicks (green check toggles — scroll children receive touches, previously impossible). BUT two residual wedges block verification: (1) the layout DUPLICATES the entire form after text input (window-resize measure family — two stacked copies, corrupting all coordinates), (2) clickview CALCULATE fired but no result committed (can't isolate targeting vs async wedge due to duplication). hashdroid still NOT counted.
