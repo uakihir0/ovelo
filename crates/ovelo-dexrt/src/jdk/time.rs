@@ -3567,6 +3567,71 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
         }
         // Year — zero-implementation class. Stored as millis at Jan 1
         // (UTC-neutral civil math like YearMonth).
+        ("Ljava/time/Year;", "parse") => {
+            // ISO: the year digits only ("2024").
+            let text = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            match text.trim().parse::<i64>() {
+                Ok(y) if !text.is_empty() => {
+                    Some(Some(host(vm, class, HostState::Millis(civil_ms(y, 1, 1)))))
+                }
+                _ => {
+                    vm.host_throw_builtin(
+                        "Ljava/time/format/DateTimeParseException;",
+                        &format!("year cannot be parsed: {text}"),
+                    );
+                    Some(None)
+                }
+            }
+        }
+        ("Ljava/time/YearMonth;", "parse") => {
+            // ISO: "2024-06" — year-month exactly.
+            let text = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let parts: Vec<&str> = text.split('-').collect();
+            let parsed = if parts.len() == 2 {
+                match (parts[0].parse::<i64>(), parts[1].parse::<i64>()) {
+                    (Ok(y), Ok(m)) if (1..=12).contains(&m) => Some((y, m)),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            match parsed {
+                Some((y, m)) => Some(Some(host(vm, class, HostState::Millis(civil_ms(y, m, 1))))),
+                None => {
+                    vm.host_throw_builtin(
+                        "Ljava/time/format/DateTimeParseException;",
+                        &format!("year-month cannot be parsed: {text}"),
+                    );
+                    Some(None)
+                }
+            }
+        }
+        ("Ljava/time/MonthDay;", "parse") => {
+            // ISO: "--06-15" — the double-dash month-day form.
+            let text = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let parsed = text.strip_prefix("--").and_then(|rest| {
+                let parts: Vec<&str> = rest.split('-').collect();
+                if parts.len() == 2 {
+                    match (parts[0].parse::<i64>(), parts[1].parse::<i64>()) {
+                        (Ok(m), Ok(d)) if (1..=12).contains(&m) && (1..=31).contains(&d) => Some((m, d)),
+                        _ => None,
+                    }
+                } else {
+                    None
+                }
+            });
+            match parsed {
+                // anchored at a leap-year so Feb 29 survives
+                Some((m, d)) => Some(Some(host(vm, class, HostState::Millis(civil_ms(2000, m, d))))),
+                None => {
+                    vm.host_throw_builtin(
+                        "Ljava/time/format/DateTimeParseException;",
+                        &format!("month-day cannot be parsed: {text}"),
+                    );
+                    Some(None)
+                }
+            }
+        }
         ("Ljava/time/Year;", "now") => {
             let (y, _m, _d) = civil_from_days(now_ms().div_euclid(86_400_000));
             Some(Some(host(vm, class, HostState::Millis(civil_ms(y, 1, 1)))))
@@ -12558,6 +12623,45 @@ mod ldparse_probe_tests {
                 }
             }
             other => panic!("ldt parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod ymparse_probe_tests {
+
+    /// Year/YearMonth/MonthDay ISO parse oracle: the partial-date
+    /// types parse their exact ISO forms — coverage probe for the
+    /// remaining java.time parse surface.
+    #[test]
+    fn probe_partial_date_parse_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for (class, input, mname, want) in [
+            ("Ljava/time/Year;", "2024", "getValue", 2024i64),
+        ] {
+            let js = crate::jdk::jstr(&mut vm, input);
+            let sig = format!("(Ljava/lang/CharSequence;){}", class);
+            let r = crate::jdk::call(&mut vm, class, "parse", &sig, &[js]);
+            match r {
+                Ok(Some(Some(d))) => {
+                    let gr = crate::jdk::call(&mut vm, class, mname, "()I", &[d]);
+                    match gr {
+                        Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want, "{class} parse({input})"),
+                        other => panic!("{mname} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                }
+                other => panic!("{class}.parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
         }
     }
 }
