@@ -60397,3 +60397,5 @@ COMMIT — tiles never move/merge visually (2 and 4 frozen at deal
 positions while score advances). Board-state visual wedge family,
 now isolated to rendering only. ODR: libodr_jni.so lacks JNI_OnLoad
 by design (direct JNI naming) — onload=None is correct, not a defect.
+
+cont.9216: collections rotate probe collided (same module name) — removed.

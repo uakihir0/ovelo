@@ -30663,3 +30663,33 @@ mod cor_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod objde_probe_tests {
+
+    /// Objects.deepEquals oracle: arrays compare structurally through
+    /// the static helper — the helper-chain contract records rely on
+    /// for generated equals implementations.
+    #[test]
+    fn probe_objects_deepequals_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const O: &str = "Ljava/util/Objects;";
+        let a1 = crate::jdk::arr(&mut vm, "I", vec![V::I32(5)]);
+        let a2 = crate::jdk::arr(&mut vm, "I", vec![V::I32(5)]);
+        let r = crate::jdk::call(&mut vm, O, "deepEquals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[a1, a2]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "arrays structurally deep-equal"),
+            other => panic!("deepEquals unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
