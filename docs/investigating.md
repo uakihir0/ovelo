@@ -59275,3 +59275,5 @@ cont.9072: greek final-sigma contextual lowercase verified.
 cont.9073: getNumericValue verified — digits/letters/non-numerics exact.
 
 cont.9074: digit radix matrix verified — radix-validity exact.
+
+cont.9075: forDigit inverse verified — lowercase letters, digit chars.

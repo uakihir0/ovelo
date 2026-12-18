@@ -32730,3 +32730,37 @@ mod fdig_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod cpbnd_probe_tests {
+
+    /// Codepoint boundary oracle: charCount is 1 for BMP, 2 for
+    /// supplementary — the UTF-16 width contract iteration depends on.
+    #[test]
+    fn probe_codepoint_boundary_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CH: &str = "Ljava/lang/Character;";
+        for (cp, want) in [
+            (0x41, 1),
+            (0xFFFF, 1),
+            (0x10000, 2),
+            (0x10FFFF, 2),
+        ] {
+            let r = crate::jdk::call(&mut vm, CH, "charCount", "(I)I", &[V::I32(cp)]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "charCount({cp:#x})"),
+                other => panic!("charCount unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
