@@ -60524,3 +60524,7 @@ cont.9253: bitset probe collided heavily (13 existing lanes) — removed; bitmap
 cont.9254: atomiclong cas probe collided — removed.
 
 cont.9255: URI RFC-2396 decomposition verified (scheme/host/port/path/query/fragment).
+
+cont.9256: uri resolve probe collided — removed.
+
+cont.9257: compat.md snapshot refreshed (3510 tests, 298 defects).
