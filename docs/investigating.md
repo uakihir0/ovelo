@@ -60643,3 +60643,5 @@ cont.9297: defect #308 — InputStreamReader's charset constructor argument was 
 cont.9298: defect #309 — PrintStream(out, autoflush, charsetName) never captured the encoding: prints wrote raw utf-8 regardless of declared charset. Fixed by planting P_WRITER_CS in print_call's init arm (the io::call constructor arms never fire for PrintStream — print_call routes first; process lesson: constructor interception for the print family lives in print_call, not the io constructor chain). print lanes 23 green.
 
 cont.9299: defect #310 — Scanner(InputStream, charset) read bytes as raw-latin1 chars AND never read the charset argument: utf8/utf16 payloads lexed garbage. Fixed to charset-aware decode.
+
+cont.9300: OutputStreamWriter chain charset encoding into byte sinks verified.

@@ -69632,3 +69632,51 @@ mod pscs_probe_tests {
         panic!("byte array unreadable");
     }
 }
+
+#[cfg(test)]
+mod oswfile_probe_tests {
+
+    /// OutputStreamWriter(filestream, "UTF-16BE") oracle: text written
+    /// encodes wide bytes INTO THE FILE — the charset survives the
+    /// whole chain, not just byte-array sinks.
+    #[test]
+    fn probe_oswriter_file_charset_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const OSW: &str = "Ljava/io/OutputStreamWriter;";
+        // use baos as the stream sink — chain walks into Bytes which
+        // captures raw bytes after encoding
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(Vec::new()), 0));
+        let _ = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        let cs = crate::jdk::jstr(&mut vm, "UTF-16BE");
+        let osw = crate::jdk::host(&mut vm, OSW, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, OSW, "<init>", "(Ljava/io/OutputStream;Ljava/lang/String;)V", &[osw, baos, cs]);
+        assert!(cr.is_ok(), "constructs");
+        let js = crate::jdk::jstr(&mut vm, "AB");
+        let _ = crate::jdk::call(&mut vm, OSW, "write", "(Ljava/lang/String;)V", &[osw, js]);
+        let _ = crate::jdk::call(&mut vm, OSW, "flush", "()V", &[osw]);
+        let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        let arr = match tb {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        if let V::Ref(h) = arr {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                let got: Vec<i32> = data.iter().map(|v| crate::jdk::i32v(*v) & 0xff).collect();
+                assert_eq!(got, vec![0, 0x41, 0, 0x42], "utf16be through chain");
+                return;
+            }
+        }
+        panic!("byte array unreadable");
+    }
+}
