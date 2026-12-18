@@ -59209,3 +59209,6 @@ cont.9054: JSON adversarial fuzz — malformed inputs never panic.
 
 cont.9055: non-participating group contract verified — start/end -1,
 group null.
+
+## cont.9054 boot-triage negatives batch
+passwordmaster: toolbar + dead both aims. rbv (ReallyBasicVoice recorder): renders welcome + photo but +/links dead all aims (toolbar/nested family). jsonlist: blank lavender (compose collapse). butterfly: blank (compose collapse). feedexfork: blank dark. shadereditor: chrome renders (1/32 slots, shortcut bar) but editor text area black — code text never paints; eye-preview toolbar dead. audioanchor: spinner wedge at library scan. ALL negative, none counted.
