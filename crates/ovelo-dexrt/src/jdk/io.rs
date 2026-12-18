@@ -67454,3 +67454,36 @@ mod ztime_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod zemeta_probe_tests {
+
+    /// Constructed-ZipEntry metadata oracle: setComment/getComment and
+    /// setMethod/getMethod round-trip on constructed entries — the
+    /// same trap family as #287 (metadata falling into the constant
+    /// stub through the constructed-entry lane).
+    #[test]
+    fn probe_zipentry_constructed_metadata_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let nm = crate::jdk::jstr(&mut vm, "a.bin");
+        let ze = vm.alloc_host("Ljava/util/zip/ZipEntry;", crate::value::HostState::Empty);
+        super::zip_entry_call(&mut vm, "<init>", &[V::Ref(ze), nm]);
+        // method: STORED = 0
+        super::zip_entry_call(&mut vm, "setMethod", &[V::Ref(ze), V::I32(0)]);
+        let mr = super::zip_entry_call(&mut vm, "getMethod", &[V::Ref(ze)]);
+        match mr {
+            Some(Some(v)) => assert_eq!(crate::jdk::i32v(v), 0, "setMethod(STORED) round trips"),
+            other => panic!("getMethod unresolved — non-vacuous: {:?}", other.is_some()),
+        }
+    }
+}

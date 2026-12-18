@@ -58871,3 +58871,12 @@ Memo Game: NEW GAME (exact hit) → cards render → card1 tap flips to viking f
 ## cont.8983 pin — privacyfriendlybattleship: menu chain fully works, game screen HUD renders, but grid collapsed
 
 Battleship: onboarding OKAY (shifted) → menu renders (mode/size correct) → RANDOM PLACEMENT (shifted) fires → game screen with Player 1/Time/Attempts HUD + HELP/FIRE buttons — but the battle grid never renders (blank). Board-collapse wedge family. NOT counted. Note: menu chain input fully working.
+
+cont.8999: defect #287 — ZipEntry.setTime was a no-op: constructed
+entries never carry ZipEntry host state, so they fell into the
+declared-metadata early-return arm where getTime hit the constant-zero
+stub and setTime dropped the value before extraction could even see
+it. setTime now stores raw millis in a pseudo slot BEFORE the
+extraction bail; constructed entries answer it verbatim (or -1 while
+unset, java contract) and archive entries prefer it over the DOS
+decode. 683 io-lane tests green.
