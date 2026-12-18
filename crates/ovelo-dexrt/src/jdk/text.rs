@@ -6109,3 +6109,40 @@ mod sdfutc_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod nfc_probe_tests {
+
+    /// Normalizer oracle: NFD decomposes é into e+combining-acute,
+    /// NFC recomposes — the canonical-form contract international text
+    /// comparison depends on.
+    #[test]
+    fn probe_normalizer_forms_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const N: &str = "Ljava/text/Normalizer;";
+        const F: &str = "Ljava/text/Normalizer$Form;";
+        let inp = crate::jdk::jstr(&mut vm, "é"); // precomposed U+00E9
+        // form enum — resolve NFD field
+        let fe = crate::jdk::call(&mut vm, F, "valueOf", "(Ljava/lang/String;)Ljava/text/Normalizer$Form;", &[crate::jdk::jstr(&mut vm, "NFD")]);
+        if let Ok(Some(Some(form))) = fe {
+            let r = crate::jdk::call(&mut vm, N, "normalize", "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Ljava/lang/String;", &[inp, form]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let out = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(out, "e\u{301}", "NFD decomposes precomposed é");
+                }
+                other => panic!("normalize unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

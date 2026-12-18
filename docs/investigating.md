@@ -59578,3 +59578,5 @@ per contract. Dialog-blocked onboarding apps are now passable via
 ESC. NOTE: dialog visual teardown was clean in meshka but LoanPro's
 first dismissal left pixels — possibly a redraw/invalidation gap in
 the dismiss lane when multiple dialogs stack.
+
+cont.9131: kelvin-sign unicode fold verified — both directions.

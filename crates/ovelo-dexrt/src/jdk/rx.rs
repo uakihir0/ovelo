@@ -5391,3 +5391,21 @@ mod caseneut_probe_tests {
         assert!(rxu.matches(&t, 0, t.len()).is_some(), "unicode-case folds accented pair");
     }
 }
+
+#[cfg(test)]
+mod kelvin_probe_tests {
+
+    /// Kelvin-sign fold oracle: under (?u)(?i), K (U+212A) matches
+    /// plain k — the famous non-obvious unicode case pair.
+    #[test]
+    fn probe_kelvin_fold_oracle() {
+        use crate::jdk::rx::Rx;
+        let rx = Rx::compile("(?u)(?i)k").expect("compile");
+        let t: Vec<char> = "\u{212a}".chars().collect();
+        assert!(rx.matches(&t, 0, t.len()).is_some(), "kelvin sign folds with k");
+        // and lowercase k matches back the other direction
+        let rx2 = Rx::compile("(?u)(?i)\u{212a}").expect("compile");
+        let t2: Vec<char> = "K".chars().collect();
+        assert!(rx2.matches(&t2, 0, t2.len()).is_some(), "reverse direction folds too");
+    }
+}
