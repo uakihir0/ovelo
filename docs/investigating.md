@@ -60377,3 +60377,5 @@ PARTIAL: pre-seeded tutorial items expand/collapse correctly both
 directions with state — but item creation FAB unreachable (bottom-
 anchor +56 off-window), uncounted. libresmsbackup renders full
 settings UI (untested — needs SAF folder flow).
+
+cont.9214: Arrays.deepEquals structural verified.

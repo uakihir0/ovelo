@@ -30625,3 +30625,41 @@ mod arrd_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod cor_probe_tests {
+
+    /// copyOfRange oracle: the copy covers [from,to) exactly; padding
+    /// past the source length zero-fills per the java contract.
+    #[test]
+    fn probe_copyofrange_padding_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ARR: &str = "Ljava/util/Arrays;";
+        let src = crate::jdk::arr(&mut vm, "I", vec![V::I32(10), V::I32(20)]);
+        let r = crate::jdk::call(&mut vm, ARR, "copyOfRange", "([III)[I", &[src, V::I32(1), V::I32(3)]);
+        let cp = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("copyOfRange unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        // read both slots: [0]=20 (copied), [1]=0 (zero-filled)
+        match vm.heap.get(match cp { V::Ref(h) => h, _ => 0 }) {
+            Some(crate::Obj::Arr(vals)) => {
+                let v0 = vals.first().copied().unwrap_or(V::I32(-1));
+                let v1 = vals.get(1).copied().unwrap_or(V::I32(-1));
+                assert_eq!(crate::jdk::i32v(v0), 20, "copied element");
+                assert_eq!(crate::jdk::i32v(v1), 0, "zero-fill padding");
+            }
+            _ => panic!("not an array"),
+        }
+    }
+}
