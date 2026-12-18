@@ -29222,3 +29222,35 @@ mod revrange_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod leadq_probe_tests {
+
+    /// Leading-quantifier rejection oracle: *abc +abc ?abc are all
+    /// malformed in java (dangling quantifier).
+    #[test]
+    fn probe_leading_quantifier_reject() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        let mut engaged = 0;
+        for bad in ["*abc", "+abc", "?abc"] {
+            let pj = crate::jdk::jstr(&mut vm, bad);
+            let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            match cr {
+                Err(_) => engaged += 1,
+                Ok(Some(Some(_))) => panic!("leading quantifier {bad:?} compiled — java rejects"),
+                _ => engaged += 1,
+            }
+        }
+        assert!(engaged >= 2, "rejection engaged ({engaged})");
+    }
+
+}
