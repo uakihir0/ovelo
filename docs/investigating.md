@@ -58246,3 +58246,8 @@ RacketGhost: settings render (Sets 3, Reps 15, Interval 5000ms, seekbars). Check
 
 - org.jfo.app.makesomenoise: soundboard renders correctly (Whip/Dun Dun Duuuun/Suspense/Laugh/Bad Joke buttons). Clicking Whip fires the app's own debug line "Starting sound number 0" in the probe log EXACTLY once per click — input→handler chain fully live. BUT zero AudioTrack/mediaserver evidence downstream — sound playback never reaches the audio layer (SoundPool/MediaPlayer wedge). Not counted: no user-observable change, but the log evidence is a clean input-chain positive + audio wedge repro.
 - com.derpbiscuit.boop: blank except settings gear. com.nima.openbooksdownloader: blank. mf.asciitext.lite: blank. com.nazmar.dicegainz: blank. com.dtsykunov.pause: rich compose render but slider drag dead (compose input wall).
+
+## cont.8921 pins — torchlight2 OKAY dead, clipboard unbridged
+
+- com.secuso.torchlight2: welcome screen renders correctly (flashlight art, Light on/ label) but OKAY bottom button dead at correct coords — same secuso-family dispatch wall.
+- com.vecturagames.android.app.passwordgenerator COPY TO CLIPBOARD: click fires but host clipboard remains empty (pbpaste before/after both empty) — guest clipboard is not bridged to the host pasteboard. Feature gap pin: clipboard chain host integration missing.
