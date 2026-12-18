@@ -60298,3 +60298,5 @@ needed for mid-screen keys), SHOW MNEMONICS fires and navigates —
 but the mnemonic display activity renders blank and lifecycle shows
 onStop/onDestroy (generation crash or content-collapse). Uncounted.
 torchlight2: splash freeze. ruler: static render, overflow dead.
+
+cont.9205: chararrayreader probe collided — removed.
