@@ -26403,3 +26403,63 @@ mod findpos_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod repfirst_probe_tests {
+
+    /// replaceFirst oracle: ONLY the first match replaced, rest
+    /// untouched — vs replaceAll.
+    #[test]
+    fn probe_replacefirst_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "a");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "aaa");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let rj = crate::jdk::jstr(&mut vm, "b");
+        let rr = crate::jdk::call(&mut vm, M, "replaceFirst", "(Ljava/lang/String;)Ljava/lang/String;", &[mobj, rj]);
+        match rr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "baa", "first only"),
+            other => panic!("replaceFirst unresolved"),
+        }
+        // contrast: replaceAll replaces all three
+        let pj2 = crate::jdk::jstr(&mut vm, "a");
+        let cr2 = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj2]);
+        let pobj2 = match cr2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("compile2"),
+        };
+        let ij2 = crate::jdk::jstr(&mut vm, "aaa");
+        let mr2 = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj2, ij2]);
+        let mobj2 = match mr2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher2"),
+        };
+        let rj2 = crate::jdk::jstr(&mut vm, "b");
+        let rr2 = crate::jdk::call(&mut vm, M, "replaceAll", "(Ljava/lang/String;)Ljava/lang/String;", &[mobj2, rj2]);
+        match rr2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "bbb", "all replaced"),
+            other => panic!("replaceAll unresolved"),
+        }
+    }
+
+}
