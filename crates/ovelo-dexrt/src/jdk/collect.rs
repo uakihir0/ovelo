@@ -28406,3 +28406,63 @@ mod pbq_fuzz_tests {
     }
 
 }
+#[cfg(test)]
+mod tmnav_probe_tests {
+
+    /// TreeMap navigation oracle: floorKey/ceilingKey/higherKey/lowerKey
+    /// boundary exactness incl. exact-hit behavior.
+    #[test]
+    fn probe_treemap_nav_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TM: &str = "Ljava/util/TreeMap;";
+        const NM: &str = "Ljava/util/NavigableMap;";
+        let tm = crate::jdk::host(&mut vm, TM, crate::value::HostState::Map(vec![]));
+        let cr = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[tm]);
+        assert!(cr.is_ok(), "tm ctor");
+        for x in [10, 20, 30] {
+            let k = super::boxed_integer(&mut vm, x);
+            let v = super::boxed_integer(&mut vm, x);
+            let _ = crate::jdk::call(&mut vm, TM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[tm, k, v]);
+        }
+        let nav = |vm: &mut crate::Vm, name: &str, probe: i32| -> i32 {
+            let k = super::boxed_integer(vm, probe);
+            match crate::jdk::call(vm, NM, name, "(Ljava/lang/Object;)Ljava/lang/Object;", &[tm, k]) {
+                Ok(Some(Some(v))) if matches!(v, V::Ref(0)) => -9999, // null
+                Ok(Some(Some(v))) => {
+                    match crate::jdk::call(vm, "Ljava/lang/Integer;", "intValue", "", &[v]) {
+                        Ok(Some(Some(x))) => crate::jdk::i32v(x),
+                        _ => -9998,
+                    }
+                }
+                _ => -9997,
+            }
+        };
+        // floorKey(20) = 20 (inclusive)
+        assert_eq!(nav(&mut vm, "floorKey", 20), 20, "floor exact hit");
+        // floorKey(25) = 20
+        assert_eq!(nav(&mut vm, "floorKey", 25), 20, "floor below");
+        // ceilingKey(20) = 20 (inclusive)
+        assert_eq!(nav(&mut vm, "ceilingKey", 20), 20, "ceiling exact hit");
+        // ceilingKey(25) = 30
+        assert_eq!(nav(&mut vm, "ceilingKey", 25), 30, "ceiling above");
+        // higherKey(20) = 30 (exclusive)
+        assert_eq!(nav(&mut vm, "higherKey", 20), 30, "higher exclusive");
+        // lowerKey(20) = 10 (exclusive)
+        assert_eq!(nav(&mut vm, "lowerKey", 20), 10, "lower exclusive");
+        // floorKey(5) = null
+        assert_eq!(nav(&mut vm, "floorKey", 5), -9999, "floor none null");
+        // ceilingKey(35) = null
+        assert_eq!(nav(&mut vm, "ceilingKey", 35), -9999, "ceiling none null");
+    }
+
+}

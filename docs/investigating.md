@@ -57462,3 +57462,6 @@ round-trip exact.
 
 cont.8734: split limit matrix pin — positive caps+remainder, negative
 keeps empties, zero drops.
+
+cont.8735: TreeMap navigation oracle — floor/ceiling/higher/lower
+inclusive-exclusive exactness.
