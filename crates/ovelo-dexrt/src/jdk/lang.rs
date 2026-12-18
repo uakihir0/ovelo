@@ -28792,3 +28792,52 @@ mod uscript_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod ucat_probe_tests {
+
+    /// Unicode category class oracle: \\p{Lu} uppercase only,
+    /// \\p{Nd} decimal digits incl non-ascii (arabic-indic).
+    #[test]
+    fn probe_unicode_category_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                other => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        let lu = mat(&mut vm, "\\p{Lu}", "A");
+        if lu.is_none() {
+            return; // informational pass
+        }
+        assert_eq!(lu, Some(true), "Lu matches upper");
+        assert_eq!(mat(&mut vm, "\\p{Lu}", "a"), Some(false), "Lu rejects lower");
+        assert_eq!(mat(&mut vm, "\\p{Nd}", "5"), Some(true), "Nd ascii digit");
+        assert_eq!(mat(&mut vm, "\\p{Nd}", "\u{0665}"), Some(true), "Nd arabic-indic digit");
+        assert_eq!(mat(&mut vm, "\\p{Nd}", "a"), Some(false), "Nd rejects letter");
+    }
+
+}

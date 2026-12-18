@@ -57924,3 +57924,5 @@ cont.8847: catastrophic-backtracking guard oracle pin — terminates
 instantly.
 
 cont.8848: unicode script class oracle pin.
+
+cont.8849: unicode category class oracle pin.
