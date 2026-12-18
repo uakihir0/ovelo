@@ -11623,3 +11623,70 @@ mod durneg_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod instarith_probe_tests {
+
+    /// Instant arithmetic oracle: ofEpochSecond/plusSeconds/minusSeconds
+    /// and toEpochMilli consistency.
+    #[test]
+    fn probe_instant_arithmetic() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const I: &str = "Ljava/time/Instant;";
+        // ofEpochSecond(1000) → epoch milli 1_000_000
+        let or = crate::jdk::call(&mut vm, I, "ofEpochSecond", "(J)Ljava/time/Instant;", &[V::I64(1000)]);
+        let inst = match or {
+            Ok(Some(Some(v))) => v,
+            other => panic!("ofEpochSecond unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let mr = crate::jdk::call(&mut vm, I, "toEpochMilli", "", &[inst]);
+        match mr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 1_000_000, "epoch milli conversion"),
+            other => panic!("toEpochMilli unresolved"),
+        }
+        // plusSeconds(500) → epoch 1_500_000 ms
+        let or2 = crate::jdk::call(&mut vm, I, "ofEpochSecond", "(J)Ljava/time/Instant;", &[V::I64(1000)]);
+        let inst2 = match or2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("of2"),
+        };
+        let pr = crate::jdk::call(&mut vm, I, "plusSeconds", "(J)Ljava/time/Instant;", &[inst2, V::I64(500)]);
+        match pr {
+            Ok(Some(Some(v))) => {
+                let mr2 = crate::jdk::call(&mut vm, I, "toEpochMilli", "", &[v]);
+                match mr2 {
+                    Ok(Some(Some(x))) => assert_eq!(crate::jdk::i64v(x), 1_500_000, "plusSeconds"),
+                    _ => panic!("milli2"),
+                }
+            }
+            other => panic!("plusSeconds unresolved"),
+        }
+        // minusSeconds(1500) from 1000 → negative epoch -500000
+        let or3 = crate::jdk::call(&mut vm, I, "ofEpochSecond", "(J)Ljava/time/Instant;", &[V::I64(1000)]);
+        let inst3 = match or3 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("of3"),
+        };
+        let mr3 = crate::jdk::call(&mut vm, I, "minusSeconds", "(J)Ljava/time/Instant;", &[inst3, V::I64(1500)]);
+        match mr3 {
+            Ok(Some(Some(v))) => {
+                let m = crate::jdk::call(&mut vm, I, "toEpochMilli", "", &[v]);
+                match m {
+                    Ok(Some(Some(x))) => assert_eq!(crate::jdk::i64v(x), -500_000, "negative epoch exact"),
+                    _ => panic!("milli3"),
+                }
+            }
+            other => panic!("minusSeconds unresolved"),
+        }
+    }
+
+}
