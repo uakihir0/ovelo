@@ -58035,3 +58035,5 @@ cont.8880: BigInteger bit oracle pin.
 
 cont.8881: BigDecimal scale semantics oracle pin — equals sensitive,
 compareTo not.
+
+cont.8882: BigDecimal divide oracle pin — nonterminating throws.

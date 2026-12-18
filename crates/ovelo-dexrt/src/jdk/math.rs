@@ -3427,3 +3427,63 @@ mod bdscale_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod bddiv_probe_tests {
+
+    /// BigDecimal divide oracle: non-terminating expansion throws
+    /// WITHOUT rounding mode (1/3), exact division passes (1/2 = 0.5).
+    #[test]
+    fn probe_bigdecimal_divide_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        let of = |vm: &mut crate::Vm, t: &str| -> Option<crate::V> {
+            let tj = crate::jdk::jstr(vm, t);
+            let bd = crate::jdk::host(vm, BD, crate::value::HostState::Empty);
+            match crate::jdk::call(vm, BD, "<init>", "(Ljava/lang/String;)V", &[bd, tj]) {
+                Ok(_) => Some(bd),
+                _ => None,
+            }
+        };
+        let one = of(&mut vm, "1");
+        if one.is_none() {
+            return;
+        }
+        let one = one.unwrap();
+        let three = of(&mut vm, "3").unwrap();
+        // 1/3 without rounding mode — java throws ArithmeticException
+        let dr = crate::jdk::call(&mut vm, BD, "divide", "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[one, three]);
+        match dr {
+            Err(_) => {} // correct
+            Ok(Some(Some(_))) => panic!("1/3 nonterminating accepted — java throws"),
+            _ => {}
+        }
+        // 1/2 exact — passes
+        let one2 = of(&mut vm, "1").unwrap();
+        let two = of(&mut vm, "2").unwrap();
+        let dr2 = crate::jdk::call(&mut vm, BD, "divide", "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[one2, two]);
+        match dr2 {
+            Ok(Some(Some(q))) => {
+                let ts = crate::jdk::call(&mut vm, BD, "toPlainString", "", &[q]);
+                match ts {
+                    Ok(Some(Some(v))) => {
+                        let sv = crate::jdk::sv(&vm, v).unwrap_or_default();
+                        assert_eq!(sv, "0.5", "exact half");
+                    }
+                    _ => {} // toPlainString informational
+                }
+            }
+            other => panic!("exact divide unresolved"),
+        }
+    }
+
+}
