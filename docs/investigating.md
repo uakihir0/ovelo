@@ -58660,3 +58660,13 @@ com.hobbyone.HashDroid current main: text input works ("abc" visibly typed into 
 
 cont.8977: negative hex/octal rendering verified — two's-complement
 bit patterns without sign.
+
+## cont.8954 batch negatives + LANE PRIORITY ANALYSIS — input-dispatch wedge is the whole game now
+
+keeply blank, shelfly wedged on loading sheet, shopwithmom renders full shell but FAB dead.
+
+**Verification-sweep status: SATURATED.** Of ~2150 store apps, nearly every verifiable-by-current-capabilities app has been probed (208 verified + hundreds journaled). The remaining unverified mass is blocked by exactly four wedges, in leverage order:
+1. **Input dispatch to non-decor-root elements** — toolbar icons, bottom-nav tabs, FABs, dialog buttons, scrollview buttons ALL dead across dozens of apps (AntennaPod, Öffi, fossify.contacts/clock, shopwithmom, nclientv3, every dialog). This single fix would unblock the largest number of apps. Evidence: decor-root-level editing surfaces (fossify.notes/paint/math, canvas games) receive the SAME CGEvent input perfectly — the events arrive at the window; the hit-frame walk inside containers fails.
+2. **Async result commit** — synchronous evaluation works (opencalculator 2+2=4 LIVE), background-thread results never render (expreval, pastebin, network responses). expreval is the minimal repro.
+3. **IME-appearance layout duplication** — content renders twice shifted (HashDroid cont.8953) making forms untargetable.
+4. **Dialog layer input** — every modal (F-Droid first-run, connectfour book-error, tridenta NOTICE) permanently blocks its app.
