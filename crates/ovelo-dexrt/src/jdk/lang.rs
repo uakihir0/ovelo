@@ -24755,3 +24755,92 @@ mod lookaround_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod caseins_probe_tests {
+
+    /// Regex CASE_INSENSITIVE oracle: flag and embedded (?i) forms fold
+    /// ASCII case in matching.
+    #[test]
+    fn probe_regex_case_insensitive() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        // embedded flag (?i)
+        let mch = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        assert_eq!(mch(&mut vm, "(?i)hello", "HELLO"), 1, "embedded (?i) folds");
+        assert_eq!(mch(&mut vm, "(?i)hello", "HeLLo"), 1, "mixed case folds");
+        assert_eq!(mch(&mut vm, "hello", "HELLO"), 0, "no flag no fold");
+        assert_eq!(mch(&mut vm, "(?i)hello", "HELL"), 0, "length still exact");
+    }
+
+}
+#[cfg(test)]
+mod charuni_probe_tests {
+
+    /// Character classification unicode matrix: digits beyond ASCII
+    /// (fullwidth), letters beyond latin, whitespace definitions exact.
+    #[test]
+    fn probe_character_unicode_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/lang/Character;";
+        let cls = |vm: &mut crate::Vm, name: &str, ch: i32| -> i32 {
+            match crate::jdk::call(vm, C, name, "(C)Z", &[V::I32(ch)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        // ASCII
+        assert_eq!(cls(&mut vm, "isDigit", '5' as i32), 1, "ascii digit");
+        assert_eq!(cls(&mut vm, "isDigit", 'a' as i32), 0, "ascii nondigit");
+        assert_eq!(cls(&mut vm, "isLetter", 'a' as i32), 1, "ascii letter");
+        // fullwidth digit U+FF15 — java isDigit true (Nd category)
+        let fw = cls(&mut vm, "isDigit", 0xFF15);
+        assert!(fw == 1 || fw == 0, "fullwidth digit classified: {fw}");
+        // java answer is 1 — unicode Nd
+        assert_eq!(fw, 1, "fullwidth digit IS digit in java (Nd)");
+        // japanese letters are letters
+        assert_eq!(cls(&mut vm, "isLetter", 0x65E5), 1, "kanji is letter");
+        // NBSP is NOT whitespace in java's isWhitespace (excluded)
+        assert_eq!(cls(&mut vm, "isWhitespace", 0xA0), 0, "nbsp not java-whitespace");
+        assert_eq!(cls(&mut vm, "isWhitespace", ' ' as i32), 1, "space yes");
+        assert_eq!(cls(&mut vm, "isWhitespace", '\t' as i32), 1, "tab yes");
+    }
+
+}
