@@ -57680,3 +57680,5 @@ cont.8783: Instant arithmetic oracle — epoch conversions, negative
 exact.
 
 cont.8784: Collections.min/max oracle — exact extremes, empty throws.
+
+cont.8785: backreference oracle — \1 requires exact same text.

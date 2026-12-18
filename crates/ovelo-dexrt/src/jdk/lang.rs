@@ -26246,3 +26246,49 @@ mod indent_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod backref_probe_tests {
+
+    /// Backreference oracle: (x)\\1 requires the SAME text repeated —
+    /// the semantics impossible in a pure-NFA engine.
+    #[test]
+    fn probe_backreference_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mch = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        // (ab)\1 matches abab
+        assert_eq!(mch(&mut vm, "(ab)\\1", "abab"), 1, "exact repetition");
+        // but NOT abac — backreference requires same text
+        assert_eq!(mch(&mut vm, "(ab)\\1", "abac"), 0, "different text rejects");
+        // (a+)\1 — aa+aa = aaaa
+        assert_eq!(mch(&mut vm, "(aa)\\1", "aaaa"), 1, "longer repetition");
+    }
+
+}
