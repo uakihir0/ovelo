@@ -67697,3 +67697,50 @@ mod rall_probe_tests {
         let _ = n;
     }
 }
+
+#[cfg(test)]
+mod xfer_probe_tests {
+
+    /// InputStream.transferTo oracle (java 9): copies every byte into
+    /// the target stream and answers the count — stream-to-stream
+    /// plumbing without manual buffers.
+    #[test]
+    fn probe_transferto_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        const BOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        let src: Vec<V> = b"transfer-payload".iter().map(|x| V::I32(*x as i8 as i32)).collect();
+        let arr = crate::jdk::arr(&mut vm, "B", src);
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        let bos = crate::jdk::host(&mut vm, BOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BOS, "<init>", "()V", &[bos]);
+        let r = crate::jdk::call(&mut vm, BIS, "transferTo", "(Ljava/io/OutputStream;)J", &[bis, bos]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 16, "transfer count"),
+            other => panic!("transferTo unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let tr = crate::jdk::call(&mut vm, BOS, "toByteArray", "()[B", &[bos]);
+        match tr {
+            Ok(Some(Some(v))) => {
+                if let V::Ref(h) = v {
+                    if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let got: Vec<u8> = data.iter().map(|x| crate::jdk::i64v(*x) as u8).collect();
+                        assert_eq!(got, b"transfer-payload", "payload arrives intact");
+                    }
+                }
+            }
+            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
