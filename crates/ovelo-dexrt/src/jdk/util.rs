@@ -9294,3 +9294,47 @@ mod b64url_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod relck_probe_tests {
+
+    /// ReentrantLock reentrancy oracle: lock() twice then one unlock
+    /// leaves the lock HELD (getHoldCount 2→1, isLocked true) — the
+    /// pairing discipline concurrent structures depend on.
+    #[test]
+    fn probe_reentrantlock_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RL: &str = "Ljava/util/concurrent/locks/ReentrantLock;";
+        let lk = crate::jdk::host(&mut vm, RL, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, RL, "<init>", "()V", &[lk]);
+        let _ = crate::jdk::call(&mut vm, RL, "lock", "()V", &[lk]);
+        let _ = crate::jdk::call(&mut vm, RL, "lock", "()V", &[lk]);
+        let hr = crate::jdk::call(&mut vm, RL, "getHoldCount", "()I", &[lk]);
+        match hr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "double lock hold count 2"),
+            other => panic!("getHoldCount unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, RL, "unlock", "()V", &[lk]);
+        let lr = crate::jdk::call(&mut vm, RL, "isLocked", "()Z", &[lk]);
+        match lr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "still held after one unlock"),
+            other => panic!("isLocked unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, RL, "unlock", "()V", &[lk]);
+        let lr2 = crate::jdk::call(&mut vm, RL, "isLocked", "()Z", &[lk]);
+        match lr2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "free after paired unlocks"),
+            other => panic!("isLocked unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
