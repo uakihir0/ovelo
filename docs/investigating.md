@@ -59492,3 +59492,5 @@ but no clear verification path. murinelauncher: blank white.
 cont.9113: Math.signum exact-value verified.
 
 cont.9114: workspace re-verified green — 3577 passed 0 failed.
+
+cont.9115: floor/ceil direction matrix verified — negative halves exact.
