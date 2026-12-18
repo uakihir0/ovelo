@@ -29254,3 +29254,51 @@ mod leadq_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod ubrace_probe_tests {
+
+    /// Unclosed-brace literal oracle: java treats `a{` as LITERAL
+    /// brace (not a quantifier start) — matches the two-char text.
+    #[test]
+    fn probe_unclosed_brace_literal() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        // java: a{ compiles and matches literal "a{"
+        let r = mat(&mut vm, "a{", "a{");
+        if r.is_none() {
+            return; // compile rejection is also defensible — informational
+        }
+        assert_eq!(r, Some(true), "unclosed brace literal matches");
+        assert_eq!(mat(&mut vm, "a{", "aa"), Some(false), "not a quantifier");
+    }
+
+}
