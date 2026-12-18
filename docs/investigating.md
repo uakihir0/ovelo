@@ -59311,3 +59311,6 @@ predicates.
 
 cont.9086: unicode property matrix verified — \p{L} letters,
 \p{Lu} uppercase exact.
+
+cont.9087: unicode script classes implemented — \p{IsLatin/Greek/
+Cyrillic/Hiragana/Katakana/Han} major ranges.

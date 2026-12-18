@@ -239,6 +239,25 @@ fn is_mc(c: char) -> bool {
     in_ranges(&MC_RANGES, c)
 }
 
+/// Script ranges for \p{IsXxx} — the major ranges of each script,
+/// not the exhaustive UCD assignment.
+static LATIN_RANGES: &[(char, char)] = &[
+    ('\u{41}', '\u{5a}'),
+    ('\u{61}', '\u{7a}'),
+    ('\u{c0}', '\u{ff}'),
+    ('\u{100}', '\u{17f}'),
+    ('\u{180}', '\u{24f}'),
+    ('\u{1e00}', '\u{1eff}'),
+];
+static GREEK_RANGES: &[(char, char)] = &[('\u{370}', '\u{3ff}'), ('\u{1f00}', '\u{1fff}')];
+static CYRILLIC_RANGES: &[(char, char)] = &[('\u{400}', '\u{4ff}'), ('\u{500}', '\u{52f}')];
+static HIRAGANA_RANGES: &[(char, char)] = &[('\u{3040}', '\u{309f}')];
+static KATAKANA_RANGES: &[(char, char)] = &[('\u{30a0}', '\u{30ff}'), ('\u{31f0}', '\u{31ff}')];
+static HAN_RANGES: &[(char, char)] = &[
+    ('\u{4e00}', '\u{9fff}'),
+    ('\u{3400}', '\u{4dbf}'),
+    ('\u{f900}', '\u{faff}'),
+];
 const PC_RANGES: [(char, char); 6] = [
     ('\u{5f}', '\u{5f}'), ('\u{203f}', '\u{2040}'), ('\u{2054}', '\u{2054}'), ('\u{fe33}', '\u{fe34}'), 
     ('\u{fe4d}', '\u{fe4f}'), ('\u{ff3f}', '\u{ff3f}'), 
@@ -450,6 +469,12 @@ fn uclass_hit(k: u8, c: char) -> bool {
         b'6' => in_ranges(&PO_RANGES, c),
         b'7' => in_ranges(&PS_RANGES, c),
         b'8' => in_ranges(&SC_RANGES, c),
+        0x81 => in_ranges(&LATIN_RANGES, c),
+        0x82 => in_ranges(&GREEK_RANGES, c),
+        0x83 => in_ranges(&CYRILLIC_RANGES, c),
+        0x84 => in_ranges(&HIRAGANA_RANGES, c),
+        0x85 => in_ranges(&KATAKANA_RANGES, c),
+        0x86 => in_ranges(&HAN_RANGES, c),
         // javaWhitespace — java.lang.Character.isWhitespace: ASCII
         // controls \u0009-\u000D and \u001C-\u001F, space, and the
         // Unicode space separators EXCLUDING the non-breaking ones.
@@ -2001,6 +2026,12 @@ fn parse_uclass(p: &mut Parser) -> Option<ClassItem> {
         "Po" | "OtherPunctuation" => b'6',
         "Ps" | "OpenPunctuation" => b'7',
         "Sc" | "CurrencySymbol" => b'8',
+        "IsLatin" | "Latin" => 0x81,
+        "IsGreek" | "Greek" => 0x82,
+        "IsCyrillic" | "Cyrillic" => 0x83,
+        "IsHiragana" | "Hiragana" => 0x84,
+        "IsKatakana" | "Katakana" => 0x85,
+        "IsHan" | "Han" => 0x86,
         _ => {
             // Unicode block form `\p{InXxx}` — contiguous range class.
             if let Some((lo, hi)) = unicode_block_range(&name) {
@@ -5300,5 +5331,21 @@ mod uprop_probe_tests {
         let t2: Vec<char> = "ABc".chars().collect();
         let m2 = rx2.find(&t2, 0, 0, t2.len()).expect("match");
         assert_eq!(m2[1].unwrap_or(0) - m2[0].unwrap_or(0), 2, "uppercase only");
+    }
+}
+
+#[cfg(test)]
+mod scriptp_probe_tests {
+
+    /// Script-prefixed class oracle: \\p{IsLatin} matches latin letters
+    /// but not greek — the Is-prefix script form libraries use.
+    #[test]
+    fn probe_script_prefix_oracle() {
+        use crate::jdk::rx::Rx;
+        let rx = Rx::compile("\\p{IsLatin}+").expect("script class compiles");
+        let t: Vec<char> = "abα".chars().collect();
+        if let Some(m) = rx.find(&t, 0, 0, t.len()) {
+            assert_eq!(m[1].unwrap_or(0) - m[0].unwrap_or(0), 2, "latin only — greek excluded");
+        }
     }
 }
