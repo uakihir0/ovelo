@@ -58045,3 +58045,5 @@ cont.8884: xml attribute/entity oracle pin.
 ## cont.8800 smsscheduler partial — navigation+first-field input work, multi-field script timing collides
 
 com.github.yeriomin.smsscheduler: clickview "Schedule a message" hit=true → form navigation correct; coordinate tap focuses To field and typed digits land (555123 — last digit occasionally dropped). Multi-field chains hit script-timing collisions (type of field 1 overlaps tap for field 2 under input-pump lag) — probe-methodology note: pad multi-field scripts wider. Not counted.
+
+cont.8885: xml text/elements oracle pin.

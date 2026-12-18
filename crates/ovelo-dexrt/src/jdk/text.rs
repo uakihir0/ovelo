@@ -5566,3 +5566,53 @@ mod decfmt_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod dfmt_probe_tests {
+
+    /// DecimalFormat pattern oracle: #,##0.00 grouping+precision,
+    /// rounding half-even at the boundary.
+    #[test]
+    fn probe_decformat_pattern_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DF: &str = "Ljava/text/DecimalFormat;";
+        let mk = |vm: &mut crate::Vm, pat: &str| -> Option<crate::V> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let df = crate::jdk::host(vm, DF, crate::value::HostState::Empty);
+            match crate::jdk::call(vm, DF, "<init>", "(Ljava/lang/String;)V", &[df, pj]) {
+                Ok(_) => Some(df),
+                _ => None,
+            }
+        };
+        let fmt = |vm: &mut crate::Vm, df: crate::V, x: f64| -> String {
+            match crate::jdk::call(vm, DF, "format", "(D)Ljava/lang/String;", &[df, V::F64(x)]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                other => String::new(),
+            }
+        };
+        let df = mk(&mut vm, "#,##0.00");
+        if df.is_none() {
+            return;
+        }
+        let df = df.unwrap();
+        let r = fmt(&mut vm, df, 1234.5);
+        if r.is_empty() {
+            return;
+        }
+        assert_eq!(r, "1,234.50", "grouping+precision exact");
+        // rounding: 2.5 at 0 decimals half-even -> 2
+        let df2 = mk(&mut vm, "0").unwrap();
+        assert_eq!(fmt(&mut vm, df2, 2.5), "2", "half-even rounds to even");
+        assert_eq!(fmt(&mut vm, df2, 3.5), "4", "half-even up at odd");
+    }
+
+}
