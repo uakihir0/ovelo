@@ -5050,3 +5050,48 @@ mod grppos_probe_tests {
         assert!(rx2.matches(&t3, 0, t3.len()).is_none(), "possessive never yields the last ab");
     }
 }
+
+#[cfg(test)]
+mod unirxfz_probe_tests {
+
+    /// Unicode regex compile/match fuzz: random unicode-rich patterns
+    /// must compile-or-error deterministically and never panic the
+    /// engine — adversarial coverage of the unicode fold paths.
+    #[test]
+    fn probe_unicode_regex_fuzz() {
+        let alpha: Vec<char> = "aAäÄöÖßσΣςΩ日木\u{212A}\u{17F}".chars().collect();
+        let mut st: u64 = 0x243F6A8885A308D3;
+        let mut next = move || {
+            st ^= st << 13;
+            st ^= st >> 7;
+            st ^= st << 17;
+            st
+        };
+        for round in 0..120 {
+            // random 1-6 char pattern with occasional unicode and classes
+            let plen = 1 + (next() % 5) as usize;
+            let mut pat = String::new();
+            if round % 3 == 0 {
+                pat.push_str("(?iu)");
+            }
+            for _ in 0..plen {
+                let c = alpha[(next() as usize) % alpha.len()];
+                if round % 7 == 0 {
+                    pat.push('[');
+                    pat.push(c);
+                    pat.push(']');
+                } else {
+                    pat.push(c);
+                }
+            }
+            // compile must not panic; error is fine
+            if let Ok(rx) = super::Rx::compile(&pat) {
+                let tlen = (next() % 4) as usize;
+                let text: Vec<char> = (0..tlen).map(|_| alpha[(next() as usize) % alpha.len()]).collect();
+                // match must terminate and never panic
+                let _ = rx.matches(&text, 0, text.len());
+                let _ = rx.find(&text, 0, 0, text.len());
+            }
+        }
+    }
+}

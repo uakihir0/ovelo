@@ -32097,38 +32097,3 @@ mod sysprops_probe_tests {
         }
     }
 }
-
-#[cfg(test)]
-mod mexct_probe_tests {
-
-    /// Math exact-arithmetic oracle: addExact/multiplyExact THROW
-    /// ArithmeticException on overflow — never wrap silently. The
-    /// non-overflow case answers exactly.
-    #[test]
-    fn probe_math_exact_oracle() {
-        use crate::V;
-        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
-            ext: false,
-            class: "LT;",
-            sup: None,
-            ifaces: &[],
-            sfields: &[],
-            ifields: &[],
-            methods: vec![],
-        }]);
-        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        const M: &str = "Ljava/lang/Math;";
-        // overflow — MAX_VALUE + 1 must throw
-        let r = crate::jdk::call(&mut vm, M, "addExact", "(II)I", &[V::I32(i32::MAX), V::I32(1)]);
-        assert!(r.is_err(), "addExact overflow throws (compile+add)");
-        // non-overflow exact
-        let r2 = crate::jdk::call(&mut vm, M, "addExact", "(II)I", &[V::I32(40), V::I32(2)]);
-        match r2 {
-            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 42, "addExact exact"),
-            other => panic!("addExact unresolved — non-vacuous: {}", matches!(other, Err(_))),
-        }
-        // multiplyExact overflow
-        let r3 = crate::jdk::call(&mut vm, M, "multiplyExact", "(II)I", &[V::I32(100_000), V::I32(100_000)]);
-        assert!(r3.is_err(), "multiplyExact overflow throws (compile+mul)");
-    }
-}

@@ -58832,3 +58832,7 @@ Input chain perfect: 2+2 types in. EVALUATE fires at EXACT position (top-anchore
 ## cont.8976 BREAKTHROUGH — macOS ESC key injects as Android BACK and DISMISSES dialogs: F-Droid whatsnew dialog cleared
 
 tools/input-harness/key.py 53 (mac Escape) reaches the guest as a BACK press: F-Droid's previously-undismissable 'Review settings' whatsnew dialog (dead to taps at exact AND shifted — compose-dialog hit-tree defect) was dismissed by ESC, revealing the unobstructed main UI. This procedurally routes around the compose-dialog/menu-item hit-tree defect for verification purposes: dialogs can now be closed even though their buttons never hit. NOTE this does not fix the underlying defect (dialog buttons still untappable — 'positive action' flows still blocked), but dismissal-only blocking is no longer verification-fatal.
+
+cont.8996: math-exact probe collided with existing coverage — removed.
+unicode regex compile/match fuzz (120 rounds: unicode-rich patterns,
+(?iu) scopes, classes) — no panics, all terminate.
