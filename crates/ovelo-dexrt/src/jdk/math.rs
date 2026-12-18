@@ -3927,3 +3927,38 @@ mod bdneg_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bdmp_probe_tests {
+
+    /// BigDecimal.movePointLeft oracle: 1234.5 movePointLeft(2) is
+    /// 12.345 — the decimal-shift contract (exact, not approximate).
+    #[test]
+    fn probe_bigdecimal_movepoint_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        let js = crate::jdk::jstr(&mut vm, "1234.5");
+        let bd = crate::jdk::host(&mut vm, BD, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BD, "<init>", "(Ljava/lang/String;)V", &[bd, js]);
+        let mp = crate::jdk::call(&mut vm, BD, "movePointLeft", "(I)Ljava/math/BigDecimal;", &[bd, V::I32(2)]);
+        let m = match mp {
+            Ok(Some(Some(v))) => v,
+            other => panic!("movePointLeft unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ts = crate::jdk::call(&mut vm, BD, "toPlainString", "()Ljava/lang/String;", &[m]);
+        match ts {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "12.345", "shifted"),
+            other => panic!("toPlainString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

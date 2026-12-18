@@ -60478,3 +60478,5 @@ cont.9232 [probe-session] ROOM-WRITE WEDGE — CLEAN MINIMAL REPRO in de.herrman
 cont.9233 [probe-session] fp43-44 retests: compose-input wedge UNCHANGED (libresudoku Play dead at exact aim AND +56 — fp43-44 is throughput lanes, not input semantics, as expected). Probe-infra note: overwriting a running probe binary in-place at the same /tmp path produced a hang-at-startup copy (zero output); fresh-path copies work fine — not an ovelo regression.
 
 cont.9236: localdate plusdays probe collided — removed.
+
+cont.9237: BigDecimal negate/signum composition verified.
