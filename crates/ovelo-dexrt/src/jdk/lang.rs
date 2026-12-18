@@ -25439,3 +25439,52 @@ mod qe_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod mreset_probe_tests {
+
+    /// Matcher.reset() semantics oracle: after consuming matches, reset
+    /// restarts scanning from the beginning — the iterator-reuse
+    /// contract.
+    #[test]
+    fn probe_matcher_reset_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "a");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "aaa");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher unresolved"),
+        };
+        let find = |vm: &mut crate::Vm| -> i32 {
+            match crate::jdk::call(vm, M, "find", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        // consume all 3
+        assert_eq!(find(&mut vm), 1);
+        assert_eq!(find(&mut vm), 1);
+        assert_eq!(find(&mut vm), 1);
+        assert_eq!(find(&mut vm), 0, "exhausted");
+        // reset — finds again
+        let _ = crate::jdk::call(&mut vm, M, "reset", "", &[mobj]);
+        assert_eq!(find(&mut vm), 1, "reset restarts scanning");
+    }
+
+}

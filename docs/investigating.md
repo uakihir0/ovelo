@@ -57600,3 +57600,5 @@ cont.8761: regex escape-width matrix pin — \uXXXX \x{...} control
 escapes exact.
 
 cont.8762: regex \Q...\E quotation pin — metachars literal inside.
+
+cont.8763: Matcher.reset oracle — scanning restarts after exhaustion.
