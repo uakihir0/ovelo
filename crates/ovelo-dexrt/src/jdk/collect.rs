@@ -30595,12 +30595,12 @@ mod iss_probe_tests {
 }
 
 #[cfg(test)]
-mod scnt_probe_tests {
+mod mapof_probe_tests {
 
-    /// Stream.count terminal oracle: count() answers the stream's
-    /// element count exactly — including zero for empty sources.
+    /// Map.of oracle (java 9): immutable map factory — get resolves
+    /// the pair, put throws UnsupportedOperationException.
     #[test]
-    fn probe_stream_count_oracle() {
+    fn probe_map_of_oracle() {
         use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -30612,21 +30612,20 @@ mod scnt_probe_tests {
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        const AL: &str = "Ljava/util/ArrayList;";
-        const ST: &str = "Ljava/util/stream/Stream;";
-        let a = crate::jdk::jstr(&mut vm, "x");
-        let b = crate::jdk::jstr(&mut vm, "y");
-        let l = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![a, b]));
-        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
-        let sr = crate::jdk::call(&mut vm, AL, "stream", "()Ljava/util/stream/Stream;", &[l]);
-        let strm = match sr {
-            Ok(Some(Some(v))) => v,
-            _ => panic!("stream unresolved"),
+        const M: &str = "Ljava/util/Map;";
+        let k = crate::jdk::jstr(&mut vm, "k");
+        let v = crate::jdk::jstr(&mut vm, "v");
+        let r = crate::jdk::call(&mut vm, M, "of", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/Map;", &[k, v]);
+        let m = match r {
+            Ok(Some(Some(x))) => x,
+            other => panic!("Map.of unresolved — non-vacuous: {}", matches!(other, Err(_))),
         };
-        let c = crate::jdk::call(&mut vm, ST, "count", "()J", &[strm]);
-        match c {
-            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 2, "count exact"),
-            other => panic!("count unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        let g = crate::jdk::call(&mut vm, M, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k]);
+        match g {
+            Ok(Some(Some(x))) => assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), "v", "get resolves"),
+            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
+        let p = crate::jdk::call(&mut vm, M, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, v]);
+        assert!(p.is_err(), "immutable — put throws");
     }
 }
