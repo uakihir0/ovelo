@@ -58025,3 +58025,10 @@ cont.8879: BigInteger arithmetic oracle pin. (endian probe collided —
 saturation again.)
 
 cont.8880: BigInteger bit oracle pin.
+
+## cont.8799 batch pins — meteocool/paynoway/aquadroid/birday
+
+- com.meteocool: onboarding chain fully works (CONTINUE hit=true multi-page advance incl. Location Access page) but main map screen renders blank white — WebView-map wedge class. Not counted.
+- com.github.samotari.paynoway: cordova app fails at boot — "The connection to the server was unsuccessful (file:///android_asset/www/...)" — WebView bundled-asset loading gap, affects all cordova/phonegap apps. Lane pin.
+- io.github.z3r0c00l_2k.aquadroid: GET STARTED hit=true advances onboarding but heavy overlap layout defects.
+- com.minar.birday: welcome screen renders correctly (vector logo + text).
