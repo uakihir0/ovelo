@@ -27858,3 +27858,56 @@ mod sbdel_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod sbins_probe_tests {
+
+    /// StringBuilder insert oracle: mid/end/append-boundary inserts
+    /// exact, out-of-range throws.
+    #[test]
+    fn probe_sbinsert_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let mk = |vm: &mut crate::Vm, t: &str| -> crate::V {
+            let sj = crate::jdk::jstr(vm, t);
+            let sb = crate::jdk::host(vm, SB, crate::value::HostState::StrBuf(String::new()));
+            let _ = crate::jdk::call(vm, SB, "<init>", "(Ljava/lang/String;)V", &[sb, sj]);
+            sb
+        };
+        let text = |vm: &mut crate::Vm, sb: crate::V| -> String {
+            match crate::jdk::call(vm, SB, "toString", "", &[sb]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        let ins = |vm: &mut crate::Vm, sb: crate::V, at: i32, t: &str| -> bool {
+            let tj = crate::jdk::jstr(vm, t);
+            matches!(crate::jdk::call(vm, SB, "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb, V::I32(at), tj]), Ok(_))
+        };
+        let sb = mk(&mut vm, "ac");
+        assert!(ins(&mut vm, sb, 1, "b"), "mid insert");
+        assert_eq!(text(&mut vm, sb), "abc", "mid inserted");
+        let sb2 = mk(&mut vm, "ab");
+        assert!(ins(&mut vm, sb2, 2, "c"), "end insert legal");
+        assert_eq!(text(&mut vm, sb2), "abc", "end appended");
+        let sb3 = mk(&mut vm, "ab");
+        assert!(ins(&mut vm, sb3, 0, "x"), "front insert");
+        assert_eq!(text(&mut vm, sb3), "xab", "front prepended");
+        let sb4 = mk(&mut vm, "ab");
+        let r4 = {
+            let tj = crate::jdk::jstr(&mut vm, "z");
+            crate::jdk::call(&mut vm, SB, "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb4, V::I32(9), tj])
+        };
+        assert!(r4.is_err(), "out-of-range insert throws");
+    }
+
+}

@@ -57840,3 +57840,5 @@ cont.8824: capture positions oracle pin — start/end per group,
 unmatched -1.
 
 cont.8825: StringBuilder delete matrix oracle pin.
+
+cont.8826: StringBuilder insert matrix oracle pin.
