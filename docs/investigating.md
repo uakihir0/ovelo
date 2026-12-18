@@ -59129,3 +59129,6 @@ cont.9038: transferTo verified — count exactness and payload integrity.
 cont.9039: readNBytes verified — short at EOF never zero-padded.
 
 ## cont.9041 negative batch — kechi (board renders 4v4 pieces but zero response to piece/move tap pairs — canvas input dead here), gateshipone.odyssey (boots straight to now-playing placeholder with correct transport chrome, but library never reachable: ESC kills root, no drawer drag response, only 12 log lines — permission/library fragment never materializes). Neither counted.
+
+cont.9040: Comparator composition verified — naturalOrder compare exact,
+reversed resolves.
