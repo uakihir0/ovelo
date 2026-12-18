@@ -3827,3 +3827,68 @@ mod flcl_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod absmin_probe_tests {
+
+    /// Math.abs MIN_VALUE oracle: abs(Integer.MIN_VALUE) is MIN_VALUE
+    /// itself — the unrepresentable-positive overflow stays negative
+    /// per java spec, never throws, never flips sign bit blindly.
+    #[test]
+    fn probe_abs_minvalue_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljava/lang/Math;";
+        let r = crate::jdk::call(&mut vm, M, "abs", "(I)I", &[V::I32(i32::MIN)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), i32::MIN, "MIN stays MIN"),
+            other => panic!("abs unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let r2 = crate::jdk::call(&mut vm, M, "abs", "(I)I", &[V::I32(-5)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 5, "normal negative flips"),
+            other => panic!("abs unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod mxnan_probe_tests {
+
+    /// Math.max/min NaN oracle: NaN ALWAYS wins in java (unlike ieee
+    /// maxNum which prefers the number) — max(NaN, 1) IS NaN.
+    #[test]
+    fn probe_max_nan_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljava/lang/Math;";
+        let r = crate::jdk::call(&mut vm, M, "max", "(DD)D", &[V::F64(f64::NAN), V::F64(1.0)]);
+        match r {
+            Ok(Some(Some(V::F64(got)))) => assert!(got.is_nan(), "max(NaN,1) is NaN"),
+            other => panic!("max unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let r2 = crate::jdk::call(&mut vm, M, "min", "(DD)D", &[V::F64(f64::NAN), V::F64(1.0)]);
+        match r2 {
+            Ok(Some(Some(V::F64(got)))) => assert!(got.is_nan(), "min(NaN,1) is NaN"),
+            other => panic!("min unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
