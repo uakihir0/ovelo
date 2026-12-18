@@ -68783,7 +68783,7 @@ mod caw_probe_tests {
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const CAW: &str = "Ljava/io/CharArrayWriter;";
-        let w = crate::jdk::host(&mut vm, CAW, crate::value::HostState::Empty);
+        let w = crate::jdk::host(&mut vm, CAW, crate::value::HostState::StrBuf(String::new()));
         let _ = crate::jdk::call(&mut vm, CAW, "<init>", "()V", &[w]);
         let s = crate::jdk::jstr(&mut vm, "chars");
         let _ = crate::jdk::call(&mut vm, CAW, "write", "(Ljava/lang/String;)V", &[w, s]);
