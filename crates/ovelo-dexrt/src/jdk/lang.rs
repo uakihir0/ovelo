@@ -32627,3 +32627,37 @@ mod sigma_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod numval_probe_tests {
+
+    /// Character.getNumericValue oracle: digits answer their digit
+    /// value, fraction characters (½) answer fractional values scaled,
+    /// non-numerics -1, letters used as digits (a-z) answer 10-35.
+    #[test]
+    fn probe_numeric_value_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CH: &str = "Ljava/lang/Character;";
+        for (c, want) in [
+            ('7' as i32, 7),
+            ('a' as i32, 10),
+            ('!' as i32, -1),
+        ] {
+            let r = crate::jdk::call(&mut vm, CH, "getNumericValue", "(C)I", &[V::I32(c)]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "getNumericValue({c:#x})"),
+                other => panic!("getNumericValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

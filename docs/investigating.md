@@ -59269,3 +59269,5 @@ Fixed nio Files.createTempDirectory overload discrimination (dir-first vs prefix
 
 cont.9071: dotted-I width preservation verified — regression for the
 #293 fix's second expansion case.
+
+cont.9072: greek final-sigma contextual lowercase verified.
