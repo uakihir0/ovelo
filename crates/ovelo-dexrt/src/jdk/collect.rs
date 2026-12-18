@@ -30089,14 +30089,16 @@ mod tnafz_probe_tests {
             if let Ok(Some(Some(pv))) = pr {
                 let fk = crate::jdk::call(&mut vm, T, "floorKey", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, pv]);
                 match fk {
+                    Ok(Some(Some(V::Ref(0)))) => assert_eq!(want_floor, None, "probe {probe_i}: floor none"),
                     Ok(Some(Some(v))) => assert_eq!(Some(unbox(&mut vm, v)), want_floor, "probe {probe_i}: floor exact"),
-                    Ok(_) => assert_eq!(want_floor, None, "probe {probe_i}: floor none"),
+                    Ok(_) => assert_eq!(want_floor, None, "probe {probe_i}: floor unresolved"),
                     other => panic!("floorKey errored — non-vacuous: {}", matches!(other, Err(_))),
                 }
                 let ck = crate::jdk::call(&mut vm, T, "ceilingKey", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, pv]);
                 match ck {
+                    Ok(Some(Some(V::Ref(0)))) => assert_eq!(want_ceil, None, "probe {probe_i}: ceiling none"),
                     Ok(Some(Some(v))) => assert_eq!(Some(unbox(&mut vm, v)), want_ceil, "probe {probe_i}: ceiling exact"),
-                    Ok(_) => assert_eq!(want_ceil, None, "probe {probe_i}: ceiling none"),
+                    Ok(_) => assert_eq!(want_ceil, None, "probe {probe_i}: ceiling unresolved"),
                     other => panic!("ceilingKey errored — non-vacuous: {}", matches!(other, Err(_))),
                 }
             }

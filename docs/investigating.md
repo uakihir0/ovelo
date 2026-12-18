@@ -60073,3 +60073,6 @@ offer/poll sequence matches BTreeMap oracle exactly.
 
 cont.9182: ConcurrentSkipListSet mutation fuzz verified — add/contains/
 remove truth against BTreeSet.
+
+cont.9183: TreeMap navigation fuzz verified — floorKey/ceilingKey match
+BTreeMap range queries exactly (incl. null answers).
