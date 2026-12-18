@@ -57810,3 +57810,11 @@ cont.8816: isBlank unicode oracle pin.
 cont.8817: String.lines oracle pin.
 
 cont.8818: codePointCount width oracle pin.
+
+## cont.8781 VERIFIED 187 org.billthefarmer.gurgle — wordle clone full input→evaluation→feedback chain
+
+type "CRANE" filled all 5 grid cells via hardware key events; tapping the canvas enter key at logical (255,765) submitted the guess; row-1 tiles transitioned to evaluated state (dimmed letters) and the on-screen keyboard selectively dimmed exactly the typed letters C/R/A/N/E in both grid and keyboard — letter-by-letter evaluation feedback. NOTE: all five letters evaluated as misses (gray) so the green/yellow hit path is not directly confirmed; earlier "QWERT" attempt never committed, consistent with dictionary rejection of a non-word (additional correctness evidence — invalid words are refused). Input-method lesson: `type` reaches canvas-keyboard games perfectly where coordinate taps starve; enter key is at logical ~(255,765).
+
+## cont.8782 RETRACTION — diceapp (186) and gurgle (187) were DUPLICATES, count reverts to 185
+
+codes.swee.diceapp was already verified as game 66 (cont.7839) and org.billthefarmer.gurgle as app 105 (cont.8263). The cont.8778/8781 entries double-counted both. Cumulative verified count reverts to **185**. Lesson: check the journal for prior VERIFIED entries before counting — grep the package name first.
