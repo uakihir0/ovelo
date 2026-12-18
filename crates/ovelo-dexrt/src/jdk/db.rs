@@ -31,6 +31,8 @@ pub(crate) const P_CUR_QPROJ: u32 = u32::MAX - 1301;
 /// Cursor-level content observers (`registerContentObserver`).
 pub(crate) const P_CUR_OBSERVERS: u32 = u32::MAX - 1302;
 pub(crate) const P_SQL: u32 = u32::MAX - 33;
+/// Statement closed-state marker — see stmt_call close/isClosed.
+pub(crate) const P_STMT_CLOSED: u32 = u32::MAX - 1187;
 pub(crate) const P_DBNAME: u32 = u32::MAX - 34;
 pub(crate) const P_DBVER: u32 = u32::MAX - 35;
 /// Marker: this helper's `onOpen` already ran for the current open.
@@ -2740,6 +2742,19 @@ fn stmt_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
     };
+    // SQLiteClosable.close on a statement: statements re-prepare per
+    // execution here so nothing host-side is held, but the closed state
+    // is observable through isClosed and callers gate reuse on it —
+    // the unimplemented stub made every close a silent no-op (70+
+    // hits in a single F-Droid boot).
+    if name == "close" {
+        pseudo_set(vm, h, P_STMT_CLOSED, V::I32(1));
+        return Ok(Some(None));
+    }
+    if name == "isClosed" {
+        let c = matches!(pseudo_get(vm, h, P_STMT_CLOSED), Some(V::I32(1)));
+        return Ok(Some(Some(V::I32(c as i32))));
+    }
     if name.starts_with("bind") || name == "clearBindings" {
         // Binds live in the statement's HostState::List.
         if crate::dbg_flag("OVELO_DBDBG") && name != "clearBindings" {
