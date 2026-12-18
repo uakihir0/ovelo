@@ -59903,3 +59903,10 @@ cont.9135 — app.vger.voyager VERIFIED interactive FEDERATION
 (app 257): Lemmy client — community directory (live federated data,
 A-Z index) → android@lemmy.world → full post thread with live
 timestamps/vote counts/threaded replies.
+
+cont.9136 — com.degeder.yam metronome PARTIAL, not counted: play/pause
+toggle flips correctly but the beat indicator freezes on beat 1 (4
+captures spanning 7s at 60bpm all show beat 1 lit — should cycle
+1→2→3→4 each second). Visual beat scheduling wedged — consistent with
+the rAF/audio-clock pin (countforme family): setInterval-driven apps
+tick fine but audio-visual sync scheduling does not.
