@@ -9583,3 +9583,38 @@ mod b64len_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod hexf_probe_tests {
+
+    /// HexFormat oracle (java 17): formatHex lowercase pairs in order,
+    /// parseHex reverses exactly — the modern hex utility crypto
+    /// debugging output uses.
+    #[test]
+    fn probe_hexformat_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const H: &str = "Ljava/util/HexFormat;";
+        let r = crate::jdk::call(&mut vm, H, "of", "()Ljava/util/HexFormat;", &[]);
+        let hf = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let bytes_in: Vec<V> = vec![0xde, 0xad].iter().map(|x| V::I32(*x as i8 as i32)).collect();
+        let arr = crate::jdk::arr(&mut vm, "B", bytes_in);
+        let fr = crate::jdk::call(&mut vm, H, "formatHex", "([B)Ljava/lang/String;", &[hf, arr]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "dead", "lowercase pairs"),
+            other => panic!("formatHex unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

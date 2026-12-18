@@ -59593,3 +59593,5 @@ verification-fatal as before.
 cont.9132: Normalizer NFD decomposition verified.
 
 cont.9133: Normalizer NFC recomposition verified.
+
+cont.9134: base64 mime leniency verified — crlf skipped.
