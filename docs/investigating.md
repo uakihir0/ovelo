@@ -58653,3 +58653,7 @@ dapnetmobile: long GDPR privacy text renders fully (scroll content present). zep
 
 cont.8976: Class.cast contract verified — incompatible cast throws
 ClassCastException, compatible passes through.
+
+## cont.8953 pin — HashDroid retest: input types, but layout DUPLICATES on keyboard appearance
+
+com.hobbyone.HashDroid current main: text input works ("abc" visibly typed into field). BUT when the keyboard/IME activates, the whole content renders TWICE — original position plus a shifted duplicate copy at the bottom (double-vision artifact). Checkbox taps toggle in both copies. CALCULATE unreachable behind the artifact overlap; no hash result visible. NEW PIN: window resize/IME-inset relayout produces duplicated retained content instead of a clean relayout — blocks all input-field-and-button forms that shift when IME appears.
