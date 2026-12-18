@@ -58485,3 +58485,7 @@ compat.md refreshed (283 defects, ~3255 tests).
 ## cont.8929 VERIFIED 203 — com.kaeruct.raumballer: full space-shooter game loop
 
 Retro pixel space shooter: animated starfield title renders pixel-perfect (TAP a ship to begin, three ships). Tap green ship → game starts. Gameplay: player ship auto-fires bullet stream, enemy ships descend in formation, tap-to-move WORKS (ship relocated to tap position), enemies destroyed with pink particle explosion bursts, Score 0→2500 accumulated, health bar renders. Input→physics→collision→scoring chain fully verified. Honest note: pixel-art rendering looks correct but no ground-truth comparison; "set STRONGER" upgrade path untested.
+
+## cont.8930 pin — Shattered Pixel Dungeon GL boot failure (HIGH-VALUE, top-download)
+
+com.shatteredpixel.shatteredpixeldungeon: window opens, EGL config enumeration runs (eglGetConfigAttrib x14 attrs over 9 configs), then game dies with empty `[E/GAME]` error message and stays black forever. Custom GL engine (game uses GLSurfaceView+EGL config picking) — config selection or context creation failure. This is one of F-Droid's most downloaded games — high-priority EGL lane target. Guest print `[guest] u3:` precedes the failure.
