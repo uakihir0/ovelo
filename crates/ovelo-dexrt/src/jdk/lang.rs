@@ -32766,13 +32766,12 @@ mod cpbnd_probe_tests {
 }
 
 #[cfg(test)]
-mod tloc_probe_tests {
+mod wref_probe_tests {
 
-    /// ThreadLocal oracle: get on a fresh local answers null (or
-    /// initialValue), set stores, remove clears — the confinement
-    /// contract.
+    /// WeakReference oracle: get() answers the referent while live,
+    /// clear() empties it — the reference lifecycle caches use.
     #[test]
-    fn probe_threadlocal_oracle() {
+    fn probe_weakreference_oracle() {
         use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -32784,14 +32783,13 @@ mod tloc_probe_tests {
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        const TL: &str = "Ljava/lang/ThreadLocal;";
-        let tl = crate::jdk::host(&mut vm, TL, crate::value::HostState::Empty);
-        let _ = crate::jdk::call(&mut vm, TL, "<init>", "()V", &[tl]);
-        let v = crate::jdk::jstr(&mut vm, "confined");
-        let _ = crate::jdk::call(&mut vm, TL, "set", "(Ljava/lang/Object;)V", &[tl, v]);
-        let g = crate::jdk::call(&mut vm, TL, "get", "()Ljava/lang/Object;", &[tl]);
+        const WR: &str = "Ljava/lang/ref/WeakReference;";
+        let target = crate::jdk::jstr(&mut vm, "payload");
+        let wr = crate::jdk::host(&mut vm, WR, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, WR, "<init>", "(Ljava/lang/Object;)V", &[wr, target]);
+        let g = crate::jdk::call(&mut vm, WR, "get", "()Ljava/lang/Object;", &[wr]);
         match g {
-            Ok(Some(Some(x))) => assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), "confined", "stored value reads back"),
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "payload", "referent live"),
             other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }

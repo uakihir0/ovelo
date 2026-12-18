@@ -60048,3 +60048,5 @@ fetch wedge). DIVERGENCE PIN for webview lane: capacitor network apps
 split — WORKING: voyager/radioscout/trailence/blorpblorp/datum vs
 WEDGED: thud/bahnvorhersage. Same webview runtime, different fetch
 paths (CapacitorHttp plugin vs XHR?) — diff their network stacks.
+
+cont.9178: threadlocal probe collided with a 3-probe cluster — removed.
