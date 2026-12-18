@@ -60480,3 +60480,5 @@ cont.9233 [probe-session] fp43-44 retests: compose-input wedge UNCHANGED (libres
 cont.9236: localdate plusdays probe collided — removed.
 
 cont.9237: BigDecimal negate/signum composition verified.
+
+cont.9238: BigDecimal movePointLeft exactness verified.

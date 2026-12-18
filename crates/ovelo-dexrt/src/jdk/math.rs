@@ -3962,3 +3962,43 @@ mod bdmp_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bigcd_probe_tests {
+
+    /// BigInteger.gcd oracle: gcd(48, 18) = 6 — Euclid exactness on
+    /// the big-integer path.
+    #[test]
+    fn probe_biginteger_gcd_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BI: &str = "Ljava/math/BigInteger;";
+        let mk = |vm: &mut crate::Vm, t: &str| -> V {
+            let js = crate::jdk::jstr(vm, t);
+            let bi = crate::jdk::host(vm, BI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, BI, "<init>", "(Ljava/lang/String;)V", &[bi, js]);
+            bi
+        };
+        let a = mk(&mut vm, "48");
+        let b = mk(&mut vm, "18");
+        let g = crate::jdk::call(&mut vm, BI, "gcd", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[a, b]);
+        let d = match g {
+            Ok(Some(Some(v))) => v,
+            other => panic!("gcd unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ts = crate::jdk::call(&mut vm, BI, "toString", "()Ljava/lang/String;", &[d]);
+        match ts {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "6", "euclid exact"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
