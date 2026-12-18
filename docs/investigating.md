@@ -58769,3 +58769,9 @@ zone-rendering pin covering the format direction).
 ## cont.8966 VERIFIED 212 — eu.veldsoft.vitoshadm: decision wheel rolls (misregistration victim #3)
 
 Vitosha Decision Maker: ROLL dead at exact position, fires with +56 shift — wheel spin animation runs and lands with sector highlighted solid green (LATER confirmed). Second click re-spins. Input→RNG→wheel-highlight chain verified. Pattern now strong: bottom-anchored in-content buttons are uniformly +56px-shifted (likely frame includes actionbar height but render doesn't).
+
+## cont.8967 batch — misregistration refinement + veldsoft partials
+
+- svarka.odds.calculator: CALCULATE (TOP-positioned in-content button) fires at EXACT position — no shift needed. Refines cont.8956: the +56px offset applies to frames positioned relative to layout BOTTOM, while top-anchored frames are correct. Strong evidence the frame computation double-counts actionbar height for bottom-relative positioning. However svarka inputs (card selectors) don't render — can't verify end-to-end.
+- tuty.fruty.slot: canvas slot machine partially renders (casino chrome, € symbol in reel frame) but BET/LINES/CREDIT values blank and reel symbols incomplete — canvas partial-render defect. Center click dead.
+- com.emmanuelmess.itsdicey: blank content below actionbar (collapse).
