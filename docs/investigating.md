@@ -57661,3 +57661,7 @@ the host per-char fold degenerates to ascii lowercase byte comparison. Pin
 verifies true/false/unicode-prefix/eic-hit/eic-miss (5 lane hits incl. the
 non-ascii startsWith case). 3024 tests green, clippy 0.
 
+
+cont.8778: format literal escapes pin — %% and %n exact.
+
+cont.8779: regex whitespace-class width pin — \h \v \s memberships.

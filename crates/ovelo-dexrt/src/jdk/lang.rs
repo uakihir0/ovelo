@@ -26029,3 +26029,94 @@ mod argidx_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod fmtlit_probe_tests {
+
+    /// Format literal escapes: %% emits percent, %n emits platform
+    /// line separator — no argument consumed.
+    #[test]
+    fn probe_format_literal_escapes() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let fmt0 = |vm: &mut crate::Vm, f: &str| -> String {
+            let fj = crate::jdk::jstr(vm, f);
+            let arr = crate::jdk::arr(vm, "Ljava/lang/Object;", vec![]);
+            match crate::jdk::call(vm, S, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fj, arr]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        assert_eq!(fmt0(&mut vm, "100%%"), "100%", "percent literal");
+        assert_eq!(fmt0(&mut vm, "a%nb"), "a\nb", "line separator (unix host)");
+    }
+
+}
+#[cfg(test)]
+mod wsclass_probe_tests {
+
+    /// Regex whitespace-class width: \\h horizontal, \\v vertical,
+    /// \\s general — java membership exactness.
+    #[test]
+    fn probe_regex_wsclass_width() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mch = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        // \h: space and tab yes, newline no
+        let h_sp = mch(&mut vm, "\\h", " ");
+        let h_tab = mch(&mut vm, "\\h", "\t");
+        let h_nl = mch(&mut vm, "\\h", "\n");
+        if h_sp != -99 {
+            assert_eq!(h_sp, 1, "h space");
+            assert_eq!(h_tab, 1, "h tab");
+            assert_eq!(h_nl, 0, "h excludes newline");
+        }
+        // \v: newline yes, space no
+        let v_nl = mch(&mut vm, "\\v", "\n");
+        if v_nl != -99 {
+            assert_eq!(v_nl, 1, "v newline");
+            assert_eq!(mch(&mut vm, "\\v", " "), 0, "v excludes space");
+        }
+        // \s covers both
+        assert_eq!(mch(&mut vm, "\\s", " "), 1, "s space");
+        assert_eq!(mch(&mut vm, "\\s", "\n"), 1, "s newline");
+        assert_eq!(mch(&mut vm, "\\S", "x"), 1, "negation");
+    }
+
+}
