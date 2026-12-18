@@ -32989,3 +32989,40 @@ mod strcs_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod gbcs_probe_tests {
+
+    /// String.getBytes(charset) oracle: "AB" encodes as 00 41 00 42
+    /// under UTF-16BE — the inverse of the constructor decode.
+    #[test]
+    fn probe_getbytes_charset_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/lang/String;";
+        let js = crate::jdk::jstr(&mut vm, "AB");
+        let cs = crate::jdk::jstr(&mut vm, "UTF-16BE");
+        let r = crate::jdk::call(&mut vm, ST, "getBytes", "(Ljava/lang/String;)[B", &[js, cs]);
+        let arr = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        if let V::Ref(h) = arr {
+            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                let got: Vec<i32> = data.iter().map(|v| crate::jdk::i32v(*v) & 0xff).collect();
+                assert_eq!(got, vec![0, 0x41, 0, 0x42], "utf16be bytes");
+                return;
+            }
+        }
+        panic!("byte array unreadable");
+    }
+}

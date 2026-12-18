@@ -60633,3 +60633,5 @@ milelog: home renders high-fidelity (mileage overview, pie chart placeholder, ca
 DISK STRUCTURAL FIX: target/debug/deps deleted and rebuilt — target shrank 14G→6.1G, free space 353Mi→7.6Gi. Store apks corpus (14G) remains untouchable but build-artifact bloat is now controlled. Full rebuild takes only ~1min (parallel compile).
 
 cont.9294: new String(bytes, charset) decode verified — audit of the #307 shape closed on the constructor lane.
+
+cont.9295: getBytes(charset) encode verified — charset conversion lanes consistent both directions.
