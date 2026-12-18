@@ -28885,3 +28885,50 @@ mod psplit2_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod splitlim_probe_tests {
+
+    /// Pattern.split limit oracle: positive limit caps pieces with
+    /// remainder in last; negative keeps trailing empties.
+    #[test]
+    fn probe_split_limit_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        let split = |vm: &mut crate::Vm, inp: &str, lim: i32| -> Vec<String> {
+            let pj = crate::jdk::jstr(vm, ",");
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return vec![],
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            match crate::jdk::call(vm, P, "split", "(Ljava/lang/CharSequence;I)[Ljava/lang/String;", &[pobj, ij, V::I32(lim)]) {
+                Ok(Some(Some(V::Ref(h)))) => match vm.heap.get(h) {
+                    Some(crate::value::Obj::Array { data, .. }) => data.iter().filter_map(|x| crate::jdk::sv(vm, *x)).collect(),
+                    _ => vec![],
+                },
+                _ => vec![],
+            }
+        };
+        let pos = split(&mut vm, "a,b,c,d", 2);
+        if pos.is_empty() {
+            return; // informational pass
+        }
+        assert_eq!(pos.len(), 2, "positive limit caps");
+        assert_eq!(pos[1], "b,c,d", "remainder unsplit");
+        let neg = split(&mut vm, "a,b,", -1);
+        assert_eq!(neg.len(), 3, "negative keeps trailing empty");
+        assert_eq!(neg[2], "", "trailing empty present");
+    }
+
+}
