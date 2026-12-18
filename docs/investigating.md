@@ -60211,3 +60211,8 @@ Moves counter increment. FIDELITY CAVEAT: top clock is NOT rotated
 glyph-rotation gap lanes already knew.
 
 cont.9193: stream limit probe collided with a 3-probe cluster — removed.
+
+cont.9158 — justchess PARTIAL: menu → color chooser → NEW GAME screen
+all navigate, but NEW GAME button dead at exact AND +56 — board never
+opens. mentalmath Start dead at both positions too (possibly disabled-
+until-configured). Both pinned for hit-frame lane.
