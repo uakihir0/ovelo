@@ -41,8 +41,11 @@ impl Rect {
         Self {
             x,
             y,
-            x1: x + w,
-            y1: y + h,
+            // Guest-driven surfaces can carry extreme coordinates;
+            // screen geometry must never panic on overflow (cont.9250 —
+            // phonegolf tee-off navigation crashed the process here).
+            x1: x.saturating_add(w),
+            y1: y.saturating_add(h),
         }
     }
     /// Intersection; may be empty.
