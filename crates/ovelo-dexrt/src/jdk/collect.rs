@@ -29782,3 +29782,40 @@ mod crev_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod rnne_probe_tests {
+
+    /// Objects.requireNonNullElse oracle (java 9): answers the first
+    /// non-null, else the default — throws only when BOTH are null.
+    #[test]
+    fn probe_requirenonnullelse_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const O: &str = "Ljava/util/Objects;";
+        let prim = crate::jdk::jstr(&mut vm, "primary");
+        let dflt = crate::jdk::jstr(&mut vm, "fallback");
+        let null = V::Ref(0);
+        // primary non-null wins
+        let r = crate::jdk::call(&mut vm, O, "requireNonNullElse", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[prim, dflt]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "primary", "first non-null"),
+            other => panic!("requireNonNullElse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // null primary falls back
+        let r2 = crate::jdk::call(&mut vm, O, "requireNonNullElse", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[null, dflt]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "fallback", "null falls back"),
+            other => panic!("requireNonNullElse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

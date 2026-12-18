@@ -60022,3 +60022,5 @@ lanes land.
 cont.9174: cross-session HexFormat collision resolved — both sessions
 implemented it; kept theirs (Rt-error lane with delimiter carrier),
 dropped my Option-shaped duplicate + its shadowing dispatch arm.
+
+cont.9175: requireNonNullElse verified — first-non-null with fallback.
