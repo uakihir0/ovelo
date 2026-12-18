@@ -58227,3 +58227,9 @@ fish.rings: puzzle renders correctly — concentric rings of colored balls (blue
 - eu.veldsoft.hungarian.rings: big pink sphere with numbered ring digits renders; arrow clicks produce pixel diffs but no convincingly different game state (digits static, diff may be window repositioning) — INCONCLUSIVE, not counted.
 - eu.veldsoft.kechi: pieces render floating without board grid (board measure collapse).
 - eu.veldsoft.complica4: stuck on roleri.net splash.
+
+## cont.8917 pins — politrics/scribe4 board-collapse family
+
+- eu.veldsoft.politrics: board renders RICHLY and correctly (7x7 grid with red/pink/blue cells, dark-blue cross formation, purple vs orange piece panels) but piece/cell taps produce zero state change — board hit-wall (pieces are not fullscreen-canvas hit targets; same family as ithaka).
+- eu.veldsoft.scribe4: boots directly into "Game mode: Majority / It's your turn!" but the BOARD itself never renders (blank dark) — board measure/draw collapse.
+PATTERN: veldsoft custom-board games fall into two buckets — fullscreen-canvas games that verify (dice.overflow, fish.rings) vs piece/board games whose hit targets or layout collapse (ithaka/politrics/scribe4/kechi/broker). The renderer handles the drawing; the hit-frame traversal for small embedded canvas regions is the blocker.
