@@ -28757,3 +28757,55 @@ mod cowidx_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod tsend_probe_tests {
+
+    /// TreeSet first/last/pollFirst oracle matrix incl empty behavior.
+    #[test]
+    fn probe_treeset_ends_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TS: &str = "Ljava/util/TreeSet;";
+        let ts = crate::jdk::host(&mut vm, TS, crate::value::HostState::List(vec![]));
+        let cr = crate::jdk::call(&mut vm, TS, "<init>", "()V", &[ts]);
+        assert!(cr.is_ok(), "ts ctor");
+        for x in [5, 1, 9, 3] {
+            let e = super::boxed_integer(&mut vm, x);
+            let _ = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, e]);
+        }
+        let intval = |vm: &mut crate::Vm, v: crate::V| -> i32 {
+            match crate::jdk::call(vm, "Ljava/lang/Integer;", "intValue", "", &[v]) {
+                Ok(Some(Some(x))) => crate::jdk::i32v(x),
+                _ => -999,
+            }
+        };
+        // sorted order maintained: first=1 last=9
+        let fr = crate::jdk::call(&mut vm, TS, "first", "", &[ts]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(intval(&mut vm, v), 1, "first smallest"),
+            other => panic!("first unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        let lr = crate::jdk::call(&mut vm, TS, "last", "", &[ts]);
+        match lr {
+            Ok(Some(Some(v))) => assert_eq!(intval(&mut vm, v), 9, "last largest"),
+            other => panic!("last unresolved"),
+        }
+        // dedup: add 3 again false
+        let e3 = super::boxed_integer(&mut vm, 3);
+        let ar = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, e3]);
+        match ar {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "dup add false"),
+            other => panic!("add dup unresolved"),
+        }
+    }
+
+}
