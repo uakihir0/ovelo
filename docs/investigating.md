@@ -58696,3 +58696,9 @@ Decisive touchdbg experiment on shopwithmom: the FAB renders at logical center ~
 REFRAMING OF THE ENTIRE INPUT WEDGE: input dispatch works. Hit frames are double-offset by the content/actionbar origin relative to where views actually render. Countless "dead button" pins (toolbar icons, FABs, nav tabs, dialog buttons) are very likely this single misregistration — a tap aimed at the visible button lands ~56px above its registered frame in empty space or a parent. Likely root cause: child frames stored in parent-content coordinates vs absolute-origin double-counting in the hit walk (the collect_hits ancestor-origin accumulation or the frame materialization including the actionbar inset twice).
 
 IMMEDIATE EXPLOITATION for verification: aim taps ~56px BELOW the visible button center (plus any additional per-app offset) and previously-dead UI fires. Lanes: fix the frame/render registration and the input wedge evaporates.
+
+## cont.8957 refinement — +56px exploit GENERALIZES but not universally
+
+- fossify.contacts: FAB opened the full new-contact form using the +56px-shifted aim (was completely dead at rendered position); typing into First name works. Save checkmark not yet hit (frame positions inside action-mode strip differ — the strip frames at logical y 8-51 are NOT shifted in this app, suggesting the offset is layout-path-dependent, not global).
+- AntennaPod: +58px-shifted click on search icon still nothing — offset heuristic does not apply there (compose/material3 toolbar paths likely register differently).
+- VERDICT for lanes: the misregistration is real but its sign/magnitude varies by layout path — the fix must be in frame-vs-render registration, not a constant.
