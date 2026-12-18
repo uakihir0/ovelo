@@ -12002,12 +12002,28 @@ mod chk_shim_tests {
         let path = b"/tmp/ovelo-mmap-pin-7276 ";
         let fd = super::sh_open(path.as_ptr() as *const i8, 0x42, 0o644);
         assert!(fd >= 0);
-        let backed = super::sh_guest_mmap(std::ptr::null_mut(), 4096, 3, 0x2, fd, 0);
-        assert_eq!(
+        // cont.9247: file-backed mappings now pass through to the host —
+        // sqlite WAL never had a heap fallback (the failure surfaced as
+        // a disk I/O error killing every encrypted database open).
+        unsafe extern "C" {
+            fn write(fd: i32, buf: *const c_void, n: usize) -> isize;
+        }
+        let filler = [7u8; 4096];
+        assert_eq!(unsafe { write(fd, filler.as_ptr() as *const c_void, 4096) }, 4096);
+        let backed = super::sh_guest_mmap(std::ptr::null_mut(), 4096, 3, 0x1, fd, 0);
+        assert_ne!(
             backed as usize,
             usize::MAX,
-            "file-backed mmap deliberately fails so WAL consumers fall back"
+            "file-backed mmap passes through to host mmap"
         );
+        unsafe {
+            assert_eq!(
+                (backed as *const u8).read(),
+                7,
+                "file-shared mapping mirrors file contents"
+            );
+        }
+        assert_eq!(super::sh_guest_munmap(backed, 4096), 0);
         unsafe { close(fd) };
     }
 
