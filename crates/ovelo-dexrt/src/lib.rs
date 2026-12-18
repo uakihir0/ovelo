@@ -1796,34 +1796,57 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // fp==36/37 — List.size/ArrayList.size on host-list receivers:
             // len is exactly what list_len computes for the same shape.
             if clc && (fp == 36 || fp == 37) && nargs == 1 && !null_receiver {
-                // The host size arm answers list_len().unwrap_or(0) for
-                // EVERY receiver shape — representation-chasing through
-                // the same helper is bit-exact unconditionally, covering
-                // array-backed and instance-backed lists as well.
-                let n = crate::jdk::list_len(vm, raw[0] as u32).unwrap_or(0);
-                fp_note(vm);
-                #[cfg(test)]
-                {
-                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
-                }
-                return n as i64;
-            }
-            // fp==38/39 — ArrayList.get/List.get: in-bounds reads are the
-            // host arm's exact answer; out-of-bounds must throw, which the
-            // lane cannot do — fall through so the host arm raises.
-            if clc && (fp == 38 || fp == 39) && nargs == 2 && !null_receiver {
-                // Broadened to every backing representation through the
-                // shared list_get: an in-bounds answer is the host arm's
-                // exact answer; out-of-range and non-list shapes fall
-                // through (the former must throw, the latter defers dex).
-                if raw[1] as i32 >= 0 {
-                    if let Some(v) = crate::jdk::list_get(vm, raw[0] as u32, raw[1] as usize) {
+                // Receiver-shape gate: only non-Instance receivers are
+                // laneable — an Obj::Instance can be a dex class whose own
+                // get/size/isEmpty overrides the lane would shadow (the
+                // stage-18 r82 K-9 regression). Host/Array receivers are
+                // always answered through list_len by the host arm.
+                match vm.heap.get(raw[0] as u32) {
+                    Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::List(l),
+                        ..
+                    }) => {
+                        let n = l.len();
                         fp_note(vm);
                         #[cfg(test)]
                         {
                             vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                         }
-                        return aot_v_bits(v);
+                        return n as i64;
+                    }
+                    Some(crate::value::Obj::Array { data, .. }) => {
+                        let n = data.len();
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return n as i64;
+                    }
+                    _ => {}
+                }
+            }
+            // fp==38/39 — ArrayList.get/List.get: in-bounds reads are the
+            // host arm's exact answer; out-of-bounds must throw, which the
+            // lane cannot do — fall through so the host arm raises.
+            if clc && (fp == 38 || fp == 39) && nargs == 2 && !null_receiver {
+                // Same Instance-receiver exclusion as fp36/37: dex classes
+                // overriding get() must reach virtual dispatch.
+                if raw[1] as i32 >= 0 {
+                    let laneable = matches!(
+                        vm.heap.get(raw[0] as u32),
+                        Some(crate::value::Obj::Host { .. })
+                            | Some(crate::value::Obj::Array { .. })
+                    );
+                    if laneable {
+                        if let Some(v) = crate::jdk::list_get(vm, raw[0] as u32, raw[1] as usize) {
+                            fp_note(vm);
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return aot_v_bits(v);
+                        }
                     }
                 }
             }
@@ -1831,34 +1854,51 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // host arm); fp==41 — Collection.isEmpty on host-list receivers
             // (list_len-driven isEmpty is len==0 for the same shape).
             if clc && fp == 40 && nargs == 1 && !null_receiver {
-                // map_len already chases every map representation — the
-                // host isEmpty arm is len==0 over exactly that helper.
-                fp_note(vm);
-                #[cfg(test)]
+                // Host::Map receivers only — Instance receivers can carry
+                // dex isEmpty overrides (Instance exclusion, see fp36).
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Map(m),
+                    ..
+                }) = vm.heap.get(raw[0] as u32)
                 {
-                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return m.is_empty() as i64;
                 }
-                return (crate::jdk::map_len(vm, raw[0] as u32) == 0) as i64;
             }
             // fp==86 — Map.size: same unconditional exactness as fp40.
             if clc && fp == 86 && nargs == 1 && !null_receiver {
-                fp_note(vm);
-                #[cfg(test)]
+                // Host::Map receivers only — Instance exclusion (see fp36).
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::Map(m),
+                    ..
+                }) = vm.heap.get(raw[0] as u32)
                 {
-                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return m.len() as i64;
                 }
-                return crate::jdk::map_len(vm, raw[0] as u32) as i64;
             }
             if clc && (fp == 41 || fp == 49 || fp == 50) && nargs == 1 && !null_receiver {
-                // Host isEmpty answers list_len().unwrap_or(0)==0 for every
-                // receiver shape — exact unconditionally through the helper.
-                let n = crate::jdk::list_len(vm, raw[0] as u32).unwrap_or(0);
-                fp_note(vm);
-                #[cfg(test)]
+                // Instance exclusion (see fp36): only Host/Array receivers.
+                if let Some(crate::value::Obj::Host {
+                    state: crate::value::HostState::List(l),
+                    ..
+                }) = vm.heap.get(raw[0] as u32)
                 {
-                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return l.is_empty() as i64;
                 }
-                return (n == 0) as i64;
             }
             }
             // fp==42/43 — Math/StrictMath min/max int forms.
@@ -2232,8 +2272,17 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                         && std::env::var_os("OVELO_NO_MAP_PUT_LANE").is_none()
                 });
                 if hml && fp == 75 && nargs == 3 && !null_receiver {
+                    // Instance-receiver exclusion (see fp36): dex map
+                    // implementations/subclasses must reach their own put.
+                    let recv_host = matches!(
+                        vm.heap.get(raw[0] as u32),
+                        Some(crate::value::Obj::Host {
+                            state: crate::value::HostState::Map(_),
+                            ..
+                        })
+                    );
                     let (kh, vh) = (raw[1] as u32, raw[2] as u32);
-                    if kh != 0 && vh != 0 {
+                    if recv_host && kh != 0 && vh != 0 {
                         let prev = crate::jdk::map_put(vm, raw[0] as u32, V::Ref(kh), V::Ref(vh));
                         fp_note(vm);
                         #[cfg(test)]
@@ -2327,13 +2376,24 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // fp==81 — HashMap.get: map_get through the certified read
             // path; absent keys answer Ref(0) exactly as the host arm.
             if fp == 81 && nargs == 2 && !null_receiver {
-                let v = crate::jdk::map_get(vm, raw[0] as u32, V::Ref(raw[1] as u32));
-                fp_note(vm);
-                #[cfg(test)]
-                {
-                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                // Instance-receiver exclusion (see fp36).
+                let recv_host = matches!(
+                    vm.heap.get(raw[0] as u32),
+                    Some(crate::value::Obj::Host { .. })
+                );
+                let v = if recv_host {
+                    crate::jdk::map_get(vm, raw[0] as u32, V::Ref(raw[1] as u32))
+                } else {
+                    None
+                };
+                if recv_host {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return aot_v_bits(v.unwrap_or(V::Ref(0)));
                 }
-                return aot_v_bits(v.unwrap_or(V::Ref(0)));
             }
             // fp==82 — Character.isWhitespace: same expression as the
             // host arm, valid for every codepoint (no envelope needed).
