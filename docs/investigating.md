@@ -60460,3 +60460,7 @@ their source text in a pseudo; getId reads it (and zero-offset millis
 zones answer "Z").
 
 cont.9232: LocalDate ISO parse fields verified.
+
+cont.9233: Period.between implemented — calendar-exact month/day
+borrowing with leap-aware month clamping. Probe-driven gap: method was
+entirely unresolved.

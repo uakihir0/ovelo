@@ -4169,6 +4169,46 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             }
             Some(Some(h))
         }
+        ("Ljava/time/Period;", "between") => {
+            // java algorithm: total-month difference, day borrow against
+            // the end month — calendar exact (month lengths and leap).
+            let edays = |ms: i64| ms.div_euclid(86_400_000);
+            let civil = |ms: i64| -> (i64, i64, i64) {
+                civil_from_days(ms.div_euclid(86_400_000))
+            };
+            let minus_months = |y: i64, m: i64, d: i64, n: i64| -> i64 {
+                // shift back n months with day clamped to target month
+                let total = (y * 12 + (m - 1)) - n;
+                let ny = total.div_euclid(12);
+                let nm = total.rem_euclid(12) + 1;
+                let leap = (ny % 4 == 0 && ny % 100 != 0) || ny % 400 == 0;
+                let ml = [31i64, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][(nm - 1) as usize];
+                let nd = d.min(ml);
+                civil_ms(ny, nm, nd).div_euclid(86_400_000)
+            };
+            let sms = millis_of(vm, args.first().copied().unwrap_or(V::I32(0)));
+            let ems = millis_of(vm, args.get(1).copied().unwrap_or(V::I32(0)));
+            let (sy, sm, sd) = civil(sms);
+            let (ey, em, ed) = civil(ems);
+            let mut total_months = (ey - sy) * 12 + (em - sm);
+            let mut days = ed - sd;
+            if total_months > 0 && days < 0 {
+                total_months -= 1;
+                days = edays(ems) - minus_months(ey, em, ed, total_months);
+            } else if total_months < 0 && days > 0 {
+                total_months += 1;
+                days = edays(ems) - minus_months(ey, em, ed, total_months);
+            }
+            let years = total_months / 12;
+            let months = total_months % 12;
+            let h = host(vm, "Ljava/time/Period;", HostState::Millis(0));
+            if let V::Ref(hh) = h {
+                pseudo_set(vm, hh, P_PERIOD_Y, V::I64(years));
+                pseudo_set(vm, hh, P_PERIOD_M, V::I64(months));
+                pseudo_set(vm, hh, P_PERIOD_D, V::I64(days));
+            }
+            Some(Some(h))
+        }
         ("Ljava/time/Period;", "multipliedBy") => {
             let n = i64v(args.get(1).copied().unwrap_or(V::I64(0)));
             let h2 = host(vm, "Ljava/time/Period;", HostState::Millis(0));
@@ -13189,6 +13229,50 @@ mod dtiso_probe_tests {
         };
         for (m, want) in [("getYear", 2024), ("getMonthValue", 1), ("getDayOfMonth", 15)] {
             let g = crate::jdk::call(&mut vm, LD, m, "()I", &[d]);
+            match g {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "{m}"),
+                other => panic!("{m} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod pbtw_probe_tests {
+
+    /// Period.between oracle: Jan 15 2024 → Apr 20 2024 is 0y 3m 5d —
+    /// the calendar-arithmetic differencing contract.
+    #[test]
+    fn probe_period_between_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        const P: &str = "Ljava/time/Period;";
+        let mk = |vm: &mut crate::Vm, y: i32, mo: i32, d: i32| -> V {
+            let r = crate::jdk::call(vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(y), V::I32(mo), V::I32(d)]);
+            match r {
+                Ok(Some(Some(v))) => v,
+                _ => V::Ref(0),
+            }
+        };
+        let a = mk(&mut vm, 2024, 1, 15);
+        let b = mk(&mut vm, 2024, 4, 20);
+        let r = crate::jdk::call(&mut vm, P, "between", "(Ljava/time/LocalDate;Ljava/time/LocalDate;)Ljava/time/Period;", &[a, b]);
+        let p = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("between unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        for (m, want) in [("getYears", 0), ("getMonths", 3), ("getDays", 5)] {
+            let g = crate::jdk::call(&mut vm, P, m, "()I", &[p]);
             match g {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "{m}"),
                 other => panic!("{m} unresolved — non-vacuous: {}", matches!(other, Err(_))),
