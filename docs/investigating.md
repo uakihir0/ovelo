@@ -57513,3 +57513,6 @@ CJK ideograph ranges (unicode Ideographic property).
 
 cont.8748: defect #261 — Character.digit was ASCII-only; java accepts
 unicode Nd digits (fullwidth etc). Same-block offset logic added.
+
+cont.8749: Character.digit Nd regression pin — fullwidth/arabic-indic
+exact.

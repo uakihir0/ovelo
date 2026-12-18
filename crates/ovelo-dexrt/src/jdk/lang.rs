@@ -24947,3 +24947,45 @@ mod digitnd_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod cpat_probe_tests {
+
+    /// codePointAt supplementary combining: high+low surrogate pairs
+    /// read as ONE code point; lone halves read raw.
+    #[test]
+    fn probe_codepointat_combining() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let cp_at = |vm: &mut crate::Vm, inp: &str, idx: i32| -> i32 {
+            let ij = crate::jdk::jstr(vm, inp);
+            match crate::jdk::call(vm, S, "codePointAt", "(I)I", &[ij, V::I32(idx)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -999,
+            }
+        };
+        let s = "a\u{1F600}b"; // a, emoji (2 utf16 units), b
+        assert_eq!(cp_at(&mut vm, s, 0), 'a' as i32, "ascii");
+        assert_eq!(cp_at(&mut vm, s, 1), 0x1F600, "surrogate pair combines to full cp");
+        assert_eq!(cp_at(&mut vm, s, 3), 'b' as i32, "after pair — utf16 index 3");
+        // codePointCount counts CHARS not units: "a😀b" = 3 cps over units 0..4
+        let cpc = |vm: &mut crate::Vm, inp: &str| -> i32 {
+            let ij = crate::jdk::jstr(vm, inp);
+            match crate::jdk::call(vm, S, "codePointCount", "(II)I", &[ij, V::I32(0), V::I32(inp.encode_utf16().count() as i32)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -999,
+            }
+        };
+        assert_eq!(cpc(&mut vm, s), 3, "3 code points not 4 units");
+    }
+
+}
