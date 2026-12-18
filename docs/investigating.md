@@ -60434,3 +60434,5 @@ cont.9225 [probe-session] SECUSO todolist save retest — BLOCKED ON INPUT, not 
 cont.9224: NumberFormat percent scaling verified.
 
 cont.9225: NumberFormat integer rounding verified.
+
+cont.9226: Date.toInstant epoch bridge verified.

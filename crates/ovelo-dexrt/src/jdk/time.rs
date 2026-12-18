@@ -12986,3 +12986,78 @@ mod dtfp_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dtinst_probe_tests {
+
+    /// Date.toInstant bridge oracle: the instant answers the same
+    /// epoch-milliseconds as the legacy Date — the java8 interop seam.
+    #[test]
+    fn probe_date_toinstant_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/util/Date;";
+        const I: &str = "Ljava/time/Instant;";
+        let d = crate::jdk::host(&mut vm, D, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, D, "<init>", "(J)V", &[d, V::I64(1234567890000)]);
+        let ti = crate::jdk::call(&mut vm, D, "toInstant", "()Ljava/time/Instant;", &[d]);
+        let inst = match ti {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toInstant unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let em = crate::jdk::call(&mut vm, I, "toEpochMilli", "()J", &[inst]);
+        match em {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 1234567890000, "exact epoch bridge"),
+            other => panic!("toEpochMilli unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod odt_probe_tests {
+
+    /// OffsetDateTime.parse oracle: ISO-8601 with offset parses into
+    /// the correct epoch instant — the wire-format time contract.
+    #[test]
+    fn probe_offsetdatetime_parse_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ODT: &str = "Ljava/time/OffsetDateTime;";
+        const I: &str = "Ljava/time/Instant;";
+        let iso = crate::jdk::jstr(&mut vm, "2024-01-15T12:00:00+09:00");
+        let r = crate::jdk::call(&mut vm, ODT, "parse", "(Ljava/lang/CharSequence;)Ljava/time/OffsetDateTime;", &[iso]);
+        let odt = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ti = crate::jdk::call(&mut vm, ODT, "toInstant", "()Ljava/time/Instant;", &[odt]);
+        let inst = match ti {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toInstant unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let em = crate::jdk::call(&mut vm, I, "toEpochMilli", "()J", &[inst]);
+        match em {
+            // 2024-01-15T12:00:00+09:00 == 2024-01-15T03:00:00Z = 1705287600000
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 1705287600000, "offset applied"),
+            other => panic!("toEpochMilli unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
