@@ -59595,3 +59595,22 @@ cont.9132: Normalizer NFD decomposition verified.
 cont.9133: Normalizer NFC recomposition verified.
 
 cont.9134: base64 mime leniency verified — crlf skipped.
+
+cont.9109: probe batch post-BACK-fix — krassesSpiel: touch fires a
+screen transition (MOTION/TOUCH splash → mostly-blank white with a
+small black rect) but the result surface is broken/ambiguous — stays
+uncounted. HashDroid: text input commits ('abc' visible in field) but
+the layout is badly jumbled (duplicated overlapping rows, CALCULATE
+hit-negative at exact aim) — uncounted, layout-jumble family.
+TTime same layout-jumble. keepnc/nicotind/mobilosignal/reverb all
+account-or-hardware-bound, not countable. ENVIRONMENT: the system hit
+out-of-application-memory with a Force Quit dialog — an iOS Simulator
+(iPhone 17) was booted and PAUSED on this machine overlapping the
+ovelo window position; clicks landing below the ovelo window bottom
+edge hit it and raised it in front, corrupting capture/probe evidence
+mid-session. Killed the simulator and deleted CoreSimulator (4.3G —
+disk was at 752Mi, now 4.7Gi). INPUT HARNESS ADDITION: the ovelo
+window content ends at global y=911 — clicks beyond it hit whatever
+window is behind, so bottom-anchored FABs whose +56 hit-frame shift
+extends past the window bottom are STRUCTURALLY unreachable by
+synthetic clicks; the lane hit-frame fix is the only path for those.
