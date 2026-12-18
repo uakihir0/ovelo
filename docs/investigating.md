@@ -57586,3 +57586,5 @@ arraycopy 24k, OutputStream write/init 19k+19k (I/O — not laneable),
 dx3.getAggregateChildKindSet$ui/getKindSet$ui 13.7k+13.4k (obfuscated compose-ui
 dex getters — dex-lane eligibility uninvestigated).
 
+
+cont.8523 — VERIFIED 176 biz.binarysolutions.weatherusa (interactive + live network commit): full chain — raw tap on the ZIP field, type 90210 landed accurately, clickview DONE hit=true navigated to the main screen (Location: 90210 shown), clickview UPDATE hit=true triggered the fetch and the LIVE NWS forecast committed: "Dec 18 - 24" range header, daily rows FRI 18 / SAT 19 / SUN 20... — Dec 18 2026 IS a Friday (cross-checked against the fossify.calendar December grid), High 77 / Low 53 / App 75 / Dew 17 plausible Beverly Hills winter values, "Fetched: Dec 17 16:49" live timestamp. CRITICAL significance: network results DID commit to the UI here — the compute-commit wedge is app-specific, not universal. Weather apps can verify end-to-end. Layout caveat: the forecast columns overlap each other horizontally (rows squeeze into one line) — data correct, layout defective. Screenshot: docs/app-screenshots/app-weatherusa-live-90210-forecast-a90ed15e8.png.
