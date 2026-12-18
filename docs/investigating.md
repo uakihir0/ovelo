@@ -57598,3 +57598,5 @@ $0 refs exact.
 
 cont.8761: regex escape-width matrix pin — \uXXXX \x{...} control
 escapes exact.
+
+cont.8762: regex \Q...\E quotation pin — metachars literal inside.
