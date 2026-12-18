@@ -59164,3 +59164,6 @@ rounding mode.
 
 cont.9046: substring bounds verified — beyond-length/inverted throw,
 exact-fit empty.
+
+cont.9047: indexOf lenient fromIndex verified — negative as 0,
+beyond-length -1.

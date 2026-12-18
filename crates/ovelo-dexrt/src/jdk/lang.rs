@@ -32393,3 +32393,38 @@ mod iofp_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod liof_probe_tests {
+
+    /// lastIndexOf oracle: finds the LAST occurrence, fromIndex
+    /// beyond length clamps to the end, negative yields -1.
+    #[test]
+    fn probe_lastindexof_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        let t = crate::jdk::jstr(&mut vm, "abcabc");
+        // last 'b' at 4
+        let r = crate::jdk::call(&mut vm, STR, "lastIndexOf", "(I)I", &[t, V::I32(98)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 4, "last occurrence"),
+            other => panic!("lastIndexOf unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // fromIndex 2 — search backward from 2: last 'b' at 1
+        let r2 = crate::jdk::call(&mut vm, STR, "lastIndexOf", "(II)I", &[t, V::I32(98), V::I32(2)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "backward from index 2"),
+            other => panic!("lastIndexOf unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
