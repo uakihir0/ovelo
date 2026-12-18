@@ -59589,3 +59589,5 @@ root activity layout, not a registered dialog, so the second BACK
 correctly finishes. The feature is verified net-positive (meshka full
 pass); apps whose blocking chrome is inline activity content remain
 verification-fatal as before.
+
+cont.9132: Normalizer NFD decomposition verified.

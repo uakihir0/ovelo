@@ -6133,7 +6133,8 @@ mod nfc_probe_tests {
         const F: &str = "Ljava/text/Normalizer$Form;";
         let inp = crate::jdk::jstr(&mut vm, "é"); // precomposed U+00E9
         // form enum — resolve NFD field
-        let fe = crate::jdk::call(&mut vm, F, "valueOf", "(Ljava/lang/String;)Ljava/text/Normalizer$Form;", &[crate::jdk::jstr(&mut vm, "NFD")]);
+        let nfd = crate::jdk::jstr(&mut vm, "NFD");
+        let fe = crate::jdk::call(&mut vm, F, "valueOf", "(Ljava/lang/String;)Ljava/text/Normalizer$Form;", &[nfd]);
         if let Ok(Some(Some(form))) = fe {
             let r = crate::jdk::call(&mut vm, N, "normalize", "(Ljava/lang/CharSequence;Ljava/text/Normalizer$Form;)Ljava/lang/String;", &[inp, form]);
             match r {
