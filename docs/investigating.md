@@ -59026,3 +59026,6 @@ Seeded Movies/ovelotest.mp4 (8s h264): gallery indexes the video (Movies folder 
 - sketching (com.divyanshu.sketching?): stuck at 'Generating keys..' crypto keygen for 45s+ — cryptographic key generation never completes (possibly SecureRandom/KeyPairGenerator wedge or pure interpreter slowness). Abandoned.
 - flip_a_coin: dead — no interaction response. tsukanov.counter: dead. filemanager Internal row: dead (list-row family). phonefonefun: audio-dependent, unverifiable headless.
 All probed with the Dec-18-era binaries; none counted.
+
+cont.9024: XML attribute-value normalization verified — literal
+whitespace normalizes to spaces per spec.

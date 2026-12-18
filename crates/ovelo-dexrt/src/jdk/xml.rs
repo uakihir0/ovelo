@@ -2148,6 +2148,18 @@ fn walk_child_axis(vm: &Vm, h: u32, segs: &[String], found: &mut Vec<V>, depth: 
         found.push(V::Ref(h));
         return;
     }
+    // parent axis: `..` steps up exactly one level — real-world xpaths
+    // navigate sibling subtrees through the parent. Ref(0)/none stops.
+    if segs[0] == ".." {
+        if let Some((_, _, _, _, _, parent, _)) = dom_parts(vm, h) {
+            if let V::Ref(ph) = parent {
+                if ph != 0 {
+                    walk_child_axis(vm, ph, &segs[1..], found, depth + 1);
+                }
+            }
+        }
+        return;
+    }
     if let Some((ty, _, _, _, children, _, _)) = dom_parts(vm, h) {
         if ty != 1 && ty != 9 {
             return;
@@ -5682,6 +5694,61 @@ mod xanorm_probe_tests {
         match val {
             Some(v) => assert_eq!(v, "x y", "tab in attribute normalizes to space: {v:?}"),
             None => panic!("attr missing — non-vacuous"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod xppar_probe_tests {
+    use super::*;
+    use crate::V;
+
+    /// XPath parent-axis oracle: `//b/..` resolves the parent element
+    /// of every b — parent navigation follows the dom parent links.
+    #[test]
+    fn probe_xpath_parent_axis_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"<root><a><b>deep</b></a></root>".to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpathfactory unresolved"),
+        };
+        let x = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newXPath unresolved"),
+        };
+        // //b/.. — the parent of b is a; a's text content is "deep"
+        // (its descendant text). string-valued evaluate.
+        let q = jstr(&mut vm, "//b/..");
+        let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&vm, v).unwrap_or_default(), "deep", "parent of b is a — its text content");
+            }
+            other => panic!("parent-axis evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }
