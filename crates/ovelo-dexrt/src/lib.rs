@@ -1918,6 +1918,43 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             }
             // fp==88 — Boolean.valueOf(Z): identity-cached boxing through
             // the exact helper the host arm uses.
+            // fp==89 — Object.equals: reference equality for plain-dex
+            // receivers. Host-backed objects fall through: ovelo's
+            // cross-form value_eq semantics (Class mirrors, Str forms)
+            // deliberately diverge from pure identity there, and the
+            // host surface owns those answers.
+            if swtm && fp == 89 && nargs == 2 && !null_receiver {
+                let h = raw[0] as u32;
+                if matches!(
+                    vm.heap.get(h),
+                    Some(Obj::Instance { .. }) | Some(Obj::Array { .. })
+                ) {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return aot_v_bits(V::I32(if raw[0] == raw[1] { 1 } else { 0 }));
+                }
+            }
+            // fp==90 — Object.hashCode: identity hash for plain-dex
+            // receivers. lang::hashcode's catch-all and the universal
+            // fallback both answer the handle bits for exactly these
+            // representations, so the lane is bit-identical.
+            if swtm && fp == 90 && nargs == 1 && !null_receiver {
+                let h = raw[0] as u32;
+                if matches!(
+                    vm.heap.get(h),
+                    Some(Obj::Instance { .. }) | Some(Obj::Array { .. })
+                ) {
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return aot_v_bits(V::I32(h as i32));
+                }
+            }
             if swtm && fp == 88 && nargs == 1 {
                 let v = crate::jdk::boxed_boolean(vm, raw[0] != 0);
                 fp_note(vm);
@@ -13830,6 +13867,19 @@ impl Vm {
         // identity cache is populated/observed identically.
         if s.0 == "Ljava/lang/Boolean;" && s.1 == "valueOf" && s.2 == "(Z)Ljava/lang/Boolean;" {
             return 88;
+        }
+        // Object.equals: exact resolution means no override exists in
+        // the receiver's hierarchy — the JVM answer is reference
+        // equality. Largest remaining census miss family (K-9 ~26k/window,
+        // feeder ~63k/window).
+        if s.0 == "Ljava/lang/Object;" && s.1 == "equals" && s.2 == "(Ljava/lang/Object;)Z" {
+            return 89;
+        }
+        // Object.hashCode: identity hash. For Instance/Array receivers
+        // every existing host path answers the handle bits — the lane
+        // is bit-identical. K-9's single largest miss (~82k/window).
+        if s.0 == "Ljava/lang/Object;" && s.1 == "hashCode" && s.2 == "()I" {
+            return 90;
         }
         // SfKind family (encoded 20+kind) — same order as the original memo.
         // TAG SPACE RESERVATION: fp 21..=31 belong to this family
@@ -55761,6 +55811,55 @@ mod aot_invoke_tests {
         };
         assert_eq!(tag("Ljava/util/AbstractMap;", "<init>"), 87, "fp87 allocation");
         assert_eq!(tag("Ljava/lang/Boolean;", "valueOf"), 88, "fp88 allocation");
+    }
+
+    #[test]
+    fn aot_fp_stage20_tags() {
+        // fp89 Object.equals + fp90 Object.hashCode — pins the exact tag
+        // allocation so a renumbering collision is caught here before it
+        // can corrupt compose/coroutines silently (cont.8602).
+        let classes: Vec<C> = vec![C {
+            ext: false,
+            class: "Ljava/lang/Object;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "equals",
+                    lits: &[],
+                    ret: "Z",
+                    params: &["Ljava/lang/Object;"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+                M {
+                    name: "hashCode",
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                },
+            ],
+        }];
+        let (bytes, ix) = build(&classes);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let tag = |c: &str, n: &str| {
+            let m = ix.m(c, n);
+            vm.fastpath_of(crate::gx(0, m))
+        };
+        assert_eq!(tag("Ljava/lang/Object;", "equals"), 89, "fp89 allocation");
+        assert_eq!(tag("Ljava/lang/Object;", "hashCode"), 90, "fp90 allocation");
     }
 
     #[test]
