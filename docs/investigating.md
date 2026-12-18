@@ -59164,3 +59164,8 @@ rounding mode.
 
 cont.9046: substring bounds verified — beyond-length/inverted throw,
 exact-fit empty.
+
+## cont.9048 clipboard host bridge landed + verified
+dexrt clipboard now bridges both directions with the macOS pasteboard (pbcopy/pbpaste, 500ms read cache). LIVE VERIFIED: passwordgenerator COPY TO CLIPBOARD → exact generated password in host pbpaste — resolves the cont.8920s clipboard pin. Import direction (Mac copy → guest paste) implemented via clipboard_import_host in getPrimaryClip/getText/hasPrimaryClip/hasText + ctrl+V path.
+ALSO: main was broken by the xpath attrpred lane commit (unescaped `'` char constant in xml.rs) — emergency-repaired + dead binding removed; test suite 3300/3300 green after.
+gpgapp/audioanchor negatives: gpgapp keygen form-complete but result never commits (async-worker wedge); audioanchor wedges at library scan spinner. shareviahttp requires SAF picker. NOT verified.
