@@ -58201,3 +58201,7 @@ org.secuso.privacyfriendly2048: onboarding renders correctly (Welcome, 2048 logo
 ## cont.8910 pin — storygame layout collapse
 
 eu.webdragon.storygame: wordlist renders but rows overlap vertically (measure collapse, all items squashed into left column overlapping) — same measure-defect family as veldsoft text-lists. Not probed further.
+
+## cont.8911 pin — libresudoku boots again (blank was boot variance) but compose input wall
+
+com.kaajjo.libresudoku: menu renders correctly on retry (Easy/9x9 selectors, Play) — the earlier blank was boot variance, NOT a regression (cont.8899 note corrected). But Play clicks dead — compose input wall. All compose-app interactions remain gated behind the compose input defect.
