@@ -58740,3 +58740,7 @@ repeat(0/3) exactness.
 ## cont.8961 F-Droid deep evidence — download completes, database population EMPTY
 
 Disk forensics after a boot: cache/ holds 75MB of downloaded repository index data — network fetch chain WORKS end-to-end. databases/fdroid_db exists at 25MB with full schema (AppMetadata, FTS tables, CoreRepository, Mirror, Category...) but **AppMetadata row count is 0** — no app entries ever insert. The repo-processing pipeline (index parse → Room insert) never commits rows, consistent with the async/commit wedge biting inside the WorkManager pipeline, OR the parse failing silently. The flagship's failure is precisely localized: download ✓ → parse/insert ✗ → (UI separately blocked by compose dialog). Lanes: this is the highest-value single app; the db-insert stage is where to instrument.
+
+## cont.8962 pin — secuso onboarding CAN be completed: swipe-walk + OKAY works, main screen collapsed
+
+recknoningskills: repeated drags DO walk the viewpager page-by-page despite frozen settle animations (reached final page — button label changed NEXT→OKAY). OKAY then fires (at shifted position) and the app TRANSITIONS to the main activity — onboarding is beatable with current input. BUT the main screen renders collapsed: header strip + divider lines only, no menu content/text — the classic collapsed-layout rendering wedge (same family as veldsoft boards/scrollview children). Two separate defects confirmed independent: (1) pager input works via drags, (2) main-menu content never materializes.
