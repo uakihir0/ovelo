@@ -32184,3 +32184,20 @@ mod surrrej_probe_tests {
         assert!(!out.chars().any(|c| (0xD800..0xE000).contains(&(c as u32))), "no lone surrogate output: {out:?}");
     }
 }
+
+#[cfg(test)]
+mod bom_probe_tests {
+
+    /// UTF-16 BOM oracle: a leading FE FF selects big-endian and is
+    /// CONSUMED (not emitted as a char); FF FE selects little-endian
+    /// likewise — the byte-order detection contract.
+    #[test]
+    fn probe_utf16_bom_oracle() {
+        // FE FF 00 61 = BOM + BE 'a'
+        let out = super::charset_decode(&[0xFE, 0xFF, 0x00, 0x61], "UTF-16");
+        assert_eq!(out, "a", "BE BOM consumed, content big-endian: {out:?}");
+        // FF FE 61 00 = BOM + LE 'a'
+        let out2 = super::charset_decode(&[0xFF, 0xFE, 0x61, 0x00], "UTF-16");
+        assert_eq!(out2, "a", "LE BOM consumed, content little-endian: {out2:?}");
+    }
+}
