@@ -58628,3 +58628,10 @@ triples, malformed percent throws.
 ## cont.8950 pin — F-Droid flagship status: dialog-blocked
 
 org.fdroid.fdroid current main: boots to main shell (Discover/Search/My apps bottom nav renders, "Fetching app repositories" progress behind) but a first-run dialog "New F-Droid changed app hiding" blocks ALL interaction. Dialog input dead (Review settings click no-op, back key no-op). Worse: the dialog reappears EVERY boot — the shown-once pref never persists (SharedPreferences-write wedge family). User remembers the app list rendering in earlier builds — currently unverifiable behind the dialog. Two independent fixes needed: dialog-layer input dispatch, prefs-write persistence.
+
+## cont.8951 batch negatives — vlcfreemote/gptassist/prose/warmongr/tridenta/hexviewer/rbv
+
+- hexviewer: renders with big root-level buttons but OPEN click dead. rbv: welcome renders (photo bg decodes) but toolbar + dead.
+- vlcfreemote: renders shell (Playlist/Browse, volume) — needs external VLC server, unverifiable standalone.
+- org.woheller69.gptassist: renders full ChatGPT web UI ("What are you working on?", Surprise-me chip, real footer text) — WebView loads live site shell; unverifiable without login.
+- timur.prose: blank. warmongr: title+search FAB render, list empty (network wedge). tridenta: full NOTICE dialog renders but dialog-input dead class blocks everything.
