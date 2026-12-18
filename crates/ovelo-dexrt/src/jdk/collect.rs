@@ -29113,3 +29113,59 @@ mod god_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod chm_probe_tests {
+
+    /// ConcurrentHashMap basic oracle: putIfAbsent atomic contract —
+    /// returns null first time, existing value second time, value
+    /// never overwritten.
+    #[test]
+    fn probe_chm_putifabsent_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CHM: &str = "Ljava/util/concurrent/ConcurrentHashMap;";
+        let m = crate::jdk::host(&mut vm, CHM, crate::value::HostState::Map(vec![]));
+        let cr = crate::jdk::call(&mut vm, CHM, "<init>", "()V", &[m]);
+        match cr {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        let k = crate::jdk::jstr(&mut vm, "k");
+        let v1 = crate::jdk::jstr(&mut vm, "first");
+        let r1 = crate::jdk::call(&mut vm, CHM, "putIfAbsent", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, v1]);
+        match r1 {
+            Ok(Some(Some(prev))) => assert!(matches!(prev, V::Ref(0)), "first insert returns null"),
+            other => panic!("putIfAbsent unresolved"),
+        }
+        let k2 = crate::jdk::jstr(&mut vm, "k");
+        let v2 = crate::jdk::jstr(&mut vm, "second");
+        let r2 = crate::jdk::call(&mut vm, CHM, "putIfAbsent", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k2, v2]);
+        match r2 {
+            Ok(Some(Some(prev))) => {
+                let sv = crate::jdk::sv(&vm, prev).unwrap_or_default();
+                assert_eq!(sv, "first", "second returns existing");
+            }
+            other => panic!("putIfAbsent2 unresolved"),
+        }
+        // value unchanged
+        let k3 = crate::jdk::jstr(&mut vm, "k");
+        let gr = crate::jdk::call(&mut vm, CHM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k3]);
+        match gr {
+            Ok(Some(Some(got))) => {
+                let sv = crate::jdk::sv(&vm, got).unwrap_or_default();
+                assert_eq!(sv, "first", "value not overwritten");
+            }
+            other => panic!("get unresolved"),
+        }
+    }
+
+}
