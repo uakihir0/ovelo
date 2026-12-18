@@ -59392,3 +59392,14 @@ cont.9103: xpath floor/ceiling/round implemented.
 
 cont.9104: deflater sync-flush verified — flushed bytes visible
 mid-stream.
+
+cont.9098: DartChecker — main config screen renders fully (dropdowns,
+radio labels overlap checkboxes — fidelity caveat, dartboard partial
+gradient). START click FIRES and second activity launches (onCreate
+dex chain observed in log) BUT the host window deterministically
+jumps offscreen to y=-770 on the activity transition (2/2 repro).
+Host window code never repositions — suspected interaction with the
+game activity's orientation/size flags. PIN for window lane: probe
+`run com.DartChecker`, click START (180,765 logical), winpos reads
+620,-770 instead of 620,99. S.N.A.K.E: black screen 2/2 boots, clean
+dex-only boot, no errors — suspected SurfaceView/GL render wedge.
