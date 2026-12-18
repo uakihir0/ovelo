@@ -58197,3 +58197,7 @@ PATTERN NOTE for lanes: the interactive verification vein is now dominated by ON
 ## cont.8909 pin — secuso 2048 SKIP dead: viewpager-onboarding wall persists
 
 org.secuso.privacyfriendly2048: onboarding renders correctly (Welcome, 2048 logo grid, SKIP/NEXT). SKIP click at correct coordinates dead — the secuso viewpager-onboarding wall persists on current main (same wall as privacyfriendlymemory/dame era). All secuso games remain gated behind this. High value if fixed: battleship/2048/dame/sudoku cluster.
+
+## cont.8910 pin — storygame layout collapse
+
+eu.webdragon.storygame: wordlist renders but rows overlap vertically (measure collapse, all items squashed into left column overlapping) — same measure-defect family as veldsoft text-lists. Not probed further.
