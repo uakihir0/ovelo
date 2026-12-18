@@ -58619,3 +58619,8 @@ tilde encoded (java ≠ RFC3986), `.-*_` unencoded, UTF-8 triples.
 
 cont.8973: URLDecoder inverse matrix verified — '+' → space, UTF-8
 triples, malformed percent throws.
+
+## cont.8949 pins — viewpager swipe PARTIAL + batch negatives
+
+- secuso recknoningskills onboarding: SKIP/NEXT buttons dead as ever, BUT drags DO move the viewpager — swipe starts page transition (page 2 slides in mid-animation). HOWEVER the settle animation never completes — pager freezes mid-scroll, page snapping never finishes. NEW REFINEMENT: viewpager receives drag input but the animation/scroller completion (async choreographer-driven) never lands — same async-commit wedge family. Affects all onboarding viewpagers.
+- batch negatives: freifunk_karte (blank map area, webview dead), nclientv3 (renders but CONFIGURE SOURCE button dead — container input), jsonlist (blank), shadereditor (renders toolbar+keybar but editor text area black/empty).
