@@ -60182,3 +60182,9 @@ dictionary catalog renders (network or bundled list with correct
 sizes), download tap starts (cancel-X appears) but NO BYTES flow —
 data dir stays 12K after 30s. Download wedge = async-worker/network
 family again. Not counted.
+
+cont.9155 — com.atul.musicplayer PARTIAL: MediaStore indexing WORKS
+(fossify voicerecorder's file correctly listed with duration/folder)
+but list rows are input-dead at exact positions — nested hit wedge.
+retromusic stuck on fullbleed image; pulsemusic renders Home but never
+indexes media (scan wedge).
