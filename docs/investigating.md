@@ -60233,3 +60233,5 @@ changelog (BACK-key dialog dispatch), Play random puzzle, cell
 selection, digit placement, MISTAKE VALIDATION (wrong 1 → red +
 Mistakes:1 counter), digit highlighting, undo button activation,
 live timer. Second sudoku verified today.
+
+cont.9196: IntSummaryStatistics aggregates verified.

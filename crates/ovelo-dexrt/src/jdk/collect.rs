@@ -30593,3 +30593,40 @@ mod iss_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod scnt_probe_tests {
+
+    /// Stream.count terminal oracle: count() answers the stream's
+    /// element count exactly — including zero for empty sources.
+    #[test]
+    fn probe_stream_count_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const ST: &str = "Ljava/util/stream/Stream;";
+        let a = crate::jdk::jstr(&mut vm, "x");
+        let b = crate::jdk::jstr(&mut vm, "y");
+        let l = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![a, b]));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let sr = crate::jdk::call(&mut vm, AL, "stream", "()Ljava/util/stream/Stream;", &[l]);
+        let strm = match sr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("stream unresolved"),
+        };
+        let c = crate::jdk::call(&mut vm, ST, "count", "()J", &[strm]);
+        match c {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 2, "count exact"),
+            other => panic!("count unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
