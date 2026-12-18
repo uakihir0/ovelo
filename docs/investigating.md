@@ -57467,3 +57467,5 @@ cont.8735: TreeMap navigation oracle — floor/ceiling/higher/lower
 inclusive-exclusive exactness.
 
 cont.8736: regex word-boundary oracle — \b/\B position exactness.
+
+cont.8517 — antennapod PIN (interactive chain works, online-search commit wedged): full interaction chain verified working — raw tap on the Home search icon navigates to the Search screen, second tap focuses the search field, type "lazy chef" lands accurately, key enter submits the LOCAL search ("No results were found" correct for zero subscriptions), clickview "SEARCH ONLINE" hit=true fires and the online search view appears with correct provider attribution footer "Results by Apple, Podcast Index" — but the spinner spins forever (3+ minutes observed) and no podcast results ever commit. Same compute-commit wedge family as deadhash/androdns/materialistic: async network results don't reach the UI. NOT counted. Note: AntennaPod boots straight to Home with no onboarding — a good wedge canary because the full reproduction chain is now scripted in /tmp/probes/ap3.txt (5 steps, deterministic).
