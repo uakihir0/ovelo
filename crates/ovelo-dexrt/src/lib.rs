@@ -1923,22 +1923,48 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // map, exactly replicating the interpreter fast iget's
             // stored-field answer. Missing fields (builtin/stub/default
             // semantics) and non-instance receivers fall through.
-            if swtm && fp == 92 && nargs == 1 && !null_receiver {
+            if swtm && fp == 92 && nargs == 1 && !null_receiver && kind_tag != 1 {
                 let h = raw[0] as u32;
-                if let Some(f) = vm.simple_getter_midx(callee_midx) {
-                    let stored = match vm.heap.get(h) {
-                        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                            fields.get(&f).copied()
-                        }
+                // Dynamic-resolution proof: callee_midx is the STATIC
+                // reference at the callsite — for virtual/interface kinds
+                // a receiver whose class overrides the getter with a
+                // non-trivial body resolves elsewhere, and answering the
+                // base field read would shadow that override (the fp89/90
+                // silent-corruption mechanism: any Object-typed static
+                // reference fires for every receiver class). Direct and
+                // static invokes are exact by construction; invoke-super
+                // (kind 1) is excluded entirely above.
+                let exact = if matches!(kind_tag, 0 | 4) {
+                    let rc = match vm.heap.get(h) {
+                        Some(Obj::Instance { class_idx, .. }) => Some(*class_idx),
                         _ => None,
                     };
-                    if let Some(v) = stored {
-                        fp_note(vm);
-                        #[cfg(test)]
-                        {
-                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    match rc {
+                        Some(ci) => matches!(
+                            vm.resolve_virtual(callee_midx, ci, true),
+                            Ok(loc) if loc.midx == callee_midx
+                        ),
+                        None => false,
+                    }
+                } else {
+                    true
+                };
+                if exact {
+                    if let Some(f) = vm.simple_getter_midx(callee_midx) {
+                        let stored = match vm.heap.get(h) {
+                            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                                fields.get(&f).copied()
+                            }
+                            _ => None,
+                        };
+                        if let Some(v) = stored {
+                            fp_note(vm);
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return aot_v_bits(v);
                         }
-                        return aot_v_bits(v);
                     }
                 }
             }
