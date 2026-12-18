@@ -12509,3 +12509,55 @@ mod perparse_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ldparse_probe_tests {
+
+    /// LocalDate/LocalDateTime ISO parse oracle: "2024-06-15" splits
+    /// exact y/m/d; "2024-06-15T10:30:45" carries exact time fields —
+    /// the most common temporal entry points in apps.
+    #[test]
+    fn probe_localdate_iso_parse_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        let js = crate::jdk::jstr(&mut vm, "2024-06-15");
+        let r = crate::jdk::call(&mut vm, LD, "parse", "(Ljava/lang/CharSequence;)Ljava/time/LocalDate;", &[js]);
+        match r {
+            Ok(Some(Some(d))) => {
+                for (mname, want) in [("getYear", 2024i64), ("getMonthValue", 6), ("getDayOfMonth", 15)] {
+                    let gr = crate::jdk::call(&mut vm, LD, mname, "()I", &[d]);
+                    match gr {
+                        Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want, "2024-06-15 {mname}"),
+                        other => panic!("{mname} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                }
+            }
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        const LDT: &str = "Ljava/time/LocalDateTime;";
+        let js2 = crate::jdk::jstr(&mut vm, "2024-06-15T10:30:45");
+        let r2 = crate::jdk::call(&mut vm, LDT, "parse", "(Ljava/lang/CharSequence;)Ljava/time/LocalDateTime;", &[js2]);
+        match r2 {
+            Ok(Some(Some(d))) => {
+                for (mname, want) in [("getHour", 10i64), ("getMinute", 30), ("getSecond", 45)] {
+                    let gr = crate::jdk::call(&mut vm, LDT, mname, "()I", &[d]);
+                    match gr {
+                        Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want, "T10:30:45 {mname}"),
+                        other => panic!("{mname} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                }
+            }
+            other => panic!("ldt parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

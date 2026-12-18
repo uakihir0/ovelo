@@ -59084,3 +59084,6 @@ cont.9030: Period.parse implemented — ISO-8601 PnYnMnD/PnW with week
 conversion and negative sign (previously unimplemented).
 
 ## cont.9031 negative re-confirm — fossify.messages: FAB shifted fires, 'Add Contact or Number' field accepts typed number, but the confirm checkmark remains dead at ALL aims (exact/shifted/Enter IME action) — nested-container-internal button family. The conversation thread can never be created. NOT counted. (deepens cont.9017 pin)
+
+cont.9031: LocalDate/LocalDateTime ISO parse verified — exact field
+decomposition both lanes.
