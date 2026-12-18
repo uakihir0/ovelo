@@ -2246,6 +2246,9 @@ fn walk_steps(vm: &Vm, h: u32, steps: &[(bool, String)], found: &mut Vec<V>, dep
     if *desc {
         let mut hits = Vec::new();
         walk_elements_scoped(vm, h, base, &mut hits, depth);
+        hits.retain(|hit| {
+            matches!(hit, V::Ref(hh) if attr_ok(vm, *hh))
+        });
         if pos != 0 {
             let pick = if pos == usize::MAX { hits.len().saturating_sub(1) } else { pos - 1 };
             let chosen: Vec<V> = hits.get(pick).copied().into_iter().collect();
@@ -2861,6 +2864,13 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                                     first.0 = true; // step 0 is the descendant axis
                                 }
                                 walk_steps(vm, doc, &steps, &mut found, 0);
+                                // the typed walker applies predicates
+                                // per-step — the descendant arm's
+                                // trailing single-var pred/pospred
+                                // retain must not re-filter the final
+                                // nodes (they carry no attributes).
+                                pred = None;
+                                pospred = 0;
                             } else {
                                 walk_path_scoped(vm, doc, &segs, &mut found, 0);
                             }

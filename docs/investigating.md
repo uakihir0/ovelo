@@ -59403,3 +59403,8 @@ game activity's orientation/size flags. PIN for window lane: probe
 `run com.DartChecker`, click START (180,765 logical), winpos reads
 620,-770 instead of 620,99. S.N.A.K.E: black screen 2/2 boots, clean
 dex-only boot, no errors — suspected SurfaceView/GL render wedge.
+
+cont.9105: descendant-arm mid-path attr predicates fixed —
+`//item[@id='x']/n` filters at the item step. The trailing single-var
+pred/pospred retain previously re-filtered final nodes (which carry no
+attributes) and emptied every result.
