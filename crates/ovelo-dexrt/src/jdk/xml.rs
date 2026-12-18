@@ -2140,6 +2140,24 @@ fn walk_path_scoped(vm: &Vm, h: u32, segs: &[String], found: &mut Vec<V>, depth:
     }
 }
 
+/// Concatenate the descendant text of a dom node — the xpath
+/// string-value of an element.
+fn descendant_text(vm: &Vm, h: u32, depth: usize, out: &mut String) {
+    if depth > 256 {
+        return;
+    }
+    if let Some((ty, _, text, _, children, _, _)) = dom_parts(vm, h) {
+        if ty == 3 || ty == 4 {
+            out.push_str(&text);
+        }
+        for child in children {
+            if let V::Ref(ch) = child {
+                descendant_text(vm, ch, depth + 1, out);
+            }
+        }
+    }
+}
+
 /// Step-typed xpath walker: each step is (descendant, name) — a
 /// descendant step matches at any depth below the current node, a
 /// child step matches direct children only. `//` mid-expression
@@ -2449,6 +2467,35 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 // serializing a manifest. Implement that useful subset;
                 // other expressions conservatively produce an empty nodeset.
                 let expr = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                // sum(//tag) — numeric aggregation over the nodeset's
+                // text content.
+                if let Some(inner) = expr.strip_prefix("sum(").and_then(|x| x.strip_suffix(')')) {
+                    let inner = inner.trim();
+                    if let Some(tag) = inner.strip_prefix("//") {
+                        if !tag.is_empty()
+                            && tag.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*')
+                        {
+                            let mut hits = Vec::new();
+                            if let Some(V::Ref(doc)) = args.get(2).copied() {
+                                walk_elements_scoped(vm, doc, tag, &mut hits, 0);
+                            }
+                            let mut total = 0.0f64;
+                            for hit in hits {
+                                if let V::Ref(h) = hit {
+                                    let mut txt = String::new();
+                                    descendant_text(vm, h, 0, &mut txt);
+                                    total += txt.trim().parse::<f64>().unwrap_or(f64::NAN);
+                                }
+                            }
+                            let out = if total == total.trunc() {
+                                format!("{}", total as i64)
+                            } else {
+                                format!("{total}")
+                            };
+                            return Ok(Some(Some(crate::jdk::jstr(vm, &out))));
+                        }
+                    }
+                }
                 // name(//tag) / local-name(//tag) — node-name of the
                 // first matched element.
                 for fname in ["name(", "local-name("] {
@@ -6836,6 +6883,57 @@ mod xpname_probe_tests {
         match r {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "deep", "name answers element name"),
             other => panic!("name() unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod xpsum_probe_tests {
+    use super::*;
+    use crate::V;
+
+    /// XPath sum() oracle: sum(//n) totals the nodeset's text content
+    /// numerically — aggregation over repeated elements.
+    #[test]
+    fn probe_xpath_sum_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"<root><n>1</n><n>2</n><n>3</n></root>".to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpathfactory unresolved"),
+        };
+        let x = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newXPath unresolved"),
+        };
+        let q = jstr(&mut vm, "sum(//n)");
+        let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "6", "sum totals text content"),
+            other => panic!("sum unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }

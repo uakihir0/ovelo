@@ -59384,3 +59384,6 @@ AudioTrack routing listener no-op'd (musicplayer stub). STUBDBG scans
 across fossify suite now produce ~zero unimplemented surface —
 coverage of that family is effectively complete; remaining failures
 are wedge-dependent, not surface gaps.
+
+cont.9102: xpath sum() implemented — numeric aggregation over nodeset
+text content.
