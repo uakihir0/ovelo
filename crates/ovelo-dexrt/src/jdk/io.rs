@@ -887,11 +887,28 @@ pub(crate) fn call(
                 "writeShort" | "writeChar" => {
                     (i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u16).to_be_bytes().to_vec()
                 }
-                "writeInt" | "writeFloat" => {
+                "writeInt" => {
                     (i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32).to_be_bytes().to_vec()
                 }
-                "writeLong" | "writeDouble" => {
+                "writeFloat" => {
+                    // IEEE-754 bit pattern, not the numeric value —
+                    // java serializes floatToIntBits.
+                    match args.get(1).copied().unwrap_or(V::I32(0)) {
+                        V::F32(f) => f.to_bits().to_be_bytes().to_vec(),
+                        V::F64(f) => (f as f32).to_bits().to_be_bytes().to_vec(),
+                        other => (i64v(other) as u32).to_be_bytes().to_vec(),
+                    }
+                }
+                "writeLong" => {
                     (i64v(args.get(1).copied().unwrap_or(V::I64(0))) as u64).to_be_bytes().to_vec()
+                }
+                "writeDouble" => {
+                    // doubleToLongBits wire form.
+                    match args.get(1).copied().unwrap_or(V::I64(0)) {
+                        V::F64(f) => f.to_bits().to_be_bytes().to_vec(),
+                        V::F32(f) => (f as f64).to_bits().to_be_bytes().to_vec(),
+                        other => (i64v(other) as u64).to_be_bytes().to_vec(),
+                    }
                 }
                 "writeBytes" => {
                     // Low 8 bits of each char in the string.
@@ -1163,6 +1180,15 @@ pub(crate) fn call(
             let v: i64 = b[..width].iter().fold(0i64, |a, x| (a << 8) | (*x as i64));
             if name == "readBoolean" {
                 return Ok(Some(Some(V::I32(if v != 0 { 1 } else { 0 }))));
+            }
+            // float/double reads reinterpret the wire bits — returning
+            // the integer width truncation corrupted every typed read
+            // (same family as the write-side defect #305).
+            if name == "readFloat" {
+                return Ok(Some(Some(V::F32(f32::from_bits(v as u32)))));
+            }
+            if name == "readDouble" {
+                return Ok(Some(Some(V::F64(f64::from_bits(v as u64)))));
             }
             if width <= 4 {
                 let x = match (name, width) {
@@ -7754,12 +7780,13 @@ fn object_input_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>
                 Some(V::Ref(0))
             }
         }
-        "readInt" | "readLong" | "readByte" | "readShort" | "readBoolean" | "readUnsignedByte" => {
+        "readInt" | "readLong" | "readByte" | "readShort" | "readBoolean" | "readUnsignedByte"
+        | "readFloat" | "readDouble" => {
             // DataInput primitives — big-endian bytes pulled from the
             // backing source stream.
             let width = match name {
-                "readLong" => 8usize,
-                "readInt" => 4,
+                "readLong" | "readDouble" => 8usize,
+                "readInt" | "readFloat" => 4,
                 "readShort" => 2,
                 _ => 1,
             };
@@ -7787,6 +7814,10 @@ fn object_input_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>
             }
             match name {
                 "readLong" => Some(V::I64(got)),
+                // typed fp reads reinterpret the wire bits — the lane
+                // never routed these at all before (defect #306).
+                "readFloat" => Some(V::F32(f32::from_bits(got as u32))),
+                "readDouble" => Some(V::F64(f64::from_bits(got as u64))),
                 "readBoolean" => Some(V::I32((got != 0) as i32)),
                 "readByte" => Some(V::I32(got as i8 as i32)),
                 "readShort" => Some(V::I32(got as i16 as i32)),
@@ -8567,9 +8598,17 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             "readChar" | "readUnsignedShort" => {
                 V::I32(u16::from_be_bytes([arr8[0], arr8[1]]) as i32)
             }
-            "readInt" | "readFloat" => {
+            "readInt" => {
                 V::I32(i32::from_be_bytes([arr8[0], arr8[1], arr8[2], arr8[3]]))
             }
+            // typed fp reads reinterpret the wire bits into the fp VALUE
+            // — the lane returned integer bit patterns (or plain wrong
+            // integer widths) before, corrupting every float/double read
+            // (defect #306, write-side twin of #305).
+            "readFloat" => {
+                V::F32(f32::from_be_bytes([arr8[0], arr8[1], arr8[2], arr8[3]]))
+            }
+            "readDouble" => V::F64(f64::from_be_bytes(arr8)),
             _ => V::I64(i64::from_be_bytes(arr8)),
         };
         return Ok(Some(Some(out)));
@@ -8655,12 +8694,30 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             "writeShort" | "writeChar" => (i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u16)
                 .to_be_bytes()
                 .to_vec(),
-            "writeInt" | "writeFloat" => (i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
+            "writeInt" => (i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32)
                 .to_be_bytes()
                 .to_vec(),
-            "writeLong" | "writeDouble" => (match args.get(1).copied().unwrap_or(V::I64(0)) {
+            // IEEE-754 bit patterns on the wire — the numeric value
+            // truncation wrote integer 1 for double 1.0, corrupting
+            // every serialized float/double (defect #305).
+            "writeFloat" => (match args.get(1).copied().unwrap_or(V::I32(0)) {
+                V::F32(f) => f.to_bits(),
+                V::F64(f) => (f as f32).to_bits(),
+                other => i64v(other) as u32,
+            })
+            .to_be_bytes()
+            .to_vec(),
+            "writeLong" => (match args.get(1).copied().unwrap_or(V::I64(0)) {
                 V::I64(i) => i as u64,
                 v => i64v(v) as u64,
+            })
+            .to_be_bytes()
+            .to_vec(),
+            "writeDouble" => (match args.get(1).copied().unwrap_or(V::I64(0)) {
+                V::F64(f) => f.to_bits(),
+                V::F32(f) => (f as f64).to_bits(),
+                V::I64(i) => i as u64,
+                other => i64v(other) as u64,
             })
             .to_be_bytes()
             .to_vec(),
@@ -69347,8 +69404,22 @@ mod ddbl_probe_tests {
             if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
                 let got: Vec<i32> = data.iter().map(|v| crate::jdk::i32v(*v) & 0xff).collect();
                 assert_eq!(got, vec![0x3f, 0xf0, 0, 0, 0, 0, 0, 0], "ieee754 big-endian");
-                return;
+            } else {
+                panic!("byte array unreadable");
             }
+            // roundtrip: readDouble of the same bytes answers 1.0
+            const BAI: &str = "Ljava/io/ByteArrayInputStream;";
+            const DIS: &str = "Ljava/io/DataInputStream;";
+            let bai = crate::jdk::host(&mut vm, BAI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAI, "<init>", "([B)V", &[bai, arr]);
+            let dis = crate::jdk::host(&mut vm, DIS, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bai]);
+            let rd = crate::jdk::call(&mut vm, DIS, "readDouble", "()D", &[dis]);
+            match rd {
+                Ok(Some(Some(V::F64(f)))) => assert_eq!(f, 1.0, "double roundtrip"),
+                other => panic!("readDouble unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+            return;
         }
         panic!("byte array unreadable");
     }

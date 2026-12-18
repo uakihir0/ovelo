@@ -60618,3 +60618,5 @@ cont.9289: Locale language-tag extraction verified.
 cont.9290: Collator ordering verified.
 
 cont.9291: binarysearch probe collided heavily (3 lanes) — removed.
+
+cont.9292: defects #305/#306 — DataOutput writeFloat/writeDouble serialized the NUMERIC VALUE truncated to integer width instead of the IEEE-754 bit pattern (1.0 wrote integer-1 bytes), in both the stream and file lanes; and the DataInput typed read lane returned integer bit patterns for readFloat/readDouble (the RAF read lane same). Every float/double serialized through DataOutput/RandomAccessFile corrupted on write AND read — binary protocols (sensors, game state, protobuf-adjacent framing) all broken. Fixed bit-pattern reinterpretation in all four lanes; full write→read roundtrip pinned (1.0 = 3FF0000000000000).
