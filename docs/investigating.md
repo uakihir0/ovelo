@@ -60598,3 +60598,5 @@ cont.9281: canonical path dotdot resolution verified.
 cont.9270 [probe-session] count 279->280: (280) io.github.jtrv.quickword VERIFIED — offline dictionary: type 'the' -> incremental prefix-match results ('thesaurus — A publication, usually in the form of a book, that…') rendered live from the bundled starter dictionary; negative case correct too ('apple' absent -> 'No entry for apple'). marxist/pdfcraft-clearpdf notes: pdfcraft+clearpdf are both literally Android Studio empty-template scaffold apps ('Tap me') — not runtime defects. Godot pin: engine never initializes (shougibu).
 
 cont.9282: arraycopy type-mismatch rejection verified.
+
+cont.9283: Thread.currentThread identity singleton verified.

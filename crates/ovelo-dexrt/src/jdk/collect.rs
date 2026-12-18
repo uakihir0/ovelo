@@ -30867,3 +30867,32 @@ mod dsj_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod arrtostr_probe_tests {
+
+    /// Arrays.toString oracle: unlike Object.toString identity, the
+    /// Arrays utility renders CONTENTS — int[]{1,2,3} is "[1, 2, 3]".
+    /// Logging lanes depend on the distinction.
+    #[test]
+    fn probe_arrays_tostring_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AR: &str = "Ljava/util/Arrays;";
+        let a = crate::jdk::arr(&mut vm, "I", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let r = crate::jdk::call(&mut vm, AR, "toString", "([I)Ljava/lang/String;", &[a]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "[1, 2, 3]", "contents rendered"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
