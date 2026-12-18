@@ -59087,3 +59087,5 @@ conversion and negative sign (previously unimplemented).
 
 cont.9031: LocalDate/LocalDateTime ISO parse verified — exact field
 decomposition both lanes.
+
+## cont.9032 negative — privacyfriendlyshoppinglist: SKIP shifted beats onboarding (correct Shopping List main w/ drawer hamburger renders), but body content never renders (blank white) and FAB dead at exact+shifted — same SECUSO content-collapse wedge family as privacyfriendlynotes/recknoningskills. NOT counted.
