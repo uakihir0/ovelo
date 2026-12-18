@@ -27168,3 +27168,49 @@ mod altpref_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod zeroq_probe_tests {
+
+    /// Zero-count quantifier oracle: a{0} matches empty everywhere;
+    /// a{0,2} on "aaa" matches greedily up to 2.
+    #[test]
+    fn probe_zeroquant_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        assert_eq!(mat(&mut vm, "a{0}", ""), Some(true), "zero rep matches empty");
+        assert_eq!(mat(&mut vm, "a{0}", "a"), Some(false), "zero rep can't consume");
+        assert_eq!(mat(&mut vm, "xa{0}y", "xy"), Some(true), "zero rep inline vanishes");
+        assert_eq!(mat(&mut vm, "a{0,2}", "aa"), Some(true), "range up to 2 exact");
+        assert_eq!(mat(&mut vm, "a{0,2}", "aaa"), Some(false), "third a overflow");
+    }
+
+}

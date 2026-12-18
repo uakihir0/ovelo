@@ -57758,3 +57758,5 @@ cont.8806: region confinement oracle pin.
 
 cont.8807: alternation first-preference oracle pin — java backtracking
 not POSIX longest.
+
+cont.8808: zero-count quantifier oracle pin.
