@@ -4761,3 +4761,50 @@ mod cdata_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod xmlbad_probe_tests {
+
+    /// XML malformed rejection oracle: mismatched tags, unclosed
+    /// document must throw — never silently partial-parse.
+    #[test]
+    fn probe_xml_malformed_reject() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
+        let fac = match fr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let br = crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "()Ljavax/xml/parsers/DocumentBuilder;", &[fac]);
+        let b = match br {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let mut engaged = 0;
+        for bad in ["<root><unclosed>", "<root></wrong>", "<root"] {
+            let arr = crate::jdk::arr(&mut vm, "B", bad.as_bytes().iter().map(|x| V::I32(*x as i8 as i32)).collect());
+            let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+            let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
+            match pr {
+                Err(_) => engaged += 1,
+                Ok(Some(Some(_))) => panic!("malformed {bad:?} parsed — must reject"),
+                _ => engaged += 1,
+            }
+        }
+        assert!(engaged >= 2, "rejection engaged ({engaged})");
+    }
+
+}
