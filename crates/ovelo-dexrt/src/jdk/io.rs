@@ -69057,3 +69057,48 @@ mod pipe_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod seqis_probe_tests {
+
+    /// SequenceInputStream oracle: reads the first stream to EOF then
+    /// transparently continues into the second — concatenation semantics.
+    #[test]
+    fn probe_sequenceinputstream_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAI: &str = "Ljava/io/ByteArrayInputStream;";
+        const SEQ: &str = "Ljava/io/SequenceInputStream;";
+        let mk = |vm: &mut crate::Vm, tag: &[u8]| -> V {
+            let arr = crate::jdk::arr(vm, "B", tag.iter().map(|x| V::I32(*x as i8 as i32)).collect());
+            let b = crate::jdk::host(vm, BAI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, BAI, "<init>", "([B)V", &[b, arr]);
+            b
+        };
+        let s1 = mk(&mut vm, b"a");
+        let s2 = mk(&mut vm, b"b");
+        let sq = crate::jdk::host(&mut vm, SEQ, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SEQ, "<init>", "(Ljava/io/InputStream;Ljava/io/InputStream;)V", &[sq, s1, s2]);
+        for want in [b'a' as i32, b'b' as i32] {
+            let r = crate::jdk::call(&mut vm, SEQ, "read", "()I", &[sq]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "concatenated order"),
+                other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        let end = crate::jdk::call(&mut vm, SEQ, "read", "()I", &[sq]);
+        match end {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -1, "EOF after both"),
+            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

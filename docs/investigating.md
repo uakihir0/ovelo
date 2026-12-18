@@ -60502,3 +60502,5 @@ cont.9244: BufferedReader.lines stream verified.
 cont.9236 [probe-session] wedge battery extended + baseline: tools/regression/wedgecheck2.sh automates ground-truth verdicts for three wedges — room-write (rbv filing-box chain → sqlite DB_Pack count), cordova (pendulums boot capture), countforme tick (frame-diff of two captures 4s apart). Baseline on current main: ALL CLOSED — rbv DB_Pack 0 rows, countforme frames byte-identical (complete freeze). Run after every relevant lane land.
 
 cont.9245: readallbytes probe collided — removed.
+
+cont.9246: Piped streams byte passthrough verified.
