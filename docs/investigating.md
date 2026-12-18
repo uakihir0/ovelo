@@ -57678,3 +57678,5 @@ cont.8782: String.indent oracle pin — pads lines and terminates.
 
 cont.8783: Instant arithmetic oracle — epoch conversions, negative
 exact.
+
+cont.8784: Collections.min/max oracle — exact extremes, empty throws.

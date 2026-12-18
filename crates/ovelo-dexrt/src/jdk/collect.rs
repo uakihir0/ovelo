@@ -28603,3 +28603,57 @@ mod freqdisj_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod minmax_probe_tests {
+
+    /// Collections.min/max oracle: natural ordering extremes exact,
+    /// empty throws NoSuchElementException.
+    #[test]
+    fn probe_minmax_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const C: &str = "Ljava/util/Collections;";
+        let mk = |vm: &mut crate::Vm, xs: &[i32]| -> crate::V {
+            let l = crate::jdk::host(vm, AL, crate::value::HostState::List(vec![]));
+            let _ = crate::jdk::call(vm, AL, "<init>", "()V", &[l]);
+            for x in xs {
+                let e = super::boxed_integer(vm, *x);
+                let _ = crate::jdk::call(vm, AL, "add", "(Ljava/lang/Object;)Z", &[l, e]);
+            }
+            l
+        };
+        let intval = |vm: &mut crate::Vm, v: crate::V| -> i32 {
+            match crate::jdk::call(vm, "Ljava/lang/Integer;", "intValue", "", &[v]) {
+                Ok(Some(Some(x))) => crate::jdk::i32v(x),
+                _ => -999,
+            }
+        };
+        let l = mk(&mut vm, &[5, 2, 8, 1]);
+        let minr = crate::jdk::call(&mut vm, C, "min", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l]);
+        match minr {
+            Ok(Some(Some(v))) => assert_eq!(intval(&mut vm, v), 1, "min exact"),
+            other => panic!("min unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        let l2 = mk(&mut vm, &[5, 2, 8, 1]);
+        let maxr = crate::jdk::call(&mut vm, C, "max", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l2]);
+        match maxr {
+            Ok(Some(Some(v))) => assert_eq!(intval(&mut vm, v), 8, "max exact"),
+            other => panic!("max unresolved"),
+        }
+        // empty throws
+        let l3 = mk(&mut vm, &[]);
+        let er = crate::jdk::call(&mut vm, C, "min", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l3]);
+        assert!(er.is_err(), "empty min throws");
+    }
+
+}
