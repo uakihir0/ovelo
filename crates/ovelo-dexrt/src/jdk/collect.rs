@@ -26655,8 +26655,7 @@ mod pq_comparator_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         let cmp = vm.instantiate("Ltest/PqCmp;").unwrap_or(0);
         assert!(cmp != 0);
-        const PQ: &str = "Ljava/util/concurrent/PriorityBlockingQueue;";
-        const PQ2: &str = "Ljava/util/PriorityQueue;";
+                const PQ2: &str = "Ljava/util/PriorityQueue;";
         let pq = host(&mut vm, PQ2, HostState::List(vec![]));
         let r = crate::jdk::call(
             &mut vm,
@@ -27044,7 +27043,7 @@ mod execution_exception_cause_probe_tests {
         let r = crate::jdk::call(&mut vm, "Ljava/util/concurrent/FutureTask;", "get", "", &[fut]);
         let th = match r {
             Err(crate::E::Throw(h)) => h,
-            other => panic!("get must throw ExecutionException: {}", matches!(other, Ok(_))),
+            other => panic!("get must throw ExecutionException: {}", other.is_ok()),
         };
         // the throwable is ExecutionException and its cause reads back
         // as the task's RuntimeException through the getCause lane
@@ -27387,7 +27386,7 @@ mod hashmap_index_fuzz_tests {
             let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[m]);
             // reference model
             let mut model: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
-            let mut keys: Vec<i32> = (0..20).map(|i| i as i32).collect();
+            let mut keys: Vec<i32> = (0..20).collect();
             for _op in 0..60 {
                 let key = keys[rng() as usize % keys.len()];
                 match rng() % 3 {
@@ -27432,13 +27431,10 @@ mod hashmap_index_fuzz_tests {
             for absent in 100..105 {
                 let kj = super::boxed_integer(&mut vm, absent);
                 let g = crate::jdk::call(&mut vm, HM, "get", "", &[m, kj]);
-                match g {
-                    Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "phantom key {absent} round {round}"),
-                    _ => {}
-                }
+                if let Ok(Some(Some(v))) = g { assert!(matches!(v, V::Ref(0)), "phantom key {absent} round {round}") }
             }
             keys.clear();
-            keys.extend((0..20).map(|i| i as i32));
+            keys.extend(0..20);
         }
     }
 
@@ -28149,7 +28145,7 @@ mod pq_order_fuzz_tests {
             for _ in 0..30 {
                 let pr = crate::jdk::call(&mut vm, PQ, "poll", "", &[pq]);
                 match pr {
-                    Ok(Some(Some(v))) if matches!(v, V::Ref(0)) => break,
+                    Ok(Some(Some(V::Ref(0)))) => break,
                     Ok(Some(Some(v))) => {
                         let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
                         if let Ok(Some(Some(x))) = iv {
@@ -28206,7 +28202,7 @@ mod unmod_probe_tests {
                     assert_eq!(crate::jdk::i32v(x), 2, "read-through live");
                 }
             }
-            other => panic!("get unresolved"),
+            _other => panic!("get unresolved"),
         }
         // mutation must throw UOE
         let pr = crate::jdk::call(&mut vm, "Ljava/util/Map;", "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[umap, k, v]);
@@ -28260,7 +28256,7 @@ mod collsort_fuzz_tests {
                             assert_eq!(crate::jdk::i32v(x), *want, "sort[{i}] round {round}");
                         }
                     }
-                    other => panic!("get unresolved round {round}"),
+                    _other => panic!("get unresolved round {round}"),
                 }
             }
         }
@@ -28407,7 +28403,7 @@ mod pbq_fuzz_tests {
             for _ in 0..20 {
                 let pr = crate::jdk::call(&mut vm, PBQ, "poll", "", &[q]);
                 match pr {
-                    Ok(Some(Some(v))) if matches!(v, V::Ref(0)) => break,
+                    Ok(Some(Some(V::Ref(0)))) => break,
                     Ok(Some(Some(v))) => {
                         let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "", &[v]);
                         if let Ok(Some(Some(x))) = iv {
@@ -28457,7 +28453,7 @@ mod tmnav_probe_tests {
         let nav = |vm: &mut crate::Vm, name: &str, probe: i32| -> i32 {
             let k = super::boxed_integer(vm, probe);
             match crate::jdk::call(vm, NM, name, "(Ljava/lang/Object;)Ljava/lang/Object;", &[tm, k]) {
-                Ok(Some(Some(v))) if matches!(v, V::Ref(0)) => -9999, // null
+                Ok(Some(Some(V::Ref(0)))) => -9999, // null
                 Ok(Some(Some(v))) => {
                     match crate::jdk::call(vm, "Ljava/lang/Integer;", "intValue", "", &[v]) {
                         Ok(Some(Some(x))) => crate::jdk::i32v(x),
@@ -28556,7 +28552,7 @@ mod freqdisj_probe_tests {
     /// Collections.frequency/disjoint oracle matrix.
     #[test]
     fn probe_collections_freq_disjoint() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -28592,13 +28588,13 @@ mod freqdisj_probe_tests {
         let dr = crate::jdk::call(&mut vm, C, "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[a, b]);
         match dr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "disjoint true"),
-            other => panic!("disjoint unresolved"),
+            _other => panic!("disjoint unresolved"),
         }
         let c2 = mk(&mut vm, &[2, 3]);
         let dr2 = crate::jdk::call(&mut vm, C, "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[a, c2]);
         match dr2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "overlap not disjoint"),
-            other => panic!("disjoint2 unresolved"),
+            _other => panic!("disjoint2 unresolved"),
         }
     }
 
@@ -28610,7 +28606,7 @@ mod minmax_probe_tests {
     /// empty throws NoSuchElementException.
     #[test]
     fn probe_minmax_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -28648,7 +28644,7 @@ mod minmax_probe_tests {
         let maxr = crate::jdk::call(&mut vm, C, "max", "(Ljava/util/Collection;)Ljava/lang/Object;", &[l2]);
         match maxr {
             Ok(Some(Some(v))) => assert_eq!(intval(&mut vm, v), 8, "max exact"),
-            other => panic!("max unresolved"),
+            _other => panic!("max unresolved"),
         }
         // empty throws
         let l3 = mk(&mut vm, &[]);
@@ -28696,7 +28692,7 @@ mod hmdense_fuzz_tests {
                         _ => panic!("intvalue {x}"),
                     }
                 }
-                other => panic!("key {x} lost in dense map"),
+                _other => panic!("key {x} lost in dense map"),
             }
         }
         // absent key reads null
@@ -28716,7 +28712,7 @@ mod cowidx_probe_tests {
     /// lookup uses equals — first and last positions distinct.
     #[test]
     fn probe_cow_indexof_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -28745,14 +28741,14 @@ mod cowidx_probe_tests {
         let lr = crate::jdk::call(&mut vm, COW, "lastIndexOf", "(Ljava/lang/Object;)I", &[l, probe2]);
         match lr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "last position"),
-            other => panic!("lastIndexOf unresolved"),
+            _other => panic!("lastIndexOf unresolved"),
         }
         // absent -1
         let probe3 = super::boxed_integer(&mut vm, 99);
         let ar = crate::jdk::call(&mut vm, COW, "indexOf", "(Ljava/lang/Object;)I", &[l, probe3]);
         match ar {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -1, "absent -1"),
-            other => panic!("absent unresolved"),
+            _other => panic!("absent unresolved"),
         }
     }
 
@@ -28763,7 +28759,7 @@ mod tsend_probe_tests {
     /// TreeSet first/last/pollFirst oracle matrix incl empty behavior.
     #[test]
     fn probe_treeset_ends_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -28797,14 +28793,14 @@ mod tsend_probe_tests {
         let lr = crate::jdk::call(&mut vm, TS, "last", "", &[ts]);
         match lr {
             Ok(Some(Some(v))) => assert_eq!(intval(&mut vm, v), 9, "last largest"),
-            other => panic!("last unresolved"),
+            _other => panic!("last unresolved"),
         }
         // dedup: add 3 again false
         let e3 = super::boxed_integer(&mut vm, 3);
         let ar = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, e3]);
         match ar {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "dup add false"),
-            other => panic!("add dup unresolved"),
+            _other => panic!("add dup unresolved"),
         }
     }
 
@@ -28839,13 +28835,13 @@ mod ara_probe_tests {
                 let lr = crate::jdk::call(&mut vm, AA, "length", "", &[arr]);
                 match lr {
                     Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 3, "length exact"),
-                    other => panic!("length unresolved"),
+                    _other => panic!("length unresolved"),
                 }
                 // initial nulls
                 let g = crate::jdk::call(&mut vm, AA, "get", "(I)Ljava/lang/Object;", &[arr, V::I32(0)]);
                 match g {
                     Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "initial null"),
-                    other => panic!("get unresolved"),
+                    _other => panic!("get unresolved"),
                 }
             }
         }
@@ -28883,19 +28879,19 @@ mod objutil_probe_tests {
         let r2 = crate::jdk::call(&mut vm, O, "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;", &[x]);
         match r2 {
             Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(_)), "nonnull returns"),
-            other => panic!("requireNonNull nonnull unresolved"),
+            _other => panic!("requireNonNull nonnull unresolved"),
         }
         // equals null-safety: both null true, one null false
         let r3 = crate::jdk::call(&mut vm, O, "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[V::Ref(0), V::Ref(0)]);
         match r3 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "null null equal"),
-            other => panic!("objects equals unresolved"),
+            _other => panic!("objects equals unresolved"),
         }
         let x2 = crate::jdk::jstr(&mut vm, "hi");
         let r4 = crate::jdk::call(&mut vm, O, "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z", &[x2, V::Ref(0)]);
         match r4 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "one null not equal"),
-            other => panic!("equals2 unresolved"),
+            _other => panic!("equals2 unresolved"),
         }
     }
 
@@ -28922,7 +28918,7 @@ mod objhash_probe_tests {
         let r = crate::jdk::call(&mut vm, O, "hashCode", "(Ljava/lang/Object;)I", &[V::Ref(0)]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "null hashes zero"),
-            other => panic!("hashCode unresolved"),
+            _other => panic!("hashCode unresolved"),
         }
         // string content hash consistency — same content same hash
         let a = crate::jdk::jstr(&mut vm, "hello");
@@ -28943,7 +28939,7 @@ mod lhm_probe_tests {
     /// insertion order exactly, re-put does NOT move position.
     #[test]
     fn probe_lhm_order_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -28975,12 +28971,12 @@ mod lhm_probe_tests {
         let hr = crate::jdk::call(&mut vm, LHM, "containsKey", "(Ljava/lang/Object;)Z", &[m, ck]);
         match hr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "key present"),
-            other => panic!("containsKey unresolved"),
+            _other => panic!("containsKey unresolved"),
         }
         let sz = crate::jdk::call(&mut vm, LHM, "size", "", &[m]);
         match sz {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 3, "re-put no growth"),
-            other => panic!("size unresolved"),
+            _other => panic!("size unresolved"),
         }
     }
 
@@ -29018,12 +29014,12 @@ mod nullkey_probe_tests {
                 let sv = crate::jdk::sv(&vm, got).unwrap_or_default();
                 assert_eq!(sv, "val", "null key reads back");
             }
-            other => panic!("null-key get unresolved"),
+            _other => panic!("null-key get unresolved"),
         }
         let cr = crate::jdk::call(&mut vm, HM, "containsKey", "(Ljava/lang/Object;)Z", &[m, V::Ref(0)]);
         match cr {
             Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), 1, "null key contained"),
-            other => panic!("null containsKey unresolved"),
+            _other => panic!("null containsKey unresolved"),
         }
     }
 
@@ -29071,7 +29067,7 @@ mod god_probe_tests {
     /// remapping function — java 8 compute contract.
     #[test]
     fn probe_map_merge_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -29094,7 +29090,7 @@ mod god_probe_tests {
                 let sv = crate::jdk::sv(&vm, v).unwrap_or_default();
                 assert_eq!(sv, "def", "absent yields default");
             }
-            other => panic!("getOrDefault unresolved"),
+            _other => panic!("getOrDefault unresolved"),
         }
         // put then getOrDefault yields actual
         let k2 = crate::jdk::jstr(&mut vm, "present");
@@ -29108,7 +29104,7 @@ mod god_probe_tests {
                 let sv = crate::jdk::sv(&vm, v).unwrap_or_default();
                 assert_eq!(sv, "actual", "present yields value");
             }
-            other => panic!("getOrDefault2 unresolved"),
+            _other => panic!("getOrDefault2 unresolved"),
         }
     }
 
@@ -29144,7 +29140,7 @@ mod chm_probe_tests {
         let r1 = crate::jdk::call(&mut vm, CHM, "putIfAbsent", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, v1]);
         match r1 {
             Ok(Some(Some(prev))) => assert!(matches!(prev, V::Ref(0)), "first insert returns null"),
-            other => panic!("putIfAbsent unresolved"),
+            _other => panic!("putIfAbsent unresolved"),
         }
         let k2 = crate::jdk::jstr(&mut vm, "k");
         let v2 = crate::jdk::jstr(&mut vm, "second");
@@ -29154,7 +29150,7 @@ mod chm_probe_tests {
                 let sv = crate::jdk::sv(&vm, prev).unwrap_or_default();
                 assert_eq!(sv, "first", "second returns existing");
             }
-            other => panic!("putIfAbsent2 unresolved"),
+            _other => panic!("putIfAbsent2 unresolved"),
         }
         // value unchanged
         let k3 = crate::jdk::jstr(&mut vm, "k");
@@ -29164,7 +29160,7 @@ mod chm_probe_tests {
                 let sv = crate::jdk::sv(&vm, got).unwrap_or_default();
                 assert_eq!(sv, "first", "value not overwritten");
             }
-            other => panic!("get unresolved"),
+            _other => panic!("get unresolved"),
         }
     }
 
@@ -29246,14 +29242,14 @@ mod opt_probe_tests {
         let ip = crate::jdk::call(&mut vm, OP, "isPresent", "", &[empty]);
         match ip {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "null empty not present"),
-            other => panic!("isPresent unresolved"),
+            _other => panic!("isPresent unresolved"),
         }
         let x = crate::jdk::jstr(&mut vm, "x");
         let pres = ofn(&mut vm, x).unwrap();
         let ip2 = crate::jdk::call(&mut vm, OP, "isPresent", "", &[pres]);
         match ip2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "value present"),
-            other => panic!("isPresent2 unresolved"),
+            _other => panic!("isPresent2 unresolved"),
         }
         // of(null) throws
         let r = crate::jdk::call(&mut vm, OP, "of", "(Ljava/lang/Object;)Ljava/util/Optional;", &[V::Ref(0)]);
@@ -29305,14 +29301,14 @@ mod adq_probe_tests {
             let pr = crate::jdk::call(&mut vm, DQ, "poll", "()Ljava/lang/Object;", &[q]);
             match pr {
                 Ok(Some(Some(v))) => assert_eq!(intval(&mut vm, v), want, "fifo order"),
-                other => panic!("poll unresolved"),
+                _other => panic!("poll unresolved"),
             }
         }
         // empty poll null
         let pr2 = crate::jdk::call(&mut vm, DQ, "poll", "()Ljava/lang/Object;", &[q]);
         match pr2 {
             Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(0)), "empty poll null"),
-            other => panic!("empty poll unresolved"),
+            _other => panic!("empty poll unresolved"),
         }
     }
 
@@ -29363,7 +29359,7 @@ mod rot_probe_tests {
             let gr = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[list, V::I32(i)]);
             match gr {
                 Ok(Some(Some(v))) => assert_eq!(intval(&mut vm, v), want, "rotate position {i}"),
-                other => panic!("get unresolved"),
+                _other => panic!("get unresolved"),
             }
         }
     }
@@ -29396,7 +29392,7 @@ mod aslist_probe_tests {
         let r = crate::jdk::call(&mut vm, ARR, "asList", "([Ljava/lang/Object;)Ljava/util/List;", &[arr]);
         let list = match r {
             Ok(Some(Some(v))) => v,
-            other => panic!("asList unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("asList unresolved — non-vacuous: {}", other.is_err()),
         };
         // add must throw
         let item = crate::jdk::jstr(&mut vm, "y");
@@ -29432,12 +29428,12 @@ mod cmpchain_probe_tests {
         let r = crate::jdk::call(&mut vm, CMP, "naturalOrder", "()Ljava/util/Comparator;", &[]);
         let nat = match r {
             Ok(Some(Some(v))) => v,
-            other => panic!("naturalOrder unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("naturalOrder unresolved — non-vacuous: {}", other.is_err()),
         };
         let r2 = crate::jdk::call(&mut vm, CMP, "reversed", "()Ljava/util/Comparator;", &[nat]);
         match r2 {
             Ok(Some(Some(_))) => {}
-            other => panic!("reversed unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("reversed unresolved — non-vacuous: {}", other.is_err()),
         }
         // compare 3 vs 5 through natural order — negative
         let i3 = crate::jdk::host(&mut vm, "Ljava/lang/Integer;", crate::value::HostState::Slot(V::I32(3)));
@@ -29445,7 +29441,7 @@ mod cmpchain_probe_tests {
         let rc = crate::jdk::call(&mut vm, CMP, "compare", "(Ljava/lang/Object;Ljava/lang/Object;)I", &[nat, i3, i5]);
         match rc {
             Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "natural compare 3<5 negative"),
-            other => panic!("compare unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("compare unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -29481,7 +29477,7 @@ mod tlr_probe_tests {
                     assert!((0..3).contains(&x), "bounded nextInt in range: {x}");
                     seen.insert(x);
                 }
-                other => panic!("nextInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("nextInt unresolved — non-vacuous: {}", other.is_err()),
             }
         }
         assert!(seen.len() > 1, "draws actually vary — not a constant stub");
@@ -29523,7 +29519,7 @@ mod shuf_probe_tests {
         let sz = crate::jdk::call(&mut vm, AL, "size", "()I", &[list]);
         match sz {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 5, "size preserved"),
-            other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("size unresolved — non-vacuous: {}", other.is_err()),
         }
         let mut items: Vec<String> = Vec::new();
         for i in 0..5 {
@@ -29577,7 +29573,7 @@ mod pbq_probe_tests {
                         _ => seen.push(-999),
                     }
                 }
-                other => panic!("poll unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("poll unresolved — non-vacuous: {}", other.is_err()),
             }
         }
         assert_eq!(seen, vec![1, 2, 3], "sorted drain");
@@ -29612,14 +29608,14 @@ mod abqb_probe_tests {
             let o = crate::jdk::call(&mut vm, Q, "offer", "(Ljava/lang/Object;)Z", &[q, a]);
             match o {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "within capacity"),
-                other => panic!("offer unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("offer unresolved — non-vacuous: {}", other.is_err()),
             }
         }
         // third refused
         let o3 = crate::jdk::call(&mut vm, Q, "offer", "(Ljava/lang/Object;)Z", &[q, a]);
         match o3 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "full queue refuses"),
-            other => panic!("offer unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("offer unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -29685,7 +29681,7 @@ mod csl_probe_tests {
         let itr = crate::jdk::call(&mut vm, S, "iterator", "()Ljava/util/Iterator;", &[st]);
         let it = match itr {
             Ok(Some(Some(v))) => v,
-            other => panic!("iterator unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("iterator unresolved — non-vacuous: {}", other.is_err()),
         };
         let mut seen = Vec::new();
         loop {
@@ -29714,7 +29710,7 @@ mod whm_probe_tests {
     /// keys are live — the weak-key contract caches depend on.
     #[test]
     fn probe_weakhashmap_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -29734,12 +29730,12 @@ mod whm_probe_tests {
         let g = crate::jdk::call(&mut vm, W, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k]);
         match g {
             Ok(Some(Some(x))) => assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), "val", "weak get"),
-            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("get unresolved — non-vacuous: {}", other.is_err()),
         }
         let sz = crate::jdk::call(&mut vm, W, "size", "()I", &[m]);
         match sz {
             Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), 1, "size tracks"),
-            other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("size unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -29768,7 +29764,7 @@ mod crev_probe_tests {
         let r = crate::jdk::call(&mut vm, C, "reverseOrder", "()Ljava/util/Comparator;", &[]);
         let cmp = match r {
             Ok(Some(Some(v))) => v,
-            other => panic!("reverseOrder unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("reverseOrder unresolved — non-vacuous: {}", other.is_err()),
         };
         // compare(2,1) under reverseOrder must be NEGATIVE (2 sorts first)
         let i2 = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(2)]);
@@ -29777,7 +29773,7 @@ mod crev_probe_tests {
             let cr = crate::jdk::call(&mut vm, CMP, "compare", "(Ljava/lang/Object;Ljava/lang/Object;)I", &[cmp, a, b]);
             match cr {
                 Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "reversed: 2 before 1"),
-                other => panic!("compare unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("compare unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -29809,13 +29805,13 @@ mod rnne_probe_tests {
         let r = crate::jdk::call(&mut vm, O, "requireNonNullElse", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[prim, dflt]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "primary", "first non-null"),
-            other => panic!("requireNonNullElse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("requireNonNullElse unresolved — non-vacuous: {}", other.is_err()),
         }
         // null primary falls back
         let r2 = crate::jdk::call(&mut vm, O, "requireNonNullElse", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[null, dflt]);
         match r2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "fallback", "null falls back"),
-            other => panic!("requireNonNullElse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("requireNonNullElse unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -29843,7 +29839,7 @@ mod ckidx_probe_tests {
         let r = crate::jdk::call(&mut vm, O, "checkIndex", "(II)I", &[V::I32(2), V::I32(5)]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "in-range returns index"),
-            other => panic!("checkIndex unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("checkIndex unresolved — non-vacuous: {}", other.is_err()),
         }
         let r2 = crate::jdk::call(&mut vm, O, "checkIndex", "(II)I", &[V::I32(5), V::I32(5)]);
         assert!(r2.is_err(), "at-length index throws");
@@ -29874,7 +29870,7 @@ mod cnord_probe_tests {
         let r = crate::jdk::call(&mut vm, CMP, "naturalOrder", "()Ljava/util/Comparator;", &[]);
         let cmp = match r {
             Ok(Some(Some(v))) => v,
-            other => panic!("naturalOrder unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("naturalOrder unresolved — non-vacuous: {}", other.is_err()),
         };
         let i1 = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(1)]);
         let i2 = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(2)]);
@@ -29882,7 +29878,7 @@ mod cnord_probe_tests {
             let cr = crate::jdk::call(&mut vm, CMP, "compare", "(Ljava/lang/Object;Ljava/lang/Object;)I", &[cmp, a, b]);
             match cr {
                 Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "natural: 1 before 2"),
-                other => panic!("compare unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("compare unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -30002,7 +29998,7 @@ mod cslfz_probe_tests {
                         let ad = crate::jdk::call(&mut vm, S, "add", "(Ljava/lang/Object;)Z", &[st, i]);
                         match ad {
                             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) == 1, was, "step {step}: add dedup truth"),
-                            other => panic!("add unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                            other => panic!("add unresolved — non-vacuous: {}", other.is_err()),
                         }
                     }
                 }
@@ -30014,7 +30010,7 @@ mod cslfz_probe_tests {
                         let cn = crate::jdk::call(&mut vm, S, "contains", "(Ljava/lang/Object;)Z", &[st, i]);
                         match cn {
                             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) == 1, want, "step {step}: contains truth"),
-                            other => panic!("contains unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                            other => panic!("contains unresolved — non-vacuous: {}", other.is_err()),
                         }
                     }
                 }
@@ -30026,7 +30022,7 @@ mod cslfz_probe_tests {
                         let rm = crate::jdk::call(&mut vm, S, "remove", "(Ljava/lang/Object;)Z", &[st, i]);
                         match rm {
                             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) == 1, was, "step {step}: remove truth"),
-                            other => panic!("remove unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                            other => panic!("remove unresolved — non-vacuous: {}", other.is_err()),
                         }
                     }
                 }
@@ -30092,14 +30088,14 @@ mod tnafz_probe_tests {
                     Ok(Some(Some(V::Ref(0)))) => assert_eq!(want_floor, None, "probe {probe_i}: floor none"),
                     Ok(Some(Some(v))) => assert_eq!(Some(unbox(&mut vm, v)), want_floor, "probe {probe_i}: floor exact"),
                     Ok(_) => assert_eq!(want_floor, None, "probe {probe_i}: floor unresolved"),
-                    other => panic!("floorKey errored — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("floorKey errored — non-vacuous: {}", other.is_err()),
                 }
                 let ck = crate::jdk::call(&mut vm, T, "ceilingKey", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, pv]);
                 match ck {
                     Ok(Some(Some(V::Ref(0)))) => assert_eq!(want_ceil, None, "probe {probe_i}: ceiling none"),
                     Ok(Some(Some(v))) => assert_eq!(Some(unbox(&mut vm, v)), want_ceil, "probe {probe_i}: ceiling exact"),
                     Ok(_) => assert_eq!(want_ceil, None, "probe {probe_i}: ceiling unresolved"),
-                    other => panic!("ceilingKey errored — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("ceilingKey errored — non-vacuous: {}", other.is_err()),
                 }
             }
         }
@@ -30162,12 +30158,12 @@ mod lhfz_probe_tests {
         let ks = crate::jdk::call(&mut vm, LHM, "keySet", "()Ljava/util/Set;", &[m]);
         let set = match ks {
             Ok(Some(Some(v))) => v,
-            other => panic!("keySet unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("keySet unresolved — non-vacuous: {}", other.is_err()),
         };
         let itr = crate::jdk::call(&mut vm, S2, "iterator", "()Ljava/util/Iterator;", &[set]);
         let it = match itr {
             Ok(Some(Some(v))) => v,
-            other => panic!("iterator unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("iterator unresolved — non-vacuous: {}", other.is_err()),
         };
         let mut seen = Vec::new();
         loop {
@@ -30242,7 +30238,6 @@ mod adqfz_probe_tests {
                             }
                         }
                         (Ok(_), None) => {}
-                        (Ok(Some(Some(V::Ref(0)))), None) => {}
                         _ => panic!("step {step}: pollFirst mismatch"),
                     }
                 }
@@ -30257,7 +30252,6 @@ mod adqfz_probe_tests {
                             }
                         }
                         (Ok(_), None) => {}
-                        (Ok(Some(Some(V::Ref(0)))), None) => {}
                         _ => panic!("step {step}: pollLast mismatch"),
                     }
                 }
@@ -30289,12 +30283,12 @@ mod istrm_probe_tests {
         let r = crate::jdk::call(&mut vm, IS, "of", "([I)Ljava/util/stream/IntStream;", &[arr]);
         let strm = match r {
             Ok(Some(Some(v))) => v,
-            other => panic!("IntStream.of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("IntStream.of unresolved — non-vacuous: {}", other.is_err()),
         };
         let s = crate::jdk::call(&mut vm, IS, "sum", "()I", &[strm]);
         match s {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 6, "sum exact"),
-            other => panic!("sum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("sum unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -30306,7 +30300,7 @@ mod cjng_probe_tests {
     /// elements delimited — the string-reduction contract.
     #[test]
     fn probe_collectors_joining_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -30328,17 +30322,17 @@ mod cjng_probe_tests {
         let jr = crate::jdk::call(&mut vm, C, "joining", "(Ljava/lang/CharSequence;)Ljava/util/stream/Collector;", &[d]);
         let coll = match jr {
             Ok(Some(Some(v))) => v,
-            other => panic!("joining unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("joining unresolved — non-vacuous: {}", other.is_err()),
         };
         let sr = crate::jdk::call(&mut vm, AL, "stream", "()Ljava/util/stream/Stream;", &[l]);
         let strm = match sr {
             Ok(Some(Some(v))) => v,
-            other => panic!("stream unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("stream unresolved — non-vacuous: {}", other.is_err()),
         };
         let cr = crate::jdk::call(&mut vm, ST, "collect", "(Ljava/util/stream/Collector;)Ljava/lang/Object;", &[strm, coll]);
         match cr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "x-y", "delimited join"),
-            other => panic!("collect unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("collect unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -30350,7 +30344,7 @@ mod ctl_probe_tests {
     /// size exact, get indexed — the collection-boundary contract.
     #[test]
     fn probe_collectors_tolist_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -30371,12 +30365,12 @@ mod ctl_probe_tests {
         let tr = crate::jdk::call(&mut vm, C, "toList", "()Ljava/util/stream/Collector;", &[]);
         let coll = match tr {
             Ok(Some(Some(v))) => v,
-            other => panic!("toList unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toList unresolved — non-vacuous: {}", other.is_err()),
         };
         let sr = crate::jdk::call(&mut vm, AL, "stream", "()Ljava/util/stream/Stream;", &[l]);
         let strm = match sr {
             Ok(Some(Some(v))) => v,
-            other => panic!("stream unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("stream unresolved — non-vacuous: {}", other.is_err()),
         };
         let cr = crate::jdk::call(&mut vm, ST, "collect", "(Ljava/util/stream/Collector;)Ljava/lang/Object;", &[strm, coll]);
         match cr {
@@ -30384,10 +30378,10 @@ mod ctl_probe_tests {
                 let sz = crate::jdk::call(&mut vm, L, "size", "()I", &[out]);
                 match sz {
                     Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "collected size"),
-                    other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("size unresolved — non-vacuous: {}", other.is_err()),
                 }
             }
-            other => panic!("collect unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("collect unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -30436,12 +30430,12 @@ mod sds_probe_tests {
         let dr = crate::jdk::call(&mut vm, ST, "distinct", "()Ljava/util/stream/Stream;", &[strm]);
         let sd = match dr {
             Ok(Some(Some(v))) => v,
-            other => panic!("distinct unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("distinct unresolved — non-vacuous: {}", other.is_err()),
         };
         let sr2 = crate::jdk::call(&mut vm, ST, "sorted", "()Ljava/util/stream/Stream;", &[sd]);
         let sd2 = match sr2 {
             Ok(Some(Some(v))) => v,
-            other => panic!("sorted unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("sorted unresolved — non-vacuous: {}", other.is_err()),
         };
         let cr = crate::jdk::call(&mut vm, ST, "collect", "(Ljava/util/stream/Collector;)Ljava/lang/Object;", &[sd2, coll]);
         match cr {
@@ -30449,10 +30443,10 @@ mod sds_probe_tests {
                 let sz = crate::jdk::call(&mut vm, L, "size", "()I", &[out]);
                 match sz {
                     Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "distinct size"),
-                    other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("size unresolved — non-vacuous: {}", other.is_err()),
                 }
             }
-            other => panic!("collect unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("collect unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -30480,12 +30474,12 @@ mod optf_probe_tests {
         let r = crate::jdk::call(&mut vm, O, "of", "(Ljava/lang/Object;)Ljava/util/Optional;", &[v]);
         let opt = match r {
             Ok(Some(Some(x))) => x,
-            other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("of unresolved — non-vacuous: {}", other.is_err()),
         };
         let ip = crate::jdk::call(&mut vm, O, "isPresent", "()Z", &[opt]);
         match ip {
             Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), 1, "present"),
-            other => panic!("isPresent unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("isPresent unresolved — non-vacuous: {}", other.is_err()),
         }
         // of(null) must throw NPE — the strict-of contract
         let r2 = crate::jdk::call(&mut vm, O, "of", "(Ljava/lang/Object;)Ljava/util/Optional;", &[V::Ref(0)]);
@@ -30496,10 +30490,10 @@ mod optf_probe_tests {
                 let ie = crate::jdk::call(&mut vm, O, "isPresent", "()Z", &[o]);
                 match ie {
                     Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), 0, "nullable stays empty"),
-                    other => panic!("isPresent unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("isPresent unresolved — non-vacuous: {}", other.is_err()),
                 }
             }
-            other => panic!("ofNullable unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("ofNullable unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }

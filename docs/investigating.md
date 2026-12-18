@@ -60157,3 +60157,9 @@ survives. Lifts the persistence caveat on capacitor verifications
 (iTrack 233, yatoo 240, et al) and unblocks all storage-dependent
 webview apps. Regression sweep pre-fix: gmdice/fossify.math/
 dice.overflow 3/3 pixel-pass on current main.
+
+cont.9192: strict workspace clippy fully green — cargo clippy --fix
+applied ~740 mechanical fixes across probe code, manual cleanup of
+redundant guards, unreachable arms, dead consts, missing #[test]
+attribute on aot_fp_tag_space_no_collision, collapsed match/if-let
+nesting, PI literals, needless range loop. Suite re-verified green.

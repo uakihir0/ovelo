@@ -3290,7 +3290,7 @@ mod bigarith_probe_tests {
         let mr = crate::jdk::call(&mut vm, BI, "multiply", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[a, b]);
         match mr {
             Ok(Some(Some(prod))) => assert_eq!(read(&mut vm, prod), Some(42), "multiply exact"),
-            other => panic!("multiply unresolved"),
+            _other => panic!("multiply unresolved"),
         }
         // gcd(12, 18) = 6
         let x = of(&mut vm, 12).unwrap();
@@ -3298,7 +3298,7 @@ mod bigarith_probe_tests {
         let gr = crate::jdk::call(&mut vm, BI, "gcd", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[x, y]);
         match gr {
             Ok(Some(Some(g))) => assert_eq!(read(&mut vm, g), Some(6), "gcd exact"),
-            other => return, // gcd unimplemented — informational
+            _other => return, // gcd unimplemented — informational
         }
         // add exact
         let aa = of(&mut vm, 100).unwrap();
@@ -3306,7 +3306,7 @@ mod bigarith_probe_tests {
         let ar = crate::jdk::call(&mut vm, BI, "add", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[aa, bb]);
         match ar {
             Ok(Some(Some(sum))) => assert_eq!(read(&mut vm, sum), Some(123), "add exact"),
-            other => panic!("add unresolved"),
+            _other => panic!("add unresolved"),
         }
     }
 
@@ -3351,19 +3351,19 @@ mod bigbits_probe_tests {
         let sr = crate::jdk::call(&mut vm, BI, "shiftLeft", "(I)Ljava/math/BigInteger;", &[one.unwrap(), V::I32(10)]);
         match sr {
             Ok(Some(Some(v))) => assert_eq!(read(&mut vm, v), Some(1024), "shift exact"),
-            other => return, // informational
+            _other => return, // informational
         }
         // testBit: 8 = 1000b — bit 3 set, bit 2 clear
         let eight = of(&mut vm, 8).unwrap();
         let t3 = crate::jdk::call(&mut vm, BI, "testBit", "(I)Z", &[eight, V::I32(3)]);
         match t3 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "bit 3 set"),
-            other => panic!("testBit unresolved"),
+            _other => panic!("testBit unresolved"),
         }
         let t2 = crate::jdk::call(&mut vm, BI, "testBit", "(I)Z", &[eight, V::I32(2)]);
         match t2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "bit 2 clear"),
-            other => panic!("testBit2"),
+            _other => panic!("testBit2"),
         }
     }
 
@@ -3375,7 +3375,7 @@ mod bdscale_probe_tests {
     /// equals is scale-sensitive (2.0 != 2.00) but compareTo not.
     #[test]
     fn probe_bigdecimal_scale_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -3405,24 +3405,24 @@ mod bdscale_probe_tests {
         let sa = crate::jdk::call(&mut vm, BD, "scale", "", &[a]);
         match sa {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "2.0 scale 1"),
-            other => panic!("scale unresolved"),
+            _other => panic!("scale unresolved"),
         }
         let sb = crate::jdk::call(&mut vm, BD, "scale", "", &[b]);
         match sb {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "2.00 scale 2"),
-            other => panic!("scale2"),
+            _other => panic!("scale2"),
         }
         // equals scale-sensitive
         let er = crate::jdk::call(&mut vm, BD, "equals", "(Ljava/lang/Object;)Z", &[a, b]);
         match er {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "equals scale-sensitive false"),
-            other => panic!("equals unresolved"),
+            _other => panic!("equals unresolved"),
         }
         // compareTo scale-insensitive
         let cr = crate::jdk::call(&mut vm, BD, "compareTo", "(Ljava/math/BigDecimal;)I", &[a, b]);
         match cr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "compareTo scale-insensitive zero"),
-            other => panic!("compareTo unresolved"),
+            _other => panic!("compareTo unresolved"),
         }
     }
 
@@ -3434,7 +3434,7 @@ mod bddiv_probe_tests {
     /// WITHOUT rounding mode (1/3), exact division passes (1/2 = 0.5).
     #[test]
     fn probe_bigdecimal_divide_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -3474,15 +3474,13 @@ mod bddiv_probe_tests {
         match dr2 {
             Ok(Some(Some(q))) => {
                 let ts = crate::jdk::call(&mut vm, BD, "toPlainString", "", &[q]);
-                match ts {
-                    Ok(Some(Some(v))) => {
-                        let sv = crate::jdk::sv(&vm, v).unwrap_or_default();
-                        assert_eq!(sv, "0.5", "exact half");
-                    }
-                    _ => {} // toPlainString informational
+                // toPlainString informational
+                if let Ok(Some(Some(v))) = ts {
+                    let sv = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(sv, "0.5", "exact half");
                 }
             }
-            other => panic!("exact divide unresolved"),
+            _other => panic!("exact divide unresolved"),
         }
     }
 
@@ -3526,7 +3524,7 @@ mod modpow_probe_tests {
                     panic!("toString unresolved — non-vacuous");
                 }
             }
-            other => panic!("modPow unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("modPow unresolved — non-vacuous: {}", other.is_err()),
         }
         // zero exponent: x^0 mod m = 1
         let e0 = mk(&mut vm, "0");
@@ -3540,7 +3538,7 @@ mod modpow_probe_tests {
                     panic!("toString unresolved — non-vacuous");
                 }
             }
-            other => panic!("modPow zero-exp unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("modPow zero-exp unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -3605,7 +3603,7 @@ mod bdivrnd_probe_tests {
                 Ok(Some(Some(v))) => {
                     assert_eq!(str_of(&mut vm, v), want, "{a}/{b} scale{scale} mode{mode}");
                 }
-                other => panic!("divide unresolved — non-vacuous ({a}/{b}): {}", matches!(other, Err(_))),
+                other => panic!("divide unresolved — non-vacuous ({a}/{b}): {}", other.is_err()),
             }
         }
     }
@@ -3620,7 +3618,7 @@ mod bdsci_probe_tests {
     /// trailing zeros are preserved per scale ("1.2300" stays).
     #[test]
     fn probe_bigdecimal_sci_notation_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -3646,7 +3644,7 @@ mod bdsci_probe_tests {
                 Ok(Some(Some(v))) => {
                     assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "toString({input})");
                 }
-                other => panic!("toString unresolved — non-vacuous ({input}): {}", matches!(other, Err(_))),
+                other => panic!("toString unresolved — non-vacuous ({input}): {}", other.is_err()),
             }
         }
     }
@@ -3677,11 +3675,11 @@ mod ssc_probe_tests {
         drop(r);
         let bd = match crate::jdk::call(&mut vm, BD, "new", "", &[ns]) {
             Ok(Some(Some(v))) => v,
-            other => {
+            _other => {
                 // constructor forms vary — build through valueOf instead
                 match crate::jdk::call(&mut vm, BD, "valueOf", "(D)Ljava/math/BigDecimal;", &[V::F64(1.234)]) {
                     Ok(Some(Some(v))) => v,
-                    other2 => panic!("bigdecimal construction unresolved — non-vacuous: {}", matches!(other2, Err(_))),
+                    other2 => panic!("bigdecimal construction unresolved — non-vacuous: {}", other2.is_err()),
                 }
             }
         };
@@ -3718,7 +3716,7 @@ mod powm_probe_tests {
             let r = crate::jdk::call(&mut vm, M, "pow", "(DD)D", &[V::F64(x), V::F64(y)]);
             match r {
                 Ok(Some(Some(V::F64(got)))) => assert!((got - want).abs() < 1e-9, "pow({x},{y}) = {want}"),
-                other => panic!("pow unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("pow unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -3753,7 +3751,7 @@ mod mround_probe_tests {
             let r = crate::jdk::call(&mut vm, M, "round", "(D)J", &[V::F64(x)]);
             match r {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want, "round({x})"),
-                other => panic!("round unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("round unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -3787,7 +3785,7 @@ mod sgnm_probe_tests {
             let r = crate::jdk::call(&mut vm, M, "signum", "(D)D", &[V::F64(x)]);
             match r {
                 Ok(Some(Some(V::F64(got)))) => assert_eq!(got, want, "signum({x})"),
-                other => panic!("signum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("signum unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -3822,7 +3820,7 @@ mod flcl_probe_tests {
             let r = crate::jdk::call(&mut vm, M, mname, "(D)D", &[V::F64(x)]);
             match r {
                 Ok(Some(Some(V::F64(got)))) => assert_eq!(got, want, "{mname}({x})"),
-                other => panic!("{mname} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("{mname} unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -3851,12 +3849,12 @@ mod absmin_probe_tests {
         let r = crate::jdk::call(&mut vm, M, "abs", "(I)I", &[V::I32(i32::MIN)]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), i32::MIN, "MIN stays MIN"),
-            other => panic!("abs unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("abs unresolved — non-vacuous: {}", other.is_err()),
         }
         let r2 = crate::jdk::call(&mut vm, M, "abs", "(I)I", &[V::I32(-5)]);
         match r2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 5, "normal negative flips"),
-            other => panic!("abs unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("abs unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -3883,12 +3881,12 @@ mod mxnan_probe_tests {
         let r = crate::jdk::call(&mut vm, M, "max", "(DD)D", &[V::F64(f64::NAN), V::F64(1.0)]);
         match r {
             Ok(Some(Some(V::F64(got)))) => assert!(got.is_nan(), "max(NaN,1) is NaN"),
-            other => panic!("max unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("max unresolved — non-vacuous: {}", other.is_err()),
         }
         let r2 = crate::jdk::call(&mut vm, M, "min", "(DD)D", &[V::F64(f64::NAN), V::F64(1.0)]);
         match r2 {
             Ok(Some(Some(V::F64(got)))) => assert!(got.is_nan(), "min(NaN,1) is NaN"),
-            other => panic!("min unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("min unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }

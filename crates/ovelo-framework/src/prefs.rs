@@ -497,7 +497,7 @@ mod prefs_roundtrip_fuzz_tests {
         for round in 0..30 {
             let mut map = HashMap::new();
             let nkeys = 1 + rng() as usize % 5;
-            for k in 0..nkeys {
+            for _k in 0..nkeys {
                 let klen = 1 + rng() as usize % 6;
                 let key: String = (0..klen).map(|_| pool[(rng() as usize) % pool.len()]).collect();
                 if key.trim().is_empty() {

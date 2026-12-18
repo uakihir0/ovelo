@@ -701,7 +701,7 @@ mod insn_mutation_fuzz_tests {
         // and a mis-sized format table would panic indexing.
         for op in 0..=255u16 {
             let mut stream = vec![op];
-            stream.extend(std::iter::repeat(0u16).take(64));
+            stream.extend(std::iter::repeat_n(0u16, 64));
             let _ = decode_all(&stream);
         }
     }

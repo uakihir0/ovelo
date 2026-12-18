@@ -4462,7 +4462,7 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             let v = if name == "plus" { d.saturating_add(other) } else { d.saturating_sub(other) };
             Some(Some(host(vm, class, HostState::Millis(v))))
         }
-        ("Ljava/time/Duration;", "getSeconds" | "toSeconds") => {
+        ("Ljava/time/Duration;", "toSeconds") => {
             Some(Some(V::I64(millis_of(vm, args[0]).div_euclid(1000))))
         }
         ("Ljava/time/Duration;", "toNanos") => {
@@ -11660,7 +11660,7 @@ mod monthday_probe_tests {
             let vr = crate::jdk::call(&mut vm, MD, "isValidYear", "(I)Z", &[md, V::I32(year)]);
             match vr {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "feb29 valid in {year}"),
-                other => panic!("isValidYear unresolved {year}"),
+                _other => panic!("isValidYear unresolved {year}"),
             }
         }
     }
@@ -11706,7 +11706,7 @@ mod ltarith_probe_tests {
                     _ => panic!("getMinute"),
                 }
             }
-            other => panic!("plusHours unresolved"),
+            _other => panic!("plusHours unresolved"),
         }
         // minusHours(1) from 23:30 → 22:30
         let or2 = crate::jdk::call(&mut vm, LT2, "of", "(II)Ljava/time/LocalTime;", &[V::I32(23), V::I32(30)]);
@@ -11829,7 +11829,7 @@ mod dur2_probe_tests {
         let inr = crate::jdk::call(&mut vm, D, "isNegative", "", &[d2]);
         match inr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "negative detected"),
-            other => {} // method may not exist
+            _other => {} // method may not exist
         }
         // abs
         let ar = crate::jdk::call(&mut vm, D, "abs", "", &[d2]);
@@ -11841,7 +11841,7 @@ mod dur2_probe_tests {
                     _ => panic!("getSeconds2"),
                 }
             }
-            other => {} // abs may not exist — not fatal
+            _other => {} // abs may not exist — not fatal
         }
     }
 
@@ -11874,12 +11874,12 @@ mod durneg_probe_tests {
         let sr = crate::jdk::call(&mut vm, D, "getSeconds", "", &[d]);
         match sr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), -2, "negative normalization floor"),
-            other => panic!("getSeconds unresolved"),
+            _other => panic!("getSeconds unresolved"),
         }
         let nr = crate::jdk::call(&mut vm, D, "getNano", "", &[d]);
         match nr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 500_000_000, "nanos non-negative"),
-            other => panic!("getNano unresolved"),
+            _other => panic!("getNano unresolved"),
         }
     }
 
@@ -11912,7 +11912,7 @@ mod instarith_probe_tests {
         let mr = crate::jdk::call(&mut vm, I, "toEpochMilli", "", &[inst]);
         match mr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 1_000_000, "epoch milli conversion"),
-            other => panic!("toEpochMilli unresolved"),
+            _other => panic!("toEpochMilli unresolved"),
         }
         // plusSeconds(500) → epoch 1_500_000 ms
         let or2 = crate::jdk::call(&mut vm, I, "ofEpochSecond", "(J)Ljava/time/Instant;", &[V::I64(1000)]);
@@ -11929,7 +11929,7 @@ mod instarith_probe_tests {
                     _ => panic!("milli2"),
                 }
             }
-            other => panic!("plusSeconds unresolved"),
+            _other => panic!("plusSeconds unresolved"),
         }
         // minusSeconds(1500) from 1000 → negative epoch -500000
         let or3 = crate::jdk::call(&mut vm, I, "ofEpochSecond", "(J)Ljava/time/Instant;", &[V::I64(1000)]);
@@ -11946,7 +11946,7 @@ mod instarith_probe_tests {
                     _ => panic!("milli3"),
                 }
             }
-            other => panic!("minusSeconds unresolved"),
+            _other => panic!("minusSeconds unresolved"),
         }
     }
 
@@ -11974,23 +11974,20 @@ mod ltwrap_probe_tests {
         let cr = crate::jdk::call(&mut vm, LT, "of", "(II)Ljava/time/LocalTime;", &[V::I32(23), V::I32(30)]);
         let t = match cr {
             Ok(Some(Some(v))) => v,
-            other => return, // unresolved informational
+            _other => return, // unresolved informational
         };
         let pr = crate::jdk::call(&mut vm, LT, "plusHours", "(J)Ljava/time/LocalTime;", &[t, V::I64(2)]);
-        match pr {
-            Ok(Some(Some(t2))) => {
-                let hr = crate::jdk::call(&mut vm, LT, "getHour", "", &[t2]);
-                match hr {
-                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "23+2 wraps to 1"),
-                    other => panic!("getHour unresolved"),
-                }
-                let mr = crate::jdk::call(&mut vm, LT, "getMinute", "", &[t2]);
-                match mr {
-                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 30, "minute preserved"),
-                    other => panic!("getMinute unresolved"),
-                }
+        if let Ok(Some(Some(t2))) = pr {
+            let hr = crate::jdk::call(&mut vm, LT, "getHour", "", &[t2]);
+            match hr {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "23+2 wraps to 1"),
+                _other => panic!("getHour unresolved"),
             }
-            _ => {}
+            let mr = crate::jdk::call(&mut vm, LT, "getMinute", "", &[t2]);
+            match mr {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 30, "minute preserved"),
+                _other => panic!("getMinute unresolved"),
+            }
         }
     }
 
@@ -12044,27 +12041,27 @@ mod ldroll_probe_tests {
         let pr = crate::jdk::call(&mut vm, LD, "plusDays", "(J)Ljava/time/LocalDate;", &[jan31, V::I64(1)]);
         match pr {
             Ok(Some(Some(d2))) => assert_eq!(read(&mut vm, d2), (2024, 2, 1), "month rollover"),
-            other => panic!("plusDays unresolved"),
+            _other => panic!("plusDays unresolved"),
         }
         // 2024-02-28 +1 = Feb 29 (leap); 2023-02-28 +1 = Mar 1
         let leap = of(&mut vm, 2024, 2, 28).unwrap();
         let pr2 = crate::jdk::call(&mut vm, LD, "plusDays", "(J)Ljava/time/LocalDate;", &[leap, V::I64(1)]);
         match pr2 {
             Ok(Some(Some(d3))) => assert_eq!(read(&mut vm, d3), (2024, 2, 29), "leap feb 29"),
-            other => panic!("plusDays2"),
+            _other => panic!("plusDays2"),
         }
         let nonleap = of(&mut vm, 2023, 2, 28).unwrap();
         let pr3 = crate::jdk::call(&mut vm, LD, "plusDays", "(J)Ljava/time/LocalDate;", &[nonleap, V::I64(1)]);
         match pr3 {
             Ok(Some(Some(d4))) => assert_eq!(read(&mut vm, d4), (2023, 3, 1), "nonleap rolls to march"),
-            other => panic!("plusDays3"),
+            _other => panic!("plusDays3"),
         }
         // year wrap: 2024-12-31 +1 = 2025-01-01
         let ny = of(&mut vm, 2024, 12, 31).unwrap();
         let pr4 = crate::jdk::call(&mut vm, LD, "plusDays", "(J)Ljava/time/LocalDate;", &[ny, V::I64(1)]);
         match pr4 {
             Ok(Some(Some(d5))) => assert_eq!(read(&mut vm, d5), (2025, 1, 1), "year wrap"),
-            other => panic!("plusDays4"),
+            _other => panic!("plusDays4"),
         }
     }
 
@@ -12116,13 +12113,13 @@ mod pclamp_probe_tests {
         let pr = crate::jdk::call(&mut vm, LD, "plusMonths", "(J)Ljava/time/LocalDate;", &[j31.unwrap(), V::I64(1)]);
         match pr {
             Ok(Some(Some(d2))) => assert_eq!(read(&mut vm, d2), (2024, 2, 29), "leap clamp to 29"),
-            other => panic!("plusMonths unresolved"),
+            _other => panic!("plusMonths unresolved"),
         }
         let j31b = of(&mut vm, 2023, 1, 31).unwrap();
         let pr2 = crate::jdk::call(&mut vm, LD, "plusMonths", "(J)Ljava/time/LocalDate;", &[j31b, V::I64(1)]);
         match pr2 {
             Ok(Some(Some(d3))) => assert_eq!(read(&mut vm, d3), (2023, 2, 28), "nonleap clamp to 28"),
-            other => panic!("plusMonths2"),
+            _other => panic!("plusMonths2"),
         }
     }
 
@@ -12254,12 +12251,12 @@ mod dbet_probe_tests {
         let daysr = crate::jdk::call(&mut vm, CU, "valueOf", "(Ljava/lang/String;)Ljava/time/temporal/ChronoUnit;", &[dj]);
         let days = match daysr {
             Ok(Some(Some(v))) => v,
-            other => return, // enum lane informational
+            _other => return, // enum lane informational
         };
         let br = crate::jdk::call(&mut vm, CU, "between", "(Ljava/time/temporal/Temporal;Ljava/time/temporal/Temporal;)J", &[days, a.unwrap(), b]);
         match br {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as i64, 30, "jan span 30 days"),
-            other => panic!("between unresolved"),
+            _other => panic!("between unresolved"),
         }
     }
 
@@ -12296,13 +12293,13 @@ mod iep_probe_tests {
         let tm = crate::jdk::call(&mut vm, I, "toEpochMilli", "", &[epoch.unwrap()]);
         match tm {
             Ok(Some(Some(v))) => assert_eq!(match v { V::I64(x) => x, other => crate::jdk::i32v(other) as i64 }, 0, "epoch zero"),
-            other => panic!("toEpochMilli unresolved"),
+            _other => panic!("toEpochMilli unresolved"),
         }
         let neg = oem(&mut vm, -1000).unwrap();
         let tm2 = crate::jdk::call(&mut vm, I, "toEpochMilli", "", &[neg]);
         match tm2 {
             Ok(Some(Some(v))) => assert_eq!(match v { V::I64(x) => x, other => crate::jdk::i32v(other) as i64 }, -1000, "negative exact"),
-            other => panic!("toEpochMilli2"),
+            _other => panic!("toEpochMilli2"),
         }
     }
 
@@ -12330,12 +12327,12 @@ mod ldt_probe_tests {
         let cr = crate::jdk::call(&mut vm, LDT, "of", "(IIIII)Ljava/time/LocalDateTime;", &[V::I32(2024), V::I32(1), V::I32(15), V::I32(10), V::I32(30)]);
         let dt = match cr {
             Ok(Some(Some(v))) => v,
-            other => return, // informational pass
+            _other => return, // informational pass
         };
         let hr = crate::jdk::call(&mut vm, LDT, "getHour", "", &[dt]);
         match hr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 10, "hour exact"),
-            other => panic!("getHour unresolved"),
+            _other => panic!("getHour unresolved"),
         }
         // plusMinutes(45) crosses hour: 10:30 + 45m = 11:15
         let pr = crate::jdk::call(&mut vm, LDT, "plusMinutes", "(J)Ljava/time/LocalDateTime;", &[dt, V::I64(45)]);
@@ -12350,7 +12347,7 @@ mod ldt_probe_tests {
                     _ => panic!("read unresolved"),
                 }
             }
-            other => panic!("plusMinutes unresolved"),
+            _other => panic!("plusMinutes unresolved"),
         }
     }
 
@@ -12389,18 +12386,18 @@ mod instcmp_probe_tests {
         let cr = crate::jdk::call(&mut vm, I, "compareTo", "(Ljava/time/Instant;)I", &[a, b]);
         match cr {
             Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "earlier before later"),
-            other => panic!("compareTo unresolved"),
+            _other => panic!("compareTo unresolved"),
         }
         let cr2 = crate::jdk::call(&mut vm, I, "compareTo", "(Ljava/time/Instant;)I", &[b, a]);
         match cr2 {
             Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) > 0, "later after earlier"),
-            other => panic!("compareTo2"),
+            _other => panic!("compareTo2"),
         }
         let a2 = oem(&mut vm, 1000).unwrap();
         let cr3 = crate::jdk::call(&mut vm, I, "compareTo", "(Ljava/time/Instant;)I", &[a, a2]);
         match cr3 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "equal zero"),
-            other => panic!("compareTo3"),
+            _other => panic!("compareTo3"),
         }
     }
 
@@ -12427,13 +12424,13 @@ mod period_probe_tests {
         let cr = crate::jdk::call(&mut vm, P, "of", "(III)Ljava/time/Period;", &[V::I32(1), V::I32(2), V::I32(3)]);
         let p = match cr {
             Ok(Some(Some(v))) => v,
-            other => return, // informational pass
+            _other => return, // informational pass
         };
         for (getter, want) in [("getYears", 1), ("getMonths", 2), ("getDays", 3)] {
             let gr = crate::jdk::call(&mut vm, P, getter, "", &[p]);
             match gr {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "{getter} exact"),
-                other => panic!("{getter} unresolved"),
+                _other => panic!("{getter} unresolved"),
             }
         }
     }
@@ -12477,22 +12474,16 @@ mod durar_probe_tests {
                 match mr {
                     Ok(Some(Some(V::I64(ms)))) => assert_eq!(ms, 1500, "plus exact"),
                     Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1500, "plus"),
-                    other => panic!("toMillis unresolved"),
+                    _other => panic!("toMillis unresolved"),
                 }
             }
-            other => panic!("plus unresolved"),
+            _other => panic!("plus unresolved"),
         }
         // minus
         let mr2 = crate::jdk::call(&mut vm, D, "minus", "(Ljava/time/Duration;)Ljava/time/Duration;", &[a, b]);
-        match mr2 {
-            Ok(Some(Some(d))) => {
-                let t2 = crate::jdk::call(&mut vm, D, "toMillis", "", &[d]);
-                match t2 {
-                    Ok(Some(Some(V::I64(ms)))) => assert_eq!(ms, 500, "minus exact"),
-                    _ => {}
-                }
-            }
-            _ => {}
+        if let Ok(Some(Some(d))) = mr2 {
+            let t2 = crate::jdk::call(&mut vm, D, "toMillis", "", &[d]);
+            if let Ok(Some(Some(V::I64(ms)))) = t2 { assert_eq!(ms, 500, "minus exact") }
         }
     }
 
@@ -12528,11 +12519,11 @@ mod calroll_probe_tests {
         let _ = crate::jdk::call(&mut vm, CAL, "roll", "(II)V", &[cal, V::I32(5), V::I32(1)]);
         let day = match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal, V::I32(5)]) {
             Ok(Some(Some(v))) => crate::jdk::i32v(v),
-            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("get unresolved — non-vacuous: {}", other.is_err()),
         };
         let month = match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal, V::I32(2)]) {
             Ok(Some(Some(v))) => crate::jdk::i32v(v),
-            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("get unresolved — non-vacuous: {}", other.is_err()),
         };
         assert_eq!((month, day), (0, 1), "roll wraps within month: still January, day 1");
         // isolation: verify the 3-arg set(III) composition itself — a
@@ -12542,15 +12533,15 @@ mod calroll_probe_tests {
         let _ = crate::jdk::call(&mut vm, CAL, "set", "(III)V", &[cal3, V::I32(2024), V::I32(2), V::I32(15)]);
         let y3 = match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal3, V::I32(1)]) {
             Ok(Some(Some(v))) => crate::jdk::i32v(v),
-            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("get unresolved — non-vacuous: {}", other.is_err()),
         };
         let m3 = match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal3, V::I32(2)]) {
             Ok(Some(Some(v))) => crate::jdk::i32v(v),
-            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("get unresolved — non-vacuous: {}", other.is_err()),
         };
         let d3 = match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal3, V::I32(5)]) {
             Ok(Some(Some(v))) => crate::jdk::i32v(v),
-            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("get unresolved — non-vacuous: {}", other.is_err()),
         };
         assert_eq!((y3, m3, d3), (2024, 2, 15), "set(III) composition round trip");
     }
@@ -12564,7 +12555,7 @@ mod durparse_probe_tests {
     /// ISO component arithmetic schedulers depend on.
     #[test]
     fn probe_duration_parse_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -12588,10 +12579,10 @@ mod durparse_probe_tests {
                     let sr = crate::jdk::call(&mut vm, D, "getSeconds", "()J", &[d]);
                     match sr {
                         Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want_secs, "parse({input})"),
-                        other => panic!("getSeconds unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        other => panic!("getSeconds unresolved — non-vacuous: {}", other.is_err()),
                     }
                 }
-                other => panic!("parse unresolved — non-vacuous ({input}): {}", matches!(other, Err(_))),
+                other => panic!("parse unresolved — non-vacuous ({input}): {}", other.is_err()),
             }
         }
     }
@@ -12605,7 +12596,7 @@ mod perparse_probe_tests {
     /// (the M-means-months-before-T trap).
     #[test]
     fn probe_period_parse_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -12625,11 +12616,11 @@ mod perparse_probe_tests {
                     let gr = crate::jdk::call(&mut vm, P, mname, "()I", &[per]);
                     match gr {
                         Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want, "P1Y2M3D {mname}"),
-                        other => panic!("{mname} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        other => panic!("{mname} unresolved — non-vacuous: {}", other.is_err()),
                     }
                 }
             }
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         }
         // weeks form
         let js2 = crate::jdk::jstr(&mut vm, "P2W");
@@ -12639,10 +12630,10 @@ mod perparse_probe_tests {
                 let gr = crate::jdk::call(&mut vm, P, "getDays", "()I", &[per]);
                 match gr {
                     Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 14, "P2W is 14 days"),
-                    other => panic!("getDays unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("getDays unresolved — non-vacuous: {}", other.is_err()),
                 }
             }
-            other => panic!("parse(P2W) unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse(P2W) unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -12655,7 +12646,7 @@ mod ldparse_probe_tests {
     /// the most common temporal entry points in apps.
     #[test]
     fn probe_localdate_iso_parse_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -12675,11 +12666,11 @@ mod ldparse_probe_tests {
                     let gr = crate::jdk::call(&mut vm, LD, mname, "()I", &[d]);
                     match gr {
                         Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want, "2024-06-15 {mname}"),
-                        other => panic!("{mname} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        other => panic!("{mname} unresolved — non-vacuous: {}", other.is_err()),
                     }
                 }
             }
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         }
         const LDT: &str = "Ljava/time/LocalDateTime;";
         let js2 = crate::jdk::jstr(&mut vm, "2024-06-15T10:30:45");
@@ -12690,11 +12681,11 @@ mod ldparse_probe_tests {
                     let gr = crate::jdk::call(&mut vm, LDT, mname, "()I", &[d]);
                     match gr {
                         Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want, "T10:30:45 {mname}"),
-                        other => panic!("{mname} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        other => panic!("{mname} unresolved — non-vacuous: {}", other.is_err()),
                     }
                 }
             }
-            other => panic!("ldt parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("ldt parse unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -12707,7 +12698,7 @@ mod ymparse_probe_tests {
     /// remaining java.time parse surface.
     #[test]
     fn probe_partial_date_parse_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -12718,9 +12709,8 @@ mod ymparse_probe_tests {
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        for (class, input, mname, want) in [
-            ("Ljava/time/Year;", "2024", "getValue", 2024i64),
-        ] {
+        {
+            let (class, input, mname, want) = ("Ljava/time/Year;", "2024", "getValue", 2024i64);
             let js = crate::jdk::jstr(&mut vm, input);
             let sig = format!("(Ljava/lang/CharSequence;){}", class);
             let r = crate::jdk::call(&mut vm, class, "parse", &sig, &[js]);
@@ -12729,10 +12719,10 @@ mod ymparse_probe_tests {
                     let gr = crate::jdk::call(&mut vm, class, mname, "()I", &[d]);
                     match gr {
                         Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want, "{class} parse({input})"),
-                        other => panic!("{mname} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        other => panic!("{mname} unresolved — non-vacuous: {}", other.is_err()),
                     }
                 }
-                other => panic!("{class}.parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("{class}.parse unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -12745,7 +12735,7 @@ mod zoparse_probe_tests {
     /// negative with minutes, "Z" is zero — the ISO offset forms.
     #[test]
     fn probe_zoneoffset_parse_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -12768,10 +12758,10 @@ mod zoparse_probe_tests {
                     let gr = crate::jdk::call(&mut vm, ZO, "getTotalSeconds", "()I", &[z]);
                     match gr {
                         Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want, "parse({input})"),
-                        other => panic!("getTotalSeconds unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        other => panic!("getTotalSeconds unresolved — non-vacuous: {}", other.is_err()),
                     }
                 }
-                other => panic!("parse unresolved — non-vacuous ({input}): {}", matches!(other, Err(_))),
+                other => panic!("parse unresolved — non-vacuous ({input}): {}", other.is_err()),
             }
         }
     }
@@ -12785,7 +12775,7 @@ mod zdtparse_probe_tests {
     /// exactly — the most common wire-temporal entry points.
     #[test]
     fn probe_zoned_iso_parse_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -12804,10 +12794,10 @@ mod zdtparse_probe_tests {
                 let gr = crate::jdk::call(&mut vm, ODT, "getHour", "()I", &[d]);
                 match gr {
                     Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 10, "wall hour preserved"),
-                    other => panic!("getHour unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("getHour unresolved — non-vacuous: {}", other.is_err()),
                 }
             }
-            other => panic!("odt parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("odt parse unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -12819,7 +12809,7 @@ mod zfullparse_probe_tests {
     /// the offset-bearing zoned form apps receive from servers.
     #[test]
     fn probe_zoned_full_iso_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -12838,10 +12828,10 @@ mod zfullparse_probe_tests {
                 let gr = crate::jdk::call(&mut vm, ZDT, "getHour", "()I", &[d]);
                 match gr {
                     Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 10, "wall hour preserved in zoned parse"),
-                    other => panic!("getHour unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("getHour unresolved — non-vacuous: {}", other.is_err()),
                 }
             }
-            other => panic!("zdt parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("zdt parse unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -12873,7 +12863,7 @@ mod actmax_probe_tests {
         let r = crate::jdk::call(&mut vm, C, "getActualMaximum", "(I)I", &[gc, V::I32(5)]); // DAY_OF_MONTH = 5
         match r {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 28, "feb common-year actual max 28"),
-            other => panic!("getActualMaximum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getActualMaximum unresolved — non-vacuous: {}", other.is_err()),
         }
         // leap year 2024 Feb — 29
         let gc2 = crate::jdk::host(&mut vm, G, crate::value::HostState::Empty);
@@ -12881,7 +12871,7 @@ mod actmax_probe_tests {
         let r2 = crate::jdk::call(&mut vm, C, "getActualMaximum", "(I)I", &[gc2, V::I32(5)]);
         match r2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 29, "feb leap-year actual max 29"),
-            other => panic!("getActualMaximum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getActualMaximum unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -12913,14 +12903,14 @@ mod fdow_probe_tests {
         let r = crate::jdk::call(&mut vm, C, "getFirstDayOfWeek", "()I", &[gc]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "default first day sunday"),
-            other => panic!("getFirstDayOfWeek unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getFirstDayOfWeek unresolved — non-vacuous: {}", other.is_err()),
         }
         // set monday — round trip
         let _ = crate::jdk::call(&mut vm, C, "setFirstDayOfWeek", "(I)V", &[gc, V::I32(2)]);
         let r2 = crate::jdk::call(&mut vm, C, "getFirstDayOfWeek", "()I", &[gc]);
         match r2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "monday round trip"),
-            other => panic!("getFirstDayOfWeek unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getFirstDayOfWeek unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -12956,7 +12946,7 @@ mod woy_probe_tests {
                 assert!((1..=53).contains(&w), "week plausible: {w}");
                 assert!((20..=35).contains(&w), "mid-year week range: {w}");
             }
-            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("get unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -12969,7 +12959,7 @@ mod dtfp_probe_tests {
     /// order with literals verbatim.
     #[test]
     fn probe_datetimeformatter_pattern_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -12986,13 +12976,13 @@ mod dtfp_probe_tests {
         let r = crate::jdk::call(&mut vm, DTF, "ofPattern", "(Ljava/lang/String;)Ljava/time/format/DateTimeFormatter;", &[ps]);
         let fmt = match r {
             Ok(Some(Some(v))) => v,
-            other => panic!("ofPattern unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("ofPattern unresolved — non-vacuous: {}", other.is_err()),
         };
         let ld = crate::jdk::host(&mut vm, LD, crate::value::HostState::Millis(crate::jdk::time::civil_ms(2024, 6, 15)));
         let fr = crate::jdk::call(&mut vm, DTF, "format", "(Ljava/time/temporal/TemporalAccessor;)Ljava/lang/String;", &[fmt, ld]);
         match fr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "2024/06/15", "custom pattern formats"),
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }

@@ -2179,7 +2179,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                 let h = lane_str_handle(vm, raw[0] as u32);
                 let ascii_lower = match vm.heap.get(h) {
                     Some(Obj::Str(t)) => {
-                        t.bytes().all(|b| b < 0x80 && !(b'A'..=b'Z').contains(&b))
+                        t.bytes().all(|b: u8| b < 0x80 && !b.is_ascii_uppercase())
                     }
                     _ => false,
                 };
@@ -56268,6 +56268,7 @@ mod aot_invoke_tests {
         assert!(vm.aot_fp_lane_hits.get() >= 8, "atomic write lanes must hit: {}", vm.aot_fp_lane_hits.get());
     }
 
+    #[test]
     fn aot_fp_tag_space_no_collision() {
         let tuples: [(&str, &str, &str, &[&str], bool); 10] = [
             ("Lkotlinx/coroutines/flow/StateFlowImpl;", "getValue", "Ljava/lang/Object;", &[], true),

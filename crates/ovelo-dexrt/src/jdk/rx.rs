@@ -469,12 +469,12 @@ fn uclass_hit(k: u8, c: char) -> bool {
         b'6' => in_ranges(&PO_RANGES, c),
         b'7' => in_ranges(&PS_RANGES, c),
         b'8' => in_ranges(&SC_RANGES, c),
-        0x81 => in_ranges(&LATIN_RANGES, c),
-        0x82 => in_ranges(&GREEK_RANGES, c),
-        0x83 => in_ranges(&CYRILLIC_RANGES, c),
-        0x84 => in_ranges(&HIRAGANA_RANGES, c),
-        0x85 => in_ranges(&KATAKANA_RANGES, c),
-        0x86 => in_ranges(&HAN_RANGES, c),
+        0x81 => in_ranges(LATIN_RANGES, c),
+        0x82 => in_ranges(GREEK_RANGES, c),
+        0x83 => in_ranges(CYRILLIC_RANGES, c),
+        0x84 => in_ranges(HIRAGANA_RANGES, c),
+        0x85 => in_ranges(KATAKANA_RANGES, c),
+        0x86 => in_ranges(HAN_RANGES, c),
         // javaWhitespace — java.lang.Character.isWhitespace: ASCII
         // controls \u0009-\u000D and \u001C-\u001F, space, and the
         // Unicode space separators EXCLUDING the non-breaking ones.
@@ -1002,7 +1002,7 @@ impl<'a> Parser<'a> {
                     let mut ml_delta: Option<bool> = None;
                     let mut dotall_delta: Option<bool> = None;
                     let mut unix_delta: Option<bool> = None;
-                    let mut uni_delta: Option<bool> = None;
+                    let uni_delta: Option<bool> = None;
                     let mut flags_ok = false;
                     let mut j = self.i;
                     let mut saw_flag = false;

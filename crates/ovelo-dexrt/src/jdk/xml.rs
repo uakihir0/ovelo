@@ -2172,11 +2172,9 @@ fn walk_steps(vm: &Vm, h: u32, steps: &[(bool, String)], found: &mut Vec<V>, dep
     }
     let (desc, name) = &steps[0];
     if name == ".." {
-        if let Some((_, _, _, _, _, parent, _)) = dom_parts(vm, h) {
-            if let V::Ref(ph) = parent {
-                if ph != 0 {
-                    walk_steps(vm, ph, &steps[1..], found, depth + 1);
-                }
+        if let Some((_, _, _, _, _, V::Ref(ph), _)) = dom_parts(vm, h) {
+            if ph != 0 {
+                walk_steps(vm, ph, &steps[1..], found, depth + 1);
             }
         }
         return;
@@ -2323,11 +2321,9 @@ fn walk_child_axis(vm: &Vm, h: u32, segs: &[String], found: &mut Vec<V>, depth: 
     // parent axis: `..` steps up exactly one level — real-world xpaths
     // navigate sibling subtrees through the parent. Ref(0)/none stops.
     if segs[0] == ".." {
-        if let Some((_, _, _, _, _, parent, _)) = dom_parts(vm, h) {
-            if let V::Ref(ph) = parent {
-                if ph != 0 {
-                    walk_child_axis(vm, ph, &segs[1..], found, depth + 1);
-                }
+        if let Some((_, _, _, _, _, V::Ref(ph), _)) = dom_parts(vm, h) {
+            if ph != 0 {
+                walk_child_axis(vm, ph, &segs[1..], found, depth + 1);
             }
         }
         return;
@@ -2640,7 +2636,7 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                         if parts.len() == 2 {
                             let hay = parts[0].trim().trim_matches(|c| c == '\'' || c == '"').to_string();
                             let needle = parts[1].trim().trim_matches(|c| c == '\'' || c == '"');
-                            if let Some(i) = hay.find(&needle) {
+                            if let Some(i) = hay.find(needle) {
                                 let out = if before { &hay[..i] } else { &hay[i + needle.len()..] };
                                 return Ok(Some(Some(crate::jdk::jstr(vm, out))));
                             }
@@ -4110,6 +4106,8 @@ mod dom_write_probe_tests {
     /// had no path.
     #[test]
     fn probe_dom_write() {
+        const DOC: &str = "Lorg/w3c/dom/Document;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -4122,9 +4120,7 @@ mod dom_write_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
         const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
-        const DOC: &str = "Lorg/w3c/dom/Document;";
-        const EL: &str = "Lorg/w3c/dom/Element;";
-        const NODE: &str = "Lorg/w3c/dom/Node;";
+                        const NODE: &str = "Lorg/w3c/dom/Node;";
         const TF: &str = "Ljavax/xml/transform/TransformerFactory;";
         const TR: &str = "Ljavax/xml/transform/Transformer;";
         const DSRC: &str = "Ljavax/xml/transform/dom/DOMSource;";
@@ -4203,6 +4199,7 @@ mod dom_clone_probe_tests {
     /// importNode batch.
     #[test]
     fn probe_dom_clone_and_compare() {
+        const EL: &str = "Lorg/w3c/dom/Element;";
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -4214,8 +4211,7 @@ mod dom_clone_probe_tests {
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
-        const EL: &str = "Lorg/w3c/dom/Element;";
-        let builder = host(&mut vm, DB, HostState::Empty);
+                let builder = host(&mut vm, DB, HostState::Empty);
         let doc = match crate::jdk::call(&mut vm, DB, "newDocument", "", &[builder]) {
             Ok(Some(Some(x))) => x,
             _ => panic!("newDocument unresolved"),
@@ -4327,6 +4323,7 @@ mod dom_clone_probe_tests {
     /// xml declaration by default, indent=yes enables pretty-printing.
     #[test]
     fn probe_transformer_output_properties() {
+        const EL: &str = "Lorg/w3c/dom/Element;";
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -4370,8 +4367,7 @@ mod dom_clone_probe_tests {
             Ok(Some(Some(x))) => x,
             _ => panic!(),
         };
-        const EL: &str = "Lorg/w3c/dom/Element;";
-        let _ = crate::jdk::call(&mut vm, EL, "appendChild", "", &[root, child]);
+                let _ = crate::jdk::call(&mut vm, EL, "appendChild", "", &[root, child]);
         let _ = crate::jdk::call(&mut vm, "Lorg/w3c/dom/Document;", "appendChild", "", &[doc, root]);
         // wrap in source/result shells
         let source = host(&mut vm, "Ljavax/xml/transform/dom/DOMSource;", HostState::Empty);
@@ -4597,6 +4593,7 @@ mod dom_roundtrip_fuzz_tests {
     /// nesting intact.
     #[test]
     fn fuzz_dom_serialize_reparse() {
+        const DOC: &str = "Lorg/w3c/dom/Document;";
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -4610,8 +4607,7 @@ mod dom_roundtrip_fuzz_tests {
             let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes.clone()).unwrap()).unwrap();
             const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
             const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
-            const DOC: &str = "Lorg/w3c/dom/Document;";
-            let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+                        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
                 Ok(Some(Some(x))) => x,
                 _ => panic!("dbf"),
             };
@@ -5034,6 +5030,8 @@ mod xml_escape_probe_tests {
     /// serialize to entities; reparse recovers the literal characters.
     #[test]
     fn probe_xml_escape_roundtrip() {
+        const DOC: &str = "Lorg/w3c/dom/Document;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -5046,9 +5044,7 @@ mod xml_escape_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
         const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
-        const EL: &str = "Lorg/w3c/dom/Element;";
-        const DOC: &str = "Lorg/w3c/dom/Document;";
-        const TRF: &str = "Ljavax/xml/transform/TransformerFactory;";
+                        const TRF: &str = "Ljavax/xml/transform/TransformerFactory;";
         const TR: &str = "Ljavax/xml/transform/Transformer;";
         let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
             Ok(Some(Some(x))) => x,
@@ -5166,6 +5162,8 @@ mod xmlroot_probe_tests {
     /// tag name — the happy-path smoke for the whole lane.
     #[test]
     fn probe_xml_root_oracle() {
+        const DOC: &str = "Lorg/w3c/dom/Document;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
         use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -5179,20 +5177,18 @@ mod xmlroot_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
         const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
-        const DOC: &str = "Lorg/w3c/dom/Document;";
-        const EL: &str = "Lorg/w3c/dom/Element;";
-        // factory -> builder -> parse
+                        // factory -> builder -> parse
         let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
         let fac = match fr {
             Ok(Some(Some(v))) => v,
-            other => return, // informational pass
+            _other => return, // informational pass
         };
         let br = crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "()Ljavax/xml/parsers/DocumentBuilder;", &[fac]);
         let b = match br {
             Ok(Some(Some(v))) => v,
-            other => return,
+            _other => return,
         };
-        let xml = crate::jdk::jstr(&mut vm, "<root><child/></root>");
+        let _xml = crate::jdk::jstr(&mut vm, "<root><child/></root>");
         let arr = crate::jdk::arr(&mut vm, "B", xml_bytes().iter().map(|x| V::I32(*x as i8 as i32)).collect());
         fn xml_bytes() -> &'static [u8] {
             b"<root><child/></root>"
@@ -5203,17 +5199,17 @@ mod xmlroot_probe_tests {
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
         let doc = match pr {
             Ok(Some(Some(v))) => v,
-            other => return,
+            _other => return,
         };
         let er = crate::jdk::call(&mut vm, DOC, "getDocumentElement", "()Lorg/w3c/dom/Element;", &[doc]);
         let el = match er {
             Ok(Some(Some(v))) => v,
-            other => panic!("root element unresolved"),
+            _other => panic!("root element unresolved"),
         };
         let tr = crate::jdk::call(&mut vm, EL, "getTagName", "()Ljava/lang/String;", &[el]);
         match tr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "root", "root tag exact"),
-            other => panic!("tagName unresolved"),
+            _other => panic!("tagName unresolved"),
         }
     }
 
@@ -5225,6 +5221,8 @@ mod xmlattr_probe_tests {
     /// decoded (&amp; &lt; &gt;), absent returns empty string.
     #[test]
     fn probe_xml_attr_oracle() {
+        const DOC: &str = "Lorg/w3c/dom/Document;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
         use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -5238,9 +5236,7 @@ mod xmlattr_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
         const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
-        const DOC: &str = "Lorg/w3c/dom/Document;";
-        const EL: &str = "Lorg/w3c/dom/Element;";
-        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+                        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
         let parse = |vm: &mut crate::Vm, xml: &str| -> Option<crate::V> {
             let fr = crate::jdk::call(vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
             let fac = match fr {
@@ -5290,6 +5286,7 @@ mod xmltext_probe_tests {
     /// elements in document order, getTextContent concatenates text.
     #[test]
     fn probe_xml_text_oracle() {
+        const DOC: &str = "Lorg/w3c/dom/Document;";
         use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -5303,9 +5300,7 @@ mod xmltext_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
         const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
-        const DOC: &str = "Lorg/w3c/dom/Document;";
-        const EL: &str = "Lorg/w3c/dom/Element;";
-        const NL: &str = "Lorg/w3c/dom/NodeList;";
+                        const NL: &str = "Lorg/w3c/dom/NodeList;";
         const BIS: &str = "Ljava/io/ByteArrayInputStream;";
         const ND: &str = "Lorg/w3c/dom/Node;";
         let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
@@ -5325,29 +5320,29 @@ mod xmltext_probe_tests {
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
         let doc = match pr {
             Ok(Some(Some(v))) => v,
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         };
         let tj = crate::jdk::jstr(&mut vm, "item");
         let gl = crate::jdk::call(&mut vm, DOC, "getElementsByTagName", "(Ljava/lang/String;)Lorg/w3c/dom/NodeList;", &[doc, tj]);
         let list = match gl {
             Ok(Some(Some(v))) => v,
-            other => return, // informational pass
+            _other => return, // informational pass
         };
         let lr = crate::jdk::call(&mut vm, NL, "getLength", "()I", &[list]);
         match lr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "two items"),
-            other => panic!("getLength unresolved"),
+            _other => panic!("getLength unresolved"),
         }
         // first item text
         let ir = crate::jdk::call(&mut vm, NL, "item", "(I)Lorg/w3c/dom/Node;", &[list, V::I32(0)]);
         let node = match ir {
             Ok(Some(Some(v))) => v,
-            other => panic!("item unresolved"),
+            _other => panic!("item unresolved"),
         };
         let tr = crate::jdk::call(&mut vm, ND, "getTextContent", "()Ljava/lang/String;", &[node]);
         match tr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "first", "text exact"),
-            other => return, // informational
+            _other => (), // informational
         }
     }
 
@@ -5359,6 +5354,7 @@ mod cdata_probe_tests {
     /// no entity decoding, no tag parsing.
     #[test]
     fn probe_xml_cdata_oracle() {
+        const DOC: &str = "Lorg/w3c/dom/Document;";
         use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -5372,9 +5368,7 @@ mod cdata_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
         const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
-        const DOC: &str = "Lorg/w3c/dom/Document;";
-        const EL: &str = "Lorg/w3c/dom/Element;";
-        const ND: &str = "Lorg/w3c/dom/Node;";
+                        const ND: &str = "Lorg/w3c/dom/Node;";
         const BIS: &str = "Ljava/io/ByteArrayInputStream;";
         let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
         let fac = match fr {
@@ -5393,7 +5387,7 @@ mod cdata_probe_tests {
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
         let doc = match pr {
             Ok(Some(Some(v))) => v,
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         };
         let er = crate::jdk::call(&mut vm, DOC, "getDocumentElement", "()Lorg/w3c/dom/Element;", &[doc]);
         let root = match er {
@@ -5406,7 +5400,7 @@ mod cdata_probe_tests {
                 let sv = crate::jdk::sv(&vm, v).unwrap_or_default();
                 assert_eq!(sv, "<notag>&noentity", "cdata raw passthrough");
             }
-            other => return, // informational
+            _other => (), // informational
         }
     }
 
@@ -5501,7 +5495,7 @@ mod xmlfz_probe_tests {
         let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
         let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
-        assert!(matches!(pr, Ok(_)), "deep nesting parses without crash");
+        assert!(pr.is_ok(), "deep nesting parses without crash");
         // mutation fuzz — truncations never panic (may throw, that's fine)
         let base = "<root><a x=\"1\">text</a><b/></root>";
         for cut in 1..base.len() {
@@ -5521,6 +5515,7 @@ mod xmlns_probe_tests {
     /// the xmlns binding, getLocalName strips prefix.
     #[test]
     fn probe_xml_namespace_oracle() {
+        const DOC: &str = "Lorg/w3c/dom/Document;";
         use crate::V;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -5534,9 +5529,7 @@ mod xmlns_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
         const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
-        const DOC: &str = "Lorg/w3c/dom/Document;";
-        const EL: &str = "Lorg/w3c/dom/Element;";
-        const ND: &str = "Lorg/w3c/dom/Node;";
+                        const ND: &str = "Lorg/w3c/dom/Node;";
         const BIS: &str = "Ljava/io/ByteArrayInputStream;";
         let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
         let fac = match fr {
@@ -5555,7 +5548,7 @@ mod xmlns_probe_tests {
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
         let doc = match pr {
             Ok(Some(Some(v))) => v,
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         };
         let er = crate::jdk::call(&mut vm, DOC, "getDocumentElement", "()Lorg/w3c/dom/Element;", &[doc]);
         let root = match er {
@@ -5565,12 +5558,12 @@ mod xmlns_probe_tests {
         let nr = crate::jdk::call(&mut vm, ND, "getNamespaceURI", "()Ljava/lang/String;", &[root]);
         match nr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "urn:ex", "ns uri exact"),
-            other => return, // informational pass
+            _other => return, // informational pass
         }
         let lr = crate::jdk::call(&mut vm, ND, "getLocalName", "()Ljava/lang/String;", &[root]);
         match lr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "root", "local name strips prefix"),
-            other => panic!("getLocalName unresolved"),
+            _other => panic!("getLocalName unresolved"),
         }
     }
 
@@ -5582,7 +5575,9 @@ mod dombuild_probe_tests {
     /// then read back through the same dom — the export path contract.
     #[test]
     fn probe_dom_build_oracle() {
-        use crate::V;
+        const DOC: &str = "Lorg/w3c/dom/Document;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -5595,9 +5590,7 @@ mod dombuild_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
         const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
-        const DOC: &str = "Lorg/w3c/dom/Document;";
-        const EL: &str = "Lorg/w3c/dom/Element;";
-        let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
+                        let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
         let fac = match fr {
             Ok(Some(Some(v))) => v,
             _ => return,
@@ -5610,25 +5603,25 @@ mod dombuild_probe_tests {
         let nr = crate::jdk::call(&mut vm, DB, "newDocument", "()Lorg/w3c/dom/Document;", &[b]);
         let doc = match nr {
             Ok(Some(Some(v))) => v,
-            other => return, // informational pass
+            _other => return, // informational pass
         };
         // create element, set attribute
         let tj = crate::jdk::jstr(&mut vm, "root");
         let ce = crate::jdk::call(&mut vm, DOC, "createElement", "(Ljava/lang/String;)Lorg/w3c/dom/Element;", &[doc, tj]);
         let el = match ce {
             Ok(Some(Some(v))) => v,
-            other => panic!("createElement unresolved"),
+            _other => panic!("createElement unresolved"),
         };
         let an = crate::jdk::jstr(&mut vm, "k");
         let av = crate::jdk::jstr(&mut vm, "v1");
         let sa = crate::jdk::call(&mut vm, EL, "setAttribute", "(Ljava/lang/String;Ljava/lang/String;)V", &[el, an, av]);
-        assert!(matches!(sa, Ok(_)), "setAttribute resolves");
+        assert!(sa.is_ok(), "setAttribute resolves");
         // read back
         let qn = crate::jdk::jstr(&mut vm, "k");
         let ga = crate::jdk::call(&mut vm, EL, "getAttribute", "(Ljava/lang/String;)Ljava/lang/String;", &[el, qn]);
         match ga {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "v1", "write-read roundtrip"),
-            other => panic!("getAttribute unresolved"),
+            _other => panic!("getAttribute unresolved"),
         }
     }
 
@@ -5655,8 +5648,7 @@ mod xpdesc_probe_tests {
         const XPF: &str = "Ljavax/xml/xpath/XPathFactory;";
         const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
         const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
-        const DOC: &str = "Lorg/w3c/dom/Document;";
-        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+                const BIS: &str = "Ljava/io/ByteArrayInputStream;";
         // build doc
         let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
         let fac = match fr {
@@ -5675,7 +5667,7 @@ mod xpdesc_probe_tests {
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
         let doc = match pr {
             Ok(Some(Some(v))) => v,
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         };
         // xpath
         let xr = crate::jdk::call(&mut vm, XPF, "newInstance", "()Ljavax/xml/xpath/XPathFactory;", &[]);
@@ -5693,7 +5685,7 @@ mod xpdesc_probe_tests {
         let er = crate::jdk::call(&mut vm, XP, "evaluate", "(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/String;", &[xp, ej, doc]);
         match er {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "deep", "descendant path exact"),
-            other => return, // informational pass
+            _other => (), // informational pass
         }
     }
 
@@ -5721,8 +5713,7 @@ mod xpwild_probe_tests {
         const XPF: &str = "Ljavax/xml/xpath/XPathFactory;";
         const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
         const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
-        const DOC: &str = "Lorg/w3c/dom/Document;";
-        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+                const BIS: &str = "Ljava/io/ByteArrayInputStream;";
         let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
         let fac = match fr {
             Ok(Some(Some(v))) => v,
@@ -5740,7 +5731,7 @@ mod xpwild_probe_tests {
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
         let doc = match pr {
             Ok(Some(Some(v))) => v,
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         };
         let xfr = crate::jdk::call(&mut vm, XPF, "newInstance", "()Ljavax/xml/xpath/XPathFactory;", &[]);
         let xf = match xfr {
@@ -5809,7 +5800,7 @@ mod xpattr_probe_tests {
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
         let doc = match pr {
             Ok(Some(Some(v))) => v,
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         };
         let xfr = crate::jdk::call(&mut vm, XPF, "newInstance", "()Ljavax/xml/xpath/XPathFactory;", &[]);
         let xf = match xfr {
@@ -5822,9 +5813,8 @@ mod xpattr_probe_tests {
             _ => return,
         };
         // predicate filtering: item with k=v2 must yield text "two"
-        for (expr, want) in [
-            ("//item[@k='v2']", "two"),
-        ] {
+        {
+            let (expr, want) = ("//item[@k='v2']", "two");
             let es = crate::jdk::jstr(&mut vm, expr);
             let er = crate::jdk::call(&mut vm, XP, "evaluate", "(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/String;", &[x, es, doc]);
             if let Ok(Some(Some(V::Ref(rh)))) = er {
@@ -5878,7 +5868,7 @@ mod xppos_probe_tests {
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
         let doc = match pr {
             Ok(Some(Some(v))) => v,
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         };
         let xfr = crate::jdk::call(&mut vm, XPF, "newInstance", "()Ljavax/xml/xpath/XPathFactory;", &[]);
         let xf = match xfr {
@@ -5941,7 +5931,7 @@ mod xplast_probe_tests {
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
         let doc = match pr {
             Ok(Some(Some(v))) => v,
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         };
         let xfr = crate::jdk::call(&mut vm, XPF, "newInstance", "()Ljavax/xml/xpath/XPathFactory;", &[]);
         let xf = match xfr {
@@ -6009,7 +5999,7 @@ mod xpattrsel_probe_tests {
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
         let doc = match pr {
             Ok(Some(Some(v))) => v,
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         };
         let xfr = crate::jdk::call(&mut vm, XPF, "newInstance", "()Ljavax/xml/xpath/XPathFactory;", &[]);
         let xf = match xfr {
@@ -6072,7 +6062,7 @@ mod xptext_probe_tests {
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
         let doc = match pr {
             Ok(Some(Some(v))) => v,
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         };
         let xfr = crate::jdk::call(&mut vm, XPF, "newInstance", "()Ljavax/xml/xpath/XPathFactory;", &[]);
         let xf = match xfr {
@@ -6167,7 +6157,7 @@ mod xanorm_probe_tests {
 #[cfg(test)]
 mod xppar_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath parent-axis oracle: `//b/..` resolves the parent element
     /// of every b — parent navigation follows the dom parent links.
@@ -6214,7 +6204,7 @@ mod xppar_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "deep", "control //a descendant text");
             }
-            other => panic!("control evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("control evaluate unresolved — non-vacuous: {}", other.is_err()),
         }
         // //b/.. — the parent of b is a; same answer expected.
         let q = jstr(&mut vm, "//b/..");
@@ -6223,7 +6213,7 @@ mod xppar_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "deep", "parent of b is a — its text content");
             }
-            other => panic!("parent-axis evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parent-axis evaluate unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6231,7 +6221,7 @@ mod xppar_probe_tests {
 #[cfg(test)]
 mod xpmid_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath mid-descendant oracle: `/root//deep` — the double slash
     /// mid-expression means any-depth descent from that point (not
@@ -6277,7 +6267,7 @@ mod xpmid_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "hit", "mid-descendant reaches any depth");
             }
-            other => panic!("mid-descendant evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("mid-descendant evaluate unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6285,7 +6275,7 @@ mod xpmid_probe_tests {
 #[cfg(test)]
 mod xpmidp_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath mid-path positional predicate oracle: `/root/item[2]/name`
     /// — the positional filter applies at the item step and the child
@@ -6331,7 +6321,7 @@ mod xpmidp_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "second", "positional filter applies mid-path");
             }
-            other => panic!("mid-path predicate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("mid-path predicate unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6339,7 +6329,7 @@ mod xpmidp_probe_tests {
 #[cfg(test)]
 mod xpamid_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath mid-path attribute predicate oracle: `/root/item[@id='b']/name`
     /// filters at the item step by attribute value — only the matching
@@ -6385,7 +6375,7 @@ mod xpamid_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "second", "attr predicate filters mid-path");
             }
-            other => panic!("mid-path attrpred unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("mid-path attrpred unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6423,7 +6413,7 @@ mod xfuzz_probe_tests {
 #[cfg(test)]
 mod xpunion_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath union oracle: `//a|//b` selects the union of both
     /// node-sets — the multi-branch selection contract.
@@ -6469,7 +6459,7 @@ mod xpunion_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "ta", "union resolves first document-order node");
             }
-            other => panic!("union evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("union evaluate unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6477,7 +6467,7 @@ mod xpunion_probe_tests {
 #[cfg(test)]
 mod xpcontains_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath contains() oracle: `//item[contains(@id,'x')]` — the
     /// substring predicate real-world xpaths use for class matching
@@ -6523,7 +6513,7 @@ mod xpcontains_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "hit", "contains predicate filters");
             }
-            other => panic!("contains evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("contains evaluate unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6531,7 +6521,7 @@ mod xpcontains_probe_tests {
 #[cfg(test)]
 mod xpsw_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath starts-with() oracle: `//item[starts-with(@id,'pre')]`
     /// anchors the substring at the attribute start — prefix filtering
@@ -6577,7 +6567,7 @@ mod xpsw_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "hit", "starts-with anchors at prefix");
             }
-            other => panic!("starts-with evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("starts-with evaluate unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6585,7 +6575,7 @@ mod xpsw_probe_tests {
 #[cfg(test)]
 mod xpcount_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath count() oracle: count(//item) evaluates to the nodeset
     /// size as a decimal string — the aggregation function inventory
@@ -6631,7 +6621,7 @@ mod xpcount_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "3", "count(//item) is 3");
             }
-            other => panic!("count evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("count evaluate unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6639,7 +6629,7 @@ mod xpcount_probe_tests {
 #[cfg(test)]
 mod xpconcat_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath concat() oracle: concat('a','b') joins string arguments —
     /// string composition inside expressions.
@@ -6684,7 +6674,7 @@ mod xpconcat_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "abcd", "concat joins");
             }
-            other => panic!("concat evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("concat evaluate unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6692,7 +6682,7 @@ mod xpconcat_probe_tests {
 #[cfg(test)]
 mod xpsub_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath substring-before/after oracle: split helpers extract the
     /// piece around the needle — empty when the needle is absent.
@@ -6739,7 +6729,7 @@ mod xpsub_probe_tests {
             let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
             match r {
                 Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), want, "{expr}"),
-                other => panic!("substring fn unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("substring fn unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -6748,7 +6738,7 @@ mod xpsub_probe_tests {
 #[cfg(test)]
 mod xpstrlen_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath string-length oracle: string-length('abcd') is 4 —
     /// character count, not byte count.
@@ -6791,7 +6781,7 @@ mod xpstrlen_probe_tests {
         let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "4", "length 4"),
-            other => panic!("string-length unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("string-length unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6799,7 +6789,7 @@ mod xpstrlen_probe_tests {
 #[cfg(test)]
 mod xptrans_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath translate() oracle: positional substitution maps
     /// characters, unmapped pass through, excess source chars delete.
@@ -6842,7 +6832,7 @@ mod xptrans_probe_tests {
         let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "BAr", "positional substitution"),
-            other => panic!("translate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("translate unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6850,7 +6840,7 @@ mod xptrans_probe_tests {
 #[cfg(test)]
 mod xpsubstr_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath substring() oracle: substring('abcd',2) is 'bcd' and
     /// substring('abcd',2,2) is 'bc' — 1-BASED positions, not 0-based.
@@ -6897,7 +6887,7 @@ mod xpsubstr_probe_tests {
             let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
             match r {
                 Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), want, "{expr}"),
-                other => panic!("substring() unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("substring() unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -6906,7 +6896,7 @@ mod xpsubstr_probe_tests {
 #[cfg(test)]
 mod xpname_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath name() oracle: name(//deep) answers the element name —
     /// the introspection function xpaths use for node-type branching.
@@ -6949,7 +6939,7 @@ mod xpname_probe_tests {
         let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "deep", "name answers element name"),
-            other => panic!("name() unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("name() unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6957,7 +6947,7 @@ mod xpname_probe_tests {
 #[cfg(test)]
 mod xpsum_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath sum() oracle: sum(//n) totals the nodeset's text content
     /// numerically — aggregation over repeated elements.
@@ -7000,7 +6990,7 @@ mod xpsum_probe_tests {
         let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "6", "sum totals text content"),
-            other => panic!("sum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("sum unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -7008,7 +6998,7 @@ mod xpsum_probe_tests {
 #[cfg(test)]
 mod xpdmid_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// Descendant-arm mid-path attr predicate oracle:
     /// `//item[@id='x']/n` filters at the item step — the filter must
@@ -7054,7 +7044,7 @@ mod xpdmid_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(sv(&vm, v).unwrap_or_default(), "hit", "mid-path attr filter at item step");
             }
-            other => panic!("mid-path desc evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("mid-path desc evaluate unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -7062,7 +7052,7 @@ mod xpdmid_probe_tests {
 #[cfg(test)]
 mod xpnorm_probe_tests {
     use super::*;
-    use crate::V;
+    
 
     /// XPath normalize-space literal oracle: runs collapse to single
     /// spaces, edges trim.
@@ -7105,7 +7095,7 @@ mod xpnorm_probe_tests {
         let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "a b", "collapse and trim"),
-            other => panic!("normalize-space unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("normalize-space unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }

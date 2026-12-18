@@ -1315,7 +1315,7 @@ mod axml_mutation_fuzz_tests {
             for _ in 0..count {
                 body.extend(0u32.to_le_bytes()); // offsets (patch)
             }
-            let str_start = body.len() as u32 + 20 - 8 + (count * 4);
+            let _str_start = body.len() as u32 + 20 - 8 + (count * 4);
             let mut offs = Vec::new();
             let mut blob = Vec::new();
             for s in strings {

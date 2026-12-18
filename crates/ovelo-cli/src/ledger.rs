@@ -210,7 +210,7 @@ mod sanitize_probe_tests {
         };
         for round in 0..100 {
             let len = 1 + rng() as usize % 20;
-            let name: String = (0..len).map(|_| (rng() % 65536) as u32)
+            let name: String = (0..len).map(|_| rng() % 65536)
                 .filter_map(char::from_u32)
                 .collect();
             let out = sanitize(&name);

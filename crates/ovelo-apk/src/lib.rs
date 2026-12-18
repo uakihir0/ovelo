@@ -394,7 +394,7 @@ mod corpus_scan_probe_tests {
             out
         }
         let mut total = 0usize;
-        let mut dex_ok = 0usize;
+        let dex_ok = 0usize;
         let _ = dex_ok;
         let mut manifest_ok = 0usize;
         let mut arsc_ok = 0usize;
@@ -418,12 +418,10 @@ mod corpus_scan_probe_tests {
                             }
                         }
                     }
-                    "resources.arsc" => {
-                        if !bytes.is_empty() {
-                            match crate::arsc::parse_arsc(bytes) {
-                                Ok(_) => arsc_ok += 1,
-                                Err(err) => failures.push(format!("{fname} arsc: {err}")),
-                            }
+                    "resources.arsc" if !bytes.is_empty() => {
+                        match crate::arsc::parse_arsc(bytes) {
+                            Ok(_) => arsc_ok += 1,
+                            Err(err) => failures.push(format!("{fname} arsc: {err}")),
                         }
                     }
                     _ => {}

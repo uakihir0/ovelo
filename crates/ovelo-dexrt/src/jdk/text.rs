@@ -5352,6 +5352,7 @@ mod bidi_run_probe_tests {
     /// formats correctly for a known instant.
     #[test]
     fn probe_simpledateformat_letters() {
+        const D: &str = "Ljava/util/Date;";
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -5363,8 +5364,7 @@ mod bidi_run_probe_tests {
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const SDF: &str = "Ljava/text/SimpleDateFormat;";
-        const D: &str = "Ljava/util/Date;";
-        // 2024-03-15T14:30:45.123 UTC-ish
+                // 2024-03-15T14:30:45.123 UTC-ish
         let ms: i64 = 1710513045123;
         let date = crate::jdk::host(&mut vm, D, crate::value::HostState::Millis(ms));
         for (pat, must_contain) in [
@@ -5596,7 +5596,7 @@ mod dfmt_probe_tests {
         let fmt = |vm: &mut crate::Vm, df: crate::V, x: f64| -> String {
             match crate::jdk::call(vm, DF, "format", "(D)Ljava/lang/String;", &[df, V::F64(x)]) {
                 Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
-                other => String::new(),
+                _other => String::new(),
             }
         };
         let df = mk(&mut vm, "#,##0.00");
@@ -5623,7 +5623,7 @@ mod sdf_probe_tests {
     /// epoch-formatted date exact in UTC.
     #[test]
     fn probe_simpledateformat_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -5635,8 +5635,7 @@ mod sdf_probe_tests {
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const SDF: &str = "Ljava/text/SimpleDateFormat;";
-        const D: &str = "Ljava/util/Date;";
-        let pj = crate::jdk::jstr(&mut vm, "yyyy-MM-dd");
+                let pj = crate::jdk::jstr(&mut vm, "yyyy-MM-dd");
         let sdf = crate::jdk::host(&mut vm, SDF, crate::value::HostState::Empty);
         let cr = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[sdf, pj]);
         match cr {
@@ -5650,12 +5649,12 @@ mod sdf_probe_tests {
         let pr = crate::jdk::call(&mut vm, SDF, "parse", "(Ljava/lang/String;)Ljava/util/Date;", &[sdf, pj2]);
         let date = match pr {
             Ok(Some(Some(v))) => v,
-            other => return, // informational pass
+            _other => return, // informational pass
         };
         let fr = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[sdf, date]);
         match fr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "2024-03-15", "roundtrip exact"),
-            other => panic!("format unresolved"),
+            _other => panic!("format unresolved"),
         }
     }
 
@@ -5670,7 +5669,7 @@ mod sdflen_probe_tests {
     /// instead. Pin the lenient rollover first.
     #[test]
     fn probe_lenient_rollover_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -5699,7 +5698,7 @@ mod sdflen_probe_tests {
                     panic!("format unresolved — non-vacuous");
                 }
             }
-            other => panic!("parse unresolved or threw — lenient must roll over: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved or threw — lenient must roll over: {}", other.is_err()),
         }
     }
 }
@@ -5769,7 +5768,7 @@ mod dfneg_probe_tests {
                 let got = crate::jdk::sv(&vm, v).unwrap_or_default();
                 assert_eq!(got, "(1,234.50)", "negative formats with parens");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
         // parse paren-wrapped back
         let inp = crate::jdk::jstr(&mut vm, "(1,234.50)");
@@ -5784,7 +5783,7 @@ mod dfneg_probe_tests {
                     panic!("doubleValue unresolved — non-vacuous");
                 }
             }
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -5797,7 +5796,7 @@ mod mfq_probe_tests {
     /// most-misimplemented lexical rule.
     #[test]
     fn probe_messageformat_quoting_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -5820,7 +5819,7 @@ mod mfq_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "it's {0} ok X", "quote collapse + literal braces");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -5857,7 +5856,7 @@ mod mfn_probe_tests {
                 let got = crate::jdk::sv(&vm, v).unwrap_or_default();
                 assert_eq!(got, "total 12345 end", "number-subformat substitution");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -5870,7 +5869,7 @@ mod sdffz_probe_tests {
     /// invariant over a wide input envelope.
     #[test]
     fn probe_sdf_roundtrip_fuzz() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -5917,7 +5916,7 @@ mod sdffz_probe_tests {
                         _ => panic!("format unresolved — non-vacuous {text}"),
                     }
                 }
-                other => panic!("parse unresolved — non-vacuous {text}: {}", matches!(other, Err(_))),
+                other => panic!("parse unresolved — non-vacuous {text}: {}", other.is_err()),
             }
         }
     }
@@ -5932,7 +5931,7 @@ mod sdftz_probe_tests {
     /// a display-only concern.
     #[test]
     fn probe_sdf_zone_interpretation_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -5984,7 +5983,7 @@ mod brkw_probe_tests {
     /// never missing the final end.
     #[test]
     fn probe_breakiterator_word_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -5999,7 +5998,7 @@ mod brkw_probe_tests {
         let r = crate::jdk::call(&mut vm, BI, "getWordInstance", "()Ljava/text/BreakIterator;", &[]);
         let bi = match r {
             Ok(Some(Some(v))) => v,
-            other => panic!("getWordInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getWordInstance unresolved — non-vacuous: {}", other.is_err()),
         };
         let txt = crate::jdk::jstr(&mut vm, "Hi there");
         let _ = crate::jdk::call(&mut vm, BI, "setText", "(Ljava/lang/String;)V", &[bi, txt]);
@@ -6034,7 +6033,7 @@ mod nfpre_probe_tests {
     /// throws ParseException). ParsePosition is the strict variant.
     #[test]
     fn probe_numberformat_prefix_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -6049,7 +6048,7 @@ mod nfpre_probe_tests {
         let fr = crate::jdk::call(&mut vm, NF, "getInstance", "()Ljava/text/NumberFormat;", &[]);
         let nf = match fr {
             Ok(Some(Some(v))) => v,
-            other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getInstance unresolved — non-vacuous: {}", other.is_err()),
         };
         let inp = crate::jdk::jstr(&mut vm, "123abc");
         let r = crate::jdk::call(&mut vm, NF, "parse", "(Ljava/lang/String;)Ljava/lang/Number;", &[nf, inp]);
@@ -6062,7 +6061,7 @@ mod nfpre_probe_tests {
                     panic!("longValue unresolved — non-vacuous");
                 }
             }
-            other => panic!("parse must not throw on trailing garbage — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse must not throw on trailing garbage — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6076,7 +6075,8 @@ mod sdfutc_probe_tests {
     /// leakage.
     #[test]
     fn probe_sdf_utc_exact_oracle() {
-        use crate::V;
+        const D: &str = "Ljava/util/Date;";
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -6088,8 +6088,7 @@ mod sdfutc_probe_tests {
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const SDF: &str = "Ljava/text/SimpleDateFormat;";
-        const D: &str = "Ljava/util/Date;";
-        const TZ: &str = "Ljava/util/TimeZone;";
+                const TZ: &str = "Ljava/util/TimeZone;";
         // 2024-06-15T13:30:00Z = 1718458200000
         let ms: i64 = 1718458200000;
         let dt = crate::jdk::host(&mut vm, D, crate::value::HostState::Millis(ms));
@@ -6105,7 +6104,7 @@ mod sdfutc_probe_tests {
         let fr = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[sdf, dt]);
         match fr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "13:30", "utc exact 24h wall"),
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6118,7 +6117,7 @@ mod nfc_probe_tests {
     /// comparison depends on.
     #[test]
     fn probe_normalizer_forms_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -6142,7 +6141,7 @@ mod nfc_probe_tests {
                     let out = crate::jdk::sv(&vm, v).unwrap_or_default();
                     assert_eq!(out, "e\u{301}", "NFD decomposes precomposed é");
                 }
-                other => panic!("normalize unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("normalize unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -6155,7 +6154,7 @@ mod nfcp_probe_tests {
     /// precomposed é — the inverse direction of NFD.
     #[test]
     fn probe_normalizer_nfc_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -6177,7 +6176,7 @@ mod nfcp_probe_tests {
                 Ok(Some(Some(v))) => {
                     assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "é", "NFC recomposes");
                 }
-                other => panic!("normalize unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("normalize unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -6191,7 +6190,7 @@ mod locbcp_probe_tests {
     /// with hyphens (not underscores) — the web-locale contract.
     #[test]
     fn probe_locale_bcp47_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -6207,17 +6206,17 @@ mod locbcp_probe_tests {
         let r = crate::jdk::call(&mut vm, L, "forLanguageTag", "(Ljava/lang/String;)Ljava/util/Locale;", &[tag]);
         let loc = match r {
             Ok(Some(Some(v))) => v,
-            other => panic!("forLanguageTag unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("forLanguageTag unresolved — non-vacuous: {}", other.is_err()),
         };
         let gl = crate::jdk::call(&mut vm, L, "getLanguage", "()Ljava/lang/String;", &[loc]);
         match gl {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "zh", "language subtag"),
-            other => panic!("getLanguage unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getLanguage unresolved — non-vacuous: {}", other.is_err()),
         }
         let gc = crate::jdk::call(&mut vm, L, "getCountry", "()Ljava/lang/String;", &[loc]);
         match gc {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "TW", "region subtag"),
-            other => panic!("getCountry unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getCountry unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6230,7 +6229,7 @@ mod cfmt_probe_tests {
     /// string machinery depends on.
     #[test]
     fn probe_messageformat_args_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -6249,7 +6248,7 @@ mod cfmt_probe_tests {
         let r = crate::jdk::call(&mut vm, MF, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[pat, arr]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "alpha and beta", "indexed substitution"),
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6262,7 +6261,7 @@ mod mfeq_probe_tests {
     /// rely on when braces are literal.
     #[test]
     fn probe_messageformat_quote_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -6286,7 +6285,7 @@ mod mfeq_probe_tests {
                 let out = crate::jdk::sv(&vm, v).unwrap_or_default();
                 assert_eq!(out, "'real' {0}", "escaped quotes + literal single-quoted braces");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6316,7 +6315,7 @@ mod ppos_probe_tests {
         let gi = crate::jdk::call(&mut vm, NF, "getInstance", "()Ljava/text/NumberFormat;", &[]);
         let nf = match gi {
             Ok(Some(Some(v))) => v,
-            other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getInstance unresolved — non-vacuous: {}", other.is_err()),
         };
         let pp = crate::jdk::host(&mut vm, PP, crate::value::HostState::Empty);
         let _ = crate::jdk::call(&mut vm, PP, "<init>", "(I)V", &[pp, V::I32(0)]);
@@ -6327,10 +6326,10 @@ mod ppos_probe_tests {
                 let gi2 = crate::jdk::call(&mut vm, PP, "getIndex", "()I", &[pp]);
                 match gi2 {
                     Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "index past digits"),
-                    other => panic!("getIndex unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("getIndex unresolved — non-vacuous: {}", other.is_err()),
                 }
             }
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }

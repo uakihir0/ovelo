@@ -4845,7 +4845,7 @@ mod crud_probe_tests {
         let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
         let db = match r0 {
             Ok(Some(Some(v))) => v,
-            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("open unresolved — non-vacuous: {}", other.is_err()),
         };
         let ct = jstr(&mut vm, "CREATE TABLE t (id INTEGER, name TEXT)");
         let _ = crate::jdk::call(&mut vm, DB, "execSQL", "(Ljava/lang/String;)V", &[db, ct]);
@@ -4856,18 +4856,18 @@ mod crud_probe_tests {
         let qr = crate::jdk::call(&mut vm, DB, "rawQuery", "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;", &[db, q, empty]);
         let cur = match qr {
             Ok(Some(Some(v))) => v,
-            other => panic!("rawQuery unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("rawQuery unresolved — non-vacuous: {}", other.is_err()),
         };
         const C: &str = "Landroid/database/Cursor;";
         let mv = crate::jdk::call(&mut vm, C, "moveToFirst", "()Z", &[cur]);
         match mv {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "row present"),
-            other => panic!("moveToFirst unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("moveToFirst unresolved — non-vacuous: {}", other.is_err()),
         }
         let gs = crate::jdk::call(&mut vm, C, "getString", "(I)Ljava/lang/String;", &[cur, V::I32(0)]);
         match gs {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "seven", "column fidelity"),
-            other => panic!("getString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getString unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -4875,7 +4875,7 @@ mod crud_probe_tests {
 #[cfg(test)]
 mod bind_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     /// SQLite bind-parameter oracle: `?` placeholders bind selection
     /// args EXACTLY — a needle with sql metacharacters matches
@@ -4897,7 +4897,7 @@ mod bind_probe_tests {
         let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
         let db = match r0 {
             Ok(Some(Some(v))) => v,
-            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("open unresolved — non-vacuous: {}", other.is_err()),
         };
         let ct = jstr(&mut vm, "CREATE TABLE t (name TEXT)");
         let _ = crate::jdk::call(&mut vm, DB, "execSQL", "(Ljava/lang/String;)V", &[db, ct]);
@@ -4913,13 +4913,13 @@ mod bind_probe_tests {
         let qr = crate::jdk::call(&mut vm, DB, "rawQuery", "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;", &[db, q, args]);
         let cur = match qr {
             Ok(Some(Some(v))) => v,
-            other => panic!("rawQuery unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("rawQuery unresolved — non-vacuous: {}", other.is_err()),
         };
         const C: &str = "Landroid/database/Cursor;";
         let mv = crate::jdk::call(&mut vm, C, "moveToFirst", "()Z", &[cur]);
         match mv {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "bound needle matches"),
-            other => panic!("moveToFirst unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("moveToFirst unresolved — non-vacuous: {}", other.is_err()),
         }
         // non-matching needle finds nothing
         let arg2 = jstr(&mut vm, "'; DROP TABLE t; --");
@@ -4929,7 +4929,7 @@ mod bind_probe_tests {
             let mv2 = crate::jdk::call(&mut vm, C, "moveToFirst", "()Z", &[cur2]);
             match mv2 {
                 Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "injection-shaped needle binds literally — no match, no drop"),
-                other => panic!("moveToFirst unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("moveToFirst unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -4960,7 +4960,7 @@ mod upd_probe_tests {
         let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
         let db = match r0 {
             Ok(Some(Some(v))) => v,
-            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("open unresolved — non-vacuous: {}", other.is_err()),
         };
         for sql in [
             "CREATE TABLE t (id INTEGER, v TEXT)",
@@ -4981,7 +4981,7 @@ mod upd_probe_tests {
             let gs = crate::jdk::call(&mut vm, C, "getString", "(I)Ljava/lang/String;", &[cur, V::I32(0)]);
             match gs {
                 Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "z", "update applied"),
-                other => panic!("getString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("getString unresolved — non-vacuous: {}", other.is_err()),
             }
         }
         // DELETE one row — count drops to 1
@@ -4994,7 +4994,7 @@ mod upd_probe_tests {
             let gi = crate::jdk::call(&mut vm, C, "getInt", "(I)I", &[cur2, V::I32(0)]);
             match gi {
                 Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "delete removed exactly one"),
-                other => panic!("getInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("getInt unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -5024,7 +5024,7 @@ mod tx_probe_tests {
         let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
         let db = match r0 {
             Ok(Some(Some(v))) => v,
-            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("open unresolved — non-vacuous: {}", other.is_err()),
         };
         let ct = jstr(&mut vm, "CREATE TABLE t (v TEXT)");
         let _ = crate::jdk::call(&mut vm, DB, "execSQL", "(Ljava/lang/String;)V", &[db, ct]);
@@ -5047,7 +5047,7 @@ mod tx_probe_tests {
             let gi = crate::jdk::call(&mut vm, C, "getInt", "(I)I", &[cur, V::I32(0)]);
             match gi {
                 Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "committed write persists"),
-                other => panic!("getInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("getInt unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -5078,7 +5078,7 @@ mod txrb_probe_tests {
         let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
         let db = match r0 {
             Ok(Some(Some(v))) => v,
-            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("open unresolved — non-vacuous: {}", other.is_err()),
         };
         let ct = jstr(&mut vm, "CREATE TABLE t (v TEXT)");
         let _ = crate::jdk::call(&mut vm, DB, "execSQL", "(Ljava/lang/String;)V", &[db, ct]);
@@ -5096,7 +5096,7 @@ mod txrb_probe_tests {
             let gi = crate::jdk::call(&mut vm, C, "getInt", "(I)I", &[cur, V::I32(0)]);
             match gi {
                 Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "uncommitted writes rolled back"),
-                other => panic!("getInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("getInt unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -5128,7 +5128,7 @@ mod curiter_probe_tests {
         let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
         let db = match r0 {
             Ok(Some(Some(v))) => v,
-            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("open unresolved — non-vacuous: {}", other.is_err()),
         };
         for sql in [
             "CREATE TABLE t (id INTEGER)",
@@ -5144,12 +5144,12 @@ mod curiter_probe_tests {
         let qr = crate::jdk::call(&mut vm, DB, "rawQuery", "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;", &[db, q, empty]);
         let cur = match qr {
             Ok(Some(Some(v))) => v,
-            other => panic!("rawQuery unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("rawQuery unresolved — non-vacuous: {}", other.is_err()),
         };
         let cnt = crate::jdk::call(&mut vm, C, "getCount", "()I", &[cur]);
         match cnt {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 3, "count exact"),
-            other => panic!("getCount unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getCount unresolved — non-vacuous: {}", other.is_err()),
         }
         // walk: expect 1,2,3 in order
         let mut seen = Vec::new();
@@ -5174,7 +5174,7 @@ mod curiter_probe_tests {
 #[cfg(test)]
 mod colidx_probe_tests {
     use crate::jdk::*;
-    use crate::V;
+    
 
     /// getColumnIndex oracle: name-to-index resolution follows the
     /// SELECT projection order, unknown columns answer -1 — the
@@ -5197,7 +5197,7 @@ mod colidx_probe_tests {
         let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
         let db = match r0 {
             Ok(Some(Some(v))) => v,
-            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("open unresolved — non-vacuous: {}", other.is_err()),
         };
         for sql in [
             "CREATE TABLE t (a INTEGER, b TEXT)",
@@ -5211,20 +5211,20 @@ mod colidx_probe_tests {
         let qr = crate::jdk::call(&mut vm, DB, "rawQuery", "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;", &[db, q, empty]);
         let cur = match qr {
             Ok(Some(Some(v))) => v,
-            other => panic!("rawQuery unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("rawQuery unresolved — non-vacuous: {}", other.is_err()),
         };
         // projection order: b=0, a=1
         let nm = jstr(&mut vm, "a");
         let gi = crate::jdk::call(&mut vm, C, "getColumnIndex", "(Ljava/lang/String;)I", &[cur, nm]);
         match gi {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "projection order index"),
-            other => panic!("getColumnIndex unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getColumnIndex unresolved — non-vacuous: {}", other.is_err()),
         }
         let nm2 = jstr(&mut vm, "nonexistent");
         let gi2 = crate::jdk::call(&mut vm, C, "getColumnIndex", "(Ljava/lang/String;)I", &[cur, nm2]);
         match gi2 {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), -1, "unknown column -1"),
-            other => panic!("getColumnIndex unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getColumnIndex unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -5255,7 +5255,7 @@ mod tyf_probe_tests {
         let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
         let db = match r0 {
             Ok(Some(Some(v))) => v,
-            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("open unresolved — non-vacuous: {}", other.is_err()),
         };
         for sql in [
             "CREATE TABLE t (r REAL, i INTEGER)",
@@ -5269,18 +5269,18 @@ mod tyf_probe_tests {
         let qr = crate::jdk::call(&mut vm, DB, "rawQuery", "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;", &[db, q, empty]);
         let cur = match qr {
             Ok(Some(Some(v))) => v,
-            other => panic!("rawQuery unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("rawQuery unresolved — non-vacuous: {}", other.is_err()),
         };
         let _ = crate::jdk::call(&mut vm, C, "moveToFirst", "()Z", &[cur]);
         let gd = crate::jdk::call(&mut vm, C, "getDouble", "(I)D", &[cur, V::I32(0)]);
         match gd {
             Ok(Some(Some(V::F64(x)))) => assert!((x - 2.5).abs() < 1e-9, "real exact: {x}"),
-            other => panic!("getDouble unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getDouble unresolved — non-vacuous: {}", other.is_err()),
         }
         let gi = crate::jdk::call(&mut vm, C, "getInt", "(I)I", &[cur, V::I32(1)]);
         match gi {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 42, "int exact"),
-            other => panic!("getInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getInt unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -5311,7 +5311,7 @@ mod nullc_probe_tests {
         let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
         let db = match r0 {
             Ok(Some(Some(v))) => v,
-            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("open unresolved — non-vacuous: {}", other.is_err()),
         };
         for sql in [
             "CREATE TABLE t (n TEXT, z INTEGER)",
@@ -5325,18 +5325,18 @@ mod nullc_probe_tests {
         let qr = crate::jdk::call(&mut vm, DB, "rawQuery", "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;", &[db, q, empty]);
         let cur = match qr {
             Ok(Some(Some(v))) => v,
-            other => panic!("rawQuery unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("rawQuery unresolved — non-vacuous: {}", other.is_err()),
         };
         let _ = crate::jdk::call(&mut vm, C, "moveToFirst", "()Z", &[cur]);
         let nu = crate::jdk::call(&mut vm, C, "isNull", "(I)Z", &[cur, V::I32(0)]);
         match nu {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "null column detected"),
-            other => panic!("isNull unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("isNull unresolved — non-vacuous: {}", other.is_err()),
         }
         let nz = crate::jdk::call(&mut vm, C, "isNull", "(I)Z", &[cur, V::I32(1)]);
         match nz {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 0, "zero is NOT null"),
-            other => panic!("isNull unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("isNull unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -5366,7 +5366,7 @@ mod like_probe_tests {
         let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
         let db = match r0 {
             Ok(Some(Some(v))) => v,
-            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("open unresolved — non-vacuous: {}", other.is_err()),
         };
         for sql in [
             "CREATE TABLE t (n TEXT)",
@@ -5384,7 +5384,7 @@ mod like_probe_tests {
             let gi = crate::jdk::call(&mut vm, C, "getInt", "(I)I", &[cur, V::I32(0)]);
             match gi {
                 Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "prefix LIKE matches exactly one"),
-                other => panic!("getInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("getInt unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }

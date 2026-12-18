@@ -212,7 +212,7 @@ mod handles_fuzz_tests {
         let mut t = Handles::new();
         t.push_frame();
         let inner = t.new_local(42);
-        let doomed = t.new_local(77);
+        let _doomed = t.new_local(77);
         let kept = t.pop_frame(inner);
         assert_ne!(kept, 0, "result survives pop");
         assert_eq!(t.get(kept), 42, "kept ref resolves");
