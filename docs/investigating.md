@@ -57998,3 +57998,7 @@ cont.8870: shorthand-in-class oracle pin.
 cont.8871: defect #268 — reversed char-class range [z-a] compiled
 silently; java throws PatternSyntaxException "illegal character
 range".
+
+## cont.8797 vouchercalc interactive-input upgrade evidence (not double-counted — verified cont.6267)
+
+The previously-untested typed-input chain now confirmed working: typed digits into the Price field (12.51 → 192.51) and the ENTIRE computation recomputed with exact arithmetic: 33×5.77=190.41 exact, floor(192.51/5.77)=33 correct, 196.18-192.51=3.67 exact, tip 3.67/192.51=1.91% exact. Interactive input → recompute → exact output chain — the compute-commit wedge does NOT affect this app (another wedge-is-app-specific data point, cf weatherusa/bitac). Evidence: app-vouchercalc-19251-exact.
