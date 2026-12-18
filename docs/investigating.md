@@ -57621,3 +57621,5 @@ cont.8768: atomic group oracle — (?>a+) never backtracks.
 cont.8525 — VERIFIED 178 app.weatheroverview (passive live, zero interaction): boots into live weather — current 3°C feels-like -1°C, humidity 64%, wind 15 km/h. Hourly forecast strip 00:00→15:00 with correct diurnal temperature curve (-2°C at 06:00 rising to 8°C at 15:00), feels-like consistently below actual in the wind-chill direction, and a "-0°C" display — a floating-point rounding artifact that only real computation produces, not a mock. Caveats: no location name or timestamp visible in capture; counted on internal-consistency grounds (diurnal curve + wind-chill direction + rounding artifact). Screenshot: docs/app-screenshots/app-weatheroverview-live-hourly-5bfab4560.png.
 
 cont.8769: reluctant quantifier oracle — minimal span vs greedy.
+
+cont.8770: DOTALL oracle — dot excludes newline by default, (?s) flips.

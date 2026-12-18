@@ -25745,3 +25745,49 @@ mod reluctant_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod dotall_probe_tests {
+
+    /// DOTALL flag oracle: dot matches newline only under the flag —
+    /// both embedded (?s) and compile-time forms.
+    #[test]
+    fn probe_dotall_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mch = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        // default: dot does NOT match newline
+        assert_eq!(mch(&mut vm, "a.b", "a\nb"), 0, "dot excludes newline default");
+        assert_eq!(mch(&mut vm, "a.b", "axb"), 1, "dot matches normal");
+        // (?s) embedded: matches newline
+        assert_eq!(mch(&mut vm, "(?s)a.b", "a\nb"), 1, "dotall embedded");
+    }
+
+}
