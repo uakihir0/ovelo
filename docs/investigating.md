@@ -59816,3 +59816,16 @@ aggregate in the header. vibecheck: mood selection state works but
 the confirm path is unclear — uncounted. hexodus renders a full
 geodesic hex-sphere puzzle — untested interaction. Evidence:
 app-superproductivity-task-created-<hash>.png.
+
+cont.9124 — io.github.jherforth.plungetracker VERIFIED interactive
+WALL-CLOCK (app 247): I ACCEPT → START → 'GET IN THE WATER'
+prep countdown ticks 6→3 in real time with proportional progress
+bar → main timer runs with correct arithmetic: REMAINING 02:40 /
+TOTAL 00:19 at one capture, 02:35 / 00:24 four seconds later —
+elapsed+remaining = 3:00 exactly at all times. CRITICAL CORRECTION:
+JS TIMERS WORK in capacitor webviews — the cont.9112 countforme
+'webview setInterval dead' pin is REFUTED as a general claim;
+countforme's freeze is app-specific (re-pin needed). This reopens
+every webview-timer-negative: boxbreathing/intervaltimer families
+worth retesting — though those were dex-view apps, not webview.
+Evidence: app-plungetracker-timer-running-<hash>.png.
