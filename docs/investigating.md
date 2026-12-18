@@ -58680,3 +58680,7 @@ per dedup discipline (saturation evidence).
 
 cont.8980: UTF-16 code-point navigation verified — astral chars count
 as 1 point/2 units, offsetByCodePoints navigates in points.
+
+## cont.8955 batch negatives — keepnc/delist/tv/triplecamel/showapicture/ewesticker
+
+ewesticker: rich settings UI renders fully (checkbox states correct). keepnc: renders but LOGIN button dead (same input wedge). triplecamel: full info text renders. nicotind.tv: server-connect screen renders (needs server). delist blank. showapicturetoyourfriend: overlapping rate-dialog blocking.
