@@ -57897,3 +57897,7 @@ cont.8837: lookbehind contract oracle pin.
 cont.8838: non-overlapping scan oracle pin.
 
 cont.8839: zero-width scan advance/termination oracle pin.
+
+## cont.8789 opencalculator canary retest (main @ 4c6a5b9fc) — input chain now SOLID, evaluation wedge persists
+
+Fresh probe binary with lane fixes through 19:18: clickview 7/+/5 ALL hit=true and the display shows "7+5" exactly — digit/operator input chain now perfect (previously starving). clickview "=" hit=true but display resets to "0" instead of evaluating to 12, and no live result ever appears below the expression — the evaluator (background compute) never commits. Sharp single-app isolation: input dispatch fixed, async evaluation wedge UNCHANGED. Evidence: app-opencalc-7plus5.
