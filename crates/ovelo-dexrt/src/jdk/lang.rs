@@ -32060,3 +32060,40 @@ mod pfnl_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sysprops_probe_tests {
+
+    /// System.getProperty standard-key oracle: file.separator is "/",
+    /// path.separator ":", line.separator "\n" — path-splitting
+    /// arithmetic in apps hard-fails when these are wrong or missing.
+    #[test]
+    fn probe_system_properties_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SYS: &str = "Ljava/lang/System;";
+        for (key, want) in [
+            ("file.separator", "/"),
+            ("path.separator", ":"),
+            ("line.separator", "\n"),
+        ] {
+            let ks = crate::jdk::jstr(&mut vm, key);
+            let r = crate::jdk::call(&mut vm, SYS, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[ks]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "getProperty({key})");
+                }
+                other => panic!("getProperty unresolved — non-vacuous ({key}): {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

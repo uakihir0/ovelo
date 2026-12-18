@@ -58814,3 +58814,6 @@ Swap renders perfectly (Server not running, Start/Stop/Open/Settings) but Start 
 
 cont.8993: Path.subpath index arithmetic verified — name elements
 excluding root.
+
+cont.8994: BreakIterator word boundaries verified — word edges present,
+never mid-word.
