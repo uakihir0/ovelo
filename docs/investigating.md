@@ -58867,3 +58867,7 @@ Minesweeper: menu NEW GAME fires at EXACT position (mid-screen top-anchored — 
 ## cont.8982 VERIFIED 216 — org.secuso.privacyfriendlymemory: full memory loop — flip, mismatch flipback, turn alternation
 
 Memo Game: NEW GAME (exact hit) → cards render → card1 tap flips to viking face → card2 tap flips → third tap shows: Tries0→1 on player 1, BOTH mismatched cards correctly flipped back to globe backs, third card (red devil) face-up, and dual-player TURN ALTERNATION visibly advanced. Input→flip→mismatch-detection→flipback→turn-switch chain all live. Caveat: board layout broken (cards single-column instead of grid) — counted on game-logic correctness per the gate. Timer dilation observed (00:02→00:24 in ~2s wall — timer not wall-clock).
+
+## cont.8983 pin — privacyfriendlybattleship: menu chain fully works, game screen HUD renders, but grid collapsed
+
+Battleship: onboarding OKAY (shifted) → menu renders (mode/size correct) → RANDOM PLACEMENT (shifted) fires → game screen with Player 1/Time/Attempts HUD + HELP/FIRE buttons — but the battle grid never renders (blank). Board-collapse wedge family. NOT counted. Note: menu chain input fully working.
