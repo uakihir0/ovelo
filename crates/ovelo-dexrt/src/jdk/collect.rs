@@ -30265,3 +30265,36 @@ mod adqfz_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod istrm_probe_tests {
+
+    /// IntStream.of + sum oracle: primitive stream terminals compute
+    /// exact aggregates — the modern collection-pipeline contract.
+    #[test]
+    fn probe_intstream_sum_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const IS: &str = "Ljava/util/stream/IntStream;";
+        let arr = crate::jdk::arr(&mut vm, "I", vec![V::I32(1), V::I32(2), V::I32(3)]);
+        let r = crate::jdk::call(&mut vm, IS, "of", "([I)Ljava/util/stream/IntStream;", &[arr]);
+        let strm = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("IntStream.of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let s = crate::jdk::call(&mut vm, IS, "sum", "()I", &[strm]);
+        match s {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 6, "sum exact"),
+            other => panic!("sum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

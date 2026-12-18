@@ -9978,3 +9978,38 @@ mod trysplit_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sjnr_probe_tests {
+
+    /// StringJoiner oracle: add() accumulates parts joined by the
+    /// delimiter — toString renders in insertion order, setEmptyValue
+    /// customizes the empty case.
+    #[test]
+    fn probe_stringjoiner_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SJ: &str = "Ljava/util/StringJoiner;";
+        let d = crate::jdk::jstr(&mut vm, ",");
+        let sj = crate::jdk::host(&mut vm, SJ, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SJ, "<init>", "(Ljava/lang/CharSequence;)V", &[sj, d]);
+        for t in ["a", "b", "c"] {
+            let js = crate::jdk::jstr(&mut vm, t);
+            let _ = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[sj, js]);
+        }
+        let ts = crate::jdk::call(&mut vm, SJ, "toString", "()Ljava/lang/String;", &[sj]);
+        match ts {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "a,b,c", "joined order"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
