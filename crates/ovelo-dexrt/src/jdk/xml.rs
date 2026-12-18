@@ -2449,6 +2449,30 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 // serializing a manifest. Implement that useful subset;
                 // other expressions conservatively produce an empty nodeset.
                 let expr = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                // name(//tag) / local-name(//tag) — node-name of the
+                // first matched element.
+                for fname in ["name(", "local-name("] {
+                    if let Some(inner) = expr.strip_prefix(fname).and_then(|x| x.strip_suffix(')')) {
+                        let inner = inner.trim();
+                        if let Some(tag) = inner.strip_prefix("//") {
+                            if !tag.is_empty()
+                                && tag.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*')
+                            {
+                                let mut hits = Vec::new();
+                                if let Some(V::Ref(doc)) = args.get(2).copied() {
+                                    walk_elements_scoped(vm, doc, tag, &mut hits, 0);
+                                }
+                                let mut out = String::new();
+                                if let Some(V::Ref(h)) = hits.first().copied() {
+                                    if let Some((_, nm, _, _, _, _, _)) = dom_parts(vm, h) {
+                                        out = nm;
+                                    }
+                                }
+                                return Ok(Some(Some(crate::jdk::jstr(vm, &out))));
+                            }
+                        }
+                    }
+                }
                 // substring('abc',2[,len]) — 1-based positional
                 // extraction; xpath positions are 1-based!
                 if let Some(inner) = expr.strip_prefix("substring(").and_then(|x| x.strip_suffix(')')) {
@@ -6761,6 +6785,57 @@ mod xpsubstr_probe_tests {
                 Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), want, "{expr}"),
                 other => panic!("substring() unresolved — non-vacuous: {}", matches!(other, Err(_))),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod xpname_probe_tests {
+    use super::*;
+    use crate::V;
+
+    /// XPath name() oracle: name(//deep) answers the element name —
+    /// the introspection function xpaths use for node-type branching.
+    #[test]
+    fn probe_xpath_name_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        let f = match crate::jdk::call(&mut vm, DBF, "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("dbf unresolved"),
+        };
+        let b = match crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "", &[f]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("newDocumentBuilder unresolved"),
+        };
+        let is = host(&mut vm, "Ljava/io/ByteArrayInputStream;", crate::value::HostState::Bytes(std::rc::Rc::new(b"<root><deep>x</deep></root>".to_vec()), 0));
+        let doc = match crate::jdk::call(&mut vm, DB, "parse", "", &[b, is]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("parse unresolved"),
+        };
+        let xp = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newInstance", "", &[]) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("xpathfactory unresolved"),
+        };
+        let x = match crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPathFactory;", "newXPath", "", &[xp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("newXPath unresolved"),
+        };
+        let q = jstr(&mut vm, "name(//deep)");
+        let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "deep", "name answers element name"),
+            other => panic!("name() unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }

@@ -59370,3 +59370,6 @@ with deletion.
 
 cont.9100: xpath substring() implemented — 1-based positional
 extraction.
+
+cont.9101: xpath name()/local-name() implemented — node-name
+introspection.
