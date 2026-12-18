@@ -10048,3 +10048,86 @@ mod sjpfx_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod uuid3_probe_tests {
+
+    /// nameUUIDFromBytes oracle: same input same UUID (v3/md5
+    /// deterministic) — byte-identical inputs produce bit-identical
+    /// uuids, different inputs differ.
+    #[test]
+    fn probe_nameuuid_deterministic_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const U: &str = "Ljava/util/UUID;";
+        let make = |vm: &mut crate::Vm, tag: &[u8]| -> V {
+            let arr = crate::jdk::arr(vm, "B", tag.iter().map(|x| V::I32(*x as i8 as i32)).collect());
+            let r = crate::jdk::call(vm, U, "nameUUIDFromBytes", "([B)Ljava/util/UUID;", &[arr]);
+            match r {
+                Ok(Some(Some(v))) => v,
+                other => panic!("nameUUIDFromBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        };
+        let u1 = make(&mut vm, b"seed");
+        let u2 = make(&mut vm, b"seed");
+        let u3 = make(&mut vm, b"other");
+        let e = crate::jdk::call(&mut vm, U, "equals", "(Ljava/lang/Object;)Z", &[u1, u2]);
+        match e {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "same seed same uuid"),
+            other => panic!("equals unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let e2 = crate::jdk::call(&mut vm, U, "equals", "(Ljava/lang/Object;)Z", &[u1, u3]);
+        match e2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "different seed different uuid"),
+            other => panic!("equals unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod prdef_probe_tests {
+
+    /// getProperty default oracle: missing key answers the supplied
+    /// default, present key the stored value — the two-arg contract.
+    #[test]
+    fn probe_properties_default_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/Properties;";
+        let p = crate::jdk::host(&mut vm, P, crate::value::HostState::Map(Vec::new()));
+        let _ = crate::jdk::call(&mut vm, P, "<init>", "()V", &[p]);
+        let k = crate::jdk::jstr(&mut vm, "set-key");
+        let v = crate::jdk::jstr(&mut vm, "stored");
+        let _ = crate::jdk::call(&mut vm, P, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;", &[p, k, v]);
+        let missing = crate::jdk::jstr(&mut vm, "missing");
+        let dflt = crate::jdk::jstr(&mut vm, "fallback");
+        let g = crate::jdk::call(&mut vm, P, "getProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[p, missing, dflt]);
+        match g {
+            Ok(Some(Some(x))) => assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), "fallback", "default on miss"),
+            other => panic!("getProperty unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let g2 = crate::jdk::call(&mut vm, P, "getProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[p, k, dflt]);
+        match g2 {
+            Ok(Some(Some(x))) => assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), "stored", "stored wins over default"),
+            other => panic!("getProperty unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

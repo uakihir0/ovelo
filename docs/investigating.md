@@ -60250,3 +60250,5 @@ cont.9198: map.of probe collided — removed.
 cont.9199: compat.md snapshot updated — 3460 tests, 294 defects.
 
 cont.9200: ZipFile random-access verified — named entry resolution.
+
+cont.9201: nameUUIDFromBytes determinism verified.
