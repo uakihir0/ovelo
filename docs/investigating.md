@@ -58014,3 +58014,5 @@ com.workingagenda.devinettes: clickview riddle title hit=true → detail screen 
 cont.8874: class intersection oracle pin.
 
 cont.8875: named-group content oracle pin.
+
+cont.8876: DataInputStream width oracle pin.

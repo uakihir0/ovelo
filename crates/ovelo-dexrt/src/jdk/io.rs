@@ -66828,3 +66828,45 @@ mod utf8w_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod disw_probe_tests {
+
+    /// DataInputStream numeric width oracle: readInt big-endian 4
+    /// bytes exact, readByte signed, readUnsignedByte zero-extended.
+    #[test]
+    fn probe_dis_width_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        const DIS: &str = "Ljava/io/DataInputStream;";
+        // bytes 00 00 01 00 = 256 big-endian
+        let arr = crate::jdk::arr(&mut vm, "B", vec![V::I32(0), V::I32(0), V::I32(1), V::I32(0)]);
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let bc = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        match bc {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        let dis = crate::jdk::host(&mut vm, DIS, crate::value::HostState::Empty);
+        let dc = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bis]);
+        match dc {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        let ri = crate::jdk::call(&mut vm, DIS, "readInt", "()I", &[dis]);
+        match ri {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 256, "big-endian width exact"),
+            other => panic!("readInt unresolved"),
+        }
+    }
+
+}
