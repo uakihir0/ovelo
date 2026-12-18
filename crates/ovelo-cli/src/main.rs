@@ -2259,7 +2259,20 @@ fn webview_asset_server(root: &Path) -> Option<u16> {
     if let Some(port) = servers.get(root) {
         return Some(*port);
     }
-    let listener = TcpListener::bind(("127.0.0.1", 0)).ok()?;
+    // The port must be STABLE per asset root across launches: WKWebView
+    // partitions localStorage/IndexedDB by origin, so an ephemeral port
+    // means every run is a new origin and webview storage never persists.
+    // Derive a deterministic port from the root path; fall back to an
+    // ephemeral one only when the stable port is already taken.
+    fn stable_port(root: &Path) -> u16 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        root.hash(&mut h);
+        20000 + (h.finish() % 40000) as u16
+    }
+    let listener = TcpListener::bind(("127.0.0.1", stable_port(root)))
+        .or_else(|_| TcpListener::bind(("127.0.0.1", 0)))
+        .ok()?;
     let port = listener.local_addr().ok()?.port();
     let root_owned = root.to_path_buf();
     std::thread::spawn(move || {

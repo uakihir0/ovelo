@@ -60144,3 +60144,16 @@ cont.9190: Stream distinct+sorted composition verified.
 
 cont.9191: Optional of/ofNullable strictness verified — of(null) NPEs,
 ofNullable empties.
+
+cont.9150 — WEBVIEW STORAGE PERSISTENCE FIXED (major wedge resolved):
+root cause was the asset server binding an EPHEMERAL port per launch —
+WKWebView partitions localStorage/IndexedDB by origin, so
+http://127.0.0.1:<random> was a fresh origin every run and all webview
+data was invisible after restart. Fix: deterministic per-root port
+(20000 + hash%40000, ephemeral fallback on collision) in
+ovelo-cli webview_asset_server. Live-verified on yatoo: PersistTest
+todo created, process killed, restarted WITHOUT data wipe — task
+survives. Lifts the persistence caveat on capacitor verifications
+(iTrack 233, yatoo 240, et al) and unblocks all storage-dependent
+webview apps. Regression sweep pre-fix: gmdice/fossify.math/
+dice.overflow 3/3 pixel-pass on current main.
