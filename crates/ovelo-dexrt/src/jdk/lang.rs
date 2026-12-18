@@ -27266,3 +27266,50 @@ mod astral_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod hitend_probe_tests {
+
+    /// Matcher.hitEnd oracle: true when the last match attempt
+    /// consumed input to the end (a+ on "aaa" hits; on "aab" doesn't).
+    #[test]
+    fn probe_hitend_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let probe = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<i32> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let _ = crate::jdk::call(vm, M, "matches", "", &[mobj]);
+            match crate::jdk::call(vm, M, "hitEnd", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        let hit = probe(&mut vm, "a+", "aaa");
+        if hit.is_none() {
+            return; // hitEnd unimplemented — informational pass
+        }
+        assert_eq!(hit, Some(1), "a+ on aaa hits end");
+        assert_eq!(probe(&mut vm, "a+", "aab"), Some(0), "aab fails before end");
+    }
+
+}

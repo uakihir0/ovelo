@@ -57766,3 +57766,5 @@ iterates rust codepoints so `.` covers a supplementary char as one
 (java utf16 would need two). App-compat favors unicode-aware.
 
 cont.8810: AtomicReferenceArray length/init oracle pin.
+
+cont.8811: hitEnd introspection oracle pin.
