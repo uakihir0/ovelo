@@ -57611,3 +57611,5 @@ units, cp-count exact.
 
 cont.8766: group indexing oracle — nested numbering by open-paren
 order, groupCount excludes zero.
+
+cont.8524 — VERIFIED 177 org.asafonov.weather (passive live, zero interaction): boots STRAIGHT into live weather — Moscow 0° overcast, wind 4.7 m/s SW, local time 04:06 (consistent with Moscow time at capture). Hourly strip 06/09/12/15/18 with per-hour temps and precipitation icons. Multi-day: Tomorrow -4°/-1°, then "Sun, Dec 20" — cross-checked Dec 20 2026 IS a Sunday (Dec 17 Thursday anchor from fossify.calendar) — Mon Dec 21, Tue Dec 22 follow correctly. Moscow winter values seasonally correct. Network fetch + parse + correct date arithmetic + full rendering with zero input needed. Second weather-app network commit in a row — the vein is real. Screenshot: docs/app-screenshots/app-asafonov-weather-moscow-live-473f364cf.png.
