@@ -58779,3 +58779,7 @@ Vitosha Decision Maker: ROLL dead at exact position, fires with +56 shift — wh
 ## cont.8968 pin — vitosha.blackjack buttons dead even with shift
 
 Blackjack: layout severely broken (all buttons compressed overlapping at top-left), DEAL dead at both exact and +56 positions. Different from bottom-anchored case — the whole layout miscompressed suggests a measure pass collapse, not just frame offset.
+
+## cont.8969 pin — torchlight2: onboarding beaten (swipe-walk + shifted OKAY), main screen reached, but power button dead
+
+Torchlight: secuso onboarding completed via established technique, main screen renders correctly (power icon + instructions). Center power button dead at BOTH exact and +56 — inconsistent with the bottom-anchor-only model; possibly center-positioned frames in this layout path are shifted differently, or torch toggle path itself is broken (hardware-dependent). NOT counted.
