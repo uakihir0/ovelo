@@ -58646,3 +58646,7 @@ org.fdroid.fdroid current main: boots to main shell (Discover/Search/My apps bot
 
 cont.8975: array reflection metadata verified — isArray,
 getComponentType resolves the element class correctly.
+
+## cont.8952 batch negatives — zephyrlogger/dcnnt/hamfisted/socks5/dapnetmobile
+
+dapnetmobile: long GDPR privacy text renders fully (scroll content present). zephyrlogger: heart-monitor UI renders (Status/HR/Battery/RRi/Speed + CONNECT) — bluetooth-hardware dependent, unverifiable. dcnnt: minimal dark shell. hamfisted/socks5: blank. Tail of unseen list is dominated by hardware/system-dependent utilities.
