@@ -60235,3 +60235,10 @@ Mistakes:1 counter), digit highlighting, undo button activation,
 live timer. Second sudoku verified today.
 
 cont.9196: IntSummaryStatistics aggregates verified.
+
+cont.9161 — retest batch: deweyreed.timer FAB unreachable (bottom-
+anchored hit frame +56 falls past window bottom edge — worst-case of
+the hit-frame wedge); skillapp coachmark overlay doesn't advance on
+tap (markor family); audioanchor FAB same unreachable-bottom family;
+jsonlist/wikianime blank boots; solitaire_cg/andstatus.2048 blank
+game surfaces. All pinned for lane retests.
