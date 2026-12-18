@@ -58677,3 +58677,6 @@ cont.8978: hex floating-point parse verified — 0x1.0p3=8.0,
 cont.8979: full workspace suite re-verified green (3459 passed).
 floorDiv/floorMod probe collided with existing coverage — removed
 per dedup discipline (saturation evidence).
+
+cont.8980: UTF-16 code-point navigation verified — astral chars count
+as 1 point/2 units, offsetByCodePoints navigates in points.

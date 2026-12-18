@@ -31983,3 +31983,38 @@ mod cpnav_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sbrv_probe_tests {
+
+    /// StringBuilder.reverse oracle: reversal is UTF-16-unit-wise BUT
+    /// surrogate pairs reverse as a unit — the astral char survives
+    /// intact (not split into lone surrogates).
+    #[test]
+    fn probe_builder_reverse_surrogate_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let sb = crate::jdk::host(&mut vm, SB, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        let inp = crate::jdk::jstr(&mut vm, "ab\u{1F600}c");
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;", &[sb, inp]);
+        let _ = crate::jdk::call(&mut vm, SB, "reverse", "()Ljava/lang/StringBuilder;", &[sb]);
+        let r = crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]);
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "c\u{1F600}ba", "reverse keeps surrogate pairs intact");
+            }
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
