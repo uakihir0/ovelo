@@ -60266,3 +60266,11 @@ back to web implementations (Preferences→localStorage) when the
 native bridge is absent. Lane task: implement addJavascriptInterface
 as WKScriptMessage host channel + JS object materialization, or the
 prompt-intercept transport. ~17 apps blocked on this.
+
+cont.9199 — quickdic retest post-fp37-39: download STARTS (X cancel
+button appears, DownloadManager log 'Download started', 0-byte zip
+file created in Android/data) but ZERO bytes flow across 10s —
+async-worker wedge unchanged. DownloadManager status=8 reported by
+app watchdog. Two EN-*.zip 0-byte corpses accumulated. andraw PICK
+IMAGE dead at exact AND +56 aim (center-screen button — different
+wedge than hit-frame).
