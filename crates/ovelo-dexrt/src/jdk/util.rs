@@ -10317,3 +10317,38 @@ mod ltag_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod scanis_probe_tests {
+
+    /// Scanner(InputStream, charset) oracle: bytes 00 35 scanned as
+    /// UTF-16BE lex the integer 5 — the charset drives the lexing.
+    #[test]
+    fn probe_scanner_stream_charset_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAI: &str = "Ljava/io/ByteArrayInputStream;";
+        const SC: &str = "Ljava/util/Scanner;";
+        let feed = crate::jdk::arr(&mut vm, "B", vec![V::I32(0x00), V::I32(0x35)]);
+        let bai = crate::jdk::host(&mut vm, BAI, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BAI, "<init>", "([B)V", &[bai, feed]);
+        let cs = crate::jdk::jstr(&mut vm, "UTF-16BE");
+        let sc = crate::jdk::host(&mut vm, SC, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, SC, "<init>", "(Ljava/io/InputStream;Ljava/lang/String;)V", &[sc, bai, cs]);
+        assert!(cr.is_ok(), "constructs");
+        let n = crate::jdk::call(&mut vm, SC, "nextInt", "()I", &[sc]);
+        match n {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 5, "decoded through charset"),
+            other => panic!("nextInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

@@ -24547,6 +24547,10 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
             // Capture the source text: String directly, byte/char
             // streams drained fully.
             if let Some(V::Ref(h)) = args.first().copied() {
+                let scan_cs = args
+                    .get(2)
+                    .and_then(|v| sv(vm, *v))
+                    .unwrap_or_else(|| "UTF-8".to_string());
                 let text = match args.get(1).copied() {
                     Some(v) => {
                         if let Some(s) = sv(vm, v) {
@@ -24557,8 +24561,18 @@ fn misc_fmt(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V
                                     state: HostState::Bytes(b, pos),
                                     ..
                                 }) => {
-                                    let out: String =
-                                        b[*pos..].iter().map(|x| *x as char).collect();
+                                    // defect #310: bytes decoded as
+                                    // raw-latin1 chars before — high
+                                    // bytes produced unicode garbage
+                                    // instead of the byte CONTENT, and
+                                    // the charset constructor argument
+                                    // was never read at all.
+                                    let bytes = &b[*pos..];
+                                    let out = if scan_cs.eq_ignore_ascii_case("utf-8") || scan_cs.eq_ignore_ascii_case("utf8") {
+                                        String::from_utf8_lossy(bytes).into_owned()
+                                    } else {
+                                        crate::jdk::lang::charset_decode(bytes, &scan_cs)
+                                    };
                                     *pos = b.len();
                                     out
                                 }
