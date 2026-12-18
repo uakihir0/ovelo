@@ -2878,7 +2878,14 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
         if fp != 0 {
             lane_census_note(vm, callee_midx, kind_tag, false);
         }
-        if !null_receiver && fp == 0 {
+        // Tier-3 must remain available when an fp lane missed its
+        // envelope: the fp tag keys the STATIC reference, and most
+        // lanes are envelope-limited (host-iterator-only fp83, Str-only
+        // fp19/46, Host-only collection lanes). An envelope miss on a
+        // dex-implemented resolution target is exactly the case the
+        // compiled lane handles — running the callee's own compiled
+        // code is always semantically correct.
+        if !null_receiver {
             let receiver_lane = raw.first().copied().unwrap_or(0) as u32;
             let lane_target = vm.compiled_lane_target(callee_midx, kind_tag, nargs, receiver_lane);
             #[cfg(feature = "lanecensus")]
@@ -20883,11 +20890,23 @@ impl Vm {
         if owner_filtered(declared_ms.0.as_str()) || owner_filtered(ms.0.as_str()) {
             permanent_miss!();
         }
+        // Host interception is correctness-critical: a host
+        // implementation owns the method's semantics and the compiled
+        // dex body must never shadow it. The RESOLVED callee's fp tag
+        // stays excluded — when resolution lands on the fp-tagged
+        // method itself, that method's fp lane (or host implementation)
+        // is the authoritative semantics, and the check doubles as
+        // belt-and-suspenders for static invokes of host-family fp
+        // methods should host registration coverage ever gap. The
+        // STATIC callee's fp tag is deliberately NOT excluded: it says
+        // nothing about the dex implementation resolution lands on,
+        // and excluding it discarded the lane for every envelope-missed
+        // fp callsite (dex iterators, data-class equals/hashCode) —
+        // the largest remaining miss families in the census.
         if self.hosts.contains_key(&callee_midx)
             || self.hosts.contains_key(&loc.midx)
             || self.host_named(callee_midx).ok().flatten().is_some()
             || self.host_named(loc.midx).ok().flatten().is_some()
-            || self.fastpath_of(callee_midx) != 0
             || self.fastpath_of(loc.midx) != 0
         {
             permanent_miss!();
