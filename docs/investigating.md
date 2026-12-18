@@ -58037,3 +58037,5 @@ cont.8881: BigDecimal scale semantics oracle pin — equals sensitive,
 compareTo not.
 
 cont.8882: BigDecimal divide oracle pin — nonterminating throws.
+
+cont.8883: xml root oracle pin.

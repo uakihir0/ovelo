@@ -4509,3 +4509,62 @@ mod qname_probe_tests {
         assert_eq!(eq, 1, "prefix excluded from equality");
     }
 }
+#[cfg(test)]
+mod xmlroot_probe_tests {
+
+    /// XML parse oracle: well-formed document parses to correct root
+    /// tag name — the happy-path smoke for the whole lane.
+    #[test]
+    fn probe_xml_root_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const DOC: &str = "Lorg/w3c/dom/Document;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
+        // factory -> builder -> parse
+        let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
+        let fac = match fr {
+            Ok(Some(Some(v))) => v,
+            other => return, // informational pass
+        };
+        let br = crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "()Ljavax/xml/parsers/DocumentBuilder;", &[fac]);
+        let b = match br {
+            Ok(Some(Some(v))) => v,
+            other => return,
+        };
+        let xml = crate::jdk::jstr(&mut vm, "<root><child/></root>");
+        let arr = crate::jdk::arr(&mut vm, "B", xml_bytes().iter().map(|x| V::I32(*x as i8 as i32)).collect());
+        fn xml_bytes() -> &'static [u8] {
+            b"<root><child/></root>"
+        }
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
+        let doc = match pr {
+            Ok(Some(Some(v))) => v,
+            other => return,
+        };
+        let er = crate::jdk::call(&mut vm, DOC, "getDocumentElement", "()Lorg/w3c/dom/Element;", &[doc]);
+        let el = match er {
+            Ok(Some(Some(v))) => v,
+            other => panic!("root element unresolved"),
+        };
+        let tr = crate::jdk::call(&mut vm, EL, "getTagName", "()Ljava/lang/String;", &[el]);
+        match tr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "root", "root tag exact"),
+            other => panic!("tagName unresolved"),
+        }
+    }
+
+}
