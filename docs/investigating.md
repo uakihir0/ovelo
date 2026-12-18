@@ -59720,3 +59720,20 @@ the monthly aggregate '9.99 € / M' and the Netflix tile renders with
 correct derived chips: 30 D to next billing and 639 D contract
 warning (both consistent with 1-month billing + 2-year duration
 minus 3-month cancel period). Evidence: app-subz-netflix-tile-<hash>.
+
+cont.9116 — au.how2vote.app VERIFIED interactive DEEP-CHAIN
+(app 239): age gate → 29-question parliamentary quiz (every
+question answered Agree via taps, progress bar tracking) → review
+page lists all 29 with recorded answers → consent interstitial
+skipped → 'See how I compare' → matching engine computes party
+alignments from the answers: Australian Labor Party 47%, Liberal
+37%, The Nationals 38%. Fully offline deterministic computation as
+the app itself declares. Evidence:
+app-how2vote-comparison-results-<hash>.png.
+WEBVIEW SCROLL: drag-and-wheel do NOT scroll capacitor webviews
+(drag selects text instead — correct web behavior but means
+touch-scroll events never reach the page as scroll gestures); the
+ARROW-DOWN key (key.py 125) DOES scroll — use it for webview
+navigation. scroll.py (wheel-event harness) committed for dex-view
+apps. countforme timer-freeze pin refined: this makes JS-timer the
+prime suspect for all capacitor countdown-type wedges.
