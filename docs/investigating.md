@@ -57922,3 +57922,5 @@ Coordinate taps: FAB tap at logical (179,720) opened alarm creation (default tim
 
 cont.8847: catastrophic-backtracking guard oracle pin — terminates
 instantly.
+
+cont.8848: unicode script class oracle pin.
