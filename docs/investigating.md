@@ -60076,3 +60076,9 @@ remove truth against BTreeSet.
 
 cont.9183: TreeMap navigation fuzz verified — floorKey/ceilingKey match
 BTreeMap range queries exactly (incl. null answers).
+
+cont.9145 — io.github.choganhq.chogan VERIFIED interactive GAME-HUB
+(app 262): 3-page onboarding (language/name/character/settings) → hub
+with 109 offline games → Minesweeper: first-tap cascade reveal with
+correct number colors, live timer, no-guessing badge. subster/
+tunefriend/paperphoneplus server-bound.
