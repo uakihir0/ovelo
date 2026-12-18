@@ -25638,3 +25638,50 @@ mod noncap_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod atomic_probe_tests {
+
+    /// Atomic group oracle: (?>a+)ab never matches — the group commits
+    /// its greedy consumption and never backtracks, even when the rest
+    /// of the pattern fails.
+    #[test]
+    fn probe_atomic_group_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mch = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        // plain a+ab matches aaab (backtracking shrinks a+)
+        assert_eq!(mch(&mut vm, "a+ab", "aaab"), 1, "backtracking baseline");
+        // atomic (?>a+)ab — a+ eats all a's, never yields → no match
+        assert_eq!(mch(&mut vm, "(?>a+)ab", "aaab"), 0, "atomic never yields");
+        // atomic still matches when nothing needs yielding
+        assert_eq!(mch(&mut vm, "(?>a+)b", "aaab"), 1, "atomic matches clean");
+    }
+
+}
