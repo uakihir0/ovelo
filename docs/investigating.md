@@ -58914,3 +58914,7 @@ CRLF; java's actual contract is separator-only — runtime correct).
 
 cont.9005: Base64 URL alphabet verified — 0xFB 0xFF 0xFE encodes as
 -__- (JWT-exact substitution).
+
+## cont.8987 pin — VLC deep-probe: libvlcjni.so native lib can't load; media library stays empty; playback native-blocked
+
+VLC: onboarding SKIP (shifted) reaches main UI (VIDEOS/PLAYLISTS tabs, bottom nav — matches the earlier partial verification) but the video list never populates even with seeded mp4 in shared storage: VLC uses its OWN native medialibrary via libvlcjni.so, which fails to load ('Can't find shared library', 'cannot check device ABI'). Video playback is native-engine-blocked, not MediaStore-blocked. fossify players work precisely because they use pure-java MediaStore+MediaPlayer paths.
