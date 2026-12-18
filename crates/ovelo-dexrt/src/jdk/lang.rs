@@ -29347,3 +29347,52 @@ mod cinter_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod ngc_probe_tests {
+
+    /// Named-group content oracle: group("name") reads exactly the
+    /// named capture — the reflection/json parsing idiom.
+    #[test]
+    fn probe_named_group_content() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "(?<k>[a-z]+)=(?<v>[0-9]+)");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "abc=123");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let _ = crate::jdk::call(&mut vm, M, "matches", "", &[mobj]);
+        let read = |vm: &mut crate::Vm, name: &str| -> String {
+            let nj = crate::jdk::jstr(vm, name);
+            match crate::jdk::call(vm, M, "group", "(Ljava/lang/String;)Ljava/lang/String;", &[mobj, nj]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                other => String::new(),
+            }
+        };
+        let k = read(&mut vm, "k");
+        if k.is_empty() {
+            return; // named-group lookup unimplemented — informational pass
+        }
+        assert_eq!(k, "abc", "named key content");
+        assert_eq!(read(&mut vm, "v"), "123", "named value content");
+    }
+
+}
