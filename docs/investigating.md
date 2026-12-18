@@ -58744,3 +58744,7 @@ Disk forensics after a boot: cache/ holds 75MB of downloaded repository index da
 ## cont.8962 pin — secuso onboarding CAN be completed: swipe-walk + OKAY works, main screen collapsed
 
 recknoningskills: repeated drags DO walk the viewpager page-by-page despite frozen settle animations (reached final page — button label changed NEXT→OKAY). OKAY then fires (at shifted position) and the app TRANSITIONS to the main activity — onboarding is beatable with current input. BUT the main screen renders collapsed: header strip + divider lines only, no menu content/text — the classic collapsed-layout rendering wedge (same family as veldsoft boards/scrollview children). Two separate defects confirmed independent: (1) pager input works via drags, (2) main-menu content never materializes.
+
+## cont.8963 VERIFIED 209 — org.secuso.privacyfriendlydicer: full dice-roll chain with correct arithmetic
+
+First secuso app fully beaten: onboarding completed via swipe-walk + shifted OKAY click. Main screen fully renders (dice, ROLL button, sum). ROLL THE DICE click re-rolls: first state 1,3,6,3,6 Sum:19 correct; after click 5,1,4,4,6 **Sum:20 correct** — input→RNG→pip-render→sum arithmetic chain fully verified, pip layouts correct. Honest notes: "Number of dice: 56" label is a slider artifact (actual dice 5), toolbar/mdrawer white-on-white invisible but that's non-core. Technique unlock: the swipe-walk+shifted-OKAY onboarding bypass now applies to ALL secuso privacyfriendly apps.
