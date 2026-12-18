@@ -57889,3 +57889,5 @@ cont.8835: multiline anchor depth oracle pin.
 ## cont.8788 worldscribe prefs-write wedge confirmation
 
 com.averi.worldscribe: clickview AGREE hit=true → app finished cleanly (onDestroy), but on relaunch WITHOUT data wipe the privacy policy reappears — acceptance never persisted. Same SharedPreferences-write wedge class as VLC onboarding reset. Uncounted.
+
+cont.8836: backreference exact-text semantics oracle pin.

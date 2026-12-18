@@ -28247,3 +28247,50 @@ mod brsem_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod lbcont_probe_tests {
+
+    /// Lookbehind contract oracle: fixed-width lookbehind matches
+    /// only when preceding text exactly fits.
+    #[test]
+    fn probe_lookbehind_contract() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let fin = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "find", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        assert_eq!(fin(&mut vm, "(?<=x)y", "xy"), Some(true), "positive lookbehind hits");
+        assert_eq!(fin(&mut vm, "(?<=x)y", "ay"), Some(false), "wrong prefix rejected");
+        assert_eq!(fin(&mut vm, "(?<!x)y", "ay"), Some(true), "negative passes non-x");
+        assert_eq!(fin(&mut vm, "(?<!x)y", "xy"), Some(false), "negative rejects x");
+        // multi-char lookbehind
+        assert_eq!(fin(&mut vm, "(?<=ab)c", "abc"), Some(true), "wide lookbehind");
+    }
+
+}
