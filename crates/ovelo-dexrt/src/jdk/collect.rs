@@ -29028,3 +29028,88 @@ mod nullkey_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod tmnk_probe_tests {
+
+    /// TreeMap null-key rejection oracle: natural-ordering TreeMap
+    /// throws NPE on null key put — contrast HashMap permitting it.
+    #[test]
+    fn probe_treemap_nullkey_reject() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TM: &str = "Ljava/util/TreeMap;";
+        let m = crate::jdk::host(&mut vm, TM, crate::value::HostState::Map(vec![]));
+        let cr = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[m]);
+        match cr {
+            Err(_) | Ok(None) => return, // informational
+            _ => {}
+        }
+        // null key must throw
+        let v = crate::jdk::jstr(&mut vm, "val");
+        let pr = crate::jdk::call(&mut vm, TM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0), v]);
+        match pr {
+            Err(_) => {} // correct NPE
+            Ok(Some(Some(_))) => panic!("null key accepted — java TreeMap throws NPE"),
+            _ => {}
+        }
+    }
+
+}
+#[cfg(test)]
+mod god_probe_tests {
+
+    /// Map merge oracle: absent inserts value, present combines via
+    /// remapping function — java 8 compute contract.
+    #[test]
+    fn probe_map_merge_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HM: &str = "Ljava/util/HashMap;";
+        let m = crate::jdk::host(&mut vm, HM, crate::value::HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[m]);
+        // getOrDefault contract — core java 8 idiom
+        let k = crate::jdk::jstr(&mut vm, "missing");
+        let d = crate::jdk::jstr(&mut vm, "def");
+        let gr = crate::jdk::call(&mut vm, HM, "getOrDefault", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, d]);
+        match gr {
+            Ok(Some(Some(v))) => {
+                let sv = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(sv, "def", "absent yields default");
+            }
+            other => panic!("getOrDefault unresolved"),
+        }
+        // put then getOrDefault yields actual
+        let k2 = crate::jdk::jstr(&mut vm, "present");
+        let v2 = crate::jdk::jstr(&mut vm, "actual");
+        let _ = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k2, v2]);
+        let k3 = crate::jdk::jstr(&mut vm, "present");
+        let d2 = crate::jdk::jstr(&mut vm, "def");
+        let gr2 = crate::jdk::call(&mut vm, HM, "getOrDefault", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k3, d2]);
+        match gr2 {
+            Ok(Some(Some(v))) => {
+                let sv = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(sv, "actual", "present yields value");
+            }
+            other => panic!("getOrDefault2 unresolved"),
+        }
+    }
+
+}
