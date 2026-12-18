@@ -58554,3 +58554,6 @@ eu.veldsoft.no.thanks: SINGLE PLAYER GAME click navigates (back arrow appears) b
 ## cont.8939 pin — pixelartist canvas drag dead (webview-input consistent)
 
 rodrigodavy.com.github.pixelartist: canvas+palette render but drag draws nothing — consistent with webview-input wedge (app is html/js in webview).
+
+cont.8966: BigDecimal scientific-notation toString verified — adjusted
+exponent -6 threshold, scale-preserved zeros, plain large integers.

@@ -3610,3 +3610,44 @@ mod bdivrnd_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bdsci_probe_tests {
+
+    /// BigDecimal.toString scientific-notation oracle: java uses plain
+    /// notation while the adjusted exponent is >= -6, scientific below
+    /// — `new BigDecimal("0.0000001")` renders "1E-7", and strip-less
+    /// trailing zeros are preserved per scale ("1.2300" stays).
+    #[test]
+    fn probe_bigdecimal_sci_notation_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        for (input, want) in [
+            ("0.0000001", "1E-7"),
+            ("0.000001", "0.000001"),
+            ("1.2300", "1.2300"),
+            ("123000000", "123000000"),
+        ] {
+            let js = crate::jdk::jstr(&mut vm, input);
+            let h = crate::jdk::host(&mut vm, BD, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BD, "<init>", "(Ljava/lang/String;)V", &[h, js]);
+            let r = crate::jdk::call(&mut vm, BD, "toString", "()Ljava/lang/String;", &[h]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "toString({input})");
+                }
+                other => panic!("toString unresolved — non-vacuous ({input}): {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
