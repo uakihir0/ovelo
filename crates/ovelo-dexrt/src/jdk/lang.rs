@@ -24656,3 +24656,49 @@ mod idxof_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod formatfloat_probe_tests {
+
+    /// Format float conversions matrix round 4: %f precision, %e
+    /// scientific, %g general — java width/precision exactness.
+    #[test]
+    fn probe_format_float_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        const D: &str = "Ljava/lang/Double;";
+        let fmt = |vm: &mut crate::Vm, f: &str, x: f64| -> String {
+            let fj = crate::jdk::jstr(vm, f);
+            let db = match crate::jdk::call(vm, D, "valueOf", "(D)Ljava/lang/Double;", &[V::F64(x)]) {
+                Ok(Some(Some(v))) => v,
+                _ => return String::new(),
+            };
+            let arr = crate::jdk::arr(vm, "Ljava/lang/Object;", vec![db]);
+            match crate::jdk::call(vm, S, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fj, arr]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        // default %f — 6 decimals
+        assert_eq!(fmt(&mut vm, "%f", 1.5), "1.500000", "default 6 decimals");
+        // precision
+        assert_eq!(fmt(&mut vm, "%.2f", 1.567), "1.57", "precision 2 rounds");
+        assert_eq!(fmt(&mut vm, "%.0f", 2.5), "2", "zero precision half-even");
+        // scientific — 6 decimals + exponent with sign and 2 digits
+        let e = fmt(&mut vm, "%e", 12345.678);
+        assert!(e.starts_with("1.234568e") || e.starts_with("1.234567e"), "scientific: {e}");
+        assert!(e.contains("e+"), "exponent sign: {e}");
+        // width+precision
+        assert_eq!(fmt(&mut vm, "%8.2f", 1.5), "    1.50", "width pad");
+    }
+
+}
