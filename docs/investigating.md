@@ -58598,3 +58598,7 @@ at EOF while nonzero reads are -1.
 
 cont.8970: available() remaining-count contract verified — decreases
 exactly with consumed reads.
+
+## cont.8946 pin — expreval wedge persists for ASYNC evaluation (sharp split)
+
+expreval retest on current main: field focus+typing now works (2+2 enters correctly — input improved!), EVALUATE click fires handler synchronously (field consumed/cleared) but result NEVER renders — async background evaluation result doesn't commit to UI. Sharp split confirmed: opencalculator evaluates SYNCHRONOUSLY (live result line) and works; expreval evaluates on a worker thread and its posted result never lands. The compute-commit wedge is specifically async-result-posting, not evaluation itself.
