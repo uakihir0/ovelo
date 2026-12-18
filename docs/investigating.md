@@ -58821,3 +58821,7 @@ never mid-word.
 ## cont.8974 VERIFIED 214 — org.fdroid.fdroid: LIVE STORE — index downloads, parses, inserts 5152 apps, Discover renders real content
 
 F-Droid (top-download target): full chain verified end-to-end — 75MB repo index downloads, parses (cont.8961 db-insert defect FIXED by lane regex/db work), AppMetadata commits 5152 rows (wal grew to 200MB+ then checkpointed), Discover renders real store content: New apps row (Pancake counter, OmniMorse, Runny Pixel Endless, ThystTV), Recently updated (DuckDuckGo, Librera Reader, KeePassDX, SimpMusic) WITH DECODED ICONS, Categories, bottom nav with live 'My apps 150' badge. CAVEAT (honest): the whatsnew 'Review settings' dialog cannot be dismissed — dead at exact AND shifted positions, consistent with the menu-items-absent/compose-dialog hit-tree defect — so deeper navigation is blocked even though the store content itself is verified live.
+
+## cont.8975 pin — expreval async wedge STILL present on current main (recheck after lane db/regex fixes)
+
+Input chain perfect: 2+2 types in. EVALUATE fires at EXACT position (top-anchored — consistent with refined misregistration model), consumes input (placeholder restored = handler ran synchronously) but result NEVER renders. The async-result-posting wedge (cont.8946) is NOT yet fixed — distinct from the db-insert wedge that WAS fixed (F-Droid 5152 rows committed).
