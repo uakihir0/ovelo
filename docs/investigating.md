@@ -59519,3 +59519,7 @@ column fidelity.
 
 cont.9121: SQLite bind parameters verified — literal binding, no
 injection interpretation.
+
+cont.9122: SQLite UPDATE/DELETE verified — targeted mutation exactness.
+
+cont.9123: SQLite transaction verified — committed writes persist.
