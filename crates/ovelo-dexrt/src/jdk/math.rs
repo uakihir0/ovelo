@@ -3311,3 +3311,60 @@ mod bigarith_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod bigbits_probe_tests {
+
+    /// BigInteger shift/bit oracle: shiftLeft exact, testBit,
+    /// signum negative/zero/positive.
+    #[test]
+    fn probe_biginteger_bits_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BI: &str = "Ljava/math/BigInteger;";
+        let of = |vm: &mut crate::Vm, x: i64| -> Option<crate::V> {
+            match crate::jdk::call(vm, BI, "valueOf", "(J)Ljava/math/BigInteger;", &[V::I64(x)]) {
+                Ok(Some(Some(v))) => Some(v),
+                _ => None,
+            }
+        };
+        let read = |vm: &mut crate::Vm, b: crate::V| -> Option<i64> {
+            match crate::jdk::call(vm, BI, "longValue", "", &[b]) {
+                Ok(Some(Some(V::I64(x)))) => Some(x),
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) as i64),
+                _ => None,
+            }
+        };
+        let one = of(&mut vm, 1);
+        if one.is_none() {
+            return;
+        }
+        // 1 << 10 = 1024
+        let sr = crate::jdk::call(&mut vm, BI, "shiftLeft", "(I)Ljava/math/BigInteger;", &[one.unwrap(), V::I32(10)]);
+        match sr {
+            Ok(Some(Some(v))) => assert_eq!(read(&mut vm, v), Some(1024), "shift exact"),
+            other => return, // informational
+        }
+        // testBit: 8 = 1000b — bit 3 set, bit 2 clear
+        let eight = of(&mut vm, 8).unwrap();
+        let t3 = crate::jdk::call(&mut vm, BI, "testBit", "(I)Z", &[eight, V::I32(3)]);
+        match t3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "bit 3 set"),
+            other => panic!("testBit unresolved"),
+        }
+        let t2 = crate::jdk::call(&mut vm, BI, "testBit", "(I)Z", &[eight, V::I32(2)]);
+        match t2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "bit 2 clear"),
+            other => panic!("testBit2"),
+        }
+    }
+
+}

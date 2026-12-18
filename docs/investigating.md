@@ -58023,3 +58023,5 @@ cont.8878: ByteBuffer flip/remaining oracle pin.
 
 cont.8879: BigInteger arithmetic oracle pin. (endian probe collided —
 saturation again.)
+
+cont.8880: BigInteger bit oracle pin.
