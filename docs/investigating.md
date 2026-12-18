@@ -59034,6 +59034,6 @@ whitespace normalizes to spaces per spec.
 
 privacyfriendlyrecknoningskills: swipe-paginate onboarding → OKAY shifted (screen y=876 recalibrated — capture 820 maps to exact screen 820, shift +56 = 876) reaches main (Number Range/operators/NEW GAME all correct). NEW GAME fires exact — but the game screen renders only fragments: '=' sign, answer underline, one small button remnant — question text, keypad, and most layout missing. Game is unplayable blind. Same visual-commit/content-collapse family as minesweeper cells. NOT counted.
 
-## cont.9021 pin — privacyfriendlypin: keypad input exact and correct, mnemonic result screen collapses blank
+## cont.9022 pin — privacyfriendlypin: keypad input exact and correct, mnemonic result screen collapses blank
 
 privacyfriendlypin: no onboarding — direct keypad. Four digit taps (1,2,3,4) ALL land exactly producing correct '1234' in the field (small grid buttons are exact-hit). SHOW MNEMONICS fires shifted — screen transitions but the mnemonic word content never renders (blank body). The mnemonic wordlist lookup (asset load?) or result-list rendering is wedged — same content-collapse family as recknoningskills/minesweeper. NOT counted — but note the keypad-input exactness is a useful positive control: small grid buttons at exact positions DO hit when they're direct content children.
