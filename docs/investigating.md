@@ -57971,3 +57971,9 @@ cont.8862: Pattern.split trailing-empty oracle pin.
 
 cont.8863: split limit oracle pin — positive caps, negative keeps
 trailing empties.
+
+cont.8864: Matcher reset retarget oracle pin.
+
+cont.8865: compat.md housekeeping — counts refreshed.
+
+cont.8866: atomic group deep oracle pin — first-alt commit exact.
