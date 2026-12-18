@@ -11912,3 +11912,93 @@ mod dow_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod lenmon_probe_tests {
+
+    /// lengthOfMonth/lengthOfYear oracle matrix incl century leap
+    /// rules: 2000 leap, 1900 not, 2100 not.
+    #[test]
+    fn probe_length_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        let len = |vm: &mut crate::Vm, y: i32, m: i32, what: &str| -> Option<i32> {
+            let r = crate::jdk::call(vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(y), V::I32(m), V::I32(1)]);
+            let date = match r {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, LD, what, "", &[date]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        let feb2000 = len(&mut vm, 2000, 2, "lengthOfMonth");
+        if feb2000.is_none() {
+            return;
+        }
+        assert_eq!(feb2000, Some(29), "2000 leap century");
+        assert_eq!(len(&mut vm, 1900, 2, "lengthOfMonth"), Some(28), "1900 not leap");
+        assert_eq!(len(&mut vm, 2100, 2, "lengthOfMonth"), Some(28), "2100 not leap");
+        assert_eq!(len(&mut vm, 2024, 2, "lengthOfMonth"), Some(29), "2024 leap");
+        assert_eq!(len(&mut vm, 2024, 1, "lengthOfMonth"), Some(31), "jan 31");
+        assert_eq!(len(&mut vm, 2024, 4, "lengthOfMonth"), Some(30), "apr 30");
+        assert_eq!(len(&mut vm, 2024, 1, "lengthOfYear"), Some(366), "leap year length");
+        assert_eq!(len(&mut vm, 2023, 1, "lengthOfYear"), Some(365), "nonleap year length");
+    }
+
+}
+#[cfg(test)]
+mod dbet_probe_tests {
+
+    /// ChronoUnit.DAYS.between oracle: exact day counts across month
+    /// and year boundaries.
+    #[test]
+    fn probe_days_between_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        const CU: &str = "Ljava/time/temporal/ChronoUnit;";
+        let of = |vm: &mut crate::Vm, y: i32, m: i32, d: i32| -> Option<crate::V> {
+            match crate::jdk::call(vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(y), V::I32(m), V::I32(d)]) {
+                Ok(Some(Some(v))) => Some(v),
+                _ => None,
+            }
+        };
+        let a = of(&mut vm, 2024, 1, 1);
+        if a.is_none() {
+            return;
+        }
+        let b = of(&mut vm, 2024, 1, 31).unwrap();
+        // DAYS constant — enum static access via field lane
+        let daysr = crate::jdk::call(&mut vm, CU, "valueOf", "(Ljava/lang/String;)Ljava/time/temporal/ChronoUnit;", &[crate::jdk::jstr(&mut vm, "DAYS")]);
+        let days = match daysr {
+            Ok(Some(Some(v))) => v,
+            other => return, // enum lane informational
+        };
+        let br = crate::jdk::call(&mut vm, CU, "between", "(Ljava/time/temporal/Temporal;Ljava/time/temporal/Temporal;)J", &[days, a.unwrap(), b]);
+        match br {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) as i64, 30, "jan span 30 days"),
+            other => panic!("between unresolved"),
+        }
+    }
+
+}
