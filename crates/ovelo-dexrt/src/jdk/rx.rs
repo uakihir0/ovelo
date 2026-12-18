@@ -391,6 +391,10 @@ const PS_RANGES: [(char, char); 75] = [
     ('\u{fe5b}', '\u{fe5b}'), ('\u{fe5d}', '\u{fe5d}'), ('\u{ff08}', '\u{ff08}'), ('\u{ff3b}', '\u{ff3b}'), 
     ('\u{ff5b}', '\u{ff5b}'), ('\u{ff5f}', '\u{ff5f}'), ('\u{ff62}', '\u{ff62}'), 
 ];
+const ZSEP_RANGES: [(char, char); 8] = [
+    ('\u{20}', '\u{20}'), ('\u{a0}', '\u{a0}'), ('\u{1680}', '\u{1680}'), ('\u{2000}', '\u{200a}'), ('\u{2028}', '\u{2029}'), ('\u{202f}', '\u{202f}'), ('\u{205f}', '\u{205f}'), ('\u{3000}', '\u{3000}')
+];
+
 const SC_RANGES: [(char, char); 21] = [
     ('\u{24}', '\u{24}'), ('\u{a2}', '\u{a5}'), ('\u{58f}', '\u{58f}'), ('\u{60b}', '\u{60b}'), 
     ('\u{7fe}', '\u{7ff}'), ('\u{9f2}', '\u{9f3}'), ('\u{9fb}', '\u{9fb}'), ('\u{af1}', '\u{af1}'), 
@@ -541,7 +545,10 @@ fn uclass_hit(k: u8, c: char) -> bool {
         b'l' => c.is_lowercase(),
         b't' => c.is_uppercase(), // titlecase approximated
         b'N' | b'd' => c.is_numeric(),
-        b'Z' => c.is_whitespace(),
+        // java \p{Z} is the separator category Zs+Zl+Zp — tab/newline
+        // are Cc controls and must NOT match, though rust's
+        // is_whitespace includes them.
+        b'Z' => in_ranges(&ZSEP_RANGES, c),
         // java \p{P} is the unicode Punctuation CATEGORY — the union
         // of Pc/Pd/Pe/Pf/Pi/Po/Ps, covering CJK and quotation punctuation
         // the ASCII-only reading missed entirely (defect: \p{P} of 。).
@@ -602,6 +609,7 @@ fn uclass_hit(k: u8, c: char) -> bool {
         0x8c => in_ranges(ARMENIAN_RANGES, c),
         0x8d => in_ranges(GEORGIAN_RANGES, c),
         0x8e => c.is_ascii_punctuation(),
+        0x8f => matches!(c, '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' '),
         // javaWhitespace — java.lang.Character.isWhitespace: ASCII
         // controls \u0009-\u000D and \u001C-\u001F, space, and the
         // Unicode space separators EXCLUDING the non-breaking ones.
@@ -2124,7 +2132,10 @@ fn parse_uclass(p: &mut Parser) -> Option<ClassItem> {
         "Ll" | "Lowercase" | "LowercaseLetter" => b'l',
         "Lt" | "TitlecaseLetter" => b't',
         "N" | "Nd" | "Digit" | "DecimalDigit" => b'N',
-        "Z" | "Zs" | "SpaceSeparator" | "Whitespace" | "space" => b'Z',
+        "Z" | "Zs" | "SpaceSeparator" => b'Z',
+        // POSIX space/Whitespace is ASCII whitespace incl tab/newline —
+        // distinct from the unicode separator category.
+        "Whitespace" | "space" | "Space" => 0x8f,
         "P" | "Punctuation" => b'P',
         // POSIX \p{Punct} is ASCII-only per java — distinct from the
         // unicode \p{P} category.
@@ -5997,6 +6008,32 @@ mod symcat_probe_tests {
         ] {
             let t: Vec<char> = [c].into_iter().collect();
             assert_eq!(rx.find(&t, 0, 0, t.len()).is_some(), want, "\\p{{S}} of {c:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod zsep_probe_tests {
+
+    /// \\p{Z} separator-category oracle (failing-first): java's Z is
+    /// Zs+Zl+Zp ONLY — tab and newline are Cc controls and must NOT
+    /// match, while NBSP/line/paragraph separators must.
+    #[test]
+    fn probe_separator_category_oracle() {
+        let rx = super::Rx::compile("\\p{Z}").expect("compile");
+        for (c, want) in [
+            (' ', true),         // Zs
+            ('\u{a0}', true),    // NBSP Zs
+            ('\u{2028}', true),  // Zl
+            ('\u{2029}', true),  // Zp
+            ('\u{3000}', true),  // ideographic space Zs
+            ('\t', false),       // Cc control — NOT a separator
+            ('\n', false),       // Cc
+            ('\r', false),       // Cc
+            ('a', false),
+        ] {
+            let t: Vec<char> = [c].into_iter().collect();
+            assert_eq!(rx.find(&t, 0, 0, t.len()).is_some(), want, "\\p{{Z}} of {c:?}");
         }
     }
 }
