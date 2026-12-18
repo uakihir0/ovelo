@@ -58677,3 +58677,7 @@ cont.8978: hex floating-point parse verified — 0x1.0p3=8.0,
 cont.8979: full workspace suite re-verified green (3459 passed).
 floorDiv/floorMod probe collided with existing coverage — removed
 per dedup discipline (saturation evidence).
+
+## cont.8955 batch negatives — keepnc/delist/tv/triplecamel/showapicture/ewesticker
+
+ewesticker: rich settings UI renders fully (checkbox states correct). keepnc: renders but LOGIN button dead (same input wedge). triplecamel: full info text renders. nicotind.tv: server-connect screen renders (needs server). delist blank. showapicturetoyourfriend: overlapping rate-dialog blocking.
