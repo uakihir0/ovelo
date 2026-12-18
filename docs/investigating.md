@@ -60554,3 +60554,5 @@ cont.9263: diagnostic scanstart probes removed after root-causing the driver arg
 cont.9264: keycap sequences cluster correctly — Me (enclosing mark) category added to the GB9 extend tail; digit+VS16+U+20E3 verified as one cluster.
 
 cont.9265: grapheme fuzz pool expanded to 160 vectors with keycap digits, enclosing marks, and tab controls — all matching the oracle.
+
+cont.9266: defect #299 — \p{P} was ASCII-only instead of the unicode Punctuation category: CJK punctuation 。、and «„“ quotes never matched, so every unicode-aware punctuation stripper/splitter mis-tokenized non-ASCII text. Fixed as the union of the existing Pc/Pd/Pe/Pf/Pi/Po/Ps tables; \p{Punct} split out as POSIX ASCII-only per java (they were aliased). Oracle pins both directions.

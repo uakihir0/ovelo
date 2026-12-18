@@ -461,7 +461,18 @@ fn uclass_hit(k: u8, c: char) -> bool {
         b't' => c.is_uppercase(), // titlecase approximated
         b'N' | b'd' => c.is_numeric(),
         b'Z' => c.is_whitespace(),
-        b'P' => c.is_ascii_punctuation(),
+        // java \p{P} is the unicode Punctuation CATEGORY — the union
+        // of Pc/Pd/Pe/Pf/Pi/Po/Ps, covering CJK and quotation punctuation
+        // the ASCII-only reading missed entirely (defect: \p{P} of 。).
+        b'P' => {
+            in_ranges(&PC_RANGES, c)
+                || in_ranges(&PD_RANGES, c)
+                || in_ranges(&PE_RANGES, c)
+                || in_ranges(&PF_RANGES, c)
+                || in_ranges(&PI_RANGES, c)
+                || in_ranges(&PO_RANGES, c)
+                || in_ranges(&PS_RANGES, c)
+        }
         b'S' => c.is_ascii_graphic() && !c.is_alphanumeric() && !c.is_ascii_punctuation(),
         b'C' => c.is_control(),
         b'M' => is_mn(c) || is_mc(c) || is_me(c),
@@ -501,6 +512,7 @@ fn uclass_hit(k: u8, c: char) -> bool {
         0x8b => in_ranges(DEVANAGARI_RANGES, c),
         0x8c => in_ranges(ARMENIAN_RANGES, c),
         0x8d => in_ranges(GEORGIAN_RANGES, c),
+        0x8e => c.is_ascii_punctuation(),
         // javaWhitespace — java.lang.Character.isWhitespace: ASCII
         // controls \u0009-\u000D and \u001C-\u001F, space, and the
         // Unicode space separators EXCLUDING the non-breaking ones.
@@ -2024,7 +2036,10 @@ fn parse_uclass(p: &mut Parser) -> Option<ClassItem> {
         "Lt" | "TitlecaseLetter" => b't',
         "N" | "Nd" | "Digit" | "DecimalDigit" => b'N',
         "Z" | "Zs" | "SpaceSeparator" | "Whitespace" | "space" => b'Z',
-        "P" | "Punctuation" | "Punct" => b'P',
+        "P" | "Punctuation" => b'P',
+        // POSIX \p{Punct} is ASCII-only per java — distinct from the
+        // unicode \p{P} category.
+        "Punct" => 0x8e,
         "S" | "Symbol" => b'S',
         "C" | "Cc" | "Control" => b'C',
         "M" | "Mark" | "CombiningMark" => b'M',
@@ -5837,5 +5852,37 @@ mod grfuzz_probe_tests {
             }
             assert_eq!(&got, want, "segmentation of {text:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod punct_probe_tests {
+
+    /// \\p{P} unicode-punctuation oracle (failing-first): java's \p{P}
+    /// is the unicode Punctuation CATEGORY — U+3002 (ideographic full
+    /// stop) and U+3001 must match, not just ASCII punctuation.
+    /// (\p{Punct} is the POSIX ASCII form — a different class.)
+    #[test]
+    fn probe_unicode_punctuation_oracle() {
+        let rx = super::Rx::compile("\\p{P}").expect("compile");
+        for (c, want) in [
+            ('\u{3002}', true),  // 。 ideographic full stop — Po
+            ('\u{3001}', true),  // 、 — Po
+            ('\u{2018}', true),  // ' left single quote — Pi
+            ('\u{00ab}', true),  // « — Pi
+            ('.', true),         // ASCII
+            ('a', false),
+            ('\u{3042}', false), // あ — letter not punctuation
+        ] {
+            let t: Vec<char> = [c].into_iter().collect();
+            assert_eq!(rx.find(&t, 0, 0, t.len()).is_some(), want, "\\p{{P}} of {c:?}");
+        }
+        // POSIX contrast: \p{Punct} stays ASCII-only — CJK punctuation
+        // must NOT match it even though it matches \p{P}.
+        let posix = super::Rx::compile("\\p{Punct}").expect("compile");
+        let t: Vec<char> = ['\u{3002}'].into_iter().collect();
+        assert!(posix.find(&t, 0, 0, t.len()).is_none(), "Punct rejects cjk punctuation");
+        let t2: Vec<char> = ['.'].into_iter().collect();
+        assert!(posix.find(&t2, 0, 0, t2.len()).is_some(), "Punct matches ascii");
     }
 }
