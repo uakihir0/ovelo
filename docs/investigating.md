@@ -58896,3 +58896,7 @@ cont.9002: defect #289 — ZipEntry.setComment/getComment never round
 tripped (no entry-level lane existed — the existing comment arms are
 ARCHIVE-level EOCD concerns, a different contract). Entry-level
 pre-extraction pseudo lane added.
+
+## cont.8985 VERIFIED 218 — org.fossify.gallery: MediaStore scan → folder index → thumbnails → full viewer
+
+Fossify Gallery: indexes shared storage correctly — 'Pictures / 5' folder with correct count AND the cover thumbnail is the exact seeded test image (red circle/green square/yellow stripes). Folder opens at EXACT position (top-anchored) showing decoded thumbnails (forest/mountain/sunset). Image tap opens the FULL PHOTO VIEWER: correct filename 'sunset.png' in title, full-width decoded image, action bars (favorite/edit/share/delete/rotate/info). Complete media-browse chain verified end-to-end. Technique note: seeding test media into ~/.ovelo/store/shared-storage/emulated/0/Pictures enables media-app verification — the file content is provably correct because we control the bytes.
