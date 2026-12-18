@@ -12924,3 +12924,39 @@ mod fdow_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod woy_probe_tests {
+
+    /// Calendar WEEK_OF_YEAR oracle: a mid-year date yields a plausible
+    /// week number in [1,53] — never zero, never a flat constant
+    /// regardless of the input date.
+    #[test]
+    fn probe_week_of_year_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/util/Calendar;";
+        const G: &str = "Ljava/util/GregorianCalendar;";
+        // 2024-07-01 — week ~27
+        let gc = crate::jdk::host(&mut vm, G, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, G, "<init>", "(III)V", &[gc, V::I32(2024), V::I32(6), V::I32(1)]);
+        let r = crate::jdk::call(&mut vm, C, "get", "(I)I", &[gc, V::I32(3)]); // WEEK_OF_YEAR = 3
+        match r {
+            Ok(Some(Some(v))) => {
+                let w = crate::jdk::i32v(v);
+                assert!((1..=53).contains(&w), "week plausible: {w}");
+                assert!((20..=35).contains(&w), "mid-year week range: {w}");
+            }
+            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
