@@ -58716,3 +58716,7 @@ Verification implication: apps whose critical actions live in toolbars/action mo
 
 cont.8983: \h/\v whitespace class partition verified — horizontal
 (space/tab) vs vertical (newline/vt/ff) with complements.
+
+cont.8984: group quantifier semantics verified — (ab)+ repeats as a
+unit, possessive never backtracks. Note: \X grapheme clusters remain
+a documented scope-cut (full UAX#29 segmentation).

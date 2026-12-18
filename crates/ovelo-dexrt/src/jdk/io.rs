@@ -67118,3 +67118,47 @@ mod urldec_probe_tests {
         assert!(rb.is_err(), "malformed percent throws (compile+decode)");
     }
 }
+
+#[cfg(test)]
+mod seqin_probe_tests {
+
+    /// SequenceInputStream concat oracle: reads roll from the first
+    /// stream into the second transparently — EOF of the chain only
+    /// when BOTH are exhausted.
+    #[test]
+    fn probe_sequence_concat_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        const SEQ: &str = "Ljava/io/SequenceInputStream;";
+        let a1 = crate::jdk::arr(&mut vm, "B", vec![V::I32(65), V::I32(66)]);
+        let b1 = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[b1, a1]);
+        let a2 = crate::jdk::arr(&mut vm, "B", vec![V::I32(67)]);
+        let b2 = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[b2, a2]);
+        let sq = crate::jdk::host(&mut vm, SEQ, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SEQ, "<init>", "(Ljava/io/InputStream;Ljava/io/InputStream;)V", &[sq, b1, b2]);
+        let mut got = Vec::new();
+        for _ in 0..6 {
+            match crate::jdk::call(&mut vm, SEQ, "read", "()I", &[sq]) {
+                Ok(Some(Some(v))) => {
+                    let b = crate::jdk::i32v(v);
+                    if b < 0 { break; }
+                    got.push(b);
+                }
+                _ => break,
+            }
+        }
+        assert_eq!(got, vec![65, 66, 67], "concatenated reads roll across sources");
+    }
+}
