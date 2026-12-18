@@ -57798,3 +57798,7 @@ clickview "ROLL" fired hit=true twice; result text changed from prompt "Roll the
 ## cont.8779 tobiasbielefeld.solitaire PIN — menu card rows render literal "ERROR" bitmap text
 
 Menu renders rows of green cards each labeled "ERROR ERROR ERROR" — card-face thumbnails fail to decode (asset-loading leaf, same family as solitaire ERROR-cards pin). clickview "Klondike" hit=false. Not counted.
+
+## cont.8780 solitaire_cg PIN — live timer but card tableau never draws
+
+Boots to game screen, tip text renders, bottom-right timer ticks live (0:21 at capture) — but the card tableau area is blank: canvas/bitmap draw chain never emits card faces. Same broad class as other custom-canvas game pins.
