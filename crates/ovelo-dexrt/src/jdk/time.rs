@@ -1521,9 +1521,46 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             Some(Some(V::I32(v[idx])))
         }
         "getActualMaximum" | "getActualMinimum" => {
+            // defect #292: actual maximums are the CALENDAR's current
+            // field realities, not the flat theoretical maximums —
+            // DAY_OF_MONTH is the current month's length (28/29/30/31),
+            // DAY_OF_YEAR the current year's length. The flat table
+            // answered 31 for every February.
             let f = i32v(args[1]);
+            let is_max = name == "getActualMaximum";
+            let off = tz_offset_for(vm, h, ms);
+            let (cy, cmo, _cd) = civil_from_days((ms + off).div_euclid(86_400_000));
+            let leap = |y: i64| (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+            let mlen = |y: i64, m: i64| -> i64 {
+                match m {
+                    1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+                    4 | 6 | 9 | 11 => 30,
+                    _ => {
+                        if leap(y) {
+                            29
+                        } else {
+                            28
+                        }
+                    }
+                }
+            };
+            if !is_max {
+                // actual minimums: 1 for day/month-ish fields, 0 for
+                // time fields — the calendar never narrows these.
+                return Ok(Some(Some(V::I32(match f {
+                    1 | 2 | 3 | 4 | 5 | 6 | 8 => 1,
+                    _ => 0,
+                }))));
+            }
             Some(Some(V::I32(match f {
-                5 => 31,
+                5 => mlen(cy, cmo) as i32,
+                6 => {
+                    if leap(cy) {
+                        366
+                    } else {
+                        365
+                    }
+                }
                 11 => 23,
                 12 => 59,
                 13 => 59,
@@ -1532,7 +1569,6 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 2 => 11,
                 3 => 53,
                 4 => 6,
-                6 => 366,
                 7 => 7,
                 8 => 6,
                 _ => 0,
@@ -12806,6 +12842,46 @@ mod zfullparse_probe_tests {
                 }
             }
             other => panic!("zdt parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod actmax_probe_tests {
+
+    /// Calendar.getActualMaximum oracle: DAY_OF_MONTH maximum is the
+    /// CURRENT month's length — 28 for Feb in a common year, 29 in a
+    /// leap year, 31 for January — never the flat 31 of getMaximum.
+    #[test]
+    fn probe_actual_maximum_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/util/Calendar;";
+        const G: &str = "Ljava/util/GregorianCalendar;";
+        // construct at 2023-02-10 (common-year February)
+        let gc = crate::jdk::host(&mut vm, G, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, G, "<init>", "(III)V", &[gc, V::I32(2023), V::I32(1), V::I32(10)]); // month 1 = Feb
+        let r = crate::jdk::call(&mut vm, C, "getActualMaximum", "(I)I", &[gc, V::I32(5)]); // DAY_OF_MONTH = 5
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 28, "feb common-year actual max 28"),
+            other => panic!("getActualMaximum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // leap year 2024 Feb — 29
+        let gc2 = crate::jdk::host(&mut vm, G, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, G, "<init>", "(III)V", &[gc2, V::I32(2024), V::I32(1), V::I32(10)]);
+        let r2 = crate::jdk::call(&mut vm, C, "getActualMaximum", "(I)I", &[gc2, V::I32(5)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 29, "feb leap-year actual max 29"),
+            other => panic!("getActualMaximum unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }

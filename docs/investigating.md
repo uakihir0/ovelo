@@ -59217,3 +59217,7 @@ cont.9056: pattern.quote probe collided — removed (saturation).
 
 cont.9057: xpath union of simple descendant branches implemented —
 `//a|//b` collects both nodesets.
+
+cont.9058: defect #292 — Calendar.getActualMaximum was the flat
+theoretical table: DAY_OF_MONTH answered 31 even in February. Now
+month-length-aware (leap-correct) and DAY_OF_YEAR year-length-aware.
