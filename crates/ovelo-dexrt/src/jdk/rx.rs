@@ -258,6 +258,25 @@ static HAN_RANGES: &[(char, char)] = &[
     ('\u{3400}', '\u{4dbf}'),
     ('\u{f900}', '\u{faff}'),
 ];
+static ARABIC_RANGES: &[(char, char)] = &[
+    ('\u{600}', '\u{6ff}'),
+    ('\u{750}', '\u{77f}'),
+    ('\u{8a0}', '\u{8ff}'),
+    ('\u{fb50}', '\u{fdff}'),
+    ('\u{fe70}', '\u{feff}'),
+];
+static HEBREW_RANGES: &[(char, char)] = &[('\u{590}', '\u{5ff}'), ('\u{fb1d}', '\u{fb4f}')];
+static HANGUL_RANGES: &[(char, char)] = &[
+    ('\u{1100}', '\u{11ff}'),
+    ('\u{3130}', '\u{318f}'),
+    ('\u{a960}', '\u{a97f}'),
+    ('\u{ac00}', '\u{d7af}'),
+    ('\u{d7b0}', '\u{d7ff}'),
+];
+static THAI_RANGES: &[(char, char)] = &[('\u{e00}', '\u{e7f}')];
+static DEVANAGARI_RANGES: &[(char, char)] = &[('\u{900}', '\u{97f}'), ('\u{a8e0}', '\u{a8ff}')];
+static ARMENIAN_RANGES: &[(char, char)] = &[('\u{530}', '\u{58f}')];
+static GEORGIAN_RANGES: &[(char, char)] = &[('\u{10a0}', '\u{10ff}'), ('\u{1c90}', '\u{1cbf}')];
 const PC_RANGES: [(char, char); 6] = [
     ('\u{5f}', '\u{5f}'), ('\u{203f}', '\u{2040}'), ('\u{2054}', '\u{2054}'), ('\u{fe33}', '\u{fe34}'), 
     ('\u{fe4d}', '\u{fe4f}'), ('\u{ff3f}', '\u{ff3f}'), 
@@ -475,6 +494,13 @@ fn uclass_hit(k: u8, c: char) -> bool {
         0x84 => in_ranges(HIRAGANA_RANGES, c),
         0x85 => in_ranges(KATAKANA_RANGES, c),
         0x86 => in_ranges(HAN_RANGES, c),
+        0x87 => in_ranges(ARABIC_RANGES, c),
+        0x88 => in_ranges(HEBREW_RANGES, c),
+        0x89 => in_ranges(HANGUL_RANGES, c),
+        0x8a => in_ranges(THAI_RANGES, c),
+        0x8b => in_ranges(DEVANAGARI_RANGES, c),
+        0x8c => in_ranges(ARMENIAN_RANGES, c),
+        0x8d => in_ranges(GEORGIAN_RANGES, c),
         // javaWhitespace — java.lang.Character.isWhitespace: ASCII
         // controls \u0009-\u000D and \u001C-\u001F, space, and the
         // Unicode space separators EXCLUDING the non-breaking ones.
@@ -2032,6 +2058,13 @@ fn parse_uclass(p: &mut Parser) -> Option<ClassItem> {
         "IsHiragana" | "Hiragana" => 0x84,
         "IsKatakana" | "Katakana" => 0x85,
         "IsHan" | "Han" => 0x86,
+        "IsArabic" | "Arabic" => 0x87,
+        "IsHebrew" | "Hebrew" => 0x88,
+        "IsHangul" | "Hangul" => 0x89,
+        "IsThai" | "Thai" => 0x8a,
+        "IsDevanagari" | "Devanagari" => 0x8b,
+        "IsArmenian" | "Armenian" => 0x8c,
+        "IsGeorgian" | "Georgian" => 0x8d,
         _ => {
             // Unicode block form `\p{InXxx}` — contiguous range class.
             if let Some((lo, hi)) = unicode_block_range(&name) {
@@ -5513,5 +5546,31 @@ mod uax29_probe_tests {
         let t5: Vec<char> = "\u{1f468}\u{200d}\u{1f469}".chars().collect();
         let m5 = rx.find(&t5, 0, 0, t5.len()).expect("match");
         assert_eq!(m5[1].unwrap_or(0) - m5[0].unwrap_or(0), 3, "zwj chain one cluster");
+    }
+}
+
+#[cfg(test)]
+mod scripts_probe_tests {
+
+    /// \\p{IsXxx} extended scripts oracle: Arabic/Hebrew/Hangul/Thai/
+    /// Devanagari/Armenian/Georgian each classify their own letters and
+    /// reject Latin — multilingual text processing depends on these.
+    #[test]
+    fn probe_extended_scripts_oracle() {
+        for (pat, hit, miss) in [
+            ("\\p{IsArabic}", '\u{627}', 'a'),
+            ("\\p{IsHebrew}", '\u{5d0}', 'a'),
+            ("\\p{IsHangul}", '\u{d55c}', 'a'),
+            ("\\p{IsThai}", '\u{e01}', 'a'),
+            ("\\p{IsDevanagari}", '\u{905}', 'a'),
+            ("\\p{IsArmenian}", '\u{531}', 'a'),
+            ("\\p{IsGeorgian}", '\u{10d0}', 'a'),
+        ] {
+            let rx = super::Rx::compile(pat).expect("compile");
+            let t: Vec<char> = [hit].into_iter().collect();
+            assert!(rx.find(&t, 0, 0, t.len()).is_some(), "{pat} hits {hit}");
+            let t2: Vec<char> = [miss].into_iter().collect();
+            assert!(rx.find(&t2, 0, 0, t2.len()).is_none(), "{pat} rejects {miss}");
+        }
     }
 }
