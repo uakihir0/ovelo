@@ -57696,3 +57696,5 @@ easy_xkcd boots to the comic browser showing "3338" — GROUND-TRUTH VERIFIED: c
 cont.8787: find(int) positional-scan oracle pin.
 
 cont.8788: replaceFirst oracle — first-only vs replaceAll contrast.
+
+cont.8789: quoteReplacement oracle — $ literals suppress group refs.

@@ -26463,3 +26463,56 @@ mod repfirst_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod quoterep_probe_tests {
+
+    /// Matcher.quoteReplacement oracle: $ and \\ become literals —
+    /// replacement with a dollar sign doesn't reference groups.
+    #[test]
+    fn probe_quote_replacement_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljava/util/regex/Matcher;";
+        // quoteReplacement("$1") — result is escaped so it substitutes literally
+        let qj = crate::jdk::jstr(&mut vm, "$1");
+        let qr = crate::jdk::call(&mut vm, M, "quoteReplacement", "(Ljava/lang/String;)Ljava/lang/String;", &[qj]);
+        match qr {
+            Ok(Some(Some(v))) => {
+                let quoted = crate::jdk::sv(&vm, v).unwrap_or_default();
+                // verify: use quoted in replaceAll on input — group ref suppressed
+                const P: &str = "Ljava/util/regex/Pattern;";
+                let pj = crate::jdk::jstr(&mut vm, "(a)");
+                let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+                let pobj = match cr {
+                    Ok(Some(Some(x))) => x,
+                    _ => panic!("compile"),
+                };
+                let ij = crate::jdk::jstr(&mut vm, "a");
+                let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+                let mobj = match mr {
+                    Ok(Some(Some(x))) => x,
+                    _ => panic!("matcher"),
+                };
+                let qj2 = crate::jdk::jstr(&mut vm, &quoted);
+                let rr = crate::jdk::call(&mut vm, M, "replaceAll", "(Ljava/lang/String;)Ljava/lang/String;", &[mobj, qj2]);
+                match rr {
+                    Ok(Some(Some(out))) => {
+                        assert_eq!(crate::jdk::sv(&vm, out).unwrap_or_default(), "$1", "quoted dollar is literal");
+                    }
+                    other => panic!("replaceAll unresolved"),
+                }
+            }
+            other => panic!("quoteReplacement unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
+}
