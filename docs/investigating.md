@@ -57977,3 +57977,5 @@ cont.8864: Matcher reset retarget oracle pin.
 cont.8865: compat.md housekeeping — counts refreshed.
 
 cont.8866: atomic group deep oracle pin — first-alt commit exact.
+
+cont.8867: possessive deep oracle pin.
