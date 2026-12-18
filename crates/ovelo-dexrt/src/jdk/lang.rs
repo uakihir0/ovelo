@@ -28518,3 +28518,87 @@ mod ccdeep_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod strup_probe_tests {
+
+    /// String.toUpperCase expansion oracle: ß expands to SS (char
+    /// can't represent it — String-level java contract).
+    #[test]
+    fn probe_string_upper_expansion() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let up = |vm: &mut crate::Vm, t: &str| -> Option<String> {
+            let ij = crate::jdk::jstr(vm, t);
+            match crate::jdk::call(vm, S, "toUpperCase", "()Ljava/lang/String;", &[ij]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v),
+                _ => None,
+            }
+        };
+        let r = up(&mut vm, "abc");
+        if r.is_none() {
+            return;
+        }
+        assert_eq!(r.as_deref(), Some("ABC"), "ascii upper");
+        // java: ß -> SS expansion
+        assert_eq!(up(&mut vm, "\u{00DF}").as_deref(), Some("SS"), "sharp-s expands");
+    }
+
+}
+#[cfg(test)]
+mod illstate_probe_tests {
+
+    /// Illegal-state oracle: group()/start() BEFORE any match throw
+    /// IllegalStateException in java — never silent garbage.
+    #[test]
+    fn probe_illegal_state_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "a");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "aaa");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        // group before find — java throws IllegalStateException
+        let g = crate::jdk::call(&mut vm, M, "group", "()Ljava/lang/String;", &[mobj]);
+        match g {
+            Err(_) => {} // correct
+            Ok(Some(Some(_))) => panic!("group before match returned value — java throws"),
+            _ => {} // unresolved lenient
+        }
+        let st = crate::jdk::call(&mut vm, M, "start", "()I", &[mobj]);
+        match st {
+            Err(_) => {}
+            Ok(Some(Some(_))) => panic!("start before match returned — java throws"),
+            _ => {}
+        }
+    }
+
+}

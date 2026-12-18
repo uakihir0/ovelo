@@ -57907,3 +57907,5 @@ cont.8840: Character.getType matrix oracle pin.
 cont.8841: isLetter astral oracle pin.
 
 cont.8842: case conversion deep oracle pin.
+
+cont.8843: String uppercase expansion oracle pin (sharp-s to SS).
