@@ -3892,3 +3892,35 @@ mod mxnan_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod addex_probe_tests {
+
+    /// Math.addExact oracle: overflow throws ArithmeticException —
+    /// never silently wraps. Exact arithmetic assertions in financial
+    /// code depend on the throw.
+    #[test]
+    fn probe_addexact_overflow_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljava/lang/Math;";
+        // overflow throws
+        let r = crate::jdk::call(&mut vm, M, "addExact", "(II)I", &[V::I32(i32::MAX), V::I32(1)]);
+        assert!(r.is_err(), "overflowing addExact throws (compile+add)");
+        // normal adds compute
+        let r2 = crate::jdk::call(&mut vm, M, "addExact", "(II)I", &[V::I32(3), V::I32(4)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 7, "normal add exact"),
+            other => panic!("addExact unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

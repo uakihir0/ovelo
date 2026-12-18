@@ -59496,3 +59496,5 @@ cont.9114: workspace re-verified green — 3577 passed 0 failed.
 cont.9115: floor/ceil direction matrix verified — negative halves exact.
 
 cont.9116: abs MIN_VALUE edge verified — unrepresentable stays negative.
+
+cont.9117: max/min NaN propagation verified — NaN always wins.
