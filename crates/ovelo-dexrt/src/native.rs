@@ -3092,6 +3092,78 @@ extern "C" fn sh_connect(fd: i32, addr: usize, len: u32) -> i32 {
     rc
 }
 
+/// Linux accept4: macOS has no accept4 syscall, so accept through the
+/// host and apply the flag bits afterwards — the same treatment
+/// sh_socket gives the type bits. The peer sockaddr is captured into a
+/// scratch buffer and translated back to the Linux layout (no length
+/// byte, AF_INET6 10 instead of 30) before landing in guest memory.
+extern "C" fn sh_accept4(fd: i32, addr: usize, len_out: usize, flags: i32) -> i32 {
+    unsafe extern "C" {
+        fn accept(fd: i32, addr: *mut std::ffi::c_void, len: *mut u32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    const LINUX_SOCK_NONBLOCK: i32 = 0x800;
+    const LINUX_SOCK_CLOEXEC: i32 = 0x8_0000;
+    let mut scratch = [0u8; 128];
+    let mut slen: u32 = 128;
+    let (out_ptr, out_len) = if addr != 0 {
+        (scratch.as_mut_ptr() as *mut std::ffi::c_void, &mut slen as *mut u32)
+    } else {
+        (std::ptr::null_mut(), std::ptr::null_mut())
+    };
+    let nfd = unsafe { accept(fd, out_ptr, out_len) };
+    if nfd < 0 {
+        set_linux_errno(unsafe { *sh_errno() });
+        return nfd;
+    }
+    if addr != 0 && slen > 0 {
+        #[cfg(target_os = "macos")]
+        if let Some(linux) = linux_sockaddr_from_host(scratch.as_ptr() as usize, slen as usize) {
+            let n = linux.len();
+            unsafe {
+                std::ptr::copy_nonoverlapping(linux.as_ptr(), addr as *mut u8, n);
+            }
+            if len_out != 0 {
+                unsafe { (len_out as *mut u32).write(n as u32) };
+            }
+        } else {
+            let n = (slen as usize).min(128);
+            unsafe {
+                std::ptr::copy_nonoverlapping(scratch.as_ptr(), addr as *mut u8, n);
+            }
+            if len_out != 0 {
+                unsafe { (len_out as *mut u32).write(n as u32) };
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let n = (slen as usize).min(128);
+            unsafe {
+                std::ptr::copy_nonoverlapping(scratch.as_ptr(), addr as *mut u8, n);
+            }
+            if len_out != 0 {
+                unsafe { (len_out as *mut u32).write(n as u32) };
+            }
+        }
+    }
+    if flags & LINUX_SOCK_CLOEXEC != 0 {
+        unsafe { fcntl(nfd, 2, 1) };
+    }
+    if flags & LINUX_SOCK_NONBLOCK != 0 {
+        let cur = unsafe { fcntl(nfd, 3) };
+        if cur >= 0 {
+            unsafe { fcntl(nfd, 4, cur | host_o_nonblock()) };
+        }
+    }
+    nfd
+}
+
+/// Linux accept — accept4 with no flags; glibc routes both symbols on
+/// modern Linux, and guests link either.
+extern "C" fn sh_accept(fd: i32, addr: usize, len_out: usize) -> i32 {
+    sh_accept4(fd, addr, len_out, 0)
+}
+
 extern "C" fn sh_socketpair(domain: i32, typ: i32, protocol: i32, fds_out: usize) -> i32 {
     unsafe extern "C" {
         fn socketpair(domain: i32, typ: i32, protocol: i32, fds: *mut i32) -> i32;
@@ -9866,6 +9938,8 @@ fn builtin_shim(name: &str) -> Option<usize> {
         "socket" => sh_socket as *const () as usize,
         "socketpair" => sh_socketpair as *const () as usize,
         "connect" => sh_connect as *const () as usize,
+        "accept" => sh_accept as *const () as usize,
+        "accept4" => sh_accept4 as *const () as usize,
         "setsockopt" => sh_setsockopt as *const () as usize,
         "getsockopt" => sh_getsockopt as *const () as usize,
         "getaddrinfo" => sh_getaddrinfo as *const () as usize,
