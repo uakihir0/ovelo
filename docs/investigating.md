@@ -59787,3 +59787,12 @@ with correct city typography → zoom + control fires → map re-zooms
 with fresh tile detail (Fargo/Sioux Falls/Topeka appearing).
 Network tile fetch + webview map interaction chain complete.
 Evidence: app-localcrop-map-zoomed-<hash>.png.
+
+cont.9121 — xyz.blorpblorp.app VERIFIED interactive NETWORK+IMAGE
+(app 244): Lemmy client — live federated feed renders real posts
+with decoded avatars, vote counts, meme images; post tap navigates
+to detail with the full xkcd comic decoded panel-perfect and the
+comment box ready. Network+image+navigation chain end-to-end.
+Evidence: app-blorpblorp-xkcd-post-<hash>.png.
+calyx renders correct live date strip (Fri 18 highlighted) —
+interaction next. schulrechner = cordova file-asset family again.
