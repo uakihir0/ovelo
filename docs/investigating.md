@@ -58533,3 +58533,7 @@ positive-offset zones. Both fixed; roll no-carry semantics verified
 
 - com.dozingcatsoftware.dodge: NEW GAME click WORKS (canvas-drawn menu dismisses, game activates: blue player dot in red zone, enemies moving, Level/Lives HUD). BUT ball-drag never grabs (multiple precise CGEvent drags, dot unmoved) — drag/drag-grab path dead in this game. Partial, not counted.
 - com.dozingcatsoftware.bouncy: menu renders in-canvas but ALL clicks dead (incl. START GAME) — inconsistent with dodge; canvas-hit differs per game. io.github.munzzyy.puzzlepress / com.sanskritbasics.memory: blank boots.
+
+## cont.8937 pins — batch negatives 2
+
+- com.gitlab.mudlej.MjPdfReader: onboarding renders perfectly (welcome cards, icons) but NEXT button dead. com.jtmcn.archwiki.viewer: toolbar renders, webview content blank. ca.littlesvr.everyonestimetable: wizard renders, NEXT dead. com.chemistry.admin.chemistrylab: broken squashed layout. eu.veldsoft.vitosha.blackjack: green table renders with Deck:104/104 but buttons squashed-overlapping and DEAL dead.
