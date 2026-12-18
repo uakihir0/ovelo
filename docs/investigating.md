@@ -59029,3 +59029,8 @@ All probed with the Dec-18-era binaries; none counted.
 
 cont.9024: XML attribute-value normalization verified — literal
 whitespace normalizes to spaces per spec.
+
+cont.9025: xpath parent/self axes implemented — `..` steps up through
+the dom parent links, `.` is a no-op continuation. Root cause of the
+silent failure: step validation rejected `.` characters so the whole
+expression fell to the conservative empty nodeset.

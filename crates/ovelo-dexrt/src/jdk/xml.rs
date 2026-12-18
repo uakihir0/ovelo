@@ -2148,6 +2148,11 @@ fn walk_child_axis(vm: &Vm, h: u32, segs: &[String], found: &mut Vec<V>, depth: 
         found.push(V::Ref(h));
         return;
     }
+    // self axis: `.` is a no-op step — the current node continues.
+    if segs[0] == "." {
+        walk_child_axis(vm, h, &segs[1..], found, depth + 1);
+        return;
+    }
     // parent axis: `..` steps up exactly one level — real-world xpaths
     // navigate sibling subtrees through the parent. Ref(0)/none stops.
     if segs[0] == ".." {
@@ -2320,8 +2325,9 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                             .collect();
                         let valid = !segs.is_empty()
                             && segs.iter().all(|sg| {
-                                sg.chars()
-                                    .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*')
+                                sg == ".." || sg == "."
+                                    || sg.chars()
+                                        .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*')
                             });
                         if valid {
                             if let Some(V::Ref(doc)) = args.get(2).copied() {
@@ -2424,8 +2430,9 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                     let segs = segs_clean;
                     let valid = !segs.is_empty()
                         && segs.iter().all(|sg| {
-                            sg.chars()
-                                .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*')
+                            sg == ".." || sg == "."
+                                || sg.chars()
+                                    .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || c == '*')
                         });
                     if valid && segs.len() == 1 {
                         if let Some(V::Ref(doc)) = args.get(2).copied() {
@@ -5740,8 +5747,17 @@ mod xppar_probe_tests {
             Ok(Some(Some(v))) => v,
             _ => panic!("newXPath unresolved"),
         };
-        // //b/.. — the parent of b is a; a's text content is "deep"
-        // (its descendant text). string-valued evaluate.
+        // control: //a alone — java string-value concatenates ALL
+        // descendant text, so even plain //a yields "deep".
+        let qc = jstr(&mut vm, "//a");
+        let rc = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, qc, doc]);
+        match rc {
+            Ok(Some(Some(v))) => {
+                assert_eq!(sv(&vm, v).unwrap_or_default(), "deep", "control //a descendant text");
+            }
+            other => panic!("control evaluate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // //b/.. — the parent of b is a; same answer expected.
         let q = jstr(&mut vm, "//b/..");
         let r = crate::jdk::call(&mut vm, "Ljavax/xml/xpath/XPath;", "evaluate", "", &[x, q, doc]);
         match r {
