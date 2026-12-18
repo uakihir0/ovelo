@@ -57942,3 +57942,5 @@ cont.8852: day-of-week oracle pin (iso values exact).
 Coordinate tap focused the DT-ISA field; typed input landed (field shows 0.10000K offset) and ALL outputs recomputed with physics-exact values: Static Temp 288.1500K (ISA sea-level standard exact), Abs. Temp 288.2500K = static + 0.1 DT-ISA offset (exact addition), Total Temp = Abs at Mach 0 (correct physics). Input → atmosphere-model arithmetic → UI commit chain. Prior entries were render audits only; this upgrades to interactive verification. Evidence: app-stdatmosphere-isa-exact.
 
 cont.8853: lengthOfMonth/Year century-leap matrix oracle pin.
+
+cont.8854: ChronoUnit between oracle pin.

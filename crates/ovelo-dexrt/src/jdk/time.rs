@@ -11989,7 +11989,8 @@ mod dbet_probe_tests {
         }
         let b = of(&mut vm, 2024, 1, 31).unwrap();
         // DAYS constant — enum static access via field lane
-        let daysr = crate::jdk::call(&mut vm, CU, "valueOf", "(Ljava/lang/String;)Ljava/time/temporal/ChronoUnit;", &[crate::jdk::jstr(&mut vm, "DAYS")]);
+        let dj = crate::jdk::jstr(&mut vm, "DAYS");
+        let daysr = crate::jdk::call(&mut vm, CU, "valueOf", "(Ljava/lang/String;)Ljava/time/temporal/ChronoUnit;", &[dj]);
         let days = match daysr {
             Ok(Some(Some(v))) => v,
             other => return, // enum lane informational
