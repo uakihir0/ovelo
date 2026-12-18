@@ -9338,3 +9338,43 @@ mod relck_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod stok_probe_tests {
+
+    /// StringTokenizer oracle: tokens split on ANY delimiter char
+    /// (not the delimiter as a literal string), consecutive delimiters
+    /// produce NO empty tokens — distinct from String.split.
+    #[test]
+    fn probe_stringtokenizer_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/util/StringTokenizer;";
+        let inp = crate::jdk::jstr(&mut vm, "a,,b");
+        let dlm = crate::jdk::jstr(&mut vm, ",");
+        let st = crate::jdk::host(&mut vm, ST, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ST, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[st, inp, dlm]);
+        let mut tokens = Vec::new();
+        for _ in 0..10 {
+            let hr = crate::jdk::call(&mut vm, ST, "hasMoreTokens", "()Z", &[st]);
+            match hr {
+                Ok(Some(Some(v))) if crate::jdk::i32v(v) == 1 => {}
+                _ => break,
+            }
+            match crate::jdk::call(&mut vm, ST, "nextToken", "()Ljava/lang/String;", &[st]) {
+                Ok(Some(Some(v))) => tokens.push(crate::jdk::sv(&vm, v).unwrap_or_default()),
+                _ => break,
+            }
+        }
+        assert_eq!(tokens, vec!["a", "b"], "consecutive delimiters skip — no empty tokens");
+    }
+}
