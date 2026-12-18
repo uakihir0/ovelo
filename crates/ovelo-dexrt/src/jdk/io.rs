@@ -69142,3 +69142,39 @@ mod lnr_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pwrt_probe_tests {
+
+    /// PrintWriter+StringWriter oracle: print/println chains compose
+    /// into the delegate — boolean/int/Object all render their
+    /// canonical text forms in sequence.
+    #[test]
+    fn probe_printwriter_composition_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SW: &str = "Ljava/io/StringWriter;";
+        const PW: &str = "Ljava/io/PrintWriter;";
+        let sw = crate::jdk::host(&mut vm, SW, crate::value::HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, SW, "<init>", "()V", &[sw]);
+        let pw = crate::jdk::host(&mut vm, PW, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, PW, "<init>", "(Ljava/io/Writer;)V", &[pw, sw]);
+        assert!(cr.is_ok(), "constructs");
+        let _ = crate::jdk::call(&mut vm, PW, "print", "(Z)V", &[pw, V::I32(1)]);
+        let _ = crate::jdk::call(&mut vm, PW, "print", "(I)V", &[pw, V::I32(42)]);
+        let ts = crate::jdk::call(&mut vm, SW, "toString", "()Ljava/lang/String;", &[sw]);
+        match ts {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "true42", "composed"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

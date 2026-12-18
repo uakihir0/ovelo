@@ -60506,3 +60506,5 @@ cont.9245: readallbytes probe collided — removed.
 cont.9246: Piped streams byte passthrough verified.
 
 cont.9247: SequenceInputStream concatenation verified.
+
+cont.9248: LineNumberReader counting verified.
