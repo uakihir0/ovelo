@@ -57753,3 +57753,5 @@ Dozenal Clock displays "16;3215" at host time 18:15:54. VERIFICATION: 18 decimal
 
 cont.8805: CASE_INSENSITIVE folding oracle pin — ascii fold exact,
 kelvin informational.
+
+cont.8806: region confinement oracle pin.
