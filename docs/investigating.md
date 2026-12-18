@@ -59285,3 +59285,5 @@ cont.9077: offsetByCodePoints probe collided — removed (saturation).
 cont.9078: multiline CRLF anchor verified — $ before \n of CRLF pair.
 
 cont.9079: hitend probe collided — removed (saturation).
+
+cont.9080: week-of-year verified — mid-year plausible range.
