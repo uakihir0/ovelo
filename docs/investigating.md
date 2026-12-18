@@ -58114,3 +58114,11 @@ Libre Ipsum: lorem-ipsum generator renders formatted pseudo-Latin at boot. Host-
 ## cont.8895 VERIFIED 193 eu.veldsoft.dice.overflow — full game-loop with overflow cascade arithmetic
 
 Dice Overflow: NEW GAME (menu bitmap button) → straight to 5x5 board, red die 5 + blue die 5 initial. Host-injected click on red die → increments 5→6 (correct pips). Second click → OVERFLOW: die hits 7, explodes — four orthogonal neighbors each gain exactly +1 and convert to red, center retains remainder 3 (7-4=3 — correct overflow arithmetic), AND the blue AI opponent then takes its turn with its own cascade (blue dice spreading with correct small pip counts). Complete chain: input → increment → threshold overflow → neighbor distribution → AI turn → re-render, all arithmetically correct. Evidence: app-diceoverflow-increment-236fd1818.png, app-diceoverflow-cascade-236fd1818.png. Note: colors.overflow mode-select radios respond to clicks but game doesn't start from the radio screen (2-stage flow wedge) — dice.overflow skips that screen entirely. Verified count 193.
+
+## cont.8896 veldsoft batch pins — fish.rings/hungarian.rings/tri.peaks/no.thanks/vocabletrainer
+
+- eu.veldsoft.fish.rings: board renders richly (colored ball rings + rotation arrows correct) but partially — balls only in upper half; NEW GAME menu chain works. Ring rotation unverified (taps on empty area).
+- eu.veldsoft.hungarian.rings: glossy-sphere splash renders richly (ball-mosaic text correct) but splash never advances on taps — same splash-blocker family as complica4.
+- eu.veldsoft.tri.peaks: TEXT-LIST menu variant (not bitmap buttons) at different y-position — probe coordinate assumptions need per-app capture.
+- eu.veldsoft.no.thanks: SINGLE PLAYER GAME click navigates (toolbar overflow appears) but board renders blank — canvas wedge.
+- vocabletrainer.heinecke.aron.vocabletrainer: menu + beta-info dialog render perfectly (humor text intact) but dialog buttons don't dismiss — clicks cause partial state changes (checkbox/arrow artifacts appear) consistent with dialog-layer dispatch hitting wrong views. Dialog-layer dispatch is broken distinctly from scroll-container dispatch (cont.8892) — touches land on NEIGHBORING views rather than unhandled. Lane evidence.
