@@ -57532,3 +57532,6 @@ into a false fail. Fix: short marker ("pwq9") + positive head-ink check
 (x73-95 must have ink — catches blank renders) + the tail discriminator.
 Verified PASS with correct rendering (head 71, tail 0).
 
+
+cont.8751: offsetByCodePoints oracle — surrogate pairs count as one
+cp in both directions.

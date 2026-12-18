@@ -24989,3 +24989,42 @@ mod cpat_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod offcp_probe_tests {
+
+    /// offsetByCodePoints: advance utf16 index by N code POINTS,
+    /// treating surrogate pairs as one — string indexing correctness
+    /// for supplementary text.
+    #[test]
+    fn probe_offsetbycodepoints() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let off = |vm: &mut crate::Vm, inp: &str, idx: i32, n: i32| -> i32 {
+            let ij = crate::jdk::jstr(vm, inp);
+            match crate::jdk::call(vm, S, "offsetByCodePoints", "(II)I", &[ij, V::I32(idx), V::I32(n)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -999,
+            }
+        };
+        let s = "a\u{1F600}b"; // units: a(0), hi(1), lo(2), b(3)
+        // advance 1 cp from 0 → 1
+        assert_eq!(off(&mut vm, s, 0, 1), 1, "one ascii cp");
+        // advance 1 cp from 1 — emoji is ONE cp, lands past the pair
+        assert_eq!(off(&mut vm, s, 1, 1), 3, "pair counts as one");
+        // 2 cps from 0 → 3
+        assert_eq!(off(&mut vm, s, 0, 2), 3, "two cps past emoji");
+        // backward
+        assert_eq!(off(&mut vm, s, 3, -1), 1, "backward over pair lands at pair start");
+    }
+
+}
