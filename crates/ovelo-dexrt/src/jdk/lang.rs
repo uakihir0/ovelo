@@ -24572,3 +24572,41 @@ mod wordb_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod nullcat_probe_tests {
+
+    /// String.valueOf(null) semantics: yields "null" literal — the
+    /// ubiquitous java concatenation behavior.
+    #[test]
+    fn probe_string_valueof_null() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        // valueOf((Object) null) = "null"
+        let r = crate::jdk::call(&mut vm, S, "valueOf", "(Ljava/lang/Object;)Ljava/lang/String;", &[V::Ref(0)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "null", "valueOf null literal"),
+            other => panic!("valueOf unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // StringBuilder append(null) writes "null"
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let sb = crate::jdk::host(&mut vm, SB, crate::value::HostState::StrBuf(String::new()));
+        let _ = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+        let _ = crate::jdk::call(&mut vm, SB, "append", "(Ljava/lang/Object;)Ljava/lang/StringBuilder;", &[sb, V::Ref(0)]);
+        let tr = crate::jdk::call(&mut vm, SB, "toString", "", &[sb]);
+        match tr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "null", "append null literal"),
+            other => panic!("sb toString unresolved"),
+        }
+    }
+
+}
