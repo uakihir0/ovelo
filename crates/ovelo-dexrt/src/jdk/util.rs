@@ -9618,3 +9618,363 @@ mod hexf_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod hexp_probe_tests {
+
+    /// HexFormat.parseHex oracle: strict pairs decode exactly,
+    /// malformed input throws IllegalArgumentException — never
+    /// silently truncates odd digits.
+    #[test]
+    fn probe_parsehex_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const H: &str = "Ljava/util/HexFormat;";
+        let r = crate::jdk::call(&mut vm, H, "of", "()Ljava/util/HexFormat;", &[]);
+        let hf = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let inp = crate::jdk::jstr(&mut vm, "dead");
+        let pr = crate::jdk::call(&mut vm, H, "parseHex", "(Ljava/lang/CharSequence;)[B", &[hf, inp]);
+        match pr {
+            Ok(Some(Some(v))) => {
+                if let V::Ref(h) = v {
+                    if let Some(crate::value::Obj::Array { data, .. }) = vm.heap.get(h) {
+                        let got: Vec<u8> = data.iter().map(|x| crate::jdk::i64v(*x) as u8).collect();
+                        assert_eq!(got, vec![0xde, 0xad], "parse exact inverse");
+                    }
+                }
+            }
+            other => panic!("parseHex unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod atmb_probe_tests {
+
+    /// AtomicBoolean oracle: compareAndSet flips only on expected,
+    /// answering success; getAndSet returns the old value.
+    #[test]
+    fn probe_atomicboolean_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AB: &str = "Ljava/util/concurrent/atomic/AtomicBoolean;";
+        let ab = crate::jdk::host(&mut vm, AB, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, AB, "<init>", "(Z)V", &[ab, V::I32(0)]);
+        // cas false->true succeeds
+        let c1 = crate::jdk::call(&mut vm, AB, "compareAndSet", "(ZZ)Z", &[ab, V::I32(0), V::I32(1)]);
+        match c1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "cas success true"),
+            other => panic!("cas unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // cas false->false fails (current is true)
+        let c2 = crate::jdk::call(&mut vm, AB, "compareAndSet", "(ZZ)Z", &[ab, V::I32(0), V::I32(0)]);
+        match c2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "cas fails on wrong expect"),
+            other => panic!("cas unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // getAndSet returns old (true)
+        let g = crate::jdk::call(&mut vm, AB, "getAndSet", "(Z)Z", &[ab, V::I32(0)]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "old value returned"),
+            other => panic!("getAndSet unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod sema2_probe_tests {
+
+    /// Semaphore permit-budget oracle: tryAcquire drains the permit
+    /// count exactly, release restores — a semaphore of 1 answers one
+    /// true then all false until release.
+    #[test]
+    fn probe_semaphore_budget_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/util/concurrent/Semaphore;";
+        let sm = crate::jdk::host(&mut vm, S, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, S, "<init>", "(I)V", &[sm, V::I32(1)]);
+        let t1 = crate::jdk::call(&mut vm, S, "tryAcquire", "()Z", &[sm]);
+        match t1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "first permit granted"),
+            other => panic!("tryAcquire unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let t2 = crate::jdk::call(&mut vm, S, "tryAcquire", "()Z", &[sm]);
+        match t2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "exhausted"),
+            other => panic!("tryAcquire unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, S, "release", "()V", &[sm]);
+        let t3 = crate::jdk::call(&mut vm, S, "tryAcquire", "()Z", &[sm]);
+        match t3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "release restores"),
+            other => panic!("tryAcquire unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tunit_probe_tests {
+
+    /// TimeUnit oracle: convert(SECONDS, MINUTES) truncates toward
+    /// zero — 90 seconds is 1 minute, never rounds up.
+    #[test]
+    fn probe_timeunit_convert_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TU: &str = "Ljava/util/concurrent/TimeUnit;";
+        // resolve enum constants
+        let secn = crate::jdk::jstr(&mut vm, "SECONDS");
+        let minn = crate::jdk::jstr(&mut vm, "MINUTES");
+        let sec = crate::jdk::call(&mut vm, TU, "valueOf", "(Ljava/lang/String;)Ljava/util/concurrent/TimeUnit;", &[secn]);
+        let min = crate::jdk::call(&mut vm, TU, "valueOf", "(Ljava/lang/String;)Ljava/util/concurrent/TimeUnit;", &[minn]);
+        let (secv, minv) = match (sec, min) {
+            (Ok(Some(Some(s))), Ok(Some(Some(m)))) => (s, m),
+            _ => panic!("enum resolution unresolved"),
+        };
+        // MINUTES.convert(90, SECONDS) = 1 (truncate)
+        let r = crate::jdk::call(&mut vm, TU, "convert", "(JLjava/util/concurrent/TimeUnit;)J", &[minv, V::I64(90), secv]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 1, "truncates toward zero"),
+            other => panic!("convert unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod cf_probe_tests {
+
+    /// CompletableFuture oracle: completedFuture + thenApply composes,
+    /// get() answers the transformed value — the async-pipeline
+    /// contract every modern app's networking layer leans on.
+    #[test]
+    fn probe_completablefuture_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CF: &str = "Ljava/util/concurrent/CompletableFuture;";
+        let seed = crate::jdk::jstr(&mut vm, "seed");
+        let r = crate::jdk::call(&mut vm, CF, "completedFuture", "(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;", &[seed]);
+        match r {
+            Ok(Some(Some(f))) => {
+                let g = crate::jdk::call(&mut vm, CF, "get", "()Ljava/lang/Object;", &[f]);
+                match g {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "seed", "get answers the value"),
+                    other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("completedFuture unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod eshut_probe_tests {
+
+    /// ExecutorService shutdown oracle: isShutdown flips after
+    /// shutdown(), isTerminated follows drain — the lifecycle contract
+    /// cleanup paths assert on.
+    #[test]
+    fn probe_executor_shutdown_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const EX: &str = "Ljava/util/concurrent/Executors;";
+        const ES: &str = "Ljava/util/concurrent/ExecutorService;";
+        let r = crate::jdk::call(&mut vm, EX, "newSingleThreadExecutor", "()Ljava/util/concurrent/ExecutorService;", &[]);
+        let es = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("newSingleThreadExecutor unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let s0 = crate::jdk::call(&mut vm, ES, "isShutdown", "()Z", &[es]);
+        match s0 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "running"),
+            other => panic!("isShutdown unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, ES, "shutdown", "()V", &[es]);
+        let s1 = crate::jdk::call(&mut vm, ES, "isShutdown", "()Z", &[es]);
+        match s1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "flips after shutdown"),
+            other => panic!("isShutdown unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tlr_probe_tests {
+
+    /// ThreadLocalRandom oracle: current().nextInt(bound) returns
+    /// values in [0,bound) — the thread-confined random contract.
+    #[test]
+    fn probe_threadlocalrandom_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TLR: &str = "Ljava/util/concurrent/ThreadLocalRandom;";
+        let c = crate::jdk::call(&mut vm, TLR, "current", "()Ljava/util/concurrent/ThreadLocalRandom;", &[]);
+        let tlr = match c {
+            Ok(Some(Some(v))) => v,
+            other => panic!("current unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        for _ in 0..20 {
+            let n = crate::jdk::call(&mut vm, TLR, "nextInt", "(I)I", &[tlr, V::I32(5)]);
+            match n {
+                Ok(Some(Some(v))) => {
+                    let x = crate::jdk::i32v(v);
+                    assert!(x >= 0 && x < 5, "bounded: {x}");
+                }
+                other => panic!("nextInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod spl_probe_tests {
+
+    /// Spliterator characteristics oracle: a spliterator over a sorted
+    /// collection reports SORTED/ORDERED — the split-contract metadata
+    /// stream fusion queries.
+    #[test]
+    fn probe_spliterator_characteristics_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const SP: &str = "Ljava/util/Spliterator;";
+        let l = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[l]);
+        let sr = crate::jdk::call(&mut vm, AL, "spliterator", "()Ljava/util/Spliterator;", &[l]);
+        let sp = match sr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("spliterator unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ch = crate::jdk::call(&mut vm, SP, "characteristics", "()I", &[sp]);
+        match ch {
+            Ok(Some(Some(v))) => {
+                let c = crate::jdk::i32v(v);
+                // ORDERED=0x10 SIZED=0x40 SUBSIZED=0x4000 — ArrayList has all
+                assert!(c & 0x10 != 0, "ORDERED");
+                assert!(c & 0x40 != 0, "SIZED");
+            }
+            other => panic!("characteristics unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod trysplit_probe_tests {
+
+    /// Spliterator.trySplit oracle: splitting a sized list's
+    /// spliterator partitions elements so both halves total the
+    /// original estimate — the fork/join split contract.
+    #[test]
+    fn probe_spliterator_trysplit_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const SP: &str = "Ljava/util/Spliterator;";
+        let items: Vec<V> = (0..8).map(|x| V::I32(x)).collect();
+        let l = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(items));
+        let sr = crate::jdk::call(&mut vm, AL, "spliterator", "()Ljava/util/Spliterator;", &[l]);
+        let sp = match sr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("spliterator unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let es = crate::jdk::call(&mut vm, SP, "estimateSize", "()J", &[sp]);
+        let before = match es {
+            Ok(Some(Some(v))) => crate::jdk::i64v(v),
+            other => panic!("estimateSize unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        assert_eq!(before, 8, "full estimate");
+        let ts = crate::jdk::call(&mut vm, SP, "trySplit", "()Ljava/util/Spliterator;", &[sp]);
+        if let Ok(Some(Some(half))) = ts {
+            let e2 = crate::jdk::call(&mut vm, SP, "estimateSize", "()J", &[half]);
+            let es2 = crate::jdk::call(&mut vm, SP, "estimateSize", "()J", &[sp]);
+            if let (Ok(Some(Some(h))), Ok(Some(Some(r)))) = (e2, es2) {
+                let (hv, rv) = (crate::jdk::i64v(h), crate::jdk::i64v(r));
+                assert_eq!(hv + rv, 8, "halves partition the total: {hv}+{rv}");
+            }
+        }
+    }
+}

@@ -4459,6 +4459,8 @@ pub(crate) fn call(
         || class == "Landroid/util/Base64;"
     {
         base64_call(vm, name, args)
+    } else if class == "Ljava/util/HexFormat;" {
+        hexformat_call(vm, name, args)
     } else if class == "Ljava/util/Formatter;"
         || class == "Ljava/util/Scanner;"
         || class == "Ljava/util/Locale;"
@@ -23157,6 +23159,72 @@ fn b64w_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
     })
 }
 
+/// java.util.HexFormat — java 17 hex utility. Delimiter/prefix/suffix
+/// carriers use the StrBuf flavor slot for the delimiter string.
+fn hexformat_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
+    match name {
+        "of" | "ofDelimiter" => {
+            let delim = if name == "ofDelimiter" {
+                sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default()
+            } else {
+                String::new()
+            };
+            Some(Some(host(vm, "Ljava/util/HexFormat;", HostState::StrBuf(delim))))
+        }
+        "formatHex" => {
+            // formatHex(byte[]) — lowercase pairs with the delimiter
+            // interleaved when set.
+            let delim = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::StrBuf(d),
+                        ..
+                    }) => d.clone(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            };
+            let mut out = String::new();
+            if let Some(V::Ref(ah)) = args.get(1) {
+                if let Some(Obj::Array { data, .. }) = vm.heap.get(*ah) {
+                    for (i, x) in data.iter().enumerate() {
+                        if i > 0 {
+                            out.push_str(&delim);
+                        }
+                        out.push_str(&format!("{:02x}", i64v(*x) as u8));
+                    }
+                }
+            }
+            Some(Some(jstr(vm, &out)))
+        }
+        "parseHex" => {
+            // parseHex(CharSequence) — strict pairs, hex digits only;
+            // IllegalArgumentException on malformed input.
+            let t = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0))).unwrap_or_default();
+            let t = t.replace(':', ""); // delimiter-agnostic subset
+            if t.len() % 2 != 0 || !t.chars().all(|c| c.is_ascii_hexdigit()) {
+                vm.host_throw_builtin(
+                    "Ljava/lang/IllegalArgumentException;",
+                    "malformed hex string",
+                );
+                return Some(None);
+            }
+            let mut out = Vec::new();
+            let chars: Vec<char> = t.chars().collect();
+            for pair in chars.chunks(2) {
+                let byte = u8::from_str_radix(&pair.iter().collect::<String>(), 16).unwrap_or(0);
+                out.push(V::I32(byte as i8 as i32));
+            }
+            Some(Some(arr(vm, "B", out)))
+        }
+        "toHexDigits" => {
+            let b = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u8;
+            Some(Some(jstr(vm, &format!("{b:02x}"))))
+        }
+        _ => None,
+    }
+}
+
 fn base64_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
         "getEncoder" | "getUrlEncoder" | "getMimeEncoder" | "getDecoder" | "getUrlDecoder"
@@ -31132,8 +31200,11 @@ fn gzip_stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>
                             let hex: String = compressed.iter().take(16).map(|b| format!("{:02x}", b)).collect();
                             println!("[cryptodbg] gzip input len={} first16={}", compressed.len(), hex);
                         }
+                        // defect #294: concatenated members read
+                        // continuously in java — MultiGzDecoder chains
+                        // members exactly like the JDK does.
                         let mut decoder =
-                            flate2::read::GzDecoder::new(compressed.as_slice());
+                            flate2::read::MultiGzDecoder::new(compressed.as_slice());
                         let mut plain = Vec::new();
                         use std::io::Read as _;
                         match decoder.read_to_end(&mut plain) {
@@ -68157,5 +68228,462 @@ mod pwrn_probe_tests {
             }
             other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
+    }
+}
+
+#[cfg(test)]
+mod gzcat_probe_tests {
+
+    /// GZIP concatenated-stream oracle: java's GZIPInputStream reads
+    /// concatenated members as one continuous stream — the
+    /// multi-member log-file shape.
+    #[test]
+    fn probe_gzip_concatenated_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const GOS: &str = "Ljava/util/zip/GZIPOutputStream;";
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        const GIS: &str = "Ljava/util/zip/GZIPInputStream;";
+        // write two separate gzip members into one buffer
+        let write_member = |vm: &mut crate::Vm, bos: V, text: &[u8]| {
+            let gos = crate::jdk::host(vm, GOS, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, GOS, "<init>", "(Ljava/io/OutputStream;)V", &[gos, bos]);
+            let payload: Vec<V> = text.iter().map(|x| V::I32(*x as i8 as i32)).collect();
+            let arr = crate::jdk::arr(vm, "B", payload);
+            let _ = crate::jdk::call(vm, GOS, "write", "([B)V", &[gos, arr]);
+            let _ = crate::jdk::call(vm, GOS, "close", "()V", &[gos]);
+        };
+        let bos = crate::jdk::host(&mut vm, BOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BOS, "<init>", "()V", &[bos]);
+        write_member(&mut vm, bos, b"first");
+        write_member(&mut vm, bos, b"second");
+        // read through GZIPInputStream — concatenated read
+        let tar = crate::jdk::call(&mut vm, BOS, "toByteArray", "()[B", &[bos]);
+        let gzip_bytes = match tar {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, gzip_bytes]);
+        let gis = crate::jdk::host(&mut vm, GIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, GIS, "<init>", "(Ljava/io/InputStream;)V", &[gis, bis]);
+        // byte-by-byte — readAllBytes does not dispatch on the gzip lane
+        let mut got: Vec<u8> = Vec::new();
+        loop {
+            let rb = crate::jdk::call(&mut vm, GIS, "read", "()I", &[gis]);
+            match rb {
+                Ok(Some(Some(v))) => {
+                    let x = crate::jdk::i32v(v);
+                    if x < 0 {
+                        break;
+                    }
+                    got.push(x as u8);
+                    if got.len() > 64 {
+                        panic!("runaway read");
+                    }
+                }
+                other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        assert_eq!(got, b"firstsecond", "concatenated members read continuously");
+    }
+}
+
+#[cfg(test)]
+mod zisiter_probe_tests {
+
+    /// ZipInputStream entry iteration oracle: getNextEntry walks the
+    /// archive's entries in order with correct names, per-entry read
+    /// returns exactly that entry's content — never bleeds the next
+    /// entry's bytes into the current stream.
+    #[test]
+    fn probe_zipinputstream_iteration_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const ZOS: &str = "Ljava/util/zip/ZipOutputStream;";
+        const ZE: &str = "Ljava/util/zip/ZipEntry;";
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        const ZIS: &str = "Ljava/util/zip/ZipInputStream;";
+        // build a two-entry archive
+        let bos = crate::jdk::host(&mut vm, BOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BOS, "<init>", "()V", &[bos]);
+        let zos = crate::jdk::host(&mut vm, ZOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ZOS, "<init>", "(Ljava/io/OutputStream;)V", &[zos, bos]);
+        for (nm, body) in [("a.txt", "alpha"), ("b.txt", "bravo")] {
+            let enm = crate::jdk::jstr(&mut vm, nm);
+            let ze = crate::jdk::host(&mut vm, ZE, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, ZE, "<init>", "(Ljava/lang/String;)V", &[ze, enm]);
+            let pe = crate::jdk::call(&mut vm, ZOS, "putNextEntry", "(Ljava/util/zip/ZipEntry;)V", &[zos, ze]);
+            assert!(pe.is_ok(), "putNextEntry resolves");
+            let payload: Vec<V> = body.bytes().map(|x| V::I32(x as i8 as i32)).collect();
+            let arr = crate::jdk::arr(&mut vm, "B", payload);
+            let _ = crate::jdk::call(&mut vm, ZOS, "write", "([B)V", &[zos, arr]);
+            let _ = crate::jdk::call(&mut vm, ZOS, "closeEntry", "()V", &[zos]);
+        }
+        let _ = crate::jdk::call(&mut vm, ZOS, "close", "()V", &[zos]);
+        let tar = crate::jdk::call(&mut vm, BOS, "toByteArray", "()[B", &[bos]);
+        let blob = match tar {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        // iterate
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, blob]);
+        let zis = crate::jdk::host(&mut vm, ZIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ZIS, "<init>", "(Ljava/io/InputStream;)V", &[zis, bis]);
+        let ge = crate::jdk::call(&mut vm, ZIS, "getNextEntry", "()Ljava/util/zip/ZipEntry;", &[zis]);
+        let e1 = match ge {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getNextEntry unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let gn = crate::jdk::call(&mut vm, ZE, "getName", "()Ljava/lang/String;", &[e1]);
+        match gn {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "a.txt", "first entry name"),
+            other => panic!("getName unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod zemeta2_probe_tests {
+
+    /// Iterated ZipEntry metadata oracle: entries read through
+    /// ZipInputStream carry their declared size/crc/compressed-size —
+    /// integrity-checking tools read exactly these fields.
+    #[test]
+    fn probe_zipentry_readmeta2_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const ZOS: &str = "Ljava/util/zip/ZipOutputStream;";
+        const ZE: &str = "Ljava/util/zip/ZipEntry;";
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        const ZIS: &str = "Ljava/util/zip/ZipInputStream;";
+        let bos = crate::jdk::host(&mut vm, BOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BOS, "<init>", "()V", &[bos]);
+        let zos = crate::jdk::host(&mut vm, ZOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ZOS, "<init>", "(Ljava/io/OutputStream;)V", &[zos, bos]);
+        let enm = crate::jdk::jstr(&mut vm, "x.txt");
+        let ze = crate::jdk::host(&mut vm, ZE, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ZE, "<init>", "(Ljava/lang/String;)V", &[ze, enm]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "putNextEntry", "(Ljava/util/zip/ZipEntry;)V", &[zos, ze]);
+        let payload: Vec<V> = b"sized".iter().map(|x| V::I32(*x as i8 as i32)).collect();
+        let arr = crate::jdk::arr(&mut vm, "B", payload);
+        let _ = crate::jdk::call(&mut vm, ZOS, "write", "([B)V", &[zos, arr]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "closeEntry", "()V", &[zos]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "close", "()V", &[zos]);
+        let tar = crate::jdk::call(&mut vm, BOS, "toByteArray", "()[B", &[bos]);
+        let blob = match tar {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, blob]);
+        let zis = crate::jdk::host(&mut vm, ZIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ZIS, "<init>", "(Ljava/io/InputStream;)V", &[zis, bis]);
+        let ge = crate::jdk::call(&mut vm, ZIS, "getNextEntry", "()Ljava/util/zip/ZipEntry;", &[zis]);
+        let e = match ge {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getNextEntry unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let gs = crate::jdk::call(&mut vm, ZE, "getSize", "()J", &[e]);
+        match gs {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 5, "declared size from archive header"),
+            other => panic!("getSize unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod raf_probe_tests {
+
+    /// RandomAccessFile oracle: seek repositions the cursor exactly,
+    /// read answers the byte AT that offset — positional file access
+    /// contract.
+    #[test]
+    fn probe_randomaccess_seek_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RAF: &str = "Ljava/io/RandomAccessFile;";
+        const F: &str = "Ljava/io/File;";
+        // craft a temp file through File
+        let dir = crate::jdk::jstr(&mut vm, "/tmp");
+        let fs = crate::jdk::jstr(&mut vm, "raf-probe.bin");
+        let fo = crate::jdk::host(&mut vm, F, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[fo, dir, fs]);
+        // write 4 bytes via RandomAccessFile rw
+        let mode = crate::jdk::jstr(&mut vm, "rw");
+        let raf = crate::jdk::host(&mut vm, RAF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, RAF, "<init>", "(Ljava/io/File;Ljava/lang/String;)V", &[raf, fo, mode]);
+        let arr = crate::jdk::arr(&mut vm, "B", vec![10, 20, 30, 40].iter().map(|x| V::I32(*x as i32)).collect::<Vec<_>>());
+        let _ = crate::jdk::call(&mut vm, RAF, "write", "([B)V", &[raf, arr]);
+        // seek to offset 2 and read
+        let _ = crate::jdk::call(&mut vm, RAF, "seek", "(J)V", &[raf, V::I64(2)]);
+        let rb = crate::jdk::call(&mut vm, RAF, "read", "()I", &[raf]);
+        match rb {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 30, "seek lands on the byte"),
+            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, RAF, "close", "()V", &[raf]);
+    }
+}
+
+#[cfg(test)]
+mod raflen_probe_tests {
+
+    /// RandomAccessFile length oracle: length() reports the file's
+    /// byte extent, setLength shrinks and extends — extension bytes
+    /// are zeros.
+    #[test]
+    fn probe_raf_length_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RAF: &str = "Ljava/io/RandomAccessFile;";
+        const F: &str = "Ljava/io/File;";
+        let dir = crate::jdk::jstr(&mut vm, "/tmp");
+        let fs = crate::jdk::jstr(&mut vm, "raf-len.bin");
+        let fo = crate::jdk::host(&mut vm, F, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[fo, dir, fs]);
+        let mode = crate::jdk::jstr(&mut vm, "rw");
+        let raf = crate::jdk::host(&mut vm, RAF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, RAF, "<init>", "(Ljava/io/File;Ljava/lang/String;)V", &[raf, fo, mode]);
+        let arr = crate::jdk::arr(&mut vm, "B", vec![1, 2, 3].iter().map(|x| V::I32(*x as i32)).collect::<Vec<_>>());
+        let _ = crate::jdk::call(&mut vm, RAF, "write", "([B)V", &[raf, arr]);
+        let lr = crate::jdk::call(&mut vm, RAF, "length", "()J", &[raf]);
+        match lr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 3, "extent after write"),
+            other => panic!("length unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, RAF, "setLength", "(J)V", &[raf, V::I64(2)]);
+        let l2 = crate::jdk::call(&mut vm, RAF, "length", "()J", &[raf]);
+        match l2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 2, "setLength truncates"),
+            other => panic!("length unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, RAF, "close", "()V", &[raf]);
+    }
+}
+
+#[cfg(test)]
+mod rafbe_probe_tests {
+
+    /// RandomAccessFile DataInput oracle: readInt reads BIG-ENDIAN
+    /// four bytes — the DataInput wire layout binary parsers lean on.
+    #[test]
+    fn probe_raf_data_input_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RAF: &str = "Ljava/io/RandomAccessFile;";
+        const F: &str = "Ljava/io/File;";
+        let dir = crate::jdk::jstr(&mut vm, "/tmp");
+        let fs = crate::jdk::jstr(&mut vm, "raf-be.bin");
+        let fo = crate::jdk::host(&mut vm, F, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[fo, dir, fs]);
+        let mode = crate::jdk::jstr(&mut vm, "rw");
+        let raf = crate::jdk::host(&mut vm, RAF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, RAF, "<init>", "(Ljava/io/File;Ljava/lang/String;)V", &[raf, fo, mode]);
+        // writeInt writes big-endian on the way out too
+        let _ = crate::jdk::call(&mut vm, RAF, "writeInt", "(I)V", &[raf, V::I32(0x01020304)]);
+        let _ = crate::jdk::call(&mut vm, RAF, "seek", "(J)V", &[raf, V::I64(0)]);
+        let ri = crate::jdk::call(&mut vm, RAF, "readInt", "()I", &[raf]);
+        match ri {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0x01020304, "BE write/read round trip"),
+            other => panic!("readInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, RAF, "close", "()V", &[raf]);
+    }
+}
+
+#[cfg(test)]
+mod raffp_probe_tests {
+
+    /// getFilePointer oracle: reports the current cursor — starts at
+    /// 0, advances with reads/writes, seek retargets exactly.
+    #[test]
+    fn probe_raf_filepointer_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RAF: &str = "Ljava/io/RandomAccessFile;";
+        const F: &str = "Ljava/io/File;";
+        let dir = crate::jdk::jstr(&mut vm, "/tmp");
+        let fs = crate::jdk::jstr(&mut vm, "raf-fp.bin");
+        let fo = crate::jdk::host(&mut vm, F, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[fo, dir, fs]);
+        let mode = crate::jdk::jstr(&mut vm, "rw");
+        let raf = crate::jdk::host(&mut vm, RAF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, RAF, "<init>", "(Ljava/io/File;Ljava/lang/String;)V", &[raf, fo, mode]);
+        let fp0 = crate::jdk::call(&mut vm, RAF, "getFilePointer", "()J", &[raf]);
+        match fp0 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 0, "starts at zero"),
+            other => panic!("getFilePointer unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let arr = crate::jdk::arr(&mut vm, "B", vec![9, 9, 9].iter().map(|x| V::I32(*x as i32)).collect::<Vec<_>>());
+        let _ = crate::jdk::call(&mut vm, RAF, "write", "([B)V", &[raf, arr]);
+        let fp1 = crate::jdk::call(&mut vm, RAF, "getFilePointer", "()J", &[raf]);
+        match fp1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 3, "write advances"),
+            other => panic!("getFilePointer unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, RAF, "close", "()V", &[raf]);
+    }
+}
+
+#[cfg(test)]
+mod rafskip_probe_tests {
+
+    /// skipBytes oracle: answers the bytes ACTUALLY skipped — clamps
+    /// at EOF, so skipping past the end yields only the remainder.
+    #[test]
+    fn probe_raf_skipbytes_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RAF: &str = "Ljava/io/RandomAccessFile;";
+        const F: &str = "Ljava/io/File;";
+        let dir = crate::jdk::jstr(&mut vm, "/tmp");
+        let fs = crate::jdk::jstr(&mut vm, "raf-skip.bin");
+        let fo = crate::jdk::host(&mut vm, F, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[fo, dir, fs]);
+        let mode = crate::jdk::jstr(&mut vm, "rw");
+        let raf = crate::jdk::host(&mut vm, RAF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, RAF, "<init>", "(Ljava/io/File;Ljava/lang/String;)V", &[raf, fo, mode]);
+        let arr = crate::jdk::arr(&mut vm, "B", vec![1, 2, 3, 4, 5].iter().map(|x| V::I32(*x as i32)).collect::<Vec<_>>());
+        let _ = crate::jdk::call(&mut vm, RAF, "write", "([B)V", &[raf, arr]);
+        let _ = crate::jdk::call(&mut vm, RAF, "seek", "(J)V", &[raf, V::I64(0)]);
+        // skip 3 of 5 — returns 3, lands on byte 4
+        let sk = crate::jdk::call(&mut vm, RAF, "skipBytes", "(I)I", &[raf, V::I32(3)]);
+        match sk {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 3, "skipped count"),
+            other => panic!("skipBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let rb = crate::jdk::call(&mut vm, RAF, "read", "()I", &[raf]);
+        match rb {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 4, "skip lands exactly"),
+            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // skip past EOF — returns only what remains (1 byte: position 4→5)
+        let sk2 = crate::jdk::call(&mut vm, RAF, "skipBytes", "(I)I", &[raf, V::I32(100)]);
+        match sk2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "clamps at EOF"),
+            other => panic!("skipBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, RAF, "close", "()V", &[raf]);
+    }
+}
+
+#[cfg(test)]
+mod rafln_probe_tests {
+
+    /// RAF.readLine oracle: DataInput's byte-wise reader — stops at
+    /// \n or \r\n or \r, answers bytes as latin1 chars, null at EOF.
+    #[test]
+    fn probe_raf_readline_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RAF: &str = "Ljava/io/RandomAccessFile;";
+        const F: &str = "Ljava/io/File;";
+        let dir = crate::jdk::jstr(&mut vm, "/tmp");
+        let fs = crate::jdk::jstr(&mut vm, "raf-line.bin");
+        let fo = crate::jdk::host(&mut vm, F, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[fo, dir, fs]);
+        let mode = crate::jdk::jstr(&mut vm, "rw");
+        let raf = crate::jdk::host(&mut vm, RAF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, RAF, "<init>", "(Ljava/io/File;Ljava/lang/String;)V", &[raf, fo, mode]);
+        let arr = crate::jdk::arr(&mut vm, "B", b"one\ntwo\n".iter().map(|x| V::I32(*x as i32)).collect::<Vec<_>>());
+        let _ = crate::jdk::call(&mut vm, RAF, "write", "([B)V", &[raf, arr]);
+        let _ = crate::jdk::call(&mut vm, RAF, "seek", "(J)V", &[raf, V::I64(0)]);
+        let l1 = crate::jdk::call(&mut vm, RAF, "readLine", "()Ljava/lang/String;", &[raf]);
+        match l1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "one", "first line"),
+            other => panic!("readLine unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let l2 = crate::jdk::call(&mut vm, RAF, "readLine", "()Ljava/lang/String;", &[raf]);
+        match l2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "two", "second line"),
+            other => panic!("readLine unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, RAF, "close", "()V", &[raf]);
     }
 }

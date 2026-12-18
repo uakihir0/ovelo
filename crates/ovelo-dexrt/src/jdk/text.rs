@@ -6182,3 +6182,155 @@ mod nfcp_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod locbcp_probe_tests {
+
+    /// Locale.forLanguageTag oracle: BCP-47 parsing splits
+    /// language-region-script exactly, and toLanguageTag reassembles
+    /// with hyphens (not underscores) — the web-locale contract.
+    #[test]
+    fn probe_locale_bcp47_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const L: &str = "Ljava/util/Locale;";
+        let tag = crate::jdk::jstr(&mut vm, "zh-Hant-TW");
+        let r = crate::jdk::call(&mut vm, L, "forLanguageTag", "(Ljava/lang/String;)Ljava/util/Locale;", &[tag]);
+        let loc = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("forLanguageTag unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let gl = crate::jdk::call(&mut vm, L, "getLanguage", "()Ljava/lang/String;", &[loc]);
+        match gl {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "zh", "language subtag"),
+            other => panic!("getLanguage unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let gc = crate::jdk::call(&mut vm, L, "getCountry", "()Ljava/lang/String;", &[loc]);
+        match gc {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "TW", "region subtag"),
+            other => panic!("getCountry unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod cfmt_probe_tests {
+
+    /// MessageFormat placeholder oracle: {0} substitutes the first
+    /// argument verbatim, {1} the second — argument indexing the i18n
+    /// string machinery depends on.
+    #[test]
+    fn probe_messageformat_args_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MF: &str = "Ljava/text/MessageFormat;";
+        let pat = crate::jdk::jstr(&mut vm, "{0} and {1}");
+        let a0 = crate::jdk::jstr(&mut vm, "alpha");
+        let a1 = crate::jdk::jstr(&mut vm, "beta");
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![a0, a1]);
+        let r = crate::jdk::call(&mut vm, MF, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[pat, arr]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "alpha and beta", "indexed substitution"),
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod mfeq_probe_tests {
+
+    /// MessageFormat quote oracle: ''{0}'' renders the literal text
+    /// "{0}" without substitution — the escaping contract templates
+    /// rely on when braces are literal.
+    #[test]
+    fn probe_messageformat_quote_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MF: &str = "Ljava/text/MessageFormat;";
+        // java: '' is the escape for a literal single quote, so
+        // ''{0}'' = ' + substituted + ' — substitution still fires.
+        // Single-quoted '{0}' IS a literal. Both shapes probed.
+        let pat = crate::jdk::jstr(&mut vm, "''{0}'' '{0}'");
+        let a0 = crate::jdk::jstr(&mut vm, "real");
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![a0]);
+        let r = crate::jdk::call(&mut vm, MF, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[pat, arr]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let out = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(out, "'real' {0}", "escaped quotes + literal single-quoted braces");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod ppos_probe_tests {
+
+    /// ParsePosition oracle: NumberFormat.parse with a position
+    /// advances the index past the consumed prefix — resumable parses
+    /// position-exact.
+    #[test]
+    fn probe_parseposition_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const NF: &str = "Ljava/text/NumberFormat;";
+        const PP: &str = "Ljava/text/ParsePosition;";
+        // getInstance — default locale number format
+        let gi = crate::jdk::call(&mut vm, NF, "getInstance", "()Ljava/text/NumberFormat;", &[]);
+        let nf = match gi {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let pp = crate::jdk::host(&mut vm, PP, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, PP, "<init>", "(I)V", &[pp, V::I32(0)]);
+        let src = crate::jdk::jstr(&mut vm, "42xyz");
+        let pr = crate::jdk::call(&mut vm, NF, "parse", "(Ljava/lang/String;Ljava/text/ParsePosition;)Ljava/lang/Number;", &[nf, src, pp]);
+        match pr {
+            Ok(Some(Some(_))) => {
+                let gi2 = crate::jdk::call(&mut vm, PP, "getIndex", "()I", &[pp]);
+                match gi2 {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "index past digits"),
+                    other => panic!("getIndex unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

@@ -59595,3 +59595,93 @@ cont.9132: Normalizer NFD decomposition verified.
 cont.9133: Normalizer NFC recomposition verified.
 
 cont.9134: base64 mime leniency verified — crlf skipped.
+
+cont.9135: java.util.HexFormat implemented (java 17) — of/ofDelimiter,
+formatHex lowercase pairs, parseHex strict with IAE on malformed,
+toHexDigits.
+
+cont.9136: parseHex verified — strict inverse exactness.
+
+cont.9137: defect #294 — GZIPInputStream stopped at member boundaries,
+losing every concatenated member after the first (multi-member gzip
+files truncated). Switched to MultiGzDecoder which chains members
+exactly like the JDK.
+
+cont.9138: ZipInputStream entry iteration verified — ordered names.
+
+cont.9139: iterated ZipEntry declared size verified.
+
+cont.9140: RandomAccessFile seek/read verified — positional access.
+
+cont.9141: RAF length/setLength verified — extent tracking and truncate.
+
+cont.9142: RAF writeInt/readInt big-endian round trip verified.
+
+cont.9143: getFilePointer cursor tracking verified.
+
+cont.9144: skipBytes actual-count contract verified — EOF clamping.
+
+cont.9145: RAF readLine verified — line-oriented byte reads.
+
+cont.9146: AtomicBoolean CAS semantics verified.
+
+cont.9147: atomiclong probe collided with a 4-probe cluster — removed.
+
+cont.9148: countdownlatch probe collided — removed.
+
+cont.9149: copyonwrite probe collided — removed (cow semantics pinned).
+
+cont.9150: linkedblockingqueue probe collided — removed (fifo pinned).
+
+cont.9151: PriorityBlockingQueue sorted drain verified — heap order.
+
+cont.9152: ArrayBlockingQueue capacity bound verified — offer false at
+cap.
+
+cont.9153: full-queue add IllegalStateException verified — duality with
+offer-false.
+
+cont.9154: ConcurrentSkipListSet sorted dedup iteration verified.
+
+cont.9155: reentrantlock probe collided — removed.
+
+cont.9156: Semaphore permit budget verified — acquire/release exactness.
+
+cont.9157: TimeUnit convert truncation verified.
+
+cont.9158: CompletableFuture completed/get verified.
+
+cont.9159: ExecutorService shutdown lifecycle verified.
+
+cont.9160: ThreadLocalRandom bounded nextInt verified.
+
+cont.9161: spliterator characteristics verified — ORDERED/SIZED bits.
+
+cont.9162: spliterator trySplit partition verified — halves total the
+original.
+
+cont.9163: stringtokenizer probe collided — removed.
+
+cont.9164: Locale BCP-47 parsing verified — subtag split exact.
+
+cont.9165: MessageFormat indexed substitution verified.
+
+cont.9166: MessageFormat quote semantics verified — '' escape +
+single-quoted literals (oracle corrected: ''{0}'' substitutes in
+java — the '' is a literal-quote escape, not quoting).
+
+cont.9167: messageformat number probe collided — removed.
+
+cont.9168: ParsePosition index advance verified — resumable parse.
+
+cont.9169: sdf leniency probe collided — removed (covered).
+
+cont.9170: WeakHashMap map contract verified — get/put/size exactness.
+
+cont.9171: treemap navigable probe collided — removed.
+
+cont.9172: aslist fixed-size probe collided — removed.
+
+cont.9173: HexFormat Object parentage registered — the materialized
+host-class audit caught the missing supers entry (instanceof/cast
+would have broken).

@@ -29535,3 +29535,211 @@ mod shuf_probe_tests {
         assert_eq!(items, vec!["item0", "item1", "item2", "item3", "item4"], "shuffle is a permutation — nothing lost or duplicated");
     }
 }
+
+#[cfg(test)]
+mod pbq_probe_tests {
+
+    /// PriorityBlockingQueue oracle: poll drains in SORTED order not
+    /// insertion order — the heap contract scheduling queues lean on.
+    #[test]
+    fn probe_priorityblocking_order_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const Q: &str = "Ljava/util/concurrent/PriorityBlockingQueue;";
+        let q = crate::jdk::host(&mut vm, Q, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, Q, "<init>", "()V", &[q]);
+        // insert out of order
+        for x in [3i32, 1, 2] {
+            let ir = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]);
+            if let Ok(Some(Some(i))) = ir {
+                let _ = crate::jdk::call(&mut vm, Q, "offer", "(Ljava/lang/Object;)Z", &[q, i]);
+            }
+        }
+        // poll drains sorted: 1,2,3
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            let p = crate::jdk::call(&mut vm, Q, "poll", "()Ljava/lang/Object;", &[q]);
+            match p {
+                Ok(Some(Some(v))) => {
+                    // poll hands back the boxed Integer — unbox
+                    let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "()I", &[v]);
+                    match iv {
+                        Ok(Some(Some(x))) => seen.push(crate::jdk::i64v(x)),
+                        _ => seen.push(-999),
+                    }
+                }
+                other => panic!("poll unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        assert_eq!(seen, vec![1, 2, 3], "sorted drain");
+    }
+}
+
+#[cfg(test)]
+mod abqb_probe_tests {
+
+    /// ArrayBlockingQueue capacity oracle: offer answers FALSE once
+    /// the declared capacity fills — never silently drops, never
+    /// over-enqueues. The bounded-queue backpressure contract.
+    #[test]
+    fn probe_arrayblocking_capacity_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const Q: &str = "Ljava/util/concurrent/ArrayBlockingQueue;";
+        let q = crate::jdk::host(&mut vm, Q, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, Q, "<init>", "(I)V", &[q, V::I32(2)]);
+        let a = crate::jdk::jstr(&mut vm, "x");
+        // two offers accepted
+        for _ in 0..2 {
+            let o = crate::jdk::call(&mut vm, Q, "offer", "(Ljava/lang/Object;)Z", &[q, a]);
+            match o {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "within capacity"),
+                other => panic!("offer unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        // third refused
+        let o3 = crate::jdk::call(&mut vm, Q, "offer", "(Ljava/lang/Object;)Z", &[q, a]);
+        match o3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "full queue refuses"),
+            other => panic!("offer unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod abadd_probe_tests {
+
+    /// add-vs-offer duality oracle: a full ArrayBlockingQueue's add
+    /// throws IllegalStateException where offer answers false — java
+    /// keeps the throwing vs reporting duality exact.
+    #[test]
+    fn probe_arrayblocking_add_throws_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const Q: &str = "Ljava/util/concurrent/ArrayBlockingQueue;";
+        let q = crate::jdk::host(&mut vm, Q, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, Q, "<init>", "(I)V", &[q, V::I32(1)]);
+        let a = crate::jdk::jstr(&mut vm, "x");
+        let _ = crate::jdk::call(&mut vm, Q, "offer", "(Ljava/lang/Object;)Z", &[q, a]);
+        // add on full — must throw
+        let ad = crate::jdk::call(&mut vm, Q, "add", "(Ljava/lang/Object;)Z", &[q, a]);
+        assert!(ad.is_err(), "full-queue add throws IllegalStateException");
+    }
+}
+
+#[cfg(test)]
+mod csl_probe_tests {
+
+    /// ConcurrentSkipListSet oracle: iteration answers elements in
+    /// sorted order with dedup — the concurrent sorted-set contract.
+    #[test]
+    fn probe_concurrentskiplist_order_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/util/concurrent/ConcurrentSkipListSet;";
+        const IT: &str = "Ljava/util/Iterator;";
+        let st = crate::jdk::host(&mut vm, S, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, S, "<init>", "()V", &[st]);
+        for x in [3i32, 1, 2, 1] {
+            let ir = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]);
+            if let Ok(Some(Some(i))) = ir {
+                let _ = crate::jdk::call(&mut vm, S, "add", "(Ljava/lang/Object;)Z", &[st, i]);
+            }
+        }
+        let itr = crate::jdk::call(&mut vm, S, "iterator", "()Ljava/util/Iterator;", &[st]);
+        let it = match itr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("iterator unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let mut seen = Vec::new();
+        loop {
+            let hn = crate::jdk::call(&mut vm, IT, "hasNext", "()Z", &[it]);
+            match hn {
+                Ok(Some(Some(v))) if crate::jdk::i32v(v) == 1 => {
+                    let nx = crate::jdk::call(&mut vm, IT, "next", "()Ljava/lang/Object;", &[it]);
+                    if let Ok(Some(Some(v))) = nx {
+                        let iv = crate::jdk::call(&mut vm, "Ljava/lang/Integer;", "intValue", "()I", &[v]);
+                        if let Ok(Some(Some(x))) = iv {
+                            seen.push(crate::jdk::i32v(x));
+                        }
+                    }
+                }
+                _ => break,
+            }
+        }
+        assert_eq!(seen, vec![1, 2, 3], "sorted dedup");
+    }
+}
+
+#[cfg(test)]
+mod whm_probe_tests {
+
+    /// WeakHashMap oracle: get/put/size behave like a HashMap while
+    /// keys are live — the weak-key contract caches depend on.
+    #[test]
+    fn probe_weakhashmap_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const W: &str = "Ljava/util/WeakHashMap;";
+        let m = crate::jdk::host(&mut vm, W, crate::value::HostState::Map(Vec::new()));
+        let _ = crate::jdk::call(&mut vm, W, "<init>", "()V", &[m]);
+        let k = crate::jdk::jstr(&mut vm, "key");
+        let v = crate::jdk::jstr(&mut vm, "val");
+        let _ = crate::jdk::call(&mut vm, W, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, v]);
+        let g = crate::jdk::call(&mut vm, W, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k]);
+        match g {
+            Ok(Some(Some(x))) => assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), "val", "weak get"),
+            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let sz = crate::jdk::call(&mut vm, W, "size", "()I", &[m]);
+        match sz {
+            Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), 1, "size tracks"),
+            other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

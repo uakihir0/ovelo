@@ -7762,6 +7762,7 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Ljava/util/Base64;" | "Ljava/util/Base64$Encoder;" | "Ljava/util/Base64$Decoder;" => {
             &[OBJ]
         }
+        "Ljava/util/HexFormat;" => &[OBJ],
         "Ljava/util/StringJoiner;" => &[OBJ],
         "Ljava/util/Currency;" => &["Ljava/io/Serializable;", OBJ],
         "Ljava/util/EventObject;" => &["Ljava/io/Serializable;", OBJ],
