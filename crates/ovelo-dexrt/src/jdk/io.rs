@@ -67610,3 +67610,34 @@ mod zehash_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod rxflag_probe_tests {
+
+    /// Pattern.compile flag-validation oracle: unknown flag bits throw
+    /// IllegalArgumentException — never silently ignore (the bitmask
+    /// includes only the 8 java-defined flags).
+    #[test]
+    fn probe_pattern_flag_validation_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PAT: &str = "Ljava/util/regex/Pattern;";
+        let ps = crate::jdk::jstr(&mut vm, "abc");
+        // bogus bit 512 — must throw
+        let r = crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;I)Ljava/util/regex/Pattern;", &[ps, V::I32(512)]);
+        assert!(r.is_err(), "unknown flag bits throw (compile+validation)");
+        // valid combination compiles
+        let ps2 = crate::jdk::jstr(&mut vm, "abc");
+        let r2 = crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;I)Ljava/util/regex/Pattern;", &[ps2, V::I32(2 | 8)]);
+        assert!(r2.is_ok(), "valid flags compile");
+    }
+}

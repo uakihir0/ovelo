@@ -58978,3 +58978,6 @@ Retested expreval with the fresh binary: input '2+2' types, EVALUATE consumes it
 
 cont.9017: Double.toString shortest-representation verified — 0.1 exact,
 integral doubles print .0.
+
+cont.9018: StringTokenizer verified — consecutive delimiters skip with
+no empty tokens (distinct from split).
