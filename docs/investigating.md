@@ -59898,3 +59898,8 @@ picker (Salario), live date/time prefill → committed entry 'Payday
 $25.00' with correct derived balance $125 and monthly aggregates.
 Spanish locale renders fully. voyager shows deep Lemmy content (xkcd
 post) pre-verification; yam metronome next.
+
+cont.9135 — app.vger.voyager VERIFIED interactive FEDERATION
+(app 257): Lemmy client — community directory (live federated data,
+A-Z index) → android@lemmy.world → full post thread with live
+timestamps/vote counts/threaded replies.
