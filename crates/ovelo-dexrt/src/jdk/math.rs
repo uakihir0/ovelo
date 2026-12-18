@@ -3792,3 +3792,38 @@ mod sgnm_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod flcl_probe_tests {
+
+    /// Math.floor/ceil oracle matrix: exact integers pass through
+    /// unchanged, halves always move AWAY from zero for floor and
+    /// TOWARD positive infinity for ceil — never truncation confusion.
+    #[test]
+    fn probe_floor_ceil_matrix_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljava/lang/Math;";
+        for (mname, x, want) in [
+            ("floor", -1.5f64, -2.0f64),
+            ("floor", 1.5, 1.0),
+            ("ceil", -1.5, -1.0),
+            ("ceil", 1.5, 2.0),
+        ] {
+            let r = crate::jdk::call(&mut vm, M, mname, "(D)D", &[V::F64(x)]);
+            match r {
+                Ok(Some(Some(V::F64(got)))) => assert_eq!(got, want, "{mname}({x})"),
+                other => panic!("{mname} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
