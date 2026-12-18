@@ -9115,3 +9115,55 @@ mod uuidlay_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod uuideq_probe_tests {
+
+    /// UUID equality/hash consistency oracle: equal uuids hash equal,
+    /// different uuids differ — HashMap key usability.
+    #[test]
+    fn probe_uuid_equals_hash() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const U: &str = "Ljava/util/UUID;";
+        let mk = |vm: &mut crate::Vm, msb: i64, lsb: i64| -> crate::V {
+            let u = crate::jdk::host(vm, U, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, U, "<init>", "(JJ)V", &[u, V::I64(msb), V::I64(lsb)]);
+            u
+        };
+        let u1 = mk(&mut vm, 1, 2);
+        let u2 = mk(&mut vm, 1, 2);
+        let u3 = mk(&mut vm, 1, 3);
+        // equal content → equals true
+        let er = crate::jdk::call(&mut vm, U, "equals", "(Ljava/lang/Object;)Z", &[u1, u2]);
+        match er {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "equal content equals"),
+            other => panic!("equals unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+        // different → false
+        let u1b = mk(&mut vm, 1, 2);
+        let er2 = crate::jdk::call(&mut vm, U, "equals", "(Ljava/lang/Object;)Z", &[u1b, u3]);
+        match er2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "different not equal"),
+            other => panic!("equals2 unresolved"),
+        }
+        // hash consistency
+        let uh1 = mk(&mut vm, 1, 2);
+        let h1 = crate::jdk::call(&mut vm, U, "hashCode", "", &[uh1]);
+        let uh2 = mk(&mut vm, 1, 2);
+        let h2 = crate::jdk::call(&mut vm, U, "hashCode", "", &[uh2]);
+        match (h1, h2) {
+            (Ok(Some(Some(a))), Ok(Some(Some(b)))) => assert_eq!(crate::jdk::i32v(a), crate::jdk::i32v(b), "hash consistent"),
+            _ => panic!("hashCode unresolved"),
+        }
+    }
+
+}
