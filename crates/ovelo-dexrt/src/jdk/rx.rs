@@ -3166,9 +3166,39 @@ impl<'a> Bt<'a> {
                         // does not initiate the chain — "\u{1f1f5}ZWJ👨"
                         // segments the ZWJ with the RI but leaves the
                         // emoji to its own cluster (oracle-verified).
+                        // GB9b — Prepend format chars glue FORWARD:
+                        // the arabic number signs and their kin never
+                        // end a cluster, so "\u{600}a" segments as one.
+                        fn is_prepend(cp: char) -> bool {
+                            let u = cp as u32;
+                            (0x600..=0x605).contains(&u)
+                                || u == 0x6dd
+                                || u == 0x70f
+                                || (0x890..=0x891).contains(&u)
+                                || u == 0x8e2
+                                || u == 0xd4e
+                                || u == 0x110bd
+                                || u == 0x110cd
+                                || (0x111c2..=0x111c3).contains(&u)
+                                || u == 0x1193f
+                                || u == 0x11941
+                                || u == 0x11a3a
+                                || (0x11a84..=0x11a89).contains(&u)
+                                || u == 0x11d46
+                        }
                         let mut saw_extpict = is_extpict(c);
+                        let prepend_glue = is_prepend(c);
+                        let mut absorbed_base = !prepend_glue;
                         while end < self.hi && !is_control(c) {
                             let m = self.text[end];
+                            if !absorbed_base && !is_control(m) && !is_extendish(m) {
+                                // the prepend forward-glue: absorb the
+                                // following base char once, then resume
+                                // the ordinary extend tail.
+                                end += 1;
+                                absorbed_base = true;
+                                continue;
+                            }
                             if is_extendish(m) {
                                 end += 1;
                                 // GB11: after a ZWJ, an extended
@@ -6289,6 +6319,10 @@ mod uax29_probe_tests {
         let t11: Vec<char> = "1\u{20e3}".chars().collect();
         let m11 = rx.find(&t11, 0, 0, t11.len()).expect("match");
         assert_eq!(m11[1].unwrap_or(0) - m11[0].unwrap_or(0), 2, "bare keycap one cluster");
+        // prepend forward-glue — arabic number sign + letter one cluster
+        let t12: Vec<char> = "\u{600}a".chars().collect();
+        let m12 = rx.find(&t12, 0, 0, t12.len()).expect("match");
+        assert_eq!(m12[1].unwrap_or(0) - m12[0].unwrap_or(0), 2, "prepend glues forward");
     }
 }
 
