@@ -60416,3 +60416,9 @@ cont.9220: Objects.equals null-safe matrix verified.
 cont.9221: Collections.frequency count verified.
 
 cont.9222: Collections.disjoint verified.
+
+cont.9223: ChoiceFormat single-string pattern constructor implemented —
+`limit#text|...` parses into the limits/formats arrays the format lane
+consumes. Probe-driven gap discovery: the constructor existed only in
+the (double[], Object[]) form, the pattern form silently stored nothing
+and format answered "".

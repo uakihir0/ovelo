@@ -931,11 +931,16 @@ pub(crate) fn call(
                     _ => 0,
                 };
                 let mut arrays: Vec<V> = Vec::new();
+                let mut pattern_str: Option<String> = None;
                 for a in args.iter().skip(1) {
                     if let V::Ref(h) = a {
                         if *h != 0 {
-                            if let Some(Obj::Array { .. }) = vm.heap.get(*h) {
-                                arrays.push(*a);
+                            match vm.heap.get(*h) {
+                                Some(Obj::Array { .. }) => arrays.push(*a),
+                                Some(Obj::Str { .. }) => {
+                                    pattern_str = sv(vm, *a);
+                                }
+                                _ => {}
                             }
                         }
                     }
@@ -943,6 +948,36 @@ pub(crate) fn call(
                 if arrays.len() >= 2 {
                     pseudo_set(vm, this, P_DATA, arrays[0]);
                     pseudo_set(vm, this, P_CHOICE_FMTS, arrays[1]);
+                } else if let Some(pat) = pattern_str {
+                    // single-string pattern constructor — `limit#text|...`
+                    // or `limit<text` segments ascending in limit.
+                    let mut limits: Vec<V> = Vec::new();
+                    let mut fmts: Vec<V> = Vec::new();
+                    for seg in pat.split('|') {
+                        let seg = seg.trim();
+                        if seg.is_empty() {
+                            continue;
+                        }
+                        let mut idx = 0usize;
+                        let mut numstr = String::new();
+                        for ch in seg.chars() {
+                            if ch == '#' || ch == '<' || ch == '≤' {
+                                break;
+                            }
+                            if ch.is_ascii_digit() || ch == '.' || ch == '-' || ch == '+' {
+                                numstr.push(ch);
+                            }
+                            idx += 1;
+                        }
+                        let lim: f64 = numstr.trim().parse().unwrap_or(0.0);
+                        let txt = seg.chars().skip(idx + 1).collect::<String>();
+                        limits.push(V::F64(lim));
+                        fmts.push(crate::jdk::jstr(vm, &txt));
+                    }
+                    let limarr = crate::jdk::arr(vm, "D", limits);
+                    let fmtarr = crate::jdk::arr(vm, "Ljava/lang/String;", fmts);
+                    pseudo_set(vm, this, P_DATA, limarr);
+                    pseudo_set(vm, this, P_CHOICE_FMTS, fmtarr);
                 }
                 None
             }
@@ -6330,6 +6365,39 @@ mod ppos_probe_tests {
                 }
             }
             other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod chf_probe_tests {
+
+    /// ChoiceFormat oracle: interval-keyed selection — values inside
+    /// an interval render its string; the classic plural-selection
+    /// pattern.
+    #[test]
+    fn probe_choiceformat_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CF: &str = "Ljava/text/ChoiceFormat;";
+        let pat = crate::jdk::jstr(&mut vm, "0#no items|1#one item|2#many items");
+        let cf = crate::jdk::host(&mut vm, CF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, CF, "<init>", "(Ljava/lang/String;)V", &[cf, pat]);
+        for (n, want) in [(0i64, "no items"), (1, "one item"), (5, "many items")] {
+            let f = crate::jdk::call(&mut vm, CF, "format", "(J)Ljava/lang/String;", &[cf, V::I64(n)]);
+            match f {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "count {n}"),
+                other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
         }
     }
 }
