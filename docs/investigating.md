@@ -60580,3 +60580,7 @@ cont.9274: GB9b prepend forward-glue implemented — arabic number signs and kin
 cont.9275: defect #304 — String.valueOf's array arm was signature-blind: it UTF-16-decoded ANY array as char[], so valueOf(Object) handed a String[]/int[] rendered garbage-or-empty instead of the `[Ljava.lang.String;@hash` identity form. Fixed by gating the decode on the ([C overload signatures; array identity rendering now emits dotted reference descriptors (the duplicate slash-form arm removed).
 
 cont.9268 [probe-session] count 278->279: (279) dev.safi.largetext VERIFIED — type 'hello world' into field -> Display -> giant edge-to-edge text render, full input-to-display chain. Regression sweep probe4 6/6 pass (gmdice/fossify.math/scramblednet/masterclock/blackjackcounter/barakah). WEDGE CONSOLIDATION: compose ModalBottomSheet/nested-card input-dead pattern now confirmed across ibdjournal (stool sheet), voclet (practice panel), nexnote (template dialog), pillmate (quick-access tiles), onebox (tool cards), arkitekturo (everything) — the single highest-value unblock for the new-corpus generation; most new apps are compose-first. lane attention requested.
+
+cont.9276: urldecoder probe collided — removed.
+
+cont.9277: compat.md snapshot refreshed (3520 tests, 304 defects).

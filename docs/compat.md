@@ -91,8 +91,8 @@ as pre-tap composition collapse in a 7/8-green gate run.
 
 Alongside the app-level evidence below, the JDK compatibility layer carries a
 probe-driven unit-correctness program in `ovelo-dexrt`'s `#[cfg(test)]` suite
-(~3510 tests as of 2026-11-20, all green on main). The method: write the java
-contract as a failing-first pin, then fix the runtime — 298 runtime defects
+(~3520 tests as of 2026-11-20, all green on main). The method: write the java
+contract as a failing-first pin, then fix the runtime — 304 runtime defects
 have been found and fixed this way (silent clamps, constant-stand-in answers,
 argument starvation, contract violations, hash-index corruption), each pinned
 against regression. The same program now includes invariant-fuzz lanes that

@@ -13385,3 +13385,37 @@ mod ldpm_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod zoffh_probe_tests {
+
+    /// ZoneOffset.ofHours oracle: ±18 hours is the valid range —
+    /// ofHours(19) throws, ofHours(-18) resolves and renders "-18:00".
+    #[test]
+    fn probe_zoneoffset_hours_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZO: &str = "Ljava/time/ZoneOffset;";
+        let bad = crate::jdk::call(&mut vm, ZO, "ofHours", "(I)Ljava/time/ZoneOffset;", &[V::I32(19)]);
+        assert!(bad.is_err(), "+19h throws");
+        let ok = crate::jdk::call(&mut vm, ZO, "ofHours", "(I)Ljava/time/ZoneOffset;", &[V::I32(-18)]);
+        let z = match ok {
+            Ok(Some(Some(v))) => v,
+            other => panic!("ofHours unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ts = crate::jdk::call(&mut vm, ZO, "getId", "()Ljava/lang/String;", &[z]);
+        match ts {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "-18:00", "id text"),
+            other => panic!("getId unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
