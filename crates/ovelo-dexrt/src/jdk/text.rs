@@ -5737,3 +5737,54 @@ mod sdfstrict_probe_tests {
         assert!(r2.is_ok(), "strict leap Feb 29 must parse (compile+parse)");
     }
 }
+
+#[cfg(test)]
+mod dfneg_probe_tests {
+
+    /// DecimalFormat negative-subpattern oracle: accounting format
+    /// `#,##0.00;(#,##0.00)` must FORMAT negatives with parens and
+    /// PARSE paren-wrapped input back to negative — the financial-app
+    /// round trip.
+    #[test]
+    fn probe_decimal_negpattern_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DF: &str = "Ljava/text/DecimalFormat;";
+        let pat = crate::jdk::jstr(&mut vm, "#,##0.00;(#,##0.00)");
+        let fmt = crate::jdk::host(&mut vm, DF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DF, "<init>", "(Ljava/lang/String;)V", &[fmt, pat]);
+        // format negative
+        let r = crate::jdk::call(&mut vm, DF, "format", "(D)Ljava/lang/String;", &[fmt, V::F64(-1234.5)]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, "(1,234.50)", "negative formats with parens");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // parse paren-wrapped back
+        let inp = crate::jdk::jstr(&mut vm, "(1,234.50)");
+        let pr = crate::jdk::call(&mut vm, DF, "parse", "(Ljava/lang/String;)Ljava/lang/Number;", &[fmt, inp]);
+        match pr {
+            Ok(Some(Some(n))) => {
+                let dr = crate::jdk::call(&mut vm, "Ljava/lang/Number;", "doubleValue", "()D", &[n]);
+                if let Ok(Some(Some(dv))) = dr {
+                    let d = match dv { V::F64(x) => x, _ => 0.0 };
+                    assert!((d - (-1234.5)).abs() < 0.001, "paren parse yields negative: got {d}");
+                } else {
+                    panic!("doubleValue unresolved — non-vacuous");
+                }
+            }
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

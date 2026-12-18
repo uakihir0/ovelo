@@ -58458,3 +58458,7 @@ CEILING/FLOOR, HALF_UP/DOWN/EVEN midpoints all java-exact.
 ## cont.8926 VERIFIED 202 — eu.imouto.hupl (file uploader): list-item navigation + preference toggle
 
 Uploaders list renders (x0.at, last-used timestamp). Tap item → uploader editor opens with full form (Host/Name/Upload URL/File Parameter/Response Regex/Headers/User/Password + chunked-transfer/cert toggles). Tap "Disable Chunked Transfer" OFF → toggles to ON. Input→navigation→state-mutation→redraw chain verified. Honest note: actual file upload flow untested (needs share-sheet integration); ADD UPLOADER bottom button dead to taps.
+
+cont.8959: DecimalFormat negative-subpattern round trip verified —
+`#,##0.00;(#,##0.00)` formats -1234.5 as `(1,234.50)` and parses it
+back negative. Accounting-format correctness.
