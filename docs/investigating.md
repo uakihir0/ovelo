@@ -60038,3 +60038,11 @@ cont.9141 — no.falkp.vario PARTIAL, not counted: power-on transition
 works (gauges light up, needles live, correct zero-readings — no
 barometer on macOS) but SET button unresponsive to simple tap; only
 one verified interaction, too shallow to count.
+
+cont.9142 — com.aerotoad.thud PARTIAL/wedged, not counted: onboarding
+skip works, main shell + Discover render, but Trending skeletons never
+resolve AND search-field typing doesn't even register (UI thread or
+fetch wedge). DIVERGENCE PIN for webview lane: capacitor network apps
+split — WORKING: voyager/radioscout/trailence/blorpblorp/datum vs
+WEDGED: thud/bahnvorhersage. Same webview runtime, different fetch
+paths (CapacitorHttp plugin vs XHR?) — diff their network stacks.
