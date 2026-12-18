@@ -9167,3 +9167,49 @@ mod uuideq_probe_tests {
     }
 
 }
+
+#[cfg(test)]
+mod cjoin_probe_tests {
+
+    /// Collectors.joining oracle: delimiter+prefix+suffix compose in
+    /// exact order — joining(",", "[", "]") of a,b,c is "[a,b,c]".
+    #[test]
+    fn probe_joining_affixes_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/util/stream/Collectors;";
+        const ST: &str = "Ljava/util/stream/Stream;";
+        let d = crate::jdk::jstr(&mut vm, ",");
+        let pre = crate::jdk::jstr(&mut vm, "[");
+        let suf = crate::jdk::jstr(&mut vm, "]");
+        let cr = crate::jdk::call(&mut vm, C, "joining", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/util/stream/Collector;", &[d, pre, suf]);
+        let coll = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("joining unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        // stream of a,b,c
+        let items: Vec<V> = ["a", "b", "c"].iter().map(|t| crate::jdk::jstr(&mut vm, t)).collect();
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", items);
+        let ofr = crate::jdk::call(&mut vm, ST, "of", "([Ljava/lang/Object;)Ljava/util/stream/Stream;", &[arr]);
+        let stream = match ofr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("Stream.of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let cr2 = crate::jdk::call(&mut vm, ST, "collect", "(Ljava/util/stream/Collector;)Ljava/lang/Object;", &[stream, coll]);
+        match cr2 {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "[a,b,c]", "joining affixes compose");
+            }
+            other => panic!("collect unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

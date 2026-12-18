@@ -58844,3 +58844,10 @@ Interactive chain now complete: ESC dismissed whatsnew dialog → Discover rende
 ## cont.8978 F-Droid app-detail deep verification — LeanType Keyboard detail renders completely
 
 Search-result row tap (EXACT position works — list rows in scroll content are correctly framed here, unlike classic-container apps!) navigates to full app detail: LeanType Keyboard with icon, live relative timestamp 'Last updated: 1 day ago (13.11 MB)', summary, category chips, Install button, THREE decoded phone screenshots of the real app, description text, More expansion link, Donate section with correct URL. Screenshot images download+decode+render. F-Droid store browsing is functionally deep-verified end-to-end: browse→search→detail.
+
+cont.8997: Collectors.joining affixes verified — delimiter+prefix+suffix
+compose exactly.
+
+cont.8998: census rotation — corpus re-verified: 99/102 valid dex
+(same 3 corrupt HTML downloads as before: fossify-calc, pinball,
+simpletask). No parse regression.

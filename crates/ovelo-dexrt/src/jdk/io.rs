@@ -67395,3 +67395,41 @@ mod psub_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ztime_probe_tests {
+
+    /// ZipEntry time round-trip oracle: setTime/getTime preserve
+    /// millisecond instants across the DOS-datetime wire encoding
+    /// (2-second granularity — the encode must not drift minutes).
+    #[test]
+    fn probe_zipentry_time_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZE: &str = "Ljava/util/zip/ZipEntry;";
+        let nm = crate::jdk::jstr(&mut vm, "x.txt");
+        let ze = crate::jdk::host(&mut vm, ZE, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ZE, "<init>", "(Ljava/lang/String;)V", &[ze, nm]);
+        // 2024-06-15T12:00:00Z in millis
+        let ms = 1718452800000i64;
+        let _ = crate::jdk::call(&mut vm, ZE, "setTime", "(J)V", &[ze, V::I64(ms)]);
+        let r = crate::jdk::call(&mut vm, ZE, "getTime", "()J", &[ze]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::i64v(v);
+                // dos-time granularity is 2s — allow 2s tolerance, catch minute drift
+                assert!((got - ms).abs() <= 2000, "zip time round trip within dos granularity: {got} vs {ms}");
+            }
+            other => panic!("getTime unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
