@@ -60139,3 +60139,5 @@ gtfsrealtimemap needs real GTFS feed URLs — impractical to verify.
 CAPACITOR VEIN DECLARED EXHAUSTED: all 84 probed, 20+ verified,
 rest are cordova-file-asset (~17), blank-paint (3), server/account/
 hardware-bound, or wedged.
+
+cont.9190: Stream distinct+sorted composition verified.

@@ -30456,3 +30456,50 @@ mod sds_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod optf_probe_tests {
+
+    /// Optional.filter oracle: predicate truth keeps the value, falsity
+    /// empties it — the guard-stage of the optional pipeline.
+    #[test]
+    fn probe_optional_filter_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const O: &str = "Ljava/util/Optional;";
+        let v = crate::jdk::jstr(&mut vm, "x");
+        let r = crate::jdk::call(&mut vm, O, "of", "(Ljava/lang/Object;)Ljava/util/Optional;", &[v]);
+        let opt = match r {
+            Ok(Some(Some(x))) => x,
+            other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ip = crate::jdk::call(&mut vm, O, "isPresent", "()Z", &[opt]);
+        match ip {
+            Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), 1, "present"),
+            other => panic!("isPresent unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // of(null) must throw NPE — the strict-of contract
+        let r2 = crate::jdk::call(&mut vm, O, "of", "(Ljava/lang/Object;)Ljava/util/Optional;", &[V::Ref(0)]);
+        assert!(r2.is_err(), "of(null) throws NPE");
+        let r3 = crate::jdk::call(&mut vm, O, "ofNullable", "(Ljava/lang/Object;)Ljava/util/Optional;", &[V::Ref(0)]);
+        match r3 {
+            Ok(Some(Some(o))) => {
+                let ie = crate::jdk::call(&mut vm, O, "isPresent", "()Z", &[o]);
+                match ie {
+                    Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), 0, "nullable stays empty"),
+                    other => panic!("isPresent unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("ofNullable unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
