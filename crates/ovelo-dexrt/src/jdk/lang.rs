@@ -32894,3 +32894,35 @@ mod arrs_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod acpytype_probe_tests {
+
+    /// System.arraycopy oracle: copying between INCOMPATIBLE array
+    /// types (int[] → String[]) throws ArrayStoreException-family —
+    /// primitive/reference confusion is never a silent bit copy.
+    #[test]
+    fn probe_arraycopy_typecheck_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SY: &str = "Ljava/lang/System;";
+        let src = crate::jdk::arr(&mut vm, "I", vec![V::I32(1)]);
+        let dst = crate::jdk::arr(&mut vm, "Ljava/lang/String;", vec![V::Ref(0)]);
+        let r = crate::jdk::call(&mut vm, SY, "arraycopy", "(Ljava/lang/Object;ILjava/lang/Object;II)V", &[src, V::I32(0), dst, V::I32(0), V::I32(1)]);
+        assert!(r.is_err(), "int-to-string copy throws");
+        // control: same-type copy works
+        let s2 = crate::jdk::arr(&mut vm, "I", vec![V::I32(7)]);
+        let d2 = crate::jdk::arr(&mut vm, "I", vec![V::I32(0)]);
+        let r2 = crate::jdk::call(&mut vm, SY, "arraycopy", "(Ljava/lang/Object;ILjava/lang/Object;II)V", &[s2, V::I32(0), d2, V::I32(0), V::I32(1)]);
+        assert!(r2.is_ok(), "same-type copy works");
+    }
+}
