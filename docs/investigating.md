@@ -59221,3 +59221,8 @@ cont.9057: xpath union of simple descendant branches implemented —
 cont.9058: defect #292 — Calendar.getActualMaximum was the flat
 theoretical table: DAY_OF_MONTH answered 31 even in February. Now
 month-length-aware (leap-correct) and DAY_OF_YEAR year-length-aware.
+
+## cont.9058 regression sweep 8/8 boot-render PASS + RNG non-issue resolved
+Post-clipboard/post-Bytes-channel regression sweep: dice.overflow, quelltext.memory, breakout, passwordgenerator, dozencalc, barcodegen, kingpong, fossify.contacts — all 8 boot-render correct on current main. Count integrity protected.
+RNG false alarm resolved: passwordgenerator shows identical startup text across boots — investigated as suspected SecureRandom seeding defect, but GENERATE presses produce DIFFERENT passwords within a boot (entropy healthy — /dev/urandom paths fine). The startup field content is the layout's static example text, not generated output. NO defect.
+drgassistant negative: + / wiki / toolbar all dead at exact+shifted aims. NOT verified.
