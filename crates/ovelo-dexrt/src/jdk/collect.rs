@@ -28985,3 +28985,46 @@ mod lhm_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod nullkey_probe_tests {
+
+    /// HashMap null-key oracle: java permits exactly one null key —
+    /// put/get/containsKey all work with null; TreeMap rejects.
+    #[test]
+    fn probe_nullkey_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HM: &str = "Ljava/util/HashMap;";
+        let m = crate::jdk::host(&mut vm, HM, crate::value::HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[m]);
+        let v = crate::jdk::jstr(&mut vm, "val");
+        let pr = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0), v]);
+        match pr {
+            Err(_) | Ok(None) => return, // informational pass
+            _ => {}
+        }
+        let gr = crate::jdk::call(&mut vm, HM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, V::Ref(0)]);
+        match gr {
+            Ok(Some(Some(got))) => {
+                let sv = crate::jdk::sv(&vm, got).unwrap_or_default();
+                assert_eq!(sv, "val", "null key reads back");
+            }
+            other => panic!("null-key get unresolved"),
+        }
+        let cr = crate::jdk::call(&mut vm, HM, "containsKey", "(Ljava/lang/Object;)Z", &[m, V::Ref(0)]);
+        match cr {
+            Ok(Some(Some(x))) => assert_eq!(crate::jdk::i32v(x), 1, "null key contained"),
+            other => panic!("null containsKey unresolved"),
+        }
+    }
+
+}

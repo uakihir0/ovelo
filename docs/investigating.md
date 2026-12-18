@@ -57946,3 +57946,5 @@ cont.8853: lengthOfMonth/Year century-leap matrix oracle pin.
 cont.8854: ChronoUnit between oracle pin.
 
 cont.8855: LinkedHashMap insertion-order/re-put oracle pin.
+
+cont.8856: HashMap null-key oracle pin.
