@@ -59125,3 +59125,5 @@ cont.9037: readAllBytes verified — full drain exactness.
 cont.9038: transferTo verified — count exactness and payload integrity.
 
 ## cont.9040 — F-Droid install chain retest post-fp23 (fresh binary 03:52): full navigation chain confirmed intact — ESC dismisses the 'app hiding' dialog (which REAPPEARS every boot — not one-shot), Discover tiles navigate at exact aim, OmniMorse detail renders completely (icon, 'Last updated: 1 day ago (26.57 MB)' live relative timestamp, category chips, 3 decoded screenshots, description). Install fires → 'Preparing installation…' indeterminate animation → installState reaches Starting(OmniMorse 0.3.13) — and wedges there: 45+s, zero download activity, zero bytes. WORKER WEDGE PERSISTS UNCHANGED post-fp23 — the state-machine-to-worker-body handoff remains the precise blockage point (deepens cont.9027). Evidence: app-fdroid-omnimorse-detail-86192589b.png. New input artifact pinned: the search field's paste popup (Select all/Autofill) is MODAL and steals all subsequent touches app-wide even after leaving search — fresh boot required to clear.
+
+cont.9039: readNBytes verified — short at EOF never zero-padded.

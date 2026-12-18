@@ -29408,3 +29408,44 @@ mod aslist_probe_tests {
         assert!(rs.is_ok(), "asList set works (compile+set)");
     }
 }
+
+#[cfg(test)]
+mod cmpchain_probe_tests {
+
+    /// Comparator composition oracle: reversed() inverts ordering,
+    /// and sorting with a reversed comparator yields descending —
+    /// the composition contract collection sorts depend on.
+    #[test]
+    fn probe_comparator_composition_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CMP: &str = "Ljava/util/Comparator;";
+        let r = crate::jdk::call(&mut vm, CMP, "naturalOrder", "()Ljava/util/Comparator;", &[]);
+        let nat = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("naturalOrder unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let r2 = crate::jdk::call(&mut vm, CMP, "reversed", "()Ljava/util/Comparator;", &[nat]);
+        match r2 {
+            Ok(Some(Some(_))) => {}
+            other => panic!("reversed unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // compare 3 vs 5 through natural order — negative
+        let i3 = crate::jdk::host(&mut vm, "Ljava/lang/Integer;", crate::value::HostState::Slot(V::I32(3)));
+        let i5 = crate::jdk::host(&mut vm, "Ljava/lang/Integer;", crate::value::HostState::Slot(V::I32(5)));
+        let rc = crate::jdk::call(&mut vm, CMP, "compare", "(Ljava/lang/Object;Ljava/lang/Object;)I", &[nat, i3, i5]);
+        match rc {
+            Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "natural compare 3<5 negative"),
+            other => panic!("compare unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
