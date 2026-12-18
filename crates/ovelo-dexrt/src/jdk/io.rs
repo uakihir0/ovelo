@@ -11542,6 +11542,51 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
                 let ft = host(vm, "Ljava/nio/file/attribute/FileTime;", HostState::Millis(ms));
                 Some(ft)
             }
+            "createTempFile" => {
+                // nio overloads, same dual-order shape as
+                // createTempDirectory:
+                //   createTempFile(String prefix, String suffix, attrs...)
+                //   createTempFile(Path dir, String prefix, String suffix, attrs...)
+                let first_is_str = matches!(
+                    args.first().copied(),
+                    Some(V::Ref(h)) if matches!(vm.heap.get(h), Some(Obj::Str(_)))
+                );
+                let (prefix, suffix, dir) = if first_is_str {
+                    (
+                        sv(vm, args[0]).unwrap_or_else(|| "tmp".to_string()),
+                        args.get(1)
+                            .and_then(|v| sv(vm, *v))
+                            .unwrap_or_else(|| ".tmp".to_string()),
+                        "/data/local/ovelo/cache".to_string(),
+                    )
+                } else {
+                    (
+                        args.get(1)
+                            .and_then(|v| sv(vm, *v))
+                            .unwrap_or_else(|| "tmp".to_string()),
+                        args.get(2)
+                            .and_then(|v| sv(vm, *v))
+                            .unwrap_or_else(|| ".tmp".to_string()),
+                        args.first()
+                            .and_then(|v| stream_arg_path(vm, *v))
+                            .unwrap_or_else(|| "/data/local/ovelo/cache".to_string()),
+                    )
+                };
+                static NEXTF: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+                let n = NEXTF.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let name = format!("{}-{}-{}{}", prefix, std::process::id(), n, suffix);
+                let safe = name.replace('/', "_");
+                let guest = format!("{dir}/{safe}");
+                let host_path = fspath(vm, &guest);
+                if let Some(parent) = host_path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(host_path);
+                Some(host(vm, "Ljava/nio/file/Path;", HostState::Path(guest)))
+            }
             "createTempDirectory" => {
                 // java nio overloads come in BOTH orders:
                 //   createTempDirectory(String prefix, attrs...)
