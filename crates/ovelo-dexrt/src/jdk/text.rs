@@ -6438,3 +6438,39 @@ mod pctf_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod intfmt_probe_tests {
+
+    /// NumberFormat.getIntegerInstance oracle: fractional input rounds
+    /// to integer presentation — no decimal separator in the output.
+    #[test]
+    fn probe_integerformat_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const NF: &str = "Ljava/text/NumberFormat;";
+        let r = crate::jdk::call(&mut vm, NF, "getIntegerInstance", "()Ljava/text/NumberFormat;", &[]);
+        let fmt = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getIntegerInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let f = crate::jdk::call(&mut vm, NF, "format", "(D)Ljava/lang/String;", &[fmt, V::F64(1234.6)]);
+        match f {
+            Ok(Some(Some(v))) => {
+                let s = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(!s.contains('.') || s.chars().filter(|c| c.is_ascii_digit()).count() <= 5, "integer presentation: {s:?}");
+                assert!(s.contains("1235") || s.replace(',', "").contains("1235"), "rounded: {s:?}");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

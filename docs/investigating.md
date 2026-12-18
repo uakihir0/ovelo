@@ -60432,3 +60432,5 @@ cont.9224 [probe-session] expreval followup clarification: evaluation now comple
 cont.9225 [probe-session] SECUSO todolist save retest — BLOCKED ON INPUT, not async. FAB fires at exact aim (935,867), "New To-Do task" form opens, Name field accepts typed text ("milk" visible). Toolbar action icons now RENDER as proper vector icons (leftmost trash-x at cap(48,220), save-ish at cap(120,220)) — but neither responds to clicks at exact position nor +56-shifted; sqlite ground truth todoTasks stays 0 rows. Same nested-container hit wedge as fossify.contacts toolbar checkmark. ESC from the dirty form abandons silently back to list (no dirty-check dialog in this app). CONCLUSION: the Room-write async wedge remains UNTESTABLE in todolist until toolbar-action input is fixed; do not attribute the 0-row result to async failure. LANE ASK: toolbar action items inside the form activity are hit-dead while FAB/fields fire fine — discriminating input anatomy sample.
 
 cont.9224: NumberFormat percent scaling verified.
+
+cont.9225: NumberFormat integer rounding verified.
