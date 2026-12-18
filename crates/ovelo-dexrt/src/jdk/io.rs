@@ -2391,6 +2391,21 @@ pub(crate) fn call(
                         .map(|b| ovelo_dex::utf16_units(&String::from_utf8_lossy(&b)))
                 })
             } else if class == "Ljava/io/InputStreamReader;" {
+                // the charset constructor argument — never read before
+                // (defect #308): every InputStreamReader decoded as
+                // lossy utf-8 regardless of the requested charset, so
+                // UTF-16/Shift_JIS text came out mojibake or NULs.
+                let csname = args
+                    .get(2)
+                    .and_then(|v| sv(vm, *v))
+                    .unwrap_or_else(|| "UTF-8".to_string());
+                let decode_with = |bytes: &[u8]| -> Vec<u16> {
+                    if csname.eq_ignore_ascii_case("utf-8") || csname.eq_ignore_ascii_case("utf8") {
+                        ovelo_dex::utf16_units(&String::from_utf8_lossy(bytes))
+                    } else {
+                        ovelo_dex::utf16_units(&super::lang::charset_decode(bytes, &csname))
+                    }
+                };
                 match arg {
                     V::Ref(h) => match vm.heap.get_mut(h) {
                         Some(Obj::Host {
@@ -2406,14 +2421,14 @@ pub(crate) fn call(
                             use std::io::Read as _;
                             let mut rest = Vec::new();
                             let _ = f.read_to_end(&mut rest);
-                            let s = String::from_utf8_lossy(&rest).into_owned();
-                            Some(ovelo_dex::utf16_units(&s))
+                            Some(decode_with(&rest))
                         }
                         Some(Obj::Host {
                             state: HostState::Bytes(b, p),
                             ..
                         }) => {
-                            let s = String::from_utf8_lossy(&b[*p..]).into_owned();
+                            let units = decode_with(&b[*p..]);
+                            let s = String::from_utf16_lossy(&units);
                             if let Some(dp) = std::env::var_os("OVELO_DUMP_READER") {
                                 use std::io::Write as _;
                                 let _ = std::fs::OpenOptions::new()
@@ -2430,7 +2445,7 @@ pub(crate) fn call(
                                         );
                                     });
                             }
-                            Some(ovelo_dex::utf16_units(&s))
+                            Some(units)
                         }
                         // Dex-custom stream classes (HSQLDB's
                         // InputStreamInterface wrappers et al) carry no
@@ -2456,8 +2471,7 @@ pub(crate) fn call(
                             if rest.is_empty() {
                                 None
                             } else {
-                                let s = String::from_utf8_lossy(&rest).into_owned();
-                                Some(ovelo_dex::utf16_units(&s))
+                                Some(decode_with(&rest))
                             }
                         }
                     },
@@ -69509,5 +69523,40 @@ mod oswcs_probe_tests {
             }
         }
         panic!("byte array unreadable");
+    }
+}
+
+#[cfg(test)]
+mod isrcs_probe_tests {
+
+    /// InputStreamReader(stream, charset) oracle: bytes 00 41 read
+    /// through UTF-16BE decode to 'A' — the charset is honored.
+    #[test]
+    fn probe_isreader_charset_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAI: &str = "Ljava/io/ByteArrayInputStream;";
+        const ISR: &str = "Ljava/io/InputStreamReader;";
+        let feed = crate::jdk::arr(&mut vm, "B", vec![V::I32(0x00), V::I32(0x41)]);
+        let bai = crate::jdk::host(&mut vm, BAI, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BAI, "<init>", "([B)V", &[bai, feed]);
+        let cs = crate::jdk::jstr(&mut vm, "UTF-16BE");
+        let isr = crate::jdk::host(&mut vm, ISR, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, ISR, "<init>", "(Ljava/io/InputStream;Ljava/lang/String;)V", &[isr, bai, cs]);
+        assert!(cr.is_ok(), "constructs");
+        let r = crate::jdk::call(&mut vm, ISR, "read", "()I", &[isr]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 'A' as i32, "decoded char"),
+            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
     }
 }

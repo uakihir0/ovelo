@@ -60637,3 +60637,5 @@ cont.9294: new String(bytes, charset) decode verified — audit of the #307 shap
 cont.9295: getBytes(charset) encode verified — charset conversion lanes consistent both directions.
 
 cont.9296: OutputStreamWriter charset encoding verified.
+
+cont.9297: defect #308 — InputStreamReader's charset constructor argument was never read: every arm decoded lossy UTF-8, so InputStreamReader(stream, "UTF-16BE"/"Shift_JIS") produced NULs/mojibake for all non-UTF8 text (properties files, csv imports, hsqldb scripts in non-default encodings). Fixed: charset extracted and applied in all three materialization arms.
