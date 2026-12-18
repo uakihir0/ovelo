@@ -24702,3 +24702,56 @@ mod formatfloat_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod lookaround_probe_tests {
+
+    /// Regex lookahead/lookbehind edge matrix: positive/negative forms
+    /// verify zero-width semantics — the lookaround doesn't consume.
+    #[test]
+    fn probe_regex_lookaround_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mch = |vm: &mut crate::Vm, pat: &str, input: &str| -> i32 {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            let ij = crate::jdk::jstr(vm, input);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return -99,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        // positive lookahead: q followed by u
+        assert_eq!(mch(&mut vm, "q(?=u)u", "qu"), 1, "pos lookahead hit — zero-width then consume");
+        assert_eq!(mch(&mut vm, "q(?=u)a", "qa"), 0, "pos lookahead miss — u absent");
+        // negative lookahead
+        assert_eq!(mch(&mut vm, "q(?!u)a", "qa"), 1, "neg lookahead hit");
+        assert_eq!(mch(&mut vm, "q(?!u)u", "qu"), 0, "neg lookahead miss — u present");
+        // positive lookbehind
+        assert_eq!(mch(&mut vm, "a(?<=a)b", "ab"), 1, "pos lookbehind hit");
+        assert_eq!(mch(&mut vm, "x(?<=a)b", "xb"), 0, "pos lookbehind miss — preceded by x");
+        // negative lookbehind
+        assert_eq!(mch(&mut vm, "x(?<!a)b", "xb"), 1, "neg lookbehind hit");
+        assert_eq!(mch(&mut vm, "a(?<!a)b", "ab"), 0, "neg lookbehind miss — a precedes");
+    }
+
+}

@@ -57487,3 +57487,7 @@ cont.8741: CRC32 incremental consistency fuzz — chunked equals whole.
 
 cont.8742: format float matrix — %f precision, %e scientific, width
 padding exact.
+
+cont.8743: regex lookaround matrix pin — positive/negative ahead/behind
+zero-width exactness. Oracle lesson: matches() requires FULL input —
+lookaround pins must pair the zero-width group with consuming atoms.
