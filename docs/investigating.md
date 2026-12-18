@@ -59696,3 +59696,19 @@ but drags SELECT TEXT instead of scrolling the webview — webview
 touch-scroll may be misinterpreted as selection when the drag is
 slow; needs a fling-style drag or lane look. paperphoneplus is
 server-bound (Chinese IM).
+
+cont.9114 — com.blackbox.app VERIFIED interactive CRYPTO-EXACT
+(app 237) — strongest ground-truth verification to date: 4-digit
+PIN set + confirm → vault home (AES-256-GCM feature tiles, toggles
+render correct) → Auth tab nav → Add 2FA Code form → account +
+secret typed → live TOTP code card appears: 'Tetest 529098' with
+live countdown progress bar. INDEPENDENT VERIFICATION: python
+base32+HMAC-SHA1 TOTP for the same secret and time window yields
+529098 — EXACT MATCH. The app's crypto pipeline (base32 decode,
+HMAC-SHA1, 30s windowing, truncation) is bit-correct. Evidence:
+app-blackbox-totp-529098-<hash>.png + vault-home shot.
+HARNESS LESSON: type.py posts keydown+keyup back-to-back and webview
+inputs DROP characters at full speed (16-char secret arrived as 2);
+slowtype.py (0.12s inter-key) lands every char — use slowtype.py for
+webview-heavy apps. New tool committed? (local /tmp harness only —
+copied to tools/input-harness/slowtype.py for reuse).
