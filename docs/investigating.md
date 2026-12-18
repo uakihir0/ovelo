@@ -59473,3 +59473,15 @@ app-jergascolombia-definition-3eabb5856.png. usbDeviceEnumerator/nicotind
 batch-probe caps in /tmp (bp2-*) — unchecked.
 
 cont.9111: Math.pow matrix verified — integer powers exact, 0^0=1.
+
+cont.9103: batch results — MjPdfReader: onboarding SKIP fires,
+what's-new screen, main screen renders but bottom nav AND FAB both
+unresponsive at exact AND +56 positions (compose nav/nested hit
+wedge — PIN: boot MjPdfReader, skip intro, tabs at bottom don't
+switch). krassesSpiel: MOTION/TOUCH mode select FIRES (screen
+switches to white canvas with black rectangle) but further touches
+don't move the shape — sensory-feedback semantics unclear, partial
+only. usbDeviceEnumerator: renders correctly but USB hardware
+absent by design (0 devices correct). nicotind: server-pairing
+required. minimalist: FAB click produced toolbar icon mode change
+but no clear verification path. murinelauncher: blank white.
