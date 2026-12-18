@@ -60090,3 +60090,17 @@ cont.9185: ArrayDeque double-ended mutation fuzz verified — both ends
 exact vs VecDeque.
 
 cont.9186: StringJoiner delimiter join verified.
+
+cont.9146 — ca.leradar.app VERIFIED interactive NEWS (app 263):
+live-updating student-news aggregation (correct live date/clock
+advancing, rotating weather/hero/radio program, 1439 articles) →
+Explorer tab → media directory with real Quebec student media →
+Suivre→Suivi follow state toggle. nicotind/solyto server-account-bound.
+
+cont.9147 — countforme rAF-wedge RE-CONFIRMED on current main: START
+transitions to READY screen correctly (STOP/PAUSE render) but the
+prepare countdown never ticks — two captures 3s apart both show '10'.
+Clean reproduction of the rAF pin. ALSO: kasette boots with correct
+time-aware greeting; luke.launcher/concealmobile cordova file-asset
+family — now ~17 apps blocked by that single defect, the biggest
+remaining capacitor-family unlock.
