@@ -2408,6 +2408,13 @@ impl<'a> Bt<'a> {
                         // (approximation of the UCD property; covers the
                         // pictographs apps actually use).
                         let u = cp as u32;
+                        // regional indicators are NOT extended
+                        // pictographic — they form their own pairing
+                        // class; treating them as pictographic wrongly
+                        // chains RI-ZWJ-emoji into one cluster.
+                        if (0x1f1e6..=0x1f1ff).contains(&u) {
+                            return false;
+                        }
                         (0x1f000..=0x1faff).contains(&u)
                             || (0x2600..=0x27bf).contains(&u)
                             || (0x1fc00..=0x1ffff).contains(&u)
@@ -2453,17 +2460,44 @@ impl<'a> Bt<'a> {
                                 break;
                             }
                         }
+                        // GB4/5 — controls (CR/LF/Cc/Zl/Zp) never carry
+                        // an extend tail: the cluster boundary is hard
+                        // after a control, so "\r\u{301}" segments as
+                        // two clusters, not one (oracle-verified).
+                        fn is_control(cp: char) -> bool {
+                            let u = cp as u32;
+                            cp == '\r'
+                                || cp == '\n'
+                                || u < 0x20
+                                || (0x7f..=0x9f).contains(&u)
+                                || u == 0x2028
+                                || u == 0x2029
+                                || (0x2060..=0x2064).contains(&u)
+                                || u == 0xfeff
+                        }
                         // GB9/9a/11 — extend/ZWJ tail; a ZWJ followed by
                         // an extended pictographic continues the chain
                         // (the emoji-family contract).
-                        while end < self.hi {
+                        // GB11 chain tracking: the ZWJ×pictographic
+                        // continuation requires an extended pictographic
+                        // BEFORE the ZWJ in this cluster (possibly under
+                        // extend chars). A regional indicator or letter
+                        // does not initiate the chain — "\u{1f1f5}ZWJ👨"
+                        // segments the ZWJ with the RI but leaves the
+                        // emoji to its own cluster (oracle-verified).
+                        let mut saw_extpict = is_extpict(c);
+                        while end < self.hi && !is_control(c) {
                             let m = self.text[end];
                             if is_extendish(m) {
                                 end += 1;
                                 // GB11: after a ZWJ, an extended
                                 // pictographic is part of the cluster —
                                 // and IT can carry its own tail.
-                                if m == '\u{200d}' && end < self.hi && is_extpict(self.text[end]) {
+                                if m == '\u{200d}'
+                                    && saw_extpict
+                                    && end < self.hi
+                                    && is_extpict(self.text[end])
+                                {
                                     end += 1;
                                 }
                             } else {
@@ -5592,5 +5626,190 @@ mod scripts_probe_tests {
             let t2: Vec<char> = [miss].into_iter().collect();
             assert!(rx.find(&t2, 0, 0, t2.len()).is_none(), "{pat} rejects {miss}");
         }
+    }
+}
+
+#[cfg(test)]
+mod grfuzz_probe_tests {
+
+    /// \\X differential fuzz vs the full-UAX#29 oracle (python regex):
+    /// 120 randomized strings over a grapheme-hostile pool (combining
+    /// marks, RI, hangul jamo, zwj emoji, thai, VS16, CRLF) — segment
+    /// lengths must match exactly, in order.
+    #[test]
+    fn probe_grapheme_differential_fuzz() {
+        let cases: &[(&str, &[usize])] = &[
+        ("a\u{1112}", &[1, 1]),
+        ("\u{1f1f5}\u{301} \n", &[2, 1, 1]),
+        ("\u{e48}\u{1f468}", &[1, 1]),
+        ("a", &[1]),
+        ("\u{1f1ef}\u{1f1f5}", &[2]),
+        ("\u{e34}", &[1]),
+        ("\r\u{e34}\u{1f468}\u{1f1f5}", &[1, 1, 1, 1]),
+        ("\u{e48}\u{1112}a\u{327}\u{1f468}\u{11a8}\u{1112}\u{301}", &[1, 1, 2, 1, 1, 2]),
+        ("\u{11a8} C\u{ac01}", &[1, 1, 1, 1]),
+        ("\u{ac00}\u{ac00}", &[1, 1]),
+        ("b\u{1f469}\u{e34} \u{ac01}", &[1, 2, 1, 1]),
+        ("\u{e34}\u{1161}", &[1, 1]),
+        ("\u{e48}\u{1f1ef}Cb\n\u{1f1f5}", &[1, 1, 1, 1, 1, 1]),
+        ("C\u{1f1f5} \u{ac01}\u{1112}", &[1, 1, 1, 1, 1]),
+        ("\r\u{ac00}\u{327}\u{ac00}\u{ac00}\u{1f1ef}\n\u{1112}", &[1, 2, 1, 1, 1, 1, 1]),
+        ("\u{fe0f}\r", &[1, 1]),
+        ("\u{e34}\u{1f1f5}\u{327}", &[1, 2]),
+        ("\u{ac01}\u{1112}\r\u{e34}\u{1f1f5}\n\u{11a8}b", &[1, 1, 1, 1, 1, 1, 1, 1]),
+        ("b\u{11a8}\u{ac01}\u{1112}", &[1, 1, 1, 1]),
+        ("\u{1f1ef}\u{e48}", &[2]),
+        ("\u{1f1ef}\r\u{200d}\u{ac01}\r\u{1f469}", &[1, 1, 1, 1, 1, 1]),
+        ("\u{1112}\u{301}\u{1f1f5}", &[2, 1]),
+        ("\u{e48}\u{1f468}\u{e48}\u{ac01}\u{ac00}", &[1, 2, 1, 1]),
+        ("\u{301}\u{e01}\u{200d}C", &[1, 2, 1]),
+        (" ", &[1]),
+        ("\r\u{327}\n", &[1, 1, 1]),
+        ("\u{fe0f}C\u{ac01}\u{ac01}\u{fe0f}\u{1f469}\u{e01}", &[1, 1, 1, 2, 1, 1]),
+        ("\u{e34}a\n \n", &[1, 1, 1, 1, 1]),
+        ("\r\u{11a8} \u{1161}\u{1f468}", &[1, 1, 1, 1, 1]),
+        ("\u{1f469}a\u{1112}", &[1, 1, 1]),
+        ("\u{e01} \r", &[1, 1, 1]),
+        ("\r\u{e01}\u{fe0f}\u{1f1ef}\u{301}", &[1, 2, 2]),
+        ("\u{327}\u{e34}\u{e01}a\u{fe0f}\u{11a8}", &[2, 1, 2, 1]),
+        ("a \u{ac00}\u{1161}\u{1f1f5}b\u{1f1f5}\u{e48}", &[1, 1, 2, 1, 1, 2]),
+        ("C\u{200d}", &[2]),
+        ("\u{e34}\u{301}", &[2]),
+        ("\n\u{200d}\u{e34}", &[1, 2]),
+        ("\u{1112}\u{e01}\u{fe0f}", &[1, 2]),
+        ("\u{1f1ef}\u{e34}\u{1f1ef}\u{1161}\u{ac01}\n\r", &[2, 1, 1, 1, 1, 1]),
+        ("\u{1f469}\u{e01}\u{1f469} \u{1f1f5}\u{1f1f5}", &[1, 1, 1, 1, 2]),
+        ("\u{11a8}a", &[1, 1]),
+        ("\u{e48}\u{1f1f5}aC", &[1, 1, 1, 1]),
+        ("\u{1f1f5}", &[1]),
+        ("b\u{11a8}", &[1, 1]),
+        ("\u{e01}\u{1f1f5}", &[1, 1]),
+        ("\n\u{200d}\u{1f1ef}\u{e34}\u{301}", &[1, 1, 3]),
+        ("\u{1f1f5}\u{200d}\u{1f468}\u{1f1ef}  \n\u{1f468}", &[2, 1, 1, 1, 1, 1, 1]),
+        ("\u{1f468}\u{1f468}\u{1f469}b\n\r", &[1, 1, 1, 1, 1, 1]),
+        ("b\u{ac01}", &[1, 1]),
+        (" \u{1f1f5}\u{1f1ef}\u{1f1ef}\u{e34}\u{1f469}", &[1, 2, 2, 1]),
+        ("\u{1f468}\u{327}\u{1112}", &[2, 1]),
+        ("\u{1f1f5}C\u{1f469}\u{e34} b\r\u{e34}", &[1, 1, 2, 1, 1, 1, 1]),
+        ("C", &[1]),
+        ("\u{327}\u{1f468}\u{200d}\u{200d}", &[1, 3]),
+        ("\u{ac01}b\u{327}\u{ac01}", &[1, 2, 1]),
+        ("\u{ac01}", &[1]),
+        ("\u{1f469}\u{1161}\u{1f468}\u{e34}\n", &[1, 1, 2, 1]),
+        ("\u{301}\u{1f1ef}\u{1161}\u{1f1ef}b\u{e48}\u{e34}b", &[1, 1, 1, 1, 3, 1]),
+        ("bb\u{e48}\u{200d}\u{e01}\u{e01}", &[1, 3, 1, 1]),
+        ("b\u{e01}C", &[1, 1, 1]),
+        ("C\u{fe0f}C", &[2, 1]),
+        ("\u{ac01} \u{e48}\u{1f1f5}", &[1, 2, 1]),
+        ("\u{fe0f}", &[1]),
+        ("\u{1f468}\n", &[1, 1]),
+        ("\u{1112}\u{1f1ef}\n\u{11a8}\u{1f1f5}\u{1112}", &[1, 1, 1, 1, 1, 1]),
+        ("\u{301}\n\r\u{1161}\u{1f469}\u{11a8}C", &[1, 1, 1, 1, 1, 1, 1]),
+        ("\u{1f469}", &[1]),
+        ("C\u{e34}", &[2]),
+        ("\u{e01}\u{1112}\u{301}\u{ac00}", &[1, 2, 1]),
+        ("\u{1f1f5}\u{ac00}", &[1, 1]),
+        ("\u{327}\u{1f469}\u{e34}\u{1161}\u{fe0f}", &[1, 2, 2]),
+        ("\n", &[1]),
+        ("\n \u{301}\u{1112} ", &[1, 2, 1, 1]),
+        ("\u{e34}\u{301}", &[2]),
+        ("\u{1161}\u{fe0f}\u{1f1ef}\u{11a8}\u{1f1ef}", &[2, 1, 1, 1]),
+        ("\u{e01}\u{200d}\u{1112}bC", &[2, 1, 1, 1]),
+        ("\u{1112}ba\u{11a8}\u{301}\r\u{1112}", &[1, 1, 1, 2, 1, 1]),
+        ("\u{1f469}\u{e34}\u{1f468}", &[2, 1]),
+        (" ", &[1]),
+        ("\u{301}\u{e34}", &[2]),
+        ("\u{ac00}", &[1]),
+        ("\u{1f468}\u{301}b", &[2, 1]),
+        ("\u{ac00}b\u{ac00}\u{1f1ef}\n", &[1, 1, 1, 1, 1]),
+        ("\n \u{ac00}\u{e34}", &[1, 1, 2]),
+        ("\u{fe0f}\u{301}\u{1f1f5}\u{327}\u{327}\u{1f468}a", &[2, 3, 1, 1]),
+        ("\u{11a8}\u{1f468}\n", &[1, 1, 1]),
+        ("\u{1112}\u{327} \u{ac01}", &[2, 1, 1]),
+        ("\u{200d}", &[1]),
+        ("\u{1f1ef}\u{1f469}\u{ac00}\u{1161}", &[1, 1, 2]),
+        ("\u{1f1f5}a\n\u{1f1ef}", &[1, 1, 1, 1]),
+        ("\u{11a8}\u{1112}C\u{1112}\u{ac00}\r\u{e01}", &[1, 1, 1, 2, 1, 1]),
+        ("\n\u{e34}\u{11a8}a \u{1112}\u{327}", &[1, 1, 1, 1, 1, 2]),
+        ("b \u{fe0f}\u{1f468}\u{ac00}", &[1, 2, 1, 1]),
+        ("\u{1f468}\u{fe0f}\u{e01} \u{ac01}\u{e48}", &[2, 1, 1, 2]),
+        ("\u{1112}b\u{1f468}a", &[1, 1, 1, 1]),
+        ("\u{ac00}\u{1f468}C\n", &[1, 1, 1, 1]),
+        ("\u{fe0f}\u{11a8}\n \u{1161}\u{e01}", &[1, 1, 1, 1, 1, 1]),
+        ("\n\u{1f468}\u{11a8}\u{ac01}\u{1161}", &[1, 1, 1, 1, 1]),
+        ("\u{1f1ef}\u{1f468}\n", &[1, 1, 1]),
+        ("\n\u{327}\u{fe0f}\u{e48}\u{1161}\u{ac01}\u{e34}", &[1, 3, 1, 2]),
+        ("\u{1161}", &[1]),
+        ("\u{1f1ef}\u{1f468}\u{e48}\u{fe0f}\r", &[1, 3, 1]),
+        ("\u{1f469}\u{1f469}\u{1f469}\n\u{1f1ef}\u{e01}", &[1, 1, 1, 1, 1, 1]),
+        ("\u{327}\nC\u{1161}\u{e01}\n\r\u{fe0f}", &[1, 1, 1, 1, 1, 1, 1, 1]),
+        ("C\u{1f1f5}\n\u{1161}\u{1f1f5}\u{1f1ef}", &[1, 1, 1, 1, 2]),
+        ("ab\u{1f1f5}", &[1, 1, 1]),
+        ("\u{fe0f}C\u{1f469}\u{1f468}\r\u{e48}\u{1f1ef}\u{ac01}", &[1, 1, 1, 1, 1, 1, 1, 1]),
+        ("\u{ac01}\u{1f1f5}\u{301}\ra \u{1f468}\u{1f1f5}", &[1, 2, 1, 1, 1, 1, 1]),
+        ("\u{e01}\u{1f469}b", &[1, 1, 1]),
+        (" \u{1f469}\u{301}\u{1f469}", &[1, 2, 1]),
+        ("\u{1f469}\u{fe0f}\u{e01}\u{1f468}\u{e34}\u{1f469}", &[2, 1, 2, 1]),
+        ("\u{200d}\u{1f469}\u{1112}", &[1, 1, 1]),
+        ("\r\u{1112}\u{e01}\u{200d}", &[1, 1, 2]),
+        ("\u{1112}\u{1f469}C\u{1161}", &[1, 1, 1, 1]),
+        ("\u{1112}\u{11a8}\u{11a8}\u{e34}", &[1, 3]),
+        ("\u{301}\u{301}", &[2]),
+        ("\u{ac01}\u{301}\u{1f1ef}C", &[2, 1, 1]),
+        ("\u{1f468}\u{11a8}\u{e34}\u{1f469}\u{1f468}b\u{1f1ef}", &[1, 2, 1, 1, 1, 1]),
+        ("\u{ac01}\u{e48}a\u{e48}\u{ac01}\u{200d}a", &[2, 2, 2, 1]),
+        ("\u{1161}\u{ac01}\u{1f468}\u{e34}\u{e34}\u{fe0f}", &[1, 1, 4]),
+        ];
+        let rx = super::Rx::compile("\\X").expect("compile");
+        for (text, want) in cases {
+            let t: Vec<char> = text.chars().collect();
+            let mut got = Vec::new();
+            let mut pos = 0usize;
+            while pos < t.len() {
+                let m = rx.find(&t, 0, pos, t.len());
+                match m {
+                    Some(spans) => {
+                        let (lo, hi) = (spans[0].unwrap_or(pos), spans[1].unwrap_or(pos));
+                        if hi <= lo {
+                            break;
+                        }
+                        got.push(hi - lo);
+                        pos = hi;
+                    }
+                    None => break,
+                }
+            }
+            assert_eq!(&got, want, "segmentation of {text:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod scanpos_probe_tests {
+
+    /// isolate: does find with a nonzero scan-start hang?
+    #[test]
+    fn probe_scanstart_nonzero() {
+        let rx = super::Rx::compile("\\X").expect("compile");
+        let t: Vec<char> = "ab".chars().collect();
+        let m = rx.find(&t, 1, 0, t.len()).expect("match at pos1");
+        eprintln!("spans: {:?}", m);
+        assert_eq!(m[1].unwrap_or(0) - m[0].unwrap_or(0), 1, "one char");
+    }
+}
+
+#[cfg(test)]
+mod scanhang_probe_tests {
+
+    /// isolate: find on text containing hangul jamo
+    #[test]
+    fn probe_scanstart_hangul() {
+        let rx = super::Rx::compile("\\X").expect("compile");
+        let t: Vec<char> = "a\u{1112}".chars().collect();
+        eprintln!("len {}", t.len());
+        let m = rx.find(&t, 0, 0, t.len()).expect("match at pos0");
+        eprintln!("spans0: {:?}", m);
+        let m2 = rx.find(&t, 1, 0, t.len()).expect("match at pos1");
+        eprintln!("spans1: {:?}", m2);
     }
 }
