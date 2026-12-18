@@ -57629,3 +57629,7 @@ cont.8771: possessive quantifier oracle — a++ never yields.
 cont.8772: anchor \z/\Z distinction pin — lenient end before final
 terminator vs absolute. Oracle lesson: matches() requires full
 consumption so leniency probes need find().
+
+cont.8773: defect #263 — Duration.getNano/getSeconds accessors missing
+(java part accessors); added with ms-quantized euclid math consistent
+with the existing toNanosPart lane.

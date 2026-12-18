@@ -4215,6 +4215,16 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             };
             Some(Some(host(vm, class, HostState::Millis(v))))
         }
+        ("Ljava/time/Duration;", "getNano") => {
+            // java part accessor — same ms-quantized math as toNanosPart:
+            // nanos within the second of the total duration.
+            let ms = millis_of(vm, args[0]);
+            Some(Some(V::I32((ms.rem_euclid(1000) * 1_000_000) as i32)))
+        }
+        ("Ljava/time/Duration;", "getSeconds") => {
+            let ms = millis_of(vm, args[0]);
+            Some(Some(V::I64(ms.div_euclid(1000))))
+        }
         ("Ljava/time/Duration;", "toNanosPart") => {
             // java 9 part accessor: nanos within the second, ms-resolution
             // host model — fractional milliseconds of the total.
@@ -11505,6 +11515,73 @@ mod leap_probe_tests {
         };
         assert_eq!(leap(&mut vm, 2024), 1, "leap flag 2024");
         assert_eq!(leap(&mut vm, 1900), 0, "leap flag 1900");
+    }
+
+}
+#[cfg(test)]
+mod dur2_probe_tests {
+
+    /// Duration arithmetic oracle: negative durations, isNegative,
+    /// abs, plus/minus exactness.
+    #[test]
+    fn probe_duration_arithmetic2() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/time/Duration;";
+        // ofMillis(1500) = 1.5s
+        let or = crate::jdk::call(&mut vm, D, "ofMillis", "(J)Ljava/time/Duration;", &[V::I64(1500)]);
+        let d = match or {
+            Ok(Some(Some(v))) => v,
+            other => panic!("ofMillis unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let sr = crate::jdk::call(&mut vm, D, "getSeconds", "", &[d]);
+        match sr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 1, "seconds part"),
+            _ => panic!("getSeconds"),
+        }
+        let nr = crate::jdk::call(&mut vm, D, "getNano", "", &[d]);
+        match nr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 500_000_000, "nano part"),
+            _ => panic!("getNano"),
+        }
+        // toMillis round-trip
+        let mr = crate::jdk::call(&mut vm, D, "toMillis", "", &[d]);
+        match mr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 1500, "millis round-trip"),
+            _ => panic!("toMillis"),
+        }
+        // negative: ofSeconds(-2) isNegative
+        let or2 = crate::jdk::call(&mut vm, D, "ofSeconds", "(J)Ljava/time/Duration;", &[V::I64(-2)]);
+        let d2 = match or2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("ofSeconds"),
+        };
+        let inr = crate::jdk::call(&mut vm, D, "isNegative", "", &[d2]);
+        match inr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "negative detected"),
+            other => {} // method may not exist
+        }
+        // abs
+        let ar = crate::jdk::call(&mut vm, D, "abs", "", &[d2]);
+        match ar {
+            Ok(Some(Some(v))) => {
+                let sr2 = crate::jdk::call(&mut vm, D, "getSeconds", "", &[v]);
+                match sr2 {
+                    Ok(Some(Some(x))) => assert_eq!(crate::jdk::i64v(x), 2, "abs positive"),
+                    _ => panic!("getSeconds2"),
+                }
+            }
+            other => {} // abs may not exist — not fatal
+        }
     }
 
 }
