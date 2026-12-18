@@ -60108,3 +60108,20 @@ remaining capacitor-family unlock.
 cont.9187: IntStream.of/sum terminal verified.
 
 cont.9188: Collectors.joining verified — delimited reduction.
+
+cont.9148 — CORDOVA FILE-ASSET FAMILY deep analysis for webview lane
+(~17 apps blocked — biggest single remaining unlock in the capacitor
+family): both load paths fail — file:///android_asset/www/index.html
+(luke.launcher) AND https://localhost rewrite (concealmobile) hit
+cordova's 'Application Error / connection unsuccessful' within seconds.
+Assets extract correctly (webview-assets/www/index.html exists),
+loadFileURL plumbing looks right, key dedup present. Since CAPACITOR
+apps complete loads through the same overlay, the delta is in WHAT the
+pages load: cordova boot pages pull cordova.js + plugins js as
+subresources. Hypotheses to test, in order: (1) subresource loads
+inside file/localhost documents fail or stall — cordova.js never
+executes, deviceready never fires, watchdog kills it; (2) extraction
+runs synchronously per request and blocks first paint past the
+watchdog; (3) onPageFinished never reaches the guest WebViewClient for
+these loads. The error dialog itself renders through the dex view
+system (overlapping text artifact visible) not the webview.
