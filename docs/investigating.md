@@ -58891,3 +58891,7 @@ were correct). Now derives from the constructor-captured name.
 ## cont.8984 VERIFIED 217 — com.quaap.computationaldemonology: math visualization launches + animates
 
 Computational Demonology: intro renders fully → PROTECT (bottom-anchored, +56 shifted hit) launches the 'Rosencraft toroidal sequence' — glowing toroidal ring render + streaming formula text with unicode/scientific-notation glyphs; frame-pair comparison confirms LIVE ANIMATION. Input→math-sequence→continuous-render chain verified.
+
+## cont.8985 VERIFIED 218 — org.fossify.gallery: MediaStore scan → folder index → thumbnails → full viewer
+
+Fossify Gallery: indexes shared storage correctly — 'Pictures / 5' folder with correct count AND the cover thumbnail is the exact seeded test image (red circle/green square/yellow stripes). Folder opens at EXACT position (top-anchored) showing decoded thumbnails (forest/mountain/sunset). Image tap opens the FULL PHOTO VIEWER: correct filename 'sunset.png' in title, full-width decoded image, action bars (favorite/edit/share/delete/rotate/info). Complete media-browse chain verified end-to-end. Technique note: seeding test media into ~/.ovelo/store/shared-storage/emulated/0/Pictures enables media-app verification — the file content is provably correct because we control the bytes.
