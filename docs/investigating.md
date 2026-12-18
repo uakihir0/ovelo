@@ -58213,3 +58213,7 @@ com.aeropayout.game: boots blank white. Not counted.
 ## cont.8913 pin — socialdeductiongame blank-dark
 
 io.github.jens_3.socialdeductiongame: boots to blank dark screen. Not counted. State of the campaign at this point: verification strongly throttled by container/compose/viewpager dispatch walls; fullscreen-canvas games are the reliable vein and are nearly exhausted in the store; lanes' input hit-frame traversal fix is the unlock for the next wave.
+
+## cont.8914 pin — free.klondike nav works, table layout collapsed
+
+eu.veldsoft.free.klondike: NEW GAME menu click navigates correctly to the game table (green felt) — menu dispatch fine. But the card table layout is collapsed: cards squished into tiny strips on the left edge (measure collapse of the card layout), making play impossible. Same measure family as house.of.cards/storygame. Not counted.
