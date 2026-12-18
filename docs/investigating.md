@@ -58458,3 +58458,9 @@ CEILING/FLOOR, HALF_UP/DOWN/EVEN midpoints all java-exact.
 ## cont.8926 VERIFIED 202 — eu.imouto.hupl (file uploader): list-item navigation + preference toggle
 
 Uploaders list renders (x0.at, last-used timestamp). Tap item → uploader editor opens with full form (Host/Name/Upload URL/File Parameter/Response Regex/Headers/User/Password + chunked-transfer/cert toggles). Tap "Disable Chunked Transfer" OFF → toggles to ON. Input→navigation→state-mutation→redraw chain verified. Honest note: actual file upload flow untested (needs share-sheet integration); ADD UPLOADER bottom button dead to taps.
+
+## cont.8927 pins — de1984/voicemailplayer; harness note
+
+- io.github.dorumrr.de1984: NO-WINDOW boot — app's lsposed HiddenApiBypass reflective workaround fails (`Cannot find matching method HiddenApiBypass.invoke`) — framework hidden-api reflection surface pin.
+- groomiac.voicemailplayer: renders info dialog + background UI correctly, but dialog OK dead (container-wall consistent).
+- HARNESS NOTE: after VM restart, winposbin must match owner with `contains("ovelo")` — exact-equality matching breaks when probe binary is renamed (false NO-WINDOW negatives risk).
