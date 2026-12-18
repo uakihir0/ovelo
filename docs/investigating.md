@@ -59712,3 +59712,11 @@ inputs DROP characters at full speed (16-char secret arrived as 2);
 slowtype.py (0.12s inter-key) lands every char — use slowtype.py for
 webview-heavy apps. New tool committed? (local /tmp harness only —
 copied to tools/input-harness/slowtype.py for reuse).
+
+cont.9115 — com.flasskamp.subz VERIFIED interactive (app 238):
+add-subscription form prefills correct live dates (18. December
+2026); typed Netflix + 9.99 costs → save → overview header computes
+the monthly aggregate '9.99 € / M' and the Netflix tile renders with
+correct derived chips: 30 D to next billing and 639 D contract
+warning (both consistent with 1-month billing + 2-year duration
+minus 3-month cancel period). Evidence: app-subz-netflix-tile-<hash>.
