@@ -59233,3 +59233,6 @@ round trip.
 cont.9060: empty-capture backreference verified — empty refs empty,
 doubling arithmetic exact. Dropped a weak boolean-format pin that
 asserted either value (vacuity discipline).
+
+cont.9061: bounded random verified — in-range draws, actual variance,
+zero bound throws.

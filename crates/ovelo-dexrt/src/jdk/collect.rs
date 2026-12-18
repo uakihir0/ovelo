@@ -29449,3 +29449,44 @@ mod cmpchain_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod tlr_probe_tests {
+
+    /// Random bounded-generation oracle: nextInt(bound) yields values
+    /// in [0, bound) across many draws — never negative, never bound
+    /// itself, and bound<=0 throws.
+    #[test]
+    fn probe_random_bounded_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const R: &str = "Ljava/util/Random;";
+        let r0 = crate::jdk::host(&mut vm, R, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, R, "<init>", "()V", &[r0]);
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..200 {
+            let rr = crate::jdk::call(&mut vm, R, "nextInt", "(I)I", &[r0, V::I32(3)]);
+            match rr {
+                Ok(Some(Some(v))) => {
+                    let x = crate::jdk::i32v(v);
+                    assert!((0..3).contains(&x), "bounded nextInt in range: {x}");
+                    seen.insert(x);
+                }
+                other => panic!("nextInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        assert!(seen.len() > 1, "draws actually vary — not a constant stub");
+        // bound 0 throws
+        let rz = crate::jdk::call(&mut vm, R, "nextInt", "(I)I", &[r0, V::I32(0)]);
+        assert!(rz.is_err(), "zero bound throws (compile+nextInt)");
+    }
+}
