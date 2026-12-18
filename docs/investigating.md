@@ -58883,3 +58883,7 @@ decode. 683 io-lane tests green.
 
 cont.9000: constructed-ZipEntry method round-trip verified — the #287
 trap family does not extend to setMethod/getMethod.
+
+## cont.8984 VERIFIED 217 — com.quaap.computationaldemonology: math visualization launches + animates
+
+Computational Demonology: intro renders fully → PROTECT (bottom-anchored, +56 shifted hit) launches the 'Rosencraft toroidal sequence' — glowing toroidal ring render + streaming formula text with unicode/scientific-notation glyphs; frame-pair comparison confirms LIVE ANIMATION. Input→math-sequence→continuous-render chain verified.
