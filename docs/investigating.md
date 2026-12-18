@@ -57992,3 +57992,9 @@ com.github.gianlucanitti.expreval: input chain perfect — coordinate tap focuse
 ## cont.8796 lifecounter layout-collapse pin
 
 com.marceljurtz.lifecounter: SKIP onboarding chain works (hit=true → main screen), correct MTG starting life 20/20 displayed, BUT severe layout collapse — player panels squashed into thin distorted ellipses with overlapping control buttons (measure/weight defect family), and coordinate taps on panels produce no life change. Not counted.
+
+cont.8870: shorthand-in-class oracle pin.
+
+cont.8871: defect #268 — reversed char-class range [z-a] compiled
+silently; java throws PatternSyntaxException "illegal character
+range".

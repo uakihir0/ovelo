@@ -1371,6 +1371,11 @@ impl<'a> Parser<'a> {
                 if hi == '\\' {
                     hi = self.next().unwrap_or(hi);
                 }
+                // java: a reversed range [z-a] is a syntax error, not
+                // an empty set.
+                if lo > hi {
+                    return Err("illegal character range".into());
+                }
                 items.push(ClassItem::Range(lo, hi));
                 // Scoped case folding mirrors ASCII-cased ranges into
                 // the opposite case (`a-z` gains `A-Z`).

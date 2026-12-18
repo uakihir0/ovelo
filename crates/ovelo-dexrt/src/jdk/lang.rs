@@ -29144,3 +29144,81 @@ mod reldeep_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod shclass_probe_tests {
+
+    /// Nested shorthand-in-class oracle: [\\d] behaves as digit class
+    /// not literal 'd'; [\\w-] mixes class and range chars.
+    #[test]
+    fn probe_shorthand_in_class() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                other => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        assert_eq!(mat(&mut vm, "[\\d]", "5"), Some(true), "shorthand digit in class");
+        assert_eq!(mat(&mut vm, "[\\d]", "d"), Some(false), "not literal d");
+        assert_eq!(mat(&mut vm, "[\\w]", "_"), Some(true), "shorthand word in class");
+        assert_eq!(mat(&mut vm, "[^\\d]", "a"), Some(true), "negated shorthand");
+        assert_eq!(mat(&mut vm, "[^\\d]", "5"), Some(false), "negated excludes digit");
+    }
+
+}
+#[cfg(test)]
+mod revrange_probe_tests {
+
+    /// Reversed-range rejection oracle: [z-a] is malformed in java
+    /// (illegal character range) — must throw at compile.
+    #[test]
+    fn probe_reversed_range_reject() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        let pj = crate::jdk::jstr(&mut vm, "[z-a]");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        match cr {
+            Err(_) => {} // correct
+            Ok(Some(Some(_))) => panic!("reversed range compiled — java rejects"),
+            _ => {} // unresolved lenient
+        }
+        // valid range baseline compiles
+        let g = crate::jdk::jstr(&mut vm, "[a-z]");
+        let gr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[g]);
+        assert!(matches!(gr, Ok(Some(Some(_)))), "valid range baseline");
+    }
+
+}
