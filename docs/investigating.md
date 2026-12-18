@@ -58790,3 +58790,7 @@ Torchlight: secuso onboarding completed via established technique, main screen r
 ## cont.8970 pin — privacyfriendlyshoppinglist: onboarding beaten via SKIP (+56), main screen + FAB render, but FAB dead across y-sweep (exact..+66)
 
 Shopping List: SKIP fires with shifted aim, main screen renders correctly (title bar, FAB shape). FAB never fires at any y in 790-866 — different defect from vitoshadm/gmdice bottom buttons. Matches shopwithmom entry-form wedge family (secuso main-screen interaction dead). NOT counted.
+
+## cont.8971 VERIFIED 213 — com.wbpxre150.shoppinglist: full create-list loop
+
+Shopping List: + FAB fires with +56 shift → "Create New Shopping List" dialog → text field types "Groceries" correctly → SAVE (shifted) → list persists and renders in main list with correct name + "Empty list" subtitle. Input→dialog→text-input→save→persistence→list-render chain fully verified. Pin: list row tap does NOT open detail at exact or shifted positions (rows may be container-internal hit-walk victims — different from bottom-anchor buttons).
