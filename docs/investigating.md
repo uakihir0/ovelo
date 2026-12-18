@@ -60385,3 +60385,5 @@ hexodus/how2vote/leradar/subz/openear/boky/ghest/chogan/orrery all
 boot with rich content post-clippy-wave. tools/regression/sweep.sh
 committed — boot-sweep harness with correct package names + the
 449742 PKG_INVALID signature documented.
+
+cont.9215: copyOfRange zero-fill padding verified.

@@ -30653,7 +30653,7 @@ mod cor_probe_tests {
         };
         // read both slots: [0]=20 (copied), [1]=0 (zero-filled)
         match vm.heap.get(match cp { V::Ref(h) => h, _ => 0 }) {
-            Some(crate::Obj::Arr(vals)) => {
+            Some(crate::Obj::Array { data: vals, .. }) => {
                 let v0 = vals.first().copied().unwrap_or(V::I32(-1));
                 let v1 = vals.get(1).copied().unwrap_or(V::I32(-1));
                 assert_eq!(crate::jdk::i32v(v0), 20, "copied element");
