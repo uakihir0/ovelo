@@ -53,8 +53,15 @@ def dark(x, y):
 # positive check: the short marker must write ink into x73-95 — without it
 # the gate could pass vacuously on a blank render (cont-era harness defect:
 # an empty relaunch render scores 0 tail px and false-PASSes).
+# the note line sits at y155-168 in the direct-editor restore layout
+# and at y185-200 in the tabbed main-view layout — both are legitimate
+# renders of the persisted note (measured 2026-12-18: the layout choice
+# is restore-path-dependent, not a correctness signal). Scan the union
+# band y152-205; the tab strip stays above y150 so it never intrudes,
+# and the placeholder tail still lands inside the band in either
+# layout, preserving discrimination.
 n_head = 0
-for y in range(150, 170):
+for y in range(152, 205):
     if y >= h: break
     for x in range(73, 95):
         if dark(x, y):
@@ -65,7 +72,7 @@ if n_head < 4:
 # tail discrimination: the placeholder tail reaches x165-195; the short
 # marker never does.
 n = 0
-for y in range(150, 170):
+for y in range(152, 205):
     if y >= h: break
     for x in range(165, 195):
         if dark(x, y):

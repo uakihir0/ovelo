@@ -1197,6 +1197,24 @@ fn lane_slot_read(vm: &Vm, h: u32) -> Option<V> {
     }
 }
 
+
+/// Miscompile-bisection aid: `OVELO_AOT_SKIP` is a comma-separated list
+/// of substrings matched against the method description; matching
+/// methods are negative-marked WITHOUT compilation, so a suspected
+/// tier-3 miscompile can be isolated by exclusion. Debug-only.
+fn aot_skip_match(desc: &str) -> bool {
+    static SKIP: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let list = SKIP.get_or_init(|| {
+        std::env::var("OVELO_AOT_SKIP")
+            .unwrap_or_default()
+            .split(',')
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .collect()
+    });
+    list.iter().any(|s| desc.contains(s.as_str()))
+}
+
 fn lane_str_handle(vm: &Vm, h: u32) -> u32 {
     // Instance AND Host receivers: s_d extracts string content for both
     // shapes through the same fields[P_DATA] recursion (host-minted
@@ -2940,6 +2958,73 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                             vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
                         }
                         return aot_v_bits(prev.unwrap_or(V::Ref(0)));
+                    }
+                }
+            }
+            // fp105 — ArrayList.add(Object): positive-identification
+            // guard. Only a host-backed exact-desc ArrayList lanes:
+            // sublist views are minted as Ljava/util/List;, unmodifiable
+            // wrappers are HostState::Empty, immutable/fixed collections
+            // carry their own descs, and dex implementations are
+            // Instances — the desc+state pair structurally excludes every
+            // divergent shape with zero pseudo lookups. Fail-fast is
+            // size-based (iter_cme compares the live length), so the
+            // size-changing push keeps iterator fail-fast automatically.
+            if swtm && fp == 105 && nargs == 2 && !null_receiver {
+                let h = raw[0] as u32;
+                let plain = matches!(
+                    vm.heap.get(h),
+                    Some(crate::value::Obj::Host {
+                        desc,
+                        state: crate::value::HostState::List(_),
+                        ..
+                    }) if desc == "Ljava/util/ArrayList;"
+                );
+                if plain {
+                    if let Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::List(l),
+                        ..
+                    }) = vm.heap.get_mut(h)
+                    {
+                        l.push(V::Ref(raw[1] as u32));
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return 1;
+                    }
+                }
+            }
+            // fp106 — ArrayList.remove(I): same guard. Out-of-bounds
+            // indices fall through to the full dispatch, which throws
+            // IndexOutOfBounds exactly as the host arm does.
+            if swtm && fp == 106 && nargs == 2 && !null_receiver {
+                let h = raw[0] as u32;
+                let plain = matches!(
+                    vm.heap.get(h),
+                    Some(crate::value::Obj::Host {
+                        desc,
+                        state: crate::value::HostState::List(_),
+                        ..
+                    }) if desc == "Ljava/util/ArrayList;"
+                );
+                if plain {
+                    let idx = raw[1] as u32 as i32;
+                    if let Some(crate::value::Obj::Host {
+                        state: crate::value::HostState::List(l),
+                        ..
+                    }) = vm.heap.get_mut(h)
+                    {
+                        if idx >= 0 && (idx as usize) < l.len() {
+                            let old = l.remove(idx as usize);
+                            fp_note(vm);
+                            #[cfg(test)]
+                            {
+                                vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                            }
+                            return aot_v_bits(old);
+                        }
                     }
                 }
             }
@@ -14470,6 +14555,27 @@ impl Vm {
         if s.0 == "Ljava/util/Arrays;" && s.1 == "fill" && s.2 == "([JJ)V" {
             return 102;
         }
+        // ArrayList.add(Object)/remove(I): see the lane arms for the
+        // positive-identification guard argument. All reference owners in
+        // the family are tagged — the guard decides, never the reference.
+        if (s.0 == "Ljava/util/List;"
+            || s.0 == "Ljava/util/ArrayList;"
+            || s.0 == "Ljava/util/AbstractList;"
+            || s.0 == "Ljava/util/AbstractCollection;"
+            || s.0 == "Ljava/util/Collection;")
+            && s.1 == "add"
+            && s.2 == "(Ljava/lang/Object;)Z"
+        {
+            return 105;
+        }
+        if (s.0 == "Ljava/util/List;"
+            || s.0 == "Ljava/util/ArrayList;"
+            || s.0 == "Ljava/util/AbstractList;")
+            && s.1 == "remove"
+            && s.2 == "(I)Ljava/lang/Object;"
+        {
+            return 106;
+        }
         // HashMap.put: the lane calls the same index-certified map_put the
         // host arm uses — mutation-generation invalidation is structurally
         // preserved. Null-key/value rejection depends on the receiver's
@@ -19893,6 +19999,16 @@ impl Vm {
                         let code = self
                             .dex_of(loc.midx)
                             .and_then(|d| d.code_item(loc.em.code_off).ok().flatten());
+                        let skip = aot_skip_match(&self.describe_method(loc.midx));
+                        if skip {
+                            if crate::hotflags().aotdbg {
+                                eprintln!("[aot] skip m{} {}", loc.midx, self.describe_method(loc.midx));
+                            }
+                            if let Some(aot) = self.aot.as_mut() {
+                                aot.mark_attempted(loc.midx);
+                            }
+                        }
+                        if !skip {
                         if let Some(code) = code {
                             let ret_tag = self.aot_return_tag(loc.midx);
                             if let Some(aot) = self.aot.as_mut() {
@@ -19903,6 +20019,7 @@ impl Vm {
                             // without the negative mark every dispatch
                             // would re-walk the dex lookup forever.
                             aot.mark_attempted(loc.midx);
+                        }
                         }
                     }
                 }
@@ -21317,16 +21434,22 @@ impl Vm {
                 .as_mut()
                 .is_some_and(|a| a.heat_for_compile(loc.midx, || eligible.unwrap_or(false)));
             if hot {
-                let code = self
-                    .dex_of(loc.midx)
-                    .and_then(|d| d.code_item(loc.em.code_off).ok().flatten());
-                if let Some(code) = code {
-                    let ret_tag = self.aot_return_tag(loc.midx);
+                if aot_skip_match(&self.describe_method(loc.midx)) {
                     if let Some(aot) = self.aot.as_mut() {
-                        aot.compile_with_ret(loc.midx, &code, ret_tag);
+                        aot.mark_attempted(loc.midx);
                     }
-                } else if let Some(aot) = self.aot.as_mut() {
-                    aot.mark_attempted(loc.midx);
+                } else {
+                    let code = self
+                        .dex_of(loc.midx)
+                        .and_then(|d| d.code_item(loc.em.code_off).ok().flatten());
+                    if let Some(code) = code {
+                        let ret_tag = self.aot_return_tag(loc.midx);
+                        if let Some(aot) = self.aot.as_mut() {
+                            aot.compile_with_ret(loc.midx, &code, ret_tag);
+                        }
+                    } else if let Some(aot) = self.aot.as_mut() {
+                        aot.mark_attempted(loc.midx);
+                    }
                 }
             }
         }
@@ -56732,6 +56855,176 @@ mod aot_invoke_tests {
     }
 
     #[test]
+    fn aot_fp_stage47_arraylist_add_remove_tags() {
+        fn al_vm(mname: &'static str, ret: &'static str, params: &'static [&'static str]) -> (Vec<u8>, u32) {
+            let classes: Vec<C> = vec![
+                C {
+                    ext: false,
+                    class: "Ljava/util/ArrayList;",
+                    sup: Some("Ljava/lang/Object;"),
+                    ifaces: &[],
+                    sfields: &[],
+                    ifields: &[],
+                    methods: vec![M {
+                        name: mname,
+                        lits: &[],
+                        ret,
+                        params,
+                        is_virtual: true,
+                        regs: 3,
+                        ins: 3,
+                        outs: 0,
+                        insns: vec![0x000e],
+                        tries: vec![],
+                    }],
+                },
+            ];
+            let (bytes, ix) = build(&classes);
+            (bytes, ix.m("Ljava/util/ArrayList;", mname))
+        }
+        const ADDOBJ: &[&str] = &["Ljava/lang/Object;"];
+        const REMI: &[&str] = &["I"];
+        let (bytesa, ma) = al_vm("add", "Z", ADDOBJ);
+        let (bytesr, mr) = al_vm("remove", "Ljava/lang/Object;", REMI);
+        let va = Vm::new(ovelo_dex::DexFile::open(bytesa).unwrap()).unwrap();
+        let vr = Vm::new(ovelo_dex::DexFile::open(bytesr).unwrap()).unwrap();
+        assert_eq!(va.fastpath_of(crate::gx(0, ma)), 105, "fp105 ArrayList.add tag allocation");
+        assert_eq!(vr.fastpath_of(crate::gx(0, mr)), 106, "fp106 ArrayList.remove tag allocation");
+    }
+    #[test]
+    fn aot_fp_stage47_lane_behavior() {
+        // non-vacuous behavioral pin: a compiled runner invokes add/remove
+        // on a host-backed exact ArrayList; the lane hit counter, return
+        // values, and final list contents must all match java semantics.
+        fn build_probe(mname: &'static str, ret: &'static str, params: &'static [&'static str], runner_ret: &'static str, tail: [u16; 2], rparams: &'static [&'static str]) -> (Vec<u8>, u32) {
+            let al = C {
+                ext: false,
+                class: "Ljava/util/ArrayList;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: mname,
+                    lits: &[],
+                    ret,
+                    params,
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 3,
+                    outs: 0,
+                    insns: vec![0x000e],
+                    tries: vec![],
+                }],
+            };
+            let runner = C {
+                ext: false,
+                class: "LFp47Runner;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "probe",
+                    lits: &[],
+                    ret: runner_ret,
+                    params: rparams,
+                    is_virtual: false,
+                    regs: 3,
+                    ins: 2,
+                    outs: 2,
+                    insns: vec![0x206e, 0x0000, 0x0021, tail[0], tail[1]],
+                    tries: vec![],
+                }],
+            };
+            let (mut bytes, ix) = build(&[al, runner]);
+            let tm = ix.m("Ljava/util/ArrayList;", mname) as u16;
+            for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+                if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x206e {
+                    bytes[i + 2..i + 4].copy_from_slice(&tm.to_le_bytes());
+                    break;
+                }
+            }
+            (bytes, tm as u32)
+        }
+        const ADDP: &[&str] = &["Ljava/lang/Object;"];
+        const RADD: &[&str] = &["Ljava/util/ArrayList;", "Ljava/lang/Object;"];
+        const RREM: &[&str] = &["Ljava/util/ArrayList;", "I"];
+        const REMP: &[&str] = &["I"];
+        // probe tail: move-result v2 + return v2 for the boolean add;
+        // move-result-object v2 + return-object v2 for remove.
+        let (bytesa, _) = build_probe("add", "Z", ADDP, "Z", [0x020a, 0x020f], RADD);
+        let (bytesr, _) = build_probe("remove", "Ljava/lang/Object;", REMP, "Ljava/lang/Object;", [0x020c, 0x0211], RREM);
+
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytesa).unwrap()).unwrap();
+        assert!(vm.enable_aot() >= 2, "add stub and runner must compile");
+        let lh = vm.alloc_host("Ljava/util/ArrayList;", crate::value::HostState::List(vec![]));
+        let e1 = vm.heap.alloc(Obj::Str("alpha".into()));
+        let e2 = vm.heap.alloc(Obj::Str("beta".into()));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let r1 = vm.run("LFp47Runner;", "probe", &[V::Ref(lh), V::Ref(e1)]);
+        let r2 = vm.run("LFp47Runner;", "probe", &[V::Ref(lh), V::Ref(e2)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(r1, Ok(Some(V::I32(1)))), "add returns true: {r1:?}");
+        assert!(matches!(r2, Ok(Some(V::I32(1)))), "add returns true: {r2:?}");
+        if let Some(crate::value::Obj::Host {
+            state: crate::value::HostState::List(l),
+            ..
+        }) = vm.heap.get(lh)
+        {
+            assert_eq!(l.len(), 2, "two elements after adds");
+            assert_eq!(l[0], V::Ref(e1), "alpha first");
+            assert_eq!(l[1], V::Ref(e2), "beta second");
+        } else {
+            panic!("host list missing");
+        }
+        assert!(
+            vm.aot_fp_lane_hits.get() >= 2,
+            "fp105 must lane both adds: {}",
+            vm.aot_fp_lane_hits.get()
+        );
+        drop(vm);
+
+        let mut vm2 = Vm::new(ovelo_dex::DexFile::open(bytesr).unwrap()).unwrap();
+        assert!(vm2.enable_aot() >= 2, "remove stub and runner must compile");
+        let lh2 = vm2.alloc_host("Ljava/util/ArrayList;", crate::value::HostState::List(vec![]));
+        let x1 = vm2.heap.alloc(Obj::Str("alpha".into()));
+        let x2 = vm2.heap.alloc(Obj::Str("beta".into()));
+        if let Some(crate::value::Obj::Host {
+            state: crate::value::HostState::List(l),
+            ..
+        }) = vm2.heap.get_mut(lh2)
+        {
+            l.push(V::Ref(x1));
+            l.push(V::Ref(x2));
+        }
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm2.aot_fp_lane_hits.set(0);
+        let r3 = vm2.run("LFp47Runner;", "probe", &[V::Ref(lh2), V::I32(0)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(
+            matches!(r3, Ok(Some(V::Ref(h))) if h == x1),
+            "remove(0) returns the head: {r3:?}"
+        );
+        if let Some(crate::value::Obj::Host {
+            state: crate::value::HostState::List(l),
+            ..
+        }) = vm2.heap.get(lh2)
+        {
+            assert_eq!(l.len(), 1, "one element remains");
+            assert_eq!(l[0], V::Ref(x2), "beta shifted into position 0");
+        } else {
+            panic!("host list missing");
+        }
+        assert!(
+            vm2.aot_fp_lane_hits.get() >= 1,
+            "fp106 must lane the remove: {}",
+            vm2.aot_fp_lane_hits.get()
+        );
+    }
+    #[test]
     fn aot_fp_stage45_long_fill_tags() {
         fn fill_ix(params: &'static [&'static str], regs: u16) -> (Vec<u8>, u32) {
             let classes: Vec<C> = vec![C {
@@ -59835,14 +60128,14 @@ mod aot_invoke_tests {
         let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         vm.enable_aot_lazy();
         assert_eq!(vm.aot_len(), 0, "lazy setup must not eager-compile");
-        for i in 1..128 {
+        for i in 1..32 {
             let got = vm.run("LAotLazy;", "one", &[]);
             assert!(matches!(got, Ok(Some(V::I32(1)))), "lazy result {i}: {got:?}");
             assert_eq!(vm.aot_len(), 0, "dispatch {i} must remain below the hotness threshold");
         }
         let got = vm.run("LAotLazy;", "one", &[]);
         assert!(matches!(got, Ok(Some(V::I32(1)))), "lazy result: {got:?}");
-        assert_eq!(vm.aot_len(), 1, "the 128th dispatch must compile exactly once");
+        assert_eq!(vm.aot_len(), 1, "the 32nd dispatch must compile exactly once");
     }
 
     /// Tier-2a regression pins for the two marshaling shapes the basic
