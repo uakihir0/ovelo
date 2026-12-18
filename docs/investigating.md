@@ -59562,3 +59562,7 @@ cont.9127: column type fidelity verified — REAL/INTEGER exactness.
 cont.9128: cursor NULL detection verified — null distinct from zero.
 
 cont.9129: SQL LIKE verified — prefix wildcard exactness.
+
+cont.9130: case-folding spec verified — bare (?i) ascii-only, (?u)(?i)
+unicode folding (oracle corrected: initial expectation misread the
+java spec).

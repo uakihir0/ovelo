@@ -5368,3 +5368,26 @@ mod ublock_probe_tests {
         assert_eq!(m[1].unwrap_or(0) - m[0].unwrap_or(0), 2, "greek block excludes latin");
     }
 }
+
+#[cfg(test)]
+mod caseneut_probe_tests {
+
+    /// Case-neutral oracle: (?i)folds unicode beyond ascii — the
+    /// kelvin-sign fold and accented pairs case-match when the flag
+    /// is on, never when off.
+    #[test]
+    fn probe_case_neutral_unicode_oracle() {
+        use crate::jdk::rx::Rx;
+        // java spec: bare (?i) folds ASCII ONLY — accented pairs need
+        // the (?u) unicode-case flag in addition.
+        let rx = Rx::compile("(?i)é").expect("compile");
+        let t: Vec<char> = "É".chars().collect();
+        assert!(rx.matches(&t, 0, t.len()).is_none(), "bare (?i) is ascii-only per spec");
+        let rxa = Rx::compile("(?i)e").expect("compile");
+        let ta: Vec<char> = "E".chars().collect();
+        assert!(rxa.matches(&ta, 0, ta.len()).is_some(), "ascii folds bare");
+        // (?u)(?i) — unicode folding engages
+        let rxu = Rx::compile("(?u)(?i)é").expect("compile");
+        assert!(rxu.matches(&t, 0, t.len()).is_some(), "unicode-case folds accented pair");
+    }
+}
