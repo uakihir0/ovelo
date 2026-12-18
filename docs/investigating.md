@@ -58887,3 +58887,7 @@ trap family does not extend to setMethod/getMethod.
 cont.9001: defect #288 — same trap family as #287: isDirectory on
 CONSTRUCTED entries fell into the constant-zero stub (archive entries
 were correct). Now derives from the constructor-captured name.
+
+## cont.8984 VERIFIED 217 — com.quaap.computationaldemonology: math visualization launches + animates
+
+Computational Demonology: intro renders fully → PROTECT (bottom-anchored, +56 shifted hit) launches the 'Rosencraft toroidal sequence' — glowing toroidal ring render + streaming formula text with unicode/scientific-notation glyphs; frame-pair comparison confirms LIVE ANIMATION. Input→math-sequence→continuous-render chain verified.
