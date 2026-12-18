@@ -9418,3 +9418,44 @@ mod datecmp_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod uuidval_probe_tests {
+
+    /// UUID.fromString validation oracle: malformed hex or wrong group
+    /// counts throw IllegalArgumentException — never silently parse
+    /// garbage into a wrong-but-plausible UUID.
+    #[test]
+    fn probe_uuid_validation_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const U: &str = "Ljava/util/UUID;";
+        for bad in ["not-a-uuid", "12345678-1234-1234-1234"] {
+            let js = crate::jdk::jstr(&mut vm, bad);
+            let r = crate::jdk::call(&mut vm, U, "fromString", "(Ljava/lang/String;)Ljava/util/UUID;", &[js]);
+            assert!(r.is_err(), "malformed uuid {bad:?} throws (compile+parse)");
+        }
+        // valid round trips
+        let good = crate::jdk::jstr(&mut vm, "12345678-1234-1234-1234-123456789abc");
+        let r = crate::jdk::call(&mut vm, U, "fromString", "(Ljava/lang/String;)Ljava/util/UUID;", &[good]);
+        match r {
+            Ok(Some(Some(u))) => {
+                let tr = crate::jdk::call(&mut vm, U, "toString", "()Ljava/lang/String;", &[u]);
+                match tr {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "12345678-1234-1234-1234-123456789abc", "canonical round trip"),
+                    other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("valid uuid parse failed — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
