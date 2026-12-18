@@ -58408,3 +58408,9 @@ Removed the redundant decode; single-step resolution documented.
 Lesson: escape-parsing is a contested hotspot — grep the other
 session's recent rx.rs commits before editing the lane.
 Also: xpath attribute-predicate pin (`//item[@k='v2']`) passes.
+
+## cont.8925 pins — singal input-chain/no-results, batch sweep 100-118
+
+- gal.sli.singal: dictionary UI renders (Dicionario SinGal, search box). INPUT CHAIN WORKS — "casa" typed into the box lands exactly. But no search results ever render — dictionary DB either not loaded or query chain wedged. Not counted (input positive, output negative).
+- dev.melonpan.kotori: GPS speedometer renders correctly with all fields empty/0 — correct-negative without GPS hardware.
+- fr.pierre.randogpx: blank. fr.bux.rollingdashboard: renders but needs account config. io.github.dkter.aaaaa: broken-layout keyboard test app. dev.davidv.translator: NO-WINDOW boot.
