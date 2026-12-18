@@ -32764,3 +32764,34 @@ mod cpbnd_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod offcp_probe_tests {
+
+    /// offsetByCodePoints oracle: stepping over a supplementary char
+    /// counts it as ONE codepoint but TWO UTF-16 units — the index
+    /// arithmetic text editors depend on.
+    #[test]
+    fn probe_offset_by_codepoints_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const STR: &str = "Ljava/lang/String;";
+        // "a\U0001F600b" — a, emoji(2 units), b: indices a=0, emoji=1..2, b=3
+        let t = crate::jdk::jstr(&mut vm, "a\u{1f600}b");
+        // offset 1 (inside emoji) + 1 codepoint → index 3 (b)
+        let r = crate::jdk::call(&mut vm, STR, "offsetByCodePoints", "(II)I", &[t, V::I32(1), V::I32(1)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 3, "stepping over emoji lands at b"),
+            other => panic!("offsetByCodePoints unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
