@@ -2413,11 +2413,13 @@ impl<'a> Bt<'a> {
                             || (0x1fc00..=0x1ffff).contains(&u)
                     }
                     fn is_extendish(m: char) -> bool {
-                        ('\u{300}'..='\u{36f}').contains(&m)
-                            || ('\u{1ab0}'..='\u{1aff}').contains(&m)
-                            || ('\u{1dc0}'..='\u{1dff}').contains(&m)
-                            || ('\u{20d0}'..='\u{20ff}').contains(&m)
-                            || ('\u{fe20}'..='\u{fe2f}').contains(&m)
+                        // the full UCD Extend tail — Mn+Mc categories
+                        // (Thai/Devanagari/Arabic vowel signs included,
+                        // not just the Latin combining blocks), plus
+                        // ZWJ and the variation selectors which GB9
+                        // classes as Extend.
+                        is_mn(m)
+                            || is_mc(m)
                             || m == '\u{200d}'
                             || ('\u{fe00}'..='\u{fe0f}').contains(&m)
                     }
@@ -5546,6 +5548,24 @@ mod uax29_probe_tests {
         let t5: Vec<char> = "\u{1f468}\u{200d}\u{1f469}".chars().collect();
         let m5 = rx.find(&t5, 0, 0, t5.len()).expect("match");
         assert_eq!(m5[1].unwrap_or(0) - m5[0].unwrap_or(0), 3, "zwj chain one cluster");
+        // oracle-derived vectors (python regex \X, full UAX#29):
+        // L+V+T jamo triple is ONE cluster
+        let t6: Vec<char> = "\u{1112}\u{1161}\u{11a8}".chars().collect();
+        let m6 = rx.find(&t6, 0, 0, t6.len()).expect("match");
+        assert_eq!(m6[1].unwrap_or(0) - m6[0].unwrap_or(0), 3, "LVT jamo triple one cluster");
+        // thai base + vowel sign + tone mark — thai combining marks are
+        // Mn category members OUTSIDE the latin combining blocks
+        let t7: Vec<char> = "\u{e01}\u{e34}\u{e48}".chars().collect();
+        let m7 = rx.find(&t7, 0, 0, t7.len()).expect("match");
+        assert_eq!(m7[1].unwrap_or(0) - m7[0].unwrap_or(0), 3, "thai marks one cluster");
+        // family of three — chained ZWJ pictographics stay one cluster
+        let t8: Vec<char> = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}".chars().collect();
+        let m8 = rx.find(&t8, 0, 0, t8.len()).expect("match");
+        assert_eq!(m8[1].unwrap_or(0) - m8[0].unwrap_or(0), 5, "zwj x2 chain one cluster");
+        // rainbow flag — VS16 participates, then ZWJ continues
+        let t9: Vec<char> = "\u{1f3f3}\u{fe0f}\u{200d}\u{1f308}".chars().collect();
+        let m9 = rx.find(&t9, 0, 0, t9.len()).expect("match");
+        assert_eq!(m9[1].unwrap_or(0) - m9[0].unwrap_or(0), 4, "vs16 zwj chain one cluster");
     }
 }
 

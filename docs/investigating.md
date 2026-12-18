@@ -60538,3 +60538,5 @@ cont.9246 [probe-session] count 269->271 — new-corpus harvest continues: (270)
 cont.9259: \p{IsXxx} scripts extended — Arabic/Hebrew/Hangul/Thai/Devanagari/Armenian/Georgian range tables added with hit/reject oracles. Process lesson: in_ranges uses binary_search — new tables MUST be sorted by range start (unsorted HANGUL table was caught by the oracle on first run).
 
 cont.9260: full workspace re-verified green — 3685 passed 0 failed (33 ignored are long/ignored lanes, not failures).
+
+cont.9261: \X extend tail upgraded to full UCD Mn+Mc categories — Thai/Devanagari/Arabic vowel signs and tone marks were OUTSIDE the hand-picked latin combining blocks and split mid-cluster (every Thai/Hindi/Arabic grapheme-aware consumer mis-segmented). Oracle vectors banked from python regex (full UAX#29): LVT jamo triple, thai base+sign+tone, 3-member zwj family, rainbow flag VS16 chain — all one cluster.
