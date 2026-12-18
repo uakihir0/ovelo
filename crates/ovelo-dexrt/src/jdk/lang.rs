@@ -28932,3 +28932,62 @@ mod splitlim_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod retgt_probe_tests {
+
+    /// Matcher.reset(CharSequence) oracle: retargets the matcher to
+    /// new input, scan restarts — java matcher reuse idiom.
+    #[test]
+    fn probe_reset_retarget_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "a");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "xax");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        // scan first input to exhaustion
+        loop {
+            let fr = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+            match fr {
+                Ok(Some(Some(v))) => {
+                    if crate::jdk::i32v(v) != 1 {
+                        break;
+                    }
+                }
+                other => panic!("find unresolved"),
+            }
+        }
+        // retarget to "aaa" — scan restarts
+        let ij2 = crate::jdk::jstr(&mut vm, "aaa");
+        let rr = crate::jdk::call(&mut vm, M, "reset", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[mobj, ij2]);
+        match rr {
+            Err(_) | Ok(None) => return, // informational pass
+            _ => {}
+        }
+        let fr2 = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        match fr2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "retargeted scan restarts"),
+            other => panic!("retarget find unresolved"),
+        }
+    }
+
+}

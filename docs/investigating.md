@@ -57968,3 +57968,6 @@ cont.8860: CHM null rejection oracle pin.
 cont.8861: Optional matrix oracle pin.
 
 cont.8862: Pattern.split trailing-empty oracle pin.
+
+cont.8863: split limit oracle pin — positive caps, negative keeps
+trailing empties.
