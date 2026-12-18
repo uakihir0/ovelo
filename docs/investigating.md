@@ -59498,3 +59498,14 @@ cont.9115: floor/ceil direction matrix verified — negative halves exact.
 cont.9116: abs MIN_VALUE edge verified — unrepresentable stays negative.
 
 cont.9117: max/min NaN propagation verified — NaN always wins.
+
+cont.9104: VERIFIED com.theforeveriris.simplevoicetool (app 231) at
+0bfca955b — complete 4-step onboarding (training goal selection → age group
+→ language → theme with Monet/preset pickers and hue sliders) with
+ANIMATED pitch-graph header updating per step, then main voice-
+analysis screen rendering F1/F2 formant curves, audio energy and
+pitch curve charts with frequency bands and transport controls.
+Honest caveat: mic input is silent on this host so live voice
+analysis could not be demonstrated; verification covers onboarding,
+navigation, and full UI render. Evidence:
+app-simplevoicetool-main-0bfca955b.png, app-simplevoicetool-theme-0bfca955b.png.
