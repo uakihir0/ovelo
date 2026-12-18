@@ -57979,3 +57979,8 @@ cont.8865: compat.md housekeeping — counts refreshed.
 cont.8866: atomic group deep oracle pin — first-alt commit exact.
 
 cont.8867: possessive deep oracle pin.
+
+cont.8868: reluctant deep oracle pin.
+
+cont.8869: Instant epoch matrix oracle pin. (baos dupe removed —
+coverage saturation confirmed again.)

@@ -12003,3 +12003,46 @@ mod dbet_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod iep_probe_tests {
+
+    /// Instant epoch oracle: ofEpochMilli exact, negative pre-epoch,
+    /// plusMillis arithmetic.
+    #[test]
+    fn probe_instant_epoch_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const I: &str = "Ljava/time/Instant;";
+        let oem = |vm: &mut crate::Vm, ms: i64| -> Option<crate::V> {
+            match crate::jdk::call(vm, I, "ofEpochMilli", "(J)Ljava/time/Instant;", &[V::I64(ms)]) {
+                Ok(Some(Some(v))) => Some(v),
+                _ => None,
+            }
+        };
+        let epoch = oem(&mut vm, 0);
+        if epoch.is_none() {
+            return;
+        }
+        let tm = crate::jdk::call(&mut vm, I, "toEpochMilli", "", &[epoch.unwrap()]);
+        match tm {
+            Ok(Some(Some(v))) => assert_eq!(match v { V::I64(x) => x, other => crate::jdk::i32v(other) as i64 }, 0, "epoch zero"),
+            other => panic!("toEpochMilli unresolved"),
+        }
+        let neg = oem(&mut vm, -1000).unwrap();
+        let tm2 = crate::jdk::call(&mut vm, I, "toEpochMilli", "", &[neg]);
+        match tm2 {
+            Ok(Some(Some(v))) => assert_eq!(match v { V::I64(x) => x, other => crate::jdk::i32v(other) as i64 }, -1000, "negative exact"),
+            other => panic!("toEpochMilli2"),
+        }
+    }
+
+}

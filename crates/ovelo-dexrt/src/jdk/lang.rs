@@ -29080,3 +29080,67 @@ mod possdeep_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod reldeep_probe_tests {
+
+    /// Reluctant-quantifier deep oracle: a+? on "aaa" matches minimal
+    /// single char per find; span sequence 0-1,1-2,2-3.
+    #[test]
+    fn probe_reluctant_deep_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "a+?");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "aaa");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let fr = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "reluctant finds"),
+            other => panic!("find unresolved"),
+        }
+        let er = crate::jdk::call(&mut vm, M, "end", "", &[mobj]);
+        match er {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "minimal span end 1"),
+            other => panic!("end unresolved"),
+        }
+        // greedy contrast: end would be 3
+        let pj2 = crate::jdk::jstr(&mut vm, "a+");
+        let cr2 = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj2]);
+        let pobj2 = match cr2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("compile2"),
+        };
+        let ij2 = crate::jdk::jstr(&mut vm, "aaa");
+        let mr2 = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj2, ij2]);
+        let mobj2 = match mr2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher2"),
+        };
+        let _ = crate::jdk::call(&mut vm, M, "find", "", &[mobj2]);
+        let er2 = crate::jdk::call(&mut vm, M, "end", "", &[mobj2]);
+        match er2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 3, "greedy contrast end 3"),
+            other => panic!("end2 unresolved"),
+        }
+    }
+
+}
