@@ -60600,3 +60600,5 @@ cont.9270 [probe-session] count 279->280: (280) io.github.jtrv.quickword VERIFIE
 cont.9282: arraycopy type-mismatch rejection verified.
 
 cont.9283: Thread.currentThread identity singleton verified.
+
+cont.9284: Arrays.toString contents rendering verified.
