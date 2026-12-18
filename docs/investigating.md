@@ -60252,3 +60252,17 @@ cont.9199: compat.md snapshot updated — 3460 tests, 294 defects.
 cont.9200: ZipFile random-access verified — named entry resolution.
 
 cont.9201: nameUUIDFromBytes determinism verified.
+
+cont.9198 — CORDOVA root cause CONFIRMED (cont.9148 hypotheses resolved):
+the asset server is PROVEN healthy — curl during a live concealmobile
+run serves index.html (26.9KB) + cordova.js (64KB) + 15 parallel
+_next chunks in 26ms total. The failure is the EXEC BRIDGE TRANSPORT:
+cordova.js requires a JS↔native channel (on real Android:
+addJavascriptInterface or WebChromeClient prompt-intercept), which
+ovelo's overlay WKWebView does not implement. deviceready never
+fires → cordova native watchdog fires TIMEOUT ERROR. Capacitor apps
+work BECAUSE they don't gate on the bridge — Capacitor plugins fall
+back to web implementations (Preferences→localStorage) when the
+native bridge is absent. Lane task: implement addJavascriptInterface
+as WKScriptMessage host channel + JS object materialization, or the
+prompt-intercept transport. ~17 apps blocked on this.
