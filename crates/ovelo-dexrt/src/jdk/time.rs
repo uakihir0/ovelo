@@ -12885,3 +12885,42 @@ mod actmax_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod fdow_probe_tests {
+
+    /// Calendar week-configuration oracle: setFirstDayOfWeek round
+    /// trips through getFirstDayOfWeek, and the US-default posture is
+    /// Sunday (1) — week arithmetic depends on the exact value.
+    #[test]
+    fn probe_first_day_of_week_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/util/Calendar;";
+        const G: &str = "Ljava/util/GregorianCalendar;";
+        let gc = crate::jdk::host(&mut vm, G, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, G, "<init>", "()V", &[gc]);
+        // default posture — sunday in US-style default
+        let r = crate::jdk::call(&mut vm, C, "getFirstDayOfWeek", "()I", &[gc]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "default first day sunday"),
+            other => panic!("getFirstDayOfWeek unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // set monday — round trip
+        let _ = crate::jdk::call(&mut vm, C, "setFirstDayOfWeek", "(I)V", &[gc, V::I32(2)]);
+        let r2 = crate::jdk::call(&mut vm, C, "getFirstDayOfWeek", "()I", &[gc]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "monday round trip"),
+            other => panic!("getFirstDayOfWeek unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

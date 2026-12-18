@@ -59226,3 +59226,6 @@ month-length-aware (leap-correct) and DAY_OF_YEAR year-length-aware.
 Post-clipboard/post-Bytes-channel regression sweep: dice.overflow, quelltext.memory, breakout, passwordgenerator, dozencalc, barcodegen, kingpong, fossify.contacts — all 8 boot-render correct on current main. Count integrity protected.
 RNG false alarm resolved: passwordgenerator shows identical startup text across boots — investigated as suspected SecureRandom seeding defect, but GENERATE presses produce DIFFERENT passwords within a boot (entropy healthy — /dev/urandom paths fine). The startup field content is the layout's static example text, not generated output. NO defect.
 drgassistant negative: + / wiki / toolbar all dead at exact+shifted aims. NOT verified.
+
+cont.9059: first-day-of-week posture verified — sunday default, monday
+round trip.
