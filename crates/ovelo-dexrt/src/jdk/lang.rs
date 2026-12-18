@@ -26120,3 +26120,38 @@ mod wsclass_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod join_probe_tests {
+
+    /// String.join oracle matrix: delimiter placement exact, single
+    /// element no delimiter, empty iterable empty result.
+    #[test]
+    fn probe_string_join_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let join = |vm: &mut crate::Vm, delim: &str, parts: &[&str]| -> String {
+            let dj = crate::jdk::jstr(vm, delim);
+            let items: Vec<crate::V> = parts.iter().map(|p| crate::jdk::jstr(vm, p)).collect();
+            let arr = crate::jdk::arr(vm, "Ljava/lang/CharSequence;", items);
+            match crate::jdk::call(vm, S, "join", "(Ljava/lang/CharSequence;[Ljava/lang/CharSequence;)Ljava/lang/String;", &[dj, arr]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        assert_eq!(join(&mut vm, "-", &["a", "b", "c"]), "a-b-c", "delimiter placement");
+        assert_eq!(join(&mut vm, "-", &["solo"]), "solo", "single no delimiter");
+        assert_eq!(join(&mut vm, "-", &[]), "", "empty parts empty result");
+        assert_eq!(join(&mut vm, "", &["a", "b"]), "ab", "empty delimiter concatenates");
+    }
+
+}
