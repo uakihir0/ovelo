@@ -58209,3 +58209,7 @@ com.kaajjo.libresudoku: menu renders correctly on retry (Easy/9x9 selectors, Pla
 ## cont.8912 pin — aeropayout blank
 
 com.aeropayout.game: boots blank white. Not counted.
+
+## cont.8913 pin — socialdeductiongame blank-dark
+
+io.github.jens_3.socialdeductiongame: boots to blank dark screen. Not counted. State of the campaign at this point: verification strongly throttled by container/compose/viewpager dispatch walls; fullscreen-canvas games are the reliable vein and are nearly exhausted in the store; lanes' input hit-frame traversal fix is the unlock for the next wave.
