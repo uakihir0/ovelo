@@ -10092,3 +10092,40 @@ mod uuid3_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod tlrb_probe_tests {
+
+    /// ThreadLocalRandom.nextInt(bound) oracle: 200 draws all satisfy
+    /// 0 <= x < bound — the bounded-draw contract.
+    #[test]
+    fn probe_threadlocalrandom_bounded_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TLR: &str = "Ljava/util/concurrent/ThreadLocalRandom;";
+        let cur = crate::jdk::call(&mut vm, TLR, "current", "()Ljava/util/concurrent/ThreadLocalRandom;", &[]);
+        let tlr = match cur {
+            Ok(Some(Some(v))) => v,
+            other => panic!("current unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        for i in 0..200 {
+            let r = crate::jdk::call(&mut vm, TLR, "nextInt", "(I)I", &[tlr, V::I32(10)]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let x = crate::jdk::i32v(v);
+                    assert!((0..10).contains(&x), "draw {i} within [0,10)");
+                }
+                other => panic!("nextInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

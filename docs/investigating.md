@@ -60350,3 +60350,5 @@ setInterval is never even installed. Lane probe: evaluate
 `window.AudioContext` state + whether any setInterval callbacks fire
 in a page after a synthetic click (user-activation state after
 CGEvent injection is the prime suspect for audio resume gating).
+
+cont.9210: baos size probe collided — removed.
