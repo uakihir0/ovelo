@@ -30896,3 +30896,37 @@ mod arrtostr_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod binsrch_probe_tests {
+
+    /// Arrays.binarySearch oracle: a hit answers the index; a miss
+    /// answers -(insertion point)-1 — searching 4 in [1,3,5] answers
+    /// -3 (insertion at 2), never a bare -1.
+    #[test]
+    fn probe_binarysearch_insertion_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AR: &str = "Ljava/util/Arrays;";
+        let a = crate::jdk::arr(&mut vm, "I", vec![V::I32(1), V::I32(3), V::I32(5)]);
+        let hit = crate::jdk::call(&mut vm, AR, "binarySearch", "([II)I", &[a, V::I32(3)]);
+        match hit {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "hit index"),
+            other => panic!("binarySearch unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let miss = crate::jdk::call(&mut vm, AR, "binarySearch", "([II)I", &[a, V::I32(4)]);
+        match miss {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -3, "insertion encoding"),
+            other => panic!("binarySearch unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
