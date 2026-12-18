@@ -57544,3 +57544,5 @@ whitespace, trim only <=U+0020.
 cont.8753: Collections.frequency/disjoint oracle pin.
 
 cont.8754: replace char/charseq oracle pin — all occurrences exact.
+
+cont.8522 — VERIFIED 175 com.chess.clock (interactive real-time, second chess-clock app): same verification pattern as cont.8520 but visually richer — raw tap on the upper half started the LOWER clock: green active highlight, 10:00 → 9:24 countdown (~36 game-seconds over ~34s wall = accurate rate), upper clock frozen at 10:00 in inactive gray, Moves: 0 counters rendered on both halves. Interactive input + correct turn-alternation logic + accurate real-time countdown + correct active/inactive visual state. Screenshot: docs/app-screenshots/app-chess-clock-green-924-51deebd37.png.
