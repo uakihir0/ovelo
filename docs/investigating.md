@@ -57885,3 +57885,7 @@ com.anoopknr.pastebin: tapview "Your Code" resolved the EditText exactly, typed 
 cont.8834: scoped-flag containment oracle pin.
 
 cont.8835: multiline anchor depth oracle pin.
+
+## cont.8788 worldscribe prefs-write wedge confirmation
+
+com.averi.worldscribe: clickview AGREE hit=true → app finished cleanly (onDestroy), but on relaunch WITHOUT data wipe the privacy policy reappears — acceptance never persisted. Same SharedPreferences-write wedge class as VLC onboarding reset. Uncounted.
