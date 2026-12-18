@@ -58537,3 +58537,20 @@ case-fold closure now applies under (?iu): Kelvin/Angstrom/long-s
 inverse singletons and the σ/ς/Σ three-way included. ASCII literals
 route through the same closure. First compile-guard fix: the inverse
 table never fired for ASCII literals (the very chars that trigger it).
+
+## cont.8936 pins — dozingcat split + blanks
+
+- com.dozingcatsoftware.dodge: NEW GAME click WORKS (canvas-drawn menu dismisses, game activates: blue player dot in red zone, enemies moving, Level/Lives HUD). BUT ball-drag never grabs (multiple precise CGEvent drags, dot unmoved) — drag/drag-grab path dead in this game. Partial, not counted.
+- com.dozingcatsoftware.bouncy: menu renders in-canvas but ALL clicks dead (incl. START GAME) — inconsistent with dodge; canvas-hit differs per game. io.github.munzzyy.puzzlepress / com.sanskritbasics.memory: blank boots.
+
+## cont.8937 pins — batch negatives 2
+
+- com.gitlab.mudlej.MjPdfReader: onboarding renders perfectly (welcome cards, icons) but NEXT button dead. com.jtmcn.archwiki.viewer: toolbar renders, webview content blank. ca.littlesvr.everyonestimetable: wizard renders, NEXT dead. com.chemistry.admin.chemistrylab: broken squashed layout. eu.veldsoft.vitosha.blackjack: green table renders with Deck:104/104 but buttons squashed-overlapping and DEAL dead.
+
+## cont.8938 pin — no.thanks menu-nav positive / board blank
+
+eu.veldsoft.no.thanks: SINGLE PLAYER GAME click navigates (back arrow appears) but board area blank — veldsoft board-collapse pattern persists.
+
+## cont.8939 pin — pixelartist canvas drag dead (webview-input consistent)
+
+rodrigodavy.com.github.pixelartist: canvas+palette render but drag draws nothing — consistent with webview-input wedge (app is html/js in webview).

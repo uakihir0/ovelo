@@ -134,14 +134,19 @@ measurements, not application-level speedup promises.
    Tags 21-31 are reserved for the compose runtime extraction family; the
    `aot_fp_lane_tag_space_no_collision` regression pin guards the allocation.
    Every family carries an `OVELO_NO_*` kill switch, and
-   `OVELO_NO_SWTFAST` disables the whole lane system. Collection lanes are
-   representation-general: because the host arms themselves answer through
-   shared `list_len`/`map_len`/`list_get` helpers unconditionally, the lanes
-   call the same helpers and are bit-exact for host-backed, instance-backed
-   and array-backed receivers alike. Measured effect in the feeder/K-9
-   census windows: 42-82% of compiled invokes resolve through lanes, with
-   single hot methods (Intrinsics.compare, AtomicInteger.get,
-   Thread.getId) reaching 100k+ lane hits per window.
+   `OVELO_NO_SWTFAST` disables the whole lane system. Collection lanes fire
+   only for host-backed (`Obj::Host`) and array-backed (`Obj::Array`)
+   receivers, never for `Obj::Instance`: a dex class implementing or
+   subclassing the collection contract carries dex overrides whose virtual
+   dispatch a host-helper lane would shadow (the K-9 gate-r82 regression —
+   compose screens rendered blank until the Instance exclusion landed).
+   Because the host arms themselves answer through shared
+   `list_len`/`map_len`/`list_get` helpers unconditionally for the laneable
+   receiver shapes, the lanes call the same helpers and are bit-exact within
+   that envelope. Measured effect in the feeder/K-9 census windows: 42-82%
+   of compiled invokes resolve through lanes, with single hot methods
+   (Intrinsics.compare, AtomicInteger.get, Thread.getId) reaching 100k+
+   lane hits per window.
 
 
 ## Verification model
