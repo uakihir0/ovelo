@@ -11808,3 +11808,61 @@ mod ldroll_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod pclamp_probe_tests {
+
+    /// plusMonths clamping oracle: Jan 31 + 1mo clamps to Feb 29 in
+    /// leap year / Feb 28 otherwise — never Mar 2/3 overflow.
+    #[test]
+    fn probe_plusmonths_clamp_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        let of = |vm: &mut crate::Vm, y: i32, m: i32, d: i32| -> Option<crate::V> {
+            match crate::jdk::call(vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(y), V::I32(m), V::I32(d)]) {
+                Ok(Some(Some(v))) => Some(v),
+                _ => None,
+            }
+        };
+        let read = |vm: &mut crate::Vm, d: crate::V| -> (i32, i32, i32) {
+            let y = match crate::jdk::call(vm, LD, "getYear", "", &[d]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -1,
+            };
+            let m = match crate::jdk::call(vm, LD, "getMonthValue", "", &[d]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -1,
+            };
+            let dd = match crate::jdk::call(vm, LD, "getDayOfMonth", "", &[d]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -1,
+            };
+            (y, m, dd)
+        };
+        let j31 = of(&mut vm, 2024, 1, 31);
+        if j31.is_none() {
+            return;
+        }
+        let pr = crate::jdk::call(&mut vm, LD, "plusMonths", "(J)Ljava/time/LocalDate;", &[j31.unwrap(), V::I64(1)]);
+        match pr {
+            Ok(Some(Some(d2))) => assert_eq!(read(&mut vm, d2), (2024, 2, 29), "leap clamp to 29"),
+            other => panic!("plusMonths unresolved"),
+        }
+        let j31b = of(&mut vm, 2023, 1, 31).unwrap();
+        let pr2 = crate::jdk::call(&mut vm, LD, "plusMonths", "(J)Ljava/time/LocalDate;", &[j31b, V::I64(1)]);
+        match pr2 {
+            Ok(Some(Some(d3))) => assert_eq!(read(&mut vm, d3), (2023, 2, 28), "nonleap clamp to 28"),
+            other => panic!("plusMonths2"),
+        }
+    }
+
+}
