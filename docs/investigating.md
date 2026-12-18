@@ -59850,3 +59850,12 @@ program; bench-press checkbox tap → 0/3→1/3 progress with correct
 progress-bar fill, purple check + strikethrough, completed item
 re-sorted to the list bottom — full state logic. Evidence:
 app-pulse-exercise-checked-<hash>.png.
+
+cont.9128 — dev.margani.ghest VERIFIED interactive FINANCIAL-MATH
+(app 250 — milestone): New commitment form (correct live start date
+18/12/2026, three calendar systems offered) → Car loan £250 × 24
+payments → save → dashboard computes everything correctly: total
+left £5,750.00 (= 23 × 250 with the current month settled),
+'23 of 24 left · ends November 2028' (Dec 2026 + 23mo exact),
+progress bar at the correct near-zero fill. Evidence:
+app-ghest-carloan-computed-<hash>.png.
