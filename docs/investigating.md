@@ -59323,3 +59323,6 @@ tomtasche OPEN A FILE: touch down/up both claimed=true at the exact button cente
 
 cont.9088: StringWriter accumulation verified — writes never a black
 hole (StrBuf lane; Empty-state construction is not the write lane).
+
+## cont.9089 regression sweep 7/7 boot-render PASS post accept4/io wave
+dice.overflow, breakout, kingpong, dozencalc, fossify.contacts, quelltext.memory, barcodegen — all boot-render correct on the accept4+createtempfile+metadata binary. mathgame window missing once (boot variance signature). markor: intro showcaseview overlay is tap-negative — the coachmark-overlay family pin (skillapp kin), file list renders beneath but unreachable. NOT countable.
