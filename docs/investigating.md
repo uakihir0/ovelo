@@ -57688,3 +57688,7 @@ lexer-scan contract): implemented in both engines — bt carries
 scan_from in the struct, pike VMs plumb it through add() as a
 zero-width position==scan-start assertion. Oracle verifies contiguous
 sequences match and broken contiguity rejects.
+
+## cont.8771 VERIFIED 181 de.tap.easy_xkcd — live latest-comic index matches ground truth exactly
+
+easy_xkcd boots to the comic browser showing "3338" — GROUND-TRUTH VERIFIED: curl https://xkcd.com/info.0.json returns num 3338 "Internet Friends" (Dec 16 2026) as the actual latest comic. The app fetched the live latest-comic index and committed it to the UI. HONEST CAVEAT: the comic IMAGE area stays blank (image fetch/render wedged — the count is for the metadata chain only, comic display itself is broken); only the index number verifies. Evidence: app-easyxkcd-live-3338.
