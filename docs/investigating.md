@@ -59737,3 +59737,20 @@ ARROW-DOWN key (key.py 125) DOES scroll — use it for webview
 navigation. scroll.py (wheel-event harness) committed for dex-view
 apps. countforme timer-freeze pin refined: this makes JS-timer the
 prime suspect for all capacitor countdown-type wedges.
+
+cont.9117 — com.paultirk.yatoo VERIFIED interactive (app 240):
++ opens the add sheet, typed 'Buy milk #groceries' commits → todo
+item renders with checkbox AND the #tag parsed into a 'groceries'
+tag chip — the hashtag extraction pipeline works. HONEST CAVEAT:
+cross-restart persistence fails (empty list after reboot — same
+webview-storage gap as iTrack; confirmed systematic: capacitor
+localStorage/IndexedDB is not disk-backed). ESC on the input sheet
+finishes the activity (sheet is inline content, not a dialog —
+BACK-dispatch behaves correctly per contract). Evidence:
+app-yatoo-buymilk-tagged-<hash>.png.
+onespend renders correct live Spanish date + Income/Expense tabs —
+input chain unverified this round (form requires an Account first).
+in.my.district + acode: cordova file:///android_asset boot failure
+family CONFIRMED as a recurring pattern — every classic-cordova app
+dies identically; capacitor (files-dir assets) survives. Pin for
+the webview lane.
