@@ -57826,3 +57826,8 @@ cont.8820: Objects requireNonNull/equals null-safety oracle pin.
 cont.8821: Objects.hashCode null-zero oracle pin.
 
 cont.8822: appendReplacement+appendTail chain oracle pin.
+
+cont.8823: replacement group-ref depth oracle pin — $2$1 reorder,
+${name}, \\ and \$ escapes all java-exact (first oracle had inverted
+escape expectation — runtime correct, oracle fixed: same lesson as
+lowestSetBit/deflater mirroring).

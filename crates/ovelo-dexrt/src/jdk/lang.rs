@@ -27732,7 +27732,11 @@ mod repref_probe_tests {
         };
         assert_eq!(rep(&mut vm, "(a)(b)", "ab", "$2$1").as_deref(), Some("ba"), "reorder refs");
         assert_eq!(rep(&mut vm, "(?<x>a)", "a", "${x}!").as_deref(), Some("a!"), "named ref");
-        assert_eq!(rep(&mut vm, "a", "a", "x\\\\$0y").as_deref(), Some("x$0y"), "escaped dollar literal");
+        // java replacement escapes: `\\` is a literal backslash and
+        // `$0` STILL expands -> "x\ay"; `\$` suppresses the dollar so
+        // the group ref stays literal text.
+        assert_eq!(rep(&mut vm, "a", "a", "x\\\\$0y").as_deref(), Some("x\\ay"), "literal backslash then group expands");
+        assert_eq!(rep(&mut vm, "a", "a", "x\\$0y").as_deref(), Some("x$0y"), "escaped dollar literal");
     }
 
 }
