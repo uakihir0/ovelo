@@ -60012,3 +60012,9 @@ spherical hex-grid minesweeper — tap reveals cells with correct cascade
 expansion, mine-count numbers (1/2/3) computed on the sphere surface,
 timer starts on first reveal, undo button appears. gassenarbeit
 cordova file-asset family.
+
+cont.9139 — de.bahnvorhersage.app PARTIAL, not counted: correct live
+clock (advances while watching), text input works, but station
+autocomplete never appears after typing — lookup API call wedged or
+debounce never fires. Worth retesting when webview network/timer
+lanes land.
