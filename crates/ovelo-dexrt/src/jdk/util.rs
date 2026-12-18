@@ -9502,3 +9502,41 @@ mod scan_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod scanuse_probe_tests {
+
+    /// Scanner.useDelimiter oracle: a comma delimiter retargets the
+    /// token boundaries — csv-shaped input splits on commas not spaces.
+    #[test]
+    fn probe_scanner_delimiter_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SC: &str = "Ljava/util/Scanner;";
+        let src = crate::jdk::jstr(&mut vm, "a,b c,d");
+        let sc = crate::jdk::host(&mut vm, SC, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SC, "<init>", "(Ljava/lang/String;)V", &[sc, src]);
+        let d = crate::jdk::jstr(&mut vm, ",");
+        let _ = crate::jdk::call(&mut vm, SC, "useDelimiter", "(Ljava/lang/String;)Ljava/util/Scanner;", &[sc, d]);
+        let nx = crate::jdk::call(&mut vm, SC, "next", "()Ljava/lang/String;", &[sc]);
+        match nx {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "a", "comma boundary"),
+            other => panic!("next unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // second token contains the space — commas are the only boundary
+        let nx2 = crate::jdk::call(&mut vm, SC, "next", "()Ljava/lang/String;", &[sc]);
+        match nx2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "b c", "space is not a boundary under comma delimiter"),
+            other => panic!("next unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
