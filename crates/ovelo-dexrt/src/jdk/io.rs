@@ -68983,3 +68983,42 @@ mod zfen_probe_tests {
         let _ = crate::jdk::call(&mut vm, ZF, "close", "()V", &[zf]);
     }
 }
+
+#[cfg(test)]
+mod brln_probe_tests {
+
+    /// BufferedReader.lines oracle (java 8): the stream walks each
+    /// line in order — count() matches the file's line count.
+    #[test]
+    fn probe_bufferedreader_lines_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SR: &str = "Ljava/io/StringReader;";
+        const BR: &str = "Ljava/io/BufferedReader;";
+        const ST: &str = "Ljava/util/stream/Stream;";
+        let src = crate::jdk::jstr(&mut vm, "one\ntwo\nthree");
+        let sr = crate::jdk::host(&mut vm, SR, crate::value::HostState::Chars(std::rc::Rc::new("one\ntwo\nthree".encode_utf16().collect()), 0, 0));
+        let _ = crate::jdk::call(&mut vm, SR, "<init>", "(Ljava/lang/String;)V", &[sr, src]);
+        let br = crate::jdk::host(&mut vm, BR, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BR, "<init>", "(Ljava/io/Reader;)V", &[br, sr]);
+        let ln = crate::jdk::call(&mut vm, BR, "lines", "()Ljava/util/stream/Stream;", &[br]);
+        let strm = match ln {
+            Ok(Some(Some(v))) => v,
+            other => panic!("lines unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let c = crate::jdk::call(&mut vm, ST, "count", "()J", &[strm]);
+        match c {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 3, "three lines"),
+            other => panic!("count unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

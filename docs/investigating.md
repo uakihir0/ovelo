@@ -60494,3 +60494,5 @@ cont.9235 [probe-session] F-DROID category-browse chain verified — full depth.
 cont.9241: Integer.toUnsignedLong zero-extension verified.
 
 cont.9242: Byte.parseByte overflow rejection verified.
+
+cont.9243: stringbuilder reverse probe collided — removed.
