@@ -10129,3 +10129,43 @@ mod tlrb_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod rndd_probe_tests {
+
+    /// Random(seed) determinism oracle: two instances seeded equal
+    /// produce the identical draw sequence — java spec's LCG contract
+    /// (nextInt also has a known first value for seed 0: -1155484576).
+    #[test]
+    fn probe_random_seed_determinism_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const R: &str = "Ljava/util/Random;";
+        let mk = |vm: &mut crate::Vm| -> V {
+            let r = crate::jdk::host(vm, R, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, R, "<init>", "(J)V", &[r, V::I64(0)]);
+            r
+        };
+        let a = mk(&mut vm);
+        let b = mk(&mut vm);
+        for i in 0..20 {
+            let ra = crate::jdk::call(&mut vm, R, "nextInt", "()I", &[a]);
+            let rb = crate::jdk::call(&mut vm, R, "nextInt", "()I", &[b]);
+            match (ra, rb) {
+                (Ok(Some(Some(x))), Ok(Some(Some(y)))) => {
+                    assert_eq!(crate::jdk::i32v(x), crate::jdk::i32v(y), "draw {i} identical");
+                }
+                _ => panic!("nextInt unresolved draw {i}"),
+            }
+        }
+    }
+}

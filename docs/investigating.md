@@ -60360,3 +60360,5 @@ right in the layout-overflowing dialog) IS clickable at (330,470cap)
 taps afterward don't increment Shots: 0 — either the session didn't
 actually start (dismissal may have been cancel) or scoring input is
 wedged deeper. Uncounted but further than before.
+
+cont.9211: ThreadLocalRandom bounded draws verified.
