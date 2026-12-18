@@ -1128,6 +1128,8 @@ impl<'a> Parser<'a> {
             Some('r') => Ok(Ast::Char('\r')),
             Some('t') => Ok(Ast::Char('\t')),
             Some('f') => Ok(Ast::Char('\x0C')),
+            Some('a') => Ok(Ast::Char('\x07')),
+            Some('e') => Ok(Ast::Char('\x1B')),
             Some('h') | Some('H') | Some('v') | Some('V') => {
                 let k = self.p[self.i - 1] as u8;
                 Ok(Ast::Class {
@@ -1151,7 +1153,30 @@ impl<'a> Parser<'a> {
                 ]))
             }
 
-            Some('0') => Ok(Ast::Char('\0')),
+            Some('0') => {
+                // `\0`-prefixed digits are octal escapes — `\0101`
+                // is 'A'. Up to two more digits normally, three when
+                // the first is 0-3 (java spec).
+                let first = self.peek().and_then(|d| d.to_digit(8));
+                match first {
+                    None => Ok(Ast::Char('\0')),
+                    Some(f) => {
+                        self.i += 1;
+                        let mut v = f;
+                        let max_extra = if f <= 3 { 2 } else { 1 };
+                        for _ in 0..max_extra {
+                            match self.peek().and_then(|d| d.to_digit(8)) {
+                                Some(d) => {
+                                    v = v * 8 + d;
+                                    self.i += 1;
+                                }
+                                None => break,
+                            }
+                        }
+                        Ok(self.lit_char(char::from_u32(v).unwrap_or('\u{FFFD}')))
+                    }
+                }
+            }
             Some('u') => {
                 let mut v = 0u32;
                 for _ in 0..4 {
@@ -1230,6 +1255,35 @@ impl<'a> Parser<'a> {
                     None => Err("bad \\p category".into()),
                 }
             }
+            Some('k') => {
+                // `\k<name>` — named backreference (the `k` is already
+                // consumed by the escape dispatch). Unknown names are
+                // a syntax error in java, never a literal k.
+                if !self.eat('<') {
+                    return Err("bad \\k — expected <name>".into());
+                }
+                let mut nm = String::new();
+                loop {
+                    match self.next() {
+                        Some('>') => break,
+                        Some(c) => nm.push(c),
+                        None => return Err("unclosed \\k<".into()),
+                    }
+                }
+                match self.names.iter().find(|(n, _)| *n == nm) {
+                    Some((_, idx)) => Ok(Ast::Backref(*idx, self.ci)),
+                    None => Err(format!("unknown group name \\k<{nm}>")),
+                }
+            }
+            Some('c') => {
+                // `\cX` — control character: X xor 64 (java spec).
+                match self.next() {
+                    Some(x) if x.is_ascii() => {
+                        Ok(self.lit_char(char::from_u32((x as u32) ^ 64).unwrap_or('\u{FFFD}')))
+                    }
+                    _ => Err("bad \\c control escape".into()),
+                }
+            }
             Some(c) if c.is_ascii_digit() => {
                 // `\1`-`\9` are ALWAYS backreferences in java — never
                 // octal escapes (those need a leading `\0`). The digit
@@ -1252,6 +1306,67 @@ impl<'a> Parser<'a> {
             }
             Some(c) => Ok(self.lit_char(c)), // \. \* \\ \/ \- etc, plus letters we don't know
             None => Err("trailing \\".into()),
+        }
+    }
+
+    /// Resolve a `\`-escape inside a character class to its char —
+    /// hex/unicode/octal/control/letter escapes all apply here.
+    fn class_escape_char(&mut self) -> Result<char, String> {
+        match self.next() {
+            Some('n') => Ok('\n'),
+            Some('r') => Ok('\r'),
+            Some('t') => Ok('\t'),
+            Some('f') => Ok('\x0C'),
+            Some('a') => Ok('\x07'),
+            Some('e') => Ok('\x1B'),
+            Some('x') => {
+                let mut v = 0u32;
+                for _ in 0..2 {
+                    match self.next().and_then(|c| c.to_digit(16)) {
+                        Some(d) => v = v * 16 + d,
+                        None => return Err("bad \\x in class".into()),
+                    }
+                }
+                Ok(char::from_u32(v).unwrap_or('\u{FFFD}'))
+            }
+            Some('u') => {
+                let mut v = 0u32;
+                for _ in 0..4 {
+                    match self.next().and_then(|c| c.to_digit(16)) {
+                        Some(d) => v = v * 16 + d,
+                        None => return Err("bad \\u in class".into()),
+                    }
+                }
+                Ok(char::from_u32(v).unwrap_or('\u{FFFD}'))
+            }
+            Some('0') => {
+                let first = self.peek().and_then(|d| d.to_digit(8));
+                match first {
+                    None => Ok('\0'),
+                    Some(f) => {
+                        self.i += 1;
+                        let mut v = f;
+                        let max_extra = if f <= 3 { 2 } else { 1 };
+                        for _ in 0..max_extra {
+                            match self.peek().and_then(|d| d.to_digit(8)) {
+                                Some(d) => {
+                                    v = v * 8 + d;
+                                    self.i += 1;
+                                }
+                                None => break,
+                            }
+                        }
+                        Ok(char::from_u32(v).unwrap_or('\u{FFFD}'))
+                    }
+                }
+            }
+            Some('c') => match self.next() {
+                Some(x) if x.is_ascii() => Ok(char::from_u32((x as u32) ^ 64).unwrap_or('\u{FFFD}')),
+                _ => Err("bad \\c in class".into()),
+            },
+            Some('b') => Ok('\x08'), // backspace inside classes, unlike \b outside
+            Some(c) => Ok(c),
+            None => Err("unclosed class escape".into()),
         }
     }
 
@@ -1343,21 +1458,13 @@ impl<'a> Parser<'a> {
                         }
                         return Err("bad \\p in class".into());
                     }
-                    Some('n') => lo = '\n',
-                    Some('r') => lo = '\r',
-                    Some('t') => lo = '\t',
-                    Some('f') => lo = '\x0C',
-                    Some('u') => {
-                        let mut v = 0u32;
-                        for _ in 0..4 {
-                            match self.next().and_then(|c| c.to_digit(16)) {
-                                Some(d) => v = v * 16 + d,
-                                None => return Err("bad \\u".into()),
-                            }
-                        }
-                        lo = char::from_u32(v).unwrap_or('\u{FFFD}');
+                    Some(c) => {
+                        // un-consume the escape letter and resolve
+                        // uniformly through the class-escape helper —
+                        // hex/unicode/octal/control all apply.
+                        self.i -= 1;
+                        lo = self.class_escape_char()?;
                     }
-                    Some(c) => lo = c,
                     None => return Err("unclosed class".into()),
                 }
             }
@@ -1369,7 +1476,7 @@ impl<'a> Parser<'a> {
                 self.i += 1;
                 let mut hi = self.next().unwrap();
                 if hi == '\\' {
-                    hi = self.next().unwrap_or(hi);
+                    hi = self.class_escape_char()?;
                 }
                 // java: a reversed range [z-a] is a syntax error, not
                 // an empty set.

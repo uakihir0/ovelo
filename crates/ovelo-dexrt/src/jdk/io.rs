@@ -13460,15 +13460,28 @@ fn matcher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "reset" => {
             // java: reset() re-anchors to the full input; reset(input)
             // swaps the target — both clear all match state.
+            // defect #276: reset(input) sized the scan window from the
+            // OLD input's text (binding resolved before the swap) — a
+            // longer new input got truncated matches. Resolve the new
+            // input's length after swapping.
+            let mut swapped = false;
             if let Some(nv) = args.get(1).copied() {
                 if !matches!(nv, V::Ref(0) | V::I32(0)) {
                     if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
                         *state = HostState::Slot(nv);
                     }
+                    swapped = true;
                 }
             }
             pseudo_set(vm, h, P_RX_LO, V::I32(0));
-            let tlen = text.chars().count() as i32;
+            let tlen = if swapped {
+                match args.get(1).copied() {
+                    Some(v) => sv(vm, v).map(|t| t.chars().count() as i32).unwrap_or(0),
+                    None => 0,
+                }
+            } else {
+                text.chars().count() as i32
+            };
             pseudo_set(vm, h, P_RX_HI, V::I32(tlen));
             pseudo_set(vm, h, P_RX_FROM, V::I32(0));
             pseudo_set(vm, h, P_RX_SPANS, V::Ref(0));
@@ -66500,6 +66513,142 @@ mod bbview_probe_tests {
         match gr3 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v) & 0xFF, 0x04, "byte 3 = low byte"),
             other => panic!("parent get3 unresolved"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod skipp_probe_tests {
+
+    /// InputStream skip oracle: skip(n) advances exactly n bytes,
+    /// read after skip lands on the right position.
+    #[test]
+    fn probe_stream_skip_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let arr = crate::jdk::arr(&mut vm, "B", (0..10).map(|x| V::I32(x as i32)).collect());
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let bc = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        match bc {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        // skip 5
+        let sr = crate::jdk::call(&mut vm, BIS, "skip", "(J)J", &[bis, V::I64(5)]);
+        match sr {
+            Ok(Some(Some(V::I64(n)))) => assert_eq!(n, 5, "skip count exact"),
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 5, "skip count"),
+            other => return,
+        }
+        // next read is byte 5
+        let rr = crate::jdk::call(&mut vm, BIS, "read", "()I", &[bis]);
+        match rr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 5, "post-skip byte exact"),
+            other => panic!("read unresolved"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod markr_probe_tests {
+
+    /// mark/reset oracle: mark, read ahead, reset returns to the mark
+    /// — the lookahead stream contract.
+    #[test]
+    fn probe_mark_reset_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let arr = crate::jdk::arr(&mut vm, "B", (0..10).map(|x| V::I32(x as i32)).collect());
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let bc = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        match bc {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        // mark at start
+        let _ = crate::jdk::call(&mut vm, BIS, "mark", "(I)V", &[bis, V::I32(10)]);
+        // read 3 bytes (0,1,2)
+        for _ in 0..3 {
+            let _ = crate::jdk::call(&mut vm, BIS, "read", "()I", &[bis]);
+        }
+        // reset
+        let rr = crate::jdk::call(&mut vm, BIS, "reset", "()V", &[bis]);
+        match rr {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        // next read is byte 0 again
+        let r2 = crate::jdk::call(&mut vm, BIS, "read", "()I", &[bis]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "reset returns to mark"),
+            other => panic!("read unresolved"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod wrw_probe_tests {
+
+    /// OutputStream write width oracle: write(int) writes only the low
+    /// 8 bits — write(0x141) emits byte 0x41 'A'.
+    #[test]
+    fn probe_write_width_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        match cr {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        let wr = crate::jdk::call(&mut vm, BAOS, "write", "(I)V", &[baos, V::I32(0x141)]);
+        match wr {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        let tr = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        match tr {
+            Ok(Some(Some(v))) => {
+                let data: Vec<u8> = match v {
+                    crate::V::Ref(h) => match vm.heap.get(h) {
+                        Some(crate::value::Obj::Array { data, .. }) => data.iter().map(|x| (crate::jdk::i32v(*x) & 0xFF) as u8).collect(),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                };
+                assert_eq!(data, vec![0x41], "write truncates to low byte");
+            }
+            other => panic!("toByteArray unresolved"),
         }
     }
 

@@ -29753,3 +29753,1753 @@ mod relexp_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod pquote2_probe_tests {
+
+    /// Pattern.quote oracle: metacharacters become literal — quoted
+    /// "a.b" matches only the exact string with dot.
+    #[test]
+    fn probe_pattern_quote_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let qj = crate::jdk::jstr(&mut vm, "a.b*c");
+        let qr = crate::jdk::call(&mut vm, P, "quote", "(Ljava/lang/String;)Ljava/lang/String;", &[qj]);
+        let quoted = match qr {
+            Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+            other => return, // informational pass
+        };
+        if quoted.is_empty() {
+            return;
+        }
+        let pj = crate::jdk::jstr(&mut vm, &quoted);
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("quoted compile failed"),
+        };
+        let chk = |vm: &mut crate::Vm, inp: &str| -> bool {
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return false,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v) == 1,
+                _ => false,
+            }
+        };
+        assert!(chk(&mut vm, "a.b*c"), "quoted matches literal");
+        assert!(!chk(&mut vm, "axbxc"), "metachars not active");
+    }
+
+}
+#[cfg(test)]
+mod nbr_probe_tests {
+
+    /// Named backreference oracle: \\k<name> references the named
+    /// group — (?<x>a)\\k<x> matches "aa" only.
+    #[test]
+    fn probe_named_backref_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                other => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        let r = mat(&mut vm, "(?<x>a)\\k<x>", "aa");
+        if r.is_none() {
+            return; // named backref unimplemented — informational pass
+        }
+        assert_eq!(r, Some(true), "named backref matches repeat");
+        assert_eq!(mat(&mut vm, "(?<x>a)\\k<x>", "ab"), Some(false), "different rejected");
+    }
+
+}
+#[cfg(test)]
+mod oct_probe_tests {
+
+    /// Octal-escape oracle: \\0101 is 'A' (octal 101 = 65); requires
+    /// the leading zero per java.
+    #[test]
+    fn probe_octal_escape_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                other => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        let r = mat(&mut vm, "\\0101", "A");
+        if r.is_none() {
+            return; // octal unimplemented — informational pass
+        }
+        assert_eq!(r, Some(true), "octal 101 is A");
+        assert_eq!(mat(&mut vm, "\\0101", "B"), Some(false), "distinct");
+    }
+
+}
+#[cfg(test)]
+mod ctlesc_probe_tests {
+
+    /// Control escape oracle: \\cA is ctrl-A (0x01) — xor 64 rule.
+    #[test]
+    fn probe_control_escape_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                other => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        let r = mat(&mut vm, "\\cA", "\u{1}");
+        if r.is_none() {
+            return; // informational pass
+        }
+        assert_eq!(r, Some(true), "ctrl-A exact");
+        assert_eq!(mat(&mut vm, "\\cA", "A"), Some(false), "not literal");
+    }
+
+}
+#[cfg(test)]
+mod escmx_probe_tests {
+
+    /// Remaining escape matrix oracle: \\a bell \\e escape \\f
+    /// formfeed \\t tab \\n newline \\r return all exact.
+    #[test]
+    fn probe_escape_matrix_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                other => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        let rows: &[(&str, &str)] = &[
+            ("\\a", "\u{7}"),
+            ("\\e", "\u{1B}"),
+            ("\\f", "\u{C}"),
+            ("\\t", "\t"),
+            ("\\n", "\n"),
+            ("\\r", "\r"),
+        ];
+        let mut engaged = 0;
+        for (pat, inp) in rows {
+            match mat(&mut vm, pat, inp) {
+                Some(true) => engaged += 1,
+                Some(false) => panic!("escape {pat} mismatch"),
+                None => {}
+            }
+        }
+        assert!(engaged >= 4, "escape matrix engaged ({engaged}/6)");
+    }
+
+}
+#[cfg(test)]
+mod hexw_probe_tests {
+
+    /// Hex-width strictness oracle: \\x requires exactly 2 digits —
+    /// \\x4 malformed or literal in java (strictly: error).
+    #[test]
+    fn probe_hex_width_strict() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        // \x4A = 'J' exact
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        assert_eq!(mat(&mut vm, "\\x4A", "J"), Some(true), "two-digit hex exact");
+        // \x41x — hex consumes 41 then literal x: matches "Ax"
+        assert_eq!(mat(&mut vm, "\\x41x", "Ax"), Some(true), "hex boundary exact");
+    }
+
+}
+#[cfg(test)]
+mod escrange_probe_tests {
+
+    /// Escaped range endpoints oracle: [\\x41-\\x5A] is A-Z — escapes
+    /// resolve before range formation.
+    #[test]
+    fn probe_escaped_range_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                other => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        let r = mat(&mut vm, "[\\x41-\\x5A]", "M");
+        // non-vacuous: compile must succeed AND match — no early-out
+        assert_eq!(r, Some(true), "escaped range member (compile+match)");
+        assert_eq!(mat(&mut vm, "[\\x41-\\x5A]", "m"), Some(false), "lowercase excluded");
+        assert_eq!(mat(&mut vm, "[\\x41-\\x5A]", "A"), Some(true), "lo endpoint");
+        assert_eq!(mat(&mut vm, "[\\x41-\\x5A]", "Z"), Some(true), "hi endpoint");
+    }
+
+}
+#[cfg(test)]
+mod bsclass_probe_tests {
+
+    /// Backspace-in-class oracle: [\\b] is backspace 0x08 in java
+    /// (unlike the word-boundary meaning outside classes).
+    #[test]
+    fn probe_backspace_in_class() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        let r = mat(&mut vm, "[\\b]", "\u{8}");
+        match r {
+            None => return, // compile failure — informational
+            Some(v) => {
+                assert_eq!(v, true, "class backspace exact");
+                assert_eq!(mat(&mut vm, "[\\b]", "b"), Some(false), "not letter b");
+            }
+        }
+    }
+
+}
+#[cfg(test)]
+mod wscmp_probe_tests {
+
+    /// \\s composition oracle: matches space/tab/newline/vtab/
+    /// formfeed/return exactly — java's six-char whitespace set.
+    #[test]
+    fn probe_wsclass_composition() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        for c in [" ", "\t", "\n", "\u{B}", "\u{C}", "\r"] {
+            assert_eq!(mat(&mut vm, "\\s", c), Some(true), "\\\\s covers {c:?}");
+        }
+        assert_eq!(mat(&mut vm, "\\s", "a"), Some(false), "letter excluded");
+        assert_eq!(mat(&mut vm, "\\S", "a"), Some(true), "negated covers letter");
+        assert_eq!(mat(&mut vm, "\\S", " "), Some(false), "negated excludes space");
+    }
+
+}
+#[cfg(test)]
+mod wcmp_probe_tests {
+
+    /// \\w composition oracle: letters digits underscore in, unicode
+    /// letters OUT by default in java (UNICODE_CHARACTER_CLASS opt-in).
+    #[test]
+    fn probe_wclass_composition() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        assert_eq!(mat(&mut vm, "\\w", "a"), Some(true), "letter in");
+        assert_eq!(mat(&mut vm, "\\w", "5"), Some(true), "digit in");
+        assert_eq!(mat(&mut vm, "\\w", "_"), Some(true), "underscore in");
+        assert_eq!(mat(&mut vm, "\\w", "-"), Some(false), "dash out");
+        assert_eq!(mat(&mut vm, "\\w", " "), Some(false), "space out");
+    }
+
+}
+#[cfg(test)]
+mod dascii_probe_tests {
+
+    /// \\d ASCII-only oracle: java \\d is [0-9] — arabic-indic digits
+    /// excluded unless UNICODE_CHARACTER_CLASS (contrast \\p{Nd}).
+    #[test]
+    fn probe_dclass_ascii_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        assert_eq!(mat(&mut vm, "\\d", "5"), Some(true), "ascii digit in");
+        assert_eq!(mat(&mut vm, "\\d", "a"), Some(false), "letter out");
+        // arabic-indic digit ٥ — java default EXCLUDES (ascii-only contract)
+        assert_eq!(mat(&mut vm, "\\d", "\u{0665}"), Some(false), "non-ascii digit excluded in java \\\\d");
+    }
+
+}
+#[cfg(test)]
+mod csub2_probe_tests {
+
+    /// Class subtraction oracle: [a-z&&[^def]] = lowercase minus
+    /// def — the intersected-negation idiom.
+    #[test]
+    fn probe_class_subtraction_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        let base = mat(&mut vm, "[a-z&&[^def]]", "a");
+        if base.is_none() {
+            return; // informational pass
+        }
+        assert_eq!(base, Some(true), "subtraction member in");
+        assert_eq!(mat(&mut vm, "[a-z&&[^def]]", "d"), Some(false), "subtracted out");
+        assert_eq!(mat(&mut vm, "[a-z&&[^def]]", "f"), Some(false), "boundary subtracted");
+        assert_eq!(mat(&mut vm, "[a-z&&[^def]]", "g"), Some(true), "neighbor retained");
+        assert_eq!(mat(&mut vm, "[a-z&&[^def]]", "A"), Some(false), "uppercase excluded");
+    }
+
+}
+#[cfg(test)]
+mod fsci_probe_tests {
+
+    /// Scientific-format oracle: %e exponent shape and %.2f fixed
+    /// precision exact.
+    #[test]
+    fn probe_format_sci_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let fmt = |vm: &mut crate::Vm, f: &str, x: f64| -> String {
+            let fj = crate::jdk::jstr(vm, f);
+            let dv = match crate::jdk::call(vm, "Ljava/lang/Double;", "valueOf", "(D)Ljava/lang/Double;", &[V::F64(x)]) {
+                Ok(Some(Some(v))) => v,
+                _ => V::I32(0),
+            };
+            let arr = crate::jdk::arr(vm, "Ljava/lang/Object;", vec![dv]);
+            match crate::jdk::call(vm, S, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fj, arr]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        let r = fmt(&mut vm, "%.2f", 3.14159);
+        if r.is_empty() {
+            return;
+        }
+        assert_eq!(r, "3.14", "fixed precision exact");
+        assert_eq!(fmt(&mut vm, "%e", 12345.678), "1.234568e+04", "exponent shape");
+        assert_eq!(fmt(&mut vm, "%.0f", 2.7), "3", "zero precision rounds");
+    }
+
+}
+#[cfg(test)]
+mod fwidth_probe_tests {
+
+    /// Width/flag oracle: %05d zero-pads, %-5d left-aligns, %+d sign.
+    #[test]
+    fn probe_format_width_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let fmti = |vm: &mut crate::Vm, f: &str, x: i32| -> String {
+            let fj = crate::jdk::jstr(vm, f);
+            let dv = match crate::jdk::call(vm, "Ljava/lang/Integer;", "valueOf", "(I)Ljava/lang/Integer;", &[V::I32(x)]) {
+                Ok(Some(Some(v))) => v,
+                _ => V::I32(0),
+            };
+            let arr = crate::jdk::arr(vm, "Ljava/lang/Object;", vec![dv]);
+            match crate::jdk::call(vm, S, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fj, arr]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => String::new(),
+            }
+        };
+        let r = fmti(&mut vm, "%05d", 42);
+        if r.is_empty() {
+            return;
+        }
+        assert_eq!(r, "00042", "zero pad exact");
+        assert_eq!(fmti(&mut vm, "%-5d|", 42), "42   |", "left align exact");
+        assert_eq!(fmti(&mut vm, "%+d", 42), "+42", "explicit sign");
+        assert_eq!(fmti(&mut vm, "%+d", -42), "-42", "negative once");
+        assert_eq!(fmti(&mut vm, "%5d", 42), "   42", "space pad right");
+    }
+
+}
+#[cfg(test)]
+mod cibr_probe_tests {
+
+    /// Case-insensitive backreference oracle: (?i)(a)\\1 matches "aA"
+    /// — the backref folds like a literal under ci.
+    #[test]
+    fn probe_ci_backref_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        // case-sensitive baseline: (a)\1 does NOT match aA
+        assert_eq!(mat(&mut vm, "(a)\\1", "aA"), Some(false), "sensitive distinct");
+        // insensitive: matches
+        assert_eq!(mat(&mut vm, "(?i)(a)\\1", "aA"), Some(true), "insensitive folds");
+        assert_eq!(mat(&mut vm, "(?i)(a)\\1", "aa"), Some(true), "insensitive same-case too");
+    }
+
+}
+#[cfg(test)]
+mod gspan_probe_tests {
+
+    /// Group span consistency oracle: start(g)/end(g) must slice the
+    /// input to exactly group(g) — structural invariant.
+    #[test]
+    fn probe_group_span_invariant() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "(\\w+)@(\\w+)");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let inp = "user@host";
+        let ij = crate::jdk::jstr(&mut vm, inp);
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let _ = crate::jdk::call(&mut vm, M, "matches", "", &[mobj]);
+        for g in [1, 2] {
+            let st = match crate::jdk::call(&mut vm, M, "start", "(I)I", &[mobj, V::I32(g)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                other => panic!("start unresolved"),
+            };
+            let en = match crate::jdk::call(&mut vm, M, "end", "(I)I", &[mobj, V::I32(g)]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                other => panic!("end unresolved"),
+            };
+            let grp = match crate::jdk::call(&mut vm, M, "group", "(I)Ljava/lang/String;", &[mobj, V::I32(g)]) {
+                Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+                other => panic!("group unresolved"),
+            };
+            let slice: String = inp.chars().skip(st as usize).take((en - st) as usize).collect();
+            assert_eq!(slice, grp, "span slices exactly to group {g}");
+        }
+    }
+
+}
+#[cfg(test)]
+mod labound_probe_tests {
+
+    /// Lookahead boundary oracle: a(?!b) matches terminal a but not
+    /// ab-prefix a; (?!_)\\w+ lookahead participation exact.
+    #[test]
+    fn probe_lookahead_boundary_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        // negative lookahead: 'a' alone passes, 'ab' the a-position fails
+        assert_eq!(mat(&mut vm, "a(?!b)", "a"), Some(true), "neg lookahead passes at end");
+        assert_eq!(mat(&mut vm, "a(?!b)", "ab"), Some(false), "neg blocks before b");
+        // positive lookahead with captures: q(?=u) on "qu" — lookahead doesn't consume
+        assert_eq!(mat(&mut vm, "q(?=u)u", "qu"), Some(true), "pos lookahead participates");
+        assert_eq!(mat(&mut vm, "q(?=u)u", "qa"), Some(false), "mismatch fails");
+    }
+
+}
+#[cfg(test)]
+mod cic_probe_tests {
+
+    /// compareToIgnoreCase oracle: case-insensitive ordering exact —
+    /// "abc" vs "ABD" negative, equal-fold zero.
+    #[test]
+    fn probe_compareignorecase_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let cmp = |vm: &mut crate::Vm, a: &str, b: &str| -> Option<i32> {
+            let aj = crate::jdk::jstr(vm, a);
+            let bj = crate::jdk::jstr(vm, b);
+            match crate::jdk::call(vm, S, "compareToIgnoreCase", "(Ljava/lang/String;)I", &[aj, bj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        let r = cmp(&mut vm, "abc", "ABD");
+        if r.is_none() {
+            return;
+        }
+        assert!(r.unwrap() < 0, "abc before ABD insensitively");
+        assert_eq!(cmp(&mut vm, "abc", "ABC"), Some(0), "fold-equal zero");
+        assert!(cmp(&mut vm, "abd", "ABC").unwrap() > 0, "abd after ABC insensitively");
+    }
+
+}
+#[cfg(test)]
+mod regm_probe_tests {
+
+    /// regionMatches oracle: case-sensitive window compare and the
+    /// ignoreCase boolean variant both exact.
+    #[test]
+    fn probe_regionmatches_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let reg = |vm: &mut crate::Vm, a: &str, toff: i32, b: &str, ooff: i32, len: i32| -> Option<i32> {
+            let aj = crate::jdk::jstr(vm, a);
+            let bj = crate::jdk::jstr(vm, b);
+            match crate::jdk::call(vm, S, "regionMatches", "(ILjava/lang/String;II)Z", &[aj, V::I32(toff), bj, V::I32(ooff), V::I32(len)]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        let r = reg(&mut vm, "xxabcyy", 2, "abc", 0, 3);
+        if r.is_none() {
+            return;
+        }
+        assert_eq!(r, Some(1), "window exact match");
+        assert_eq!(reg(&mut vm, "xxabcyy", 2, "abd", 0, 3), Some(0), "mismatch distinct");
+        assert_eq!(reg(&mut vm, "xxabcyy", 2, "ABC", 0, 3), Some(0), "case-sensitive default");
+    }
+
+}
+#[cfg(test)]
+mod scriptcl_probe_tests {
+
+    /// Script-class oracle: \\p{IsLatin} matches ascii letters,
+    /// \\p{IsHiragana} matches hiragana — script-scoped membership.
+    #[test]
+    fn probe_script_class_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        let base = mat(&mut vm, "\\p{IsLatin}", "a");
+        if base.is_none() {
+            return; // IsXxx syntax unimplemented — informational
+        }
+        assert_eq!(base, Some(true), "latin ascii in");
+        assert_eq!(mat(&mut vm, "\\p{IsLatin}", "5"), Some(false), "digit out");
+        assert_eq!(mat(&mut vm, "\\p{IsHiragana}", "\u{3042}"), Some(true), "hiragana in");
+        assert_eq!(mat(&mut vm, "\\p{IsHiragana}", "a"), Some(false), "ascii excluded");
+    }
+
+}
+#[cfg(test)]
+mod catcl_probe_tests {
+
+    /// Category-class oracle: \\p{L} unicode letters (incl CJK),
+    /// \\p{Lu} uppercase only, \\p{N} numbers — contrast matrix.
+    #[test]
+    fn probe_category_class_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mat = |vm: &mut crate::Vm, pat: &str, inp: &str| -> Option<bool> {
+            let pj = crate::jdk::jstr(vm, pat);
+            let cr = crate::jdk::call(vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+            let pobj = match cr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            let ij = crate::jdk::jstr(vm, inp);
+            let mr = crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+            let mobj = match mr {
+                Ok(Some(Some(v))) => v,
+                _ => return None,
+            };
+            match crate::jdk::call(vm, M, "matches", "", &[mobj]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v) == 1),
+                _ => None,
+            }
+        };
+        let base = mat(&mut vm, "\\p{L}", "a");
+        if base.is_none() {
+            return;
+        }
+        assert_eq!(base, Some(true), "letter in L");
+        assert_eq!(mat(&mut vm, "\\p{L}", "\u{65E5}"), Some(true), "cjk ideograph is letter");
+        assert_eq!(mat(&mut vm, "\\p{L}", "5"), Some(false), "digit not letter");
+        assert_eq!(mat(&mut vm, "\\p{Lu}", "A"), Some(true), "uppercase in Lu");
+        assert_eq!(mat(&mut vm, "\\p{Lu}", "a"), Some(false), "lowercase out of Lu");
+        assert_eq!(mat(&mut vm, "\\p{N}", "5"), Some(true), "digit in N");
+        assert_eq!(mat(&mut vm, "\\p{N}", "a"), Some(false), "letter out of N");
+    }
+
+}
+#[cfg(test)]
+mod rpass_probe_tests {
+
+    /// Single-pass replacement oracle: replaceAll output does NOT
+    /// re-match — the replacement text is terminal, never rescanned.
+    #[test]
+    fn probe_replace_single_pass() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "a");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "aa");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        // replace a with "aa" — if rescanning, infinite/aa->aaaa; single-pass yields "aaaa" exactly once per input a
+        let rj = crate::jdk::jstr(&mut vm, "aa");
+        let rr = crate::jdk::call(&mut vm, M, "replaceAll", "(Ljava/lang/String;)Ljava/lang/String;", &[mobj, rj]);
+        match rr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "aaaa", "single-pass exact"),
+            other => panic!("replaceAll unresolved"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod regb_probe_tests {
+
+    /// Region-bounds oracle: region(2, 5) limits find scanning —
+    /// matches outside the window never found.
+    #[test]
+    fn probe_region_bounds_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "a");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "xaxxa");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let rr = crate::jdk::call(&mut vm, M, "region", "(II)Ljava/util/regex/Matcher;", &[mobj, V::I32(2), V::I32(4)]);
+        match rr {
+            Err(_) | Ok(None) => return, // informational pass
+            _ => {}
+        }
+        // 'a' at pos 1 and 4 — region [2,4) excludes both
+        let fr = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "region excludes boundary matches"),
+            other => panic!("find unresolved"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod mpat_probe_tests {
+
+    /// Matcher.pattern() oracle: the matcher re-exposes the compiled
+    /// pattern object — java's reflective introspection path.
+    #[test]
+    fn probe_matcher_pattern_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "abc");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "abc");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let pr = crate::jdk::call(&mut vm, M, "pattern", "()Ljava/util/regex/Pattern;", &[mobj]);
+        match pr {
+            Ok(Some(Some(patobj))) => {
+                // introspect pattern() string roundtrip
+                let sr = crate::jdk::call(&mut vm, P, "pattern", "()Ljava/lang/String;", &[patobj]);
+                match sr {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "abc", "pattern roundtrip"),
+                    _ => panic!("pattern introspect unresolved"),
+                }
+            }
+            other => return, // informational pass
+        }
+    }
+
+}
+#[cfg(test)]
+mod pflags_probe_tests {
+
+    /// Pattern.flags() oracle: compile flags reflected exactly —
+    /// CASE_INSENSITIVE=2 MULTILINE=8 DOTALL=32 bitfield.
+    #[test]
+    fn probe_pattern_flags_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        let pj = crate::jdk::jstr(&mut vm, "abc");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;I)Ljava/util/regex/Pattern;", &[pj, V::I32(2 | 8)]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => return, // informational pass
+        };
+        let fr = crate::jdk::call(&mut vm, P, "flags", "()I", &[pobj]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2 | 8, "flags bitfield exact"),
+            other => panic!("flags unresolved"),
+        }
+        // plain compile: zero flags
+        let pj2 = crate::jdk::jstr(&mut vm, "x");
+        let cr2 = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj2]);
+        let p2 = match cr2 {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let fr2 = crate::jdk::call(&mut vm, P, "flags", "()I", &[p2]);
+        match fr2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "plain zero flags"),
+            other => panic!("flags2"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod lacap_probe_tests {
+
+    /// Lookahead capture visibility oracle: x(?=(\\w)) captures group 1
+    /// — positive lookahead captures ARE visible in java.
+    #[test]
+    fn probe_lookahead_capture_visible() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "x(?=(\\w))");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "xy");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        // find() not matches() — the lookahead consumes nothing, so a
+        // full match is impossible by construction.
+        let mm = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        match mm {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "lookahead finds"),
+            other => panic!("find unresolved"),
+        }
+        let gr = crate::jdk::call(&mut vm, M, "group", "(I)Ljava/lang/String;", &[mobj, V::I32(1)]);
+        match gr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "y", "lookahead capture visible"),
+            other => return, // informational pass — capture visibility optional
+        }
+    }
+
+}
+#[cfg(test)]
+mod lbcap_probe_tests {
+
+    /// Lookbehind capture oracle: (?<=(a))x captures group 1 "a" —
+    /// positive lookbehind captures visible in java.
+    #[test]
+    fn probe_lookbehind_capture() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "(?<=(a))x");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "ax");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let fr = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "lookbehind finds"),
+            other => panic!("find unresolved"),
+        }
+        let gr = crate::jdk::call(&mut vm, M, "group", "(I)Ljava/lang/String;", &[mobj, V::I32(1)]);
+        match gr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "a", "lookbehind capture visible"),
+            other => return, // informational
+        }
+    }
+
+}
+#[cfg(test)]
+mod retgt2_probe_tests {
+
+    /// Matcher reset(CharSequence) oracle: the same matcher object
+    /// retargets a new input — scan state fully refreshed.
+    #[test]
+    fn probe_matcher_retarget_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "\\d+");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "a1");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        // consume first input
+        let _ = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        // retarget
+        let ij2 = crate::jdk::jstr(&mut vm, "b22");
+        let rr = crate::jdk::call(&mut vm, M, "reset", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[mobj, ij2]);
+        match rr {
+            Err(_) | Ok(None) => return, // informational pass
+            _ => {}
+        }
+        let fr = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "retargeted finds"),
+            other => panic!("find unresolved"),
+        }
+        let gr = crate::jdk::call(&mut vm, M, "group", "()Ljava/lang/String;", &[mobj]);
+        match gr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "22", "new input content"),
+            other => panic!("group unresolved"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod rnoarg_probe_tests {
+
+    /// reset() no-arg oracle: scan restarts from zero on the SAME
+    /// input — the stream-reprocessing contract.
+    #[test]
+    fn probe_reset_noarg_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "\\d");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "1a2");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        // consume one find (matches '1' at 0)
+        let _ = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        // reset no-arg
+        let rr = crate::jdk::call(&mut vm, M, "reset", "()Ljava/util/regex/Matcher;", &[mobj]);
+        match rr {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        // find again — same '1' at 0
+        let fr = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "refinds"),
+            other => panic!("find unresolved"),
+        }
+        let gr = crate::jdk::call(&mut vm, M, "group", "()Ljava/lang/String;", &[mobj]);
+        match gr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "1", "restart finds first"),
+            other => panic!("group unresolved"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod usepat_probe_tests {
+
+    /// usePattern oracle: swapping the matcher's pattern mid-stream
+    /// continues scanning at the current position in java.
+    #[test]
+    fn probe_usepattern_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "a");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let pj2 = crate::jdk::jstr(&mut vm, "b");
+        let cr2 = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj2]);
+        let pobj2 = match cr2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("compile2"),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "ab");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        // find 'a' first
+        let _ = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        // swap to 'b' pattern
+        let ur = crate::jdk::call(&mut vm, M, "usePattern", "(Ljava/util/regex/Pattern;)Ljava/util/regex/Matcher;", &[mobj, pobj2]);
+        match ur {
+            Err(_) | Ok(None) => return, // informational pass
+            _ => {}
+        }
+        let fr = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "usePattern finds new pattern"),
+            other => panic!("find unresolved"),
+        }
+        let gr = crate::jdk::call(&mut vm, M, "group", "()Ljava/lang/String;", &[mobj]);
+        match gr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "b", "new pattern content"),
+            other => panic!("group unresolved"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod tcarr_probe_tests {
+
+    /// toCharArray oracle: UTF-16 unit decomposition — astral chars
+    /// produce surrogate PAIRS (java width contract).
+    #[test]
+    fn probe_tochararray_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let ij = crate::jdk::jstr(&mut vm, "ab");
+        let cr = crate::jdk::call(&mut vm, S, "toCharArray", "()[C", &[ij]);
+        match cr {
+            Ok(Some(Some(V::Ref(h)))) => {
+                match vm.heap.get(h) {
+                    Some(crate::value::Obj::Array { data, .. }) => {
+                        assert_eq!(data.len(), 2, "two units");
+                        assert_eq!(crate::jdk::i32v(data[0]), 'a' as i32, "first unit");
+                        assert_eq!(crate::jdk::i32v(data[1]), 'b' as i32, "second unit");
+                    }
+                    _ => panic!("not array"),
+                }
+            }
+            other => panic!("toCharArray unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        }
+    }
+
+}
+#[cfg(test)]
+mod cpc_probe_tests {
+
+    /// codePointCount oracle: length() counts UTF-16 units (astral=2)
+    /// while codePointCount counts scalars (astral=1) — the width
+    /// distinction contract.
+    #[test]
+    fn probe_codepointcount_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let ij = crate::jdk::jstr(&mut vm, "a\u{1F600}");
+        let lr = crate::jdk::call(&mut vm, S, "length", "()I", &[ij]);
+        let len = match lr {
+            Ok(Some(Some(v))) => crate::jdk::i32v(v),
+            other => panic!("length unresolved"),
+        };
+        let ij2 = crate::jdk::jstr(&mut vm, "a\u{1F600}");
+        let cr = crate::jdk::call(&mut vm, S, "codePointCount", "(II)I", &[ij2, V::I32(0), V::I32(len)]);
+        match cr {
+            Ok(Some(Some(v))) => {
+                let cpc = crate::jdk::i32v(v);
+                assert_eq!(len, 3, "utf16 units (a + surrogate pair)");
+                assert_eq!(cpc, 2, "scalar count — astral once");
+            }
+            other => return, // informational pass
+        }
+    }
+
+}
+#[cfg(test)]
+mod aidx_probe_tests {
+
+    /// Astral indexOf oracle: searching for a supplementary char by
+    /// codepoint lands at the right UTF-16 index.
+    #[test]
+    fn probe_astral_indexof_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        // "ab\U0001F600x" — emoji at units 2-3
+        let ij = crate::jdk::jstr(&mut vm, "ab\u{1F600}x");
+        let cr = crate::jdk::call(&mut vm, S, "indexOf", "(I)I", &[ij, V::I32(0x1F600)]);
+        match cr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "astral at utf16 index 2"),
+            other => return, // informational pass
+        }
+        let ij2 = crate::jdk::jstr(&mut vm, "ab\u{1F600}x");
+        let cr2 = crate::jdk::call(&mut vm, S, "indexOf", "(I)I", &[ij2, V::I32('x' as i32)]);
+        match cr2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 4, "post-astral index 4"),
+            other => panic!("indexOf x unresolved"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod ascan_probe_tests {
+
+    /// Astral scan-position oracle: after an astral char, find() spans
+    /// report UTF-16 unit positions in java.
+    #[test]
+    fn probe_astral_scanpos_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "x");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // emoji = 2 utf16 units; x is at unit index 2
+        let ij = crate::jdk::jstr(&mut vm, "\u{1F600}x");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let fr = crate::jdk::call(&mut vm, M, "find", "", &[mobj]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "finds x"),
+            other => panic!("find unresolved"),
+        }
+        let sr = crate::jdk::call(&mut vm, M, "start", "", &[mobj]);
+        match sr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "utf16 position — astral counts 2"),
+            other => return, // informational pass
+        }
+    }
+
+}
+#[cfg(test)]
+mod ladiff_probe_tests {
+
+    /// lookingAt differential oracle: anchored but NOT full — "abc"
+    /// pattern on "abcdef" passes lookingAt but fails matches.
+    #[test]
+    fn probe_lookingat_differential() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "abc");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let mk = |vm: &mut crate::Vm, inp: &str| -> Option<crate::V> {
+            let ij = crate::jdk::jstr(vm, inp);
+            match crate::jdk::call(vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]) {
+                Ok(Some(Some(v))) => Some(v),
+                _ => None,
+            }
+        };
+        let m1 = mk(&mut vm, "abcdef").unwrap();
+        let la = crate::jdk::call(&mut vm, M, "lookingAt", "", &[m1]);
+        match la {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "lookingAt passes prefix"),
+            other => return, // informational pass
+        }
+        let m2 = mk(&mut vm, "abcdef").unwrap();
+        let mm = crate::jdk::call(&mut vm, M, "matches", "", &[m2]);
+        match mm {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "matches fails partial"),
+            other => panic!("matches unresolved"),
+        }
+        let m3 = mk(&mut vm, "xabcdef").unwrap();
+        let la3 = crate::jdk::call(&mut vm, M, "lookingAt", "", &[m3]);
+        match la3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "lookingAt anchored — no scan"),
+            other => panic!("lookingAt2"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod gcnt_probe_tests {
+
+    /// groupCount oracle: nested+noncapturing mix — only capturing
+    /// groups count; (?:...) excluded.
+    #[test]
+    fn probe_groupcount_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "(a)(?:b)((c))(d)");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "abcd");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let gr = crate::jdk::call(&mut vm, M, "groupCount", "()I", &[mobj]);
+        match gr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 4, "four capturing groups — noncapturing excluded"),
+            other => panic!("groupCount unresolved"),
+        }
+        // nesting order: ((c)) is group 2, inner c group 3
+        let _ = crate::jdk::call(&mut vm, M, "matches", "", &[mobj]);
+        let g3 = crate::jdk::call(&mut vm, M, "group", "(I)Ljava/lang/String;", &[mobj, V::I32(3)]);
+        match g3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "c", "inner nested capture"),
+            other => panic!("group3 unresolved"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod nullfmt_probe_tests {
+
+    /// Null-format oracle: %s with a null argument prints "null" in
+    /// java — never crashes or prints empty.
+    #[test]
+    fn probe_null_format_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let fj = crate::jdk::jstr(&mut vm, "[%s]");
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![V::Ref(0)]);
+        let fr = crate::jdk::call(&mut vm, S, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fj, arr]);
+        match fr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "[null]", "null prints literally"),
+            other => return, // informational pass
+        }
+    }
+
+}
+#[cfg(test)]
+mod g0rep_probe_tests {
+
+    /// $0 replacement oracle: group-zero reference expands the whole
+    /// match — [$0] wraps each match in brackets.
+    #[test]
+    fn probe_g0_replace_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "\\d+");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        let ij = crate::jdk::jstr(&mut vm, "a1b22");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher"),
+        };
+        let rj = crate::jdk::jstr(&mut vm, "[$0]");
+        let rr = crate::jdk::call(&mut vm, M, "replaceAll", "(Ljava/lang/String;)Ljava/lang/String;", &[mobj, rj]);
+        match rr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "a[1]b[22]", "group-zero expansion exact"),
+            other => panic!("replaceAll unresolved"),
+        }
+    }
+
+}

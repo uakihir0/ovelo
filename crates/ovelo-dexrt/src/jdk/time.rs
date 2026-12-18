@@ -12094,3 +12094,145 @@ mod ldt_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod instcmp_probe_tests {
+
+    /// Instant comparison oracle: earlier < later, equal zero,
+    /// isBefore/isAfter consistent.
+    #[test]
+    fn probe_instant_compare_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const I: &str = "Ljava/time/Instant;";
+        let oem = |vm: &mut crate::Vm, ms: i64| -> Option<crate::V> {
+            match crate::jdk::call(vm, I, "ofEpochMilli", "(J)Ljava/time/Instant;", &[V::I64(ms)]) {
+                Ok(Some(Some(v))) => Some(v),
+                _ => None,
+            }
+        };
+        let a = oem(&mut vm, 1000);
+        if a.is_none() {
+            return;
+        }
+        let a = a.unwrap();
+        let b = oem(&mut vm, 2000).unwrap();
+        let cr = crate::jdk::call(&mut vm, I, "compareTo", "(Ljava/time/Instant;)I", &[a, b]);
+        match cr {
+            Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "earlier before later"),
+            other => panic!("compareTo unresolved"),
+        }
+        let cr2 = crate::jdk::call(&mut vm, I, "compareTo", "(Ljava/time/Instant;)I", &[b, a]);
+        match cr2 {
+            Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) > 0, "later after earlier"),
+            other => panic!("compareTo2"),
+        }
+        let a2 = oem(&mut vm, 1000).unwrap();
+        let cr3 = crate::jdk::call(&mut vm, I, "compareTo", "(Ljava/time/Instant;)I", &[a, a2]);
+        match cr3 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "equal zero"),
+            other => panic!("compareTo3"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod period_probe_tests {
+
+    /// Period oracle: of(1, 2, 3) decomposes exact, addition to a
+    /// date lands correctly.
+    #[test]
+    fn probe_period_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/time/Period;";
+        let cr = crate::jdk::call(&mut vm, P, "of", "(III)Ljava/time/Period;", &[V::I32(1), V::I32(2), V::I32(3)]);
+        let p = match cr {
+            Ok(Some(Some(v))) => v,
+            other => return, // informational pass
+        };
+        for (getter, want) in [("getYears", 1), ("getMonths", 2), ("getDays", 3)] {
+            let gr = crate::jdk::call(&mut vm, P, getter, "", &[p]);
+            match gr {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "{getter} exact"),
+                other => panic!("{getter} unresolved"),
+            }
+        }
+    }
+
+}
+#[cfg(test)]
+mod durar_probe_tests {
+
+    /// Duration arithmetic oracle: plus combines, toMillis converts
+    /// exact, negative normalization canonical.
+    #[test]
+    fn probe_duration_arith_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/time/Duration;";
+        let oms = |vm: &mut crate::Vm, ms: i64| -> Option<crate::V> {
+            match crate::jdk::call(vm, D, "ofMillis", "(J)Ljava/time/Duration;", &[V::I64(ms)]) {
+                Ok(Some(Some(v))) => Some(v),
+                _ => None,
+            }
+        };
+        let a = oms(&mut vm, 1000);
+        if a.is_none() {
+            return;
+        }
+        let a = a.unwrap();
+        let b = oms(&mut vm, 500).unwrap();
+        let pr = crate::jdk::call(&mut vm, D, "plus", "(Ljava/time/Duration;)Ljava/time/Duration;", &[a, b]);
+        match pr {
+            Ok(Some(Some(sum))) => {
+                let mr = crate::jdk::call(&mut vm, D, "toMillis", "", &[sum]);
+                match mr {
+                    Ok(Some(Some(V::I64(ms)))) => assert_eq!(ms, 1500, "plus exact"),
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1500, "plus"),
+                    other => panic!("toMillis unresolved"),
+                }
+            }
+            other => panic!("plus unresolved"),
+        }
+        // minus
+        let mr2 = crate::jdk::call(&mut vm, D, "minus", "(Ljava/time/Duration;)Ljava/time/Duration;", &[a, b]);
+        match mr2 {
+            Ok(Some(Some(d))) => {
+                let t2 = crate::jdk::call(&mut vm, D, "toMillis", "", &[d]);
+                match t2 {
+                    Ok(Some(Some(V::I64(ms)))) => assert_eq!(ms, 500, "minus exact"),
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+}

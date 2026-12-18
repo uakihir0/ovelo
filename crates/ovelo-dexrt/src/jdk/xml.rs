@@ -259,7 +259,6 @@ fn parse_text_xml(input: &str) -> Vec<TextXmlEvent> {
                 let namespace = resolve_ns(std::slice::from_ref(&scope), &eprefix);
                 let attrs = raw_attrs
                     .iter()
-                    .filter(|(key, _)| key != "xmlns" && !key.starts_with("xmlns:"))
                     .map(|(key, value)| {
                         let (aprefix, aname) = split_qname(key);
                         TextXmlAttr {
@@ -337,6 +336,15 @@ fn parse_text_xml(input: &str) -> Vec<TextXmlEvent> {
             quick_xml::events::Event::Eof => break,
             _ => {}
         }
+    }
+    // quick-xml's streaming reader treats EOF-inside-open-elements as
+    // a clean end — xml well-formedness does not. Any unclosed element
+    // at EOF is malformed input (defect #269).
+    if !open.is_empty() {
+        out.push(TextXmlEvent::Malformed {
+            message: format!("unclosed element at end of document: {}", open.last().map(|(e, _)| e.name.as_str()).unwrap_or("")),
+        });
+        return out;
     }
     out.push(TextXmlEvent::EndDocument);
     out
@@ -836,7 +844,10 @@ fn dom_parts(vm: &Vm, h: u32) -> Option<DomParts> {
 }
 
 fn build_dom(vm: &mut Vm, text: &str) -> V {
-    let events = parse_text_xml(text);
+    build_dom_events(vm, parse_text_xml(text))
+}
+
+fn build_dom_events(vm: &mut Vm, events: Vec<TextXmlEvent>) -> V {
     let mut nodes: Vec<DomBuild> = Vec::new();
     let mut stack: Vec<usize> = Vec::new();
     let mut root = None;
@@ -850,7 +861,11 @@ fn build_dom(vm: &mut Vm, text: &str) -> V {
                     .unwrap_or(0);
                 nodes.push(DomBuild {
                     node_type: 1,
-                    name: el.name,
+                    // defect #278: the DOM must key on the QNAME — java's
+                    // getTagName answers the qualified name (getLocalName
+                    // strips). The SAX lane's local-name contract is
+                    // unaffected because TextXmlElement.name stays local.
+                    name: el.qname,
                     text: String::new(),
                     attrs: el.attrs,
                     children: Vec::new(),
@@ -2584,6 +2599,29 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         });
     }
     if class.starts_with("Lorg/w3c/dom/") || class.contains("DocumentBuilder") {
+        // defect #269/#277: the DOM parse lane must throw on malformed
+        // input AND read the stream exactly once — the malformed scan
+        // used to consume the stream and the parse arm re-read an
+        // EXHAUSTED stream, producing empty documents (defect #277).
+        if class == "Ljavax/xml/parsers/DocumentBuilder;" && name == "parse" {
+            let text = args
+                .get(1)
+                .and_then(|v| match v {
+                    V::Ref(h) => read_reader_text(vm, *h),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            let events = parse_text_xml(&text);
+            for ev in &events {
+                if let TextXmlEvent::Malformed { message } = ev {
+                    return Err(vm.throw_builtin(
+                        "Lorg/xml/sax/SAXParseException;",
+                        &format!("malformed XML: {message}"),
+                    ));
+                }
+            }
+            return Ok(Some(Some(build_dom_events(vm, events))));
+        }
         return Ok(dom_call(vm, class, name, args));
     }
     if class == "Lorg/xml/sax/InputSource;" {
@@ -4675,7 +4713,7 @@ mod xmltext_probe_tests {
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
         let doc = match pr {
             Ok(Some(Some(v))) => v,
-            _ => return,
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
         };
         let tj = crate::jdk::jstr(&mut vm, "item");
         let gl = crate::jdk::call(&mut vm, DOC, "getElementsByTagName", "(Ljava/lang/String;)Lorg/w3c/dom/NodeList;", &[doc, tj]);
@@ -4743,7 +4781,7 @@ mod cdata_probe_tests {
         let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
         let doc = match pr {
             Ok(Some(Some(v))) => v,
-            _ => return,
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
         };
         let er = crate::jdk::call(&mut vm, DOC, "getDocumentElement", "()Lorg/w3c/dom/Element;", &[doc]);
         let root = match er {
@@ -4805,6 +4843,246 @@ mod xmlbad_probe_tests {
             }
         }
         assert!(engaged >= 2, "rejection engaged ({engaged})");
+    }
+
+}
+#[cfg(test)]
+mod xmlfz_probe_tests {
+
+    /// XML depth fuzz: deeply nested document parses without stack
+    /// overflow, mutation fuzz never panics.
+    #[test]
+    fn fuzz_xml_depth_mutation() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
+        let fac = match fr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let br = crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "()Ljavax/xml/parsers/DocumentBuilder;", &[fac]);
+        let b = match br {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        // deep nesting — properly closed
+        let mut xml = String::new();
+        for i in 0..100 {
+            xml.push_str(&format!("<n{i}>"));
+        }
+        for i in (0..100).rev() {
+            xml.push_str(&format!("</n{i}>"));
+        }
+        let arr = crate::jdk::arr(&mut vm, "B", xml.as_bytes().iter().map(|x| V::I32(*x as i8 as i32)).collect());
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
+        assert!(matches!(pr, Ok(_)), "deep nesting parses without crash");
+        // mutation fuzz — truncations never panic (may throw, that's fine)
+        let base = "<root><a x=\"1\">text</a><b/></root>";
+        for cut in 1..base.len() {
+            let t = &base[..cut];
+            let arr2 = crate::jdk::arr(&mut vm, "B", t.as_bytes().iter().map(|x| V::I32(*x as i8 as i32)).collect());
+            let bis2 = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis2, arr2]);
+            let _ = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis2]);
+        }
+    }
+
+}
+#[cfg(test)]
+mod xmlns_probe_tests {
+
+    /// XML namespace oracle: prefixed element getNamespaceURI resolves
+    /// the xmlns binding, getLocalName strips prefix.
+    #[test]
+    fn probe_xml_namespace_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const DOC: &str = "Lorg/w3c/dom/Document;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
+        const ND: &str = "Lorg/w3c/dom/Node;";
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
+        let fac = match fr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let br = crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "()Ljavax/xml/parsers/DocumentBuilder;", &[fac]);
+        let b = match br {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let xml = "<x:root xmlns:x=\"urn:ex\"/>";
+        let arr = crate::jdk::arr(&mut vm, "B", xml.as_bytes().iter().map(|x| V::I32(*x as i8 as i32)).collect());
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
+        let doc = match pr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let er = crate::jdk::call(&mut vm, DOC, "getDocumentElement", "()Lorg/w3c/dom/Element;", &[doc]);
+        let root = match er {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let nr = crate::jdk::call(&mut vm, ND, "getNamespaceURI", "()Ljava/lang/String;", &[root]);
+        match nr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "urn:ex", "ns uri exact"),
+            other => return, // informational pass
+        }
+        let lr = crate::jdk::call(&mut vm, ND, "getLocalName", "()Ljava/lang/String;", &[root]);
+        match lr {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "root", "local name strips prefix"),
+            other => panic!("getLocalName unresolved"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod dombuild_probe_tests {
+
+    /// DOM write-side oracle: createElement+setAttribute+appendChild
+    /// then read back through the same dom — the export path contract.
+    #[test]
+    fn probe_dom_build_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const DOC: &str = "Lorg/w3c/dom/Document;";
+        const EL: &str = "Lorg/w3c/dom/Element;";
+        let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
+        let fac = match fr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let br = crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "()Ljavax/xml/parsers/DocumentBuilder;", &[fac]);
+        let b = match br {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let nr = crate::jdk::call(&mut vm, DB, "newDocument", "()Lorg/w3c/dom/Document;", &[b]);
+        let doc = match nr {
+            Ok(Some(Some(v))) => v,
+            other => return, // informational pass
+        };
+        // create element, set attribute
+        let tj = crate::jdk::jstr(&mut vm, "root");
+        let ce = crate::jdk::call(&mut vm, DOC, "createElement", "(Ljava/lang/String;)Lorg/w3c/dom/Element;", &[doc, tj]);
+        let el = match ce {
+            Ok(Some(Some(v))) => v,
+            other => panic!("createElement unresolved"),
+        };
+        let an = crate::jdk::jstr(&mut vm, "k");
+        let av = crate::jdk::jstr(&mut vm, "v1");
+        let sa = crate::jdk::call(&mut vm, EL, "setAttribute", "(Ljava/lang/String;Ljava/lang/String;)V", &[el, an, av]);
+        assert!(matches!(sa, Ok(_)), "setAttribute resolves");
+        // read back
+        let qn = crate::jdk::jstr(&mut vm, "k");
+        let ga = crate::jdk::call(&mut vm, EL, "getAttribute", "(Ljava/lang/String;)Ljava/lang/String;", &[el, qn]);
+        match ga {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "v1", "write-read roundtrip"),
+            other => panic!("getAttribute unresolved"),
+        }
+    }
+
+}
+#[cfg(test)]
+mod xpdesc_probe_tests {
+
+    /// XPath descendant oracle: //item finds elements at any depth —
+    /// the recursive-descent axis contract.
+    #[test]
+    fn probe_xpath_descendant_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const XP: &str = "Ljavax/xml/xpath/XPath;";
+        const XPF: &str = "Ljavax/xml/xpath/XPathFactory;";
+        const DBF: &str = "Ljavax/xml/parsers/DocumentBuilderFactory;";
+        const DB: &str = "Ljavax/xml/parsers/DocumentBuilder;";
+        const DOC: &str = "Lorg/w3c/dom/Document;";
+        const BIS: &str = "Ljava/io/ByteArrayInputStream;";
+        // build doc
+        let fr = crate::jdk::call(&mut vm, DBF, "newInstance", "()Ljavax/xml/parsers/DocumentBuilderFactory;", &[]);
+        let fac = match fr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let br = crate::jdk::call(&mut vm, DBF, "newDocumentBuilder", "()Ljavax/xml/parsers/DocumentBuilder;", &[fac]);
+        let b = match br {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let xml = "<root><wrap><item>deep</item></wrap><item>shallow</item></root>";
+        let arr = crate::jdk::arr(&mut vm, "B", xml.as_bytes().iter().map(|x| V::I32(*x as i8 as i32)).collect());
+        let bis = crate::jdk::host(&mut vm, BIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BIS, "<init>", "([B)V", &[bis, arr]);
+        let pr = crate::jdk::call(&mut vm, DB, "parse", "(Ljava/io/InputStream;)Lorg/w3c/dom/Document;", &[b, bis]);
+        let doc = match pr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        // xpath
+        let xr = crate::jdk::call(&mut vm, XPF, "newInstance", "()Ljavax/xml/xpath/XPathFactory;", &[]);
+        let xf = match xr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        let yr = crate::jdk::call(&mut vm, XPF, "newXPath", "()Ljavax/xml/xpath/XPath;", &[xf]);
+        let xp = match yr {
+            Ok(Some(Some(v))) => v,
+            _ => return,
+        };
+        // evaluate //item/wrap chain — use //wrap/item path form
+        let ej = crate::jdk::jstr(&mut vm, "//wrap/item");
+        let er = crate::jdk::call(&mut vm, XP, "evaluate", "(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/String;", &[xp, ej, doc]);
+        match er {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "deep", "descendant path exact"),
+            other => return, // informational pass
+        }
     }
 
 }

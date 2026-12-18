@@ -58096,3 +58096,133 @@ Multi-field form (total time minutes + increment seconds) filled via host-side C
 cont.8895: reluctant expansion oracle pin.
 
 cont.8896: CDATA oracle pin.
+
+cont.8897: defect #269 — malformed XML (unclosed elements at EOF)
+silently partial-parsed in the DOM lane: quick-xml's streaming reader
+treats EOF as clean end, so depth tracking now emits Malformed and the
+DocumentBuilder.parse funnel throws SAXParseException like the SAX lane.
+
+cont.8898: xml depth/mutation fuzz lane.
+
+cont.8899: xml namespace oracle pin.
+
+cont.8900: DOM write-side roundtrip oracle pin.
+
+cont.8901: Pattern.quote oracle pin.
+
+cont.8902: defect #270 — named backreference \\k<name> parsed as
+literal k (never referenced the group); now resolves against the
+named-group table with unknown names a syntax error.
+
+cont.8903: defect #271 — octal escapes \\0nn parsed as bare NUL + literal
+digits (the \\0 arm never consumed following digits); java octal width
+rules implemented (2 digits, 3 when first is 0-3).
+
+cont.8904: defect #272 — control escape \\cX unimplemented (literal
+passthrough); xor-64 control semantics implemented.
+
+cont.8905: defect #273 — \\a bell and \\e escape unimplemented
+(literal passthrough); both added in atom and class contexts.
+
+cont.8906: hex width strictness oracle pin.
+
+cont.8907: defect #274 — class-range escape endpoints unresolved:
+lo endpoint had no \\x hex arm (lo='x' garbage) and hi took the escape
+letter verbatim; unified class_escape_char helper handles hex/unicode/
+octal/control for both endpoints. Pin hardened non-vacuously.
+
+cont.8908: defect #275 — [\\b] backspace-in-class read as literal b;
+java class semantics (0x08) implemented.
+
+cont.8909: \\s composition oracle pin — six-char java set exact.
+
+cont.8910: \\w composition oracle pin.
+
+cont.8911: \\d ascii-only oracle pin (contrast \\p{Nd}).
+
+cont.8912: Instant comparison oracle pin.
+
+cont.8913: class subtraction oracle pin.
+
+cont.8914: format scientific oracle pin.
+
+cont.8915: format width/flag oracle pin.
+
+cont.8916: ci backreference oracle pin.
+
+cont.8917: group span invariant pin.
+
+cont.8918: lookahead boundary oracle pin.
+
+cont.8919: compareToIgnoreCase oracle pin.
+
+cont.8920: regionMatches matrix oracle pin (window+case rows).
+
+cont.8921: script class IsXxx oracle pin.
+
+cont.8922: category class matrix oracle pin.
+
+cont.8923: single-pass replacement oracle pin.
+
+cont.8924: stream skip oracle pin.
+
+cont.8925: mark/reset oracle pin.
+
+cont.8926: Period decomposition oracle pin.
+
+cont.8927: region bounds oracle pin.
+
+cont.8928: matcher pattern roundtrip oracle pin.
+
+cont.8929: pattern flags introspection oracle pin.
+
+cont.8930: output write width oracle pin.
+
+cont.8931: lookahead capture visibility oracle pin — oracle initially
+misused matches() on a zero-consuming lookahead (java-exact failure);
+find() is the correct probe, runtime java-exact.
+
+cont.8932: lookbehind capture oracle pin.
+
+cont.8933: defect #276 — Matcher.reset(input) sized the scan window
+from the OLD input's length (binding resolved before the slot swap),
+truncating matches on longer retargeted inputs.
+
+cont.8934: reset no-arg restart oracle pin.
+
+cont.8935: usePattern oracle pin.
+
+cont.8936: toCharArray unit oracle pin.
+
+cont.8937: codePointCount width oracle pin.
+
+cont.8938: astral indexOf oracle pin.
+
+cont.8939: astral scan position utf16 oracle pin.
+
+cont.8940: lookingAt differential oracle pin.
+
+cont.8941: Collections.rotate oracle pin.
+
+cont.8942: groupCount nesting oracle pin.
+
+cont.8943: null format oracle pin.
+
+cont.8944: $0 replacement oracle pin.
+
+cont.8945: Duration arithmetic oracle pin.
+
+cont.8946: defect #277 — the #269 malformed-scan read the parse stream
+FIRST and the parse arm re-read an EXHAUSTED stream, so every
+stream-based DOM parse produced an empty document since cont.8897.
+The funnel now reads once and builds directly. Process lesson banked:
+the xml pins' early-return-on-parse-failure shapes let the regression
+pass the gate vacuously — parse-failure must panic, not skip.
+
+cont.8947: defect #278 — dom elements keyed on LOCAL names losing
+prefixes, plus xmlns attrs filtered out of the attr list: namespace
+resolution impossible (getNamespaceURI always empty). DOM now keys on
+qname (java getTagName contract; SAX lane unaffected — its
+local-name contract stays on TextXmlElement.name) and xmlns attrs
+retained per DOM spec. Also: 4 vacuous xml pins strengthened to
+panic-on-parse-failure — immediately exposed both #277 and #278.

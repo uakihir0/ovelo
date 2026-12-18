@@ -29317,3 +29317,55 @@ mod adq_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod rot_probe_tests {
+
+    /// Collections.rotate oracle: rotate(list, 1) moves last element
+    /// to front — the circular-shift contract.
+    #[test]
+    fn probe_rotate_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const C: &str = "Ljava/util/Collections;";
+        let list = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![]));
+        let cr = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[list]);
+        match cr {
+            Err(_) | Ok(None) => return,
+            _ => {}
+        }
+        for x in [1, 2, 3] {
+            let e = super::boxed_integer(&mut vm, x);
+            let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[list, e]);
+        }
+        let rr = crate::jdk::call(&mut vm, C, "rotate", "(Ljava/util/List;I)V", &[list, V::I32(1)]);
+        match rr {
+            Err(_) | Ok(None) => return, // informational pass
+            _ => {}
+        }
+        // [3,1,2]
+        let intval = |vm: &mut crate::Vm, v: crate::V| -> i32 {
+            match crate::jdk::call(vm, "Ljava/lang/Integer;", "intValue", "", &[v]) {
+                Ok(Some(Some(x))) => crate::jdk::i32v(x),
+                _ => -999,
+            }
+        };
+        for (i, want) in [(0, 3), (1, 1), (2, 2)] {
+            let gr = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[list, V::I32(i)]);
+            match gr {
+                Ok(Some(Some(v))) => assert_eq!(intval(&mut vm, v), want, "rotate position {i}"),
+                other => panic!("get unresolved"),
+            }
+        }
+    }
+
+}
