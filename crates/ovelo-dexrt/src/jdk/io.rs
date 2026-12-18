@@ -69235,3 +69235,41 @@ mod urip_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod canon_probe_tests {
+
+    /// File.getCanonicalPath oracle: dot segments resolve — "a/./b"
+    /// and "a/x/../b" both canonicalize to the "a/b" form.
+    #[test]
+    fn probe_canonical_dot_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const F: &str = "Ljava/io/File;";
+        let mk = |vm: &mut crate::Vm, t: &str| -> V {
+            let js = crate::jdk::jstr(vm, t);
+            let f = crate::jdk::host(vm, F, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, F, "<init>", "(Ljava/lang/String;)V", &[f, js]);
+            f
+        };
+        let f = mk(&mut vm, "/tmp/x/../y");
+        let r = crate::jdk::call(&mut vm, F, "getCanonicalPath", "()Ljava/lang/String;", &[f]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(!got.contains(".."), "no dotdot remains: {got}");
+                assert!(got.ends_with("/y"), "tail preserved: {got}");
+            }
+            other => panic!("getCanonicalPath unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
