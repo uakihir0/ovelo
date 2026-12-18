@@ -69235,3 +69235,55 @@ mod urip_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod urislv_probe_tests {
+
+    /// URI.resolve oracle (RFC-2396 5.2): resolving "c/d" against
+    /// "https://h/a/b" replaces the last path segment → "https://h/a/c/d";
+    /// an absolute-path reference "/x" replaces the whole path.
+    #[test]
+    fn probe_uri_resolve_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const URI: &str = "Ljava/net/URI;";
+        let mk = |vm: &mut crate::Vm, t: &str| -> V {
+            let js = crate::jdk::jstr(vm, t);
+            let u = crate::jdk::host(vm, URI, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(vm, URI, "<init>", "(Ljava/lang/String;)V", &[u, js]);
+            u
+        };
+        let base = mk(&mut vm, "https://h/a/b");
+        let rel = mk(&mut vm, "c/d");
+        let r = crate::jdk::call(&mut vm, URI, "resolve", "(Ljava/net/URI;)Ljava/net/URI;", &[base, rel]);
+        let out = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("resolve unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ts = crate::jdk::call(&mut vm, URI, "toString", "()Ljava/lang/String;", &[out]);
+        match ts {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "https://h/a/c/d", "merged path"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let abs = mk(&mut vm, "/x");
+        let r2 = crate::jdk::call(&mut vm, URI, "resolve", "(Ljava/net/URI;)Ljava/net/URI;", &[base, abs]);
+        let out2 = match r2 {
+            Ok(Some(Some(v))) => v,
+            other => panic!("resolve unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ts2 = crate::jdk::call(&mut vm, URI, "toString", "()Ljava/lang/String;", &[out2]);
+        match ts2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "https://h/x", "absolute replaces path"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
