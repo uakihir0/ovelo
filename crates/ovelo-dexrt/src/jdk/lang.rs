@@ -26292,3 +26292,65 @@ mod backref_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod ganchor_probe_tests {
+
+    /// \\G contiguous-match anchor oracle: consecutive find() calls
+    /// must match at the exact end of the previous match — the anchor
+    /// lexers depend on.
+    #[test]
+    fn probe_ganchor_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let pj = crate::jdk::jstr(&mut vm, "\\G\\d");
+        let cr = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj]);
+        let pobj = match cr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("compile unresolved: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
+        };
+        // contiguous digits — all match in sequence
+        let ij = crate::jdk::jstr(&mut vm, "123");
+        let mr = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj, ij]);
+        let mobj = match mr {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher unresolved"),
+        };
+        let find = |vm: &mut crate::Vm, m| -> i32 {
+            match crate::jdk::call(vm, M, "find", "", &[m]) {
+                Ok(Some(Some(v))) => crate::jdk::i32v(v),
+                _ => -99,
+            }
+        };
+        assert_eq!(find(&mut vm, mobj), 1, "first digit contiguous");
+        assert_eq!(find(&mut vm, mobj), 1, "second contiguous");
+        assert_eq!(find(&mut vm, mobj), 1, "third contiguous");
+        assert_eq!(find(&mut vm, mobj), 0, "exhausted");
+        // non-contiguous input: "1x2" — first matches, then x breaks
+        let pj2 = crate::jdk::jstr(&mut vm, "\\G\\d");
+        let cr2 = crate::jdk::call(&mut vm, P, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[pj2]);
+        let pobj2 = match cr2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("compile2"),
+        };
+        let ij2 = crate::jdk::jstr(&mut vm, "1x2");
+        let mr2 = crate::jdk::call(&mut vm, P, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pobj2, ij2]);
+        let mobj2 = match mr2 {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("matcher2"),
+        };
+        assert_eq!(find(&mut vm, mobj2), 1, "first matches at 0");
+        // next find — "2" is NOT contiguous (x between) — no match
+        assert_eq!(find(&mut vm, mobj2), 0, "non-contiguous rejected by \\G");
+    }
+
+}

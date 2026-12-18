@@ -57682,3 +57682,9 @@ exact.
 cont.8784: Collections.min/max oracle — exact extremes, empty throws.
 
 cont.8785: backreference oracle — \1 requires exact same text.
+
+cont.8786: defect #264 — \G contiguous-scan anchor unimplemented (the
+lexer-scan contract): implemented in both engines — bt carries
+scan_from in the struct, pike VMs plumb it through add() as a
+zero-width position==scan-start assertion. Oracle verifies contiguous
+sequences match and broken contiguity rejects.

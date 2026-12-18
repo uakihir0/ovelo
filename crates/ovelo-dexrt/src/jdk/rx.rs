@@ -530,6 +530,9 @@ enum Ast {
     /// and the count commits at its greedy maximum.
     Possessive(Box<Ast>),
     Bol,
+    /// `\G` — matches only at the end of the previous match (the scan
+    /// start of this find invocation; lexers' contiguous-scan anchor).
+    GAnchor,
     WordB(bool),
     /// Zero-width lookaround assertion. `ahead` selects lookahead vs
     /// lookbehind, `positive` the polarity. Capturing groups inside are
@@ -555,6 +558,8 @@ enum Inst {
     /// Default `$` / `\Z` — terminator-lenient; bool = UNIX_LINES.
     EolLenient(bool),
     EolAbs,
+    /// `\G` — zero-width, true only at the scan-start position.
+    GAnchor,
     Class {
         neg: bool,
         items: Vec<ClassItem>,
@@ -1041,6 +1046,7 @@ impl<'a> Parser<'a> {
             Some('b') => Ok(Ast::WordB(true)),
             Some('B') => Ok(Ast::WordB(false)),
             Some('A') => Ok(Ast::Bol),
+            Some('G') => Ok(Ast::GAnchor),
             // `\z` is the absolute end; `\Z` shares the default `$`
             // leniency of "before one final line terminator" — java
             // keeps both unaffected by the multiline flag.
@@ -1818,6 +1824,9 @@ struct Bt<'a> {
     lo: usize,
     hi: usize,
     ahi: usize,
+    /// Position this find invocation started scanning at — the `\G`
+    /// anchor point (end of the previous match).
+    scan_from: usize,
     full: bool,
     nslots: usize,
     conts: Vec<CNode<'a>>,
@@ -2049,6 +2058,13 @@ impl<'a> Bt<'a> {
             }
             Ast::Bol => {
                 if pos == self.lo {
+                    self.kont(cx, pos, caps)
+                } else {
+                    None
+                }
+            }
+            Ast::GAnchor => {
+                if pos == self.scan_from {
                     self.kont(cx, pos, caps)
                 } else {
                     None
@@ -2380,6 +2396,7 @@ fn run_bt(
             lo,
             hi,
             ahi: hi,
+            scan_from: from,
             full,
             nslots,
             conts: vec![CNode::Done],
@@ -2446,6 +2463,7 @@ fn emit(a: &Ast, out: &mut Vec<Inst>) {
         Ast::EolMl(u) => out.push(Inst::EolMl(*u)),
         Ast::EolLenient(u) => out.push(Inst::EolLenient(*u)),
         Ast::EolAbs => out.push(Inst::EolAbs),
+        Ast::GAnchor => out.push(Inst::GAnchor),
         Ast::Class {
             neg,
             items,
@@ -2743,24 +2761,25 @@ impl Rx {
         hi: usize,
         ahi: usize,
         text: &[char],
+        scan_from: usize,
     ) {
         if !seen.insert(pc) {
             return;
         }
         match &insts[pc] {
-            Inst::Jmp(x) => Self::add(insts, caseless, nslots, list, seen, *x, sp, saves, lo, hi, ahi, text),
+            Inst::Jmp(x) => Self::add(insts, caseless, nslots, list, seen, *x, sp, saves, lo, hi, ahi, text, scan_from),
             Inst::Split(x, y) => {
-                Self::add(insts, caseless, nslots, list, seen, *x, sp, saves, lo, hi, ahi, text);
-                Self::add(insts, caseless, nslots, list, seen, *y, sp, saves, lo, hi, ahi, text);
+                Self::add(insts, caseless, nslots, list, seen, *x, sp, saves, lo, hi, ahi, text, scan_from);
+                Self::add(insts, caseless, nslots, list, seen, *y, sp, saves, lo, hi, ahi, text, scan_from);
             }
             Inst::Save(i) => {
                 let mut s = (*saves.clone()).clone();
                 s[*i] = Some(sp);
-                Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, &std::rc::Rc::new(s), lo, hi, ahi, text);
+                Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, &std::rc::Rc::new(s), lo, hi, ahi, text, scan_from);
             }
             Inst::Bol => {
                 if sp == lo {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text, scan_from);
                 }
             }
             Inst::EolLenient(unix) => {
@@ -2780,12 +2799,17 @@ impl Rx {
                         || (rem == 2 && text[sp] == '\r' && text[sp + 1] == '\n')
                 };
                 if eol {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text, scan_from);
+                }
+            }
+            Inst::GAnchor => {
+                if sp == scan_from {
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text, scan_from);
                 }
             }
             Inst::EolAbs => {
                 if sp == ahi {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text, scan_from);
                 }
             }
             Inst::BolMl(unix) => {
@@ -2801,7 +2825,7 @@ impl Rx {
                     is_line_term(text[sp - 1]) && !(text[sp - 1] == '\r' && text[sp] == '\n')
                 };
                 if (sp == lo && sp < ahi) || after_break {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text, scan_from);
                 }
             }
             Inst::EolMl(unix) => {
@@ -2815,7 +2839,7 @@ impl Rx {
                     is_line_term(text[sp]) && !(text[sp] == '\n' && sp > 0 && text[sp - 1] == '\r')
                 };
                 if sp == ahi || before_break {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text, scan_from);
                 }
             }
             Inst::WordB(want) => {
@@ -2823,7 +2847,7 @@ impl Rx {
                 let a = sp > 0 && w(text[sp - 1]);
                 let b = sp < text.len() && w(text[sp]);
                 if (a != b) == *want {
-                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
+                    Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text, scan_from);
                 }
             }
             Inst::Look {
@@ -2856,12 +2880,12 @@ impl Rx {
                             }
                         }
                         let saves = std::rc::Rc::new(merged);
-                        Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, &saves, lo, hi, ahi, text);
+                        Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, &saves, lo, hi, ahi, text, scan_from);
                     }
                     (Some(_), false) => {}
                     (None, true) => {}
                     (None, false) => {
-                        Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text);
+                        Self::add(insts, caseless, nslots, list, seen, pc + 1, sp, saves, lo, hi, ahi, text, scan_from);
                     }
                 }
             }
@@ -2892,6 +2916,7 @@ impl Rx {
         if from > hi {
             return None;
         }
+        let scan_from = from;
         let init: Saves = std::rc::Rc::new(vec![None; nslots]);
         let mut clist: Vec<(usize, Saves)> = Vec::new();
         let mut nlist: Vec<(usize, Saves)> = Vec::new();
@@ -2903,7 +2928,7 @@ impl Rx {
                 // New lowest-priority thread starting at sp. Anchored
                 // searches seed once; find() seeds each position.
                 let mut seen = hashbrown::HashSet::new();
-                Self::add(insts, caseless, nslots, &mut clist, &mut seen, 0, sp, &init, lo, hi, ahi, text);
+                Self::add(insts, caseless, nslots, &mut clist, &mut seen, 0, sp, &init, lo, hi, ahi, text, scan_from);
                 seeded = anchored;
             }
             let mut seen_n = hashbrown::HashSet::new();
@@ -2974,6 +2999,7 @@ impl Rx {
                         hi,
                         ahi,
                         text,
+                        scan_from,
                     );
                 }
             }
