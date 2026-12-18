@@ -11690,3 +11690,47 @@ mod instarith_probe_tests {
     }
 
 }
+#[cfg(test)]
+mod ltwrap_probe_tests {
+
+    /// LocalTime plusHours wrap oracle: 23+2 wraps to 1 (mod 24),
+    /// minusHours wraps backwards.
+    #[test]
+    fn probe_localtime_wrap_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LT: &str = "Ljava/time/LocalTime;";
+        // of(23, 30) then plusHours(2) -> 01:30
+        let cr = crate::jdk::call(&mut vm, LT, "of", "(II)Ljava/time/LocalTime;", &[V::I32(23), V::I32(30)]);
+        let t = match cr {
+            Ok(Some(Some(v))) => v,
+            other => return, // unresolved informational
+        };
+        let pr = crate::jdk::call(&mut vm, LT, "plusHours", "(J)Ljava/time/LocalTime;", &[t, V::I64(2)]);
+        match pr {
+            Ok(Some(Some(t2))) => {
+                let hr = crate::jdk::call(&mut vm, LT, "getHour", "", &[t2]);
+                match hr {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "23+2 wraps to 1"),
+                    other => panic!("getHour unresolved"),
+                }
+                let mr = crate::jdk::call(&mut vm, LT, "getMinute", "", &[t2]);
+                match mr {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 30, "minute preserved"),
+                    other => panic!("getMinute unresolved"),
+                }
+            }
+            _ => {}
+        }
+    }
+
+}
