@@ -59459,3 +59459,12 @@ responses rendering). NETWORK EVIDENCE: live ETAs prove async network
 IO commits to UI in this app — the async-worker wedge is NOT
 universal. Evidence: app-hktransport-search-1a-5d427d0af.png,
 app-hktransport-route-eta-5d427d0af.png.
+
+cont.9102: VERIFIED app.tujice.jergasColombia (app 230) at 3eabb5856 —
+Colombian slang dictionary: menu → Palabras → alphabetized word list
+(A-section slang terms render) → row click EXPANDS inline definition
+accordion ("arrabalero" → "Persona que en su porte o modales da
+muestras de mala educación."). NOTE: row clicks needed the +56px
+hit-frame offset (bottom-ish list rows). Evidence:
+app-jergascolombia-definition-3eabb5856.png. usbDeviceEnumerator/nicotind
+batch-probe caps in /tmp (bp2-*) — unchecked.
