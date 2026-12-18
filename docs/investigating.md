@@ -57633,3 +57633,7 @@ consumption so leniency probes need find().
 cont.8773: defect #263 — Duration.getNano/getSeconds accessors missing
 (java part accessors); added with ms-quantized euclid math consistent
 with the existing toNanosPart lane.
+
+## cont.8768 oeffi PIN — toolbar icon taps never dispatch; network selection + main UI render verified visually
+
+de.schildbach.oeffi (Öffi, top-download transit app): first-boot region picker renders the full network list perfectly (Deutsche Bahn/BVG/VBB logos, correct operator descriptions). clickview "Deutsche Bahn" hit=true registered the selection (moved to "Last used"); on REBOOT the app boots straight into the main interface with "Nearby Stations / Deutsche Bahn" — network selection PERSISTED across restart (more evidence prefs writes sometimes land). Main screen shows "Cannot acquire device location" (no GPS emulation — expected). HOWEVER all toolbar icon taps are dead: the search icon, refresh icon, and hamburger menu never respond to raw-coordinate taps (tried both logical conversions y=29 and y=68; drawer never opened, search UI never appeared). clickview can't target icons (no text). PIN: action-bar/toolbar icon-button touch dispatch gap — same class as the Wikipedia textless-arrow dead end. Live-departure verification blocked behind this. Not counted.
