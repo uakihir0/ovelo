@@ -4819,3 +4819,55 @@ mod albumart_tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
+
+#[cfg(test)]
+mod crud_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// SQLite CRUD oracle: create-table + insert + rawQuery reads the
+    /// row back — column fidelity through the full round trip, the
+    /// contract every Room-based app's persistence leans on.
+    #[test]
+    fn probe_sqlite_crud_roundtrip_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DB: &str = "Landroid/database/sqlite/SQLiteDatabase;";
+        let path = jstr(&mut vm, ":memory:");
+        let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
+        let db = match r0 {
+            Ok(Some(Some(v))) => v,
+            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ct = jstr(&mut vm, "CREATE TABLE t (id INTEGER, name TEXT)");
+        let _ = crate::jdk::call(&mut vm, DB, "execSQL", "(Ljava/lang/String;)V", &[db, ct]);
+        let ins = jstr(&mut vm, "INSERT INTO t VALUES (7, 'seven')");
+        let _ = crate::jdk::call(&mut vm, DB, "execSQL", "(Ljava/lang/String;)V", &[db, ins]);
+        let q = jstr(&mut vm, "SELECT name FROM t WHERE id = 7");
+        let empty = crate::jdk::arr(&mut vm, "Ljava/lang/String;", vec![]);
+        let qr = crate::jdk::call(&mut vm, DB, "rawQuery", "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;", &[db, q, empty]);
+        let cur = match qr {
+            Ok(Some(Some(v))) => v,
+            other => panic!("rawQuery unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        const C: &str = "Landroid/database/Cursor;";
+        let mv = crate::jdk::call(&mut vm, C, "moveToFirst", "()Z", &[cur]);
+        match mv {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "row present"),
+            other => panic!("moveToFirst unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let gs = crate::jdk::call(&mut vm, C, "getString", "(I)Ljava/lang/String;", &[cur, V::I32(0)]);
+        match gs {
+            Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "seven", "column fidelity"),
+            other => panic!("getString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
