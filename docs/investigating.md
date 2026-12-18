@@ -58507,3 +58507,10 @@ string-truncation coverage, both retained.
 - com.gravityplay: live gravity sim renders beautifully (asteroids physics, heart counter ticking down, orb collection counting) BUT input attribution impossible — counters change autonomously, pause-button tap produced no pause. INCONCLUSIVE, not counted.
 - com.stoptheballs: STUNNING render — coastal fortress town, stone balls rolling in, full game loop runs autonomously to game-over with persistent "Results Saved on This Device" record table. BUT game-over screen input dead (restart click no-op) and in-game tap attribution unproven. INCONCLUSIVE — input-wall pin: game-over overlay is exactly the container/dialog-layer class.
 - com.kaeruct.gotosleep: WebView-based sheep game — checkbox toggle inside web content WORKS (input positive) but Start Game link navigation dead — same webview-navigation wedge family as smartcookie.
+
+cont.8964: defect #284 — Calendar.set(y,m,d) never matched its arm: the
+guard read p.len()==4, a signature shape java does not have, so the
+3-arg set fell into the general overload arm which additionally never
+converted wall time through the zone — dates landed a day early in
+positive-offset zones. Both fixed; roll no-carry semantics verified
+(wraps within month, no carry). 163 time-lane tests green.

@@ -1295,8 +1295,11 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                     + s2 * 1000
                     + ms2;
                 set_millis(vm, h, wall - tz_offset_for(vm, h, wall));
-            } else if p.len() == 4 {
-                // set(y, m, d) — local wall time in the calendar's zone.
+            } else if p.len() == 3 {
+                // defect #284: this was len()==4 — a signature shape
+                // that does not exist in java (no 4-arg Calendar.set),
+                // so set(y,m,d) fell through to the general arm which
+                // never converted wall time through the zone.
                 check(vm, 2, i64v(args[2]))?;
                 check(vm, 5, i64v(args[3]))?;
                 let mask = pseudo_get(vm, h, P_CAL_SETMASK).map(i32v).unwrap_or(0);
@@ -1317,14 +1320,14 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 // set(y,m,d,h,mi[,s]) — read through get() so a short
                 // overload can never index past the arg list.
                 let g = |i: usize| args.get(i).map(|v| i64v(*v)).unwrap_or(0);
-                set_millis(
-                    vm,
-                    h,
-                    civil_ms(g(1), g(2) + 1, g(3))
-                        + g(4) * 3_600_000
-                        + g(5) * 60_000
-                        + g(6) * 1000,
-                );
+                // wall time must convert through the zone — the missing
+                // offset made multi-arg set land a day early in positive
+                // zones (same defect family as #284).
+                let wall2 = civil_ms(g(1), g(2) + 1, g(3))
+                    + g(4) * 3_600_000
+                    + g(5) * 60_000
+                    + g(6) * 1000;
+                set_millis(vm, h, wall2 - tz_offset_for(vm, h, wall2));
             }
             Some(None)
         }
@@ -12235,4 +12238,62 @@ mod durar_probe_tests {
         }
     }
 
+}
+
+#[cfg(test)]
+mod calroll_probe_tests {
+
+    /// Calendar.roll oracle: roll does NOT carry into larger fields —
+    /// Jan 31 + roll(DAY_OF_MONTH, 1) wraps to Jan 1 (same month),
+    /// unlike add which would land in February.
+    #[test]
+    fn probe_calendar_roll_nocarry_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CAL: &str = "Ljava/util/GregorianCalendar;";
+        let cal = crate::jdk::host(&mut vm, CAL, crate::value::HostState::Millis(0));
+        let _ = crate::jdk::call(&mut vm, CAL, "<init>", "()V", &[cal]);
+        // set to 2024-01-31 (fields: YEAR=1, MONTH=2 (0-based!), DAY=5)
+        let _ = crate::jdk::call(&mut vm, CAL, "set", "(II)V", &[cal, V::I32(1), V::I32(2024)]);
+        let _ = crate::jdk::call(&mut vm, CAL, "set", "(II)V", &[cal, V::I32(2), V::I32(0)]);
+        let _ = crate::jdk::call(&mut vm, CAL, "set", "(II)V", &[cal, V::I32(5), V::I32(31)]);
+        // roll day-of-month (field 5) by 1 — must wrap within January
+        let _ = crate::jdk::call(&mut vm, CAL, "roll", "(II)V", &[cal, V::I32(5), V::I32(1)]);
+        let day = match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal, V::I32(5)]) {
+            Ok(Some(Some(v))) => crate::jdk::i32v(v),
+            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let month = match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal, V::I32(2)]) {
+            Ok(Some(Some(v))) => crate::jdk::i32v(v),
+            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        assert_eq!((month, day), (0, 1), "roll wraps within month: still January, day 1");
+        // isolation: verify the 3-arg set(III) composition itself — a
+        // fresh calendar set to 2024-03-15 must read those fields back.
+        let cal3 = crate::jdk::host(&mut vm, CAL, crate::value::HostState::Millis(0));
+        let _ = crate::jdk::call(&mut vm, CAL, "<init>", "()V", &[cal3]);
+        let _ = crate::jdk::call(&mut vm, CAL, "set", "(III)V", &[cal3, V::I32(2024), V::I32(2), V::I32(15)]);
+        let y3 = match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal3, V::I32(1)]) {
+            Ok(Some(Some(v))) => crate::jdk::i32v(v),
+            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let m3 = match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal3, V::I32(2)]) {
+            Ok(Some(Some(v))) => crate::jdk::i32v(v),
+            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let d3 = match crate::jdk::call(&mut vm, CAL, "get", "(I)I", &[cal3, V::I32(5)]) {
+            Ok(Some(Some(v))) => crate::jdk::i32v(v),
+            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        assert_eq!((y3, m3, d3), (2024, 2, 15), "set(III) composition round trip");
+    }
 }
