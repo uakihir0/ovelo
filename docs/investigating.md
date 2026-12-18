@@ -58537,3 +58537,7 @@ positive-offset zones. Both fixed; roll no-carry semantics verified
 ## cont.8937 pins — batch negatives 2
 
 - com.gitlab.mudlej.MjPdfReader: onboarding renders perfectly (welcome cards, icons) but NEXT button dead. com.jtmcn.archwiki.viewer: toolbar renders, webview content blank. ca.littlesvr.everyonestimetable: wizard renders, NEXT dead. com.chemistry.admin.chemistrylab: broken squashed layout. eu.veldsoft.vitosha.blackjack: green table renders with Deck:104/104 but buttons squashed-overlapping and DEAL dead.
+
+## cont.8938 pin — no.thanks menu-nav positive / board blank
+
+eu.veldsoft.no.thanks: SINGLE PLAYER GAME click navigates (back arrow appears) but board area blank — veldsoft board-collapse pattern persists.
