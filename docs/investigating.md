@@ -59431,3 +59431,16 @@ coordinates — always add the window origin offset (+620/+131 for the
 standard position) yourself.
 
 cont.9107: xpath true()/false() constants implemented.
+
+cont.9100: VERIFIED com.StudyDesk.app (app 228) at 02581175a — full
+interactive chain: guest-mode entry → 4-step onboarding navigation
+(language chooser, feature intro) → course creation form with typed
+text input ("Biology" rendered in field) → color picker → reminders
+step → main app "Next Up" screen with CORRECT LIVE DATE (Friday 18
+December) and bottom nav Study/Plan/Grades/Timer. Compose-heavy
+onboarding renders with high fidelity (progress dots advance,
+serif typography, red selection borders). Evidence:
+app-studydesk-course-input-02581175a.png, app-studydesk-main-nextup-02581175a.png.
+NOTE: input harness click.py takes GLOBAL coords (logical+620/+131,
+with capture-crop coords needing -32px chrome adjustment) — recorded
+in cont.9099.
