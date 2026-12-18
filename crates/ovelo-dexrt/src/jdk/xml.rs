@@ -5636,3 +5636,27 @@ mod xcref_probe_tests {
         assert_eq!(text, "AB<", "numeric refs and named entities decode: {text:?}");
     }
 }
+
+#[cfg(test)]
+mod xcd_probe_tests {
+
+    /// CDATA boundary oracle: markup inside CDATA is literal text
+    /// (&lt; NOT decoded as markup, entities NOT expanded), and the
+    /// ]]> terminator resumes normal parsing — mixed content preserves
+    /// both segments.
+    #[test]
+    fn probe_cdata_boundary_oracle() {
+        let evs = super::parse_text_xml("<r><![CDATA[a<b>&amp;]]><x/></r>");
+        let text: String = evs
+            .iter()
+            .filter_map(|e| match e {
+                super::TextXmlEvent::Text(t) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(text, "a<b>&amp;", "cdata content literal — no entity expansion: {text:?}");
+        // the trailing element must still parse
+        let has_x = evs.iter().any(|e| matches!(e, super::TextXmlEvent::Start(el) if el.name == "x" || el.qname == "x"));
+        assert!(has_x, "element after cdata parses");
+    }
+}
