@@ -60470,3 +60470,5 @@ remainder at start.plusMonths(totalMonths) after the borrow, not
 end.minusMonths (Jan 31 -> Mar 1 is 1m 1d, and Jan 31 -> Feb 29
 degenerates to 29 days, both java-exact). Reverse direction signs
 verified.
+
+cont.9235: LocalDate.plusMonths leap clamp verified end-to-end.

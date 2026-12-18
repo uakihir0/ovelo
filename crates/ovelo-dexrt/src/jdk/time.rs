@@ -13346,3 +13346,42 @@ mod pbtw2_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ldpm_probe_tests {
+
+    /// LocalDate.plusMonths oracle: Jan 31 + 1 month = Feb 29 in a
+    /// leap year — the clamping contract of calendar arithmetic.
+    #[test]
+    fn probe_localdate_plusmonths_clamp_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        let r = crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(2024), V::I32(1), V::I32(31)]);
+        let d = match r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let p = crate::jdk::call(&mut vm, LD, "plusMonths", "(J)Ljava/time/LocalDate;", &[d, V::I64(1)]);
+        let d2 = match p {
+            Ok(Some(Some(v))) => v,
+            other => panic!("plusMonths unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        for (m, want) in [("getMonthValue", 2), ("getDayOfMonth", 29)] {
+            let g = crate::jdk::call(&mut vm, LD, m, "()I", &[d2]);
+            match g {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "{m}"),
+                other => panic!("{m} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
