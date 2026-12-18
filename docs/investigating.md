@@ -58066,3 +58066,5 @@ cont.8887: SimpleDateFormat roundtrip oracle pin.
 cont.8888: LocalDateTime minute rollover oracle pin.
 
 cont.8889: java identifier oracle pin.
+
+cont.8890: charAt boundary oracle pin.
