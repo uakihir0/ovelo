@@ -58516,3 +58516,8 @@ string-truncation coverage, both retained.
 
 - cos.premy.mines (Mines 3D): menu START click WORKS, game boots with correct grid render, timer wall-clock live (2.052→15.859). BUT grid cell taps never register — board input dead (menu-level clicks fine). Partial, not counted.
 - de.tobiasbielefeld.solitaire (Simple Solitaire Collection, popular): game select screen renders BUT every card/button bitmap shows black "ERROR" text on green — bitmap decode failure for the game's card spritesheet assets. High-value decode pin (large popular app).
+
+## cont.8935 pins — joeld.minesweeper COMPOSE INPUT POSITIVE / render negative (important evidence)
+
+- com.joeld.minesweeper: difficulty menu click WORKS (Easy New Game → game screen). Board renders as solid tan block (no gridlines/cells visible — compose canvas render defect). BUT board tap STARTS THE TIMER (0s→1s) — the game's first-click timer logic fired, proving input reaches the compose board hit region. CONTRADICTS the 'compose input always dies' assumption: compose pointer input partially works; the failure is canvas cell rendering. Not counted (unplayable visually).
+- net.sourceforge.solitaire_cg: boots to empty dark table, timer live (0:11), cards never render — same bitmap/asset class as tobiasbielefeld ERROR cards.
