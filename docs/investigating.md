@@ -60334,3 +60334,17 @@ cont.9204 — regression sweep PASS post-clippy-wave: yatoo/voyager/
 onespend/superproductivity/opensecretsanta all boot with content.
 (First sweep used wrong package names — 449742-byte captures are the
 PKG_INVALID signature, not a regression.)
+
+cont.9205 — countforme freeze REFINED (correcting the rAF pin):
+countforme does NOT use rAF for its countdown — grep of its assets
+shows cdTicker = setInterval(cdTick, 250). Freeze reproduces on
+current main (READY 10 frozen across 3s, two identical captures).
+Since plungetracker's setInterval ticks fine, the divergence is NOT
+rAF-vs-setInterval. New hypothesis: the tick is gated on
+`running.length` and the START handler's audio pipeline
+(AudioContext decodeAudioData/resume promise) never resolves in the
+overlay WKWebView — the phases never enter `running`, so the
+setInterval is never even installed. Lane probe: evaluate
+`window.AudioContext` state + whether any setInterval callbacks fire
+in a page after a synthetic click (user-activation state after
+CGEvent injection is the prime suspect for audio resume gating).
