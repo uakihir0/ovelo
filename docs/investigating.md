@@ -60244,3 +60244,7 @@ the hit-frame wedge); skillapp coachmark overlay doesn't advance on
 tap (markor family); audioanchor FAB same unreachable-bottom family;
 jsonlist/wikianime blank boots; solitaire_cg/andstatus.2048 blank
 game surfaces. All pinned for lane retests.
+
+cont.9198: map.of probe collided — removed.
+
+cont.9199: compat.md snapshot updated — 3460 tests, 294 defects.

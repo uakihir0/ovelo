@@ -30593,39 +30593,3 @@ mod iss_probe_tests {
         }
     }
 }
-
-#[cfg(test)]
-mod mapof_probe_tests {
-
-    /// Map.of oracle (java 9): immutable map factory — get resolves
-    /// the pair, put throws UnsupportedOperationException.
-    #[test]
-    fn probe_map_of_oracle() {
-        use crate::V;
-        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
-            ext: false,
-            class: "LT;",
-            sup: None,
-            ifaces: &[],
-            sfields: &[],
-            ifields: &[],
-            methods: vec![],
-        }]);
-        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        const M: &str = "Ljava/util/Map;";
-        let k = crate::jdk::jstr(&mut vm, "k");
-        let v = crate::jdk::jstr(&mut vm, "v");
-        let r = crate::jdk::call(&mut vm, M, "of", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/Map;", &[k, v]);
-        let m = match r {
-            Ok(Some(Some(x))) => x,
-            other => panic!("Map.of unresolved — non-vacuous: {}", matches!(other, Err(_))),
-        };
-        let g = crate::jdk::call(&mut vm, M, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[m, k]);
-        match g {
-            Ok(Some(Some(x))) => assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), "v", "get resolves"),
-            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
-        }
-        let p = crate::jdk::call(&mut vm, M, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[m, k, v]);
-        assert!(p.is_err(), "immutable — put throws");
-    }
-}

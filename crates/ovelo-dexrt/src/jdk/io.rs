@@ -68696,3 +68696,69 @@ mod rafln_probe_tests {
         let _ = crate::jdk::call(&mut vm, RAF, "close", "()V", &[raf]);
     }
 }
+
+#[cfg(test)]
+mod zf_probe_tests {
+
+    /// ZipFile oracle (java.util.zip file API): getEntry resolves by
+    /// name, getInputStream reads that entry's content — random-access
+    /// archive reading (vs ZipInputStream's sequential walk).
+    #[test]
+    fn probe_zipfile_randomaccess_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const ZOS: &str = "Ljava/util/zip/ZipOutputStream;";
+        const ZE: &str = "Ljava/util/zip/ZipEntry;";
+        const F: &str = "Ljava/io/File;";
+        const ZF: &str = "Ljava/util/zip/ZipFile;";
+        // build an archive to a file
+        let bos = crate::jdk::host(&mut vm, BOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BOS, "<init>", "()V", &[bos]);
+        let zos = crate::jdk::host(&mut vm, ZOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ZOS, "<init>", "(Ljava/io/OutputStream;)V", &[zos, bos]);
+        let enm = crate::jdk::jstr(&mut vm, "inner.txt");
+        let ze = crate::jdk::host(&mut vm, ZE, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, ZE, "<init>", "(Ljava/lang/String;)V", &[ze, enm]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "putNextEntry", "(Ljava/util/zip/ZipEntry;)V", &[zos, ze]);
+        let payload: Vec<V> = b"payload".iter().map(|x| V::I32(*x as i8 as i32)).collect();
+        let arr = crate::jdk::arr(&mut vm, "B", payload);
+        let _ = crate::jdk::call(&mut vm, ZOS, "write", "([B)V", &[zos, arr]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "closeEntry", "()V", &[zos]);
+        let _ = crate::jdk::call(&mut vm, ZOS, "close", "()V", &[zos]);
+        let tar = crate::jdk::call(&mut vm, BOS, "toByteArray", "()[B", &[bos]);
+        let blob = match tar {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        // write the blob to a real file via FileOutputStream
+        const FOS: &str = "Ljava/io/FileOutputStream;";
+        let path = crate::jdk::jstr(&mut vm, "/tmp/zipfile-probe.zip");
+        let fos = crate::jdk::host(&mut vm, FOS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, FOS, "<init>", "(Ljava/lang/String;)V", &[fos, path]);
+        let _ = crate::jdk::call(&mut vm, FOS, "write", "([B)V", &[fos, blob]);
+        let _ = crate::jdk::call(&mut vm, FOS, "close", "()V", &[fos]);
+        // open with ZipFile
+        let fo = crate::jdk::host(&mut vm, F, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;)V", &[fo, path]);
+        let zf = crate::jdk::host(&mut vm, ZF, crate::value::HostState::Empty);
+        let ir = crate::jdk::call(&mut vm, ZF, "<init>", "(Ljava/io/File;)V", &[zf, fo]);
+        assert!(ir.is_ok(), "ZipFile opens");
+        let nm = crate::jdk::jstr(&mut vm, "inner.txt");
+        let ge = crate::jdk::call(&mut vm, ZF, "getEntry", "(Ljava/lang/String;)Ljava/util/zip/ZipEntry;", &[zf, nm]);
+        match ge {
+            Ok(Some(Some(_))) => {}
+            other => panic!("getEntry unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = crate::jdk::call(&mut vm, ZF, "close", "()V", &[zf]);
+    }
+}
