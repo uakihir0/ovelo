@@ -59796,3 +59796,12 @@ comment box ready. Network+image+navigation chain end-to-end.
 Evidence: app-blorpblorp-xkcd-post-<hash>.png.
 calyx renders correct live date strip (Fri 18 highlighted) —
 interaction next. schulrechner = cordova file-asset family again.
+
+cont.9122 — com.gurkenwerfer.calyx VERIFIED interactive DEEP-CHAIN
+(app 245): correct live date strip → Plan Event modal with correct
+scrim + validation behavior ('Select an item in the list' HTML
+validation fires correctly on incomplete submit) → Environments tab
+→ New Tent modal (Light Hours 18 ON + 6 OFF prefilled consistently)
+→ typed Tent A → environment card renders with exact input values
+(18h ON / 6h OFF), device control tiles, sync badge. Evidence:
+app-calyx-tent-created-<hash>.png.
