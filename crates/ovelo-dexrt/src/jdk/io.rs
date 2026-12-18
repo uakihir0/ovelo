@@ -31888,6 +31888,21 @@ fn zip_entry_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         pseudo_set(vm, h_of(args[0]), key, args.get(1).copied().unwrap_or(V::I64(0)));
         return Some(None);
     }
+    // defect #289: comment round-trip — same pre-extraction reasoning
+    // as #287: constructed entries never reach the state match.
+    if name == "setComment" {
+        pseudo_set(
+            vm,
+            h_of(args[0]),
+            u32::MAX - 5498,
+            args.get(1).copied().unwrap_or(V::Ref(0)),
+        );
+        return Some(None);
+    }
+    if name == "getComment" {
+        let cur = pseudo_get(vm, h_of(args[0]), u32::MAX - 5498).unwrap_or(V::Ref(0));
+        return Some(Some(cur));
+    }
     // defect #287: setTime must land BEFORE the archive-state
     // extraction — constructed entries never carry ZipEntry state, and
     // the arm below once dropped the value entirely. Store raw millis
@@ -67521,6 +67536,39 @@ mod zedir_probe_tests {
         match r {
             Some(Some(v)) => assert_eq!(crate::jdk::i32v(v), 1, "slash-terminated constructed entry is a directory"),
             other => panic!("isDirectory unresolved — non-vacuous: {:?}", other.is_some()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod zecmt_probe_tests {
+
+    /// Constructed-ZipEntry comment oracle: setComment/getComment
+    /// round-trips — same trap family audit continuing.
+    #[test]
+    fn probe_zipentry_comment_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let nm = crate::jdk::jstr(&mut vm, "c.bin");
+        let ze = vm.alloc_host("Ljava/util/zip/ZipEntry;", crate::value::HostState::Empty);
+        super::zip_entry_call(&mut vm, "<init>", &[V::Ref(ze), nm]);
+        let cm = crate::jdk::jstr(&mut vm, "hello-comment");
+        super::zip_entry_call(&mut vm, "setComment", &[V::Ref(ze), cm]);
+        let r = super::zip_entry_call(&mut vm, "getComment", &[V::Ref(ze)]);
+        match r {
+            Some(Some(v)) => {
+                assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "hello-comment", "comment round trips");
+            }
+            other => panic!("getComment unresolved — non-vacuous: {:?}", other.is_some()),
         }
     }
 }

@@ -58891,3 +58891,8 @@ were correct). Now derives from the constructor-captured name.
 ## cont.8984 VERIFIED 217 — com.quaap.computationaldemonology: math visualization launches + animates
 
 Computational Demonology: intro renders fully → PROTECT (bottom-anchored, +56 shifted hit) launches the 'Rosencraft toroidal sequence' — glowing toroidal ring render + streaming formula text with unicode/scientific-notation glyphs; frame-pair comparison confirms LIVE ANIMATION. Input→math-sequence→continuous-render chain verified.
+
+cont.9002: defect #289 — ZipEntry.setComment/getComment never round
+tripped (no entry-level lane existed — the existing comment arms are
+ARCHIVE-level EOCD concerns, a different contract). Entry-level
+pre-extraction pseudo lane added.
