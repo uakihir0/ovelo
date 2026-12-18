@@ -30825,3 +30825,45 @@ mod freq_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dsj_probe_tests {
+
+    /// Collections.disjoint oracle: true when no common element, false
+    /// when any overlaps — set-relation contract.
+    #[test]
+    fn probe_collections_disjoint_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const C: &str = "Ljava/util/Collections;";
+        let mk = |vm: &mut crate::Vm, items: &[&str]| -> V {
+            let vals: Vec<V> = items.iter().map(|t| crate::jdk::jstr(vm, t)).collect();
+            let l = crate::jdk::host(vm, AL, crate::value::HostState::List(vals));
+            let _ = crate::jdk::call(vm, AL, "<init>", "()V", &[l]);
+            l
+        };
+        let a = mk(&mut vm, &["x", "y"]);
+        let b = mk(&mut vm, &["z"]);
+        let c2 = mk(&mut vm, &["x"]);
+        let r1 = crate::jdk::call(&mut vm, C, "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[a, b]);
+        match r1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "no overlap disjoint"),
+            other => panic!("disjoint unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let r2 = crate::jdk::call(&mut vm, C, "disjoint", "(Ljava/util/Collection;Ljava/util/Collection;)Z", &[a, c2]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "overlap not disjoint"),
+            other => panic!("disjoint unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

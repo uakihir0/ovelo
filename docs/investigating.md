@@ -60412,3 +60412,5 @@ cont.9218: Map.getOrDefault verified — stored wins, default on miss.
 cont.9219: objects hashcode probe collided with a 3-probe cluster — removed.
 
 cont.9220: Objects.equals null-safe matrix verified.
+
+cont.9221: Collections.frequency count verified.
