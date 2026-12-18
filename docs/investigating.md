@@ -58751,3 +58751,7 @@ recknoningskills: repeated drags DO walk the viewpager page-by-page despite froz
 ## cont.8963 VERIFIED 209 — org.secuso.privacyfriendlydicer: full dice-roll chain with correct arithmetic
 
 First secuso app fully beaten: onboarding completed via swipe-walk + shifted OKAY click. Main screen fully renders (dice, ROLL button, sum). ROLL THE DICE click re-rolls: first state 1,3,6,3,6 Sum:19 correct; after click 5,1,4,4,6 **Sum:20 correct** — input→RNG→pip-render→sum arithmetic chain fully verified, pip layouts correct. Honest notes: "Number of dice: 56" label is a slider artifact (actual dice 5), toolbar/mdrawer white-on-white invisible but that's non-core. Technique unlock: the swipe-walk+shifted-OKAY onboarding bypass now applies to ALL secuso privacyfriendly apps.
+
+## cont.8964 VERIFIED 210 — org.secuso.privacyfriendlyyahtzeedicer: full yahtzee state machine
+
+Onboarding bypassed again via swipe-walk+shifted-OKAY. Main game renders (5 dice correct pips, Round counter). ROLL clicks advance the FULL yahtzee state machine correctly: each click re-rolls dice (4,4,2,5,2 correct pip layouts), Round increments 1→3 across exactly three rolls, then "Final result" state appears and button relabels to NEW ROUND — the 3-roll yahtzee rule implemented correctly end-to-end. Input→RNG→state-machine→render chain verified.
