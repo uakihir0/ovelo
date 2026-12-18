@@ -3068,7 +3068,7 @@ impl<'a> Bt<'a> {
                         } else if (0x11a8..=0x11ff).contains(&u) || (0xd7cb..=0xd7fb).contains(&u) {
                             3 // T
                         } else if (0xac00..=0xd7a3).contains(&u) {
-                            if (u - 0xac00) % 28 == 0 { 4 } else { 5 } // LV / LVT
+                            if (u - 0xac00).is_multiple_of(28) { 4 } else { 5 } // LV / LVT
                         } else {
                             0
                         }
@@ -3186,7 +3186,7 @@ impl<'a> Bt<'a> {
                                 || (0x11a84..=0x11a89).contains(&u)
                                 || u == 0x11d46
                         }
-                        let mut saw_extpict = is_extpict(c);
+                        let saw_extpict = is_extpict(c);
                         let prepend_glue = is_prepend(c);
                         let mut absorbed_base = !prepend_glue;
                         while end < self.hi && !is_control(c) {
