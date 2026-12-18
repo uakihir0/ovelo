@@ -12671,6 +12671,12 @@ fn pattern_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                 if flags & 1 != 0 {
                     chars.push('d'); // UNIX_LINES
                 }
+                if flags & 64 != 0 {
+                    chars.push('u'); // UNICODE_CASE
+                }
+                if flags & 4 != 0 {
+                    chars.push('x'); // COMMENTS
+                }
                 if !chars.is_empty() {
                     prefix = format!("(?{chars})");
                 }

@@ -603,6 +603,11 @@ struct Parser<'a> {
     /// and `#` starts a comment to end-of-line, EXCEPT inside char
     /// classes (which scan raw).
     fs: bool,
+    /// UNICODE_CASE `(?u)` — once `(?i)` is active, folding widens
+    /// from ASCII pairs to the unicode simple case-fold closure
+    /// (Kelvin sign ↔ k, greek/cyrillic cases). Alone it changes
+    /// nothing, matching java.
+    uni: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -627,6 +632,54 @@ impl<'a> Parser<'a> {
     /// letters become a two-member class, everything else stays a
     /// plain char (matching the runtime's ASCII-fold approximation).
     fn lit_char(&self, c: char) -> Ast {
+        if self.ci && self.uni && c.is_alphabetic() {
+            // `(?iu)` unicode simple case folding: emit the full fold
+            // closure — the char plus its single-char upper/lower
+            // mappings (multi-char expansions like ß→SS are excluded
+            // per java, but inverse single-char mappings ARE part of
+            // the closure: Kelvin sign K folds with k because
+            // k.to_uppercase in the simple-fold table maps there).
+            let mut members: Vec<char> = vec![c];
+            for mapped in [c.to_uppercase().next(), c.to_lowercase().next()].into_iter().flatten() {
+                if !members.contains(&mapped) {
+                    members.push(mapped);
+                }
+            }
+            // inverse closure: java's simple-fold table equates a few
+            // singletons with ascii letters — Kelvin sign with k/K,
+            // Angstrom with a/A, long s with s/S.
+            for (plain, special) in [
+                ('k', '\u{212A}'), ('K', '\u{212A}'),
+                ('a', '\u{212B}'), ('A', '\u{212B}'),
+                ('s', '\u{17F}'), ('S', '\u{17F}'),
+            ] {
+                if c == plain && !members.contains(&special) {
+                    members.push(special);
+                }
+                if c == special && !members.contains(&plain) {
+                    members.push(plain);
+                }
+            }
+            // three-way folds: greek sigma σ/ς/Σ fold together in java
+            // (final sigma ς shares the simple-fold class).
+            for (x, y) in [('\u{3C3}', '\u{3C2}'), ('\u{3A3}', '\u{3C2}')] {
+                if c == x && !members.contains(&y) {
+                    members.push(y);
+                }
+                if c == y && !members.contains(&x) {
+                    members.push(x);
+                }
+            }
+            if members.len() > 1 {
+                return Ast::Class {
+                    neg: false,
+                    items: members.into_iter().map(ClassItem::Char).collect(),
+                    intersect: Vec::new(),
+                    ci: true,
+                };
+            }
+            return Ast::Char(c);
+        }
         if self.ci && c.is_ascii_alphabetic() {
             // java's plain `(?i)` folds ASCII pairs only — and even
             // `(?iu)` never expands multi-char mappings like ß→SS.
@@ -728,6 +781,7 @@ impl<'a> Parser<'a> {
         let mut ml_delta: Option<bool> = None;
         let mut unix_delta: Option<bool> = None;
         let mut fs_delta: Option<bool> = None;
+        let mut uni_delta: Option<bool> = None;
         loop {
             match self.peek() {
                 Some('i') => {
@@ -752,6 +806,7 @@ impl<'a> Parser<'a> {
                 }
                 Some('u') => {
                     saw = true;
+                    uni_delta = Some(!negate);
                     self.i += 1;
                 }
                 Some('x') => {
@@ -779,6 +834,9 @@ impl<'a> Parser<'a> {
                     }
                     if let Some(v) = fs_delta {
                         self.fs = v;
+                    }
+                    if let Some(v) = uni_delta {
+                        self.uni = v;
                     }
                     return true;
                 }
@@ -915,6 +973,7 @@ impl<'a> Parser<'a> {
                     let mut ml_delta: Option<bool> = None;
                     let mut dotall_delta: Option<bool> = None;
                     let mut unix_delta: Option<bool> = None;
+                    let mut uni_delta: Option<bool> = None;
                     let mut flags_ok = false;
                     let mut j = self.i;
                     let mut saw_flag = false;
@@ -963,7 +1022,7 @@ impl<'a> Parser<'a> {
                     }
                     if flags_ok {
                         self.i = j;
-                        let outer = (self.ci, self.ml, self.dotall, self.unix, self.fs);
+                        let outer = (self.ci, self.ml, self.dotall, self.unix, self.fs, self.uni);
                         if let Some(v) = ci_delta {
                             self.ci = v;
                         }
@@ -979,8 +1038,11 @@ impl<'a> Parser<'a> {
                         if let Some(v) = fs_delta {
                             self.fs = v;
                         }
+                        if let Some(v) = uni_delta {
+                            self.uni = v;
+                        }
                         let inner = self.parse_alt()?;
-                        (self.ci, self.ml, self.dotall, self.unix, self.fs) = outer;
+                        (self.ci, self.ml, self.dotall, self.unix, self.fs, self.uni) = outer;
                         if !self.eat(')') {
                             return Err("unclosed (?flags:)".into());
                         }
@@ -2833,6 +2895,7 @@ impl Rx {
         let mut ml = false;
         let mut dotall = false;
         let mut unix = false;
+        let mut unicode_case = false;
         let mut rest = pat;
         while let Some(inner) = rest.strip_prefix("(?") {
             let end = match inner.find(')') {
@@ -2857,6 +2920,9 @@ impl Rx {
             if flags.contains('d') {
                 unix = true;
             }
+            if flags.contains('u') {
+                unicode_case = true;
+            }
             rest = &inner[end + 1..];
         }
         let chars: Vec<char> = rest.chars().collect();
@@ -2871,6 +2937,7 @@ impl Rx {
             dotall,
             unix,
             fs: false,
+            uni: unicode_case,
         };
         let ast = p.parse_alt()?;
         if p.i < chars.len() {
@@ -4870,4 +4937,28 @@ mod tests {
         assert_eq!(m[5], Some(5));
     }
 
+}
+
+#[cfg(test)]
+mod unicase_probe_tests {
+
+    /// (?iu) unicode-case oracle: Kelvin sign folds with k, ASCII-only
+    /// default refuses it, greek three-way sigma folds — java
+    /// UNICODE_CASE semantics for international text.
+    #[test]
+    fn probe_unicode_casefold_oracle() {
+        // (?iu)k matches KELVIN SIGN
+        let rx = super::Rx::compile("(?iu)k").expect("compile");
+        assert!(rx.matches(&['\u{212A}'], 0, 1).is_some(), "kelvin folds with k under (?iu)");
+        // plain (?i)k does NOT — ASCII-only default
+        let rx2 = super::Rx::compile("(?i)k").expect("compile");
+        assert!(rx2.matches(&['\u{212A}'], 0, 1).is_none(), "plain (?i) is ASCII-only");
+        // (?u) alone without (?i) changes nothing
+        let rx3 = super::Rx::compile("(?u)k").expect("compile");
+        assert!(rx3.matches(&['K'], 0, 1).is_none(), "(?u) alone never folds");
+        // greek sigma three-way: final sigma matches under (?iu)σ
+        let rx4 = super::Rx::compile("(?iu)\u{3C3}").expect("compile");
+        assert!(rx4.matches(&['\u{3C2}'], 0, 1).is_some(), "final sigma folds with sigma");
+        assert!(rx4.matches(&['\u{3A3}'], 0, 1).is_some(), "capital sigma folds with sigma");
+    }
 }

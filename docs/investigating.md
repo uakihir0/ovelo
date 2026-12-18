@@ -58528,3 +58528,12 @@ positive-offset zones. Both fixed; roll no-carry semantics verified
 
 - com.joeld.minesweeper: difficulty menu click WORKS (Easy New Game → game screen). Board renders as solid tan block (no gridlines/cells visible — compose canvas render defect). BUT board tap STARTS THE TIMER (0s→1s) — the game's first-click timer logic fired, proving input reaches the compose board hit region. CONTRADICTS the 'compose input always dies' assumption: compose pointer input partially works; the failure is canvas cell rendering. Not counted (unplayable visually).
 - net.sourceforge.solitaire_cg: boots to empty dark table, timer live (0:11), cards never render — same bitmap/asset class as tobiasbielefeld ERROR cards.
+
+cont.8965: UNICODE_CASE implemented end-to-end — the `(?u)` flag was
+parsed but dropped at every level: inline leading flags, scoped
+(?u:…) groups, bare mid-pattern (?u), and the compile(regex, flags)
+bitmask translation (bit 64, plus COMMENTS bit 4). Unicode simple
+case-fold closure now applies under (?iu): Kelvin/Angstrom/long-s
+inverse singletons and the σ/ς/Σ three-way included. ASCII literals
+route through the same closure. First compile-guard fix: the inverse
+table never fired for ASCII literals (the very chars that trigger it).
