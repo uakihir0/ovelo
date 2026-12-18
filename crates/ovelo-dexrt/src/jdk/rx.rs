@@ -5349,3 +5349,22 @@ mod scriptp_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ublock_probe_tests {
+
+    /// Unicode block class oracle matrix: \\p{InGreek} matches greek
+    /// letters but not latin — block-scoped classes for script-aware
+    /// tokenizing.
+    #[test]
+    fn probe_unicode_block_matrix_oracle() {
+        use crate::jdk::rx::Rx;
+        let rx = match Rx::compile("\\p{InGreek}+") {
+            Ok(r) => r,
+            Err(e) => panic!("block class compiles: {e}"),
+        };
+        let t: Vec<char> = "αβa".chars().collect();
+        let m = rx.find(&t, 0, 0, t.len()).expect("match");
+        assert_eq!(m[1].unwrap_or(0) - m[0].unwrap_or(0), 2, "greek block excludes latin");
+    }
+}

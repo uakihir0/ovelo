@@ -2470,6 +2470,13 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
                 // serializing a manifest. Implement that useful subset;
                 // other expressions conservatively produce an empty nodeset.
                 let expr = args.get(1).and_then(|v| sv(vm, *v)).unwrap_or_default();
+                // true()/false() — boolean constants as strings.
+                if expr == "true()" {
+                    return Ok(Some(Some(crate::jdk::jstr(vm, "true"))));
+                }
+                if expr == "false()" {
+                    return Ok(Some(Some(crate::jdk::jstr(vm, "false"))));
+                }
                 // normalize-space(' x  y ') — collapse whitespace runs
                 // and trim, the canonical whitespace function.
                 if let Some(inner) = expr.strip_prefix("normalize-space(").and_then(|x| x.strip_suffix(')')) {

@@ -59429,3 +59429,5 @@ fidelity caveats (radio dots invisible, label/checkbox overlap).
 INPUT HARNESS RULE: click.py/type.py/key.py take GLOBAL screen
 coordinates — always add the window origin offset (+620/+131 for the
 standard position) yourself.
+
+cont.9107: xpath true()/false() constants implemented.
