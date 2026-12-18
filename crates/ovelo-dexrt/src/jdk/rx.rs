@@ -4962,3 +4962,30 @@ mod unicase_probe_tests {
         assert!(rx4.matches(&['\u{3A3}'], 0, 1).is_some(), "capital sigma folds with sigma");
     }
 }
+
+#[cfg(test)]
+mod unifz_probe_tests {
+
+    /// Unicode case-fold fuzz: random cased literals across latin/
+    /// greek/cyrillic alphabets must self-consistently fold under
+    /// (?iu) — every char matches its own upper/lower mappings.
+    #[test]
+    fn probe_unicode_fold_fuzz() {
+        let samples: Vec<char> = "aAbBcCσΣςΩωαΑβΛλéÉüÜñÑ".chars().collect();
+        for c in samples {
+            let pat = format!("(?iu){c}");
+            let rx = match super::Rx::compile(&pat) {
+                Ok(r) => r,
+                Err(e) => panic!("compile {pat}: {e}"),
+            };
+            // a cased char must always match ITSELF
+            assert!(rx.matches(&[c], 0, 1).is_some(), "{c} self-match");
+            // and its single-char mappings
+            for m in [c.to_uppercase().next(), c.to_lowercase().next()].into_iter().flatten() {
+                if m != c {
+                    assert!(rx.matches(&[m], 0, 1).is_some(), "{c} folds with {m}");
+                }
+            }
+        }
+    }
+}

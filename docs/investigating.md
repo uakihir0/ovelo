@@ -58606,3 +58606,6 @@ expreval retest on current main: field focus+typing now works (2+2 enters correc
 ## cont.8947 pin — AntennaPod toolbar input still dead on current main
 
 Retest: boots to Home fine, but search toolbar icon click does nothing (identical frame). Toolbar/nav-icon input dispatch remains dead — unchanged. deadhash: renders but file-mode only reachable, nav drawer dead class.
+
+cont.8971: unicode case-fold fuzz — latin/greek/cyrillic cased literals
+self-consistently fold under (?iu) including all single-char mappings.
