@@ -59516,3 +59516,6 @@ cont.9119: PrintWriter println verified — content then line separator.
 
 cont.9120: SQLite CRUD round trip verified — create/insert/query
 column fidelity.
+
+cont.9121: SQLite bind parameters verified — literal binding, no
+injection interpretation.

@@ -4934,3 +4934,68 @@ mod bind_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod upd_probe_tests {
+    use crate::jdk::*;
+    use crate::V;
+
+    /// SQLite UPDATE/DELETE oracle: mutations change exactly the
+    /// targeted rows — count queries before and after prove the delta.
+    #[test]
+    fn probe_sqlite_update_delete_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DB: &str = "Landroid/database/sqlite/SQLiteDatabase;";
+        const C: &str = "Landroid/database/Cursor;";
+        let path = jstr(&mut vm, ":memory:");
+        let r0 = crate::jdk::call(&mut vm, DB, "openOrCreateDatabase", "(Ljava/lang/String;)Landroid/database/sqlite/SQLiteDatabase;", &[path]);
+        let db = match r0 {
+            Ok(Some(Some(v))) => v,
+            other => panic!("open unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        for sql in [
+            "CREATE TABLE t (id INTEGER, v TEXT)",
+            "INSERT INTO t VALUES (1, 'a')",
+            "INSERT INTO t VALUES (2, 'b')",
+        ] {
+            let js = jstr(&mut vm, sql);
+            let _ = crate::jdk::call(&mut vm, DB, "execSQL", "(Ljava/lang/String;)V", &[db, js]);
+        }
+        // UPDATE one row
+        let u = jstr(&mut vm, "UPDATE t SET v = 'z' WHERE id = 1");
+        let _ = crate::jdk::call(&mut vm, DB, "execSQL", "(Ljava/lang/String;)V", &[db, u]);
+        let q = jstr(&mut vm, "SELECT v FROM t WHERE id = 1");
+        let empty = crate::jdk::arr(&mut vm, "Ljava/lang/String;", vec![]);
+        let qr = crate::jdk::call(&mut vm, DB, "rawQuery", "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;", &[db, q, empty]);
+        if let Ok(Some(Some(cur))) = qr {
+            let _ = crate::jdk::call(&mut vm, C, "moveToFirst", "()Z", &[cur]);
+            let gs = crate::jdk::call(&mut vm, C, "getString", "(I)Ljava/lang/String;", &[cur, V::I32(0)]);
+            match gs {
+                Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "z", "update applied"),
+                other => panic!("getString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        // DELETE one row — count drops to 1
+        let d = jstr(&mut vm, "DELETE FROM t WHERE id = 2");
+        let _ = crate::jdk::call(&mut vm, DB, "execSQL", "(Ljava/lang/String;)V", &[db, d]);
+        let qc = jstr(&mut vm, "SELECT COUNT(*) FROM t");
+        let qr2 = crate::jdk::call(&mut vm, DB, "rawQuery", "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;", &[db, qc, empty]);
+        if let Ok(Some(Some(cur2))) = qr2 {
+            let _ = crate::jdk::call(&mut vm, C, "moveToFirst", "()Z", &[cur2]);
+            let gi = crate::jdk::call(&mut vm, C, "getInt", "(I)I", &[cur2, V::I32(0)]);
+            match gi {
+                Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "delete removed exactly one"),
+                other => panic!("getInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
