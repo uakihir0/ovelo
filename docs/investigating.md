@@ -60873,3 +60873,5 @@ cont.9381: Scanner typed int-scanning verified.
 cont.9382: writeUTF/readUTF roundtrip fuzz landed (25 rounds incl NUL/astral CESU-8 edges). No defects.
 
 cont.9383: CHM null key+value rejection verified.
+
+cont.9384: Hashtable null rejection verified.

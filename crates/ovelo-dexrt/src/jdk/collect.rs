@@ -31588,3 +31588,34 @@ mod chmnull_probe_tests {
         assert!(r2.is_err(), "null value throws");
     }
 }
+
+#[cfg(test)]
+mod htnull_probe_tests {
+
+    /// Hashtable oracle: null key/value throw like CHM (the legacy
+    /// synchronized map shares the no-null contract).
+    #[test]
+    fn probe_hashtable_null_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HT: &str = "Ljava/util/Hashtable;";
+        let ht = crate::jdk::host(&mut vm, HT, crate::value::HostState::Map(vec![]));
+        let cr = crate::jdk::call(&mut vm, HT, "<init>", "()V", &[ht]);
+        assert!(cr.is_ok(), "constructs");
+        let jv = crate::jdk::jstr(&mut vm, "v");
+        let r1 = crate::jdk::call(&mut vm, HT, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[ht, V::Ref(0), jv]);
+        assert!(r1.is_err(), "null key throws");
+        let jk = crate::jdk::jstr(&mut vm, "k");
+        let r2 = crate::jdk::call(&mut vm, HT, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[ht, jk, V::Ref(0)]);
+        assert!(r2.is_err(), "null value throws");
+    }
+}
