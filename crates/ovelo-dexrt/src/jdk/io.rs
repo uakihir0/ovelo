@@ -7163,7 +7163,17 @@ fn print_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Optio
             // (3 frame entries) as the locale overload and treated the
             // array itself as the format string.
             let (fmt, flat) = fmt_unpack(vm, args);
-            let t = simple_format(vm, &fmt, &flat)?;
+            // printf(locale, fmt, args) — thread the locale decimal
+            // separator like String.format does (defect #313 family).
+            let dec_sep = if sig.starts_with("(Ljava/util/Locale;") {
+                match args.get(1).copied() {
+                    Some(V::Ref(h)) if h != 0 => locale_dec_sep(vm, h),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let t = simple_format_impl_sep(vm, &fmt, &flat, dec_sep)?;
             if !push_strbuf(vm, h_of(args[0]), &t) {
                 eprint!("{t}");
             }
@@ -23675,6 +23685,22 @@ pub(crate) fn current_locale_tag() -> String {
         .lock()
         .map(|g| g.clone())
         .unwrap_or_else(|_| "en-US".into())
+}
+
+/// CLDR comma-decimal language families — shared by every format
+/// lane that threads locale (String.format, printf/Formatter).
+pub(crate) fn comma_decimal_lang(lang: &str) -> bool {
+    matches!(lang,
+        "de" | "fr" | "it" | "es" | "pt" | "nl" | "ru" | "pl" | "tr" | "uk" | "cs"
+        | "da" | "fi" | "el" | "hu" | "ro" | "sk" | "sl" | "sv" | "bg" | "hr"
+        | "lv" | "lt" | "et" | "id" | "vi" | "sr" | "be" | "kk" | "hy" | "ka" | "is")
+}
+
+/// Locale decimal separator or None for dot-decimal/absent locale.
+pub(crate) fn locale_dec_sep(vm: &Vm, h: u32) -> Option<char> {
+    let tag = locale_tag(vm, h).to_lowercase().replace('_', "-");
+    let lang = tag.split('-').next().unwrap_or("");
+    if comma_decimal_lang(lang) { Some(',') } else { None }
 }
 
 pub(crate) fn locale_tag(vm: &Vm, h: u32) -> String {

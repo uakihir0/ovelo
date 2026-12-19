@@ -2770,16 +2770,10 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // comma-decimal language families; grouping and localized
             // digits remain deferred.
             let dec_sep = if fmt_i == 1 {
-                let tag = match args[0] {
-                    V::Ref(h) if h != 0 => io::locale_tag(vm, h),
-                    _ => String::new(),
-                }.to_lowercase().replace('_', "-");
-                let lang = tag.split('-').next().unwrap_or("");
-                let comma = matches!(lang,
-                    "de" | "fr" | "it" | "es" | "pt" | "nl" | "ru" | "pl" | "tr" | "uk" | "cs"
-                    | "da" | "fi" | "el" | "hu" | "ro" | "sk" | "sl" | "sv" | "bg" | "hr"
-                    | "lv" | "lt" | "et" | "id" | "vi" | "sr" | "be" | "uk" | "kk" | "hy" | "ka" | "is");
-                if comma { Some(',') } else { None }
+                match args[0] {
+                    V::Ref(h) if h != 0 => io::locale_dec_sep(vm, h),
+                    _ => None,
+                }
             } else {
                 None
             };
