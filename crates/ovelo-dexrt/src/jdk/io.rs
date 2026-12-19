@@ -71739,3 +71739,64 @@ mod hmachmac_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dataiofull_probe_tests {
+
+    /// DataInput/Output typed-wire oracle: writeLong/writeDouble/
+    /// writeUTF in sequence read back in the same order — the binary
+    /// protocol framing contract (#305/#306 regression watchdog).
+    #[test]
+    fn probe_dataio_typed_wire() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const DOS: &str = "Ljava/io/DataOutputStream;";
+        const BAIS: &str = "Ljava/io/ByteArrayInputStream;";
+        const DIS: &str = "Ljava/io/DataInputStream;";
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let _ = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        let dos = crate::jdk::host(&mut vm, DOS, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, baos]);
+        assert!(cr.is_ok(), "dos constructs");
+        let _ = crate::jdk::call(&mut vm, DOS, "writeLong", "(J)V", &[dos, V::I64(0x0102030405060708)]);
+        let _ = crate::jdk::call(&mut vm, DOS, "writeDouble", "(D)V", &[dos, V::F64(1.5)]);
+        let utf = crate::jdk::jstr(&mut vm, "wïre");
+        let _ = crate::jdk::call(&mut vm, DOS, "writeUTF", "(Ljava/lang/String;)V", &[dos, utf]);
+        let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        let wire = match tb {
+            Ok(Some(Some(v))) => v,
+            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        // read back through the input chain
+        let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, wire]);
+        let dis = crate::jdk::host(&mut vm, DIS, crate::value::HostState::Empty);
+        let cr2 = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bais]);
+        assert!(cr2.is_ok(), "dis constructs");
+        let rl = crate::jdk::call(&mut vm, DIS, "readLong", "()J", &[dis]);
+        match rl {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 0x0102030405060708, "long wire"),
+            other => panic!("readLong unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let rd = crate::jdk::call(&mut vm, DIS, "readDouble", "()D", &[dis]);
+        match rd {
+            Ok(Some(Some(v))) => assert!((crate::jdk::f64v(v) - 1.5).abs() < 1e-9, "double wire"),
+            other => panic!("readDouble unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let ru = crate::jdk::call(&mut vm, DIS, "readUTF", "()Ljava/lang/String;", &[dis]);
+        match ru {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "wïre", "utf wire"),
+            other => panic!("readUTF unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
