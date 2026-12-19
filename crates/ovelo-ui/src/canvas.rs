@@ -507,6 +507,107 @@ impl<'a> Canvas<'a> {
             .blit_scaled(x.saturating_add(self.dx), y.saturating_add(self.dy), w, h, src_w, src_h, src, cov);
     }
 
+    /// Affine-transformed bitmap blit: `src` (RGBA8) occupies the local
+    /// rect `(x, y, x+w, y+h)`; every destination pixel inside the
+    /// transformed quad is inverse-mapped through `m` (complete
+    /// local→device matrix, unit-scale-normalized linear part is NOT
+    /// required here — scaling is part of the sampling) and sampled
+    /// bilinearly. Rotation/mirror/shear all fall out of the same
+    /// inverse map; the upright fast path silently drops them.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_image_affine(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        src_w: usize,
+        src_h: usize,
+        src: &[u8],
+        m: [f32; 6],
+    ) {
+        if src_w == 0 || src_h == 0 || src.len() != src_w * src_h * 4 || w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let (a, b, c2, d) = (m[0], m[1], m[3], m[4]);
+        let det = a * d - b * c2;
+        if det.abs() < 1e-8 {
+            return;
+        }
+        let ia = d / det;
+        let ib = -b / det;
+        let ic = -c2 / det;
+        let id = a / det;
+        let corners = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
+        let mut dmin_x = f32::INFINITY;
+        let mut dmin_y = f32::INFINITY;
+        let mut dmax_x = f32::NEG_INFINITY;
+        let mut dmax_y = f32::NEG_INFINITY;
+        for &(lx, ly) in &corners {
+            let dxx = a * lx + b * ly + m[2];
+            let dyy = c2 * lx + d * ly + m[5];
+            dmin_x = dmin_x.min(dxx);
+            dmin_y = dmin_y.min(dyy);
+            dmax_x = dmax_x.max(dxx);
+            dmax_y = dmax_y.max(dyy);
+        }
+        let x0 = (dmin_x.floor() as i32).saturating_add(self.dx) - 1;
+        let y0 = (dmin_y.floor() as i32).saturating_add(self.dy) - 1;
+        let x1 = (dmax_x.ceil() as i32).saturating_add(self.dx) + 1;
+        let y1 = (dmax_y.ceil() as i32).saturating_add(self.dy) + 1;
+        // local rect spans (x..x+w); texel coordinate u in 0..src_w.
+        let alpha_scale = self.alpha;
+        for dy in y0..=y1 {
+            for dx in x0..=x1 {
+                let px = (dx - self.dx) as f32 + 0.5;
+                let py = (dy - self.dy) as f32 + 0.5;
+                let ux = px - m[2];
+                let uy = py - m[5];
+                let lx = ia * ux + ib * uy;
+                let ly = ic * ux + id * uy;
+                // normalize into texel space
+                let fu = (lx - x) / w * src_w as f32 - 0.5;
+                let fv = (ly - y) / h * src_h as f32 - 0.5;
+                if fu < -0.5 || fv < -0.5 || fu > src_w as f32 - 0.5 || fv > src_h as f32 - 0.5 {
+                    continue;
+                }
+                let cu = fu.clamp(0.0, src_w as f32 - 1.0);
+                let cv = fv.clamp(0.0, src_h as f32 - 1.0);
+                let iu = cu.floor() as usize;
+                let iv = cv.floor() as usize;
+                let iu1 = (iu + 1).min(src_w - 1);
+                let iv1 = (iv + 1).min(src_h - 1);
+                let tu = cu - iu as f32;
+                let tv = cv - iv as f32;
+                let mut acc = [0f32; 4];
+                for (tt, uu) in [(1.0 - tu, iu), (tu, iu1)] {
+                    for (ss, vv) in [(1.0 - tv, iv), (tv, iv1)] {
+                        let idx = (vv * src_w + uu) * 4;
+                        let wgt = tt * ss;
+                        for k in 0..4 {
+                            acc[k] += src[idx + k] as f32 * wgt;
+                        }
+                    }
+                }
+                let sa = acc[3].round() as u8;
+                if sa == 0 {
+                    continue;
+                }
+                let cov = (sa as f32 * alpha_scale).round() as u8;
+                if cov == 0 {
+                    continue;
+                }
+                let col = Color::from_srgb8(
+                    acc[0].round() as u8,
+                    acc[1].round() as u8,
+                    acc[2].round() as u8,
+                    255,
+                );
+                self.surf.blend_pixel(dx, dy, col, cov);
+            }
+        }
+    }
+
     /// `drawText` — run of text with the pen at `(x, baseline)`.
     ///
     /// When one font covers the whole text the shaper produces the run:
@@ -551,6 +652,174 @@ impl<'a> Canvas<'a> {
             }
         }
         record_frame_text_in(text, x.saturating_add(self.dx), base, pen - pen_start, p.text_size, self.surf.width(), self.surf.height());
+    }
+
+    /// `drawText` under a full affine matrix (rotation / mirror / shear).
+    ///
+    /// The upright fast path positions glyphs axis-aligned and therefore
+    /// cannot represent a rotated canvas — android chess clocks, games
+    /// and custom views rotate text 90/180° and rendered upright mirror
+    /// images of themselves. Here the run is rasterized once into a
+    /// temporary coverage buffer in LOCAL coordinates (baseline pen at
+    /// `(x, baseline)`, text already rasterized at final device size),
+    /// then every destination pixel inside the transformed quad is
+    /// inverse-mapped through `m` and coverage-sampled bilinearly.
+    /// `m` is the complete local→device matrix, normalized so its
+    /// linear part carries rotation/shear only (unit scale).
+    pub fn draw_text_affine(&mut self, text: &str, x: i32, baseline: i32, p: Paint, m: [f32; 6]) {
+        if p.clear {
+            // CLEAR under rotation is rare enough that the compositing
+            // mask machinery does not justify the complexity — fall back
+            // to the upright clear rather than erasing wrong pixels.
+            self.draw_text(text, x, baseline, p);
+            return;
+        }
+        // --- Pass 1: layout glyphs in local space, tracking the bbox.
+        struct Placed {
+            bmp: crate::font::GlyphBmp,
+            gx: f32,
+            gy: f32,
+        }
+        let mut placed: Vec<Placed> = Vec::new();
+        let mut pen = x as f32;
+        let base = baseline as f32;
+        if let Some(run) = self.fonts.shaped_run(text, p.text_size) {
+            for g in run {
+                let gx = pen + g.x_off + g.bmp.xmin as f32;
+                let gy = base - g.y_off - g.bmp.ymin as f32 - g.bmp.h as f32;
+                pen += g.x_adv;
+                placed.push(Placed { bmp: g.bmp, gx, gy });
+            }
+        } else {
+            for ch in text.chars() {
+                if let Some(g) = self.fonts.raster(ch, p.text_size) {
+                    let adv = self
+                        .fonts
+                        .font_for(ch, p.text_size)
+                        .map(|f| f.advance_for(ch, p.text_size).unwrap_or(0.0))
+                        .unwrap_or(g.w as f32);
+                    let gx = pen + g.xmin as f32;
+                    let gy = base - g.ymin as f32 - g.h as f32;
+                    pen += adv;
+                    placed.push(Placed { bmp: g, gx, gy });
+                } else {
+                    pen += self.fonts.advance(ch, p.text_size);
+                }
+            }
+        }
+        if placed.is_empty() {
+            return;
+        }
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for pl in &placed {
+            min_x = min_x.min(pl.gx);
+            min_y = min_y.min(pl.gy);
+            max_x = max_x.max(pl.gx + pl.bmp.w as f32);
+            max_y = max_y.max(pl.gy + pl.bmp.h as f32);
+        }
+        // 1px pad so bilinear edge samples stay in-bounds.
+        min_x -= 1.0;
+        min_y -= 1.0;
+        max_x += 1.0;
+        max_y += 1.0;
+        let bw = (max_x - min_x).ceil() as usize;
+        let bh = (max_y - min_y).ceil() as usize;
+        if bw == 0 || bh == 0 || bw > 4096 || bh > 4096 {
+            return;
+        }
+        // --- Pass 2: rasterize into the local coverage buffer.
+        let mut cov = vec![0u8; bw * bh];
+        for pl in &placed {
+            let ox = (pl.gx - min_x).round() as i32;
+            let oy = (pl.gy - min_y).round() as i32;
+            for row in 0..pl.bmp.h {
+                for col in 0..pl.bmp.w {
+                    let du = ox + col as i32;
+                    let dv = oy + row as i32;
+                    if du >= 0 && dv >= 0 && (du as usize) < bw && (dv as usize) < bh {
+                        let idx = dv as usize * bw + du as usize;
+                        cov[idx] = cov[idx].max(pl.bmp.cov[row * pl.bmp.w + col]);
+                    }
+                }
+            }
+        }
+        // --- Pass 3: inverse-map destination pixels through the affine.
+        // Buffer-local point (u,v) is local-space point (u + min_x, v + min_y);
+        // device = M · local. Invert the linear part for the back-map.
+        let (a, b, c2, d) = (m[0], m[1], m[3], m[4]);
+        let det = a * d - b * c2;
+        if det.abs() < 1e-6 {
+            return;
+        }
+        let ia = d / det;
+        let ib = -b / det;
+        let ic = -c2 / det;
+        let id = a / det;
+        // Device bbox of the transformed local rect.
+        let corners = [
+            (min_x, min_y),
+            (max_x, min_y),
+            (max_x, max_y),
+            (min_x, max_y),
+        ];
+        let mut dmin_x = f32::INFINITY;
+        let mut dmin_y = f32::INFINITY;
+        let mut dmax_x = f32::NEG_INFINITY;
+        let mut dmax_y = f32::NEG_INFINITY;
+        for &(lx, ly) in &corners {
+            let dx = a * lx + b * ly + m[2];
+            let dy = c2 * lx + d * ly + m[5];
+            dmin_x = dmin_x.min(dx);
+            dmin_y = dmin_y.min(dy);
+            dmax_x = dmax_x.max(dx);
+            dmax_y = dmax_y.max(dy);
+        }
+        let x0 = (dmin_x.floor() as i32).saturating_add(self.dx) - 1;
+        let y0 = (dmin_y.floor() as i32).saturating_add(self.dy) - 1;
+        let x1 = (dmax_x.ceil() as i32).saturating_add(self.dx) + 1;
+        let y1 = (dmax_y.ceil() as i32).saturating_add(self.dy) + 1;
+        let alpha_scale = self.alpha;
+        for dy in y0..=y1 {
+            for dx in x0..=x1 {
+                // Undo the canvas translate: device coords in this canvas
+                // are pre-translate + dx/dy; the matrix acts on pre-translate.
+                let px = (dx - self.dx) as f32 + 0.5;
+                let py = (dy - self.dy) as f32 + 0.5;
+                // Inverse-map: subtract translation first.
+                let ux = px - m[2];
+                let uy = py - m[5];
+                let lx = ia * ux + ib * uy - min_x;
+                let ly = ic * ux + id * uy - min_y;
+                if lx < -0.5 || ly < -0.5 || lx > bw as f32 - 0.5 || ly > bh as f32 - 0.5 {
+                    continue;
+                }
+                // Bilinear coverage sample.
+                let fx = lx.clamp(0.0, bw as f32 - 1.0);
+                let fy = ly.clamp(0.0, bh as f32 - 1.0);
+                let ix = fx.floor() as usize;
+                let iy = fy.floor() as usize;
+                let ix1 = (ix + 1).min(bw - 1);
+                let iy1 = (iy + 1).min(bh - 1);
+                let tx = fx - ix as f32;
+                let ty = fy - iy as f32;
+                let c00 = cov[iy * bw + ix] as f32;
+                let c10 = cov[iy * bw + ix1] as f32;
+                let c01 = cov[iy1 * bw + ix] as f32;
+                let c11 = cov[iy1 * bw + ix1] as f32;
+                let covf = c00 * (1.0 - tx) * (1.0 - ty)
+                    + c10 * tx * (1.0 - ty)
+                    + c01 * (1.0 - tx) * ty
+                    + c11 * tx * ty;
+                let cov8 = covf.round() as u8;
+                if cov8 > 0 {
+                    let scaled = (cov8 as f32 * alpha_scale).round() as u8;
+                    self.surf.blend_pixel(dx, dy, p.color, scaled);
+                }
+            }
+        }
     }
 
     /// Coverage-blend one glyph bitmap with its top-left at `(gx, gy)`.
@@ -640,4 +909,67 @@ mod tests {
         c.draw_rect(Rect::new(0, 0, 1, 1), blue);
         assert_eq!(c.surf.pixel(0, 0), Color::srgb(0, 0, 255));
     }
+
+    #[test]
+    fn affine_text_rotates_180_degrees() {
+        let mut s = Surface::new(120, 60).unwrap();
+        let mut fonts = FontSet::new();
+        fonts.push(Box::new(
+            crate::font::TtfFont::from_bytes(include_bytes!("../tests/geneva.ttf")).expect("font parses"),
+        ));
+        let mut c = Canvas::new(&mut s, &fonts);
+        let black = Paint { color: Color::srgb(255, 255, 255), text_size: 20.0, clear: false, dst_out: false };
+        // rotation 180 degrees about origin, then translated: x' = -x + 100, y' = -y + 50
+        let m = [-1.0f32, 0.0, 100.0, 0.0, -1.0, 50.0];
+        c.draw_text_affine("A", 10, 30, black, m);
+        // unrotated glyph would land near (10, 30); rotated must land mirrored.
+        let mut upright_hit = false;
+        let mut rotated_hit = false;
+        for y in 0..60 {
+            for x in 0..120 {
+                let px = c.surf.pixel(x, y);
+                if px.a > 40 {
+                    if (5..35).contains(&x) && (10..35).contains(&y) { upright_hit = true; }
+                    if x > 60 || y > 32 { rotated_hit = true; }
+                }
+            }
+        }
+        if !rotated_hit {
+            let mut lit = Vec::new();
+            for y in 0..60 { for x in 0..120 {
+                if c.surf.pixel(x, y).a > 40 { lit.push((x, y)); }
+            }}
+            panic!("no rotated hit; lit pixels: {:?}", &lit[..lit.len().min(20)]);
+        }
+        assert!(!upright_hit, "no upright glyphs should remain at the unrotated position");
+    }
+
+
+    #[test]
+    fn affine_image_rotates_180_degrees() {
+        let mut s = Surface::new(60, 40).unwrap();
+        let fonts = FontSet::new();
+        let mut c = Canvas::new(&mut s, &fonts);
+        // 2x2 source: only top-left texel is lit red.
+        let mut src = vec![0u8; 2 * 2 * 4];
+        src[0] = 255; src[3] = 255; // texel (0,0) red opaque
+        // rotate 180 about origin then translate: x' = -x + 40, y' = -y + 30
+        let m = [-1.0f32, 0.0, 40.0, 0.0, -1.0, 30.0];
+        c.draw_image_affine(0.0, 0.0, 20.0, 20.0, 2, 2, &src, m);
+        // texel (0,0) occupies local (0..10, 0..10) → device x 30..40, y 20..30
+        // (mirrored to bottom-right of the dest rect).
+        let mut found = false;
+        for y in 0..40 {
+            for x in 0..60 {
+                let px = c.surf.pixel(x, y);
+                if px.r > 100 {
+                    assert!(x >= 28 && x <= 42 && y >= 18 && y <= 32,
+                        "red texel must land mirrored bottom-right, got ({x},{y})");
+                    found = true;
+                }
+            }
+        }
+        assert!(found, "rotated bitmap texel never landed");
+    }
+
 }
