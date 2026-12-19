@@ -60698,3 +60698,9 @@ cont.9318: ResourceBundle strictness AUDIT-CLOSED as deliberate posture — getB
 cont.9319: gzip wire fuzz flake root-caused and fixed — temp files named without pid: concurrent sessions running the same suite rewrote each other's inputs mid-gunzip (full-suite red was collision, not a defect). Suite otherwise 3520 green.
 
 cont.9320: pid-qualification sweep extended to all pid-less fuzz temp files (gzraw/zfuzz/zfuzz-x/aesct/zrfz×2) — concurrent-session flake hazard closed suite-wide.
+
+### cont.9278
+jwtc.android.chess (283) VERIFIED COMPLETE: Play tile fires -> full chessboard with correct initial position + accessibility position text. Tap-tap move input: e2-e4 LANDS, engine responds e7-e5, notation "1. e4 e5", opening classifier "King's Pawn Game" CORRECT, state narration "Pawn E5. White's turn" correct, position text updates (pawn e4). Input->game-logic->engine-AI->opening-db all verified in one loop. Legacy-view classics are the high-yield vein as predicted.
+
+### cont.9279
+HARNESS ROOT CAUSE of the batch capture-corruption artifact: the probe binary is named oveloprobe6, so `pkill -x ovelo` NEVER matched — zombie probe processes accumulated across batches (multiple pids resident, also the memory-pressure boot-slowing culprit), and capbin's first-window pick captured stale windows. Meanwhile `pkill -f ovelo` matched the probe loop shell's own cmdline and killed the loop itself (the -1 exits). Correct hygiene: `pkill -x oveloprobe6`. Batch results before this fix (b13/b14/b15, cl, fl waves) contain systematic same-window duplicates — treat all negative/small captures from those waves as untrustworthy.
