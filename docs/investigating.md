@@ -61081,3 +61081,5 @@ cont.9465 — batch 48 review: ewesticker renders settings UI fully (checkboxes,
 cont.9466: RSA sign/verify roundtrip oracle verified end-to-end — valid verifies, tampered rejects (soundness proof).
 
 cont.9467: ECDSA generate-sign-verify loop oracle verified (openssl-verified verify pins pre-existing at cont.7399/7408; the full-loop coverage is new).
+
+cont.9468: ZipEntry metadata roundtrip verified — name/comment/time exact (holds the #287-289 trap-family fixes).

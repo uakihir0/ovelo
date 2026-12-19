@@ -72728,3 +72728,50 @@ mod ecsign_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod zipcomment_probe_tests {
+
+    /// ZipEntry oracle: constructed entries carry name/time/comment and
+    /// read them back exactly — zip-writing flows (backup/export)
+    /// depend on entry metadata fidelity.
+    #[test]
+    fn probe_zipentry_metadata_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZE: &str = "Ljava/util/zip/ZipEntry;";
+        let nm = crate::jdk::jstr(&mut vm, "dir/file.txt");
+        let e = crate::jdk::host(&mut vm, ZE, crate::jdk::HostState::Empty);
+        let iv = crate::jdk::call(&mut vm, ZE, "<init>", "(Ljava/lang/String;)V", &[e, nm]);
+        assert!(iv.is_ok() || matches!(iv, Ok(None)), "ctor");
+        let cm = crate::jdk::jstr(&mut vm, "a comment");
+        let sc = crate::jdk::call(&mut vm, ZE, "setComment", "(Ljava/lang/String;)V", &[e, cm]);
+        assert!(sc.is_ok() || matches!(sc, Ok(None)), "setComment");
+        let st = crate::jdk::call(&mut vm, ZE, "setTime", "(J)V", &[e, V::I64(1705320000000)]);
+        assert!(st.is_ok() || matches!(st, Ok(None)), "setTime");
+        let gn = crate::jdk::call(&mut vm, ZE, "getName", "()Ljava/lang/String;", &[e]);
+        match gn {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("dir/file.txt"), "name exact"),
+            _ => panic!("getName unresolved"),
+        }
+        let gc = crate::jdk::call(&mut vm, ZE, "getComment", "()Ljava/lang/String;", &[e]);
+        match gc {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("a comment"), "comment round-trips — non-vacuous"),
+            other => panic!("getComment unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let gt = crate::jdk::call(&mut vm, ZE, "getTime", "()J", &[e]);
+        match gt {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 1705320000000, "time round-trips — non-vacuous"),
+            other => panic!("getTime unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
