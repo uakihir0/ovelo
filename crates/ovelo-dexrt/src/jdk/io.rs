@@ -24,6 +24,38 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    // defect #325: interface-typed invokes carry the interface descriptor
+    // as the class string (call_builtin passes the methodref owner), so
+    // `close()` through a Closeable-typed variable — the try-with-resources
+    // shape — never matched any concrete stream lane and silently no-oped,
+    // leaking every stream closed through an interface reference. The
+    // interface funnels deliberately have no arms of their own here:
+    // redispatch on the receiver's concrete host class.
+    let redisp;
+    let class = if matches!(
+        class,
+        "Ljava/io/Closeable;"
+            | "Ljava/io/Flushable;"
+            | "Ljava/lang/AutoCloseable;"
+            | "Ljava/io/DataInput;"
+            | "Ljava/io/DataOutput;"
+            | "Ljava/io/ObjectInput;"
+            | "Ljava/io/ObjectOutput;"
+            | "Ljava/lang/Appendable;"
+    ) {
+        match args.first() {
+            Some(V::Ref(h)) if *h != 0 => match vm.heap.get(*h) {
+                Some(Obj::Host { desc, .. }) if desc.as_str() != class => {
+                    redisp = desc.clone();
+                    redisp.as_str()
+                }
+                _ => class,
+            },
+            _ => class,
+        }
+    } else {
+        class
+    };
     Ok(if class.starts_with("Ljava/nio/file/")
         || class == "Ljava/nio/channels/AsynchronousFileChannel;"
     {
@@ -72097,5 +72129,49 @@ mod kgen_probe_tests {
             }
             other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
+    }
+}
+
+#[cfg(test)]
+mod ifacedispatch_probe_tests {
+
+    /// Interface-dispatch oracle: close() invoked through the Closeable
+    /// interface class (the try-with-resources shape when the variable
+    /// is declared as Closeable) must close the receiver stream —
+    /// the host descriptor is released (state empties).
+    #[test]
+    fn probe_iface_close_dispatch() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FOS: &str = "Ljava/io/FileOutputStream;";
+        let tmp = std::env::temp_dir().join(format!("ovelo-ifaceclose-{}.bin", std::process::id()));
+        let pj = crate::jdk::jstr(&mut vm, tmp.to_str().unwrap());
+        let fos = crate::jdk::host(&mut vm, FOS, crate::jdk::HostState::Empty);
+        let iv = crate::jdk::call(&mut vm, FOS, "<init>", "(Ljava/lang/String;)V", &[fos, pj]);
+        assert!(iv.is_ok(), "init");
+        let h = if let V::Ref(h) = fos { h } else { 0 };
+        let before = matches!(
+            vm.heap.get(h),
+            Some(crate::Obj::Host { state: crate::jdk::HostState::File(_), .. })
+        );
+        assert!(before, "constructed stream holds a file");
+        // close through the INTERFACE class — the invoke-interface shape
+        let cl = crate::jdk::call(&mut vm, "Ljava/io/Closeable;", "close", "()V", &[fos]);
+        assert!(cl.is_ok(), "interface close resolved");
+        let after = matches!(
+            vm.heap.get(h),
+            Some(crate::Obj::Host { state: crate::jdk::HostState::File(_), .. })
+        );
+        let _ = std::fs::remove_file(&tmp);
+        assert!(!after, "non-vacuous: interface close released the host descriptor");
     }
 }
