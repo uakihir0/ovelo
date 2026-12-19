@@ -60927,3 +60927,5 @@ cont.9404 — calculatorYou input-fidelity negative + filmlab/meshkachoutility c
 cont.9405: BigDecimal compareTo scale-insensitivity verified.
 
 cont.9406: string region fuzz collided with pre-existing lane — removed mine; theirs green. Saturation continuing.
+
+cont.9407: defect #322 FIXED — JSONObject/JSONArray no-arg constructors never materialized backing Map/List state, so every put into a constructor-built container silently dropped and toString answered null/empty — programmatic payload assembly (the dominant json usage) produced empty objects. Twin of #321 — the constructor-state-materialization defect family. json lanes green.

@@ -18744,6 +18744,19 @@ fn json_obj(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
     };
     Ok(match name {
         "<init>" => {
+            // defect #322: the no-arg constructor never materialized the
+            // backing Map — puts into a fresh JSONObject silently
+            // dropped and toString answered "null"/empty, breaking
+            // programmatic payload assembly (the most common usage).
+            if matches!(
+                vm.heap.get(h),
+                Some(Obj::Host {
+                    state: HostState::Empty,
+                    ..
+                })
+            ) {
+                replace_host_state(vm, args[0], "Lorg/json/JSONObject;", HostState::Map(vec![]));
+            }
             if let Some(src) = args.get(1).and_then(|v| sv(vm, *v)) {
                 if crate::hotflags().jsondbg {
                     eprintln!(
@@ -19030,6 +19043,18 @@ fn json_arr(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "<init>" => {
             // JSONArray(String) parses the source; JSONArray(Collection)
             // copies elements. Both land in the object's List state.
+            // defect #322 twin: the no-arg constructor materializes the
+            // backing list too — puts into a fresh array dropped
+            // silently otherwise.
+            if matches!(
+                vm.heap.get(h),
+                Some(Obj::Host {
+                    state: HostState::Empty,
+                    ..
+                })
+            ) {
+                replace_host_state(vm, args[0], "Lorg/json/JSONArray;", HostState::List(vec![]));
+            }
             match args.get(1).copied() {
                 Some(v) if !matches!(v, V::Ref(0)) => {
                     if let Some(src) = sv(vm, v) {

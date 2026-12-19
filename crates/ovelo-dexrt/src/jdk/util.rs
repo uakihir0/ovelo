@@ -11225,3 +11225,105 @@ mod uuidfmt_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod jsonnest_fuzz_tests {
+
+    /// JSONObject nesting oracle: nested put/get chain survives
+    /// serialization and reparsing — configuration payloads nest 2-3
+    /// deep universally.
+    #[test]
+    fn probe_json_nested_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const JO: &str = "Lorg/json/JSONObject;";
+        let outer = crate::jdk::host(&mut vm, JO, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, JO, "<init>", "()V", &[outer]);
+        assert!(cr.is_ok(), "outer constructs");
+        let inner = crate::jdk::host(&mut vm, JO, crate::value::HostState::Empty);
+        let cr2 = crate::jdk::call(&mut vm, JO, "<init>", "()V", &[inner]);
+        assert!(cr2.is_ok(), "inner constructs");
+        let k1 = crate::jdk::jstr(&mut vm, "level");
+        let v1 = crate::jdk::jstr(&mut vm, "deep");
+        let _ = crate::jdk::call(&mut vm, JO, "put", "(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;", &[inner, k1, v1]);
+        let k2 = crate::jdk::jstr(&mut vm, "nested");
+        let _ = crate::jdk::call(&mut vm, JO, "put", "(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;", &[outer, k2, inner]);
+        let ts = crate::jdk::call(&mut vm, JO, "toString", "()Ljava/lang/String;", &[outer]);
+        match ts {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(got.contains("deep"), "nested serialized: {got}");
+                assert!(got.contains("nested"), "key present: {got}");
+                // reparse
+                let js = crate::jdk::jstr(&mut vm, &got);
+                let re = crate::jdk::host(&mut vm, JO, crate::value::HostState::Empty);
+                let cr3 = crate::jdk::call(&mut vm, JO, "<init>", "(Ljava/lang/String;)V", &[re, js]);
+                assert!(cr3.is_ok(), "reparse constructs");
+                let gk = crate::jdk::jstr(&mut vm, "nested");
+                let gn = crate::jdk::call(&mut vm, JO, "getJSONObject", "(Ljava/lang/String;)Lorg/json/JSONObject;", &[re, gk]);
+                match gn {
+                    Ok(Some(Some(n2))) => {
+                        let lk = crate::jdk::jstr(&mut vm, "level");
+                        let gv = crate::jdk::call(&mut vm, JO, "getString", "(Ljava/lang/String;)Ljava/lang/String;", &[n2, lk]);
+                        match gv {
+                            Ok(Some(Some(v3))) => assert_eq!(crate::jdk::sv(&vm, v3).unwrap_or_default(), "deep", "nested value roundtrips"),
+                            other => panic!("getString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        }
+                    }
+                    other => panic!("getJSONObject unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod jsonarr_probe_tests {
+
+    /// JSONArray oracle: no-arg constructor + put + toString round —
+    /// arrays assemble programmatically in payload building.
+    #[test]
+    fn probe_jsonarray_construct_put() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const JA: &str = "Lorg/json/JSONArray;";
+        let arr = crate::jdk::host(&mut vm, JA, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, JA, "<init>", "()V", &[arr]);
+        assert!(cr.is_ok(), "constructs");
+        let v1 = crate::jdk::jstr(&mut vm, "elem");
+        let pt = crate::jdk::call(&mut vm, JA, "put", "(Ljava/lang/Object;)Lorg/json/JSONArray;", &[arr, v1]);
+        assert!(pt.is_ok(), "put");
+        let ts = crate::jdk::call(&mut vm, JA, "toString", "()Ljava/lang/String;", &[arr]);
+        match ts {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(got.contains("elem"), "element serialized: {got}");
+            }
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let ln = crate::jdk::call(&mut vm, JA, "length", "()I", &[arr]);
+        match ln {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "length one"),
+            other => panic!("length unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
