@@ -33924,3 +33924,15 @@ mod codepoint_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod big5dec_probe_tests {
+
+    /// Big5 decode fidelity: "中" is A4 A4 in Big5 — traditional-
+    /// chinese text must decode exactly.
+    #[test]
+    fn probe_big5_decode_fidelity() {
+        let bytes = vec![0xA4u8, 0xA4];
+        assert_eq!(super::charset_decode(&bytes, "Big5"), "中", "big5 fidelity");
+    }
+}
