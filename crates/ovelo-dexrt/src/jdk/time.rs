@@ -13734,3 +13734,46 @@ mod localtimearith_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod monthlen_probe_tests {
+
+    /// Month length oracle matrix through java.time: february leap
+    /// years divisible-by-4-not-100-or-by-400 — the calendar invariant.
+    #[test]
+    fn probe_month_length_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        let cases: Vec<(i32, i32, i32)> = vec![
+            (2024, 2, 29),  // leap divisible by 4
+            (2023, 2, 28),  // common
+            (2000, 2, 29),  // divisible by 400
+            (1900, 2, 28),  // divisible by 100 not 400
+            (2024, 4, 30),  // april
+            (2024, 1, 31),  // january
+        ];
+        for (y, m, expect) in cases {
+            let r = crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(y), V::I32(m), V::I32(1)]);
+            match r {
+                Ok(Some(Some(d))) => {
+                    let lm = crate::jdk::call(&mut vm, LD, "lengthOfMonth", "()I", &[d]);
+                    match lm {
+                        Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), expect, "{y}-{m} length"),
+                        other => panic!("lengthOfMonth unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                }
+                other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
