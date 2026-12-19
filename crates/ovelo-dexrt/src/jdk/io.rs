@@ -70805,3 +70805,44 @@ mod chararray_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pwchain_probe_tests {
+
+    /// PrintWriter(StringWriter) chain oracle: println through the
+    /// wrapper lands in the inner writer's buffer — the layered writer
+    /// pattern dominates exception/log string assembly.
+    #[test]
+    fn probe_printwriter_stringwriter_chain() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SW: &str = "Ljava/io/StringWriter;";
+        const PW: &str = "Ljava/io/PrintWriter;";
+        let sw = crate::jdk::host(&mut vm, SW, crate::value::HostState::Empty);
+        let sc = crate::jdk::call(&mut vm, SW, "<init>", "()V", &[sw]);
+        assert!(sc.is_ok(), "stringwriter constructs");
+        let pw = crate::jdk::host(&mut vm, PW, crate::value::HostState::Empty);
+        let pc = crate::jdk::call(&mut vm, PW, "<init>", "(Ljava/io/Writer;)V", &[pw, sw]);
+        assert!(pc.is_ok(), "printwriter constructs");
+        let txt = crate::jdk::jstr(&mut vm, "chained");
+        let pl = crate::jdk::call(&mut vm, PW, "println", "(Ljava/lang/String;)V", &[pw, txt]);
+        assert!(pl.is_ok(), "println");
+        let ts = crate::jdk::call(&mut vm, SW, "toString", "()Ljava/lang/String;", &[sw]);
+        match ts {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(got.starts_with("chained"), "chain write-through: {got:?}");
+            }
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
