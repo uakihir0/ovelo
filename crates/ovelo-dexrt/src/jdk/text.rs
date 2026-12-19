@@ -7107,3 +7107,39 @@ mod collaccent_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod nfpercent_probe_tests {
+
+    /// NumberFormat percent oracle: the percent instance renders 0.25
+    /// as "25%" — ratio display in every dashboard.
+    #[test]
+    fn probe_numberformat_percent() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const NF: &str = "Ljava/text/NumberFormat;";
+        let gi = crate::jdk::call(&mut vm, NF, "getPercentInstance", "()Ljava/text/NumberFormat;", &[]);
+        match gi {
+            Ok(Some(Some(f))) => {
+                let fm = crate::jdk::call(&mut vm, NF, "format", "(D)Ljava/lang/String;", &[f, V::F64(0.25)]);
+                match fm {
+                    Ok(Some(Some(v))) => {
+                        let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                        assert_eq!(got, "25%", "percent render");
+                    }
+                    other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("getPercentInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

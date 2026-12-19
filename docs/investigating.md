@@ -61019,3 +61019,5 @@ cont.9442: urlcodec probe collided — removed mine, theirs green. Saturation in
 cont.9443: URI.resolve RFC 3986 matrix verified (heavy coverage).
 
 cont.9444: AtomicLong sequence semantics verified (heavy coverage).
+
+cont.9445: NumberFormat percent instance renders exact (25%).
