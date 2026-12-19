@@ -6728,3 +6728,63 @@ mod dfsym_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sdfrt_fuzz_tests {
+
+    /// SimpleDateFormat format→parse roundtrip fuzz: random timestamps
+    /// formatted then parsed must reproduce the same millisecond
+    /// instant (truncated to the pattern's precision) — serialization
+    /// of dates in json/db layers depends on the roundtrip.
+    #[test]
+    fn fuzz_sdf_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        const D: &str = "Ljava/util/Date;";
+        let pat = crate::jdk::jstr(&mut vm, "yyyy-MM-dd HH:mm:ss");
+        let sdf = crate::jdk::host(&mut vm, SDF, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;)V", &[sdf, pat]);
+        assert!(cr.is_ok(), "constructs");
+        let mut seed = 0x5DFu64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..25 {
+            // random ms in 2020-2030, truncated to seconds (pattern precision)
+            let ms = (1577836800000i64 + (rnd() as i64 % 300_000_000_000)) / 1000 * 1000;
+            let dt = crate::jdk::host(&mut vm, D, crate::value::HostState::Millis(ms));
+            let _ = crate::jdk::call(&mut vm, D, "<init>", "(J)V", &[dt, V::I64(ms)]);
+            let fr = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[sdf, dt]);
+            let text = match fr {
+                Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+                other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            };
+            let jt = crate::jdk::jstr(&mut vm, &text);
+            let pr = crate::jdk::call(&mut vm, SDF, "parse", "(Ljava/lang/String;)Ljava/util/Date;", &[sdf, jt]);
+            match pr {
+                Ok(Some(Some(v))) => {
+                    let gt = crate::jdk::call(&mut vm, D, "getTime", "()J", &[v]);
+                    match gt {
+                        Ok(Some(Some(tv))) => {
+                            let got = crate::jdk::i64v(tv);
+                            assert_eq!(got, ms, "round {round} roundtrip via {text:?}");
+                        }
+                        other => panic!("getTime unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                }
+                other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

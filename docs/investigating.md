@@ -60788,3 +60788,5 @@ cont.9351: HashMap keySet iteration completeness fuzz landed (15 rounds, exact k
 cont.9352: UTF-16BE/LE wire-format pins landed (endianness + surrogate pair byte layouts exact). No defects.
 
 cont.9353: URLEncoder/Decoder roundtrip fuzz landed (60 random unicode vectors incl & = % + space). No defects.
+
+cont.9354: SimpleDateFormat format→parse roundtrip fuzz landed (25 random instants 2020-2030 second-precision). No defects.
