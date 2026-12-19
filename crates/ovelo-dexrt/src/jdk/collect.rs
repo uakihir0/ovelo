@@ -739,6 +739,65 @@ pub(crate) fn call(
             pseudo_set(vm, wh, P_UNMOD_BACKING, backing);
         }
         Some(Some(w))
+    } else if class == "Ljava/util/Map;" && name == "entry" && args.len() == 2 {
+        // java 9 static interface factory — non-desugared guests (api 26+
+        // targets skip the D8 rewrite) invoke it directly: a missing arm
+        // here stub-nulled the entry and NPE'd every immutable-map build.
+        // Null key/value NPE per spec.
+        if args.iter().any(|v| matches!(v, V::Ref(0) | V::I32(0))) {
+            return Err(vm.throw_builtin(
+                "Ljava/lang/NullPointerException;",
+                "Map.entry null key/value",
+            ));
+        }
+        Some(Some(entry_of(vm, args[0], args[1])))
+    } else if class == "Ljava/util/Map;" && name == "ofEntries" {
+        // ofEntries(entries…): the array argument carries entry objects;
+        // null entries/keys/values NPE, duplicate keys IAE like Map.of.
+        let mut pairs: Vec<(V, V)> = Vec::new();
+        if let Some(V::Ref(ah)) = args.first() {
+            if let Some(Obj::Array { data, .. }) = vm.heap.get(*ah) {
+                let entries: Vec<V> = data.clone();
+                for e in entries {
+                    if matches!(e, V::Ref(0) | V::I32(0)) {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/NullPointerException;",
+                            "ofEntries null entry",
+                        ));
+                    }
+                    let eh = if let V::Ref(h) = e { h } else { continue };
+                    let k = slot_of(vm, eh)
+                        .or_else(|| pseudo_get(vm, eh, P_COMPONENT))
+                        .unwrap_or(V::Ref(0));
+                    let v = pseudo_get(vm, eh, P_DATA).unwrap_or(V::Ref(0));
+                    if matches!(k, V::Ref(0)) || matches!(v, V::Ref(0)) {
+                        return Err(vm.throw_builtin(
+                            "Ljava/lang/NullPointerException;",
+                            "ofEntries null key/value",
+                        ));
+                    }
+                    for &(pk, _) in &pairs {
+                        if value_eq(vm, pk, k) {
+                            return Err(vm.throw_builtin(
+                                "Ljava/lang/IllegalArgumentException;",
+                                "duplicate key",
+                            ));
+                        }
+                    }
+                    pairs.push((k, v));
+                }
+            }
+        }
+        let backing = host(vm, class, HostState::Map(pairs));
+        let w = host(
+            vm,
+            "Ljava/util/Collections$UnmodifiableMap;",
+            HostState::Empty,
+        );
+        if let V::Ref(wh) = w {
+            pseudo_set(vm, wh, P_UNMOD_BACKING, backing);
+        }
+        Some(Some(w))
     } else if class == "Ljava/util/Map;" && name == "of" {
         // Map.of(k1, v1, k2, v2, …) — alternating key/value arguments;
         // null keys/values NPE, duplicate keys IAE, mutation UOE.
@@ -31785,6 +31844,46 @@ mod dequector_probe_tests {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "elem", "{cls} poll roundtrip"),
                 other => panic!("{cls} poll unresolved — non-vacuous: {}", matches!(other, Err(_))),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod mapstatic_probe_tests {
+
+    /// java 9 static interface factories: Map.entry materializes an
+    /// immutable entry whose getKey/getValue read back; ofEntries
+    /// builds the immutable map — non-desugared apps (api 26+) hit
+    /// these directly.
+    #[test]
+    fn probe_map_entry_static_factory() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const M: &str = "Ljava/util/Map;";
+        let k = crate::jdk::jstr(&mut vm, "kk");
+        let v = crate::jdk::jstr(&mut vm, "vv");
+        let r = crate::jdk::call(&mut vm, M, "entry", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/Map$Entry;", &[k, v]);
+        match r {
+            Ok(Some(Some(e))) => {
+                let gk = crate::jdk::call(&mut vm, "Ljava/util/Map$Entry;", "getKey", "()Ljava/lang/Object;", &[e]);
+                match gk {
+                    Ok(Some(Some(kv))) => {
+                        let s = crate::jdk::sv(&vm, kv).unwrap_or_default();
+                        assert_eq!(s, "kk", "entry key round-trips — non-vacuous");
+                    }
+                    _ => panic!("getKey unresolved"),
+                }
+            }
+            other => panic!("Map.entry unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }

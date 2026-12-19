@@ -61049,3 +61049,5 @@ cont.9454: Double.parseDouble hex-float literal contract (0x1.8p1 = 3.0) verifie
 cont.9455: numeric parse matrix verified — suffix forms (2.5d/2.5f), signed specials, whitespace-trimmed parseDouble, empty rejection, parseLong whitespace rejection all exact.
 
 cont.9456: unmappable-character substitution ('?' replacement byte in legacy charset encodes) verified exact.
+
+cont.9457: defect #328 — java 9 static interface factories Map.entry/Map.ofEntries were unimplemented: non-desugared guests (api 26+ targets skip the D8 rewrite) invoking them directly got a stub-null entry and NPE'd every immutable-map construction. Implemented with spec-exact rejection (null key/value NPE, duplicate keys IAE); ofEntries builds the immutable-map backing. Oracle pinned: entry key round-trips.
