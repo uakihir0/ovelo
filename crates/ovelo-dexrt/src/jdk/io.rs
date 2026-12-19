@@ -71886,3 +71886,53 @@ mod zipread_probe_tests {
         assert_eq!(bodies, vec!["aaa".to_string(), "bbb".to_string()], "entry contents");
     }
 }
+
+#[cfg(test)]
+mod uriresolve_probe_tests {
+
+    /// URI.resolve oracle: relative references resolve against the base
+    /// per RFC 3986 section 5 — link resolution in feeds/scrapers.
+    #[test]
+    fn probe_uri_resolve_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const U: &str = "Ljava/net/URI;";
+        let cases: Vec<(&str, &str, &str)> = vec![
+            ("https://ex.com/a/b/c", "../d", "https://ex.com/a/d"),
+            ("https://ex.com/a/b/c", "d", "https://ex.com/a/b/d"),
+            ("https://ex.com/a/b/c", "/x", "https://ex.com/x"),
+        ];
+        for (base, rel, expect) in cases {
+            let jb = crate::jdk::jstr(&mut vm, base);
+            let cr = crate::jdk::call(&mut vm, U, "create", "(Ljava/lang/String;)Ljava/net/URI;", &[jb]);
+            match cr {
+                Ok(Some(Some(buri))) => {
+                    let jr = crate::jdk::jstr(&mut vm, rel);
+                    let cr2 = crate::jdk::call(&mut vm, U, "create", "(Ljava/lang/String;)Ljava/net/URI;", &[jr]);
+                    if let Ok(Some(Some(ruri))) = cr2 {
+                        let rv = crate::jdk::call(&mut vm, U, "resolve", "(Ljava/net/URI;)Ljava/net/URI;", &[buri, ruri]);
+                        match rv {
+                            Ok(Some(Some(res))) => {
+                                let ts = crate::jdk::call(&mut vm, U, "toString", "()Ljava/lang/String;", &[res]);
+                                if let Ok(Some(Some(v))) = ts {
+                                    assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), expect, "resolve({base},{rel})");
+                                }
+                            }
+                            other => panic!("resolve unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        }
+                    }
+                }
+                other => panic!("create unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

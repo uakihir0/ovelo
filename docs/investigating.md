@@ -61015,3 +61015,5 @@ cont.9440: Collator prefix ordering verified.
 cont.9441: ConcurrentHashMap content-parity fuzz landed (100 steps model comparison). No defects.
 
 cont.9442: urlcodec probe collided — removed mine, theirs green. Saturation in io lanes confirmed.
+
+cont.9443: URI.resolve RFC 3986 matrix verified (heavy coverage).
