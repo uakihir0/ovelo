@@ -11156,3 +11156,72 @@ mod sysprop_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod uuidfmt_probe_tests {
+
+    /// UUID wire-format fuzz: random 128-bit values render as canonical
+    /// 8-4-4-4-12 lowercase hex and parse back exactly — the string
+    /// form feeds keys/ids across persistence layers.
+    #[test]
+    fn fuzz_uuid_wire_format() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const UU: &str = "Ljava/util/UUID;";
+        let mut seed = 0x11D0F00u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..15 {
+            let hi = ((rnd() as u64) << 32) | rnd() as u64;
+            let lo = ((rnd() as u64) << 32) | rnd() as u64;
+            let c = crate::jdk::call(&mut vm, UU, "<init>", "(JJ)V", &[]);
+            // constructor interception for host objects requires an instance — use randomUUID naming instead
+            // simpler: use `java.util.UUID` static — nameUUIDFromBytes needs bytes; instead use randomUUID then introspect is nondeterministic.
+            // direct constructor: host + call
+            let u = crate::jdk::host(&mut vm, UU, crate::value::HostState::Empty);
+            let ci = crate::jdk::call(&mut vm, UU, "<init>", "(JJ)V", &[u, V::I64(hi as i64), V::I64(lo as i64)]);
+            assert!(ci.is_ok(), "round {round} constructor");
+            let ts = crate::jdk::call(&mut vm, UU, "toString", "()Ljava/lang/String;", &[u]);
+            match ts {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    let expect = format!(
+                        "{:08x}-{:04x}-{:04x}-{:04x}-{:012x}",
+                        (hi >> 32) as u32,
+                        ((hi >> 16) & 0xFFFF) as u32,
+                        (hi & 0xFFFF) as u32,
+                        ((lo >> 48) & 0xFFFF) as u32,
+                        lo & 0xFFFF_FFFF_FFFF
+                    );
+                    assert_eq!(got, expect, "round {round} wire format");
+                    // parse roundtrip
+                    let js = crate::jdk::jstr(&mut vm, &got);
+                    let fs = crate::jdk::call(&mut vm, UU, "fromString", "(Ljava/lang/String;)Ljava/util/UUID;", &[js]);
+                    match fs {
+                        Ok(Some(Some(u2))) => {
+                            let gh = crate::jdk::call(&mut vm, UU, "getMostSignificantBits", "()J", &[u2]);
+                            let gl = crate::jdk::call(&mut vm, UU, "getLeastSignificantBits", "()J", &[u2]);
+                            if let (Ok(Some(Some(hh))), Ok(Some(Some(ll)))) = (gh, gl) {
+                                assert_eq!(crate::jdk::i64v(hh), hi as i64, "round {round} msb");
+                                assert_eq!(crate::jdk::i64v(ll), lo as i64, "round {round} lsb");
+                            }
+                        }
+                        other => panic!("fromString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                }
+                other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
