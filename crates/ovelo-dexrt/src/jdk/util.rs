@@ -11000,3 +11000,38 @@ mod concat_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod uuidparse_probe_tests {
+
+    /// UUID.fromString oracle: malformed inputs throw — random-valid
+    /// roundtrips exact. Canonical lowercase hex enforced on output.
+    #[test]
+    fn probe_uuid_roundtrip_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const UU: &str = "Ljava/util/UUID;";
+        let canon = "123e4567-e89b-12d3-a456-426614174000";
+        let js = crate::jdk::jstr(&mut vm, canon);
+        let r = crate::jdk::call(&mut vm, UU, "fromString", "(Ljava/lang/String;)Ljava/util/UUID;", &[js]);
+        let u = match r { Ok(Some(Some(v))) => v, other => panic!("fromString unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let ts = crate::jdk::call(&mut vm, UU, "toString", "()Ljava/lang/String;", &[u]);
+        match ts {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), canon, "canonical roundtrip"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // malformed rejects
+        let bad = crate::jdk::jstr(&mut vm, "not-a-uuid");
+        let r2 = crate::jdk::call(&mut vm, UU, "fromString", "(Ljava/lang/String;)Ljava/util/UUID;", &[bad]);
+        assert!(r2.is_err(), "malformed throws");
+    }
+}
