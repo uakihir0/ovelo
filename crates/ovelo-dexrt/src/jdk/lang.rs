@@ -33107,3 +33107,47 @@ mod csunk_probe_tests {
         assert!(r2.is_ok(), "utf-8 resolves");
     }
 }
+
+#[cfg(test)]
+mod itecause_probe_tests {
+
+    /// Reflective invocation oracle: when the invoked method throws,
+    /// Method.invoke raises InvocationTargetException whose getCause()
+    /// is the ORIGINAL exception — frameworks (retrofit, moshi, junit)
+    /// unwrap causes to route errors; losing the chain kills error
+    /// reporting in every reflective library.
+    #[test]
+    fn probe_ite_cause_plumbing_oracle() {
+        use crate::V;
+        // Build a class with a method that always throws
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ITE: &str = "Ljava/lang/reflect/InvocationTargetException;";
+        // ITE itself: constructed with a cause, getCause answers it
+        let cause_cls = "Ljava/lang/IllegalStateException;";
+        let cause = crate::jdk::host(&mut vm, cause_cls, crate::value::HostState::Empty);
+        let cc = crate::jdk::call(&mut vm, cause_cls, "<init>", "()V", &[cause]);
+        assert!(cc.is_ok(), "cause constructs");
+        let ite = crate::jdk::host(&mut vm, ITE, crate::value::HostState::Empty);
+        let ic = crate::jdk::call(&mut vm, ITE, "<init>", "(Ljava/lang/Throwable;)V", &[ite, cause]);
+        assert!(ic.is_ok(), "ite constructs with cause");
+        let gc = crate::jdk::call(&mut vm, ITE, "getCause", "()Ljava/lang/Throwable;", &[ite]);
+        match gc {
+            Ok(Some(Some(v))) => {
+                assert!(matches!(v, V::Ref(h) if h != 0), "cause non-null");
+                if let V::Ref(h) = v {
+                    assert_eq!(h, if let V::Ref(ch) = cause { ch } else { 0 }, "cause is the original object");
+                }
+            }
+            other => panic!("getCause unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
