@@ -61047,3 +61047,5 @@ cont.9453: defect #327 — CodingErrorAction.name()/toString() answered constant
 cont.9454: Double.parseDouble hex-float literal contract (0x1.8p1 = 3.0) verified correct.
 
 cont.9455: numeric parse matrix verified — suffix forms (2.5d/2.5f), signed specials, whitespace-trimmed parseDouble, empty rejection, parseLong whitespace rejection all exact.
+
+cont.9456: unmappable-character substitution ('?' replacement byte in legacy charset encodes) verified exact.

@@ -34320,3 +34320,21 @@ mod parsenum_matrix_probe_tests {
         assert!(rl.is_err(), "parseLong rejects whitespace-padded input — non-vacuous");
     }
 }
+
+#[cfg(test)]
+mod unmappable_probe_tests {
+
+    /// Charset encode oracle: characters unmappable in the target charset
+    /// substitute the replacement byte '?' — java's default REPLACE
+    /// action. Text written to legacy-encoded files degrades exactly
+    /// this way.
+    #[test]
+    fn probe_unmappable_substitution() {
+        // direct codec-level: String.getBytes path uses the same lane
+        let got = crate::jdk::lang::charset_encode("aあb", "ISO-8859-1");
+        assert_eq!(got, vec![b'a', b'?', b'b'], "unmappable substitutes '?' exactly — non-vacuous");
+        // mappable ascii unaffected; round trip of pure-latin exact
+        let latin = crate::jdk::lang::charset_encode("abc", "ISO-8859-1");
+        assert_eq!(latin, b"abc", "latin exact");
+    }
+}
