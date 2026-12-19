@@ -69958,3 +69958,30 @@ mod pathres_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod fismissing_probe_tests {
+
+    /// FileInputStream oracle: opening a NONEXISTENT path throws
+    /// FileNotFoundException at construction — never a zero-byte or
+    /// null stream.
+    #[test]
+    fn probe_fis_missing_file_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FIS: &str = "Ljava/io/FileInputStream;";
+        let path = crate::jdk::jstr(&mut vm, "/definitely/does/not/exist/zzqq.bin");
+        let fis = crate::jdk::host(&mut vm, FIS, crate::value::HostState::Empty);
+        let r = crate::jdk::call(&mut vm, FIS, "<init>", "(Ljava/lang/String;)V", &[fis, path]);
+        assert!(r.is_err(), "missing file construction throws");
+    }
+}

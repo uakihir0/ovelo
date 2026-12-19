@@ -60730,3 +60730,5 @@ cont.9328: Scanner custom-delimiter tokenization verified. (LocalDate strict-par
 cont.9329: Charset.forName unknown-name rejection verified (pre-existing correct).
 
 cont.9330: Path.resolve absolute-replacement verified.
+
+cont.9331: FileInputStream missing-file throw verified (pre-existing correct).
