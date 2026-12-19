@@ -32705,6 +32705,26 @@ fn rsa_spki_ne(spki: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
     Some((strip(n), strip(e)))
 }
 
+/// ECPublicKey introspection: the SPKI bit string is the uncompressed
+/// point 0x04 || X || Y — P-256 coordinates are 32 bytes each.
+fn ec_spki_xy(spki: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let (t, outer, _) = der_read(spki, 0)?;
+    if t != 0x30 {
+        return None;
+    }
+    let (_, _, after_alg) = der_read(outer, 0)?;
+    let (t3, bits, _) = der_read(outer, after_alg)?;
+    if t3 != 0x03 || bits.len() < 2 {
+        return None;
+    }
+    let point = &bits[1..];
+    if point.first().copied() != Some(0x04) || (point.len() - 1) % 2 != 0 {
+        return None;
+    }
+    let half = (point.len() - 1) / 2;
+    Some((point[1..1 + half].to_vec(), point[1 + half..].to_vec()))
+}
+
 /// Mint a positive BigInteger host object from big-endian magnitude
 /// bytes — the math.rs representation is [sign, magnitude bytes…].
 fn bigint_mint(vm: &mut Vm, magnitude: &[u8]) -> V {
@@ -32749,6 +32769,33 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
                 HostState::List(vec![]),
             ))),
         },
+        (_, "getW") => {
+            // EC affine point off the key object — the SPKI bit string
+            // IS the uncompressed point.
+            let bytes = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Key { bytes, .. },
+                        ..
+                    }) => bytes.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            match ec_spki_xy(&bytes) {
+                Some((x, y)) => {
+                    let bx = bigint_mint(vm, &x);
+                    let by = bigint_mint(vm, &y);
+                    let pt = host(vm, "Ljava/security/spec/ECPoint;", HostState::Empty);
+                    if let V::Ref(ph) = pt {
+                        pseudo_set(vm, ph, P_DATA, bx);
+                        pseudo_set(vm, ph, P_DATA2, by);
+                    }
+                    Some(Some(pt))
+                }
+                None => Some(Some(V::Ref(0))),
+            }
+        }
         (_, "getModulus") | (_, "getPublicExponent") => {
             // RSA/EC key introspection (deferred-item close): jwt JWK
             // construction reads modulus/exponent off the key object.
@@ -72959,6 +73006,62 @@ mod rsaintro_probe_tests {
                 }
             }
             other => panic!("getModulus unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod ecintro_probe_tests {
+
+    /// EC key introspection oracle: a P-256 public key's affine X/Y are
+    /// 32-byte coordinates — JWK EC construction reads exactly these.
+    #[test]
+    fn probe_ec_affine_introspection() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const KPG: &str = "Ljava/security/KeyPairGenerator;";
+        let algo = crate::jdk::jstr(&mut vm, "EC");
+        let gi = crate::jdk::call(&mut vm, KPG, "getInstance", "(Ljava/lang/String;)Ljava/security/KeyPairGenerator;", &[algo]);
+        let kpg = match gi {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("kpg unresolved"),
+        };
+        let kp = match crate::jdk::call(&mut vm, KPG, "generateKeyPair", "()Ljava/security/KeyPair;", &[kpg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("genkeypair unresolved"),
+        };
+        let pubk = match crate::jdk::call(&mut vm, "Ljava/security/KeyPair;", "getPublic", "()Ljava/security/PublicKey;", &[kp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getPublic unresolved"),
+        };
+        const ECPUB: &str = "Ljava/security/interfaces/ECPublicKey;";
+        let gw = crate::jdk::call(&mut vm, ECPUB, "getW", "()Ljava/security/spec/ECPoint;", &[pubk]);
+        match gw {
+            Ok(Some(Some(pt))) => {
+                assert!(matches!(pt, V::Ref(h) if h != 0), "point nonnull — non-vacuous");
+                // affineX nonzero and nonzero bit length
+                let gx = crate::jdk::call(&mut vm, "Ljava/security/spec/ECPoint;", "getAffineX", "()Ljava/math/BigInteger;", &[pt]);
+                match gx {
+                    Ok(Some(Some(x))) => {
+                        let signum = crate::jdk::call(&mut vm, "Ljava/math/BigInteger;", "signum", "()I", &[x]);
+                        match signum {
+                            Ok(Some(Some(sv2))) => assert_eq!(crate::jdk::i32v(sv2), 1, "affine X positive — non-vacuous"),
+                            _ => panic!("signum unresolved"),
+                        }
+                    }
+                    other => panic!("getAffineX unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("getW unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }

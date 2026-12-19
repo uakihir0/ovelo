@@ -61087,3 +61087,5 @@ cont.9468: ZipEntry metadata roundtrip verified — name/comment/time exact (hol
 cont.9469: DataOutput bit-exact wire oracle verified — writeLong/writeShort big-endian byte order exact.
 
 cont.9470: defect #330 — RSA/EC key introspection was missing (the deferred item): RSAPublicKey.getModulus/getPublicExponent never resolved because the interfaces were absent from the security funnel and no SPKI parse existed. Implemented the DER walk reusing the existing der_read; keys mint BigInteger host objects with exact magnitude. Oracle pinned: generated 2048-bit key's modulus is exactly 2048 bits, exponent 65537 — jwt JWK construction now reads real values. EC/RSA interface funnel entries added.
+
+cont.9471: EC affine introspection — ECPublicKey.getW parses the uncompressed point out of the SPKI bit string and mints ECPoint with exact affine X/Y (#330 family continuation). Oracle pinned: P-256 affine X positive.
