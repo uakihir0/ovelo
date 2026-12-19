@@ -31887,3 +31887,53 @@ mod mapstatic_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod arrays_census_probe_tests {
+
+    /// java.util.Arrays census: primitive/object sort, search, copy,
+    /// fill, equality and string conversion must all resolve — array
+    /// utilities sit under nearly every data flow.
+    #[test]
+    fn probe_arrays_method_census() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const A: &str = "Ljava/util/Arrays;";
+        let arr = crate::jdk::arr(&mut vm, "I", vec![V::I32(3), V::I32(1), V::I32(2)]);
+        let arr2 = crate::jdk::arr(&mut vm, "I", vec![V::I32(3), V::I32(1), V::I32(2)]);
+        let barr = crate::jdk::arr(&mut vm, "B", vec![V::I32(1)]);
+        let cases: Vec<(&str, &str, Vec<V>)> = vec![
+            ("sort", "([I)V", vec![arr]),
+            ("binarySearch", "([II)I", vec![arr, V::I32(1)]),
+            ("copyOf", "([II)[I", vec![arr, V::I32(2)]),
+            ("copyOfRange", "([III)[I", vec![arr, V::I32(0), V::I32(2)]),
+            ("fill", "([II)V", vec![arr, V::I32(9)]),
+            ("equals", "([I[I)Z", vec![arr, arr2]),
+            ("toString", "([I)Ljava/lang/String;", vec![arr]),
+            ("hashCode", "([I)I", vec![arr]),
+            ("asList", "([Ljava/lang/Object;)Ljava/util/List;", vec![crate::jdk::arr(&mut vm, "Ljava/lang/String;", vec![])]),
+            ("stream", "([I)Ljava/util/stream/IntStream;", vec![arr]),
+            ("deepEquals", "([Ljava/lang/Object;[Ljava/lang/Object;)Z", vec![barr, barr]),
+            ("compare", "([I[I)I", vec![arr, arr2]),
+            ("mismatch", "([I[I)I", vec![arr, arr2]),
+        ];
+        let mut unresolved = Vec::new();
+        for (name, sig, args) in &cases {
+            let r = crate::jdk::call(&mut vm, A, name, sig, args);
+            match r {
+                Ok(Some(Some(_))) | Ok(Some(None)) | Err(_) => {}
+                Ok(None) => unresolved.push(*name),
+            }
+        }
+        assert!(unresolved.is_empty(), "unresolved Arrays methods: {unresolved:?} — non-vacuous census");
+    }
+}

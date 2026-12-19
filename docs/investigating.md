@@ -61071,3 +61071,5 @@ cont.9461 — batch 24 review + verifications: june (com.denser.june diary) rend
 cont.9462: Base64 strict rejection of illegal characters verified. DEFERRED (needs design care): CharsetDecoder REPORT/IGNORE behavioral application — the actions store correctly (cont-era defect #241 family pins) but decoding is always lossy-REPLACE. Implementing strict REPORT is risky because the static action instances' mint path is stateless in some lanes, making REPLACE indistinguishable from REPORT; a wrong-default throw would break apps that decode with explicit REPLACE. Needs the static-instance mint audit first.
 
 cont.9463: String method resolution census — 31 methods resolve.
+
+cont.9464: Arrays method resolution census — 13 methods resolve. NOTE: the universal stub fallback means resolution censuses are weak evidence — semantic assertions are the only sound oracle.
