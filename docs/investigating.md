@@ -61003,3 +61003,5 @@ cont.9435 — app 291 de.herrmann_engel.rbv VERIFIED: ReallyBasicVocab flashcard
 cont.9436 — SECUSO todolist wedge refined: main screen now boots directly (onboarding skipped/done — "All tasks / No tasks available" + ADD NEW TASK + FAB all render correctly), but tapping ADD NEW TASK produces only a back-arrow artifact — the task-creation activity launches and collapses without rendering (same signature as quaap.primary GO). So blocker is the SECUSO in-app activity-collapse wedge, NOT Room-write (which is fixed per cont.9433 — rbv commits). The activity-collapse wedge is now the primary SECUSO-family blocker.
 
 cont.9436: DataIO typed wire sequence exact (long/double/utf — #305/#306 regression watchdog).
+
+cont.9437: WeakReference referent retrieval verified.

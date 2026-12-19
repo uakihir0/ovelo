@@ -11652,3 +11652,34 @@ mod splitlimit_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod weakref_probe_tests {
+
+    /// Reference oracle: WeakReference.get answers the referent while
+    /// strongly held — cache implementations ride reference semantics.
+    #[test]
+    fn probe_weakreference_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const WR: &str = "Ljava/lang/ref/WeakReference;";
+        let target = crate::jdk::jstr(&mut vm, "referent");
+        let wr = crate::jdk::host(&mut vm, WR, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, WR, "<init>", "(Ljava/lang/Object;)V", &[wr, target]);
+        assert!(cr.is_ok(), "constructs");
+        let g = crate::jdk::call(&mut vm, WR, "get", "()Ljava/lang/Object;", &[wr]);
+        match g {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "referent", "referent held"),
+            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
