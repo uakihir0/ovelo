@@ -60866,3 +60866,6 @@ cont.9379: UUID roundtrip + malformed rejection verified.
 cont.9380: Instant epoch-milli roundtrip fuzz landed. No defects.
 
 cont.9381: Scanner typed int-scanning verified.
+
+### cont.9290
+**app 287: com.d4vram.pillmate** — medication tracker (modern compose UI, high visual fidelity): dashboard renders with live date, quick-access meds, clock-face dose visualization, medication cards. Interactive verification: quick-access Ibuprofen tap produced visible state mutation (card badge 40→41); tapview "View history" navigated end-to-end to the History screen — rhythm clock with per-med colored dose marks, 4-med legend, dose entries with timestamps+Taken state, time filter chips. Notable: this is a NESTED-COMPOSE app where input actually works (cards/links/chips) — contradicts the universal nested-input-dead assumption; pin: the wedge may be specific to certain compose versions or container shapes rather than universal. DartChecker START fires but game screen renders black (game-screen wedge, S.N.A.K.E family) — not counted.
