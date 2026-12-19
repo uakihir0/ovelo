@@ -281,6 +281,7 @@ corpus or requiring redesign.
 | Chubby Click | `agrigolo.chubbyclick` | 🟢 | Metronome — +1 taps increment tempo exactly (100→103), tempo persists across reboot, START→STOP state machine, live beat-slot animation. Tap-tempo untested. |
 | Perceived Stress Scale | `biz.binarysolutions.stress` | 🟢 | Full 10-question PSS quiz — reverse-scoring math bit-exact (all-'sometimes' → exactly 20/40). Radio+progression correct; question text horizontally clipped (fidelity note). |
 | Mindful Attention Scale | `biz.binarysolutions.mindfulscale` | 🟢 | Full 15-question MAAS quiz — mean scoring bit-exact (all-'somewhat frequently' → exactly 3.00/6.0). Radio+progression correct; labels clipped (fidelity note). |
+| Nounours | `ca.rmen.nounours` | 🟢 | Teddy-bear touch toy — taps trigger animation state changes (arms-down baseline → arms-raised waving pose). Toolbar renders. |
 | Eval (dudeofx) | `dudeofx.eval` | 🟢 | Expression evaluator — typed `2+3*4` → `14.0` exact with operator precedence. |
 
 ## Degraded host paths
