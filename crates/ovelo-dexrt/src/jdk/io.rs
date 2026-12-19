@@ -69985,3 +69985,44 @@ mod fismissing_probe_tests {
         assert!(r.is_err(), "missing file construction throws");
     }
 }
+
+#[cfg(test)]
+mod pushback_probe_tests {
+
+    /// PushbackInputStream oracle: unread(b) pushes a byte back so the
+    /// next read() answers it — lexers/parsers depend on single-token
+    /// lookahead through this exact mechanism.
+    #[test]
+    fn probe_pushback_unread_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PB: &str = "Ljava/io/PushbackInputStream;";
+        const BAIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let data = crate::jdk::arr(&mut vm, "[B", vec![V::I32(b'a' as i32), V::I32(b'b' as i32)]);
+        let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
+        let bc = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, data]);
+        assert!(bc.is_ok(), "bais");
+        let pb = crate::jdk::host(&mut vm, PB, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, PB, "<init>", "(Ljava/io/InputStream;)V", &[pb, bais]);
+        assert!(cr.is_ok(), "constructs");
+        let r1 = crate::jdk::call(&mut vm, PB, "read", "()I", &[pb]);
+        let first = match r1 { Ok(Some(Some(v))) => crate::jdk::i32v(v), other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        assert_eq!(first, b'a' as i32, "first byte");
+        let ur = crate::jdk::call(&mut vm, PB, "unread", "(I)V", &[pb, V::I32(b'z' as i32)]);
+        assert!(ur.is_ok(), "unread resolves");
+        let r2 = crate::jdk::call(&mut vm, PB, "read", "()I", &[pb]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), b'z' as i32, "pushed-back byte first"),
+            other => panic!("read2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

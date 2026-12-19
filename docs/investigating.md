@@ -60734,3 +60734,5 @@ cont.9330: Path.resolve absolute-replacement verified.
 cont.9331: FileInputStream missing-file throw verified (pre-existing correct).
 
 cont.9332: BigDecimal invalid-input throw verified (pre-existing correct).
+
+cont.9333: PushbackInputStream unread contract verified (pre-existing correct). Pivoting to implementable-deferred items per kicker discipline: serialization family, reflective ITE cause plumbing, StreamSupport exactness.
