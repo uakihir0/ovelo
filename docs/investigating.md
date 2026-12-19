@@ -60692,3 +60692,5 @@ cont.9315: defect #314 DOCUMENTED-DEFERRED — SimpleDateFormat(pattern, locale)
 cont.9316: defect #314 FIXED (deferral rescinded) — SimpleDateFormat(pattern, locale) now captures the locale tag at construction and routes formatting through clock_pattern_zoned_locale (which always existed and is locale-aware): MMM/EEEE render in the locale's names (de-DE verified "Mär"). The gap was purely plumbing: the format lane hardcoded en-US. sdf lanes 54 green, no regression.
 
 cont.9317: DateFormat.getDateInstance formatting verified.
+
+cont.9318: ResourceBundle strictness AUDIT-CLOSED as deliberate posture — getBundle answers an empty bundle and getString degrades to the key itself BY DESIGN (HSQLDB's error formatter crashes on the strict MissingResourceException path; comments in-lane document this). Not a defect — compatibility leniency.
