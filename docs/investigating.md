@@ -60784,3 +60784,5 @@ cont.9349: ByteArrayOutputStream accumulation+reset oracle fuzz landed (40 rando
 cont.9350: Base64 roundtrip fuzz landed (60 random vectors incl padding-boundary lengths). No defects. (bigint fuzz collided with pre-existing lanes — removed mine; theirs green.)
 
 cont.9351: HashMap keySet iteration completeness fuzz landed (15 rounds, exact key sets no dup/no omission). No defects.
+
+cont.9352: UTF-16BE/LE wire-format pins landed (endianness + surrogate pair byte layouts exact). No defects.

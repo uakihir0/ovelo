@@ -70105,3 +70105,21 @@ mod bytearray_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod utf16be_probe_tests {
+
+    /// Charset wire-format oracle: UTF-16BE emits each unit big-endian
+    /// with NO bom when charset explicitly endian; 'A' = 0x00 0x41.
+    /// Byte-order corruption destroys every utf-16 protocol peer.
+    #[test]
+    fn probe_utf16be_wire_oracle() {
+        let enc = crate::jdk::lang::charset_encode("AB", "UTF-16BE");
+        assert_eq!(enc, vec![0x00, 0x41, 0x00, 0x42], "BE wire bytes");
+        let enc2 = crate::jdk::lang::charset_encode("AB", "UTF-16LE");
+        assert_eq!(enc2, vec![0x41, 0x00, 0x42, 0x00], "LE wire bytes");
+        // astral char: U+1F600 → surrogate pair D83D DE00
+        let enc3 = crate::jdk::lang::charset_encode("\u{1F600}", "UTF-16BE");
+        assert_eq!(enc3, vec![0xD8, 0x3D, 0xDE, 0x00], "surrogate pair BE");
+    }
+}
