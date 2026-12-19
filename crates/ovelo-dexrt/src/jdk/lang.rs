@@ -33077,3 +33077,33 @@ mod fmtloc_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod csunk_probe_tests {
+
+    /// Charset.forName oracle: an UNKNOWN charset name throws
+    /// UnsupportedCharsetException — silently falling back to utf-8
+    /// would corrupt every byte-level protocol that asked for a real
+    /// encoding.
+    #[test]
+    fn probe_charset_unknown_oracle() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CS: &str = "Ljava/nio/charset/Charset;";
+        let bad = crate::jdk::jstr(&mut vm, "x-no-such-charset-zzz");
+        let r = crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[bad]);
+        assert!(r.is_err(), "unknown charset throws");
+        // control: utf-8 resolves
+        let ok = crate::jdk::jstr(&mut vm, "UTF-8");
+        let r2 = crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[ok]);
+        assert!(r2.is_ok(), "utf-8 resolves");
+    }
+}

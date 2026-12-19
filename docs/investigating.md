@@ -60726,3 +60726,5 @@ AndorsTrail DEPTH-PROGRESS but not countable: welcome dialog dismisses, title ar
 cont.9327: binarySearch insertion-point encoding verified (-ip-1, pre-existing lanes correct).
 
 cont.9328: Scanner custom-delimiter tokenization verified. (LocalDate strict-parse pin collided with concurrent session's pre-existing lane — removed mine.)
+
+cont.9329: Charset.forName unknown-name rejection verified (pre-existing correct).
