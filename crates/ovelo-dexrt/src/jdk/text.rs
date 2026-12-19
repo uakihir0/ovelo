@@ -6955,3 +6955,38 @@ mod sdfq_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dfgroup_probe_tests {
+
+    /// DecimalFormat grouping oracle: #,##0.00 renders thousands
+    /// separators — the deferred-format vein's grouping half.
+    #[test]
+    fn probe_decimalformat_grouping() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DF: &str = "Ljava/text/DecimalFormat;";
+        let pat = crate::jdk::jstr(&mut vm, "#,##0.00");
+        let f = crate::jdk::host(&mut vm, DF, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, DF, "<init>", "(Ljava/lang/String;)V", &[f, pat]);
+        assert!(cr.is_ok(), "constructs");
+        let fm = crate::jdk::call(&mut vm, DF, "format", "(D)Ljava/lang/String;", &[f, V::F64(1234567.891)]);
+        match fm {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                
+                assert_eq!(got, "1,234,567.89", "grouped exact");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
