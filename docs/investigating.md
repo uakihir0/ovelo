@@ -61073,3 +61073,5 @@ cont.9462: Base64 strict rejection of illegal characters verified. DEFERRED (nee
 cont.9463: String method resolution census — 31 methods resolve.
 
 cont.9464: Arrays method resolution census — 13 methods resolve. NOTE: the universal stub fallback means resolution censuses are weak evidence — semantic assertions are the only sound oracle.
+
+cont.9465: Arrays.compare/mismatch semantic oracle verified — lexicographic sign, length tiebreak, first-divergence index all exact.

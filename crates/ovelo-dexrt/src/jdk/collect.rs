@@ -31937,3 +31937,58 @@ mod arrays_census_probe_tests {
         assert!(unresolved.is_empty(), "unresolved Arrays methods: {unresolved:?} — non-vacuous census");
     }
 }
+
+#[cfg(test)]
+mod arrayscmp_probe_tests {
+
+    /// Arrays.compare/mismatch semantic oracle: lexicographic comparison
+    /// with length tiebreak, first-divergence indexing — sorted-merge
+    /// and diff algorithms build on exact answers.
+    #[test]
+    fn probe_arrays_compare_semantics() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const A: &str = "Ljava/util/Arrays;";
+        let mk = |vm: &mut crate::Vm, xs: &[i32]| crate::jdk::arr(vm, "I", xs.iter().map(|x| V::I32(*x)).collect());
+        let cmp = |vm: &mut crate::Vm, a: V, b: V| -> Option<i32> {
+            match crate::jdk::call(vm, A, "compare", "([I[I)I", &[a, b]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        let mis = |vm: &mut crate::Vm, a: V, b: V| -> Option<i32> {
+            match crate::jdk::call(vm, A, "mismatch", "([I[I)I", &[a, b]) {
+                Ok(Some(Some(v))) => Some(crate::jdk::i32v(v)),
+                _ => None,
+            }
+        };
+        // equal arrays compare 0, mismatch -1
+        let a1 = mk(&mut vm, &[1, 2, 3]);
+        let a2 = mk(&mut vm, &[1, 2, 3]);
+        assert_eq!(cmp(&mut vm, a1, a2), Some(0), "equal compares 0 — non-vacuous");
+        assert_eq!(mis(&mut vm, a1, a2), Some(-1), "equal mismatches -1");
+        // lexicographic: [1,2,4] > [1,2,3]
+        let a3 = mk(&mut vm, &[1, 2, 4]);
+        let a4 = mk(&mut vm, &[1, 2, 3]);
+        let c = cmp(&mut vm, a3, a4).unwrap_or(0);
+        assert!(c > 0, "lexicographic greater, got {c}");
+        // prefix shorter: [1,2] < [1,2,3] — length tiebreak
+        let a5 = mk(&mut vm, &[1, 2]);
+        let a6 = mk(&mut vm, &[1, 2, 3]);
+        let c2 = cmp(&mut vm, a5, a6).unwrap_or(0);
+        assert!(c2 < 0, "shorter prefix is less, got {c2}");
+        // mismatch index at first divergence
+        let a7 = mk(&mut vm, &[1, 9, 3]);
+        let a8 = mk(&mut vm, &[1, 2, 3]);
+        assert_eq!(mis(&mut vm, a7, a8), Some(1), "mismatch index exact — non-vacuous");
+    }
+}
