@@ -33475,3 +33475,62 @@ mod splitfuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod strsub_fuzz_tests {
+
+    /// String.substring/indexOf oracle fuzz: random needles planted in
+    /// random haystacks must be found at exactly the planted positions;
+    /// substring extraction must slice exactly — text processing bugs
+    /// cascade into every parser.
+    #[test]
+    fn fuzz_substring_indexof_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/lang/String;";
+        let mut seed = 0x51B5u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pool = b"abcdefgh";
+        for round in 0..40 {
+            let hl = (rnd() % 12 + 4) as usize;
+            let hay: String = (0..hl).map(|_| pool[(rnd() as usize) % pool.len()] as char).collect();
+            let pos = (rnd() as usize) % (hl - 2);
+            let nl = ((rnd() % 3 + 1) as usize).min(hl - pos);
+            let needle: String = hay[pos..pos + nl].to_string();
+            let jh = crate::jdk::jstr(&mut vm, &hay);
+            let jn = crate::jdk::jstr(&mut vm, &needle);
+            let r = crate::jdk::call(&mut vm, ST, "indexOf", "(Ljava/lang/String;)I", &[jh, jn]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::i32v(v);
+                    // indexOf answers FIRST occurrence — oracle is hay.find
+                    let expect = hay.find(&needle).map(|x| x as i32).unwrap_or(-1);
+                    assert_eq!(got, expect, "round {round} indexOf in {hay:?} for {needle:?}");
+                }
+                other => panic!("indexOf unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+            // substring exactness
+            let e = (pos + nl).min(hay.len());
+            let r2 = crate::jdk::call(&mut vm, ST, "substring", "(II)Ljava/lang/String;", &[jh, V::I32(pos as i32), V::I32(e as i32)]);
+            match r2 {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, hay[pos..e], "round {round} substring");
+                }
+                other => panic!("substring unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
