@@ -10382,3 +10382,50 @@ mod atomwrap_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod scandelim_probe_tests {
+
+    /// Scanner.useDelimiter oracle: a custom delimiter re-splits the
+    /// token stream — CSV-shaped input tokenizes on commas, not the
+    /// default whitespace.
+    #[test]
+    fn probe_scanner_delimiter_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SC: &str = "Ljava/util/Scanner;";
+        let input = crate::jdk::jstr(&mut vm, "a,b,c");
+        let sc = crate::jdk::host(&mut vm, SC, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, SC, "<init>", "(Ljava/lang/String;)V", &[sc, input]);
+        assert!(cr.is_ok(), "constructs");
+        let d = crate::jdk::jstr(&mut vm, ",");
+        let ud = crate::jdk::call(&mut vm, SC, "useDelimiter", "(Ljava/lang/String;)Ljava/util/Scanner;", &[sc, d]);
+        assert!(ud.is_ok(), "useDelimiter resolves");
+        let mut toks = Vec::new();
+        loop {
+            let hn = crate::jdk::call(&mut vm, SC, "hasNext", "()Z", &[sc]);
+            match hn {
+                Ok(Some(Some(v))) if crate::jdk::i32v(v) != 0 => {
+                    let nx = crate::jdk::call(&mut vm, SC, "next", "()Ljava/lang/String;", &[sc]);
+                    if let Ok(Some(Some(v2))) = nx {
+                        toks.push(crate::jdk::sv(&vm, v2).unwrap_or_default());
+                    } else {
+                        break;
+                    }
+                }
+                _ => break,
+            }
+            if toks.len() > 8 { break; }
+        }
+        assert_eq!(toks, vec!["a".to_string(), "b".to_string(), "c".to_string()], "comma-split tokens");
+    }
+}
