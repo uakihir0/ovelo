@@ -61049,3 +61049,5 @@ cont.9454: Double.parseDouble hex-float literal contract (0x1.8p1 = 3.0) verifie
 cont.9455: numeric parse matrix verified — suffix forms (2.5d/2.5f), signed specials, whitespace-trimmed parseDouble, empty rejection, parseLong whitespace rejection all exact.
 
 cont.9456: unmappable-character substitution ('?' replacement byte in legacy charset encodes) verified exact.
+
+cont.9457 — probe9 wedge retests (io-interface/SecretKey lane fixes): anno1404 shared-prefs list-load wedge UNCHANGED (empty list despite persisted data). HashDroid: typed "abc" lands visibly in field BUT IME-focus layout reflow explodes the form into overlapping duplicate copy — CALCULATE result unverifiable amid layout collapse; app deprioritized as IME-reflow+text-model wedge compound. UntrackMe Lite: settings screen renders fully but toggle taps produce back-arrow artifact with no state change. mine batch 0 mostly server/widget/theme dependents. Batch mining restarted from scratch post-VM-incident with safe PID-exact kill discipline.
