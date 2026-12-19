@@ -11035,3 +11035,45 @@ mod uuidparse_probe_tests {
         assert!(r2.is_err(), "malformed throws");
     }
 }
+
+#[cfg(test)]
+mod scanint_probe_tests {
+
+    /// Scanner typed-scan oracle: nextInt parses ints, hasNextInt
+    /// gates correctly on non-int input — typed scanning feeds every
+    /// simple config/parser path.
+    #[test]
+    fn probe_scanner_typed_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SC: &str = "Ljava/util/Scanner;";
+        let input = crate::jdk::jstr(&mut vm, "42 -7 abc");
+        let sc = crate::jdk::host(&mut vm, SC, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, SC, "<init>", "(Ljava/lang/String;)V", &[sc, input]);
+        assert!(cr.is_ok(), "constructs");
+        let n1 = crate::jdk::call(&mut vm, SC, "nextInt", "()I", &[sc]);
+        match n1 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 42, "first int"),
+            other => panic!("nextInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let n2 = crate::jdk::call(&mut vm, SC, "nextInt", "()I", &[sc]);
+        match n2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -7, "negative int"),
+            other => panic!("nextInt2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let hn = crate::jdk::call(&mut vm, SC, "hasNextInt", "()Z", &[sc]);
+        match hn {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "abc is not int"),
+            other => panic!("hasNextInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

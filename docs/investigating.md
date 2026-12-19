@@ -60864,3 +60864,5 @@ cont.9378: codePointCount astral-aware fuzz landed. No defects.
 cont.9379: UUID roundtrip + malformed rejection verified.
 
 cont.9380: Instant epoch-milli roundtrip fuzz landed. No defects.
+
+cont.9381: Scanner typed int-scanning verified.
