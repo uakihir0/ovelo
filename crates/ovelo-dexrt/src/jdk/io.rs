@@ -71081,3 +71081,54 @@ mod bbflip_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod brmark_probe_tests {
+
+    /// BufferedReader mark/reset oracle: mark(n) then read k<n chars,
+    /// reset replays from the mark — parser lookahead machinery.
+    #[test]
+    fn probe_bufferedreader_mark_reset() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SR: &str = "Ljava/io/StringReader;";
+        const BR: &str = "Ljava/io/BufferedReader;";
+        let txt = crate::jdk::jstr(&mut vm, "abcdef");
+        let sr = crate::jdk::host(&mut vm, SR, crate::value::HostState::Empty);
+        let sc = crate::jdk::call(&mut vm, SR, "<init>", "(Ljava/lang/String;)V", &[sr, txt]);
+        assert!(sc.is_ok(), "sr");
+        let br = crate::jdk::host(&mut vm, BR, crate::value::HostState::Empty);
+        let bc = crate::jdk::call(&mut vm, BR, "<init>", "(Ljava/io/Reader;)V", &[br, sr]);
+        assert!(bc.is_ok(), "br constructs");
+        let rd1 = crate::jdk::call(&mut vm, BR, "read", "()I", &[br]);
+        if let Ok(Some(Some(v))) = rd1 {
+            assert_eq!(crate::jdk::i32v(v), b'a' as i32, "first char");
+        }
+        let mk = crate::jdk::call(&mut vm, BR, "mark", "(I)V", &[br, V::I32(10)]);
+        assert!(mk.is_ok(), "mark");
+        // read b, c
+        for expect in [b'b' as i32, b'c' as i32] {
+            let r = crate::jdk::call(&mut vm, BR, "read", "()I", &[br]);
+            if let Ok(Some(Some(v))) = r {
+                assert_eq!(crate::jdk::i32v(v), expect, "pre-reset char");
+            }
+        }
+        let rs = crate::jdk::call(&mut vm, BR, "reset", "()V", &[br]);
+        assert!(rs.is_ok(), "reset");
+        // replay from mark: b again
+        let r2 = crate::jdk::call(&mut vm, BR, "read", "()I", &[br]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), b'b' as i32, "reset replays from mark"),
+            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
