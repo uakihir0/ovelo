@@ -31070,3 +31070,42 @@ mod tmnull_probe_tests {
         assert!(r2.is_ok(), "hashmap permits null key");
     }
 }
+
+#[cfg(test)]
+mod binsip_probe_tests {
+
+    /// Arrays.binarySearch oracle: a MISSING key answers
+    /// -(insertion point) - 1 — the negative result encodes where the
+    /// key would go, never just -1 for every miss.
+    #[test]
+    fn probe_binarysearch_insertion_point_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const A: &str = "Ljava/util/Arrays;";
+        let arr = crate::jdk::arr(&mut vm, "[I", vec![V::I32(1), V::I32(3), V::I32(5), V::I32(7)]);
+        let r = crate::jdk::call(&mut vm, A, "binarySearch", "([II)I", &[arr, V::I32(4)]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let n = crate::jdk::i32v(v);
+                // 4 belongs at index 2 → answer -(2)-1 = -3
+                assert_eq!(n, -3, "insertion-encoded miss");
+            }
+            other => panic!("binarySearch unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // hit control
+        let r2 = crate::jdk::call(&mut vm, A, "binarySearch", "([II)I", &[arr, V::I32(5)]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 2, "hit index"),
+            other => panic!("hit unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
