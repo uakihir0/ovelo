@@ -60987,3 +60987,5 @@ cont.9429 — openscale PARTIAL (not counted): Add User form fully renders, type
 cont.9430: readLine mixed LF/CRLF/CR endings exact (#282 regression watchdog).
 
 cont.9431: Currency fraction digits verified (JPY=0/USD=2/EUR=2).
+
+cont.9432: HmacSHA256 RFC 4231 test case 1 vector exact.

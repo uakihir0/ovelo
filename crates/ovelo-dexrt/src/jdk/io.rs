@@ -71688,3 +71688,54 @@ mod readline_mix_probe_tests {
         assert_eq!(lines, vec!["one".to_string(), "two".to_string(), "three".to_string(), "four".to_string()], "mixed endings exact");
     }
 }
+
+#[cfg(test)]
+mod hmachmac_probe_tests {
+
+    /// HmacSHA256 oracle: RFC 4231 test case 1 — mac over "Hi There"
+    /// with 20 bytes of 0x0b key matches the published vector exactly.
+    #[test]
+    fn probe_hmac_rfc4231() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MAC: &str = "Ljavax/crypto/Mac;";
+        const SK: &str = "Ljavax/crypto/spec/SecretKeySpec;";
+        let algo = crate::jdk::jstr(&mut vm, "HmacSHA256");
+        let gi = crate::jdk::call(&mut vm, MAC, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Mac;", &[algo]);
+        let mac = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let kb = crate::jdk::arr(&mut vm, "B", vec![V::I32(0x0b); 20]);
+        let ks = crate::jdk::host(&mut vm, SK, crate::value::HostState::Empty);
+        let ka = crate::jdk::jstr(&mut vm, "HmacSHA256");
+        let _ = crate::jdk::call(&mut vm, SK, "<init>", "([BLjava/lang/String;)V", &[ks, kb, ka]);
+        let ini = crate::jdk::call(&mut vm, MAC, "init", "(Ljava/security/Key;)V", &[mac, ks]);
+        assert!(ini.is_ok(), "init");
+        let data = crate::jdk::arr(&mut vm, "B", b"Hi There".iter().map(|b| V::I32(*b as i32)).collect());
+        let df = crate::jdk::call(&mut vm, MAC, "doFinal", "([B)[B", &[mac, data]);
+        match df {
+            Ok(Some(Some(v))) => {
+                let got: Vec<u8> = if let V::Ref(ah) = v {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                        data.iter().map(|e| crate::jdk::i32v(*e) as u8).collect()
+                    } else {
+                        vec![]
+                    }
+                } else {
+                    vec![]
+                };
+                // rfc4231 tc1: b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7
+                let expect: Vec<u8> = (0..32).map(|i| u8::from_str_radix(&"b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"[i*2..i*2+2], 16).unwrap()).collect();
+                assert_eq!(got, expect, "rfc4231 tc1");
+            }
+            other => panic!("doFinal unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
