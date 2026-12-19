@@ -60686,3 +60686,5 @@ cont.9312: URL decomposition verified.
 cont.9313: ArrayDeque iteration order verified.
 
 cont.9314: setscale probe collided — removed.
+
+cont.9315: defect #314 DOCUMENTED-DEFERRED — SimpleDateFormat(pattern, locale) drops the locale for textual fields: MMM/MMMM/EEE render English names regardless. date_names_for_locale() infrastructure EXISTS in text.rs (en/es/zh partial tables) and DateFormatSymbols is locale-aware, but the SDF pattern-rendering lane uses hardcoded English month/day tables — plumbing the locale through the constructor into the rendering lane plus extending tables (de/fr/ja minimum) is the exact remaining work. Size: medium (~1-2h careful lane work). Priority: medium-high — localized dates are user-visible in every non-English app.
