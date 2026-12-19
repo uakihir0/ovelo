@@ -72355,3 +72355,65 @@ mod pathof_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod fileapi_census_probe_tests {
+
+    /// java.io.File breadth census: the high-frequency file API surface
+    /// must RESOLVE (non-stub) — existence/traversal/mutation calls that
+    /// silently stub-null corrupt every file-manage flow.
+    #[test]
+    fn probe_file_api_resolution_census() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const F: &str = "Ljava/io/File;";
+        let tmp = std::env::temp_dir().join(format!("ovelo-fcensus-{}", std::process::id()));
+        let pj = crate::jdk::jstr(&mut vm, tmp.to_str().unwrap());
+        let f = crate::jdk::host(&mut vm, F, crate::jdk::HostState::Empty);
+        let iv = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;)V", &[f, pj]);
+        assert!(iv.is_ok() || matches!(iv, Ok(None)), "ctor");
+        // each must RESOLVE — Err or stub-null is a census failure
+        let mut unresolved = Vec::new();
+        for (name, sig) in [
+            ("exists", "()Z"),
+            ("isDirectory", "()Z"),
+            ("isFile", "()Z"),
+            ("canRead", "()Z"),
+            ("canWrite", "()Z"),
+            ("canExecute", "()Z"),
+            ("length", "()J"),
+            ("lastModified", "()J"),
+            ("getName", "()Ljava/lang/String;"),
+            ("getPath", "()Ljava/lang/String;"),
+            ("getAbsolutePath", "()Ljava/lang/String;"),
+            ("getParent", "()Ljava/lang/String;"),
+            ("mkdirs", "()Z"),
+            ("mkdir", "()Z"),
+            ("delete", "()Z"),
+            ("list", "()[Ljava/lang/String;"),
+            ("getFreeSpace", "()J"),
+            ("getTotalSpace", "()J"),
+            ("isHidden", "()Z"),
+            ("isAbsolute", "()Z"),
+            ("setLastModified", "(J)Z"),
+            ("createNewFile", "()Z"),
+            ("getCanonicalPath", "()Ljava/lang/String;"),
+        ] {
+            let r = crate::jdk::call(&mut vm, F, name, sig, &[f]);
+            match r {
+                Ok(Some(Some(_))) | Ok(Some(None)) => {}
+                _ => unresolved.push(name),
+            }
+        }
+        assert!(unresolved.is_empty(), "unresolved File methods: {unresolved:?} — non-vacuous census");
+    }
+}

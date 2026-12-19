@@ -61059,3 +61059,5 @@ cont.9458 — FIDELITY GROUND TRUTH rbv (official F-Droid screenshot committed d
 cont.9459 — CORRECTION to cont.9458: the rbv "desktop bleed-through" analysis was WRONG — the filing-cabinet photo is APP CONTENT (res/B5.webp extracted from rbv_87.apk, visually identical to capture). No window-transparency defect exists for rbv. Real rbv fidelity gaps: the empty-state photo illustration renders oversized/dark covering the whole window instead of scaled placement, cards lack rounded borders, form text overlaps lines. The feinstaubwidget sky image also likely app content (weather app) not desktop. Lesson reaffirmed: verify against extracted APK resources before claiming host compositing defects. Window backgrounds are implemented and working (guest.rs theme resolution chain intact).
 
 cont.9458: defect #329 — java 11 Path.of static interface factory was unimplemented (only Paths.get existed): modern guests (kotlin io libs, java 11+ code) invoking it directly got no path object. Now routes through the Paths.get lane. Oracle pinned: varargs joining.
+
+cont.9459: java.io.File API resolution census — 23 high-frequency methods all resolve.
