@@ -60955,3 +60955,5 @@ cont.9416: Base64 url-safe fuzz landed (10 rounds alphabet + roundtrip). No defe
 cont.9417: TreeMap sorted firstKey/lastKey verified.
 
 cont.9418: TreeMap navigation (floor/ceiling/higher/lower) verified — heavy pre-existing coverage.
+
+cont.9419: AES/CBC/PKCS5Padding encrypt→decrypt roundtrip exact.

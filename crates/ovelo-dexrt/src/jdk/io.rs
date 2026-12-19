@@ -71292,3 +71292,92 @@ mod base64url_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod cipherrt_probe_tests {
+
+    /// AES/CBC encrypt→decrypt oracle: ciphertext differs from
+    /// plaintext and decrypts back exactly — the cipher roundtrip
+    /// contract underpinning encrypted storage.
+    #[test]
+    fn probe_aes_cbc_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CI: &str = "Ljavax/crypto/Cipher;";
+        const SK: &str = "Ljavax/crypto/spec/SecretKeySpec;";
+        let xform = crate::jdk::jstr(&mut vm, "AES/CBC/PKCS5Padding");
+        let gi = crate::jdk::call(&mut vm, CI, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[xform]);
+        let cipher = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        // 16-byte zero key
+        let kb = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0); 16]);
+        let ks = crate::jdk::host(&mut vm, SK, crate::value::HostState::Empty);
+        let alg = crate::jdk::jstr(&mut vm, "AES");
+        let kc = crate::jdk::call(&mut vm, SK, "<init>", "([BLjava/lang/String;)V", &[ks, kb, alg]);
+        assert!(kc.is_ok(), "keyspec");
+        // iv
+        const IVS: &str = "Ljavax/crypto/spec/IvParameterSpec;";
+        let ivb = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0); 16]);
+        let iv = crate::jdk::host(&mut vm, IVS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, IVS, "<init>", "([B)V", &[iv, ivb]);
+        // init encrypt mode=1
+        let ini = crate::jdk::call(&mut vm, CI, "init", "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V", &[cipher, V::I32(1), ks, iv]);
+        assert!(ini.is_ok(), "init encrypt");
+        let pt: Vec<u8> = b"sixteen bytes!!.".to_vec();
+        let pta = crate::jdk::arr(&mut vm, "[B", pt.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let df = crate::jdk::call(&mut vm, CI, "doFinal", "([B)[B", &[cipher, pta]);
+        match df {
+            Ok(Some(Some(v))) => {
+                let ct: Vec<u8> = if let V::Ref(ah) = v {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                        data.iter().map(|e| crate::jdk::i32v(*e) as u8).collect()
+                    } else {
+                        vec![]
+                    }
+                } else {
+                    vec![]
+                };
+                assert_ne!(ct[..16.min(ct.len())], pt[..16.min(ct.len())], "ciphertext differs");
+                assert!(!ct.is_empty(), "ciphertext nonempty");
+                // decrypt
+                let gi2 = crate::jdk::call(&mut vm, CI, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[xform]);
+                let c2 = match gi2 { Ok(Some(Some(v))) => v, other => panic!("getInstance2 — non-vacuous: {}", matches!(other, Err(_))) };
+                let kb2 = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0); 16]);
+                let ks2 = crate::jdk::host(&mut vm, SK, crate::value::HostState::Empty);
+                let alg2 = crate::jdk::jstr(&mut vm, "AES");
+                let _ = crate::jdk::call(&mut vm, SK, "<init>", "([BLjava/lang/String;)V", &[ks2, kb2, alg2]);
+                let ivb2 = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0); 16]);
+                let iv2 = crate::jdk::host(&mut vm, IVS, crate::value::HostState::Empty);
+                let _ = crate::jdk::call(&mut vm, IVS, "<init>", "([B)V", &[iv2, ivb2]);
+                let ini2 = crate::jdk::call(&mut vm, CI, "init", "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V", &[c2, V::I32(2), ks2, iv2]);
+                assert!(ini2.is_ok(), "init decrypt");
+                let cta = crate::jdk::arr(&mut vm, "[B", ct.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+                let df2 = crate::jdk::call(&mut vm, CI, "doFinal", "([B)[B", &[c2, cta]);
+                match df2 {
+                    Ok(Some(Some(v2))) => {
+                        let got: Vec<u8> = if let V::Ref(ah) = v2 {
+                            if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                                data.iter().map(|e| crate::jdk::i32v(*e) as u8).collect()
+                            } else {
+                                vec![]
+                            }
+                        } else {
+                            vec![]
+                        };
+                        assert_eq!(got, pt, "decrypt roundtrip exact");
+                    }
+                    other => panic!("decrypt doFinal unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("doFinal unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
