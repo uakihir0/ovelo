@@ -11754,3 +11754,54 @@ mod concmap_fuzz_tests {
         assert!(checked > 0, "non-vacuous — values verified");
     }
 }
+
+#[cfg(test)]
+mod atomiclong_probe_tests {
+
+    /// AtomicLong oracle: incrementAndGet/getAndAdd/compareAndSet
+    /// sequence semantics — the lock-free counter contract.
+    #[test]
+    fn probe_atomiclong_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/concurrent/atomic/AtomicLong;";
+        let al = crate::jdk::host(&mut vm, AL, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, AL, "<init>", "(J)V", &[al, V::I64(10)]);
+        assert!(cr.is_ok(), "constructs");
+        let ig = crate::jdk::call(&mut vm, AL, "incrementAndGet", "()J", &[al]);
+        match ig {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 11, "incrementAndGet returns new"),
+            other => panic!("incrementAndGet unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let ga = crate::jdk::call(&mut vm, AL, "getAndAdd", "(J)J", &[al, V::I64(5)]);
+        match ga {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 11, "getAndAdd returns OLD"),
+            other => panic!("getAndAdd unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let gv = crate::jdk::call(&mut vm, AL, "get", "()J", &[al]);
+        match gv {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 16, "final value"),
+            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // cas success and failure
+        let cs = crate::jdk::call(&mut vm, AL, "compareAndSet", "(JJ)Z", &[al, V::I64(16), V::I64(100)]);
+        match cs {
+            Ok(Some(Some(v))) => assert_ne!(crate::jdk::i32v(v), 0, "cas succeeds on match"),
+            other => panic!("compareAndSet unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let cs2 = crate::jdk::call(&mut vm, AL, "compareAndSet", "(JJ)Z", &[al, V::I64(16), V::I64(200)]);
+        match cs2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "cas fails on mismatch"),
+            other => panic!("compareAndSet2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
