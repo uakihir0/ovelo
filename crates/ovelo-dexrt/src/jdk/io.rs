@@ -34019,19 +34019,34 @@ fn socket_channel_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
             let ch = host(vm, "Ljava/nio/channels/SocketChannel;", socket_shared());
             if let Some((host_name, port)) = args.first().copied().and_then(|a| inet_host_port(vm, a)) {
                 let addr = format!("{host_name}:{port}");
-                match std::net::TcpStream::connect(&addr) {
-                    Ok(stream) => {
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    let _ = tx.send(std::net::TcpStream::connect(&addr));
+                });
+                // The connect (and its DNS resolution) runs on a helper
+                // thread while the worker cooperatively suspends — a
+                // dead host must not hard-freeze the worker for the
+                // full TCP stack timeout.
+                match poll_work_paced(vm, rx) {
+                    Some(Ok(stream)) => {
                         let _ = stream.set_nodelay(true);
+                        let _ = stream.set_nonblocking(true);
                         if let Some(shared) = socket_state_of(vm, h_of(ch)) {
                             let mut st = shared.borrow_mut();
                             st.plain = Some(stream);
                             st.is_tls = false;
                         }
                     }
-                    Err(e) => {
+                    Some(Err(e)) => {
                         return Err(vm.throw_builtin(
                             "Ljava/net/ConnectException;",
                             &format!("connect failed: {e}"),
+                        ));
+                    }
+                    None => {
+                        return Err(vm.throw_builtin(
+                            "Ljava/net/ConnectException;",
+                            "connect worker died",
                         ));
                     }
                 }
@@ -34045,9 +34060,19 @@ fn socket_channel_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                 return Err(vm.throw_builtin("Ljava/net/ConnectException;", "unresolved address"));
             };
             let addr = format!("{host_name}:{port}");
-            match std::net::TcpStream::connect(&addr) {
-                Ok(stream) => {
+            let (tx, rx) = std::sync::mpsc::channel();
+            {
+                let addr = addr.clone();
+                std::thread::spawn(move || {
+                    let _ = tx.send(std::net::TcpStream::connect(&addr));
+                });
+            }
+            // Paced connect: DNS resolution and the handshake run on a
+            // helper thread while the worker cooperatively suspends.
+            match poll_work_paced(vm, rx) {
+                Some(Ok(stream)) => {
                     let _ = stream.set_nodelay(true);
+                    let _ = stream.set_nonblocking(true);
                     if let Some(shared) = socket_state_of(vm, this) {
                         let mut st = shared.borrow_mut();
                         st.plain = Some(stream);
@@ -34056,10 +34081,16 @@ fn socket_channel_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                     // java connect() returns boolean success
                     Some(Some(V::I32(1)))
                 }
-                Err(e) => {
+                Some(Err(e)) => {
                     return Err(vm.throw_builtin(
                         "Ljava/net/ConnectException;",
                         &format!("connect failed: {e}"),
+                    ));
+                }
+                None => {
+                    return Err(vm.throw_builtin(
+                        "Ljava/net/ConnectException;",
+                        "connect worker died",
                     ));
                 }
             }
