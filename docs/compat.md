@@ -277,6 +277,9 @@ corpus or requiring redesign.
 | Unit Converter Ultimate | `com.physphil.android.unitconverterultimate` | 🟢 | Legacy-view converter — typed input accepted, conversion math exact (1.05 km² → 1,050,000 m²). |
 | Kana Quiz | `com.noprestige.kanaquiz` | 🟢 | Hiragana quiz — correct answers advance deterministically, score tracking engages. |
 
+| ReallyBasicVocab | `de.herrmann_engel.rbv` | 🟢 | Deck/pack creation chain — form input → Room commit (db ground truth) → cross-restart persistence → list reflection. Card-level creation unverified; form text overlap fidelity issues. |
+| Eval (dudeofx) | `dudeofx.eval` | 🟢 | Expression evaluator — typed `2+3*4` → `14.0` exact with operator precedence. |
+
 ## Degraded host paths
 
 | Path | Status | Current note |
