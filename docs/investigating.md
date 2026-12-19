@@ -60902,3 +60902,6 @@ cont.9394: defect #321 FIXED — StringWriter/CharArrayWriter constructors never
 cont.9395: PrintWriter(StringWriter) chain write-through verified (exercises the #321 fix end-to-end).
 
 cont.9396: StringReader constructor-sourced char sequence verified.
+
+### cont.9292
+More mining negatives: leftovers budget app — coachmark "Got it" dead to both fixed tap and tapview (compose overlay wedge), main screen renders behind with correct live date. wudict — native binary extraction failure "server binary not extracted: libwudict.so" (native lib extraction wedge, lane pin). voclet cards dead. BatteryIndicator renders full battery telemetry (100%/AC/30°C/5V) from host-emulated values — marginal, uncaptured interaction depth, not counted yet.
