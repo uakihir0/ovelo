@@ -33534,3 +33534,58 @@ mod strsub_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod strrep_fuzz_tests {
+
+    /// String.replace oracle fuzz: random literal target replacement
+    /// substitutes ALL occurrences exactly (replace is literal, not
+    /// regex, in java — replaceAll is the regex one).
+    #[test]
+    fn fuzz_replace_literal_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/lang/String;";
+        let mut seed = 0xBE97u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pool = b"ab";
+        for round in 0..40 {
+            let n = (rnd() % 10 + 3) as usize;
+            let text: String = (0..n).map(|_| pool[(rnd() as usize) % pool.len()] as char).collect();
+            let jt = crate::jdk::jstr(&mut vm, &text);
+            let ja = crate::jdk::jstr(&mut vm, "a");
+            let jx = crate::jdk::jstr(&mut vm, "xy");
+            let r = crate::jdk::call(&mut vm, ST, "replace", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;", &[jt, ja, jx]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    let expect = text.replace('a', "xy");
+                    assert_eq!(got, expect, "round {round}: {text:?}");
+                }
+                other => panic!("replace unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        // regex metachars are LITERAL in replace — "a.b" target matches
+        // only the literal dotted text, not "aXb"
+        let jt = crate::jdk::jstr(&mut vm, "aXb a.b");
+        let ja = crate::jdk::jstr(&mut vm, "a.b");
+        let jx = crate::jdk::jstr(&mut vm, "Z");
+        let r = crate::jdk::call(&mut vm, ST, "replace", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;", &[jt, ja, jx]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "aXb Z", "literal-only replacement"),
+            other => panic!("replace2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
