@@ -60759,3 +60759,9 @@ cont.9341: StringBuilder oracle fuzz landed — 20 rounds × 25 random append/in
 cont.9342: ArrayDeque oracle fuzz landed — 200 random offer/poll front/back ops vs rust VecDeque, exact (pin-craft lesson: boxed Integer poll results need slot_of unboxing, not raw i32v — the initial red was oracle misuse). No defects.
 
 cont.9343: LocalDate plusDays arithmetic oracle fuzz landed — 40 rounds × 6 random advances with leap-aware month-end rollover. No defects.
+
+### cont.9280
+Native-engine game wedge confirmed as a FAMILY with hard evidence: sgtpuzzles self-destructs (onCreate->onPause/onStop/onDestroy immediately — native handoff fails silently), tube42 kidsmem hard-SEGVs in guest native code (segv-null pc=0x0). hyperroid/tuxpaint/drum/paridroid all consistent NO-WINDOW across retries (not cold-boot flake — native-lib family). Same family as the Godot pin. Lane pin: NativeActivity handoff + native lib loading for game engines.
+
+### cont.9281
+AndorsTrail DEPTH-PROGRESS but not countable: welcome dialog dismisses, title art renders pixel-beautiful, main menu NEW GAME fires, character creation renders (hero sprites/checkbox/mode). BLOCKED: hero-name EditText never receives typed text — tap focuses nothing. Legacy text input works in other apps (epmobile/keepass/wishday) so this is field-specific — possibly a custom view or input-filter path. keepass similar: CREATE dialog opens, but no .kdb ground truth after fill+OK (input uncertain). xw4 menu rows input-dead at all aim offsets. droidfish renders menu but board is black game-surface + stockfish native.

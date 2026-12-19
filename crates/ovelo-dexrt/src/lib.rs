@@ -1485,7 +1485,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                             state: HostState::StrBuf(t),
                             desc,
                             ..
-                        }) if desc == "Ljava/lang/StringBuilder;" => Some(t),
+                        }) if matches!(desc.as_str(), "Ljava/lang/StringBuilder;" | "Ljava/lang/StringBuffer;") => Some(t),
                         _ => None,
                     };
                     if let Some(t) = t_ext {
@@ -1549,7 +1549,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                             state: HostState::StrBuf(t),
                             desc,
                             ..
-                        }) if desc == "Ljava/lang/StringBuilder;" => Some(t),
+                        }) if matches!(desc.as_str(), "Ljava/lang/StringBuilder;" | "Ljava/lang/StringBuffer;") => Some(t),
                         _ => None,
                     };
                     if let Some(t) = t_ext {
@@ -3035,6 +3035,123 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
             // the lane answers without any allocation. Mixed arrays
             // (null/exotic elements) fall through to the exact host arm;
             // absent/wrong-shape pseudos yield 0 in both paths.
+            // fp111/112 — StringBuilder/StringBuffer.append(String): final classes,
+            // exact-desc host receivers resolve exactly. The host arm extracts the
+            // string content with the same sv and push_str's it onto the StrBuf,
+            // returning the receiver for the fluent chain. Null args fall through
+            // (java appends the literal "null" — the host arm's v_to_s path owns
+            // that semantic). Bit-exact in-envelope.
+            if swtm && (fp == 111 || fp == 112) && nargs == 2 && !null_receiver {
+                let this = raw[0] as u32;
+                let want = if fp == 111 {
+                    "Ljava/lang/StringBuilder;"
+                } else {
+                    "Ljava/lang/StringBuffer;"
+                };
+                let shaped = matches!(
+                    vm.heap.get(this),
+                    Some(crate::value::Obj::Host {
+                        desc,
+                        state: crate::value::HostState::StrBuf(_),
+                        ..
+                    }) if desc == want
+                );
+                if shaped {
+                    let ah = raw[1] as u32;
+                    if ah != 0 {
+                        if let Some(add) = crate::jdk::sv(vm, V::Ref(ah)) {
+                            if let Some(crate::value::Obj::Host {
+                                state: crate::value::HostState::StrBuf(b),
+                                ..
+                            }) = vm.heap.get_mut(this)
+                            {
+                                b.push_str(&add);
+                                fp_note(vm);
+                                #[cfg(test)]
+                                {
+                                    vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                                }
+                                return raw[0];
+                            }
+                        }
+                    }
+                }
+            }
+            // fp109 — String.<init>([CII)V: invoke-direct is exact (constructors
+            // never virtual-dispatch). The host arm copies the in-bounds region
+            // into a fresh dynstr pinned at P_DATA; out-of-bounds input throws in
+            // the host arm, so the lane falls through for it. Bit-exact in-envelope.
+            if swtm && fp == 109 && nargs == 4 && !null_receiver {
+                let this = raw[0] as u32;
+                let ah = raw[1] as u32;
+                if ah != 0 {
+                    let region = match vm.heap.get(ah) {
+                        Some(crate::value::Obj::Array { data, .. }) => {
+                            let off = raw[2] as u32 as i32;
+                            let len = raw[3] as u32 as i32;
+                            if off < 0 || len < 0 || off as i64 + len as i64 > data.len() as i64 {
+                                None
+                            } else {
+                                Some(
+                                    data[off as usize..(off + len) as usize]
+                                        .iter()
+                                        .map(|v| crate::jdk::i32v(*v) as u16)
+                                        .collect::<Vec<u16>>(),
+                                )
+                            }
+                        }
+                        _ => None,
+                    };
+                    if let Some(units) = region {
+                        let text = ovelo_dex::utf16_units_to_string(&units);
+                        let copy = crate::jdk::jdynstr(vm, &text);
+                        crate::jdk::pseudo_set(vm, this, crate::jdk::P_DATA, copy);
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return 0;
+                    }
+                }
+            }
+            // fp110 — PushbackReader.read()I: exact-desc host receivers can only
+            // resolve to PushbackReader.read (a dex subclass would be an Instance).
+            // Fires only when the pushback buffer is non-empty — the dominant
+            // re-read path — replicating the host arm's O(1) cursor advance.
+            if swtm && fp == 110 && nargs == 1 && !null_receiver {
+                let this = raw[0] as u32;
+                if matches!(
+                    vm.heap.get(this),
+                    Some(crate::value::Obj::Host { desc, .. }) if desc == "Ljava/io/PushbackReader;"
+                ) {
+                    let pending = match crate::jdk::pseudo_get(vm, this, crate::jdk::io::P_PUSHBACK) {
+                        Some(V::Ref(ph)) if ph != 0 => match vm.heap.get(ph) {
+                            Some(crate::value::Obj::Host {
+                                state: crate::value::HostState::Chars(data, pos, _),
+                                ..
+                            }) if *pos < data.len() => Some((ph, data[*pos])),
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    if let Some((ph, ch)) = pending {
+                        if let Some(crate::value::Obj::Host {
+                            state: crate::value::HostState::Chars(_, pos, _),
+                            ..
+                        }) = vm.heap.get_mut(ph)
+                        {
+                            *pos += 1;
+                        }
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return ch as i64;
+                    }
+                }
+            }
             if swtm && fp == 107 && nargs == 1 && !null_receiver {
                 let h = raw[0] as u32;
                 if matches!(vm.heap.get(h), Some(crate::value::Obj::Host { .. })) {
@@ -14653,6 +14770,18 @@ impl Vm {
             && s.2 == "()I"
         {
             return 108;
+        }
+        if s.0 == "Ljava/lang/String;" && s.1 == "<init>" && s.2 == "([CII)V" {
+            return 109;
+        }
+        if s.0 == "Ljava/io/PushbackReader;" && s.1 == "read" && s.2 == "()I" {
+            return 110;
+        }
+        if s.0 == "Ljava/lang/StringBuilder;" && s.1 == "append" && s.2 == "(Ljava/lang/String;)Ljava/lang/StringBuilder;" {
+            return 111;
+        }
+        if s.0 == "Ljava/lang/StringBuffer;" && s.1 == "append" && s.2 == "(Ljava/lang/String;)Ljava/lang/StringBuffer;" {
+            return 112;
         }
         // HashMap.put: the lane calls the same index-certified map_put the
         // host arm uses — mutation-generation invalidation is structurally
@@ -56966,6 +57095,292 @@ mod aot_invoke_tests {
         assert_eq!(vr.fastpath_of(crate::gx(0, mr)), 108, "fp108 getCount tag allocation");
     }
     #[test]
+    #[test]
+    fn aot_fp_stage49_tags() {
+        let string_stub = C {
+            ext: false,
+            class: "Ljava/lang/String;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &["[C", "I", "I"],
+                is_virtual: false,
+                regs: 4,
+                ins: 4,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        };
+        let pbr_stub = C {
+            ext: false,
+            class: "Ljava/io/PushbackReader;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "read",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        };
+        let (bytes_s, ix_s) = build(&[string_stub]);
+        let (bytes_p, ix_p) = build(&[pbr_stub]);
+        let vs = Vm::new(ovelo_dex::DexFile::open(bytes_s).unwrap()).unwrap();
+        let vp = Vm::new(ovelo_dex::DexFile::open(bytes_p).unwrap()).unwrap();
+        assert_eq!(
+            vs.fastpath_of(crate::gx(0, ix_s.m("Ljava/lang/String;", "<init>"))),
+            109,
+            "fp109 String.<init>([CII)V tag allocation"
+        );
+        assert_eq!(
+            vp.fastpath_of(crate::gx(0, ix_p.m("Ljava/io/PushbackReader;", "read"))),
+            110,
+            "fp110 PushbackReader.read tag allocation"
+        );
+    }
+
+    #[test]
+    fn aot_fp_stage49_pushback_lane_behavior() {
+        let cur = C {
+            ext: false,
+            class: "Ljava/io/PushbackReader;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "read",
+                lits: &[],
+                ret: "I",
+                params: &[],
+                is_virtual: true,
+                regs: 1,
+                ins: 1,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp49Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "probe",
+                lits: &[],
+                ret: "I",
+                params: &["Ljava/io/PushbackReader;"],
+                is_virtual: false,
+                regs: 2,
+                ins: 1,
+                outs: 1,
+                insns: vec![
+                    0x106e, 0x0000, 0x0001, // invoke-virtual {v1}, read (patched)
+                    0x000a, // move-result v0
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[cur, runner]);
+        let tm = ix.m("Ljava/io/PushbackReader;", "read") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x106e {
+                bytes[i + 2..i + 4].copy_from_slice(&tm.to_le_bytes());
+                break;
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let n_compiled = vm.enable_aot();
+        assert!(n_compiled >= 1, "runner must compile: got {n_compiled}");
+        let pr = vm.alloc_host("Ljava/io/PushbackReader;", crate::value::HostState::Empty);
+        let buf = vm.alloc_host(
+            "Ljava/io/PushbackReader;",
+            crate::value::HostState::Chars(std::rc::Rc::new(vec!['x' as u16, 'y' as u16]), 0, 0),
+        );
+        crate::jdk::pseudo_set(&mut vm, pr, crate::jdk::io::P_PUSHBACK, V::Ref(buf));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let r = vm.run("LFp49Runner;", "probe", &[V::Ref(pr)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        match r {
+            Ok(Some(V::I32(ch))) => assert_eq!(ch, 'x' as i32, "first pending char returned"),
+            other => panic!("probe failed: {other:?}"),
+        }
+        assert!(vm.aot_fp_lane_hits.get() >= 1, "fp110 lane must fire — non-vacuous");
+    }
+
+    #[test]
+    fn aot_fp_stage50_append_string_lane_behavior() {
+        let cur = C {
+            ext: false,
+            class: "Ljava/lang/StringBuilder;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "append",
+                lits: &[],
+                ret: "Ljava/lang/StringBuilder;",
+                params: &["Ljava/lang/String;"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0011],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp50Runner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "probe",
+                lits: &[],
+                ret: "I",
+                params: &["Ljava/lang/StringBuilder;", "Ljava/lang/String;"],
+                is_virtual: false,
+                regs: 4,
+                ins: 2,
+                outs: 2,
+                insns: vec![
+                    0x206e, 0x0000, 0x0032, // invoke-virtual {v2, v3}, append (patched)
+                    0x000c, // move-result-object v0
+                    // length() on the result — verify content landed: reuse append lane target? simpler: return 7 sentinel
+                    0x7012, // const/4 v0, 7
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[cur, runner]);
+        let tm = ix.m("Ljava/lang/StringBuilder;", "append") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x206e {
+                bytes[i + 2..i + 4].copy_from_slice(&tm.to_le_bytes());
+                break;
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let n_compiled = vm.enable_aot();
+        assert!(n_compiled >= 1, "runner must compile: got {n_compiled}");
+        let sb = vm.alloc_host(
+            "Ljava/lang/StringBuilder;",
+            crate::value::HostState::StrBuf("ab".into()),
+        );
+        let js = crate::jdk::jstr(&mut vm, "cd");
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let r = vm.run("LFp50Runner;", "probe", &[V::Ref(sb), js]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        match r {
+            Ok(Some(V::I32(7))) => {}
+            other => panic!("probe failed: {other:?}"),
+        }
+        assert!(vm.aot_fp_lane_hits.get() >= 1, "fp111 lane must fire — non-vacuous");
+        // content verification: the builder now holds "abcd"
+        let text = crate::jdk::sv(&vm, V::Ref(sb)).unwrap_or_default();
+        assert_eq!(text, "abcd", "append mutated the buffer");
+    }
+
+    #[test]
+    fn aot_fp_stage49_strbuf_charat_lane_behavior() {
+        let cur = C {
+            ext: false,
+            class: "Ljava/lang/StringBuffer;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "charAt",
+                lits: &[],
+                ret: "C",
+                params: &["I"],
+                is_virtual: true,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x0012, 0x000f],
+                tries: vec![],
+            }],
+        };
+        let runner = C {
+            ext: false,
+            class: "LFp49SbRunner;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "probe",
+                lits: &[],
+                ret: "I",
+                params: &["Ljava/lang/StringBuffer;"],
+                is_virtual: false,
+                regs: 3,
+                ins: 1,
+                outs: 2,
+                insns: vec![
+                    0x1012, // const/4 v0, 1 — char index
+                    0x206e, 0x0000, 0x0002, // invoke-virtual {v2, v0}, charAt (patched) — static param lands in v2 (regs=3 ins=1)
+                    0x000a, // move-result v0
+                    0x000f, // return v0
+                ],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = build(&[cur, runner]);
+        let tm = ix.m("Ljava/lang/StringBuffer;", "charAt") as u16;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x206e {
+                bytes[i + 2..i + 4].copy_from_slice(&tm.to_le_bytes());
+                break;
+            }
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let n_compiled = vm.enable_aot();
+        assert!(n_compiled >= 1, "runner must compile: got {n_compiled}");
+        let sb = vm.alloc_host(
+            "Ljava/lang/StringBuffer;",
+            crate::value::HostState::StrBuf("abc".into()),
+        );
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vm.aot_fp_lane_hits.set(0);
+        let r = vm.run("LFp49SbRunner;", "probe", &[V::Ref(sb)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        match r {
+            Ok(Some(V::I32(ch))) => assert_eq!(ch, 'b' as i32, "charAt(1) = b"),
+            other => panic!("probe failed: {other:?}"),
+        }
+        assert!(vm.aot_fp_lane_hits.get() >= 1, "fp97 StringBuffer arm must fire — non-vacuous");
+    }
+
     fn aot_fp_stage48_lane_behavior() {
         // non-vacuous behavioral pin: a compiled runner probes
         // getCount/getColumnCount on a host cursor minted with pseudo

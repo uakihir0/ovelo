@@ -9626,7 +9626,20 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         if let Some((_, pending)) = pushback_pending(vm, this) {
             if args.len() == 1 {
                 let first = pending[0];
-                pushback_write(vm, this, pending[1..].to_vec());
+                // O(1) cursor advance: pending is the slice data[pos..], so
+                // consuming one char is a pos bump — the consumed units stay
+                // invisible behind the cursor. Observably identical to
+                // rewriting the tail vec (the only accessors slice from pos),
+                // but allocation-free.
+                if let Some(V::Ref(ph)) = pseudo_get(vm, this, P_PUSHBACK) {
+                    if let Some(Obj::Host {
+                        state: HostState::Chars(_, pos, _),
+                        ..
+                    }) = vm.heap.get_mut(ph)
+                    {
+                        *pos += 1;
+                    }
+                }
                 return Ok(Some(Some(V::I32(first as i32))));
             }
             // read(char[][,off,len]) — a short read of just the pending
@@ -33301,7 +33314,7 @@ const P_SOCK_BROADCAST: u32 = u32::MAX - 7048;
 const P_SOCK_TRAFFIC: u32 = u32::MAX - 7049;
 const P_SEL_CLOSED: u32 = u32::MAX - 7050;
 const P_CONN_FOLLOWREDIR: u32 = u32::MAX - 7055;
-const P_PUSHBACK: u32 = u32::MAX - 6121;
+pub(crate) const P_PUSHBACK: u32 = u32::MAX - 6121;
 const P_SOCKET_TLS: u32 = u32::MAX - 921;
 const P_SOCKET_PEER: u32 = u32::MAX - 922;
 const P_SESSION_PEER_CERTS: u32 = u32::MAX - 923;
