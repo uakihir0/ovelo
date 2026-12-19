@@ -70670,3 +70670,61 @@ mod strfmt_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod filesrt_fuzz_tests {
+
+    /// Files.write/readAllBytes roundtrip fuzz: random payloads through
+    /// real temp files come back exactly — the nio file convenience
+    /// layer feeds most simple persistence code.
+    #[test]
+    fn fuzz_files_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const F: &str = "Ljava/nio/file/Files;";
+        const P: &str = "Ljava/nio/file/Paths;";
+        let mut seed = 0xF11E5u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..8 {
+            let n = (rnd() % 100 + 1) as usize;
+            let data: Vec<u8> = (0..n).map(|_| (rnd() % 256) as u8).collect();
+            let tmp = std::env::temp_dir().join(format!("ovelo-filesrt-{}-{round}.bin", std::process::id()));
+            let pathstr = crate::jdk::jstr(&mut vm, tmp.to_str().unwrap());
+            let gp = crate::jdk::call(&mut vm, P, "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[pathstr]);
+            let path = match gp { Ok(Some(Some(v))) => v, other => panic!("paths.get unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let arr = crate::jdk::arr(&mut vm, "[B", data.iter().map(|b| V::I32(*b as i32)).collect());
+            let empty = crate::jdk::arr(&mut vm, "[Ljava/nio/file/OpenOption;", vec![]);
+            let w = crate::jdk::call(&mut vm, F, "write", "(Ljava/nio/file/Path;[B[Ljava/nio/file/OpenOption;)Ljava/nio/file/Path;", &[path, arr, empty]);
+            assert!(w.is_ok(), "write resolves");
+            let r = crate::jdk::call(&mut vm, F, "readAllBytes", "(Ljava/nio/file/Path;)[B", &[path]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got: Vec<u8> = if let V::Ref(ah) = v {
+                        if let Some(crate::Obj::Array { data: dd, .. }) = vm.heap.get(ah) {
+                            dd.iter().map(|e| crate::jdk::i32v(*e) as u8).collect()
+                        } else {
+                            vec![]
+                        }
+                    } else {
+                        vec![]
+                    };
+                    assert_eq!(got, data, "round {round} roundtrip");
+                }
+                other => panic!("readAllBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
+}
