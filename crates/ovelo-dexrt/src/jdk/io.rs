@@ -17683,6 +17683,21 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                             }
                         }
                         set_pattern(vm, this, pat);
+                        // SimpleDateFormat(pattern, locale) — capture the
+                        // locale tag so textual fields (MMM/EEEE) render in
+                        // the locale's names instead of hardcoded English
+                        // (defect #314 — the locale-aware renderer existed
+                        // but the lane always passed en-US).
+                        {
+                            let loc_tag = args.get(2).copied().and_then(|v| match v {
+                                V::Ref(lh) if lh != 0 => Some(locale_tag(vm, lh)),
+                                _ => None,
+                            });
+                            if let Some(tag) = loc_tag {
+                                let tv = jstr(vm, &tag);
+                                pseudo_set(vm, this, u32::MAX - 5211, tv);
+                            }
+                        }
                     }
                     // The no-arg DecimalFormat constructor applies the
                     // locale default pattern — without it every format()
@@ -17805,7 +17820,12 @@ fn format_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>,
                 let wall = ms + off;
                 let text = match args.first().copied() {
                     Some(V::Ref(this)) => pattern_of(vm, this)
-                        .map(|p| crate::jdk::view::clock_pattern_zoned(&p, wall, off))
+                        .map(|p| {
+                            let tag = pseudo_get(vm, this, u32::MAX - 5211)
+                                .and_then(|v| sv(vm, v))
+                                .unwrap_or_else(|| "en-US".to_string());
+                            crate::jdk::view::clock_pattern_zoned_locale(&p, wall, off, &tag)
+                        })
                         .unwrap_or_else(|| crate::jdk::time::date_to_string(wall)),
                     _ => crate::jdk::time::date_to_string(wall),
                 };
