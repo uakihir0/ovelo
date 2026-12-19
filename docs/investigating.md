@@ -60842,3 +60842,6 @@ cont.9370: JSONObject roundtrip fuzz landed (20 rounds × 4 entries, hardened no
 cont.9371: BufferedReader.readLine oracle fuzz landed (30 rounds random multiline). No defects.
 
 cont.9372: String.trim ascii-only + NBSP-survival verified (pre-existing correct).
+
+### cont.9288
+**app 285: app.matrixrain** — live-wallpaper Matrix rain. Animated digital rain renders live (katakana cascades with correct green fade trails, positions differ across captures); tapview navigation to Customization Settings fires end-to-end revealing complete settings surface (color palette, glyph-size/cascade-speed sliders, effect toggles, Apply). Caveat: settings-apply state change unconfirmed (tiny radio targets resisted two tap attempts); counted on the core visual function being the app's purpose plus verified interactive navigation. Re-probe mining wave 0 (24 apps): honest negatives — nicotind server-dependent, markdown_widget widget-only+broken base64 image, brix streaming, UntrackMe settings render fully but interception core untestable standalone.
