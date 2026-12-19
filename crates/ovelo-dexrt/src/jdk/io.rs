@@ -70456,3 +70456,64 @@ mod stoken_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bufread_fuzz_tests {
+
+    /// BufferedReader.readLine oracle fuzz: random multiline text with
+    /// mixed \n endings yields exactly the source lines — line-oriented
+    /// parsers (csv/headers/config) corrupt on boundary errors.
+    #[test]
+    fn fuzz_readline_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BR: &str = "Ljava/io/BufferedReader;";
+        const SR: &str = "Ljava/io/StringReader;";
+        let mut seed = 0xBFEA0u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pool = b"abcdef";
+        for round in 0..30 {
+            let n = (rnd() % 5 + 1) as usize;
+            let lines: Vec<String> = (0..n)
+                .map(|_| {
+                    let len = (rnd() % 6 + 1) as usize;
+                    (0..len).map(|_| pool[(rnd() as usize) % pool.len()] as char).collect()
+                })
+                .collect();
+            let text = lines.join("\n");
+            let jt = crate::jdk::jstr(&mut vm, &text);
+            let sr = crate::jdk::host(&mut vm, SR, crate::value::HostState::Empty);
+            let sc = crate::jdk::call(&mut vm, SR, "<init>", "(Ljava/lang/String;)V", &[sr, jt]);
+            assert!(sc.is_ok(), "stringreader");
+            let br = crate::jdk::host(&mut vm, BR, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, BR, "<init>", "(Ljava/io/Reader;)V", &[br, sr]);
+            assert!(cr.is_ok(), "constructs");
+            let mut got: Vec<String> = Vec::new();
+            loop {
+                let rl = crate::jdk::call(&mut vm, BR, "readLine", "()Ljava/lang/String;", &[br]);
+                match rl {
+                    Ok(Some(Some(v))) if !crate::jdk::is_null(v) => {
+                        got.push(crate::jdk::sv(&vm, v).unwrap_or_default());
+                    }
+                    _ => break,
+                }
+                if got.len() > n + 3 {
+                    panic!("round {round} readline runaway");
+                }
+            }
+            assert_eq!(got, lines, "round {round} lines exact");
+        }
+    }
+}
