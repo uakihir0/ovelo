@@ -33589,3 +33589,39 @@ mod strrep_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod trimcase_probe_tests {
+
+    /// String.trim oracle: strips ONLY chars <= U+0020 — java's trim is
+    /// not unicode whitespace-aware; NBSP (U+00A0) must survive. The
+    /// common reimplementation using unicode strip is a corruption.
+    #[test]
+    fn probe_trim_ascii_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/lang/String;";
+        let js = crate::jdk::jstr(&mut vm, "  hi  ");
+        let r = crate::jdk::call(&mut vm, ST, "trim", "()Ljava/lang/String;", &[js]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "hi", "ascii spaces strip"),
+            other => panic!("trim unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // NBSP survives (java trim contract — isWhitespace U+00A0-adjacent pitfall)
+        let js2 = crate::jdk::jstr(&mut vm, "\u{00A0}hi\u{00A0}");
+        let r2 = crate::jdk::call(&mut vm, ST, "trim", "()Ljava/lang/String;", &[js2]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "\u{00A0}hi\u{00A0}", "nbsp survives"),
+            other => panic!("trim2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

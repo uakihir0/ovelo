@@ -60840,3 +60840,5 @@ cont.9369: full dexrt suite re-verified green — 3572 passed / 0 failed.
 cont.9370: JSONObject roundtrip fuzz landed (20 rounds × 4 entries, hardened non-vacuous). No defects.
 
 cont.9371: BufferedReader.readLine oracle fuzz landed (30 rounds random multiline). No defects.
+
+cont.9372: String.trim ascii-only + NBSP-survival verified (pre-existing correct).
