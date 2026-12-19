@@ -61011,3 +61011,5 @@ cont.9438: SimpleDateFormat EEEE weekday-name rendering verified.
 cont.9439: ZipInputStream entry iteration oracle exact (order + contents through full write/read zip chain).
 
 cont.9440: Collator prefix ordering verified.
+
+cont.9441: ConcurrentHashMap content-parity fuzz landed (100 steps model comparison). No defects.

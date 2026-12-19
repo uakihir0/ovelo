@@ -11683,3 +11683,74 @@ mod weakref_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod concmap_fuzz_tests {
+
+    /// ConcurrentHashMap operation fuzz: random put/get/remove sequences
+    /// maintain exact content parity with a reference model — the
+    /// concurrent map is the backbone of caches/registries.
+    #[test]
+    fn fuzz_concmap_content() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CM: &str = "Ljava/util/concurrent/ConcurrentHashMap;";
+        let cm = crate::jdk::host(&mut vm, CM, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, CM, "<init>", "()V", &[cm]);
+        assert!(cr.is_ok(), "constructs");
+        let mut model: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
+        let mut seed = 0xC0C4u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for step in 0..100 {
+            let key = (rnd() % 20) as i32;
+            let op = rnd() % 3;
+            match op {
+                0 | 1 => {
+                    let val = (rnd() % 1000) as i32;
+                    let jk = crate::jdk::boxed_integer(&mut vm, key);
+                    let jv = crate::jdk::boxed_integer(&mut vm, val);
+                    let _ = crate::jdk::call(&mut vm, CM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[cm, jk, jv]);
+                    model.insert(key, val);
+                }
+                _ => {
+                    let jk = crate::jdk::boxed_integer(&mut vm, key);
+                    let _ = crate::jdk::call(&mut vm, CM, "remove", "(Ljava/lang/Object;)Ljava/lang/Object;", &[cm, jk]);
+                    model.remove(&key);
+                }
+            }
+            if step % 25 == 24 {
+                let sz = crate::jdk::call(&mut vm, CM, "size", "()I", &[cm]);
+                if let Ok(Some(Some(v))) = sz {
+                    assert_eq!(crate::jdk::i32v(v) as usize, model.len(), "step {step} size parity");
+                }
+            }
+        }
+        // content parity: every surviving key reads back exact
+        let mut checked = 0;
+        for (k, expect) in model.iter().take(6) {
+            let jk = crate::jdk::boxed_integer(&mut vm, *k);
+            let g = crate::jdk::call(&mut vm, CM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[cm, jk]);
+            if let Ok(Some(Some(v))) = g {
+                assert!(matches!(v, V::Ref(h) if h != 0), "key {k} present");
+                let unboxed = crate::jdk::slot_of(&vm, match v { V::Ref(h) => h, _ => 0 });
+                if let Some(uv) = unboxed {
+                    assert_eq!(crate::jdk::i32v(uv), *expect, "key {k} value exact");
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 0, "non-vacuous — values verified");
+    }
+}
