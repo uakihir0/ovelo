@@ -70123,3 +70123,53 @@ mod utf16be_probe_tests {
         assert_eq!(enc3, vec![0xD8, 0x3D, 0xDE, 0x00], "surrogate pair BE");
     }
 }
+
+#[cfg(test)]
+mod urlrt_fuzz_tests {
+
+    /// URLEncoder/URLDecoder roundtrip fuzz: random unicode strings
+    /// encode then decode back exactly — query-param corruption is one
+    /// of the most user-visible mojibake sources in networked apps.
+    #[test]
+    fn fuzz_urlcodec_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const UE: &str = "Ljava/net/URLEncoder;";
+        const UD: &str = "Ljava/net/URLDecoder;";
+        let mut seed = 0xE1C0DEu64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pool: Vec<char> = ('a'..='z').chain('0'..='9').chain([' ', '&', '=', '%', '+', 'é', '日']).collect();
+        let cs = crate::jdk::jstr(&mut vm, "UTF-8");
+        for round in 0..60 {
+            let n = (rnd() % 8 + 1) as usize;
+            let text: String = (0..n).map(|_| pool[(rnd() as usize) % pool.len()]).collect();
+            let js = crate::jdk::jstr(&mut vm, &text);
+            let er = crate::jdk::call(&mut vm, UE, "encode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[js, cs]);
+            let encoded = match er {
+                Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+                other => panic!("encode unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            };
+            let je = crate::jdk::jstr(&mut vm, &encoded);
+            let dr = crate::jdk::call(&mut vm, UD, "decode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[je, cs]);
+            match dr {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, text, "round {round} roundtrip of {text:?} via {encoded:?}");
+                }
+                other => panic!("decode unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

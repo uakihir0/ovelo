@@ -60786,3 +60786,5 @@ cont.9350: Base64 roundtrip fuzz landed (60 random vectors incl padding-boundary
 cont.9351: HashMap keySet iteration completeness fuzz landed (15 rounds, exact key sets no dup/no omission). No defects.
 
 cont.9352: UTF-16BE/LE wire-format pins landed (endianness + surrogate pair byte layouts exact). No defects.
+
+cont.9353: URLEncoder/Decoder roundtrip fuzz landed (60 random unicode vectors incl & = % + space). No defects.
