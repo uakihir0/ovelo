@@ -8328,6 +8328,45 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         Some(&V::Ref(h)) => h,
         _ => 0,
     };
+    // defect #326: close() must invalidate the stream. The in-memory
+    // no-op-close family is exempt by spec; every other stream marks the
+    // handle and later I/O throws IOException("Stream closed") — error
+    // paths that catch exactly this are how guests detect misuse, and
+    // silent continued service masked use-after-close corruption.
+    let close_noop = matches!(
+        vm.heap.get(this),
+        Some(Obj::Host { desc, .. })
+            if desc == "Ljava/io/ByteArrayInputStream;"
+                || desc == "Ljava/io/ByteArrayOutputStream;"
+                || desc == "Ljava/io/StringWriter;"
+                || desc == "Ljava/io/CharArrayWriter;"
+    );
+    if name == "close" && this != 0 && !close_noop {
+        pseudo_set(vm, this, P_STREAM_CLOSED, V::I32(1));
+    }
+    // PrintStream/PrintWriter never throw IOException by design — write
+    // failures set the internal trouble flag instead — so the closed-gate
+    // must not fire for them either (writes after close drop silently,
+    // exactly what java does).
+    let print_family = matches!(
+        vm.heap.get(this),
+        Some(Obj::Host { desc, .. })
+            if desc == "Ljava/io/PrintStream;" || desc == "Ljava/io/PrintWriter;"
+    );
+    if this != 0
+        && !close_noop
+        && !print_family
+        && matches!(
+            name,
+            "read" | "write" | "readLine" | "append" | "skip" | "reset" | "flush" | "ready"
+        )
+        && matches!(pseudo_get(vm, this, P_STREAM_CLOSED), Some(V::I32(1)))
+    {
+        return Err(vm.throw_builtin(
+            "Ljava/io/IOException;",
+            "Stream closed",
+        ));
+    }
     // Compression streams reached through base-class owner types: writer
     // chains (OutputStreamWriter/BufferedWriter) declare the stream as
     // OutputStream, so write/close invokes land here instead of the
@@ -29871,6 +29910,12 @@ fn cipher_stream_finish(vm: &mut Vm, this: u32) {
 }
 
 const P_STREAM_DIGEST: u32 = u32::MAX - 1018;
+/// Closed-stream tracking (defect #326): close() marks the handle so
+/// later reads/writes throw IOException instead of silently continuing —
+/// java enforces this on every stream except the in-memory no-op-close
+/// family (ByteArrayInputStream/ByteArrayOutputStream/StringWriter/
+/// CharArrayWriter, whose close is a specified no-op).
+const P_STREAM_CLOSED: u32 = u32::MAX - 6002;
 
 /// java.security.DigestInputStream — a FilterInputStream that feeds
 /// every consumed byte into its MessageDigest. Without it the digest
@@ -72173,5 +72218,51 @@ mod ifacedispatch_probe_tests {
         );
         let _ = std::fs::remove_file(&tmp);
         assert!(!after, "non-vacuous: interface close released the host descriptor");
+    }
+}
+
+#[cfg(test)]
+mod closecontract_probe_tests {
+
+    /// defect #326 oracle: reads/writes after close throw IOException on
+    /// close-effective streams, while the no-op-close in-memory family
+    /// keeps serving per spec.
+    #[test]
+    fn probe_close_contract_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        // FileOutputStream: write after close throws
+        const FOS: &str = "Ljava/io/FileOutputStream;";
+        let tmp = std::env::temp_dir().join(format!("ovelo-closec-{}.bin", std::process::id()));
+        let pj = crate::jdk::jstr(&mut vm, tmp.to_str().unwrap());
+        let fos = crate::jdk::host(&mut vm, FOS, crate::jdk::HostState::Empty);
+        let iv = crate::jdk::call(&mut vm, FOS, "<init>", "(Ljava/lang/String;)V", &[fos, pj]);
+        assert!(iv.is_ok(), "init");
+        let cl = crate::jdk::call(&mut vm, FOS, "close", "()V", &[fos]);
+        assert!(cl.is_ok(), "close");
+        let w = crate::jdk::call(&mut vm, FOS, "write", "(I)V", &[fos, V::I32(65)]);
+        assert!(w.is_err(), "write after close throws");
+        let _ = std::fs::remove_file(&tmp);
+        // ByteArrayInputStream: close is a no-op — reads continue
+        const BAIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let barr = crate::jdk::arr(&mut vm, "B", b"ab".iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let bais = crate::jdk::host(&mut vm, BAIS, crate::jdk::HostState::Empty);
+        let bi = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, barr]);
+        assert!(bi.is_ok(), "bais init");
+        let _ = crate::jdk::call(&mut vm, BAIS, "close", "()V", &[bais]);
+        let r = crate::jdk::call(&mut vm, BAIS, "read", "()I", &[bais]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), b'a' as i32, "BAIS keeps serving after close"),
+            _ => panic!("BAIS read after close must not throw — spec no-op"),
+        }
     }
 }
