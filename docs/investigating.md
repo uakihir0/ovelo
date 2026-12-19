@@ -61013,3 +61013,5 @@ cont.9439: ZipInputStream entry iteration oracle exact (order + contents through
 cont.9440: Collator prefix ordering verified.
 
 cont.9441: ConcurrentHashMap content-parity fuzz landed (100 steps model comparison). No defects.
+
+cont.9442: urlcodec probe collided — removed mine, theirs green. Saturation in io lanes confirmed.
