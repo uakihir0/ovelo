@@ -72658,3 +72658,73 @@ mod rsasign_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ecsign_probe_tests {
+
+    /// ECDSA oracle: SHA256withECDSA resolution and the sign/verify
+    /// loop — ES256 jwt tokens are the modern-auth default.
+    #[test]
+    fn probe_ecdsa_sign_verify() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const KPG: &str = "Ljava/security/KeyPairGenerator;";
+        const SG: &str = "Ljava/security/Signature;";
+        let algo = crate::jdk::jstr(&mut vm, "EC");
+        let gi = crate::jdk::call(&mut vm, KPG, "getInstance", "(Ljava/lang/String;)Ljava/security/KeyPairGenerator;", &[algo]);
+        let kpg = match gi {
+            Ok(Some(Some(v))) => v,
+            other => {
+                panic!("EC kpg unresolved — non-vacuous: {}", matches!(other, Err(_)))
+            }
+        };
+        let gkp = crate::jdk::call(&mut vm, KPG, "generateKeyPair", "()Ljava/security/KeyPair;", &[kpg]);
+        let kp = match gkp {
+            Ok(Some(Some(v))) => v,
+            other => panic!("ec generateKeyPair unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let privk = match crate::jdk::call(&mut vm, "Ljava/security/KeyPair;", "getPrivate", "()Ljava/security/PrivateKey;", &[kp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getPrivate unresolved"),
+        };
+        let pubk = match crate::jdk::call(&mut vm, "Ljava/security/KeyPair;", "getPublic", "()Ljava/security/PublicKey;", &[kp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getPublic unresolved"),
+        };
+        let sga = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
+        let sg = match crate::jdk::call(&mut vm, SG, "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[sga]) {
+            Ok(Some(Some(v))) => v,
+            other => panic!("ecdsa getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let _ = crate::jdk::call(&mut vm, SG, "initSign", "(Ljava/security/PrivateKey;)V", &[sg, privk]);
+        let data = crate::jdk::arr(&mut vm, "B", b"tok".iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let _ = crate::jdk::call(&mut vm, SG, "update", "([B)V", &[sg, data]);
+        let sgn = crate::jdk::call(&mut vm, SG, "sign", "()[B", &[sg]);
+        let sig = match sgn {
+            Ok(Some(Some(v))) => v,
+            other => panic!("ecdsa sign unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let sga2 = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
+        let sg2 = match crate::jdk::call(&mut vm, SG, "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[sga2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sig2 unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, SG, "initVerify", "(Ljava/security/PublicKey;)V", &[sg2, pubk]);
+        let data2 = crate::jdk::arr(&mut vm, "B", b"tok".iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let _ = crate::jdk::call(&mut vm, SG, "update", "([B)V", &[sg2, data2]);
+        let vf = crate::jdk::call(&mut vm, SG, "verify", "([B)Z", &[sg2, sig]);
+        match vf {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "ecdsa verifies — non-vacuous"),
+            other => panic!("ecdsa verify unresolved: {}", matches!(other, Err(_))),
+        }
+    }
+}

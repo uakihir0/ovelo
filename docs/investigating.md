@@ -61079,3 +61079,5 @@ cont.9465: Arrays.compare/mismatch semantic oracle verified — lexicographic si
 cont.9465 — batch 48 review: ewesticker renders settings UI fully (checkboxes, buttons) but IME/file-picker dependent, uncountable. copypus renders clean bottom-nav clipboard UI but '+' tap dead both logical and capture coords — input wedge (likely compose). sudaku blank, mtgfam action-bar-only content collapse, wallet/deadlines/converterpro/folderplayer/feeel/retrodrawing/guessaday all ~15k blank-ish captures (content wedge family). AndorsTrail still boots to menu (20k). copypus plus-tap dead = compose/custom input wedge instance.
 
 cont.9466: RSA sign/verify roundtrip oracle verified end-to-end — valid verifies, tampered rejects (soundness proof).
+
+cont.9467: ECDSA generate-sign-verify loop oracle verified (openssl-verified verify pins pre-existing at cont.7399/7408; the full-loop coverage is new).
