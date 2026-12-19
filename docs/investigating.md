@@ -60853,3 +60853,5 @@ cont.9374: defect #318 FIXED — windows-949/MS949/x-windows-949 now resolve as 
 cont.9375: defect #319 FIXED — charset canonicalization trailed decode capability: KOI8-R/windows-1256/GB18030/ISO-8859-2 now resolve, plus NEW single-byte tables implemented for ISO-8859-5 (cyrillic)/ISO-8859-7 (greek)/ISO-8859-8 (hebrew)/TIS-620 (thai) with full-range roundtrip verification + Big5-HKSCS alias. Legacy cyrillic/greek/hebrew/thai text now decodes instead of throwing UnsupportedEncodingException at every app that probes charset availability. CESU-8/x-Johab remain noted leaves.
 
 cont.9376: Collections.reverse oracle fuzz landed. No defects.
+
+cont.9377: utf-8 valid-sequence decode fuzz landed (100 rounds across 1-4 byte ranges). No defects.

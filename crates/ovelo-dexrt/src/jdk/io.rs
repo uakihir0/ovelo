@@ -70517,3 +70517,35 @@ mod bufread_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod utf8dec_fuzz_tests {
+
+    /// UTF-8 decode differential fuzz: random VALID utf-8 sequences
+    /// decode to exactly the source scalars — generated from rust chars
+    /// so the oracle is the language itself.
+    #[test]
+    fn fuzz_utf8_decode_valid() {
+        let mut seed = 0x0F8u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..100 {
+            let n = (rnd() % 6 + 1) as usize;
+            let text: String = (0..n).map(|_| {
+                // sample across 1/2/3/4-byte ranges
+                let cp = match rnd() % 4 {
+                    0 => 0x20 + rnd() % 0x5F,
+                    1 => 0xA0 + rnd() % 0x700,
+                    2 => 0x800 + rnd() % 0x7000,
+                    _ => 0x10000 + rnd() % 0x10000,
+                };
+                char::from_u32(cp).unwrap_or('x')
+            }).collect();
+            let bytes = text.as_bytes().to_vec();
+            let dec = crate::jdk::lang::charset_decode(&bytes, "UTF-8");
+            assert_eq!(dec, text, "round {round} utf8 decode");
+        }
+    }
+}
