@@ -60810,3 +60810,5 @@ cont.9359: DataIO primitive roundtrip fuzz landed (15 rounds int/long/double exa
 cont.9360: DecimalFormat format→parse roundtrip fuzz landed (30 random cent-precision values). No defects.
 
 cont.9361: substring/indexOf oracle fuzz landed (40 rounds planted needles + exact slicing). No defects.
+
+cont.9362: LinkedList oracle fuzz landed (150 random insert/remove/index ops with victim-value verification). No defects.

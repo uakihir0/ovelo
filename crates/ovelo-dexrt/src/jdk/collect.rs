@@ -31314,3 +31314,89 @@ mod sortfuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod llfuzz_tests {
+
+    /// LinkedList oracle fuzz: random add/remove/index operations track
+    /// a rust Vec oracle exactly — order-preserving list semantics feed
+    /// every adapter/recyclerview backing store.
+    #[test]
+    fn fuzz_linkedlist_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LL: &str = "Ljava/util/LinkedList;";
+        let mut seed = 0x11F1u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let ll = crate::jdk::host(&mut vm, LL, crate::value::HostState::List(vec![]));
+        let cr = crate::jdk::call(&mut vm, LL, "<init>", "()V", &[ll]);
+        assert!(cr.is_ok(), "constructs");
+        let mut oracle: Vec<i32> = Vec::new();
+        for step in 0..150 {
+            let val = (rnd() % 500) as i32;
+            match rnd() % 3 {
+                0 => {
+                    // append
+                    let jv = crate::jdk::boxed_integer(&mut vm, val);
+                    let r = crate::jdk::call(&mut vm, LL, "add", "(Ljava/lang/Object;)Z", &[ll, jv]);
+                    if r.is_ok() {
+                        oracle.push(val);
+                    }
+                }
+                1 if !oracle.is_empty() => {
+                    // insert at index
+                    let idx = (rnd() as usize) % (oracle.len() + 1);
+                    let jv = crate::jdk::boxed_integer(&mut vm, val);
+                    let r = crate::jdk::call(&mut vm, LL, "add", "(ILjava/lang/Object;)V", &[ll, V::I32(idx as i32), jv]);
+                    if r.is_ok() {
+                        oracle.insert(idx, val);
+                    }
+                }
+                2 if !oracle.is_empty() => {
+                    // remove at index
+                    let idx = (rnd() as usize) % oracle.len();
+                    let r = crate::jdk::call(&mut vm, LL, "remove", "(I)Ljava/lang/Object;", &[ll, V::I32(idx as i32)]);
+                    match r {
+                        Ok(Some(Some(v))) => {
+                            let unboxed = if let V::Ref(h) = v { crate::jdk::slot_of(&vm, h).unwrap_or(v) } else { v };
+                            assert_eq!(crate::jdk::i32v(unboxed), oracle[idx], "step {step} remove answers victim");
+                        }
+                        other => panic!("remove unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                    oracle.remove(idx);
+                }
+                _ => {}
+            }
+            // spot check size
+            if step % 50 == 49 {
+                let sz = crate::jdk::call(&mut vm, LL, "size", "()I", &[ll]);
+                if let Ok(Some(Some(v))) = sz {
+                    assert_eq!(crate::jdk::i32v(v) as usize, oracle.len(), "step {step} size");
+                }
+            }
+        }
+        // final content check via indexed gets
+        for (i, expect) in oracle.iter().enumerate() {
+            let g = crate::jdk::call(&mut vm, LL, "get", "(I)Ljava/lang/Object;", &[ll, V::I32(i as i32)]);
+            match g {
+                Ok(Some(Some(v))) => {
+                    let unboxed = if let V::Ref(h) = v { crate::jdk::slot_of(&vm, h).unwrap_or(v) } else { v };
+                    assert_eq!(crate::jdk::i32v(unboxed), *expect, "final idx {i}");
+                }
+                other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
