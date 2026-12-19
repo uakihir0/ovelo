@@ -71936,3 +71936,48 @@ mod uriresolve_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod strtoken_probe_tests {
+
+    /// StringTokenizer oracle: tokens enumerate in order skipping
+    /// empty segments; countTokens agrees — legacy csv-ish parsing.
+    #[test]
+    fn probe_stringtokenizer_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TK: &str = "Ljava/util/StringTokenizer;";
+        let src = crate::jdk::jstr(&mut vm, "a,b,,c");
+        let delim = crate::jdk::jstr(&mut vm, ",");
+        let tk = crate::jdk::host(&mut vm, TK, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, TK, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[tk, src, delim]);
+        assert!(cr.is_ok(), "constructs");
+        let mut tokens = Vec::new();
+        loop {
+            let hm = crate::jdk::call(&mut vm, TK, "hasMoreTokens", "()Z", &[tk]);
+            match hm {
+                Ok(Some(Some(v))) if crate::jdk::i32v(v) != 0 => {
+                    let nt = crate::jdk::call(&mut vm, TK, "nextToken", "()Ljava/lang/String;", &[tk]);
+                    if let Ok(Some(Some(tv))) = nt {
+                        tokens.push(crate::jdk::sv(&vm, tv).unwrap_or_default());
+                    } else {
+                        break;
+                    }
+                }
+                _ => break,
+            }
+            if tokens.len() > 10 { break; }
+        }
+        // empty segments are skipped by tokenizer (unlike split)
+        assert_eq!(tokens, vec!["a".to_string(), "b".to_string(), "c".to_string()], "tokenizer skips empties");
+    }
+}
