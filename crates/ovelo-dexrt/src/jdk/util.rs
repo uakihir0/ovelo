@@ -11601,3 +11601,54 @@ mod colljoin_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod splitlimit_fuzz_tests {
+
+    /// String.split limit semantics fuzz: positive limit caps array
+    /// length with the tail unsplit; zero drops trailing empties; the
+    /// oracle matrix java developers constantly misremember.
+    #[test]
+    fn fuzz_split_limit_semantics() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/lang/String;";
+        let cases: Vec<(&str, i32, Vec<&str>)> = vec![
+            ("a,b,c", 2, vec!["a", "b,c"]),
+            ("a,b,c", 0, vec!["a", "b", "c"]),
+            ("a,b,c,,", 0, vec!["a", "b", "c"]),  // trailing empties dropped
+            ("a,b,c,,", -1, vec!["a", "b", "c", "", ""]),  // negative keeps all
+            ("a,,b", 0, vec!["a", "", "b"]),  // interior empties kept
+        ];
+        for (input, limit, expect) in cases {
+            let jh = crate::jdk::jstr(&mut vm, input);
+            let jre = crate::jdk::jstr(&mut vm, ",");
+            let r = crate::jdk::call(&mut vm, ST, "split", "(Ljava/lang/String;I)[Ljava/lang/String;", &[jh, jre, V::I32(limit)]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got: Vec<String> = if let V::Ref(ah) = v {
+                        if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                            let items: Vec<V> = data.to_vec();
+                            items.iter().map(|e| crate::jdk::sv(&vm, *e).unwrap_or_default()).collect()
+                        } else {
+                            vec![]
+                        }
+                    } else {
+                        vec![]
+                    };
+                    assert_eq!(got, expect, "split({input:?},{limit})");
+                }
+                other => panic!("split unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
