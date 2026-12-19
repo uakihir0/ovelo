@@ -61031,3 +61031,5 @@ cont.9446: Character.isLetter unicode matrix verified (fullwidth/hiragana/ascii/
 cont.9447: StringTokenizer empty-skip enumeration verified.
 
 cont.9448: Signature algorithm resolution + unknown rejection verified.
+
+cont.9449: defect #324 — the SecretKey interface was missing from the security funnel: invoke-interface getEncoded/getAlgorithm on keys typed by the crypto interface (what javac emits for KeyGenerator.generateKey consumers — cipher init paths read the key type through the interface) never reached any lane, so the encoding read returned unresolved. Added SecretKey to the cert_call funnel. KeyGenerator oracle pinned (128-bit key generation + getEncoded length).

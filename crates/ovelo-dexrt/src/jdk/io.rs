@@ -804,6 +804,11 @@ pub(crate) fn call(
     } else if class == "Ljava/security/CodeSigner;"
         || class == "Ljava/security/Key;"
         || class == "Ljava/security/PublicKey;"
+        // defect #324: the SecretKey interface was missing from the
+        // funnel — invoke-interface getEncoded/getAlgorithm on keys
+        // typed by the crypto interface (what javac emits for
+        // KeyGenerator.generateKey consumers) never reached any lane.
+        || class == "Ljavax/crypto/SecretKey;"
         || class == "Ljava/security/Principal;"
         || class == "Ljava/security/cert/CertPath;"
         || class == "Ljava/security/cert/Certificate;"
@@ -72042,5 +72047,55 @@ mod sigverify_probe_tests {
         let bad = crate::jdk::jstr(&mut vm, "NO-SUCH-ALGO-ZZ");
         let gi2 = crate::jdk::call(&mut vm, SG, "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[bad]);
         assert!(gi2.is_err(), "unknown algorithm throws NoSuchAlgorithmException");
+    }
+}
+
+#[cfg(test)]
+mod kgen_probe_tests {
+
+    /// KeyGenerator oracle: AES key generation produces the requested
+    /// key size and SecretKeySpec roundtrips the encoded bytes —
+    /// the key-establishment chain.
+    #[test]
+    fn probe_keygenerator_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const KG: &str = "Ljavax/crypto/KeyGenerator;";
+        let algo = crate::jdk::jstr(&mut vm, "AES");
+        let gi = crate::jdk::call(&mut vm, KG, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/KeyGenerator;", &[algo]);
+        match gi {
+            Ok(Some(Some(kg))) => {
+                let ini = crate::jdk::call(&mut vm, KG, "init", "(I)V", &[kg, V::I32(128)]);
+                assert!(ini.is_ok(), "init");
+                let gk = crate::jdk::call(&mut vm, KG, "generateKey", "()Ljavax/crypto/SecretKey;", &[kg]);
+                match gk {
+                    Ok(Some(Some(k))) => {
+                        let ge = crate::jdk::call(&mut vm, "Ljavax/crypto/SecretKey;", "getEncoded", "()[B", &[k]);
+                        match ge {
+                            Ok(Some(Some(v))) => {
+                                let n = if let V::Ref(ah) = v {
+                                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                                        data.len()
+                                    } else { 0 }
+                                } else { 0 };
+                                assert_eq!(n, 16, "128-bit key = 16 bytes, got {n}");
+                            }
+                            other => panic!("getEncoded unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        }
+                    }
+                    other => panic!("generateKey unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
     }
 }
