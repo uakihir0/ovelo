@@ -65110,7 +65110,7 @@ mod gzip_wire_fuzz_tests {
                 },
                 _ => panic!("toByteArray unresolved round {round}"),
             };
-            let tmp = std::env::temp_dir().join(format!("ovelo-gzfuzz-{round}.gz"));
+            let tmp = std::env::temp_dir().join(format!("ovelo-gzfuzz-{}-{round}.gz", std::process::id()));
             std::fs::write(&tmp, &compressed).unwrap();
             let out = std::process::Command::new("gunzip")
                 .arg("-c")
@@ -65156,7 +65156,7 @@ mod gzip_readwire_fuzz_tests {
             let len = 1 + rng() as usize % 200;
             let payload: Vec<u8> = (0..len).map(|_| (rng() % 256) as u8).collect();
             // compress with system gzip
-            let src = std::env::temp_dir().join(format!("ovelo-gzraw-{round}.bin"));
+            let src = std::env::temp_dir().join(format!("ovelo-gzraw-{}-{round}.bin", std::process::id()));
             std::fs::write(&src, &payload).unwrap();
             let gzout = std::process::Command::new("gzip")
                 .arg("-c")
@@ -65254,9 +65254,9 @@ mod zip_multientry_fuzz_tests {
                 _ => panic!("toByteArray unresolved round {round}"),
             };
             // extract through system unzip
-            let zpath = std::env::temp_dir().join(format!("ovelo-zfuzz-{round}.zip"));
+            let zpath = std::env::temp_dir().join(format!("ovelo-zfuzz-{}-{round}.zip", std::process::id()));
             std::fs::write(&zpath, &zbytes).unwrap();
-            let xdir = std::env::temp_dir().join(format!("ovelo-zfuzz-x{round}"));
+            let xdir = std::env::temp_dir().join(format!("ovelo-zfuzz-x{}-{round}", std::process::id()));
             let _ = std::fs::remove_dir_all(&xdir);
             std::fs::create_dir_all(&xdir).unwrap();
             let unz = std::process::Command::new("unzip")
@@ -65405,7 +65405,7 @@ mod aes_openssl_fuzz_tests {
                 other => panic!("doFinal unresolved round {round}: {}", matches!(other, Ok(Some(None)) | Ok(None) | Err(_))),
             };
             // decrypt through openssl
-            let ctmp = std::env::temp_dir().join(format!("ovelo-aesct-{round}.bin"));
+            let ctmp = std::env::temp_dir().join(format!("ovelo-aesct-{}-{round}.bin", std::process::id()));
             std::fs::write(&ctmp, &ct).unwrap();
             let keyhex: String = key.iter().map(|b| format!("{b:02x}")).collect();
             let ivhex: String = ivb.iter().map(|b| format!("{b:02x}")).collect();
@@ -65857,7 +65857,7 @@ mod zip_reverse_fuzz_tests {
         for round in 0..4 {
             let nentries = 1 + rng() as usize % 3;
             let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
-            let wdir = std::env::temp_dir().join(format!("ovelo-zrfz-w{round}"));
+            let wdir = std::env::temp_dir().join(format!("ovelo-zrfz-w{}-{round}", std::process::id()));
             let _ = std::fs::remove_dir_all(&wdir);
             std::fs::create_dir_all(&wdir).unwrap();
             for e in 0..nentries {
@@ -65867,7 +65867,7 @@ mod zip_reverse_fuzz_tests {
                 std::fs::write(wdir.join(&name), &data).unwrap();
                 entries.push((name, data));
             }
-            let zpath = std::env::temp_dir().join(format!("ovelo-zrfz-{round}.zip"));
+            let zpath = std::env::temp_dir().join(format!("ovelo-zrfz-{}-{round}.zip", std::process::id()));
             let _ = std::fs::remove_file(&zpath);
             let mk = std::process::Command::new("zip")
                 .arg("-q")

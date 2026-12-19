@@ -60694,3 +60694,5 @@ cont.9316: defect #314 FIXED (deferral rescinded) — SimpleDateFormat(pattern, 
 cont.9317: DateFormat.getDateInstance formatting verified.
 
 cont.9318: ResourceBundle strictness AUDIT-CLOSED as deliberate posture — getBundle answers an empty bundle and getString degrades to the key itself BY DESIGN (HSQLDB's error formatter crashes on the strict MissingResourceException path; comments in-lane document this). Not a defect — compatibility leniency.
+
+cont.9319: gzip wire fuzz flake root-caused and fixed — temp files named without pid: concurrent sessions running the same suite rewrote each other's inputs mid-gunzip (full-suite red was collision, not a defect). Suite otherwise 3520 green.
