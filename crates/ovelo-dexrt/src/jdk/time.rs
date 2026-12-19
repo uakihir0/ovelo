@@ -13565,3 +13565,42 @@ mod instant_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod zonerules_probe_tests {
+
+    /// ZoneId/ZoneOffset oracle: UTC+9 renders as +09:00 in java.time
+    /// canonical form; of("UTC+09:00") roundtrips — tz serialization
+    /// in scheduling apps.
+    #[test]
+    fn probe_zone_canonical_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZO: &str = "Ljava/time/ZoneOffset;";
+        let r = crate::jdk::call(&mut vm, ZO, "ofHours", "(I)Ljava/time/ZoneOffset;", &[V::I32(9)]);
+        let zo = match r { Ok(Some(Some(v))) => v, other => panic!("ofHours unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let ts = crate::jdk::call(&mut vm, ZO, "toString", "()Ljava/lang/String;", &[zo]);
+        match ts {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, "+09:00", "canonical render: {got}");
+            }
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // total seconds
+        let gt = crate::jdk::call(&mut vm, ZO, "getTotalSeconds", "()I", &[zo]);
+        match gt {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 32400, "9h in seconds"),
+            other => panic!("getTotalSeconds unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

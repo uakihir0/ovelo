@@ -60911,3 +60911,5 @@ cont.9397: LinkedHashMap insertion-order iteration verified.
 cont.9398: OutputStreamWriter explicit-charset write encoding verified (latin1 single-byte).
 
 cont.9399: System properties roundtrip + default fallback verified.
+
+cont.9400: ZoneOffset canonical render + total-seconds verified. (cont.9400 milestone — the journal numbering crosses 9400.)
