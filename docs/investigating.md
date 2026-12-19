@@ -60680,3 +60680,5 @@ Flagship-corpus avenue opened: oldest-added F-Droid apps (top-downloaded classic
 
 ### cont.9277
 prepper: bottom nav fires (Inventory tab switches correctly, unit toggles render) BUT overflow popup menu opens at WRONG POSITION (top-left corner, clipped) instead of anchored below the trigger — popup-anchor positioning wedge. wishday: Quick-add FAB fires, sheet opens, text input works, but Day/Year/Month dropdown fields never open — compose dropdown wedge. zahlenschatzjagd: pirate menu art renders but menu images are BLACK boxes (image decode defect) and image-buttons input-dead. beanbook: onboarding advance leaves blank screen. NONE counted.
+
+cont.9312: URL decomposition verified.

@@ -30896,3 +30896,47 @@ mod arrtostr_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod adqiter_probe_tests {
+
+    /// ArrayDeque oracle: pushFirst/pushLast interleaving iterates in
+    /// DEQUE ORDER (first-to-last), not insertion order.
+    #[test]
+    fn probe_arraydeque_iter_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AD: &str = "Ljava/util/ArrayDeque;";
+        let d = crate::jdk::host(&mut vm, AD, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, AD, "<init>", "()V", &[d]);
+        for (meth, t) in [("addLast", "b"), ("addFirst", "a"), ("addLast", "c")] {
+            let js = crate::jdk::jstr(&mut vm, t);
+            let _ = crate::jdk::call(&mut vm, AD, meth, "(Ljava/lang/Object;)Z", &[d, js]);
+        }
+        // expect iteration a,b,c
+        let mut got = vec![];
+        let it_r = crate::jdk::call(&mut vm, AD, "iterator", "()Ljava/util/Iterator;", &[d]);
+        let it = match it_r {
+            Ok(Some(Some(v))) => v,
+            other => panic!("iterator unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        for _ in 0..6 {
+            let hn = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "hasNext", "()Z", &[it]);
+            if !matches!(hn, Ok(Some(Some(v))) if crate::jdk::i32v(v) != 0) { break; }
+            let nx = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "()Ljava/lang/Object;", &[it]);
+            if let Ok(Some(Some(v))) = nx {
+                got.push(crate::jdk::sv(&vm, v).unwrap_or_default());
+            }
+        }
+        assert_eq!(got, vec!["a", "b", "c"], "deque order");
+    }
+}
