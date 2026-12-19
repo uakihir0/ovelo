@@ -31036,3 +31036,37 @@ mod lbqnull_probe_tests {
         assert!(r2.is_err(), "clq null offer throws");
     }
 }
+
+#[cfg(test)]
+mod tmnull_probe_tests {
+
+    /// TreeMap oracle: put(null, v) throws NPE (keys must be mutually
+    /// comparable; null is not) — while HashMap permits exactly one
+    /// null key. The two contracts must not blur.
+    #[test]
+    fn probe_treemap_null_key_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TM: &str = "Ljava/util/TreeMap;";
+        let tm = crate::jdk::host(&mut vm, TM, crate::value::HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[tm]);
+        let v = crate::jdk::jstr(&mut vm, "x");
+        let r = crate::jdk::call(&mut vm, TM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[tm, V::Ref(0), v]);
+        assert!(r.is_err(), "null key throws");
+        // control: HashMap allows the null key
+        const HM: &str = "Ljava/util/HashMap;";
+        let hm = crate::jdk::host(&mut vm, HM, crate::value::HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[hm]);
+        let r2 = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[hm, V::Ref(0), v]);
+        assert!(r2.is_ok(), "hashmap permits null key");
+    }
+}

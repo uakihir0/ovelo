@@ -60710,3 +60710,5 @@ cont.9321: atomic integer wraparound verified.
 cont.9322: defect #315 FIXED — PriorityQueue offer/add(null) now throws NPE (java forbids null since ordering is undefined); regression pin landed, priority/queue lanes green.
 
 cont.9323: defect #316 FIXED — blocking-queue offer/add/put(null) now throws NPE across the whole java blocking-queue family (LinkedBlockingQueue/ArrayBlockingQueue/PriorityBlockingQueue/SynchronousQueue/DelayQueue/LinkedTransferQueue/LinkedBlockingDeque) plus ConcurrentLinkedQueue/Deque — null is the internal empty/timeout sentinel everywhere; silent insertion corrupted queue signalling.
+
+cont.9324: TreeMap/HashMap null-key contract contrast verified (NPE vs permitted) — pre-existing lanes already correct.
