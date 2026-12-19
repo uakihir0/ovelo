@@ -33360,3 +33360,48 @@ mod sbfuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod parsefuzz_tests {
+
+    /// Integer/Long parse oracle fuzz: random values roundtrip through
+    /// toString→parseInt exactly; out-of-range inputs throw — parsers
+    /// feed every config/protocol path.
+    #[test]
+    fn fuzz_parse_roundtrip_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const IT: &str = "Ljava/lang/Integer;";
+        let mut seed = 0x9A1u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..100 {
+            let v = rnd() as i32;
+            let js = crate::jdk::jstr(&mut vm, &v.to_string());
+            let r = crate::jdk::call(&mut vm, IT, "parseInt", "(Ljava/lang/String;)I", &[js]);
+            match r {
+                Ok(Some(Some(rv))) => assert_eq!(crate::jdk::i32v(rv), v, "round {round} roundtrip"),
+                other => panic!("parseInt unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        // overflow rejects
+        let big = crate::jdk::jstr(&mut vm, "99999999999");
+        let r = crate::jdk::call(&mut vm, IT, "parseInt", "(Ljava/lang/String;)I", &[big]);
+        assert!(r.is_err(), "overflow throws");
+        // garbage rejects
+        let g = crate::jdk::jstr(&mut vm, "12x");
+        let r2 = crate::jdk::call(&mut vm, IT, "parseInt", "(Ljava/lang/String;)I", &[g]);
+        assert!(r2.is_err(), "trailing garbage throws");
+    }
+}
