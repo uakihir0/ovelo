@@ -60800,3 +60800,5 @@ Category mining waves continue: Finance/Calendar batch in progress. Confirmed bl
 cont.9355: ByteBuffer position/flip oracle fuzz landed (20 rounds × 15 put-position checks + flip semantics). No defects.
 
 cont.9356: TreeSet first/last ordering verified.
+
+cont.9357: MessageFormat out-of-order indexed substitution verified.

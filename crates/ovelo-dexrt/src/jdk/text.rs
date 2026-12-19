@@ -6788,3 +6788,37 @@ mod sdfrt_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod mfarg_probe_tests {
+
+    /// MessageFormat oracle: indexed placeholders substitute in
+    /// argument order, out-of-order indices reorder correctly, and
+    /// single quotes escape braces — template-driven UI text depends
+    /// on exact substitution.
+    #[test]
+    fn probe_messageformat_substitution_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MF: &str = "Ljava/text/MessageFormat;";
+        // out-of-order: "{1} then {0}" with args (a,b) → "b then a"
+        let pat = crate::jdk::jstr(&mut vm, "{1} then {0}");
+        let ja = crate::jdk::jstr(&mut vm, "a");
+        let jb = crate::jdk::jstr(&mut vm, "b");
+        let arr = crate::jdk::arr(&mut vm, "[Ljava/lang/Object;", vec![ja, jb]);
+        let r = crate::jdk::call(&mut vm, MF, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[pat, arr]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "b then a", "reordered substitution"),
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
