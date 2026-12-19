@@ -35597,6 +35597,7 @@ fn socket_read_paced(
     } else {
         None
     };
+    let mut empty_reads = 0u32;
     loop {
         let attempt = {
             let mut st = shared.borrow_mut();
@@ -35635,9 +35636,15 @@ fn socket_read_paced(
                         ));
                     }
                 }
-                let due = (now_ms().saturating_add(15)).max(0) as u64;
+                // Adaptive backoff: protocol round-trips typically
+                // resolve within a millisecond or two, and the fixed
+                // 15ms slice converted that into pure latency. Idle
+                // sockets still reach the 15ms cap after a few tries.
+                empty_reads += 1;
+                let slice = (1i64 << (empty_reads - 1).min(4)).min(15);
+                let due = (now_ms().saturating_add(slice)).max(0) as u64;
                 if !suspend_worker_until(vm, due) {
-                    std::thread::sleep(std::time::Duration::from_millis(15));
+                    std::thread::sleep(std::time::Duration::from_millis(slice as u64));
                 }
             }
             Some(Err(e))
