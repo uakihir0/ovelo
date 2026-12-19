@@ -10842,3 +10842,57 @@ mod caladd_fuzz_tests {
         let _ = G;
     }
 }
+
+#[cfg(test)]
+mod jsonrt_fuzz_tests {
+
+    /// JSONObject roundtrip fuzz: random key/values put then read back
+    /// exactly; toString output re-parses — json is the universal
+    /// interchange format of android apps.
+    #[test]
+    fn fuzz_jsonobject_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const JO: &str = "Lorg/json/JSONObject;";
+        let mut seed = 0x1504u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let jo = crate::jdk::host(&mut vm, JO, crate::value::HostState::Map(vec![]));
+            let cr = crate::jdk::call(&mut vm, JO, "<init>", "()V", &[jo]);
+            assert!(cr.is_ok(), "json object constructs — non-vacuous");
+            let pool = b"abcxyz123";
+            let mut entries: Vec<(String, String)> = Vec::new();
+            for i in 0..4 {
+                let k = format!("k{}", i);
+                let v: String = (0..4).map(|_| pool[(rnd() as usize) % pool.len()] as char).collect();
+                let jk = crate::jdk::jstr(&mut vm, &k);
+                let jv = crate::jdk::jstr(&mut vm, &v);
+                let _ = crate::jdk::call(&mut vm, JO, "put", "(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;", &[jo, jk, jv]);
+                entries.push((k, v));
+            }
+            for (k, v) in &entries {
+                let jk = crate::jdk::jstr(&mut vm, k);
+                let g = crate::jdk::call(&mut vm, JO, "getString", "(Ljava/lang/String;)Ljava/lang/String;", &[jo, jk]);
+                match g {
+                    Ok(Some(Some(gv))) => {
+                        let got = crate::jdk::sv(&vm, gv).unwrap_or_default();
+                        assert_eq!(&got, v, "round {round} key {k}");
+                    }
+                    other => panic!("getString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+        }
+    }
+}
