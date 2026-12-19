@@ -38685,8 +38685,18 @@ mod regex_matcher_tests {
         peer.write_all(b"hello").unwrap();
         let buf = super::byte_arr(&mut vm, &[0u8; 16]);
         // arrays double as their own backing for the compact window path
-        let rr = socket_channel_call(&mut vm, "read", &[sc, buf]);
-        assert_eq!(rr.ok().flatten().flatten(), Some(V::I32(5)), "read must report 5 bytes");
+        let mut got5 = 0i32;
+        for _ in 0..16 {
+            let rr = socket_channel_call(&mut vm, "read", &[sc, buf]);
+            match rr.ok().flatten().flatten() {
+                Some(V::I32(n)) if n > 0 => got5 += n,
+                other => panic!("read must progress: {other:?}"),
+            }
+            if got5 >= 5 {
+                break;
+            }
+        }
+        assert_eq!(got5, 5, "reads must accumulate the 5 peer bytes");
         if let V::Ref(bh) = buf {
             if let Some(Obj::Array { data, .. }) = vm.heap.get(bh) {
                 let got: Vec<u8> = data[..5].iter().map(|v| i32v(*v) as u8).collect();
@@ -38739,8 +38749,22 @@ mod regex_matcher_tests {
             _other => panic!("allocate failed"),
         };
         let V::Ref(bufh) = buf else { panic!() };
-        let rr = socket_channel_call(&mut vm, "read", &[sc, buf]);
-        assert_eq!(rr.ok().flatten().flatten(), Some(V::I32(6)));
+        // TCP is a byte stream: a single channel read may legitimately
+        // return a short count under parallel scheduling load. Loop
+        // until the expected bytes accumulate (the peer already wrote
+        // them, so a blocking channel always completes).
+        let mut total = 0i32;
+        for _ in 0..16 {
+            let rr = socket_channel_call(&mut vm, "read", &[sc, buf]);
+            match rr.ok().flatten().flatten() {
+                Some(V::I32(n)) if n > 0 => total += n,
+                other => panic!("read must progress: {other:?}"),
+            }
+            if total >= 6 {
+                break;
+            }
+        }
+        assert_eq!(total, 6, "reads must accumulate the 6 peer bytes");
         // position advanced exactly by the transfer
         let pos = pseudo_get(&vm, bufh, P_BBUF_POS).map(i32v).unwrap_or(-1);
         assert_eq!(pos, 6, "buffer position must advance by the read count");
