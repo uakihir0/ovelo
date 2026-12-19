@@ -60935,3 +60935,5 @@ cont.9408: StringBuilder/StringBuffer constructor accumulation verified (family 
 cont.9409: defect #323 FIXED — HashMap/ArrayList family constructor arms never materialized backing Map/List state for host-constructed instances (reflective instantiation / framework-minted host objects): puts/adds dropped silently. Same constructor-materialization family as #321/#322 — now fixed across writer, json, and collection surfaces. Regression lanes 121+25+4 green. NOTE: guest dex instantiation is unaffected either way (backing materializes on demand through backing_handle).
 
 cont.9410: Properties constructor roundtrip verified (family audit — already correct via map lane inheritance).
+
+cont.9411: ArrayDeque/LinkedList constructor materialization verified (queue family clean — the #323 fix covers them via shared list lane).

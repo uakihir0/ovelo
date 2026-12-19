@@ -31751,3 +31751,40 @@ mod mapctor_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dequector_probe_tests {
+
+    /// ArrayDeque/LinkedList constructor oracle: constructor-built
+    /// instances accept offer/poll — the queue-side family audit.
+    #[test]
+    fn probe_deque_constructor_materialization() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for cls in ["Ljava/util/ArrayDeque;", "Ljava/util/LinkedList;"] {
+            let dq = crate::jdk::host(&mut vm, cls, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, cls, "<init>", "()V", &[dq]);
+            assert!(cr.is_ok(), "{cls} constructs");
+            let e = crate::jdk::jstr(&mut vm, "elem");
+            let of = crate::jdk::call(&mut vm, cls, "offer", "(Ljava/lang/Object;)Z", &[dq, e]);
+            match of {
+                Ok(Some(Some(v))) => assert_ne!(crate::jdk::i32v(v), 0, "{cls} offer true"),
+                other => panic!("{cls} offer unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+            let pl = crate::jdk::call(&mut vm, cls, "poll", "()Ljava/lang/Object;", &[dq]);
+            match pl {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "elem", "{cls} poll roundtrip"),
+                other => panic!("{cls} poll unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
