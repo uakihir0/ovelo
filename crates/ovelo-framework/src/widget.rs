@@ -1630,16 +1630,41 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                 y,
                 paint: p,
             } => {
-                let mut px = *x;
-                if p.align == 1 {
-                    px -= c.measure(text, p.text_size.max(1.0)) / 2.0;
-                } else if p.align == 2 {
-                    px -= c.measure(text, p.text_size.max(1.0));
-                }
-                let (px, py) = affine_pt(mat, px, *y);
+                let sc = affine_scale(mat);
+                // Rotation/mirror/shear detection: an axis-aligned scale
+                // has zero off-diagonal terms; anything else needs the
+                // affine text path or glyphs render upright (the wrong
+                // orientation for rotated canvases — chess-clock style).
+                let rotated = mat[1].abs() > 0.001 * sc || mat[3].abs() > 0.001 * sc;
                 let mut tp = paint(p);
-                tp.text_size *= affine_scale(mat);
-                c.draw_text(text, px as i32, py as i32, tp);
+                if rotated {
+                    tp.text_size *= sc;
+                    let mut px = *x;
+                    if p.align == 1 {
+                        px -= c.measure(text, tp.text_size.max(1.0)) / sc / 2.0;
+                    } else if p.align == 2 {
+                        px -= c.measure(text, tp.text_size.max(1.0)) / sc;
+                    }
+                    let norm = [
+                        mat[0] / sc,
+                        mat[1] / sc,
+                        mat[2],
+                        mat[3] / sc,
+                        mat[4] / sc,
+                        mat[5],
+                    ];
+                    c.draw_text_affine(text, px as i32, *y as i32, tp, norm);
+                } else {
+                    let mut px = *x;
+                    if p.align == 1 {
+                        px -= c.measure(text, p.text_size.max(1.0)) / 2.0;
+                    } else if p.align == 2 {
+                        px -= c.measure(text, p.text_size.max(1.0));
+                    }
+                    let (px, py) = affine_pt(mat, px, *y);
+                    tp.text_size *= sc;
+                    c.draw_text(text, px as i32, py as i32, tp);
+                }
             }
             O::Bitmap {
                 x,
