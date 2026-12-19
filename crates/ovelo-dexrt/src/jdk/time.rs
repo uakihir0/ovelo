@@ -13604,3 +13604,51 @@ mod zonerules_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ldtzoned_probe_tests {
+
+    /// LocalDateTime/ZonedDateTime conversion oracle: atZone with a
+    /// fixed offset then toInstant gives exact epoch — scheduling apps
+    /// convert wall-clock to instants constantly.
+    #[test]
+    fn probe_localdatetime_zone_conversion() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LDT: &str = "Ljava/time/LocalDateTime;";
+        const ZO: &str = "Ljava/time/ZoneOffset;";
+        let ldt_r = crate::jdk::call(&mut vm, LDT, "of", "(IIIIII)Ljava/time/LocalDateTime;", &[V::I32(2024), V::I32(1), V::I32(15), V::I32(12), V::I32(0), V::I32(0)]);
+        let ldt = match ldt_r { Ok(Some(Some(v))) => v, other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let zo_r = crate::jdk::call(&mut vm, ZO, "ofHours", "(I)Ljava/time/ZoneOffset;", &[V::I32(0)]);
+        let utc = match zo_r { Ok(Some(Some(v))) => v, other => panic!("ofHours unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let az = crate::jdk::call(&mut vm, LDT, "atZone", "(Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", &[ldt, utc]);
+        match az {
+            Ok(Some(Some(zdt))) => {
+                let ti = crate::jdk::call(&mut vm, "Ljava/time/ZonedDateTime;", "toInstant", "()Ljava/time/Instant;", &[zdt]);
+                match ti {
+                    Ok(Some(Some(inst))) => {
+                        let es = crate::jdk::call(&mut vm, "Ljava/time/Instant;", "getEpochSecond", "()J", &[inst]);
+                        match es {
+                            Ok(Some(Some(v))) => {
+                                // 2024-01-15T12:00:00Z = 1705320000
+                                assert_eq!(crate::jdk::i64v(v), 1705320000, "epoch conversion exact");
+                            }
+                            other => panic!("getEpochSecond unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        }
+                    }
+                    other => panic!("toInstant unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("atZone unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

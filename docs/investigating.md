@@ -60941,3 +60941,5 @@ cont.9411: ArrayDeque/LinkedList constructor materialization verified (queue fam
 cont.9411 — app 288 com.physphil.android.unitconverterultimate VERIFIED: legacy-view unit converter. Help dialog GOT IT fired, input field accepted typed digit (1.0→1.05), output 1050000 Sq Metre EXACTLY correct (1.05 km² = 1,050,000 m²). From/To radio unit selectors render, conversion math exact, offline deterministic. Minor fidelity: "HECTARI" label truncation. F-Droid direct-download wave (11 legacy offline apps installed): triage positives — recknoningskills (SECUSO mental math, main screen direct boot no onboarding wedge), quaap.primary (edu, CSV dialog), fantastischmemo (49k), ath0.rpn capture corrupted by zombie window — needs re-triage. Negatives: equate NO-WINDOW. simpleframe pinned: planted Pictures images invisible — MediaStore indexing wedge (same family as atul.musicplayer). misga: SMS provider wedge "column '_id' does not exist". chairlock/proximitysensorfix: system-permission utilities, skip.
 
 cont.9412: BufferedReader mark/reset replay verified.
+
+cont.9413: LocalDateTime atZone/toInstant epoch conversion exact (2024-01-15T12:00Z = 1705320000).
