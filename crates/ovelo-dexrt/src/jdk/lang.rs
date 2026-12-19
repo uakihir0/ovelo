@@ -34159,3 +34159,41 @@ mod gb18030_probe_tests {
         assert_eq!(super::charset_decode(&b2, "GB18030"), "中", "gb18030 2-byte");
     }
 }
+
+#[cfg(test)]
+mod sbctor_probe_tests {
+
+    /// StringBuilder/StringBuffer constructor oracle: constructor-built
+    /// instances accumulate appends — the constructor-materialization
+    /// family audit continuation.
+    #[test]
+    fn probe_stringbuilder_constructor_accumulation() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        for cls in ["Ljava/lang/StringBuilder;", "Ljava/lang/StringBuffer;"] {
+            let sb = crate::jdk::host(&mut vm, cls, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, cls, "<init>", "()V", &[sb]);
+            assert!(cr.is_ok(), "{cls} constructs");
+            let txt = crate::jdk::jstr(&mut vm, "acc");
+            let ap = crate::jdk::call(&mut vm, cls, "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;", &[sb, txt]);
+            assert!(ap.is_ok(), "{cls} append");
+            let ts = crate::jdk::call(&mut vm, cls, "toString", "()Ljava/lang/String;", &[sb]);
+            match ts {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, "acc", "{cls} constructor-built accumulation");
+                }
+                other => panic!("{cls} toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
