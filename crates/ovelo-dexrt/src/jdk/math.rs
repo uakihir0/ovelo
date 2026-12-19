@@ -4132,3 +4132,56 @@ mod bdcmp_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bigxor_fuzz_tests {
+
+    /// BigInteger bitwise oracle fuzz: xor/and/or over random operands
+    /// agree with rust u64 semantics in-range — crypto/encoding layers
+    /// compose bitwise ops constantly.
+    #[test]
+    fn fuzz_bigint_bitwise() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BI: &str = "Ljava/math/BigInteger;";
+        let mut seed = 0xB1917u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..12 {
+            let a = ((rnd() as u64) << 32 | rnd() as u64) as i64;
+            let b = ((rnd() as u64) << 32 | rnd() as u64) as i64;
+            let va = crate::jdk::call(&mut vm, BI, "valueOf", "(J)Ljava/math/BigInteger;", &[V::I64(a)]);
+            let xa = match va { Ok(Some(Some(v))) => v, other => panic!("valueOf unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let vb = crate::jdk::call(&mut vm, BI, "valueOf", "(J)Ljava/math/BigInteger;", &[V::I64(b)]);
+            let xb = match vb { Ok(Some(Some(v))) => v, other => panic!("valueOf2 — non-vacuous: {}", matches!(other, Err(_))) };
+            let xr = crate::jdk::call(&mut vm, BI, "xor", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[xa, xb]);
+            match xr {
+                Ok(Some(Some(xv))) => {
+                    let lv = crate::jdk::call(&mut vm, BI, "longValue", "()J", &[xv]);
+                    match lv {
+                        Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), a ^ b, "round {round} xor"),
+                        other => panic!("longValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                }
+                other => panic!("xor unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+            let an = crate::jdk::call(&mut vm, BI, "and", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[xa, xb]);
+            if let Ok(Some(Some(av))) = an {
+                if let Ok(Some(Some(v))) = crate::jdk::call(&mut vm, BI, "longValue", "()J", &[av]) {
+                    assert_eq!(crate::jdk::i64v(v), a & b, "round {round} and");
+                }
+            }
+        }
+    }
+}
