@@ -226,6 +226,21 @@ measurements, not application-level speedup promises.
    template, observably identical because every accessor slices from
    the cursor.
 
+   Residual-miss case study (post-stage-51 census): PushbackReader.read
+   stays the top feeder miss (~100k/window) by design — the lane covers
+   reads satisfied from the pushback buffer, but a read with an empty
+   buffer must pull from the underlying reader, whose per-source logic
+   is exactly what the host arm already does natively; a lane covering
+   it could not beat the arm. The Lj$/ (desugared-JDK) owner filter is
+   the second structural block: it exists because canonicalization
+   (Lj$/util/ → Ljava/util/) makes host implementations own instance
+   shape, and a compiled dex constructor would mint dex-shaped instances
+   the host arms cannot serve. Pure static helpers caught in the same
+   net (ConcurrentHashMap.i, ~4k/window in K-9) stay interpreted; a
+   method-level purity analysis could release them, but the per-call
+   cost of these tiny helpers is small and the shape-corruption risk of
+   a misjudgment is large, so the filter stays coarse deliberately.
+
 
 ## Verification model
 
