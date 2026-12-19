@@ -60881,3 +60881,5 @@ cont.9385: Collator ordering verified.
 cont.9386: Big5 decode fidelity pinned.
 
 cont.9387: String.format %d/%05d/%x oracle fuzz landed (30 rounds). No defects.
+
+cont.9388: datetimeformatter probe collided with pre-existing lane — removed mine; theirs green.
