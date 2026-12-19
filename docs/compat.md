@@ -216,6 +216,67 @@ corpus or requiring redesign.
 | OpenCamera | `net.sourceforge.opencamera` | 🟡 | First-run help UI renders, but measurement overflows; preview is black without camera hardware. |
 | Jellyfin | `org.jellyfin.mobile` | 🟡 | Launches and shows sparse dialog chrome only; the core WebView UI is unsupported. |
 
+| StudyDesk | `com.StudyDesk.app` | 🟢 | 4-step onboarding completed via real taps, course-name typed input, main screen with accurate live date. Capacitor/WebView family. |
+| hkTransport | `app.hkTransport` | 🟢 | Language select → route search "1A" → real KMB data → live bus ETAs — async network IO completes end-to-end. |
+| Jergas Colombia | `app.tujice.jergasColombia` | 🟢 | Dictionary navigation, alphabetical word list, row-tap definition accordion. |
+| simplevoicetool | `simplevoicetool` | 🟢 | 4-step animated onboarding, formant/pitch analysis charts render. |
+| iTrack/FitTrack | `iTrack` | 🟢 | Routine-create dialog → name input → list reflection (storage persistence fixed since). |
+| backlogtracker | `backlogtracker` | 🟢 | 3-step tour, entry creation, backlog counter cards. |
+| randomlydie | `randomlydie` | 🟢 | Dice roll arithmetic exact (3+2 → Total: 5). |
+| mooneva | `mooneva` | 🟢 | 7-step onboarding, cycle calculation consistent with inputs. |
+| blackbox | `blackbox` | 🟢 | TOTP codes bit-identical with independent computation. |
+| subz | `subz` | 🟢 | Subscription entry with exact derived values (next bill etc). |
+| how2vote | `how2vote` | 🟢 | 29-question political quiz fully answered → review → party-match computation (ALP 47%/Liberal 37%), fully offline deterministic. |
+| yatoo | `yatoo` | 🟢 | TODO creation with tag parsing (#tag → chip); storage persists across process kill after deterministic-port fix. |
+| babbypaint | `babbypaint` | 🟢 | Canvas drawing stroke/color accurate. |
+| wortmuehle | `wortmuehle` | 🟢 | German word game — letter selection, construction, validation, rejection mechanics. |
+| localcrop | `localcrop` | 🟢 | Live OSM map, zoom fetches new tiles. |
+| blorpblorp | `blorpblorp` | 🟢 | Lemmy client — real posts, images, comment screens over network. |
+| calyx | `calyx` | 🟢 | Multi-stage modals with validation, environment card creation. |
+| superproductivity | `superproductivity` | 🟢 | Flagship productivity app — task creation with syntax parsing (t30m/#work). |
+| plungetracker | `plungetracker` | 🟢 | Timer ticks accurately to wall clock. |
+| geoperion | `geoperion` | 🟢 | Flag quiz correct-answer judgment. |
+| pulse | `pulse` | 🟢 | Workout completion checks update progress bar, strikethrough, reordering. |
+| ghest | `ghest` | 🟢 | Loan calculator — £250×24 terms, balance £5,750, end-date math all exact. |
+| boky | `boky` | 🟢 | Malagasy liturgy — 3-level navigation to accurate psalm typography. |
+| datum | `datum` | 🟢 | Leaflet map with live satellite+terrain tiles, menu expansion. |
+| trailence | `trailence` | 🟢 | Zoom world map → street level with linked scale bar. |
+| radioscout | `radioscout` | 🟢 | 69.3K-station live search → station details (votes/codec/check dates live). |
+| wordtracer | `wordtracer` | 🟢 | Swipe word construction — EA→T places EAT correctly on board. |
+| onespend | `onespend` | 🟢 | Full finance chain — account creation → income entry → exact balance math. |
+| voyager | `voyager` | 🟢 | Lemmy federation — communities → post threads with live votes/times. |
+| secretsanta | `secretsanta` | 🟢 | Participant input → seeded assignment generation → individual links. |
+| hexodus | `hexodus` | 🟢 | Spherical minesweeper — tap cascade reveal + number calculation. |
+| openear | `openear` | 🟢 | Music ear-training answer-scoring loop. |
+| orrery | `orrery` | 🟢 | Live ephemeris (accurate date/moon phase), sun zoom, real astronomical data cards. |
+| chogan | `chogan` | 🟢 | 109 offline games collection — minesweeper cascade + live timer. |
+| leradar | `leradar` | 🟢 | Live news, follow-toggle state changes. |
+| disrootapp | `disrootapp` | 🟢 | Service grid → in-app webview live-loads real pages. |
+| chess.clock | `chess.clock` | 🟢 | Complete chess-clock loop — countdown accurate to wall clock, side alternation, move counter. Fidelity caveat: top clock not rotated 180° (view-rotation compositing wedge, officially verified against F-Droid screenshots). |
+| me.zakharenka.sudoku | `me.zakharenka.sudoku` | 🟢 | Pencil-sketch sudoku — error judgment fires accurately, same-digit highlight, remaining-count keypad, live timer. |
+| OpenSudoku | `org.moire.opensudoku` | 🟢 | ESC dismisses changelog dialog (BACK dispatch), random puzzle, mistake counting, undo activation. |
+| scramblednet | `scramblednet` | 🟢 | Difficulty select → board render → tile rotation with move counter and wall-clock timer. |
+| palatschinkencounter | `palatschinkencounter` | 🟢 | +FAB count increment, derived dates, persistence across process kill. |
+| barakah | `barakah` | 🟢 | 4-page onboarding → offline city search → accurate Hijri conversion + live prayer-time countdown. |
+| mewori | `mewori` | 🟢 | Weekday-accurate calendar → diary pages → typed input. |
+| naqbu | `naqbu` | 🟢 | Larn-like roguelike — char creation → procedural town map → arrow-key movement with live HP/inventory HUD. |
+| openkeep | `openkeep` | 🟢 | FAB speed-dial → note creation → save → list reflection. |
+| masterclock | `masterclock` | 🟢 | Chess-clock full loop — both clocks independently accurate, tap alternation. |
+| local1st.files | `local1st.files` | 🟢 | Real-filesystem tree filer — accurate enumeration/dates/live storage stats, tap expansion. |
+| sikka | `sikka` | 🟢 | UPI payment QR — 3-field input → dense UPI QR generation from inputs. |
+| phonegolf | `phonegolf` | 🟢 | 18-hole complete scorecard — exact PAR values, handicap integration, real date math, auto-persistence. |
+| blackjackcounter | `blackjackcounter` | 🟢 | Mathematically ground-truthed — running/true count, remaining decks, penetration all exact. |
+| largetext | `largetext` | 🟢 | Input → fullscreen giant text rendering. |
+| quickword | `quickword` | 🟢 | Offline dictionary — incremental prefix search live, negative cases accurate. |
+| goodtime | `goodtime` | 🟢 | Pomodoro — 4-page onboarding, countdown accurate to wall clock. |
+| epmobile | `epmobile` | 🟢 | Medical calculator — BMI exact for imperial path; metric path blocked by checkbox-state propagation wedge. |
+| jwtc chess | `jwtc` | 🟢 | Complete chess — e2-e4 input → engine e7-e5 response, notation, opening classification, position readout all accurate. |
+| matrixrain | `app.matrixrain` | 🟢 | Live wallpaper — matrix digital rain animates, settings navigation. |
+| KeePassDroid | `com.android.keepass` | 🟢 | Create → password input → real encrypted .kdbx written to storage → unlock → group view. |
+| pillmate | `com.d4vram.pillmate` | 🟢 | Medication tracker — state mutation persisted (40→41), history navigation. |
+| Unit Converter Ultimate | `com.physphil.android.unitconverterultimate` | 🟢 | Legacy-view converter — typed input accepted, conversion math exact (1.05 km² → 1,050,000 m²). |
+| Kana Quiz | `com.noprestige.kanaquiz` | 🟢 | Hiragana quiz — correct answers advance deterministically, score tracking engages. |
+
 ## Degraded host paths
 
 | Path | Status | Current note |
