@@ -60983,3 +60983,5 @@ cont.9428: IntStream range/sum verified.
 cont.9429: BigInteger xor/and bitwise fuzz landed (12 rounds u64-exact). No defects.
 
 cont.9429 — openscale PARTIAL (not counted): Add User form fully renders, typed input lands in Name/Height fields, save commits to Room — ground truth: User row "Test|175.0|MALE|SEDENTARY" in openScale.db (Room-write path WORKS here, unlike rbv/todolist — noteworthy counterexample to unified coroutine-write wedge). Birth date picker defaults to exactly today−18y with live current time. BUT measurement flow blocked: Edit Weight dialog input lands digits (decimal-shifted "70"→"0.07" — field-format artifact, input itself fine) yet OK dialog button does not fire via tapview or direct coords — dialog-button input failure family (contrast: AnyMemo OK fired fine). log28 negative: onboarding swipes advance pages but two pages render overlapping side-by-side — ViewPager layout fidelity fault. breathly NO-WINDOW on first triage. Batch mining continues at offset 198.
+
+cont.9430: readLine mixed LF/CRLF/CR endings exact (#282 regression watchdog).

@@ -71646,3 +71646,45 @@ mod streamxfer_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod readline_mix_probe_tests {
+
+    /// BufferedReader mixed line-ending oracle: LF/CRLF/CR in one
+    /// stream each terminate exactly one line — the #282 regression
+    /// watchdog.
+    #[test]
+    fn probe_readline_mixed_endings() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SR: &str = "Ljava/io/StringReader;";
+        const BR: &str = "Ljava/io/BufferedReader;";
+        let txt = crate::jdk::jstr(&mut vm, "one\ntwo\r\nthree\rfour");
+        let sr = crate::jdk::host(&mut vm, SR, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, SR, "<init>", "(Ljava/lang/String;)V", &[sr, txt]);
+        let br = crate::jdk::host(&mut vm, BR, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BR, "<init>", "(Ljava/io/Reader;)V", &[br, sr]);
+        let mut lines = Vec::new();
+        loop {
+            let r = crate::jdk::call(&mut vm, BR, "readLine", "()Ljava/lang/String;", &[br]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    if matches!(v, V::Ref(0)) { break; }
+                    lines.push(crate::jdk::sv(&vm, v).unwrap_or_default());
+                }
+                _ => break,
+            }
+            if lines.len() > 8 { break; }
+        }
+        assert_eq!(lines, vec!["one".to_string(), "two".to_string(), "three".to_string(), "four".to_string()], "mixed endings exact");
+    }
+}
