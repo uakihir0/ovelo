@@ -72568,3 +72568,93 @@ mod b64strict_probe_tests {
         assert!(r.is_err(), "illegal base64 character throws — non-vacuous strictness");
     }
 }
+
+#[cfg(test)]
+mod rsasign_probe_tests {
+
+    /// RSA sign/verify oracle: a generated keypair signs data with the
+    /// private key and verifies with the public — jwt/apk-signature
+    /// chains execute exactly this loop.
+    #[test]
+    fn probe_rsa_sign_verify_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const KPG: &str = "Ljava/security/KeyPairGenerator;";
+        const SG: &str = "Ljava/security/Signature;";
+        let algo = crate::jdk::jstr(&mut vm, "RSA");
+        let gi = crate::jdk::call(&mut vm, KPG, "getInstance", "(Ljava/lang/String;)Ljava/security/KeyPairGenerator;", &[algo]);
+        let kpg = match gi {
+            Ok(Some(Some(v))) => v,
+            other => panic!("kpg getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ini = crate::jdk::call(&mut vm, KPG, "initialize", "(I)V", &[kpg, V::I32(2048)]);
+        assert!(ini.is_ok() || matches!(ini, Ok(None)), "initialize");
+        let gkp = crate::jdk::call(&mut vm, KPG, "generateKeyPair", "()Ljava/security/KeyPair;", &[kpg]);
+        let kp = match gkp {
+            Ok(Some(Some(v))) => v,
+            other => panic!("generateKeyPair unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let privk = match crate::jdk::call(&mut vm, "Ljava/security/KeyPair;", "getPrivate", "()Ljava/security/PrivateKey;", &[kp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getPrivate unresolved"),
+        };
+        let pubk = match crate::jdk::call(&mut vm, "Ljava/security/KeyPair;", "getPublic", "()Ljava/security/PublicKey;", &[kp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getPublic unresolved"),
+        };
+        // sign
+        let sga = crate::jdk::jstr(&mut vm, "SHA256withRSA");
+        let sg = match crate::jdk::call(&mut vm, SG, "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[sga]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sig getInstance unresolved"),
+        };
+        let isg = crate::jdk::call(&mut vm, SG, "initSign", "(Ljava/security/PrivateKey;)V", &[sg, privk]);
+        assert!(isg.is_ok() || matches!(isg, Ok(None)), "initSign");
+        let data = crate::jdk::arr(&mut vm, "B", b"payload".iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let up = crate::jdk::call(&mut vm, SG, "update", "([B)V", &[sg, data]);
+        assert!(up.is_ok() || matches!(up, Ok(None)), "update");
+        let sgn = crate::jdk::call(&mut vm, SG, "sign", "()[B", &[sg]);
+        let sig = match sgn {
+            Ok(Some(Some(v))) => v,
+            other => panic!("sign unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        // verify
+        let sga2 = crate::jdk::jstr(&mut vm, "SHA256withRSA");
+        let sg2 = match crate::jdk::call(&mut vm, SG, "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[sga2]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sig2 unresolved"),
+        };
+        let iv = crate::jdk::call(&mut vm, SG, "initVerify", "(Ljava/security/PublicKey;)V", &[sg2, pubk]);
+        assert!(iv.is_ok() || matches!(iv, Ok(None)), "initVerify");
+        let data2 = crate::jdk::arr(&mut vm, "B", b"payload".iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let _ = crate::jdk::call(&mut vm, SG, "update", "([B)V", &[sg2, data2]);
+        let vf = crate::jdk::call(&mut vm, SG, "verify", "([B)Z", &[sg2, sig]);
+        match vf {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "valid signature verifies — non-vacuous"),
+            other => panic!("verify unresolved: {}", matches!(other, Err(_))),
+        }
+        // tampered data must NOT verify
+        let sga3 = crate::jdk::jstr(&mut vm, "SHA256withRSA");
+        let sg3 = match crate::jdk::call(&mut vm, SG, "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[sga3]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("sig3 unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, SG, "initVerify", "(Ljava/security/PublicKey;)V", &[sg3, pubk]);
+        let data3 = crate::jdk::arr(&mut vm, "B", b"tampered".iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let _ = crate::jdk::call(&mut vm, SG, "update", "([B)V", &[sg3, data3]);
+        let vf2 = crate::jdk::call(&mut vm, SG, "verify", "([B)Z", &[sg3, sig]);
+        match vf2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "tampered data rejects — non-vacuous soundness"),
+            other => panic!("verify2 unresolved: {}", matches!(other, Err(_))),
+        }
+    }
+}
