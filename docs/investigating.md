@@ -61065,3 +61065,5 @@ cont.9459: java.io.File API resolution census — 23 high-frequency methods all 
 cont.9460: File mutation effect oracle verified — mkdirs creates/exists/delete removes through the runtime.
 
 cont.9461: File renameTo move semantics verified — source gone, target exists with content.
+
+cont.9461 — batch 24 review + verifications: june (com.denser.june diary) renders What's-New sheet fully but Done button dead (compose input wedge). mupdf.mini NO-WINDOW twice — native mupdf library family, skip. shizako root-dependent, nicotind/mergejo server-dependent, markdown_widget widget-only, UntrackMe toggle dead. Planted test.pdf in shared Documents for future PDF-viewer tests.
