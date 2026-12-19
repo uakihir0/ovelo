@@ -60931,3 +60931,5 @@ cont.9406: string region fuzz collided with pre-existing lane — removed mine; 
 cont.9407: defect #322 FIXED — JSONObject/JSONArray no-arg constructors never materialized backing Map/List state, so every put into a constructor-built container silently dropped and toString answered null/empty — programmatic payload assembly (the dominant json usage) produced empty objects. Twin of #321 — the constructor-state-materialization defect family. json lanes green.
 
 cont.9408: StringBuilder/StringBuffer constructor accumulation verified (family audit — these were already correct).
+
+cont.9409: defect #323 FIXED — HashMap/ArrayList family constructor arms never materialized backing Map/List state for host-constructed instances (reflective instantiation / framework-minted host objects): puts/adds dropped silently. Same constructor-materialization family as #321/#322 — now fixed across writer, json, and collection surfaces. Regression lanes 121+25+4 green. NOTE: guest dex instantiation is unaffected either way (backing materializes on demand through backing_handle).

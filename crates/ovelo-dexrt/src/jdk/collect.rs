@@ -3976,6 +3976,20 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             return Ok(Some(None));
         }
         "<init>" => {
+            // defect #323 twin: constructor-built host lists materialize
+            // their backing store — adds into Empty-state instances
+            // dropped silently otherwise.
+            if matches!(
+                vm.heap.get(h),
+                Some(Obj::Host {
+                    state: HostState::Empty,
+                    ..
+                })
+            ) {
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                    *state = HostState::List(Vec::new());
+                }
+            }
             if let Some(pos) = params(sig).iter().position(|p| *p == "Ljava/util/Comparator;") {
                 if is_tree_set_obj(vm, args[0]) || is_pq_obj(vm, args[0]) {
                     if let Some(c) = args.get(pos + 1).copied() {
@@ -5576,6 +5590,23 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             Some(None)
         }
         "<init>" => {
+            // defect #323 family continuation: host-materialized maps
+            // whose constructor never ran through dex (reflective
+            // instantiation, framework-minted instances) stayed Empty
+            // — puts dropped silently since map_mut keys on Map state.
+            // Materialize the backing store at construction like java's
+            // table allocation.
+            if matches!(
+                vm.heap.get(h),
+                Some(Obj::Host {
+                    state: HostState::Empty,
+                    ..
+                })
+            ) {
+                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(h) {
+                    *state = HostState::Map(Vec::new());
+                }
+            }
             // LinkedHashMap(IFZ)V: the Z is accessOrder — the entire
             // basis of android.util.LruCache eviction order. Remember
             // it so gets (and puts of existing keys) move the touched
@@ -31670,5 +31701,53 @@ mod enummap_probe_tests {
             if order.len() > 6 { break; }
         }
         assert_eq!(order, vec!["zeta".to_string(), "alpha".to_string(), "mid".to_string()], "insertion order");
+    }
+}
+
+#[cfg(test)]
+mod mapctor_probe_tests {
+
+    /// HashMap/ArrayList constructor oracle: constructor-built
+    /// instances accept puts/adds — family audit continuation for
+    /// collection materialization.
+    #[test]
+    fn probe_collection_constructor_materialization() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HM: &str = "Ljava/util/HashMap;";
+        let hm = crate::jdk::host(&mut vm, HM, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[hm]);
+        assert!(cr.is_ok(), "constructs");
+        let k = crate::jdk::jstr(&mut vm, "k");
+        let v1 = crate::jdk::jstr(&mut vm, "v");
+        let pt = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[hm, k, v1]);
+        assert!(pt.is_ok(), "put");
+        let gk = crate::jdk::jstr(&mut vm, "k");
+        let gt = crate::jdk::call(&mut vm, HM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[hm, gk]);
+        match gt {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "v", "constructor-built put survives"),
+            other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        const AL: &str = "Ljava/util/ArrayList;";
+        let al = crate::jdk::host(&mut vm, AL, crate::value::HostState::Empty);
+        let cr2 = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[al]);
+        assert!(cr2.is_ok(), "arraylist constructs");
+        let e = crate::jdk::jstr(&mut vm, "elem");
+        let ad = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[al, e]);
+        assert!(ad.is_ok(), "add");
+        let sz = crate::jdk::call(&mut vm, AL, "size", "()I", &[al]);
+        match sz {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "size one"),
+            other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
     }
 }
