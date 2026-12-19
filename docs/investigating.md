@@ -60732,3 +60732,5 @@ cont.9329: Charset.forName unknown-name rejection verified (pre-existing correct
 cont.9330: Path.resolve absolute-replacement verified.
 
 cont.9331: FileInputStream missing-file throw verified (pre-existing correct).
+
+cont.9332: BigDecimal invalid-input throw verified (pre-existing correct).

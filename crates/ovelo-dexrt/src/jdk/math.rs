@@ -4002,3 +4002,35 @@ mod bigcd_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bdbad_probe_tests {
+
+    /// BigDecimal(String) oracle: non-numeric input throws
+    /// NumberFormatException at construction — never a zero value.
+    /// Financial code depends on the throw for validation.
+    #[test]
+    fn probe_bigdecimal_invalid_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        let bad = crate::jdk::jstr(&mut vm, "not-a-number");
+        let bd = crate::jdk::host(&mut vm, BD, crate::value::HostState::Empty);
+        let r = crate::jdk::call(&mut vm, BD, "<init>", "(Ljava/lang/String;)V", &[bd, bad]);
+        assert!(r.is_err(), "invalid input throws");
+        // control: valid parses
+        let good = crate::jdk::jstr(&mut vm, "3.14");
+        let bd2 = crate::jdk::host(&mut vm, BD, crate::value::HostState::Empty);
+        let r2 = crate::jdk::call(&mut vm, BD, "<init>", "(Ljava/lang/String;)V", &[bd2, good]);
+        assert!(r2.is_ok(), "valid parses");
+    }
+}
