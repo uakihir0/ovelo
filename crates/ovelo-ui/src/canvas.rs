@@ -507,6 +507,107 @@ impl<'a> Canvas<'a> {
             .blit_scaled(x.saturating_add(self.dx), y.saturating_add(self.dy), w, h, src_w, src_h, src, cov);
     }
 
+    /// Affine-transformed bitmap blit: `src` (RGBA8) occupies the local
+    /// rect `(x, y, x+w, y+h)`; every destination pixel inside the
+    /// transformed quad is inverse-mapped through `m` (complete
+    /// local→device matrix, unit-scale-normalized linear part is NOT
+    /// required here — scaling is part of the sampling) and sampled
+    /// bilinearly. Rotation/mirror/shear all fall out of the same
+    /// inverse map; the upright fast path silently drops them.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_image_affine(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        src_w: usize,
+        src_h: usize,
+        src: &[u8],
+        m: [f32; 6],
+    ) {
+        if src_w == 0 || src_h == 0 || src.len() != src_w * src_h * 4 || w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let (a, b, c2, d) = (m[0], m[1], m[3], m[4]);
+        let det = a * d - b * c2;
+        if det.abs() < 1e-8 {
+            return;
+        }
+        let ia = d / det;
+        let ib = -b / det;
+        let ic = -c2 / det;
+        let id = a / det;
+        let corners = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
+        let mut dmin_x = f32::INFINITY;
+        let mut dmin_y = f32::INFINITY;
+        let mut dmax_x = f32::NEG_INFINITY;
+        let mut dmax_y = f32::NEG_INFINITY;
+        for &(lx, ly) in &corners {
+            let dxx = a * lx + b * ly + m[2];
+            let dyy = c2 * lx + d * ly + m[5];
+            dmin_x = dmin_x.min(dxx);
+            dmin_y = dmin_y.min(dyy);
+            dmax_x = dmax_x.max(dxx);
+            dmax_y = dmax_y.max(dyy);
+        }
+        let x0 = (dmin_x.floor() as i32).saturating_add(self.dx) - 1;
+        let y0 = (dmin_y.floor() as i32).saturating_add(self.dy) - 1;
+        let x1 = (dmax_x.ceil() as i32).saturating_add(self.dx) + 1;
+        let y1 = (dmax_y.ceil() as i32).saturating_add(self.dy) + 1;
+        // local rect spans (x..x+w); texel coordinate u in 0..src_w.
+        let alpha_scale = self.alpha;
+        for dy in y0..=y1 {
+            for dx in x0..=x1 {
+                let px = (dx - self.dx) as f32 + 0.5;
+                let py = (dy - self.dy) as f32 + 0.5;
+                let ux = px - m[2];
+                let uy = py - m[5];
+                let lx = ia * ux + ib * uy;
+                let ly = ic * ux + id * uy;
+                // normalize into texel space
+                let fu = (lx - x) / w * src_w as f32 - 0.5;
+                let fv = (ly - y) / h * src_h as f32 - 0.5;
+                if fu < -0.5 || fv < -0.5 || fu > src_w as f32 - 0.5 || fv > src_h as f32 - 0.5 {
+                    continue;
+                }
+                let cu = fu.clamp(0.0, src_w as f32 - 1.0);
+                let cv = fv.clamp(0.0, src_h as f32 - 1.0);
+                let iu = cu.floor() as usize;
+                let iv = cv.floor() as usize;
+                let iu1 = (iu + 1).min(src_w - 1);
+                let iv1 = (iv + 1).min(src_h - 1);
+                let tu = cu - iu as f32;
+                let tv = cv - iv as f32;
+                let mut acc = [0f32; 4];
+                for (tt, uu) in [(1.0 - tu, iu), (tu, iu1)] {
+                    for (ss, vv) in [(1.0 - tv, iv), (tv, iv1)] {
+                        let idx = (vv * src_w + uu) * 4;
+                        let wgt = tt * ss;
+                        for k in 0..4 {
+                            acc[k] += src[idx + k] as f32 * wgt;
+                        }
+                    }
+                }
+                let sa = acc[3].round() as u8;
+                if sa == 0 {
+                    continue;
+                }
+                let cov = (sa as f32 * alpha_scale).round() as u8;
+                if cov == 0 {
+                    continue;
+                }
+                let col = Color::from_srgb8(
+                    acc[0].round() as u8,
+                    acc[1].round() as u8,
+                    acc[2].round() as u8,
+                    255,
+                );
+                self.surf.blend_pixel(dx, dy, col, cov);
+            }
+        }
+    }
+
     /// `drawText` — run of text with the pen at `(x, baseline)`.
     ///
     /// When one font covers the whole text the shaper produces the run:
@@ -841,6 +942,34 @@ mod tests {
             panic!("no rotated hit; lit pixels: {:?}", &lit[..lit.len().min(20)]);
         }
         assert!(!upright_hit, "no upright glyphs should remain at the unrotated position");
+    }
+
+
+    #[test]
+    fn affine_image_rotates_180_degrees() {
+        let mut s = Surface::new(60, 40).unwrap();
+        let fonts = FontSet::new();
+        let mut c = Canvas::new(&mut s, &fonts);
+        // 2x2 source: only top-left texel is lit red.
+        let mut src = vec![0u8; 2 * 2 * 4];
+        src[0] = 255; src[3] = 255; // texel (0,0) red opaque
+        // rotate 180 about origin then translate: x' = -x + 40, y' = -y + 30
+        let m = [-1.0f32, 0.0, 40.0, 0.0, -1.0, 30.0];
+        c.draw_image_affine(0.0, 0.0, 20.0, 20.0, 2, 2, &src, m);
+        // texel (0,0) occupies local (0..10, 0..10) → device x 30..40, y 20..30
+        // (mirrored to bottom-right of the dest rect).
+        let mut found = false;
+        for y in 0..40 {
+            for x in 0..60 {
+                let px = c.surf.pixel(x, y);
+                if px.r > 100 {
+                    assert!(x >= 28 && x <= 42 && y >= 18 && y <= 32,
+                        "red texel must land mirrored bottom-right, got ({x},{y})");
+                    found = true;
+                }
+            }
+        }
+        assert!(found, "rotated bitmap texel never landed");
     }
 
 }

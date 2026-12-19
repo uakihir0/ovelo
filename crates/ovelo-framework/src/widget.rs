@@ -1702,6 +1702,24 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                 });
                 let pixels: &[u8] = tinted.as_deref().unwrap_or(rgba.as_ref());
                 if dw > 0 && dh > 0 && !pixels.is_empty() {
+                    let sc0 = affine_scale(mat);
+                    let rotated = mat[1].abs() > 0.001 * sc0 || mat[3].abs() > 0.001 * sc0;
+                    if rotated {
+                        // Rotation/mirror/shear — the inverse-mapped
+                        // affine blit carries the full matrix including
+                        // scale, so local coordinates pass through
+                        // untransformed.
+                        c.draw_image_affine(
+                            *x,
+                            *y,
+                            dw as f32,
+                            dh as f32,
+                            *src_w as usize,
+                            *src_h as usize,
+                            pixels,
+                            mat,
+                        );
+                    } else {
                     let (x, y) = affine_pt(mat, *x, *y);
                     let sc = affine_scale(mat);
                     if std::env::var_os("OVELO_STRETCHDBG").is_some()
@@ -1724,6 +1742,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                         *src_h as usize,
                         pixels,
                     );
+                    }
                 }
             }
             // References are flattened inside the runtime before ops
