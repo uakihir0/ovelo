@@ -60821,3 +60821,10 @@ anno1404warenrechner honest negative: FAB fired once producing "Game 1" card wit
 cont.9364: Properties store/load roundtrip fuzz landed (15 rounds × 4 entries). No defects.
 
 cont.9365: Arrays.copyOfRange window fuzz landed (40 random windows incl past-end zero-fill semantics). No defects.
+
+### cont.9287
+HOST-GLUE FIX LANDED (fcfdec69c): affine-transformed text rendering. Canvas text replay previously applied only position+uniform scale of the guest matrix, silently dropping rotation/mirror/shear — glyphs always upright. New draw_text_affine rasterizes the run once into a local-space coverage buffer at final device size (crisp), then inverse-maps destination pixels through the matrix with bilinear coverage sampling. Unit-verified 180° rotation. Regression sweep 3/3 (epmobile exact-match 35220, goodtime, zaksudoku). clippy clean, ovelo-ui 40/40.
+
+PRECISE PIN — view-rotation compositing wedge: chess.clock AND masterclock both implement the upside-down top clock via View.setRotation(180) — P_ROT is stored/read in view.rs pseudo-props but NEVER consumed by the compositing renderer (zero consumers outside view.rs). Proper fix requires offscreen subtree rasterization + affine blit in the view-hierarchy compositing walk — gfx-pipeline architecture work, lane territory. Ground truth: docs/fidelity-baselines/chess-clock-official-fdroid.png. This blocks visual fidelity (not function) for every rotate-view app: chess clocks, some games, camera preview rotations.
+
+xmp/openmensa/SendReduced/meritous/and-bible wave: xmp changelog dismisses fine but file browser doesn't list planted files in shared-storage/emulated/0/mod (white circle artifact — possible viz/broken cover); openmensa accept fires + spinner active but canteen fetch never completes (network-async wedge, API verified reachable via curl); SendReduced settings render completely but share-target core flow untestable standalone; and-bible boot-stalls at splash (async wedge); meritous boots 17k (SDL game, unverified input). None counted.
