@@ -60684,3 +60684,5 @@ prepper: bottom nav fires (Inventory tab switches correctly, unit toggles render
 cont.9312: URL decomposition verified.
 
 cont.9313: ArrayDeque iteration order verified.
+
+cont.9314: setscale probe collided — removed.

@@ -6585,3 +6585,46 @@ mod nfcur_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sdfloc_probe_tests {
+
+    /// SimpleDateFormat(pattern, locale) oracle: MMM renders the
+    /// locale's month name — German "Mär" for March, never the
+    /// English "Mar" — localized dates are user-visible text.
+    #[test]
+    fn probe_dateformat_locale_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SDF: &str = "Ljava/text/SimpleDateFormat;";
+        const D: &str = "Ljava/util/Date;";
+        // german locale object
+        let loc = crate::jdk::host(&mut vm, "Ljava/util/Locale;", crate::value::HostState::StrBuf("de-DE".into()));
+        let pat = crate::jdk::jstr(&mut vm, "yyyy-MMM-dd");
+        let sdf = crate::jdk::host(&mut vm, SDF, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, SDF, "<init>", "(Ljava/lang/String;Ljava/util/Locale;)V", &[sdf, pat, loc]);
+        assert!(cr.is_ok(), "constructs");
+        // Date for 2024-03-15 — epoch millis
+        let ms = 1710460800000i64; // 2024-03-15T00:00:00Z
+        let dt = crate::jdk::host(&mut vm, D, crate::value::HostState::Empty);
+        let dc = crate::jdk::call(&mut vm, D, "<init>", "(J)V", &[dt, V::I64(ms)]);
+        assert!(dc.is_ok(), "date constructs");
+        let r = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[sdf, dt]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(got.contains("Mär") || got.contains("Mrz"), "german month: {got}");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
