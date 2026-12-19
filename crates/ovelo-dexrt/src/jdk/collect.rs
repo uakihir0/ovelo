@@ -3494,6 +3494,17 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 ));
             }
         }
+        // PriorityQueue likewise forbids null (ordering undefined) —
+        // defect #315: null offers slid in and corrupted the heap view.
+        if matches!(name, "add" | "offer") && rdesc.contains("PriorityQueue") {
+            let elem_null = matches!(args.get(1), Some(V::Ref(0)) | None);
+            if elem_null {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NullPointerException;",
+                    "PriorityQueue forbids null elements",
+                ));
+            }
+        }
         let structural = matches!(
             name,
             "add" | "addAll" | "remove" | "removeObject" | "clear" | "removeAll"
