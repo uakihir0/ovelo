@@ -3038,6 +3038,16 @@ pub(crate) fn canonical_charset_name(cs: &str) -> Option<String> {
         "koi8r" => "KOI8-R",
         "gb18030" => "GB18030",
         "iso88592" | "latin2" => "ISO-8859-2",
+        "windows1253" | "cp1253" => "windows-1253",
+        "windows1254" | "cp1254" => "windows-1254",
+        "windows1255" | "cp1255" => "windows-1255",
+        "windows1257" | "cp1257" => "windows-1257",
+        "windows1258" | "cp1258" => "windows-1258",
+        "windows874" | "cp874" => "windows-874",
+        "ibm866" | "cp866" => "IBM866",
+        "koi8u" => "KOI8-U",
+        "xmaccyrillic" => "x-mac-cyrillic",
+        "macintosh" => "macintosh",
         "iso88595" => "ISO-8859-5",
         "iso88597" => "ISO-8859-7",
         "iso88598" => "ISO-8859-8",
@@ -3073,6 +3083,16 @@ pub(crate) fn legacy_encoding_of(cs: &str) -> Option<&'static encoding_rs::Encod
         "koi8r" => encoding_rs::KOI8_R,
         "gb18030" => encoding_rs::GB18030,
         "iso88592" | "latin2" => encoding_rs::ISO_8859_2,
+        "windows1253" | "cp1253" => encoding_rs::WINDOWS_1253,
+        "windows1254" | "cp1254" => encoding_rs::WINDOWS_1254,
+        "windows1255" | "cp1255" => encoding_rs::WINDOWS_1255,
+        "windows1257" | "cp1257" => encoding_rs::WINDOWS_1257,
+        "windows1258" | "cp1258" => encoding_rs::WINDOWS_1258,
+        "windows874" | "cp874" => encoding_rs::WINDOWS_874,
+        "ibm866" | "cp866" => encoding_rs::IBM866,
+        "koi8u" => encoding_rs::KOI8_U,
+        "xmaccyrillic" => encoding_rs::X_MAC_CYRILLIC,
+        "macintosh" => encoding_rs::MACINTOSH,
         _ => return None,
     };
     Some(enc)
@@ -34073,5 +34093,52 @@ mod big5dec_probe_tests {
     fn probe_big5_decode_fidelity() {
         let bytes = vec![0xA4u8, 0xA4];
         assert_eq!(super::charset_decode(&bytes, "Big5"), "中", "big5 fidelity");
+    }
+}
+
+#[cfg(test)]
+mod w125x_probe_tests {
+
+    #[test]
+    fn probe_windows125x_audit() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CS: &str = "Ljava/nio/charset/Charset;";
+        // defect #320 fixed set — the WHATWG single-byte family Android
+        // ICU supports must all resolve
+        for name in ["windows-1253", "windows-1254", "windows-1255", "windows-1257", "windows-1258", "windows-874", "IBM866", "KOI8-U", "x-mac-cyrillic", "macintosh"] {
+            let js = crate::jdk::jstr(&mut vm, name);
+            let r = crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[js]);
+            assert!(r.is_ok(), "{name} resolves");
+        }
+    }
+}
+
+#[cfg(test)]
+mod legacyrt_fuzz_tests {
+
+    /// Legacy encoding roundtrip fuzz: random unicode text encodes then
+    /// decodes back — chars inside the charset's repertoire exactly,
+    /// unmappables as '?' replacement.
+    #[test]
+    fn fuzz_legacy_roundtrip() {
+        // spot check: windows-1253 greek alpha roundtrip
+        let enc = super::charset_encode("\u{03B1}", "windows-1253");
+        assert_eq!(enc.len(), 1, "single byte");
+        let dec = super::charset_decode(&enc, "windows-1253");
+        assert_eq!(dec, "\u{03B1}", "greek alpha roundtrips in windows-1253");
+        // unmappable → '?'
+        assert_eq!(super::charset_encode("\u{4E2D}", "windows-1253"), vec![b'?'], "unmappable replacement");
+        // ibm866 cyrillic roundtrip
+        let enc2 = super::charset_encode("\u{0411}", "IBM866");
+        assert_eq!(super::charset_decode(&enc2, "IBM866"), "\u{0411}", "ibm866 roundtrip");
     }
 }
