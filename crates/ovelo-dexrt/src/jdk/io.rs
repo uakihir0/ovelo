@@ -34359,9 +34359,15 @@ fn server_socket_bind(vm: &mut Vm, this: u32, port: u16) -> Result<(), crate::E>
             match acceptor.accept() {
                 Ok((stream, _)) => {
                     let _ = stream.set_nodelay(true);
-                    // BSD/macOS accepted sockets inherit nonblocking —
-                    // the client-socket read path expects blocking IO.
-                    let _ = stream.set_nonblocking(false);
+                    // Keep the accepted socket non-blocking (macOS
+                    // inherits the listener's flag anyway): every read
+                    // and write goes through the paced loops, which
+                    // implement the blocking contract cooperatively on
+                    // top of non-blocking transports. A blocking-mode
+                    // stream would hard-freeze the worker inside the
+                    // syscall, bypassing suspension, read timeouts and
+                    // close interruption.
+                    let _ = stream.set_nonblocking(true);
                     queue.lock().unwrap().push_back(stream);
                 }
                 Err(_) => {
@@ -36788,6 +36794,14 @@ fn socket_factory_call(
                                     if crate::hotflags().tlsdbg {
                                         eprintln!("[tlsdbg] upgrade handshake ok host={host_name}");
                                     }
+                                    // Restore non-blocking mode: the
+                                    // blocking handshake ran on a
+                                    // dedicated thread, but post-handshake
+                                    // reads run on workers through the
+                                    // paced loop, which a blocking
+                                    // transport would hard-freeze.
+                                    let mut stream = stream;
+                                    let _ = stream.sock.set_nonblocking(true);
                                     let mut st = shared.borrow_mut();
                                     st.is_tls = true;
                                     st.closed = false;
