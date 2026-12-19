@@ -60712,3 +60712,9 @@ cont.9322: defect #315 FIXED — PriorityQueue offer/add(null) now throws NPE (j
 cont.9323: defect #316 FIXED — blocking-queue offer/add/put(null) now throws NPE across the whole java blocking-queue family (LinkedBlockingQueue/ArrayBlockingQueue/PriorityBlockingQueue/SynchronousQueue/DelayQueue/LinkedTransferQueue/LinkedBlockingDeque) plus ConcurrentLinkedQueue/Deque — null is the internal empty/timeout sentinel everywhere; silent insertion corrupted queue signalling.
 
 cont.9324: TreeMap/HashMap null-key contract contrast verified (NPE vs permitted) — pre-existing lanes already correct.
+
+### cont.9280
+Native-engine game wedge confirmed as a FAMILY with hard evidence: sgtpuzzles self-destructs (onCreate->onPause/onStop/onDestroy immediately — native handoff fails silently), tube42 kidsmem hard-SEGVs in guest native code (segv-null pc=0x0). hyperroid/tuxpaint/drum/paridroid all consistent NO-WINDOW across retries (not cold-boot flake — native-lib family). Same family as the Godot pin. Lane pin: NativeActivity handoff + native lib loading for game engines.
+
+### cont.9281
+AndorsTrail DEPTH-PROGRESS but not countable: welcome dialog dismisses, title art renders pixel-beautiful, main menu NEW GAME fires, character creation renders (hero sprites/checkbox/mode). BLOCKED: hero-name EditText never receives typed text — tap focuses nothing. Legacy text input works in other apps (epmobile/keepass/wishday) so this is field-specific — possibly a custom view or input-filter path. keepass similar: CREATE dialog opens, but no .kdb ground truth after fill+OK (input uncertain). xw4 menu rows input-dead at all aim offsets. droidfish renders menu but board is black game-surface + stockfish native.
