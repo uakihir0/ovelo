@@ -31261,3 +31261,56 @@ mod deqfuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sortfuzz_tests {
+
+    /// Collections.sort oracle fuzz: random integer lists must come out
+    /// fully ordered AND be a permutation of the input — comparator
+    /// corruption or element loss breaks every ordering-dependent UI.
+    #[test]
+    fn fuzz_sort_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const C: &str = "Ljava/util/Collections;";
+        let mut seed = 0x507u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let n = (rnd() % 30 + 5) as usize;
+            let mut oracle: Vec<i32> = (0..n).map(|_| (rnd() % 1000) as i32).collect();
+            let al = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![]));
+            let cr = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[al]);
+            assert!(cr.is_ok(), "constructs");
+            for v in &oracle {
+                let jv = crate::jdk::boxed_integer(&mut vm, *v);
+                let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[al, jv]);
+            }
+            let sr = crate::jdk::call(&mut vm, C, "sort", "(Ljava/util/List;)V", &[al]);
+            assert!(sr.is_ok(), "sort resolves");
+            oracle.sort();
+            for (i, expect) in oracle.iter().enumerate() {
+                let g = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[al, V::I32(i as i32)]);
+                match g {
+                    Ok(Some(Some(v))) => {
+                        let unboxed = if let V::Ref(h) = v { crate::jdk::slot_of(&vm, h).unwrap_or(v) } else { v };
+                        assert_eq!(crate::jdk::i32v(unboxed), *expect, "round {round} idx {i}");
+                    }
+                    other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+        }
+    }
+}

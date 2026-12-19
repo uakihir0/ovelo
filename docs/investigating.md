@@ -60769,3 +60769,5 @@ AndorsTrail DEPTH-PROGRESS but not countable: welcome dialog dismisses, title ar
 cont.9344: Random same-seed determinism + bounded nextInt fuzz landed (3 seeds × 50 steps). No defects.
 
 cont.9345: parseInt roundtrip+rejection fuzz landed (100 random roundtrips, overflow/garbage rejection). No defects.
+
+cont.9346: Collections.sort oracle fuzz landed (20 rounds × random lists, permutation+ordering verified). No defects.
