@@ -841,6 +841,10 @@ pub(crate) fn call(
         // typed by the crypto interface (what javac emits for
         // KeyGenerator.generateKey consumers) never reached any lane.
         || class == "Ljavax/crypto/SecretKey;"
+        || class == "Ljava/security/interfaces/RSAPublicKey;"
+        || class == "Ljava/security/interfaces/RSAPrivateKey;"
+        || class == "Ljava/security/interfaces/ECPublicKey;"
+        || class == "Ljava/security/interfaces/ECPrivateKey;"
         || class == "Ljava/security/Principal;"
         || class == "Ljava/security/cert/CertPath;"
         || class == "Ljava/security/cert/Certificate;"
@@ -32668,6 +32672,49 @@ fn zip_input_stream(vm: &mut Vm, entry_obj: V) -> V {
     )
 }
 
+/// RSAPublicKey introspection: SPKI is
+/// SEQUENCE { algid, BIT STRING(SEQUENCE { n INTEGER, e INTEGER }) } —
+/// the modulus/exponent read exactly what jwt JWK construction needs.
+fn rsa_spki_ne(spki: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let strip = |v: &[u8]| -> Vec<u8> {
+        let mut x = v;
+        while x.len() > 1 && x[0] == 0 {
+            x = &x[1..];
+        }
+        x.to_vec()
+    };
+    let (t, outer, _) = der_read(spki, 0)?;
+    if t != 0x30 {
+        return None;
+    }
+    let (_, _, after_alg) = der_read(outer, 0)?;
+    let (t3, bits, _) = der_read(outer, after_alg)?;
+    if t3 != 0x03 || bits.len() < 2 {
+        return None;
+    }
+    let inner = &bits[1..];
+    let (t4, seq, _) = der_read(inner, 0)?;
+    if t4 != 0x30 {
+        return None;
+    }
+    let (t5, n, after_n) = der_read(seq, 0)?;
+    let (t6, e, _) = der_read(seq, after_n)?;
+    if t5 != 0x02 || t6 != 0x02 {
+        return None;
+    }
+    Some((strip(n), strip(e)))
+}
+
+/// Mint a positive BigInteger host object from big-endian magnitude
+/// bytes — the math.rs representation is [sign, magnitude bytes…].
+fn bigint_mint(vm: &mut Vm, magnitude: &[u8]) -> V {
+    let mut parts = vec![V::I32(if magnitude.iter().any(|b| *b != 0) { 1 } else { 0 })];
+    for b in magnitude {
+        parts.push(V::I32(*b as i32));
+    }
+    host(vm, "Ljava/math/BigInteger;", HostState::List(parts))
+}
+
 fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<V>> {
     match (class, name) {
         ("Ljava/security/CodeSigner;", "getSignerCertPath") => match args.first() {
@@ -32702,6 +32749,29 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
                 HostState::List(vec![]),
             ))),
         },
+        (_, "getModulus") | (_, "getPublicExponent") => {
+            // RSA/EC key introspection (deferred-item close): jwt JWK
+            // construction reads modulus/exponent off the key object.
+            // Parse the SPKI DER — unsigned big-endian magnitude bytes
+            // mint into the BigInteger host representation.
+            let bytes = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Key { bytes, .. },
+                        ..
+                    }) => bytes.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            match rsa_spki_ne(&bytes) {
+                Some((n, e)) => {
+                    let mag = if name == "getModulus" { n } else { e };
+                    Some(Some(bigint_mint(vm, &mag)))
+                }
+                None => Some(Some(V::Ref(0))),
+            }
+        }
         (_, "verify") => {
             // java's certificate verify(key) is void and throws on
             // failure — the RSA core is shared with the Signature lane
@@ -72823,6 +72893,72 @@ mod dosbits_probe_tests {
                 assert_eq!(got, vec![1,2,3,4,5,6,7,8,9,16], "big-endian wire exact — non-vacuous: {got:?}");
             }
             other => panic!("toByteArray unresolved: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod rsaintro_probe_tests {
+
+    /// RSA key introspection oracle: a 2048-bit generated public key's
+    /// modulus has exactly 2048 bits and the exponent is 65537 — jwt
+    /// JWK construction reads exactly these.
+    #[test]
+    fn probe_rsa_modulus_introspection() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const KPG: &str = "Ljava/security/KeyPairGenerator;";
+        let algo = crate::jdk::jstr(&mut vm, "RSA");
+        let gi = crate::jdk::call(&mut vm, KPG, "getInstance", "(Ljava/lang/String;)Ljava/security/KeyPairGenerator;", &[algo]);
+        let kpg = match gi {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("kpg unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, KPG, "initialize", "(I)V", &[kpg, V::I32(2048)]);
+        let kp = match crate::jdk::call(&mut vm, KPG, "generateKeyPair", "()Ljava/security/KeyPair;", &[kpg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("genkeypair unresolved"),
+        };
+        let pubk = match crate::jdk::call(&mut vm, "Ljava/security/KeyPair;", "getPublic", "()Ljava/security/PublicKey;", &[kp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getPublic unresolved"),
+        };
+        const RSAPUB: &str = "Ljava/security/interfaces/RSAPublicKey;";
+        // exponent = 65537
+        let ge = crate::jdk::call(&mut vm, RSAPUB, "getPublicExponent", "()Ljava/math/BigInteger;", &[pubk]);
+        match ge {
+            Ok(Some(Some(v))) => {
+                let ts = crate::jdk::call(&mut vm, "Ljava/math/BigInteger;", "toString", "()Ljava/lang/String;", &[v]);
+                match ts {
+                    Ok(Some(Some(tv))) => {
+                        let t = crate::jdk::sv(&vm, tv).unwrap_or_default();
+                        assert_eq!(t, "65537", "exponent is 65537 — non-vacuous, got {t}");
+                    }
+                    _ => panic!("bigint toString unresolved"),
+                }
+            }
+            other => panic!("getPublicExponent unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // modulus bit length 2048
+        let gm = crate::jdk::call(&mut vm, RSAPUB, "getModulus", "()Ljava/math/BigInteger;", &[pubk]);
+        match gm {
+            Ok(Some(Some(v))) => {
+                let bl = crate::jdk::call(&mut vm, "Ljava/math/BigInteger;", "bitLength", "()I", &[v]);
+                match bl {
+                    Ok(Some(Some(bv))) => assert_eq!(crate::jdk::i32v(bv), 2048, "modulus 2048 bits — non-vacuous"),
+                    _ => panic!("bitLength unresolved"),
+                }
+            }
+            other => panic!("getModulus unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }

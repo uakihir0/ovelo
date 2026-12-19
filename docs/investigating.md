@@ -61085,3 +61085,5 @@ cont.9467: ECDSA generate-sign-verify loop oracle verified (openssl-verified ver
 cont.9468: ZipEntry metadata roundtrip verified — name/comment/time exact (holds the #287-289 trap-family fixes).
 
 cont.9469: DataOutput bit-exact wire oracle verified — writeLong/writeShort big-endian byte order exact.
+
+cont.9470: defect #330 — RSA/EC key introspection was missing (the deferred item): RSAPublicKey.getModulus/getPublicExponent never resolved because the interfaces were absent from the security funnel and no SPKI parse existed. Implemented the DER walk reusing the existing der_read; keys mint BigInteger host objects with exact magnitude. Oracle pinned: generated 2048-bit key's modulus is exactly 2048 bits, exponent 65537 — jwt JWK construction now reads real values. EC/RSA interface funnel entries added.
