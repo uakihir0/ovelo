@@ -60997,3 +60997,5 @@ cont.9433 — **ROOM-WRITE WEDGE APPEARS FIXED** (probe8 = main through 16a93298
 cont.9434: Collectors.joining factory verified.
 
 cont.9435 — app 291 de.herrmann_engel.rbv VERIFIED: ReallyBasicVocab flashcards — deck ("verbs") and pack ("zztest") creation chain complete: form input → save → Room commit (DB ground truth) → cross-restart persistence → list reflection with icon letter + card counts. Caveats: card-level creation path not yet verified (pack interior renders lined-paper empty state, no visible + affordance in tested taps); form rendering has overlapping text lines; window transparency bleed-through artifact.
+
+cont.9436 — SECUSO todolist wedge refined: main screen now boots directly (onboarding skipped/done — "All tasks / No tasks available" + ADD NEW TASK + FAB all render correctly), but tapping ADD NEW TASK produces only a back-arrow artifact — the task-creation activity launches and collapses without rendering (same signature as quaap.primary GO). So blocker is the SECUSO in-app activity-collapse wedge, NOT Room-write (which is fixed per cont.9433 — rbv commits). The activity-collapse wedge is now the primary SECUSO-family blocker.
