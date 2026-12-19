@@ -60909,3 +60909,5 @@ More mining negatives: leftovers budget app — coachmark "Got it" dead to both 
 cont.9397: LinkedHashMap insertion-order iteration verified.
 
 cont.9398: OutputStreamWriter explicit-charset write encoding verified (latin1 single-byte).
+
+cont.9399: System properties roundtrip + default fallback verified.

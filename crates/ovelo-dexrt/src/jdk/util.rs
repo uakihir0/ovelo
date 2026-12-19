@@ -11113,3 +11113,46 @@ mod optor_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sysprop_probe_tests {
+
+    /// System properties oracle: setProperty round-trips through
+    /// getProperty; unknown keys answer null/default — config overrides
+    /// ride this channel.
+    #[test]
+    fn probe_system_properties_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SY: &str = "Ljava/lang/System;";
+        let k = crate::jdk::jstr(&mut vm, "ovelo.probe.key.zz");
+        let v1 = crate::jdk::jstr(&mut vm, "val1");
+        let sp = crate::jdk::call(&mut vm, SY, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[k, v1]);
+        assert!(sp.is_ok(), "setProperty resolves");
+        let gp = crate::jdk::call(&mut vm, SY, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[k]);
+        match gp {
+            Ok(Some(Some(v))) => {
+                assert!(matches!(v, V::Ref(h) if h != 0), "non-null");
+                assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "val1", "roundtrip");
+            }
+            other => panic!("getProperty unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // unknown key with default answers the default
+        let uk = crate::jdk::jstr(&mut vm, "ovelo.probe.nonexistent.zz");
+        let dflt = crate::jdk::jstr(&mut vm, "dflt");
+        let g2 = crate::jdk::call(&mut vm, SY, "getProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[uk, dflt]);
+        match g2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "dflt", "default fallback"),
+            other => panic!("getProperty2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
