@@ -60973,3 +60973,5 @@ cont.9424: Files.writeString/readString utf-8 roundtrip verified (non-ascii + CJ
 cont.9425: Pattern.quote literal replacement fuzz landed (12 rounds all meta chars). No defects.
 
 cont.9425b: DecimalFormat grouping #,##0.00 exact (1,234,567.89) — the grouping half of the deferred format vein is IMPLEMENTED (removing from deferred list).
+
+cont.9426: DecimalFormat grouped parse-back verified (1,234.50 → 1234.5).

@@ -6990,3 +6990,43 @@ mod dfgroup_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dfparse_probe_tests {
+
+    /// DecimalFormat parse oracle: grouped text parses back to the
+    /// numeric value — the parse-back half of the format contract.
+    #[test]
+    fn probe_decimalformat_parse() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DF: &str = "Ljava/text/DecimalFormat;";
+        let pat = crate::jdk::jstr(&mut vm, "#,##0.00");
+        let f = crate::jdk::host(&mut vm, DF, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DF, "<init>", "(Ljava/lang/String;)V", &[f, pat]);
+        let txt = crate::jdk::jstr(&mut vm, "1,234.50");
+        let pr = crate::jdk::call(&mut vm, DF, "parse", "(Ljava/lang/String;)Ljava/lang/Number;", &[f, txt]);
+        match pr {
+            Ok(Some(Some(n))) => {
+                let dv = crate::jdk::call(&mut vm, "Ljava/lang/Number;", "doubleValue", "()D", &[n]);
+                match dv {
+                    Ok(Some(Some(v))) => {
+                        let d = crate::jdk::f64v(v);
+                        assert!((d - 1234.5).abs() < 0.001, "grouped parse: {d}");
+                    }
+                    other => panic!("doubleValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
