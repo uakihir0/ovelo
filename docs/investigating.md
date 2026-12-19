@@ -61083,3 +61083,5 @@ cont.9466: RSA sign/verify roundtrip oracle verified end-to-end — valid verifi
 cont.9467: ECDSA generate-sign-verify loop oracle verified (openssl-verified verify pins pre-existing at cont.7399/7408; the full-loop coverage is new).
 
 cont.9468: ZipEntry metadata roundtrip verified — name/comment/time exact (holds the #287-289 trap-family fixes).
+
+cont.9469: DataOutput bit-exact wire oracle verified — writeLong/writeShort big-endian byte order exact.

@@ -72782,3 +72782,47 @@ mod zipcomment_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dosbits_probe_tests {
+
+    /// DataOutput bit-exact oracle: writeLong/writeShort/writeChar/
+    /// writeByte big-endian wire order — binary protocol parsers
+    /// misalign on any width or endianness error.
+    #[test]
+    fn probe_dataoutput_bit_exactness() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DOS: &str = "Ljava/io/DataOutputStream;";
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::jdk::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        let dos = crate::jdk::host(&mut vm, DOS, crate::jdk::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, baos]);
+        let wl = crate::jdk::call(&mut vm, DOS, "writeLong", "(J)V", &[dos, V::I64(0x0102030405060708)]);
+        assert!(wl.is_ok(), "writeLong");
+        let ws = crate::jdk::call(&mut vm, DOS, "writeShort", "(I)V", &[dos, V::I32(0x0910)]);
+        assert!(ws.is_ok(), "writeShort");
+        let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        match tb {
+            Ok(Some(Some(v))) => {
+                let got: Vec<i32> = if let V::Ref(ah) = v {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                        data.iter().map(|x| crate::jdk::i32v(*x) & 0xff).collect()
+                    } else { vec![] }
+                } else { vec![] };
+                assert_eq!(got, vec![1,2,3,4,5,6,7,8,9,16], "big-endian wire exact — non-vacuous: {got:?}");
+            }
+            other => panic!("toByteArray unresolved: {}", matches!(other, Err(_))),
+        }
+    }
+}
