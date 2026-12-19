@@ -11327,3 +11327,38 @@ mod jsonarr_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod propsctor_probe_tests {
+
+    /// Properties constructor oracle: constructor-built instances
+    /// roundtrip setProperty/getProperty — family audit continuation.
+    #[test]
+    fn probe_properties_constructor() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PR: &str = "Ljava/util/Properties;";
+        let pr = crate::jdk::host(&mut vm, PR, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, PR, "<init>", "()V", &[pr]);
+        assert!(cr.is_ok(), "constructs");
+        let k = crate::jdk::jstr(&mut vm, "key");
+        let v1 = crate::jdk::jstr(&mut vm, "val");
+        let sp = crate::jdk::call(&mut vm, PR, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;", &[pr, k, v1]);
+        assert!(sp.is_ok(), "setProperty");
+        let gk = crate::jdk::jstr(&mut vm, "key");
+        let gp = crate::jdk::call(&mut vm, PR, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", &[pr, gk]);
+        match gp {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "val", "constructor-built property roundtrip"),
+            other => panic!("getProperty unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
