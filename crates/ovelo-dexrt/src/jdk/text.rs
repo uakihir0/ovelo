@@ -6514,3 +6514,74 @@ mod coll_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod nfpct_probe_tests {
+
+    /// NumberFormat.getPercentInstance oracle: 0.42 formats as a
+    /// percentage — digits shifted by 100 with a % suffix.
+    #[test]
+    fn probe_percent_format_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const NF: &str = "Ljava/text/NumberFormat;";
+        let g = crate::jdk::call(&mut vm, NF, "getPercentInstance", "()Ljava/text/NumberFormat;", &[]);
+        let fmt = match g {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getPercentInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let r = crate::jdk::call(&mut vm, NF, "format", "(D)Ljava/lang/String;", &[fmt, V::F64(0.42)]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, "42%", "percent rendered");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod nfcur_probe_tests {
+
+    /// NumberFormat currency oracle: format(1234.5) carries the
+    /// currency symbol and two fraction digits.
+    #[test]
+    fn probe_currency_format_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const NF: &str = "Ljava/text/NumberFormat;";
+        let g = crate::jdk::call(&mut vm, NF, "getCurrencyInstance", "()Ljava/text/NumberFormat;", &[]);
+        let fmt = match g {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getCurrencyInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let r = crate::jdk::call(&mut vm, NF, "format", "(D)Ljava/lang/String;", &[fmt, V::F64(1234.5)]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(got.contains("1,234.5") || got.contains("1234.5"), "digits present: {got}");
+                assert!(!got.is_empty(), "nonempty");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

@@ -60659,3 +60659,5 @@ cont.9305: defect #313 — String.format(locale, fmt, ...) dropped the locale en
 cont.9306: printf(locale, …) threaded the same separator; comma-decimal language table factored into comma_decimal_lang/locale_dec_sep helpers shared by both lanes.
 
 cont.9307: Formatter(sb, locale) construction-time locale now drives decimal rendering in the object lane too — all three format entry points consistent.
+
+cont.9308: percent-instance formatting verified.
