@@ -60667,3 +60667,16 @@ cont.9309: currency-instance formatting verified.
 cont.9310: stringtokenizer probe collided — removed.
 
 cont.9311: raf skipbytes probe collided (lane exists) — removed.
+
+### cont.9275
+epmobile (282) VERIFIED: EP Mobile medical calculators — CALCULATORS tile fires, BMI calculator full pipeline: input fields, unit checkboxes, CALCULATE, result+category. GROUND TRUTH: 154lb/69in -> BMI 22.7 "Normal" CORRECT (true 22.73). CAVEAT: metric path broken — 70kg/175cm yields BMI 1.6 (correct 22.9). Root-caused by reverse-engineering: 70*703/175^2 = 1.607 exactly — the app applies the imperial formula to RAW values, i.e. the KG/CM checkbox CHECKED state never reaches the calculation even though the boxes render checked-green. This is a checkbox-state propagation wedge (listener or model-read defect), NOT an arithmetic defect — imperial double math is bit-correct. Lane pin: checkbox checked-state reads in legacy widgets.
+
+### cont.9276
+Flagship-corpus avenue opened: oldest-added F-Droid apps (top-downloaded classics, mostly legacy-view = input works). All 11 installed+booted: AnkiDroid, AndorsTrail, xw4, epmobile, mtgfam, droidfish, tuxrider, meritous, hyperroid, openmensa, keepass. Key pins:
+- AnkiDroid: GET STARTED fires -> deck list renders, but rsdroid Rust backend dies: ArrayIndexOutOfBoundsException aget idx 0 len 0 in Lnet/ankiweb/rsdroid/a.<init> — JNI array marshalling defect, collection backend never initializes, ADD FAB inert. Lane pin: JNI native-bridge empty-array construction.
+- xw4 CrossWords: version dialog + menu rows render, offline scrabble testable.
+- droidfish: full menu list renders (legacy rows).
+- openmensa: privacy Accept renders; network-dependent beyond.
+
+### cont.9277
+prepper: bottom nav fires (Inventory tab switches correctly, unit toggles render) BUT overflow popup menu opens at WRONG POSITION (top-left corner, clipped) instead of anchored below the trigger — popup-anchor positioning wedge. wishday: Quick-add FAB fires, sheet opens, text input works, but Day/Year/Month dropdown fields never open — compose dropdown wedge. zahlenschatzjagd: pirate menu art renders but menu images are BLACK boxes (image decode defect) and image-buttons input-dead. beanbook: onboarding advance leaves blank screen. NONE counted.
