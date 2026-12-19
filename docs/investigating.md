@@ -60949,3 +60949,5 @@ cont.9413 — app 289 com.noprestige.kanaquiz VERIFIED: hiragana quiz. Correct a
 cont.9414: SHA-256 RFC 6234 vector exact.
 
 cont.9415: MD5/SHA-1 RFC vectors exact.
+
+cont.9416: Base64 url-safe fuzz landed (10 rounds alphabet + roundtrip). No defects.
