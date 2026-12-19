@@ -60738,3 +60738,5 @@ cont.9332: BigDecimal invalid-input throw verified (pre-existing correct).
 cont.9333: PushbackInputStream unread contract verified (pre-existing correct). Pivoting to implementable-deferred items per kicker discipline: serialization family, reflective ITE cause plumbing, StreamSupport exactness.
 
 cont.9334: ITE constructor-cause plumbing verified at the object level (pre-existing correct). The deeper deferred item — Method.invoke wrapping dex-method throws in ITE — needs dex-method invocation machinery and stays queued.
+
+cont.9335: StringJoiner delimiter/prefix/suffix verified (pre-existing correct).

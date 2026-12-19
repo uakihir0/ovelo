@@ -10429,3 +10429,41 @@ mod scandelim_probe_tests {
         assert_eq!(toks, vec!["a".to_string(), "b".to_string(), "c".to_string()], "comma-split tokens");
     }
 }
+
+#[cfg(test)]
+mod sjprobe_tests {
+
+    /// StringJoiner oracle: delimiter separates but never leads/trails;
+    /// prefix+suffix wrap the joined body — csv/log line assembly.
+    #[test]
+    fn probe_stringjoiner_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SJ: &str = "Ljava/util/StringJoiner;";
+        let d = crate::jdk::jstr(&mut vm, ",");
+        let p = crate::jdk::jstr(&mut vm, "[");
+        let x = crate::jdk::jstr(&mut vm, "]");
+        let sj = crate::jdk::host(&mut vm, SJ, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, SJ, "<init>", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;)V", &[sj, d, p, x]);
+        assert!(cr.is_ok(), "constructs");
+        for t in ["a", "b"] {
+            let tv = crate::jdk::jstr(&mut vm, t);
+            let a = crate::jdk::call(&mut vm, SJ, "add", "(Ljava/lang/CharSequence;)Ljava/util/StringJoiner;", &[sj, tv]);
+            assert!(a.is_ok(), "add");
+        }
+        let r = crate::jdk::call(&mut vm, SJ, "toString", "()Ljava/lang/String;", &[sj]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "[a,b]", "joined"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
