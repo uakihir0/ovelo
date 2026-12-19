@@ -72523,3 +72523,48 @@ mod filerename_probe_tests {
         assert!(dez, "target exists after rename — non-vacuous");
     }
 }
+
+#[cfg(test)]
+mod b64strict_probe_tests {
+
+    /// Base64 oracle: the decoder rejects illegal characters with
+    /// IllegalArgumentException exactly like java — lenient acceptance
+    /// corrupts binary payloads silently.
+    #[test]
+    fn probe_base64_strict_rejection() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B: &str = "Ljava/util/Base64;";
+        const DEC: &str = "Ljava/util/Base64$Decoder;";
+        let dec = crate::jdk::call(&mut vm, B, "getDecoder", "()Ljava/util/Base64$Decoder;", &[]);
+        let d = match dec {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getDecoder unresolved: {}", matches!(other, Err(_))),
+        };
+        // valid decode works
+        let good = crate::jdk::jstr(&mut vm, "aGVsbG8=");
+        let ok = crate::jdk::call(&mut vm, DEC, "decode", "(Ljava/lang/String;)[B", &[d, good]);
+        match ok {
+            Ok(Some(Some(v))) => {
+                let n = if let V::Ref(ah) = v {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) { data.len() } else { 0 }
+                } else { 0 };
+                assert_eq!(n, 5, "hello decodes 5 bytes — non-vacuous");
+            }
+            _ => panic!("valid decode failed"),
+        }
+        // illegal character rejected
+        let bad = crate::jdk::jstr(&mut vm, "aGVs$bG8=");
+        let r = crate::jdk::call(&mut vm, DEC, "decode", "(Ljava/lang/String;)[B", &[d, bad]);
+        assert!(r.is_err(), "illegal base64 character throws — non-vacuous strictness");
+    }
+}

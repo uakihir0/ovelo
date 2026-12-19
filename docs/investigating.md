@@ -61067,3 +61067,5 @@ cont.9460: File mutation effect oracle verified — mkdirs creates/exists/delete
 cont.9461: File renameTo move semantics verified — source gone, target exists with content.
 
 cont.9461 — batch 24 review + verifications: june (com.denser.june diary) renders What's-New sheet fully but Done button dead (compose input wedge). mupdf.mini NO-WINDOW twice — native mupdf library family, skip. shizako root-dependent, nicotind/mergejo server-dependent, markdown_widget widget-only, UntrackMe toggle dead. Planted test.pdf in shared Documents for future PDF-viewer tests.
+
+cont.9462: Base64 strict rejection of illegal characters verified. DEFERRED (needs design care): CharsetDecoder REPORT/IGNORE behavioral application — the actions store correctly (cont-era defect #241 family pins) but decoding is always lossy-REPLACE. Implementing strict REPORT is risky because the static action instances' mint path is stateless in some lanes, making REPLACE indistinguishable from REPORT; a wrong-default throw would break apps that decode with explicit REPLACE. Needs the static-instance mint audit first.
