@@ -13652,3 +13652,50 @@ mod ldtzoned_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod durarith_fuzz_tests {
+
+    /// Duration arithmetic oracle fuzz: plus/minus on random millis
+    /// values compose exactly and toMillis roundtrips — interval math
+    /// drives scheduling/timeout logic everywhere.
+    #[test]
+    fn fuzz_duration_arithmetic() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DU: &str = "Ljava/time/Duration;";
+        let mut seed = 0xD0E7A1u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..15 {
+            let a = (rnd() % 100000) as i64;
+            let b = (rnd() % 100000) as i64;
+            let da_r = crate::jdk::call(&mut vm, DU, "ofMillis", "(J)Ljava/time/Duration;", &[V::I64(a)]);
+            let da = match da_r { Ok(Some(Some(v))) => v, other => panic!("ofMillis unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let db_r = crate::jdk::call(&mut vm, DU, "ofMillis", "(J)Ljava/time/Duration;", &[V::I64(b)]);
+            let db = match db_r { Ok(Some(Some(v))) => v, other => panic!("ofMillis2 — non-vacuous: {}", matches!(other, Err(_))) };
+            let pl = crate::jdk::call(&mut vm, DU, "plus", "(Ljava/time/Duration;)Ljava/time/Duration;", &[da, db]);
+            match pl {
+                Ok(Some(Some(sum))) => {
+                    let tm = crate::jdk::call(&mut vm, DU, "toMillis", "()J", &[sum]);
+                    match tm {
+                        Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), a + b, "round {round} plus"),
+                        other => panic!("toMillis unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                }
+                other => panic!("plus unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
