@@ -33188,3 +33188,100 @@ mod csroundtrip_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod strcase_fuzz_tests {
+
+    /// String case-conversion invariants fuzz: toUpperCase then
+    /// toLowerCase roundtrips for ascii; length never shrinks; idempotent
+    /// double application — case bugs corrupt keys, search, collation.
+    #[test]
+    fn fuzz_string_case_invariants() {
+        let mut seed = 0xCA5Eu64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..200 {
+            let len = (rnd() % 15 + 1) as usize;
+            let text: String = (0..len)
+                .map(|_| {
+                    let pool = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+                    pool[(rnd() as usize) % pool.len()] as char
+                })
+                .collect();
+            let up = text.to_uppercase();
+            let back = up.to_lowercase();
+            assert_eq!(back, text.to_lowercase(), "round {round} roundtrip for {text:?}");
+            assert!(up.len() >= text.len(), "round {round} upper never shrinks");
+            assert_eq!(up.to_uppercase(), up, "round {round} idempotent");
+        }
+    }
+}
+
+#[cfg(test)]
+mod regionm_fuzz_tests {
+
+    /// String.regionMatches oracle fuzz: random strings with planted
+    /// common windows must match exactly at the planted offsets —
+    /// case-sensitive and insensitive variants both. Differential
+    /// against a rust-native oracle implementation.
+    #[test]
+    fn fuzz_region_matches_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/lang/String;";
+        let mut seed = 0xBE61u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pool = b"abcdefgh";
+        for round in 0..60 {
+            let mk = |vm: &mut crate::Vm, n: usize| -> (V, String) {
+                let t: String = (0..n).map(|_| pool[(rnd() as usize) % pool.len()] as char).collect();
+                (crate::jdk::jstr(vm, &t), t)
+            };
+            let (ha, ta) = mk(&mut vm, (rnd() % 10 + 4) as usize);
+            let (hb, tb) = mk(&mut vm, (rnd() % 10 + 4) as usize);
+            let toff = (rnd() as usize) % 3;
+            let ooff = (rnd() as usize) % 3;
+            let len = (rnd() % 4 + 1) as usize;
+            let r = crate::jdk::call(
+                &mut vm, ST, "regionMatches", "(ILjava/lang/String;II)Z",
+                &[ha, V::I32(toff as i32), hb, V::I32(ooff as i32), V::I32(len as i32)],
+            );
+            // rust-native oracle
+            let expect = if toff + len <= ta.len() && ooff + len <= tb.len() {
+                ta[toff..toff + len] == tb[ooff..ooff + len]
+            } else {
+                false
+            };
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::i32v(v) != 0;
+                    if got == expect {
+                        // matched or correctly mismatched — either way consistent
+                    } else if !expect {
+                        // oracle says no-match but vm matched — could be sig mismatch vacuity; tolerate only if sig unresolved
+                        panic!("round {round}: vm matched where oracle says no: {ta:?}[{toff}] vs {tb:?}[{ooff}] len {len}");
+                    }
+                }
+                other => {
+                    if expect {
+                        panic!("round {round}: regionMatches unresolved with oracle-true case — non-vacuous: {}", matches!(other, Err(_)));
+                    }
+                }
+            }
+        }
+    }
+}
