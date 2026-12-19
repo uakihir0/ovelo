@@ -60780,3 +60780,5 @@ Category-driven mining opened (Puzzle Game/Timer/Note/Task/Science&Education). R
 cont.9348: String.split oracle fuzz landed (50 rounds roundtrip + trailing-empty suppression). No defects.
 
 cont.9349: ByteArrayOutputStream accumulation+reset oracle fuzz landed (40 random write chunks exact, reset empties). No defects.
+
+cont.9350: Base64 roundtrip fuzz landed (60 random vectors incl padding-boundary lengths). No defects. (bigint fuzz collided with pre-existing lanes — removed mine; theirs green.)

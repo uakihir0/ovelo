@@ -10514,3 +10514,64 @@ mod rdfuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod b64rt_fuzz_tests {
+
+    /// Base64 roundtrip oracle fuzz: random bytes encode then decode
+    /// back exactly — including lengths crossing the padding boundaries
+    /// (0/1/2 mod 3) where encoders most often break.
+    #[test]
+    fn fuzz_base64_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const B64: &str = "Ljava/util/Base64;";
+        const ENC: &str = "Ljava/util/Base64$Encoder;";
+        const DEC: &str = "Ljava/util/Base64$Decoder;";
+        let ge = crate::jdk::call(&mut vm, B64, "getEncoder", "()Ljava/util/Base64$Encoder;", &[]);
+        let enc = match ge { Ok(Some(Some(v))) => v, other => panic!("getEncoder unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let gd = crate::jdk::call(&mut vm, B64, "getDecoder", "()Ljava/util/Base64$Decoder;", &[]);
+        let dec = match gd { Ok(Some(Some(v))) => v, other => panic!("getDecoder unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let mut seed = 0xB64u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..60 {
+            let n = (rnd() % 30) as usize; // include len%3 boundary cases
+            let data: Vec<u8> = (0..n).map(|_| (rnd() % 256) as u8).collect();
+            let arr = crate::jdk::arr(&mut vm, "[B", data.iter().map(|b| V::I32(*b as i32)).collect());
+            let er = crate::jdk::call(&mut vm, ENC, "encodeToString", "([B)Ljava/lang/String;", &[enc, arr]);
+            let encoded = match er {
+                Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
+                other => panic!("encode unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            };
+            let js = crate::jdk::jstr(&mut vm, &encoded);
+            let dr = crate::jdk::call(&mut vm, DEC, "decode", "(Ljava/lang/String;)[B", &[dec, js]);
+            match dr {
+                Ok(Some(Some(v))) => {
+                    let got: Vec<u8> = if let V::Ref(ah) = v {
+                        if let Some(crate::Obj::Array { data: dd, .. }) = vm.heap.get(ah) {
+                            dd.iter().map(|e| crate::jdk::i32v(*e) as u8).collect()
+                        } else {
+                            vec![]
+                        }
+                    } else {
+                        vec![]
+                    };
+                    assert_eq!(got, data, "round {round} len {n} roundtrip");
+                }
+                other => panic!("decode unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
