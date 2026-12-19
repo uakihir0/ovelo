@@ -60740,3 +60740,5 @@ cont.9333: PushbackInputStream unread contract verified (pre-existing correct). 
 cont.9334: ITE constructor-cause plumbing verified at the object level (pre-existing correct). The deeper deferred item — Method.invoke wrapping dex-method throws in ITE — needs dex-method invocation machinery and stays queued.
 
 cont.9335: StringJoiner delimiter/prefix/suffix verified (pre-existing correct).
+
+cont.9336: charset roundtrip fuzz landed — 280 random vectors across 7 charsets (UTF-8/16/16BE/16LE/ISO-8859-1/US-ASCII/Shift_JIS incl CJK+emoji repertoire) encode→decode exactly. No defects.

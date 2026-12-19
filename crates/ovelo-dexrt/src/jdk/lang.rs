@@ -33151,3 +33151,40 @@ mod itecause_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod csroundtrip_fuzz_tests {
+
+    /// Charset encode→decode roundtrip fuzz: for every charset the
+    /// runtime claims to support, encoding then decoding a random
+    /// string of that charset's repertoire must reproduce the input
+    /// exactly — a charset that drops or mangles bytes corrupts every
+    /// file/protocol using it.
+    #[test]
+    fn fuzz_charset_roundtrip() {
+        let mut seed = 0xC5u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        // charset → repertoire sample space (ascii letters+digits always safe)
+        let cases: Vec<(&str, Vec<char>)> = vec![
+            ("UTF-8", ('a'..='z').chain('0'..='9').chain(['é', '日', '🦀']).collect()),
+            ("UTF-16", ('a'..='z').chain(['é', '日']).collect()),
+            ("UTF-16BE", ('a'..='z').chain(['é', '日']).collect()),
+            ("UTF-16LE", ('a'..='z').chain(['é', '日']).collect()),
+            ("ISO-8859-1", ('a'..='z').chain(['é', 'ü']).collect()),
+            ("US-ASCII", ('a'..='z').collect()),
+            ("Shift_JIS", ('a'..='z').chain(['日', '本']).collect()),
+        ];
+        for (cs, repertoire) in cases {
+            for round in 0..40 {
+                let len = (rnd() % 20 + 1) as usize;
+                let text: String = (0..len).map(|_| repertoire[(rnd() as usize) % repertoire.len()]).collect();
+                let enc = super::charset_encode(&text, cs);
+                let dec = super::charset_decode(&enc, cs);
+                assert_eq!(dec, text, "{cs} roundtrip round {round}: {text:?} vs {dec:?}");
+            }
+        }
+    }
+}
