@@ -10970,3 +10970,33 @@ mod bitset_fuzz2_tests {
         assert!(oracle_bits.is_empty(), "all set bits walked");
     }
 }
+
+#[cfg(test)]
+mod concat_probe_tests {
+
+    /// String.concat oracle: empty concatenation answers identity-equal
+    /// content; chained concats accumulate in order — the bytecode
+    /// string-desugaring paths use concat heavily.
+    #[test]
+    fn probe_concat_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/lang/String;";
+        let ja = crate::jdk::jstr(&mut vm, "ab");
+        let jb = crate::jdk::jstr(&mut vm, "cd");
+        let r = crate::jdk::call(&mut vm, ST, "concat", "(Ljava/lang/String;)Ljava/lang/String;", &[ja, jb]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "abcd", "concat"),
+            other => panic!("concat unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

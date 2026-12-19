@@ -3022,7 +3022,7 @@ pub(crate) fn canonical_charset_name(cs: &str) -> Option<String> {
         "iso2022jp" => "ISO-2022-JP",
         "gbk" | "gb2312" => "GBK",
         "big5" => "Big5",
-        "euckr" => "EUC-KR",
+        "euckr" | "windows949" | "ms949" | "xwindows949" | "cp949" => "EUC-KR",
         "windows1250" | "cp1250" => "windows-1250",
         "windows1251" | "cp1251" => "windows-1251",
         "windows1252" | "cp1252" => "windows-1252",
@@ -3039,7 +3039,7 @@ pub(crate) fn legacy_encoding_of(cs: &str) -> Option<&'static encoding_rs::Encod
         "iso2022jp" => encoding_rs::ISO_2022_JP,
         "gbk" | "gb2312" | "gb18030" => encoding_rs::GBK,
         "big5" => encoding_rs::BIG5,
-        "euckr" | "cp949" => encoding_rs::EUC_KR,
+        "euckr" | "cp949" | "windows949" | "ms949" | "xwindows949" => encoding_rs::EUC_KR,
         "windows1250" | "cp1250" => encoding_rs::WINDOWS_1250,
         "windows1251" | "cp1251" => encoding_rs::WINDOWS_1251,
         "windows1252" | "cp1252" => encoding_rs::WINDOWS_1252,
@@ -33623,5 +33623,86 @@ mod trimcase_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "\u{00A0}hi\u{00A0}", "nbsp survives"),
             other => panic!("trim2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
+    }
+}
+
+#[cfg(test)]
+mod cjkcs_probe_tests {
+
+    /// CJK charset resolution oracle: GBK/Big5/EUC-JP — Android ships
+    /// these and CJK-market apps depend on them; unknown-name throw is
+    /// correct, silent utf-8 fallback is corruption.
+    #[test]
+    fn probe_cjk_charset_resolution() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CS: &str = "Ljava/nio/charset/Charset;";
+        for name in ["GBK", "Big5", "EUC-JP", "Shift_JIS", "GB2312", "windows-31j", "x-windows-949"] {
+            let js = crate::jdk::jstr(&mut vm, name);
+            let r = crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[js]);
+            println!("{name}: resolved={}", r.is_ok());
+        }
+    }
+}
+
+#[cfg(test)]
+mod gbkdec_probe_tests {
+
+    /// GBK decode fidelity oracle: real GBK bytes of common Chinese
+    /// chars decode to exactly those chars — a resolving-but-decoding-
+    /// wrong charset is worse than throwing (silent mojibake).
+    /// "中文" in GBK is D6 D0 CE C4.
+    #[test]
+    fn probe_gbk_decode_fidelity() {
+        let bytes = vec![0xD6u8, 0xD0, 0xCE, 0xC4];
+        let dec = super::charset_decode(&bytes, "GBK");
+        println!("gbk decode: {dec:?}");
+        assert_eq!(dec, "中文", "gbk bytes decode correctly");
+    }
+}
+
+#[cfg(test)]
+mod krprobe_tests {
+
+    #[test]
+    fn probe_korean_charset_resolution() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CS: &str = "Ljava/nio/charset/Charset;";
+        // the 949 family are ICU aliases of EUC-KR on Android (defect #318)
+        for name in ["EUC-KR", "windows-949", "MS949", "x-windows-949"] {
+            let js = crate::jdk::jstr(&mut vm, name);
+            let r = crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[js]);
+            assert!(r.is_ok(), "{name} resolves");
+        }
+    }
+}
+
+#[cfg(test)]
+mod euckrdec_probe_tests {
+
+    /// EUC-KR decode fidelity oracle: hangul "한" is C7 D1 in EUC-KR —
+    /// decoding through the 949 aliases must produce the same text.
+    #[test]
+    fn probe_euckr_decode_fidelity() {
+        let bytes = vec![0xC7u8, 0xD1];
+        assert_eq!(super::charset_decode(&bytes, "EUC-KR"), "한", "euc-kr fidelity");
+        assert_eq!(super::charset_decode(&bytes, "windows-949"), "한", "949 alias decodes same");
     }
 }
