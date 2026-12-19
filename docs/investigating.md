@@ -60653,3 +60653,5 @@ cont.9302: defect #312 — FileReader(file, charsetName/Charset) java11 construc
 cont.9303: urlencoder probe collided — removed.
 
 cont.9304: pushback probe collided (3 lanes) — removed.
+
+cont.9305: defect #313 — String.format(locale, fmt, ...) dropped the locale entirely: comma-decimal locales (de/fr/ru/…) rendered root-locale "1.5" instead of "1,5". Fixed: locale language extracted via locale_tag and decimal separator threaded into the float conversion arms (%f/%e/%g/%a, mantissa-only — exponents unaffected). Grouping/localized digits documented as deferred. format lanes 130+15 green.

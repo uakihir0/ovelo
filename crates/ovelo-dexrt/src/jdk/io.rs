@@ -15866,6 +15866,14 @@ fn fmt_strpad(width_spec: &str, upper: bool, t: &str) -> String {
 }
 
 fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
+    simple_format_impl_sep(vm, fmt, args, None)
+}
+
+/// Locale-aware variant: `dec_sep` replaces the decimal point in
+/// float conversions (%f/%e/%g/%a) — german/french-style comma
+/// decimals render "1,5" (defect #313 — the locale argument was
+/// dropped entirely before).
+pub(crate) fn simple_format_impl_sep(vm: &mut Vm, fmt: &str, args: &[V], dec_sep: Option<char>) -> Rt<String> {
     let mut out = String::new();
     let mut chars = fmt.chars().peekable();
     let mut i = 0usize;
@@ -16276,7 +16284,8 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                     .next()
                     .and_then(|s| s.parse::<usize>().ok());
                 let lc = conv.to_ascii_lowercase();
-                let t = match (lc, prec) {
+                let t: String = {
+                    let raw_t = match (lc, prec) {
                     ('f', Some(p)) => format!("{f:.p$}"),
                     ('f', None) => format!("{f:.6}"),
                     // Java `%e` is `d.dddddde±XX` — default precision 6,
@@ -16362,6 +16371,21 @@ fn simple_format_impl(vm: &mut Vm, fmt: &str, args: &[V]) -> Rt<String> {
                         }
                     }
                     _ => fmt_f64(f),
+                    };
+                    // locale decimal separator — only the fraction
+                    // point of the MANTISSA part swaps (never the
+                    // exponent digits or hex marker).
+                    match dec_sep {
+                        Some(sep) if sep != '.' => {
+                            if let Some(epos) = raw_t.find(['e', 'E', 'p', 'P']) {
+                                let (m, x) = raw_t.split_at(epos);
+                                format!("{}{}", m.replace('.', &sep.to_string()), x)
+                            } else {
+                                raw_t.replace('.', &sep.to_string())
+                            }
+                        }
+                        _ => raw_t,
+                    }
                 };
                 // Java's uppercase conversions (%E/%G/%A) uppercase the
                 // whole body — mantissa digits, exponent marker and hex.

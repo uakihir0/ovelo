@@ -2764,7 +2764,26 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 },
                 _ => rest.to_vec(),
             };
-            let out = io::simple_format(vm, &fmt, &flat)?;
+            // decimal separator by locale language — the argument was
+            // silently dropped before (defect #313), so de-DE/fr/ru
+            // formatted "1.5" instead of "1,5". Covers the CLDR
+            // comma-decimal language families; grouping and localized
+            // digits remain deferred.
+            let dec_sep = if fmt_i == 1 {
+                let tag = match args[0] {
+                    V::Ref(h) if h != 0 => io::locale_tag(vm, h),
+                    _ => String::new(),
+                }.to_lowercase().replace('_', "-");
+                let lang = tag.split('-').next().unwrap_or("");
+                let comma = matches!(lang,
+                    "de" | "fr" | "it" | "es" | "pt" | "nl" | "ru" | "pl" | "tr" | "uk" | "cs"
+                    | "da" | "fi" | "el" | "hu" | "ro" | "sk" | "sl" | "sv" | "bg" | "hr"
+                    | "lv" | "lt" | "et" | "id" | "vi" | "sr" | "be" | "uk" | "kk" | "hy" | "ka" | "is");
+                if comma { Some(',') } else { None }
+            } else {
+                None
+            };
+            let out = io::simple_format_impl_sep(vm, &fmt, &flat, dec_sep)?;
             Some(jdynstr(vm, &out))
         }
         "join" => {
@@ -33057,7 +33076,7 @@ mod fmtloc_probe_tests {
         assert!(cr.is_ok(), "locale constructs");
         let fmt = crate::jdk::jstr(&mut vm, "%.1f");
         let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![V::F64(1.5)]);
-        let r = crate::jdk::call(&mut vm, ST, "format", "(Ljava/util/Locale;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fmt, loc, arr]);
+        let r = crate::jdk::call(&mut vm, ST, "format", "(Ljava/util/Locale;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[loc, fmt, arr]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "1,5", "german comma decimal"),
             other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
