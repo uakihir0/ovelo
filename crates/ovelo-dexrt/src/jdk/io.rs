@@ -70858,3 +70858,36 @@ mod pwchain_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod srchain_probe_tests {
+
+    /// StringReader oracle: constructor-built readers serve the source
+    /// chars in order — the read side twin of the #321 audit.
+    #[test]
+    fn probe_stringreader_chain() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SR: &str = "Ljava/io/StringReader;";
+        let txt = crate::jdk::jstr(&mut vm, "abc");
+        let sr = crate::jdk::host(&mut vm, SR, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, SR, "<init>", "(Ljava/lang/String;)V", &[sr, txt]);
+        assert!(cr.is_ok(), "constructs");
+        for expect in [b'a' as i32, b'b' as i32, b'c' as i32, -1] {
+            let r = crate::jdk::call(&mut vm, SR, "read", "()I", &[sr]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), expect, "char sequence"),
+                other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

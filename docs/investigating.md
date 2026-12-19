@@ -60900,3 +60900,5 @@ cont.9393: GB18030 4-byte sequence decode verified correct against reference cod
 cont.9394: defect #321 FIXED — StringWriter/CharArrayWriter constructors never initialized the StrBuf accumulator (state stayed Empty), so every write through a constructor-built writer silently dropped and in-memory text assembly produced empty strings. The real lane was the `ends_with("Writer;")` constructor arm in io::call (an earlier stream_call edit was dead code — removed). Process lesson re-confirmed: constructor interception for io classes lives in io::call's class-funnel arms, not stream_call. writer lanes 21 green.
 
 cont.9395: PrintWriter(StringWriter) chain write-through verified (exercises the #321 fix end-to-end).
+
+cont.9396: StringReader constructor-sourced char sequence verified.
