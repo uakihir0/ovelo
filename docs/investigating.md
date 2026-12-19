@@ -60989,3 +60989,5 @@ cont.9430: readLine mixed LF/CRLF/CR endings exact (#282 regression watchdog).
 cont.9431: Currency fraction digits verified (JPY=0/USD=2/EUR=2).
 
 cont.9432: HmacSHA256 RFC 4231 test case 1 vector exact.
+
+cont.9433 — **ROOM-WRITE WEDGE APPEARS FIXED** (probe8 = main through 16a93298c, likely cb7b91cb1/225470462 collection+json materialization fixes): rbv deck-creation flow — form type "zztest" → save → ground truth DB_Pack row "1|zztest||1797656941|0|1" committed in rbv_db. Previously this exact chain produced zero rows (cont.9233 pin). DB_Collection shows persisted "verbs" deck across launches. rbv deck-row tap navigates (previously untested). Implications: retest SECUSO todolist save, ibdjournal, anno1404, all Room-dependent apps. rbv rendering fidelity caveats: form text overlaps lines, window transparency shows desktop bleed-through. mine batch 198 big-boot negatives: feinstaubwidget 331k content-rich but location+network dependent, appstow launcher mostly translucent-empty, acrylicons/dapnetmobile hardware-dependent.
