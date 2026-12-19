@@ -2632,7 +2632,7 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     std::env::var_os("OVELO_NO_SWTFAST").is_none()
                         && std::env::var_os("OVELO_NO_FP_ALIC").is_none()
                 });
-                if alic && fp == 63 && !null_receiver {
+                if alic && (fp == 63 || fp == 113) && !null_receiver {
                     fp_note(vm);
                     #[cfg(test)]
                     {
@@ -14893,6 +14893,13 @@ impl Vm {
         // mutation either way, so skipping the frame is bit-exact.
         if s.0 == "Ljava/util/ArrayList;" && s.1 == "<init>" && s.2 == "()V" {
             return 63;
+        }
+        // ArrayList.<init>(I)V: same empty-observable argument as fp63 — the
+        // backing store is minted lazily and no capacity tracking exists in
+        // the host implementation at all (no negative-capacity throw either),
+        // so skipping the frame is bit-exact for every input.
+        if s.0 == "Ljava/util/ArrayList;" && s.1 == "<init>" && s.2 == "(I)V" {
+            return 113;
         }
         // AbstractMap() — the host map-family <init> arm answers Some(None)
         // untouched for the ()V form (the accessOrder/comparator/copy
@@ -57095,7 +57102,6 @@ mod aot_invoke_tests {
         assert_eq!(vr.fastpath_of(crate::gx(0, mr)), 108, "fp108 getCount tag allocation");
     }
     #[test]
-    #[test]
     fn aot_fp_stage49_tags() {
         let string_stub = C {
             ext: false,
@@ -57150,6 +57156,33 @@ mod aot_invoke_tests {
             vp.fastpath_of(crate::gx(0, ix_p.m("Ljava/io/PushbackReader;", "read"))),
             110,
             "fp110 PushbackReader.read tag allocation"
+        );
+        let al_stub = C {
+            ext: false,
+            class: "Ljava/util/ArrayList;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "<init>",
+                lits: &[],
+                ret: "V",
+                params: &["I"],
+                is_virtual: false,
+                regs: 2,
+                ins: 2,
+                outs: 0,
+                insns: vec![0x000e],
+                tries: vec![],
+            }],
+        };
+        let (bytes_a, ix_a) = build(&[al_stub]);
+        let va = Vm::new(ovelo_dex::DexFile::open(bytes_a).unwrap()).unwrap();
+        assert_eq!(
+            va.fastpath_of(crate::gx(0, ix_a.m("Ljava/util/ArrayList;", "<init>"))),
+            113,
+            "fp113 ArrayList.<init>(I)V tag allocation"
         );
     }
 
@@ -57381,6 +57414,7 @@ mod aot_invoke_tests {
         assert!(vm.aot_fp_lane_hits.get() >= 1, "fp97 StringBuffer arm must fire — non-vacuous");
     }
 
+    #[test]
     fn aot_fp_stage48_lane_behavior() {
         // non-vacuous behavioral pin: a compiled runner probes
         // getCount/getColumnCount on a host cursor minted with pseudo
