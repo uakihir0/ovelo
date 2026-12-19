@@ -70993,3 +70993,66 @@ mod isrutf16_probe_tests {
         assert_eq!(got, vec![0x68i32, 0x69], "bom-picked decode of 'hi'");
     }
 }
+
+#[cfg(test)]
+mod bbflip_fuzz_tests {
+
+    /// ByteBuffer flip/compact oracle fuzz: write n bytes, flip, read k,
+    /// compact — remaining bytes stay contiguous and position math is
+    /// exact (the io-pipeline state machine every protocol codec uses).
+    #[test]
+    fn fuzz_bytebuffer_flip_compact() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BB: &str = "Ljava/nio/ByteBuffer;";
+        let mut seed = 0xBBF11u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..6 {
+            let cap = 64i32;
+            let al = crate::jdk::call(&mut vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap)]);
+            let bb = match al { Ok(Some(Some(v))) => v, other => panic!("allocate unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            // write n bytes
+            let n = (rnd() % 20 + 1) as usize;
+            let payload: Vec<u8> = (0..n).map(|_| (rnd() % 256) as u8).collect();
+            for b in &payload {
+                let _ = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[bb, V::I32(*b as i8 as i32)]);
+            }
+            let fl = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[bb]);
+            assert!(fl.is_ok(), "flip");
+            // read k bytes
+            let k = (rnd() as usize) % n;
+            let mut readback = Vec::new();
+            for _ in 0..k {
+                let g = crate::jdk::call(&mut vm, BB, "get", "()B", &[bb]);
+                if let Ok(Some(Some(v))) = g {
+                    readback.push(crate::jdk::i32v(v) as u8);
+                }
+            }
+            assert_eq!(readback, payload[..k].to_vec(), "round {round} prefix read");
+            // compact then remaining bytes must be contiguous at start
+            let cp = crate::jdk::call(&mut vm, BB, "compact", "()Ljava/nio/ByteBuffer;", &[bb]);
+            assert!(cp.is_ok(), "compact");
+            // read remaining n-k bytes via absolute get
+            let mut rest = Vec::new();
+            for i in 0..(n - k) {
+                let g = crate::jdk::call(&mut vm, BB, "get", "(I)B", &[bb, V::I32(i as i32)]);
+                if let Ok(Some(Some(v))) = g {
+                    rest.push(crate::jdk::i32v(v) as u8);
+                }
+            }
+            assert_eq!(rest, payload[k..].to_vec(), "round {round} compacted tail");
+        }
+    }
+}

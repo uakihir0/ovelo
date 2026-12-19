@@ -60915,3 +60915,5 @@ cont.9399: System properties roundtrip + default fallback verified.
 cont.9400: ZoneOffset canonical render + total-seconds verified. (cont.9400 milestone — the journal numbering crosses 9400.)
 
 cont.9401: InputStreamReader UTF-16 BOM decode verified.
+
+cont.9402: ByteBuffer flip/compact oracle fuzz landed (6 rounds payload-exact). No defects.
