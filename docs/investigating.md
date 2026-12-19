@@ -60651,3 +60651,5 @@ cont.9301: defect #311 — file-sink writer lane hardcoded utf-8: OutputStreamWr
 cont.9302: defect #312 — FileReader(file, charsetName/Charset) java11 constructor ignored the charset and lossy-utf8-decoded every file. Fixed: both string and Charset-object argument forms plumbed through charset_decode. Reader lanes 14 green.
 
 cont.9303: urlencoder probe collided — removed.
+
+cont.9304: pushback probe collided (3 lanes) — removed.

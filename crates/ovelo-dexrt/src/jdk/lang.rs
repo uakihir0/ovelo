@@ -33026,3 +33026,41 @@ mod gbcs_probe_tests {
         panic!("byte array unreadable");
     }
 }
+
+#[cfg(test)]
+mod fmtloc_probe_tests {
+
+    /// String.format(locale, fmt) oracle: the German locale formats
+    /// decimals with a comma — "%,.1f" of 1.5 under GERMANY is "1,5",
+    /// never the root-locale "1.5". Locale-unaware formatting breaks
+    /// every localized number rendering.
+    #[test]
+    fn probe_format_locale_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LO: &str = "Ljava/util/Locale;";
+        const ST: &str = "Ljava/lang/String;";
+        // Locale(String, String) — de/DE
+        let de = crate::jdk::jstr(&mut vm, "de");
+        let cde = crate::jdk::jstr(&mut vm, "DE");
+        let loc = crate::jdk::host(&mut vm, LO, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, LO, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[loc, de, cde]);
+        assert!(cr.is_ok(), "locale constructs");
+        let fmt = crate::jdk::jstr(&mut vm, "%.1f");
+        let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![V::F64(1.5)]);
+        let r = crate::jdk::call(&mut vm, ST, "format", "(Ljava/util/Locale;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fmt, loc, arr]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "1,5", "german comma decimal"),
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
