@@ -34197,3 +34197,32 @@ mod sbctor_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod fullwidth_probe_tests {
+
+    /// Character.isLetter unicode oracle: fullwidth letters and CJK
+    /// classify as letters — text validation in japanese input fields.
+    #[test]
+    fn probe_fullwidth_isletter() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CH: &str = "Ljava/lang/Character;";
+        for (cp, expect) in [(0xFF21u32, 1), (0x3042, 1), (0x41, 1), (0x30, 0), (0x20, 0)] {
+            let r = crate::jdk::call(&mut vm, CH, "isLetter", "(I)Z", &[V::I32(cp as i32)]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), expect, "isLetter U+{cp:04X}"),
+                other => panic!("isLetter unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
