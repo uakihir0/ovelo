@@ -11537,3 +11537,39 @@ mod streamsum_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod curr_probe_tests {
+
+    /// Currency oracle: JPY has zero fraction digits, USD has two —
+    /// money rendering reads these constants.
+    #[test]
+    fn probe_currency_fraction_digits() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CU: &str = "Ljava/util/Currency;";
+        for (code, digits) in [("JPY", 0), ("USD", 2), ("EUR", 2)] {
+            let jc = crate::jdk::jstr(&mut vm, code);
+            let gi = crate::jdk::call(&mut vm, CU, "getInstance", "(Ljava/lang/String;)Ljava/util/Currency;", &[jc]);
+            match gi {
+                Ok(Some(Some(c))) => {
+                    let fd = crate::jdk::call(&mut vm, CU, "getDefaultFractionDigits", "()I", &[c]);
+                    match fd {
+                        Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), digits, "{code} fraction digits"),
+                        other => panic!("getDefaultFractionDigits unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                }
+                other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
