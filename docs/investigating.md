@@ -61005,3 +61005,5 @@ cont.9436 — SECUSO todolist wedge refined: main screen now boots directly (onb
 cont.9436: DataIO typed wire sequence exact (long/double/utf — #305/#306 regression watchdog).
 
 cont.9437: WeakReference referent retrieval verified.
+
+cont.9438: SimpleDateFormat EEEE weekday-name rendering verified.

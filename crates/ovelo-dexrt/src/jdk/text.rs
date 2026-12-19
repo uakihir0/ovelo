@@ -7030,3 +7030,40 @@ mod dfparse_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sdfday_probe_tests {
+
+    /// SimpleDateFormat day-of-week oracle: EEEE renders the english
+    /// weekday name for a known date — 2024-01-15 was a Monday.
+    #[test]
+    fn probe_sdf_weekday_oracle() {
+        use crate::V;
+        use crate::value::HostState;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SF: &str = "Ljava/text/SimpleDateFormat;";
+        let pat = crate::jdk::jstr(&mut vm, "EEEE");
+        let f = crate::jdk::host(&mut vm, SF, HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, SF, "<init>", "(Ljava/lang/String;)V", &[f, pat]);
+        assert!(cr.is_ok(), "constructs");
+        // 2024-01-15 12:00 UTC = monday — epoch millis 1705320000000
+        let d = crate::jdk::host(&mut vm, "Ljava/util/Date;", HostState::Millis(1705320000000));
+        let fm = crate::jdk::call(&mut vm, SF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[f, d]);
+        match fm {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(got.to_lowercase().contains("monday") || got.to_lowercase().contains("mon"), "weekday name: {got}");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
