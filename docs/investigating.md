@@ -60776,3 +60776,5 @@ cont.9347: full dexrt suite re-verified green — 3551 passed / 0 failed.
 
 ### cont.9283
 Category-driven mining opened (Puzzle Game/Timer/Note/Task/Science&Education). Results: transektcount renders full-screen species PHOTOGRAPH beautifully (photo decode pipeline solid) and OK/Counting both fire — deep in flow. kaqui compose rows dead. hamtrainer topic list never materializes (adapter-row wedge). jtx: FAB fires repeatedly creating blank journal entries (2/2, 3/3 counters increment — mutation commits!) but entry rows never open the editor. musicalnotes/guessaday/nihonoari/lepsirozvrh/orgro/noteless/wdnotes/easydiary/quicknote/personaltasklogger/markdownr/queueToDo all blank-compose scaffolds. Timer wave: only goodtime countable; Cuppa/infusion/brethap/meditation/worktimer/repeatme/jawt all blank-compose.
+
+cont.9348: String.split oracle fuzz landed (50 rounds roundtrip + trailing-empty suppression). No defects.

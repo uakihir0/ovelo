@@ -33405,3 +33405,73 @@ mod parsefuzz_tests {
         assert!(r2.is_err(), "trailing garbage throws");
     }
 }
+
+#[cfg(test)]
+mod splitfuzz_tests {
+
+    /// String.split oracle fuzz: random comma-joined inputs split back
+    /// to exactly the source tokens — trailing empty suppression matches
+    /// java (limit 0 drops trailing empties).
+    #[test]
+    fn fuzz_split_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/lang/String;";
+        let mut seed = 0x5917u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..50 {
+            let n = (rnd() % 5 + 1) as usize;
+            let pool = b"abcde";
+            let tokens: Vec<String> = (0..n)
+                .map(|_| {
+                    let len = (rnd() % 4 + 1) as usize;
+                    (0..len).map(|_| pool[(rnd() as usize) % pool.len()] as char).collect()
+                })
+                .collect();
+            let joined = tokens.join(",");
+            let js = crate::jdk::jstr(&mut vm, &joined);
+            let rx = crate::jdk::jstr(&mut vm, ",");
+            let r = crate::jdk::call(&mut vm, ST, "split", "(Ljava/lang/String;)[Ljava/lang/String;", &[js, rx]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let parts: Vec<String> = if let V::Ref(ah) = v {
+                        if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                            data.iter().filter_map(|e| crate::jdk::sv(&vm, *e)).collect()
+                        } else {
+                            vec![]
+                        }
+                    } else {
+                        vec![]
+                    };
+                    assert_eq!(parts, tokens, "round {round} split roundtrip of {joined:?}");
+                }
+                other => panic!("split unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        // trailing-empty suppression: "a,b,," splits to [a, b] at limit 0
+        let js = crate::jdk::jstr(&mut vm, "a,b,,");
+        let rx = crate::jdk::jstr(&mut vm, ",");
+        let r = crate::jdk::call(&mut vm, ST, "split", "(Ljava/lang/String;)[Ljava/lang/String;", &[js, rx]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let n = if let V::Ref(ah) = v {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) { data.len() } else { 0 }
+                } else { 0 };
+                assert_eq!(n, 2, "trailing empties suppressed");
+            }
+            other => panic!("split2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
