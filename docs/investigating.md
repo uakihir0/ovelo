@@ -60977,3 +60977,5 @@ cont.9425b: DecimalFormat grouping #,##0.00 exact (1,234,567.89) — the groupin
 cont.9426: DecimalFormat grouped parse-back verified (1,234.50 → 1234.5).
 
 cont.9427: transferTo count+content verified.
+
+cont.9428: IntStream range/sum verified.

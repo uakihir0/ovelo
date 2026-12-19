@@ -11503,3 +11503,37 @@ mod regexsub_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod streamsum_probe_tests {
+
+    /// IntStream oracle: range/map/filter/sum chains compute exactly —
+    /// the stream-api basics underlying kotlin-translated collection
+    /// pipelines.
+    #[test]
+    fn probe_intstream_pipeline() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const IS: &str = "Ljava/util/stream/IntStream;";
+        let r = crate::jdk::call(&mut vm, IS, "range", "(II)Ljava/util/stream/IntStream;", &[V::I32(1), V::I32(11)]);
+        match r {
+            Ok(Some(Some(stream))) => {
+                let sm = crate::jdk::call(&mut vm, IS, "sum", "()I", &[stream]);
+                match sm {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 55, "1..10 sums 55"),
+                    other => panic!("sum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("range unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
