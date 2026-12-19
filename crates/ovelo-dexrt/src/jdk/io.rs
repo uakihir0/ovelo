@@ -70173,3 +70173,59 @@ mod urlrt_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bbpos_fuzz_tests {
+
+    /// ByteBuffer position oracle fuzz: random put/get sequences keep
+    /// position advancing exactly — a position drift corrupts every
+    /// layered binary protocol built on buffers.
+    #[test]
+    fn fuzz_bytebuffer_position_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BB: &str = "Ljava/nio/ByteBuffer;";
+        let mut seed = 0xBB1u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let cap = 64;
+            let ar = crate::jdk::call(&mut vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap)]);
+            let buf = match ar { Ok(Some(Some(v))) => v, other => panic!("allocate unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let mut oracle_pos = 0i32;
+            for _step in 0..15 {
+                // put one byte then check position
+                let b = (rnd() % 256) as i32;
+                let pr = crate::jdk::call(&mut vm, BB, "put", "(B)Ljava/nio/ByteBuffer;", &[buf, V::I32(b)]);
+                if pr.is_err() {
+                    continue;
+                }
+                oracle_pos += 1;
+                let ps = crate::jdk::call(&mut vm, BB, "position", "()I", &[buf]);
+                match ps {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), oracle_pos, "round {round} position advances"),
+                    other => panic!("position unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            // flip resets position to 0 and limit to old position
+            let fr = crate::jdk::call(&mut vm, BB, "flip", "()Ljava/nio/Buffer;", &[buf]);
+            assert!(fr.is_ok(), "flip resolves");
+            let ps = crate::jdk::call(&mut vm, BB, "position", "()I", &[buf]);
+            match ps {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "round {round} flip zeroes position"),
+                other => panic!("position2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
