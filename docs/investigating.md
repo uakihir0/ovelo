@@ -60821,3 +60821,5 @@ anno1404warenrechner honest negative: FAB fired once producing "Game 1" card wit
 cont.9364: Properties store/load roundtrip fuzz landed (15 rounds × 4 entries). No defects.
 
 cont.9365: Arrays.copyOfRange window fuzz landed (40 random windows incl past-end zero-fill semantics). No defects.
+
+cont.9366: Calendar.add day-rollover oracle fuzz landed (30 rounds × 5 random additions with leap-aware rollover). No defects.

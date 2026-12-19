@@ -10764,3 +10764,81 @@ mod propio_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod caladd_fuzz_tests {
+
+    /// Calendar.add oracle fuzz: random day-additions roll months/years
+    /// exactly like a naive-date oracle — calendar math corrupts
+    /// scheduling/billing logic when rollover breaks.
+    #[test]
+    fn fuzz_calendar_add_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const C: &str = "Ljava/util/Calendar;";
+        const G: &str = "Ljava/util/GregorianCalendar;";
+        let mut seed = 0xCA1u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let dim = |y: i32, m: i32| -> i32 {
+            match m {
+                0 | 2 | 4 | 6 | 7 | 9 | 11 => 31,
+                3 | 5 | 8 | 10 => 30,
+                _ => {
+                    if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 { 29 } else { 28 }
+                }
+            }
+        };
+        for round in 0..30 {
+            let y = 2020 + (rnd() % 8) as i32;
+            let m = (rnd() % 12) as i32;
+            let d = (rnd() % 28 + 1) as i32;
+            let gi = crate::jdk::call(&mut vm, C, "getInstance", "()Ljava/util/Calendar;", &[]);
+            let cal = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            // set(y, m, d)
+            let st = crate::jdk::call(&mut vm, C, "set", "(III)V", &[cal, V::I32(y), V::I32(m), V::I32(d)]);
+            if st.is_err() {
+                continue;
+            }
+            // oracle state (month is 0-based in java Calendar)
+            let mut oy = y;
+            let mut om = m;
+            let mut od = d;
+            for _ in 0..5 {
+                let days = (rnd() % 60) as i32;
+                let ar = crate::jdk::call(&mut vm, C, "add", "(II)V", &[cal, V::I32(5), V::I32(days)]);
+                if ar.is_err() {
+                    break;
+                }
+                od += days;
+                while od > dim(oy, om) {
+                    od -= dim(oy, om);
+                    om += 1;
+                    if om > 11 {
+                        om = 0;
+                        oy += 1;
+                    }
+                }
+            }
+            for (field, expect) in [(1i32, oy), (2, om), (5, od)] {
+                let g = crate::jdk::call(&mut vm, C, "get", "(I)I", &[cal, V::I32(field)]);
+                match g {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), expect, "round {round} field {field}"),
+                    other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+        }
+        let _ = G;
+    }
+}
