@@ -4539,7 +4539,23 @@ pub(crate) fn call(
             // it (the locale-first overload included) or every real
             // invocation type-mismatches its first conversion.
             let (fmt, flat) = fmt_unpack(vm, args);
-            let out = simple_format(vm, &fmt, &flat)?;
+            // construction-time locale drives decimal rendering exactly
+            // like String.format(Locale, …) — defect #313 family.
+            let dec_sep = match args.first().copied() {
+                Some(V::Ref(h)) => {
+                    let mut sep = None;
+                    for key in [0xFFFD_FF71u64] {
+                        if let Some(V::Ref(lh)) = pseudo_get(vm, h, key) {
+                            if lh != 0 {
+                                sep = locale_dec_sep(vm, lh);
+                            }
+                        }
+                    }
+                    sep
+                }
+                _ => None,
+            };
+            let out = simple_format_impl_sep(vm, &fmt, &flat, dec_sep)?;
             if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
                 // the Formatter writes into its construction appendable
                 // when one was captured (see the <init> arm in misc_fmt)

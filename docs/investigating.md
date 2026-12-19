@@ -60657,3 +60657,5 @@ cont.9304: pushback probe collided (3 lanes) — removed.
 cont.9305: defect #313 — String.format(locale, fmt, ...) dropped the locale entirely: comma-decimal locales (de/fr/ru/…) rendered root-locale "1.5" instead of "1,5". Fixed: locale language extracted via locale_tag and decimal separator threaded into the float conversion arms (%f/%e/%g/%a, mantissa-only — exponents unaffected). Grouping/localized digits documented as deferred. format lanes 130+15 green.
 
 cont.9306: printf(locale, …) threaded the same separator; comma-decimal language table factored into comma_decimal_lang/locale_dec_sep helpers shared by both lanes.
+
+cont.9307: Formatter(sb, locale) construction-time locale now drives decimal rendering in the object lane too — all three format entry points consistent.
