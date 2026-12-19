@@ -20871,7 +20871,22 @@ fn charset_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Opti
     }
     if class == "Ljava/nio/charset/CodingErrorAction;" {
         return match name {
-            "toString" | "name" => Some(Some(jstr(vm, "REPLACE"))),
+            "toString" | "name" => {
+                // The action instances carry their name in the StrBuf
+                // state — a constant REPLACE answer mislabeled REPORT/
+                // IGNORE in diagnostics and equality-by-name audits.
+                let n = match args.first() {
+                    Some(V::Ref(h)) => match vm.heap.get(*h) {
+                        Some(Obj::Host {
+                            state: HostState::StrBuf(n),
+                            ..
+                        }) if !n.is_empty() => n.clone(),
+                        _ => "REPLACE".into(),
+                    },
+                    _ => "REPLACE".into(),
+                };
+                Some(Some(jstr(vm, &n)))
+            }
             _ => None,
         };
     }
@@ -72263,6 +72278,39 @@ mod closecontract_probe_tests {
         match r {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), b'a' as i32, "BAIS keeps serving after close"),
             _ => panic!("BAIS read after close must not throw — spec no-op"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod cea_name_probe_tests {
+
+    /// CodingErrorAction.name()/toString() reflect the instance's actual
+    /// action — REPORT must not mislabel as REPLACE.
+    #[test]
+    fn probe_coding_error_action_names() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CEA: &str = "Ljava/nio/charset/CodingErrorAction;";
+        for want in ["REPORT", "IGNORE", "REPLACE"] {
+            let a = crate::jdk::host(&mut vm, CEA, crate::jdk::HostState::StrBuf(want.into()));
+            let r = crate::jdk::call(&mut vm, CEA, "name", "()Ljava/lang/String;", &[a]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, want, "action name exact — non-vacuous");
+                }
+                other => panic!("name unresolved: {}", matches!(other, Err(_))),
+            }
         }
     }
 }

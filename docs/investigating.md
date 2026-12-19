@@ -61041,3 +61041,5 @@ cont.9451: defect #326 — close() never invalidated streams: reads/writes after
 cont.9451 — VM INCIDENT + harness rebuild: mine batch with SIGTERM-only pkill allowed probe accumulation (load avg 370, VM suspended). Root cause: pkill -x name-matching unreliable across process states; fix is exact-PID kill discipline (env exec means  IS the probe pid) + wait-before-next-boot. /tmp wiped on VM restart — probe binaries/lists/mine-results rebuilt; target/debug/ovelo binary preserved in repo checkout. Mining restarted from scratch with 371 never-journaled store apps (regenerated list). capbin recompiled from tools/input-harness/cap.swift. probe8 = main@16a93298c still current (34 intervening commits all test/docs).
 
 cont.9452: compat.md refreshed to 326 defects / ~3690 tests.
+
+cont.9453: defect #327 — CodingErrorAction.name()/toString() answered constant "REPLACE" regardless of instance, mislabeling REPORT/IGNORE in diagnostics and equality-by-name audits. Now reflects the instance state.
