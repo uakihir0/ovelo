@@ -70335,3 +70335,70 @@ mod ziprt_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dataio_fuzz_tests {
+
+    /// DataOutputStream→DataInputStream primitive roundtrip fuzz:
+    /// random ints/longs/doubles write then read back exactly — wire
+    /// protocols (defect #305/#306 family) depend on exact primitives.
+    #[test]
+    fn fuzz_dataio_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DOS: &str = "Ljava/io/DataOutputStream;";
+        const DIS: &str = "Ljava/io/DataInputStream;";
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const BAIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let mut seed = 0xDA10u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u64
+        };
+        for round in 0..15 {
+            let vi = rnd() as u32 as i32;
+            let vl = ((rnd() as u64) << 32) | rnd() as u64;
+            let vd = (vl % 100000) as f64 / 7.0;
+            let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+            let _ = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+            let dos = crate::jdk::host(&mut vm, DOS, crate::value::HostState::Empty);
+            let dc = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, baos]);
+            assert!(dc.is_ok(), "dos constructs");
+            let w1 = crate::jdk::call(&mut vm, DOS, "writeInt", "(I)V", &[dos, V::I32(vi)]);
+            assert!(w1.is_ok(), "writeInt");
+            let w2 = crate::jdk::call(&mut vm, DOS, "writeLong", "(J)V", &[dos, V::I64(vl as i64)]);
+            assert!(w2.is_ok(), "writeLong");
+            let w3 = crate::jdk::call(&mut vm, DOS, "writeDouble", "(D)V", &[dos, V::F64(vd)]);
+            assert!(w3.is_ok(), "writeDouble");
+            let _ = crate::jdk::call(&mut vm, DOS, "flush", "()V", &[dos]);
+            let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+            let blob = match tb { Ok(Some(Some(v))) => v, other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, blob]);
+            let dis = crate::jdk::host(&mut vm, DIS, crate::value::HostState::Empty);
+            let dic = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bais]);
+            assert!(dic.is_ok(), "dis constructs");
+            let r1 = crate::jdk::call(&mut vm, DIS, "readInt", "()I", &[dis]);
+            match r1 { Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), vi, "round {round} int"), other => panic!("readInt unresolved — non-vacuous: {}", matches!(other, Err(_))) }
+            let r2 = crate::jdk::call(&mut vm, DIS, "readLong", "()J", &[dis]);
+            match r2 { Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), vl as i64, "round {round} long"), other => panic!("readLong unresolved — non-vacuous: {}", matches!(other, Err(_))) }
+            let r3 = crate::jdk::call(&mut vm, DIS, "readDouble", "()D", &[dis]);
+            match r3 {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::f64v(v);
+                    assert_eq!(got, vd, "round {round} double exact");
+                }
+                other => panic!("readDouble unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
