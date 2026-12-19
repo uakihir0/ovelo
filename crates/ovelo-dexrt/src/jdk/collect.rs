@@ -31400,3 +31400,54 @@ mod llfuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod arrcopy_fuzz_tests {
+
+    /// Arrays.copyOfRange oracle fuzz: random windows extract exactly —
+    /// off-by-one in range copying corrupts every chunked processor.
+    #[test]
+    fn fuzz_copyofrange_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const A: &str = "Ljava/util/Arrays;";
+        let mut seed = 0xC091u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..40 {
+            let n = (rnd() % 20 + 5) as usize;
+            let src: Vec<i32> = (0..n).map(|_| (rnd() % 1000) as i32).collect();
+            let arr = crate::jdk::arr(&mut vm, "[I", src.iter().map(|v| V::I32(*v)).collect());
+            let from = (rnd() as usize) % (n - 2);
+            let to = from + 1 + (rnd() as usize) % (n - from);
+            let r = crate::jdk::call(&mut vm, A, "copyOfRange", "([III)[I", &[arr, V::I32(from as i32), V::I32(to as i32)]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let expect: Vec<i32> = (from..to).map(|i| if i < n { src[i] } else { 0 }).collect();
+                    let got: Vec<i32> = if let V::Ref(ah) = v {
+                        if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                            data.iter().map(|e| crate::jdk::i32v(*e)).collect()
+                        } else {
+                            vec![]
+                        }
+                    } else {
+                        vec![]
+                    };
+                    assert_eq!(got, expect, "round {round} window [{from},{to})");
+                }
+                other => panic!("copyOfRange unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
