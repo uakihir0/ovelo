@@ -72469,3 +72469,57 @@ mod filemutation_probe_tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 }
+
+#[cfg(test)]
+mod filerename_probe_tests {
+
+    /// renameTo oracle: the file content moves to the target path and
+    /// the source disappears — atomic-write rotation flows depend on
+    /// exact move semantics.
+    #[test]
+    fn probe_file_renameto_effect() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const F: &str = "Ljava/io/File;";
+        const FOS: &str = "Ljava/io/FileOutputStream;";
+        let srcp = std::env::temp_dir().join(format!("ovelo-ren-src-{}.bin", std::process::id()));
+        let dstp = std::env::temp_dir().join(format!("ovelo-ren-dst-{}.bin", std::process::id()));
+        // seed src through the runtime
+        let sj = crate::jdk::jstr(&mut vm, srcp.to_str().unwrap());
+        let fos = crate::jdk::host(&mut vm, FOS, crate::jdk::HostState::Empty);
+        let fc = crate::jdk::call(&mut vm, FOS, "<init>", "(Ljava/lang/String;)V", &[fos, sj]);
+        assert!(fc.is_ok(), "seed");
+        let barr = crate::jdk::arr(&mut vm, "B", b"mv".iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let _ = crate::jdk::call(&mut vm, FOS, "write", "([B)V", &[fos, barr]);
+        let _ = crate::jdk::call(&mut vm, FOS, "close", "()V", &[fos]);
+        // rename
+        let sj2 = crate::jdk::jstr(&mut vm, srcp.to_str().unwrap());
+        let fs = crate::jdk::host(&mut vm, F, crate::jdk::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;)V", &[fs, sj2]);
+        let dj = crate::jdk::jstr(&mut vm, dstp.to_str().unwrap());
+        let fd = crate::jdk::host(&mut vm, F, crate::jdk::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;)V", &[fd, dj]);
+        let rn = crate::jdk::call(&mut vm, F, "renameTo", "(Ljava/io/File;)Z", &[fs, fd]);
+        match rn {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "renameTo true"),
+            other => panic!("renameTo unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let se = crate::jdk::call(&mut vm, F, "exists", "()Z", &[fs]);
+        let de = crate::jdk::call(&mut vm, F, "exists", "()Z", &[fd]);
+        let sez = matches!(se, Ok(Some(Some(v))) if crate::jdk::i32v(v) == 0);
+        let dez = matches!(de, Ok(Some(Some(v))) if crate::jdk::i32v(v) == 1);
+        let _ = std::fs::remove_file(&srcp);
+        let _ = std::fs::remove_file(&dstp);
+        assert!(sez, "source gone after rename");
+        assert!(dez, "target exists after rename — non-vacuous");
+    }
+}

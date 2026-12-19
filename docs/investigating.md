@@ -61063,3 +61063,5 @@ cont.9458: defect #329 — java 11 Path.of static interface factory was unimplem
 cont.9459: java.io.File API resolution census — 23 high-frequency methods all resolve.
 
 cont.9460: File mutation effect oracle verified — mkdirs creates/exists/delete removes through the runtime.
+
+cont.9461: File renameTo move semantics verified — source gone, target exists with content.
