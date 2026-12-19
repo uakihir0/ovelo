@@ -55,6 +55,14 @@
   needs).
   Debug flags must be treated as log-size hazards on any probe that
   runs longer than a minute.
+- FOREIGN CPU HOGS corrupt all timing-based evidence: leftover iOS
+  Simulator runtime processes (from an emulator-baseline experiment)
+  once consumed 400%+ CPU, inflating cold-boot-to-window from ~10s to
+  40s+ and producing systematic NO-WINDOW false negatives in mining
+  batches (cont.9487). Before trusting slow-boot or NO-WINDOW evidence,
+  check `ps aux | sort -k3 -rn | head` for non-ovelo CPU hogs and kill
+  them (`xcrun simctl shutdown all` for simulators). Boot timeouts must
+  be calibrated to a quiet machine (45s is safe under load, 30s was not).
 
 ## Probe-test generation hygiene
 
