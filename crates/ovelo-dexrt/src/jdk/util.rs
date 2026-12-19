@@ -11450,3 +11450,56 @@ mod tmnav_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod regexsub_fuzz_tests {
+
+    /// Matcher replaceAll oracle fuzz: random needles with regex-meta
+    /// characters replace literally after Pattern.quote — sanitizer
+    /// pipelines quote user input before substitution.
+    #[test]
+    fn fuzz_regex_quote_replace() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PAT: &str = "Ljava/util/regex/Pattern;";
+        const M: &str = "Ljava/util/regex/Matcher;";
+        let mut seed = 0x9E9E5u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let meta = ".+*?[](){}^$|\\";
+        for round in 0..12 {
+            let nl = (rnd() % 2 + 1) as usize;
+            let needle: String = (0..nl).map(|_| meta.as_bytes()[(rnd() as usize) % meta.len()] as char).collect();
+            let hay = format!("xa{needle}yb{needle}c");
+            let jp = crate::jdk::jstr(&mut vm, &needle);
+            let q = crate::jdk::call(&mut vm, PAT, "quote", "(Ljava/lang/String;)Ljava/lang/String;", &[jp]);
+            let quoted = match q { Ok(Some(Some(v))) => v, other => panic!("quote unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let cp = crate::jdk::call(&mut vm, PAT, "compile", "(Ljava/lang/String;)Ljava/util/regex/Pattern;", &[quoted]);
+            let pat = match cp { Ok(Some(Some(v))) => v, other => panic!("compile unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let jh = crate::jdk::jstr(&mut vm, &hay);
+            let mt = crate::jdk::call(&mut vm, PAT, "matcher", "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", &[pat, jh]);
+            let m = match mt { Ok(Some(Some(v))) => v, other => panic!("matcher unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let jr = crate::jdk::jstr(&mut vm, "R");
+            let ra = crate::jdk::call(&mut vm, M, "replaceAll", "(Ljava/lang/String;)Ljava/lang/String;", &[m, jr]);
+            match ra {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    let expect = format!("xaRybRc");
+                    assert_eq!(got, expect, "round {round} literal replace of {needle:?}: {got:?}");
+                }
+                other => panic!("replaceAll unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
