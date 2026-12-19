@@ -70402,3 +70402,57 @@ mod dataio_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod stoken_probe_tests {
+
+    /// StreamTokenizer oracle: nextToken walks words/numbers and
+    /// TT_EOF terminates — config-file lexers depend on exact token
+    /// boundaries.
+    #[test]
+    fn probe_streamtokenizer_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/io/StreamTokenizer;";
+        const SR: &str = "Ljava/io/StringReader;";
+        let txt = crate::jdk::jstr(&mut vm, "alpha beta");
+        let sr = crate::jdk::host(&mut vm, SR, crate::value::HostState::Empty);
+        let sc = crate::jdk::call(&mut vm, SR, "<init>", "(Ljava/lang/String;)V", &[sr, txt]);
+        assert!(sc.is_ok(), "stringreader");
+        let st = crate::jdk::host(&mut vm, ST, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, ST, "<init>", "(Ljava/io/Reader;)V", &[st, sr]);
+        match cr {
+            Ok(_) => {
+                // walk to EOF counting tokens
+                let mut count = 0;
+                loop {
+                    let nt = crate::jdk::call(&mut vm, ST, "nextToken", "()I", &[st]);
+                    match nt {
+                        Ok(Some(Some(v))) => {
+                            let t = crate::jdk::i32v(v);
+                            if t == -1 {
+                                break;
+                            }
+                            count += 1;
+                        }
+                        _ => break,
+                    }
+                    if count > 10 {
+                        break;
+                    }
+                }
+                assert_eq!(count, 2, "two word tokens walked");
+            }
+            other => panic!("constructor unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

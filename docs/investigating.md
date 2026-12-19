@@ -60812,3 +60812,5 @@ cont.9360: DecimalFormat format→parse roundtrip fuzz landed (30 random cent-pr
 cont.9361: substring/indexOf oracle fuzz landed (40 rounds planted needles + exact slicing). No defects.
 
 cont.9362: LinkedList oracle fuzz landed (150 random insert/remove/index ops with victim-value verification). No defects.
+
+cont.9363: StreamTokenizer word-walking verified (pre-existing lanes green too).
