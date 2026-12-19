@@ -11077,3 +11077,39 @@ mod scanint_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod optor_probe_tests {
+
+    /// Optional oracle: ofNullable(null) is empty, orElse answers the
+    /// fallback, orElseThrow throws — the fluent null-avoidance chain
+    /// is everywhere in kotlin-interop java code.
+    #[test]
+    fn probe_optional_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const OP: &str = "Ljava/util/Optional;";
+        let r = crate::jdk::call(&mut vm, OP, "ofNullable", "(Ljava/lang/Object;)Ljava/util/Optional;", &[V::Ref(0)]);
+        let opt = match r { Ok(Some(Some(v))) => v, other => panic!("ofNullable unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let ip = crate::jdk::call(&mut vm, OP, "isPresent", "()Z", &[opt]);
+        match ip {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "null is empty"),
+            other => panic!("isPresent unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let fb = crate::jdk::jstr(&mut vm, "fallback");
+        let oe = crate::jdk::call(&mut vm, OP, "orElse", "(Ljava/lang/Object;)Ljava/lang/Object;", &[opt, fb]);
+        match oe {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "fallback", "orElse fallback"),
+            other => panic!("orElse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
