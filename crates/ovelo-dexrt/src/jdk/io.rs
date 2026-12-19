@@ -69801,14 +69801,13 @@ mod oswfile_probe_tests {
 }
 
 #[cfg(test)]
-mod rafln_probe_tests {
+mod urlparse_probe_tests {
 
-    /// RandomAccessFile.skipBytes oracle: skipBytes answers the count
-    /// ACTUALLY skipped — clamped at EOF, never the request.
+    /// java.net.URL oracle: decomposes scheme/host/port/path/query/ref
+    /// per RFC — the access methods answer each piece.
     #[test]
-    fn probe_raf_skipbytes_oracle() {
+    fn probe_url_decompose_oracle() {
         use crate::V;
-        use std::io::Write as _;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -69819,20 +69818,28 @@ mod rafln_probe_tests {
             methods: vec![],
         }]);
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
-        const RAF: &str = "Ljava/io/RandomAccessFile;";
-        // write a 4-byte temp file the runtime can open
-        let path = std::env::temp_dir().join(format!("ovskip{}.bin", std::process::id()));
-        std::fs::File::create(&path).unwrap().write_all(&[1, 2, 3, 4]).unwrap();
-        let jp = crate::jdk::jstr(&mut vm, path.to_str().unwrap());
-        let mode = crate::jdk::jstr(&mut vm, "r");
-        let raf = crate::jdk::host(&mut vm, RAF, crate::value::HostState::Empty);
-        let cr = crate::jdk::call(&mut vm, RAF, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[raf, jp, mode]);
+        const U: &str = "Ljava/net/URL;";
+        let js = crate::jdk::jstr(&mut vm, "http://example.com:8080/a/b?q=1#frag");
+        let u = crate::jdk::host(&mut vm, U, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, U, "<init>", "(Ljava/lang/String;)V", &[u, js]);
         assert!(cr.is_ok(), "constructs");
-        let r = crate::jdk::call(&mut vm, RAF, "skipBytes", "(I)I", &[raf, V::I32(100)]);
-        match r {
-            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 4, "clamped to file size"),
-            other => panic!("skipBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        for (meth, want) in [
+            ("getProtocol", "http"),
+            ("getHost", "example.com"),
+            ("getPath", "/a/b"),
+            ("getQuery", "q=1"),
+            ("getRef", "frag"),
+        ] {
+            let r = crate::jdk::call(&mut vm, U, meth, "()Ljava/lang/String;", &[u]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "{meth}"),
+                other => panic!("{meth} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
         }
-        let _ = std::fs::remove_file(&path);
+        let rp = crate::jdk::call(&mut vm, U, "getPort", "()I", &[u]);
+        match rp {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 8080, "port"),
+            other => panic!("getPort unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
     }
 }
