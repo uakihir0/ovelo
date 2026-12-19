@@ -33285,3 +33285,78 @@ mod regionm_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sbfuzz_tests {
+
+    /// StringBuilder oracle fuzz: random append/insert/delete sequences
+    /// must reproduce the rust-oracle string exactly — builder corruption
+    /// breaks virtually every text-assembling codepath in apps.
+    #[test]
+    fn fuzz_stringbuilder_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SB: &str = "Ljava/lang/StringBuilder;";
+        let mut seed = 0x5B1u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let sb = crate::jdk::host(&mut vm, SB, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, SB, "<init>", "()V", &[sb]);
+            assert!(cr.is_ok(), "constructs");
+            let mut oracle = String::new();
+            let pool = b"abcdefgh";
+            for _step in 0..25 {
+                match rnd() % 3 {
+                    0 => {
+                        // append a short string
+                        let n = (rnd() % 4 + 1) as usize;
+                        let t: String = (0..n).map(|_| pool[(rnd() as usize) % pool.len()] as char).collect();
+                        let jt = crate::jdk::jstr(&mut vm, &t);
+                        let r = crate::jdk::call(&mut vm, SB, "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;", &[sb, jt]);
+                        assert!(r.is_ok(), "append resolves");
+                        oracle.push_str(&t);
+                    }
+                    1 if !oracle.is_empty() => {
+                        // insert at random position
+                        let pos = (rnd() as usize) % (oracle.len() + 1);
+                        // align to char boundary (ascii pool so all positions fine)
+                        let t = "X";
+                        let jt = crate::jdk::jstr(&mut vm, t);
+                        let r = crate::jdk::call(&mut vm, SB, "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;", &[sb, V::I32(pos as i32), jt]);
+                        assert!(r.is_ok(), "insert resolves");
+                        oracle.insert(pos, 'X');
+                    }
+                    2 if oracle.len() >= 2 => {
+                        // delete a window
+                        let start = (rnd() as usize) % (oracle.len() - 1);
+                        let end = (start + 1 + (rnd() as usize) % (oracle.len() - start)).min(oracle.len());
+                        let r = crate::jdk::call(&mut vm, SB, "delete", "(II)Ljava/lang/StringBuilder;", &[sb, V::I32(start as i32), V::I32(end as i32)]);
+                        assert!(r.is_ok(), "delete resolves");
+                        oracle.replace_range(start..end, "");
+                    }
+                    _ => {}
+                }
+            }
+            let r = crate::jdk::call(&mut vm, SB, "toString", "()Ljava/lang/String;", &[sb]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, oracle, "round {round} builder matches oracle");
+                }
+                other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
