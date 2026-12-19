@@ -60945,3 +60945,5 @@ cont.9412: BufferedReader mark/reset replay verified.
 cont.9413: LocalDateTime atZone/toInstant epoch conversion exact (2024-01-15T12:00Z = 1705320000).
 
 cont.9413 — app 289 com.noprestige.kanaquiz VERIFIED: hiragana quiz. Correct answers advance deterministically — う+u→お, お+o→え — question progression + Score tracking engagement. Quiz state machine + input chain complete. Negatives this wave: recknoningskills NEW GAME fires but game screen content-collapse wedge (SECUSO family), quaap.primary GO fires (back arrow appears) but quiz content blank, fantastischmemo dialog dismisses but db list row input dead (adapter-row wedge family).
+
+cont.9414: SHA-256 RFC 6234 vector exact.

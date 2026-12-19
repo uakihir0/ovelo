@@ -71132,3 +71132,50 @@ mod brmark_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod mdhex_probe_tests {
+
+    /// MessageDigest oracle: SHA-256 of known input matches the RFC
+    /// test vector exactly — crypto correctness is binary, any drift
+    /// breaks signatures/certificates silently.
+    #[test]
+    fn probe_sha256_rfc_vector() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MD: &str = "Ljava/security/MessageDigest;";
+        let algo = crate::jdk::jstr(&mut vm, "SHA-256");
+        let gi = crate::jdk::call(&mut vm, MD, "getInstance", "(Ljava/lang/String;)Ljava/security/MessageDigest;", &[algo]);
+        let md = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        // "abc" bytes
+        let data = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0x61), V::I32(0x62), V::I32(0x63)]);
+        let _ = crate::jdk::call(&mut vm, MD, "update", "([B)V", &[md, data]);
+        let dg = crate::jdk::call(&mut vm, MD, "digest", "()[B", &[md]);
+        match dg {
+            Ok(Some(Some(v))) => {
+                let got: Vec<u8> = if let V::Ref(ah) = v {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                        data.iter().map(|e| crate::jdk::i32v(*e) as u8).collect()
+                    } else {
+                        vec![]
+                    }
+                } else {
+                    vec![]
+                };
+                // RFC 6234: sha256("abc") = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+                let expect: Vec<u8> = (0..32).map(|i| u8::from_str_radix(&"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"[i*2..i*2+2], 16).unwrap()).collect();
+                assert_eq!(got, expect, "rfc vector");
+            }
+            other => panic!("digest unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
