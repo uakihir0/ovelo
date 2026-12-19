@@ -60798,3 +60798,5 @@ FIDELITY-BASELINE METHOD established: F-Droid official screenshots downloadable 
 Category mining waves continue: Finance/Calendar batch in progress. Confirmed blank-compose is the dominant blocker in Timer/Note veins (Cuppa/infusion/brethap/meditation/worktimer/repeatme/jawt/EnRecipes/easydiary/noteless/wdnotes/orgro/markdownr/queueToDo/personaltasklogger all uniform blank scaffolds). easydiary diagnostic: NOT compose — AppCompat legacy, full lifecycle completes, window opens, renders blank with zero errors — legacy content-inflation wedge variant (lane pin).
 
 cont.9355: ByteBuffer position/flip oracle fuzz landed (20 rounds × 15 put-position checks + flip semantics). No defects.
+
+cont.9356: TreeSet first/last ordering verified.

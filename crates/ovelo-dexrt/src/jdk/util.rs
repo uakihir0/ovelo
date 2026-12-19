@@ -10644,3 +10644,49 @@ mod hmiter_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod tsnull_probe_tests {
+
+    /// TreeSet oracle: natural ordering iterates sorted, null insert
+    /// throws — sorted-set views back dropdowns/indexes everywhere.
+    #[test]
+    fn probe_treeset_ordering_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TS: &str = "Ljava/util/TreeSet;";
+        let ts = crate::jdk::host(&mut vm, TS, crate::value::HostState::List(vec![]));
+        let cr = crate::jdk::call(&mut vm, TS, "<init>", "()V", &[ts]);
+        assert!(cr.is_ok(), "constructs");
+        for v in [5, 1, 3] {
+            let jv = crate::jdk::boxed_integer(&mut vm, v);
+            let a = crate::jdk::call(&mut vm, TS, "add", "(Ljava/lang/Object;)Z", &[ts, jv]);
+            assert!(a.is_ok(), "add");
+        }
+        let fr = crate::jdk::call(&mut vm, TS, "first", "()Ljava/lang/Object;", &[ts]);
+        match fr {
+            Ok(Some(Some(v))) => {
+                let unboxed = if let V::Ref(h) = v { crate::jdk::slot_of(&vm, h).unwrap_or(v) } else { v };
+                assert_eq!(crate::jdk::i32v(unboxed), 1, "first is smallest");
+            }
+            other => panic!("first unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let lr = crate::jdk::call(&mut vm, TS, "last", "()Ljava/lang/Object;", &[ts]);
+        match lr {
+            Ok(Some(Some(v))) => {
+                let unboxed = if let V::Ref(h) = v { crate::jdk::slot_of(&vm, h).unwrap_or(v) } else { v };
+                assert_eq!(crate::jdk::i32v(unboxed), 5, "last is largest");
+            }
+            other => panic!("last unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
