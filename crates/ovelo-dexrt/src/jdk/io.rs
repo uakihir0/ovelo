@@ -70945,3 +70945,51 @@ mod oswchain_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod isrutf16_probe_tests {
+
+    /// InputStreamReader UTF-16 oracle: BOM-less utf-16 input decodes
+    /// with the bom-picked endianness — reader-side charset machinery
+    /// audit continuation.
+    #[test]
+    fn probe_inputstreamreader_utf16() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ISR: &str = "Ljava/io/InputStreamReader;";
+        const BAIS: &str = "Ljava/io/ByteArrayInputStream;";
+        // "hi" utf-16be with bom
+        let raw: Vec<u8> = vec![0xFE, 0xFF, 0x00, 0x68, 0x00, 0x69];
+        let arr = crate::jdk::arr(&mut vm, "[B", raw.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
+        let bc = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, arr]);
+        assert!(bc.is_ok(), "bais");
+        let isr = crate::jdk::host(&mut vm, ISR, crate::value::HostState::Empty);
+        let cs = crate::jdk::jstr(&mut vm, "UTF-16");
+        let cr = crate::jdk::call(&mut vm, ISR, "<init>", "(Ljava/io/InputStream;Ljava/lang/String;)V", &[isr, bais, cs]);
+        assert!(cr.is_ok(), "constructs");
+        let mut got = Vec::new();
+        loop {
+            let r = crate::jdk::call(&mut vm, ISR, "read", "()I", &[isr]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let c = crate::jdk::i32v(v);
+                    if c < 0 { break; }
+                    got.push(c);
+                }
+                _ => break,
+            }
+            if got.len() > 8 { break; }
+        }
+        assert_eq!(got, vec![0x68i32, 0x69], "bom-picked decode of 'hi'");
+    }
+}
