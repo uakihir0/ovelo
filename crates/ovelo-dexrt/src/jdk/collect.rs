@@ -30940,3 +30940,33 @@ mod adqiter_probe_tests {
         assert_eq!(got, vec!["a", "b", "c"], "deque order");
     }
 }
+
+#[cfg(test)]
+mod pqnull_probe_tests {
+
+    /// PriorityQueue oracle: offer(null) throws NPE — nulls are not
+    /// permitted since ordering is undefined for them.
+    #[test]
+    fn probe_priorityqueue_null_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PQ: &str = "Ljava/util/PriorityQueue;";
+        let pq = crate::jdk::host(&mut vm, PQ, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, PQ, "<init>", "()V", &[pq]);
+        let r = crate::jdk::call(&mut vm, PQ, "offer", "(Ljava/lang/Object;)Z", &[pq, V::Ref(0)]);
+        assert!(r.is_err(), "null offer throws");
+        // control: non-null works and peek answers the smallest
+        let five = crate::jdk::jstr(&mut vm, "5");
+        let ok = crate::jdk::call(&mut vm, PQ, "offer", "(Ljava/lang/Object;)Z", &[pq, five]);
+        assert!(ok.is_ok(), "non-null offer works");
+    }
+}

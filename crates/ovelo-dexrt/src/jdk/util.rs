@@ -10352,3 +10352,33 @@ mod scanis_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod atomwrap_probe_tests {
+
+    /// AtomicInteger oracle: incrementAndGet at MAX_VALUE wraps to
+    /// MIN_VALUE — java atomics wrap like plain int arithmetic.
+    #[test]
+    fn probe_atomic_wrap_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AI: &str = "Ljava/util/concurrent/atomic/AtomicInteger;";
+        let ai = crate::jdk::host(&mut vm, AI, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, AI, "<init>", "(I)V", &[ai, V::I32(i32::MAX)]);
+        assert!(cr.is_ok(), "constructs");
+        let r = crate::jdk::call(&mut vm, AI, "incrementAndGet", "()I", &[ai]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), i32::MIN, "wraps"),
+            other => panic!("incrementAndGet unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

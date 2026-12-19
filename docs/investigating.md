@@ -60704,3 +60704,5 @@ jwtc.android.chess (283) VERIFIED COMPLETE: Play tile fires -> full chessboard w
 
 ### cont.9279
 HARNESS ROOT CAUSE of the batch capture-corruption artifact: the probe binary is named oveloprobe6, so `pkill -x ovelo` NEVER matched — zombie probe processes accumulated across batches (multiple pids resident, also the memory-pressure boot-slowing culprit), and capbin's first-window pick captured stale windows. Meanwhile `pkill -f ovelo` matched the probe loop shell's own cmdline and killed the loop itself (the -1 exits). Correct hygiene: `pkill -x oveloprobe6`. Batch results before this fix (b13/b14/b15, cl, fl waves) contain systematic same-window duplicates — treat all negative/small captures from those waves as untrustworthy.
+
+cont.9321: atomic integer wraparound verified.
