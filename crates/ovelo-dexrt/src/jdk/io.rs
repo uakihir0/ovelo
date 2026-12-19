@@ -71800,3 +71800,89 @@ mod dataiofull_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod zipread_probe_tests {
+
+    /// ZipInputStream oracle: entries iterate in central-directory
+    /// order with names + contents exact — apk/jar loading machinery.
+    #[test]
+    fn probe_zip_stream_entry_iteration() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZO: &str = "Ljava/util/zip/ZipOutputStream;";
+        const ZI: &str = "Ljava/util/zip/ZipInputStream;";
+        const ZE: &str = "Ljava/util/zip/ZipEntry;";
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const BAIS: &str = "Ljava/io/ByteArrayInputStream;";
+        // build a zip with two entries
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let _ = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        let zo = crate::jdk::host(&mut vm, ZO, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, ZO, "<init>", "(Ljava/io/OutputStream;)V", &[zo, baos]);
+        assert!(cr.is_ok(), "zo constructs");
+        for (nm, body) in [("first.txt", "aaa"), ("second.txt", "bbb")] {
+            let ze = crate::jdk::host(&mut vm, ZE, crate::value::HostState::Empty);
+            let jn = crate::jdk::jstr(&mut vm, nm);
+            let zc = crate::jdk::call(&mut vm, ZE, "<init>", "(Ljava/lang/String;)V", &[ze, jn]);
+            assert!(zc.is_ok(), "entry constructs");
+            let pe = crate::jdk::call(&mut vm, ZO, "putNextEntry", "(Ljava/util/zip/ZipEntry;)V", &[zo, ze]);
+            assert!(pe.is_ok(), "putNextEntry");
+            let arr = crate::jdk::arr(&mut vm, "B", body.bytes().map(|b| V::I32(b as i32)).collect());
+            let wr = crate::jdk::call(&mut vm, ZO, "write", "([BII)V", &[zo, arr, V::I32(0), V::I32(body.len() as i32)]);
+            assert!(wr.is_ok(), "write entry");
+            let ce = crate::jdk::call(&mut vm, ZO, "closeEntry", "()V", &[zo]);
+            assert!(ce.is_ok(), "closeEntry");
+        }
+        let _ = crate::jdk::call(&mut vm, ZO, "close", "()V", &[zo]);
+        let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        let blob = match tb { Ok(Some(Some(v))) => v, other => panic!("toByteArray — non-vacuous: {}", matches!(other, Err(_))) };
+        // read back
+        let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, blob]);
+        let zi = crate::jdk::host(&mut vm, ZI, crate::value::HostState::Empty);
+        let zcr = crate::jdk::call(&mut vm, ZI, "<init>", "(Ljava/io/InputStream;)V", &[zi, bais]);
+        assert!(zcr.is_ok(), "zi constructs");
+        let mut names = Vec::new();
+        let mut bodies = Vec::new();
+        for _ in 0..4 {
+            let gn = crate::jdk::call(&mut vm, ZI, "getNextEntry", "()Ljava/util/zip/ZipEntry;", &[zi]);
+            match gn {
+                Ok(Some(Some(v))) => {
+                    if matches!(v, V::Ref(0)) { break; }
+                    let gnm = crate::jdk::call(&mut vm, ZE, "getName", "()Ljava/lang/String;", &[v]);
+                    if let Ok(Some(Some(nv))) = gnm {
+                        names.push(crate::jdk::sv(&vm, nv).unwrap_or_default());
+                    }
+                    // drain entry content
+                    let mut body = Vec::new();
+                    loop {
+                        let rd = crate::jdk::call(&mut vm, ZI, "read", "()I", &[zi]);
+                        match rd {
+                            Ok(Some(Some(rv))) => {
+                                let b = crate::jdk::i32v(rv);
+                                if b < 0 { break; }
+                                body.push(b as u8);
+                            }
+                            _ => break,
+                        }
+                        if body.len() > 64 { break; }
+                    }
+                    bodies.push(String::from_utf8_lossy(&body).to_string());
+                }
+                _ => break,
+            }
+        }
+        assert_eq!(names, vec!["first.txt".to_string(), "second.txt".to_string()], "entry order");
+        assert_eq!(bodies, vec!["aaa".to_string(), "bbb".to_string()], "entry contents");
+    }
+}
