@@ -6822,3 +6822,59 @@ mod mfarg_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dfrt_fuzz_tests {
+
+    /// DecimalFormat format→parse roundtrip fuzz: random decimals
+    /// formatted then parsed reproduce the value (pattern-precision
+    /// truncated) — number serialization in financial/inventory UI.
+    #[test]
+    fn fuzz_decimalformat_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DF: &str = "Ljava/text/DecimalFormat;";
+        let pat = crate::jdk::jstr(&mut vm, "#0.00");
+        let df = crate::jdk::host(&mut vm, DF, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, DF, "<init>", "(Ljava/lang/String;)V", &[df, pat]);
+        assert!(cr.is_ok(), "constructs");
+        let mut seed = 0xDFu64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..30 {
+            let cents = (rnd() % 100000) as i32;
+            let v = cents as f64 / 100.0;
+            let fr = crate::jdk::call(&mut vm, DF, "format", "(D)Ljava/lang/String;", &[df, V::F64(v)]);
+            let text = match fr {
+                Ok(Some(Some(x))) => crate::jdk::sv(&vm, x).unwrap_or_default(),
+                other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            };
+            let jt = crate::jdk::jstr(&mut vm, &text);
+            let pr = crate::jdk::call(&mut vm, DF, "parse", "(Ljava/lang/String;)Ljava/lang/Number;", &[df, jt]);
+            match pr {
+                Ok(Some(Some(pv))) => {
+                    let dv = crate::jdk::call(&mut vm, "Ljava/lang/Number;", "doubleValue", "()D", &[pv]);
+                    match dv {
+                        Ok(Some(Some(x))) => {
+                            let got = crate::jdk::f64v(x);
+                            assert!((got - v).abs() < 0.001, "round {round}: {v} via {text:?} got {got}");
+                        }
+                        other => panic!("doubleValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    }
+                }
+                other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

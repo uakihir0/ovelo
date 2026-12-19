@@ -60806,3 +60806,5 @@ cont.9357: MessageFormat out-of-order indexed substitution verified.
 cont.9358: zip output→input roundtrip fuzz landed (3 entries random payloads, names+bytes exact). No defects.
 
 cont.9359: DataIO primitive roundtrip fuzz landed (15 rounds int/long/double exact — post-#305/#306 regression coverage). No defects.
+
+cont.9360: DecimalFormat format→parse roundtrip fuzz landed (30 random cent-precision values). No defects.
