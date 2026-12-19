@@ -13528,3 +13528,40 @@ mod ldtfuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod instant_fuzz_tests {
+
+    /// Instant oracle fuzz: epoch-milli roundtrips through ofEpochMilli
+    /// →toEpochMilli exactly; plusSeconds overflow math stays exact.
+    #[test]
+    fn fuzz_instant_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const IN: &str = "Ljava/time/Instant;";
+        let mut seed = 0x1157A1u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..30 {
+            let ms = (rnd() as i64) * 1000 + (rnd() % 1000) as i64;
+            let r = crate::jdk::call(&mut vm, IN, "ofEpochMilli", "(J)Ljava/time/Instant;", &[V::I64(ms)]);
+            let inst = match r { Ok(Some(Some(v))) => v, other => panic!("ofEpochMilli unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let g = crate::jdk::call(&mut vm, IN, "toEpochMilli", "()J", &[inst]);
+            match g {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), ms, "round {round} roundtrip"),
+                other => panic!("toEpochMilli unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

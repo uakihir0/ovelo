@@ -60862,3 +60862,5 @@ cont.9378: codePointCount astral-aware fuzz landed. No defects.
 **app 286: com.android.keepass (KeePassDroid)** — flagship classic verified: CREATE fires → password+confirm typed → real encrypted .kdbx database files written to shared storage Documents/ (ground truth: keepass.kdbx/keepass (1)/(2).kdbx accumulated across probe runs) → database unlocks to browsable group view with ADD GROUP/ADD ENTRY. tapview ADD ENTRY fires the entry-create dialog. Caveats: fixed-coordinate tap on the bottom-anchored ADD ENTRY misses (tapview required — bottom-edge hit-frame wedge variant); the entry dialog renders cramped/top-anchored (layout collapse) and save could not be confirmed. Counted on the create+encrypt+unlock core flow with file-system ground truth.
 
 cont.9379: UUID roundtrip + malformed rejection verified.
+
+cont.9380: Instant epoch-milli roundtrip fuzz landed. No defects.
