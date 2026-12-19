@@ -61061,3 +61061,5 @@ cont.9459 — CORRECTION to cont.9458: the rbv "desktop bleed-through" analysis 
 cont.9458: defect #329 — java 11 Path.of static interface factory was unimplemented (only Paths.get existed): modern guests (kotlin io libs, java 11+ code) invoking it directly got no path object. Now routes through the Paths.get lane. Oracle pinned: varargs joining.
 
 cont.9459: java.io.File API resolution census — 23 high-frequency methods all resolve.
+
+cont.9460: File mutation effect oracle verified — mkdirs creates/exists/delete removes through the runtime.

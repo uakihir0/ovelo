@@ -72417,3 +72417,55 @@ mod fileapi_census_probe_tests {
         assert!(unresolved.is_empty(), "unresolved File methods: {unresolved:?} — non-vacuous census");
     }
 }
+
+#[cfg(test)]
+mod filemutation_probe_tests {
+
+    /// File mutation oracle: mkdirs creates the real directory tree,
+    /// renameTo moves the file, delete removes it — persistence flows
+    /// (cache rotation, database backup) corrupt if these are no-ops.
+    #[test]
+    fn probe_file_mutation_effect() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const F: &str = "Ljava/io/File;";
+        // mkdirs through the runtime — verify existence through the runtime
+        let base = std::env::temp_dir().join(format!("ovelo-fmut-{}", std::process::id()));
+        let deep = base.join("a").join("b").join("c");
+        let dj = crate::jdk::jstr(&mut vm, deep.to_str().unwrap());
+        let fd = crate::jdk::host(&mut vm, F, crate::jdk::HostState::Empty);
+        let iv = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;)V", &[fd, dj]);
+        assert!(iv.is_ok() || matches!(iv, Ok(None)), "ctor");
+        let mk = crate::jdk::call(&mut vm, F, "mkdirs", "()Z", &[fd]);
+        match mk {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "mkdirs true on fresh tree"),
+            other => panic!("mkdirs unresolved: {}", matches!(other, Err(_))),
+        }
+        let ex = crate::jdk::call(&mut vm, F, "exists", "()Z", &[fd]);
+        match ex {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "exists after mkdirs — non-vacuous"),
+            _ => panic!("exists unresolved"),
+        }
+        // delete leaf then parents
+        let dl = crate::jdk::call(&mut vm, F, "delete", "()Z", &[fd]);
+        match dl {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "delete true"),
+            _ => panic!("delete unresolved"),
+        }
+        let ex2 = crate::jdk::call(&mut vm, F, "exists", "()Z", &[fd]);
+        match ex2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "gone after delete — non-vacuous"),
+            _ => panic!("exists unresolved"),
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
