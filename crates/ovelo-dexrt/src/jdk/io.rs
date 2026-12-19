@@ -71467,3 +71467,73 @@ mod fileio_dbg_probe_tests {
         let _ = std::fs::remove_file(&tmp);
     }
 }
+
+#[cfg(test)]
+mod gzipfile_fuzz_tests {
+
+    /// GZIP file roundtrip fuzz: random payloads compressed through
+    /// GZIPOutputStream inflate back exactly through GZIPInputStream —
+    /// the compressed-persistence contract.
+    #[test]
+    fn fuzz_gzip_file_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FOS: &str = "Ljava/io/FileOutputStream;";
+        const FIS: &str = "Ljava/io/FileInputStream;";
+        const GZO: &str = "Ljava/util/zip/GZIPOutputStream;";
+        const GZI: &str = "Ljava/util/zip/GZIPInputStream;";
+        let mut seed = 0x62B10u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..4 {
+            let n = (rnd() % 200 + 5) as usize;
+            let data: Vec<u8> = (0..n).map(|_| (rnd() % 256) as u8).collect();
+            let tmp = std::env::temp_dir().join(format!("ovelo-gzrt-{}-{round}.gz", std::process::id()));
+            let path = crate::jdk::jstr(&mut vm, tmp.to_str().unwrap());
+            let fos = crate::jdk::host(&mut vm, FOS, crate::value::HostState::Empty);
+            let cr = crate::jdk::call(&mut vm, FOS, "<init>", "(Ljava/lang/String;)V", &[fos, path]);
+            assert!(cr.is_ok(), "fos");
+            let gzo = crate::jdk::host(&mut vm, GZO, crate::value::HostState::Empty);
+            let gc = crate::jdk::call(&mut vm, GZO, "<init>", "(Ljava/io/OutputStream;)V", &[gzo, fos]);
+            assert!(gc.is_ok(), "gzo constructs");
+            let arr = crate::jdk::arr(&mut vm, "B", data.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+            let w = crate::jdk::call(&mut vm, GZO, "write", "([BII)V", &[gzo, arr, V::I32(0), V::I32(n as i32)]);
+            assert!(w.is_ok(), "write");
+            let _ = crate::jdk::call(&mut vm, GZO, "close", "()V", &[gzo]);
+            let _ = crate::jdk::call(&mut vm, FOS, "close", "()V", &[fos]);
+            // read back
+            let fis = crate::jdk::host(&mut vm, FIS, crate::value::HostState::Empty);
+            let path2 = crate::jdk::jstr(&mut vm, tmp.to_str().unwrap());
+            let _ = crate::jdk::call(&mut vm, FIS, "<init>", "(Ljava/lang/String;)V", &[fis, path2]);
+            let gzi = crate::jdk::host(&mut vm, GZI, crate::value::HostState::Empty);
+            let gc2 = crate::jdk::call(&mut vm, GZI, "<init>", "(Ljava/io/InputStream;)V", &[gzi, fis]);
+            assert!(gc2.is_ok(), "gzi constructs");
+            let mut got = Vec::new();
+            loop {
+                let r = crate::jdk::call(&mut vm, GZI, "read", "()I", &[gzi]);
+                match r {
+                    Ok(Some(Some(v))) => {
+                        let b = crate::jdk::i32v(v);
+                        if b < 0 { break; }
+                        got.push(b as u8);
+                    }
+                    _ => break,
+                }
+                if got.len() > n + 16 { break; }
+            }
+            assert_eq!(got, data, "round {round} gzip roundtrip");
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
+}
