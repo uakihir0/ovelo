@@ -6626,3 +6626,43 @@ mod sdfloc_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod dfact_probe_tests {
+
+    /// DateFormat.getDateInstance oracle: a date instance formats
+    /// dates and rejects nothing — the factory must not fall back to
+    /// an unconfigured formatter.
+    #[test]
+    fn probe_getdateinstance_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DF: &str = "Ljava/text/DateFormat;";
+        const D: &str = "Ljava/util/Date;";
+        let g = crate::jdk::call(&mut vm, DF, "getDateInstance", "()Ljava/text/DateFormat;", &[]);
+        let fmt = match g {
+            Ok(Some(Some(v))) => v,
+            other => panic!("getDateInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let ms = 1710518400000i64;
+        let dt = crate::jdk::host(&mut vm, D, crate::value::HostState::Millis(ms));
+        let r = crate::jdk::call(&mut vm, DF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[fmt, dt]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(got.contains("2024") || got.contains("24"), "year rendered: {got}");
+                assert!(!got.is_empty(), "nonempty");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
