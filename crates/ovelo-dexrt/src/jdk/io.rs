@@ -71594,3 +71594,55 @@ mod niofiles_probe_tests {
         let _ = std::fs::remove_file(&tmp);
     }
 }
+
+#[cfg(test)]
+mod streamxfer_probe_tests {
+
+    /// InputStream.transferTo oracle (java 9): all bytes land in the
+    /// sink in order and the count matches — the modern copy idiom.
+    #[test]
+    fn probe_transfer_to() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAIS: &str = "Ljava/io/ByteArrayInputStream;";
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        let payload: Vec<u8> = (0u8..50).collect();
+        let arr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, arr]);
+        assert!(cr.is_ok(), "bais");
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let cr2 = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        assert!(cr2.is_ok(), "baos");
+        let t = crate::jdk::call(&mut vm, BAIS, "transferTo", "(Ljava/io/OutputStream;)J", &[bais, baos]);
+        match t {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 50, "count"),
+            other => panic!("transferTo unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        match tb {
+            Ok(Some(Some(v))) => {
+                let got: Vec<u8> = if let V::Ref(ah) = v {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                        data.iter().map(|e| crate::jdk::i32v(*e) as u8).collect()
+                    } else {
+                        vec![]
+                    }
+                } else {
+                    vec![]
+                };
+                assert_eq!(got, payload, "content exact");
+            }
+            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
