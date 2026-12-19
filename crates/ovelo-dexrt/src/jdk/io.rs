@@ -38674,24 +38674,35 @@ mod regex_matcher_tests {
     /// shape. open+bind through ServerSocketChannel, accept yields a
     /// SocketChannel that really exchanges bytes with a host peer,
     /// socket() shares state, close breaks the accept.
+    /// Bind a server socket channel tolerating the probe-port race:
+    /// the probe listener must drop before rebind, and under parallel
+    /// test load another test can grab the port in between — without
+    /// retries a failed bind is swallowed and accept parks forever
+    /// (the full-suite hang signature). Retry with fresh ephemeral
+    /// ports; panic if every attempt fails.
+    fn bind_channel_with_retry(vm: &mut Vm, ch: V) -> i32 {
+        for _ in 0..8 {
+            let probe = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            let port = probe.local_addr().unwrap().port() as i32;
+            drop(probe);
+            let addr = vm.alloc_host("Ljava/net/InetSocketAddress;", HostState::Empty);
+            inet_socket_address_call(vm, "<init>", &[V::Ref(addr), V::I32(port)]);
+            if server_socket_channel_call(vm, "bind", &[ch, V::Ref(addr)]).is_ok() {
+                return port;
+            }
+        }
+        panic!("channel bind must succeed within retries");
+    }
+
     #[test]
     fn nio_channels_end_to_end_roundtrip() {
         let mut vm = test_dex_vm();
         vm.granted_permissions.insert("android.permission.INTERNET".into());
-        let probe = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let port = probe.local_addr().unwrap().port() as i32;
-        drop(probe);
         // open + bind through the channel
         let Some(Some(ch)) = server_socket_channel_call(&mut vm, "open", &[]).ok().flatten() else {
             panic!("open must answer a channel");
         };
-        let addr = vm.alloc_host("Ljava/net/InetSocketAddress;", HostState::Empty);
-        inet_socket_address_call(&mut vm, "<init>", &[V::Ref(addr), V::I32(port)]);
-        let r = server_socket_channel_call(&mut vm, "bind", &[ch, V::Ref(addr)]);
-        assert!(r.is_ok(), "channel bind must succeed: {:?}", r.err().map(|e| match e {
-            crate::E::Vm(oe) => format!("vm: {oe}"),
-            crate::E::Throw(h) => vm.describe_throw(h),
-        }));
+        let port = bind_channel_with_retry(&mut vm, ch);
         // host peer connects; accept must produce a SocketChannel
         let mut peer = std::net::TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
         let accepted = server_socket_channel_call(&mut vm, "accept", &[ch]);
@@ -38752,13 +38763,8 @@ mod regex_matcher_tests {
     fn nio_channel_read_write_use_real_bytebuffer_windows() {
         let mut vm = test_dex_vm();
         vm.granted_permissions.insert("android.permission.INTERNET".into());
-        let probe = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let port = probe.local_addr().unwrap().port() as i32;
-        drop(probe);
         let Some(Some(ch)) = server_socket_channel_call(&mut vm, "open", &[]).ok().flatten() else { panic!() };
-        let addr = vm.alloc_host("Ljava/net/InetSocketAddress;", HostState::Empty);
-        inet_socket_address_call(&mut vm, "<init>", &[V::Ref(addr), V::I32(port)]);
-        server_socket_channel_call(&mut vm, "bind", &[ch, V::Ref(addr)]).ok();
+        let port = bind_channel_with_retry(&mut vm, ch);
         let mut peer = std::net::TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
         let Ok(Some(Some(sc))) = server_socket_channel_call(&mut vm, "accept", &[ch]) else { panic!() };
         use std::io::Write as _;
@@ -38825,18 +38831,24 @@ mod regex_matcher_tests {
     fn server_socket_wildcard_bind_honors_requested_port() {
         let mut vm = test_dex_vm();
         vm.granted_permissions.insert("android.permission.INTERNET".into());
-        // grab a free port, drop the probe listener, reuse the number
-        let probe = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let port = probe.local_addr().unwrap().port() as i32;
-        drop(probe);
-        // guest: new InetSocketAddress(port) — int-only constructor = wildcard
-        let addr = vm.alloc_host("Ljava/net/InetSocketAddress;", HostState::Empty);
-        inet_socket_address_call(&mut vm, "<init>", &[V::Ref(addr), V::I32(port)]);
-        // guest: new ServerSocket(); bind(addr)
+        // Retry with fresh probe ports: the probe listener must drop
+        // before rebind and parallel tests can grab the port meanwhile.
         let srv = vm.alloc_host("Ljava/net/ServerSocket;", HostState::Empty);
         call(&mut vm, "Ljava/net/ServerSocket;", "<init>", "()V", &[V::Ref(srv)]).ok().unwrap();
-        let r = server_socket_call(&mut vm, "bind", &[V::Ref(srv), V::Ref(addr)]);
-        assert!(r.is_ok(), "bind must succeed");
+        let mut port = 0i32;
+        for _ in 0..8 {
+            let probe = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            let cand = probe.local_addr().unwrap().port() as i32;
+            drop(probe);
+            // guest: new InetSocketAddress(port) — int-only constructor = wildcard
+            let addr = vm.alloc_host("Ljava/net/InetSocketAddress;", HostState::Empty);
+            inet_socket_address_call(&mut vm, "<init>", &[V::Ref(addr), V::I32(cand)]);
+            if server_socket_call(&mut vm, "bind", &[V::Ref(srv), V::Ref(addr)]).is_ok() {
+                port = cand;
+                break;
+            }
+        }
+        assert!(port != 0, "bind must succeed within retries");
         let lp = call(&mut vm, "Ljava/net/ServerSocket;", "getLocalPort", "()I", &[V::Ref(srv)])
             .ok().unwrap().flatten();
         assert_eq!(lp, Some(V::I32(port)), "wildcard bind must honor the requested port, not fall back to ephemeral");
