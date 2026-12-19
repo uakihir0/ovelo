@@ -284,6 +284,7 @@ corpus or requiring redesign.
 | Nounours | `ca.rmen.nounours` | 🟢 | Teddy-bear touch toy — taps trigger animation state changes (arms-down baseline → arms-raised waving pose). Toolbar renders. |
 | Six Shooter | `dk.dustytales.sixshooter` | 🟢 | Spin! tap rotates the revolver cylinder to a new position (before/after captures). High-fidelity parchment/wood rendering. |
 | CountAway | `com.santiagorodriguez.countaway` | 🟢 | Compose event countdown — compose text fields accept typed input, SAVE persists, day-math exact (1-day countdown shown), cold-boot persistence verified. |
+| Skill App | `com.theskillapp.skillapp` | 🟢 | Skill creation chain — + → form → typed name → SAVE → list reflection; db ground truth row present; cold-boot read-back verified (slow async load ~80s). Minor label-overlap fidelity issues. |
 | Eval (dudeofx) | `dudeofx.eval` | 🟢 | Expression evaluator — typed `2+3*4` → `14.0` exact with operator precedence. |
 
 ## Degraded host paths
