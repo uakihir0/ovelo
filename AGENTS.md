@@ -83,7 +83,11 @@
 `OVELO_PSEUDODBG`, `OVELO_MTRACE`, `OVELO_MANIFESTDBG`,
 `OVELO_INPUT_SCRIPT` (deterministic input injection; leading ms is
 relative to the running script clock, with command-specific padding — see
-`tools/input-harness/README.md` for exact syntax).
+`tools/input-harness/README.md` for exact syntax). CRITICAL: the variable
+takes a FILE PATH, not inline script text — the runtime does
+`fs::read_to_string(&path)` and inline text silently injects NOTHING.
+An entire window of input-dead verdicts was invalidated by this
+(cont.9491). Always write the script to a file and pass the path.
 
 ## Runtime structure gotchas
 
