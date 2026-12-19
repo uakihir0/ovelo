@@ -11403,3 +11403,50 @@ mod treemap_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod tmnav_probe_tests {
+
+    /// TreeMap navigation oracle: floorKey/ceilingKey/higherKey/
+    /// lowerKey answer the nearest neighbors — the range-navigation
+    /// contract of NavigableMap.
+    #[test]
+    fn probe_treemap_navigation() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TM: &str = "Ljava/util/TreeMap;";
+        let tm = crate::jdk::host(&mut vm, TM, crate::value::HostState::Empty);
+        let _ = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[tm]);
+        for k in ["b", "d", "f"] {
+            let jk = crate::jdk::jstr(&mut vm, k);
+            let jv = crate::jdk::jstr(&mut vm, "x");
+            let _ = crate::jdk::call(&mut vm, TM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[tm, jk, jv]);
+        }
+        // floorKey("e") = "d"; ceilingKey("c") = "d"; higherKey("d") = "f"; lowerKey("d") = "b"
+        for (meth, probe, expect) in [
+            ("floorKey", "e", "d"),
+            ("ceilingKey", "c", "d"),
+            ("higherKey", "d", "f"),
+            ("lowerKey", "d", "b"),
+        ] {
+            let jp = crate::jdk::jstr(&mut vm, probe);
+            let r = crate::jdk::call(&mut vm, TM, meth, "(Ljava/lang/Object;)Ljava/lang/Object;", &[tm, jp]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, expect, "{meth}({probe})");
+                }
+                other => panic!("{meth} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

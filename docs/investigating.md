@@ -60953,3 +60953,5 @@ cont.9415: MD5/SHA-1 RFC vectors exact.
 cont.9416: Base64 url-safe fuzz landed (10 rounds alphabet + roundtrip). No defects.
 
 cont.9417: TreeMap sorted firstKey/lastKey verified.
+
+cont.9418: TreeMap navigation (floor/ceiling/higher/lower) verified — heavy pre-existing coverage.
