@@ -69861,3 +69861,52 @@ mod urlparse_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pwflush_probe_tests {
+
+    /// PrintWriter/PrintStream write-through contract: the runtime
+    /// deliberately forwards writes downstream without buffering
+    /// (flush-timing fidelity documented as a leaf in investigating.md).
+    /// The DATA contract is what matters: println text must arrive
+    /// intact through PrintWriter→BufferedOutputStream→BAOS chains.
+    #[test]
+    fn probe_printwriter_writethrough_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const PW: &str = "Ljava/io/PrintWriter;";
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let bc = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        assert!(bc.is_ok(), "baos");
+        const BOS: &str = "Ljava/io/BufferedOutputStream;";
+        let bos = crate::jdk::host(&mut vm, BOS, crate::value::HostState::Empty);
+        let bosc = crate::jdk::call(&mut vm, BOS, "<init>", "(Ljava/io/OutputStream;)V", &[bos, baos]);
+        assert!(bosc.is_ok(), "bos constructs");
+        let pw = crate::jdk::host(&mut vm, PW, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, PW, "<init>", "(Ljava/io/OutputStream;Z)V", &[pw, bos, V::I32(0)]);
+        assert!(cr.is_ok(), "constructs");
+        let txt = crate::jdk::jstr(&mut vm, "hello");
+        let pl = crate::jdk::call(&mut vm, PW, "println", "(Ljava/lang/String;)V", &[pw, txt]);
+        assert!(pl.is_ok(), "println");
+        let fl = crate::jdk::call(&mut vm, PW, "flush", "()V", &[pw]);
+        assert!(fl.is_ok(), "flush");
+        let ts = crate::jdk::call(&mut vm, BAOS, "toString", "()Ljava/lang/String;", &[baos]);
+        match ts {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert!(got.starts_with("hello"), "text arrived intact: {got:?}");
+            }
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

@@ -506,6 +506,27 @@ fn df_format(vm: &Vm, this: u32, val: f64) -> String {
     }
     // Percent/permille signs live inside the affix literals — the
     // suffix expansion already carries them, so no manual emission.
+    // DecimalFormatSymbols zero digit: a non-ascii zero shifts every
+    // rendered digit into the symbols' digit block (arabic-indic et
+    // al) — defect #317: the zero digit was stored (0xFFFD_FF23) but
+    // never applied to the output, so localized digit blocks never
+    // materialized.
+    let zero = pseudo_get(vm, syms, 0xFFFD_FF23u64)
+        .map(i64v)
+        .unwrap_or(b'0' as i64) as u32;
+    if zero != b'0' as u32 {
+        let shift = zero.wrapping_sub(b'0' as u32);
+        digits = digits
+            .chars()
+            .map(|c| {
+                if c.is_ascii_digit() {
+                    char::from_u32(c as u32 + shift).unwrap_or(c)
+                } else {
+                    c
+                }
+            })
+            .collect();
+    }
     let sign = if neg && negative_parts.is_none() { "-" } else { "" };
     format!("{sign}{prefix_owned}{digits}{suffix_owned}")
 }
@@ -6661,6 +6682,47 @@ mod dfact_probe_tests {
                 let got = crate::jdk::sv(&vm, v).unwrap_or_default();
                 assert!(got.contains("2024") || got.contains("24"), "year rendered: {got}");
                 assert!(!got.is_empty(), "nonempty");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod dfsym_probe_tests {
+
+    /// DecimalFormat(pattern, symbols) oracle: a custom zero digit
+    /// shifts ALL rendered digits — arabic-indic zero shifts ascii
+    /// digits into the indic block like java does.
+    #[test]
+    fn probe_decimalformat_symbols_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DF: &str = "Ljava/text/DecimalFormat;";
+        const DFS: &str = "Ljava/text/DecimalFormatSymbols;";
+        let syms = crate::jdk::host(&mut vm, DFS, crate::value::HostState::Empty);
+        let sc = crate::jdk::call(&mut vm, DFS, "<init>", "()V", &[syms]);
+        assert!(sc.is_ok(), "symbols construct");
+        let zd = crate::jdk::call(&mut vm, DFS, "setZeroDigit", "(C)V", &[syms, V::I32(0x0660)]);
+        assert!(zd.is_ok(), "setZeroDigit resolves");
+        let pat = crate::jdk::jstr(&mut vm, "0");
+        let df = crate::jdk::host(&mut vm, DF, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, DF, "<init>", "(Ljava/lang/String;Ljava/text/DecimalFormatSymbols;)V", &[df, pat, syms]);
+        assert!(cr.is_ok(), "constructs");
+        let r = crate::jdk::call(&mut vm, DF, "format", "(D)Ljava/lang/String;", &[df, V::F64(5.0)]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                assert_eq!(got, "\u{0665}", "indic five — zero-digit shift honored");
             }
             other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }

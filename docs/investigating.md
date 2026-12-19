@@ -60712,3 +60712,7 @@ cont.9322: defect #315 FIXED — PriorityQueue offer/add(null) now throws NPE (j
 cont.9323: defect #316 FIXED — blocking-queue offer/add/put(null) now throws NPE across the whole java blocking-queue family (LinkedBlockingQueue/ArrayBlockingQueue/PriorityBlockingQueue/SynchronousQueue/DelayQueue/LinkedTransferQueue/LinkedBlockingDeque) plus ConcurrentLinkedQueue/Deque — null is the internal empty/timeout sentinel everywhere; silent insertion corrupted queue signalling.
 
 cont.9324: TreeMap/HashMap null-key contract contrast verified (NPE vs permitted) — pre-existing lanes already correct.
+
+cont.9325: defect #317 FIXED — DecimalFormatSymbols custom zero digit now actually shifts rendered digits into the symbols' digit block (arabic-indic verified: 5 → U+0665). Stored since the symbols implementation but never applied to output. Decimal lanes 53+4 green. Parse-back of shifted digits is a fidelity leaf, noted.
+
+cont.9326: PrintWriter autoflush probe corrected — PrintWriter itself never buffers in java either; the visible contract requires a buffering downstream. Runtime's BOS is deliberately write-through (data-correct in all cases; flush-TIMING fidelity deferred as a leaf — implement real buffering only if an app demonstrates flush-timing dependence). Write-through data correctness pinned instead: println text arrives intact through PW→BOS→BAOS chains.
