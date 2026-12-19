@@ -61029,3 +61029,5 @@ cont.9445b: month length leap matrix verified.
 cont.9446: Character.isLetter unicode matrix verified (fullwidth/hiragana/ascii/digit/space).
 
 cont.9447: StringTokenizer empty-skip enumeration verified.
+
+cont.9448: Signature algorithm resolution + unknown rejection verified.
