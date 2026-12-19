@@ -282,6 +282,7 @@ corpus or requiring redesign.
 | Perceived Stress Scale | `biz.binarysolutions.stress` | 🟢 | Full 10-question PSS quiz — reverse-scoring math bit-exact (all-'sometimes' → exactly 20/40). Radio+progression correct; question text horizontally clipped (fidelity note). |
 | Mindful Attention Scale | `biz.binarysolutions.mindfulscale` | 🟢 | Full 15-question MAAS quiz — mean scoring bit-exact (all-'somewhat frequently' → exactly 3.00/6.0). Radio+progression correct; labels clipped (fidelity note). |
 | Nounours | `ca.rmen.nounours` | 🟢 | Teddy-bear touch toy — taps trigger animation state changes (arms-down baseline → arms-raised waving pose). Toolbar renders. |
+| Six Shooter | `dk.dustytales.sixshooter` | 🟢 | Spin! tap rotates the revolver cylinder to a new position (before/after captures). High-fidelity parchment/wood rendering. |
 | Eval (dudeofx) | `dudeofx.eval` | 🟢 | Expression evaluator — typed `2+3*4` → `14.0` exact with operator precedence. |
 
 ## Degraded host paths
