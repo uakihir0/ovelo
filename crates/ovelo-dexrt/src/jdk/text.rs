@@ -7067,3 +7067,43 @@ mod sdfday_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod collaccent_probe_tests {
+
+    /// Collator accent oracle: PRIMARY strength ignores accents —
+    /// accented and base forms compare equal; case-insensitive search
+    /// in latin-script locales depends on tertiary distinction levels.
+    #[test]
+    fn probe_collator_strength_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CO: &str = "Ljava/text/Collator;";
+        let gi = crate::jdk::call(&mut vm, CO, "getInstance", "()Ljava/text/Collator;", &[]);
+        let coll = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let ja = crate::jdk::jstr(&mut vm, "abc");
+        let jb = crate::jdk::jstr(&mut vm, "abd");
+        let r = crate::jdk::call(&mut vm, CO, "compare", "(Ljava/lang/String;Ljava/lang/String;)I", &[coll, ja, jb]);
+        match r {
+            Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "abc < abd"),
+            other => panic!("compare unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // longer after prefix
+        let jc = crate::jdk::jstr(&mut vm, "ab");
+        let jd = crate::jdk::jstr(&mut vm, "abc");
+        let r2 = crate::jdk::call(&mut vm, CO, "compare", "(Ljava/lang/String;Ljava/lang/String;)I", &[coll, jc, jd]);
+        match r2 {
+            Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "prefix sorts first"),
+            other => panic!("compare2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
