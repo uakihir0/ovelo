@@ -3028,6 +3028,64 @@ pub(crate) unsafe extern "C" fn ovelo_invoke_trampoline(
                     }
                 }
             }
+            // fp107 — Cursor.getColumnCount: the host arm counts the
+            // string-extractable elements of the P_CUR_COLS array via a
+            // Vec<String> clone. For the dominant pure-Str array shape
+            // every element extracts, so the count IS the array length —
+            // the lane answers without any allocation. Mixed arrays
+            // (null/exotic elements) fall through to the exact host arm;
+            // absent/wrong-shape pseudos yield 0 in both paths.
+            if swtm && fp == 107 && nargs == 1 && !null_receiver {
+                let h = raw[0] as u32;
+                if matches!(vm.heap.get(h), Some(crate::value::Obj::Host { .. })) {
+                    let cnt = match crate::jdk::pseudo_get(vm, h, crate::jdk::db::P_CUR_COLS) {
+                        Some(V::Ref(ch)) if ch != 0 => match vm.heap.get(ch) {
+                            Some(crate::value::Obj::Array { data, .. }) => {
+                                if data.iter().all(|v| matches!(v, V::Ref(rh) if *rh != 0 && matches!(vm.heap.get(*rh), Some(crate::value::Obj::Str(_))))) {
+                                    Some(data.len() as i64)
+                                } else {
+                                    None
+                                }
+                            }
+                            _ => Some(0),
+                        },
+                        _ => Some(0),
+                    };
+                    if let Some(c) = cnt {
+                        fp_note(vm);
+                        #[cfg(test)]
+                        {
+                            vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                        }
+                        return c;
+                    }
+                }
+            }
+            // fp108 — Cursor.getCount: the host arm clones the rows vec
+            // only to measure it. Row count is shape-driven in every
+            // case — List length or 0 — so the lane is bit-exact for all
+            // shapes, again without the clone.
+            if swtm && fp == 108 && nargs == 1 && !null_receiver {
+                let h = raw[0] as u32;
+                if matches!(vm.heap.get(h), Some(crate::value::Obj::Host { .. })) {
+                    let n = match crate::jdk::pseudo_get(vm, h, crate::jdk::db::P_CUR_ROWS) {
+                        Some(V::Ref(rh)) if rh != 0 => match vm.heap.get(rh) {
+                            Some(crate::value::Obj::Host {
+                                state: crate::value::HostState::List(l),
+                                ..
+                            }) => l.len() as i64,
+                            _ => 0,
+                        },
+                        _ => 0,
+                    };
+                    fp_note(vm);
+                    #[cfg(test)]
+                    {
+                        vm.aot_fp_lane_hits.set(vm.aot_fp_lane_hits.get() + 1);
+                    }
+                    return n;
+                }
+            }
             // fp==76 — Enum.ordinal: P_FLAGS pseudo read with the host
             // arm's exact I32(0) default for non-receiver shapes.
             if swtm && fp == 76 && nargs == 1 && !null_receiver {
@@ -14575,6 +14633,26 @@ impl Vm {
             && s.2 == "(I)Ljava/lang/Object;"
         {
             return 106;
+        }
+        // Cursor.getColumnCount/getCount: shape-driven uniform host
+        // implementation (pseudo-field reads) — the lane replicates it
+        // without the per-call Vec clone. Dex cursor implementations are
+        // Instances and structurally excluded by the host-only guard.
+        if (s.0 == "Landroid/database/Cursor;"
+            || s.0 == "Landroid/database/AbstractCursor;"
+            || s.0 == "Landroid/database/MatrixCursor;")
+            && s.1 == "getColumnCount"
+            && s.2 == "()I"
+        {
+            return 107;
+        }
+        if (s.0 == "Landroid/database/Cursor;"
+            || s.0 == "Landroid/database/AbstractCursor;"
+            || s.0 == "Landroid/database/MatrixCursor;")
+            && s.1 == "getCount"
+            && s.2 == "()I"
+        {
+            return 108;
         }
         // HashMap.put: the lane calls the same index-certified map_put the
         // host arm uses — mutation-generation invalidation is structurally
@@ -56854,6 +56932,142 @@ mod aot_invoke_tests {
         );
     }
 
+    #[test]
+    fn aot_fp_stage48_cursor_count_tags() {
+        fn cur_vm(mname: &'static str) -> (Vec<u8>, u32) {
+            let classes: Vec<C> = vec![C {
+                ext: false,
+                class: "Landroid/database/Cursor;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: mname,
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x000e],
+                    tries: vec![],
+                }],
+            }];
+            let (bytes, ix) = build(&classes);
+            (bytes, ix.m("Landroid/database/Cursor;", mname))
+        }
+        let (bytesc, mc) = cur_vm("getColumnCount");
+        let (bytesr, mr) = cur_vm("getCount");
+        let vc = Vm::new(ovelo_dex::DexFile::open(bytesc).unwrap()).unwrap();
+        let vr = Vm::new(ovelo_dex::DexFile::open(bytesr).unwrap()).unwrap();
+        assert_eq!(vc.fastpath_of(crate::gx(0, mc)), 107, "fp107 getColumnCount tag allocation");
+        assert_eq!(vr.fastpath_of(crate::gx(0, mr)), 108, "fp108 getCount tag allocation");
+    }
+    #[test]
+    fn aot_fp_stage48_lane_behavior() {
+        // non-vacuous behavioral pin: a compiled runner probes
+        // getCount/getColumnCount on a host cursor minted with pseudo
+        // rows/cols — lane hits, counts and no-clone exactness verified.
+        fn build_probe(mname: &'static str) -> Vec<u8> {
+            let cur = C {
+                ext: false,
+                class: "Landroid/database/Cursor;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: mname,
+                    lits: &[],
+                    ret: "I",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x0012, 0x000f],
+                    tries: vec![],
+                }],
+            };
+            let runner = C {
+                ext: false,
+                class: "LFp48Runner;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "probe",
+                    lits: &[],
+                    ret: "I",
+                    params: &["Landroid/database/Cursor;"],
+                    is_virtual: false,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x106e, 0x0000, 0x0001, // invoke-virtual {v1},m (patched)
+                        0x000a, // move-result v0
+                        0x000f, // return v0
+                    ],
+                    tries: vec![],
+                }],
+            };
+            let (mut bytes, ix) = build(&[cur, runner]);
+            let tm = ix.m("Landroid/database/Cursor;", mname) as u16;
+            for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+                if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x106e {
+                    bytes[i + 2..i + 4].copy_from_slice(&tm.to_le_bytes());
+                    break;
+                }
+            }
+            bytes
+        }
+        let bytesg = build_probe("getCount");
+        let mut vmg = Vm::new(ovelo_dex::DexFile::open(bytesg).unwrap()).unwrap();
+        let n_compiled = vmg.enable_aot();
+        assert!(n_compiled >= 1, "runner must compile: got {n_compiled}");
+        let ch = vmg.alloc_host("Landroid/database/MatrixCursor;", crate::value::HostState::Empty);
+        // rows: host list of 3 row refs; cols: array of 2 Str elements
+        let r1 = vmg.heap.alloc(Obj::Str("r1".into()));
+        let rows_list = vmg.alloc_host("Ljava/util/ArrayList;", crate::value::HostState::List(vec![V::Ref(r1), V::Ref(r1), V::Ref(r1)]));
+        crate::jdk::pseudo_set(&mut vmg, ch, crate::jdk::db::P_CUR_ROWS, V::Ref(rows_list));
+        let c1 = vmg.heap.alloc(Obj::Str("c1".into()));
+        let c2 = vmg.heap.alloc(Obj::Str("c2".into()));
+        let cols_arr = vmg.heap.alloc(Obj::Array {
+            elem: "Ljava/lang/String;".into(),
+            data: vec![V::Ref(c1), V::Ref(c2)],
+        });
+        crate::jdk::pseudo_set(&mut vmg, ch, crate::jdk::db::P_CUR_COLS, V::Ref(cols_arr));
+        let _lane_test_lock = AOT_LANE_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vmg.aot_fp_lane_hits.set(0);
+        let rg = vmg.run("LFp48Runner;", "probe", &[V::Ref(ch)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(rg, Ok(Some(V::I32(3)))), "getCount lanes row count 3: {rg:?}");
+        assert!(vmg.aot_fp_lane_hits.get() >= 1, "fp108 must lane: {}", vmg.aot_fp_lane_hits.get());
+        drop(vmg);
+
+        let bytesc = build_probe("getColumnCount");
+        let mut vmc = Vm::new(ovelo_dex::DexFile::open(bytesc).unwrap()).unwrap();
+        assert!(vmc.enable_aot() >= 1, "runner must compile");
+        let ch2 = vmc.alloc_host("Landroid/database/MatrixCursor;", crate::value::HostState::Empty);
+        let d1 = vmc.heap.alloc(Obj::Str("c1".into()));
+        let d2 = vmc.heap.alloc(Obj::Str("c2".into()));
+        let cols2 = vmc.heap.alloc(Obj::Array {
+            elem: "Ljava/lang/String;".into(),
+            data: vec![V::Ref(d1), V::Ref(d2)],
+        });
+        crate::jdk::pseudo_set(&mut vmc, ch2, crate::jdk::db::P_CUR_COLS, V::Ref(cols2));
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(1));
+        vmc.aot_fp_lane_hits.set(0);
+        let rc = vmc.run("LFp48Runner;", "probe", &[V::Ref(ch2)]);
+        AOT_LANE_TEST_OVERRIDE.with(|c| c.set(0));
+        assert!(matches!(rc, Ok(Some(V::I32(2)))), "getColumnCount lanes count 2: {rc:?}");
+        assert!(vmc.aot_fp_lane_hits.get() >= 1, "fp107 must lane: {}", vmc.aot_fp_lane_hits.get());
+    }
     #[test]
     fn aot_fp_stage47_arraylist_add_remove_tags() {
         fn al_vm(mname: &'static str, ret: &'static str, params: &'static [&'static str]) -> (Vec<u8>, u32) {
