@@ -60814,3 +60814,6 @@ cont.9361: substring/indexOf oracle fuzz landed (40 rounds planted needles + exa
 cont.9362: LinkedList oracle fuzz landed (150 random insert/remove/index ops with victim-value verification). No defects.
 
 cont.9363: StreamTokenizer word-walking verified (pre-existing lanes green too).
+
+### cont.9286
+anno1404warenrechner honest negative: FAB fired once producing "Game 1" card with correct live date (18. December 2026 - 17:56) and ANNO artwork; shared_prefs XML ground truth confirms Game1+Game2 PERSISTED with full production-building data model. BUT (a) game list never renders persisted entries on fresh boot — shared-prefs-backed async list-load wedge, distinct from Room; (b) FAB tap is flaky across boots (1 success in 4 scripted attempts at 6/10/14s delays — input race at boot, harness pin). NOT counted. Converter wave (unitto/converterpro/phase10Counter/css_px) all uniform blank scaffolds. shiftcal: privacy dialog buttons dead to both tap and tapview and TAB/ENTER keyboard focus navigation — keyboard-nav bypass test negative, compose dialog focus wedge confirmed comprehensive. Drawing wave negative: drawanywhere overlay-permission system dep, retrodrawing landscape blank, doodledudette blank.
