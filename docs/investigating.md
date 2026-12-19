@@ -60959,3 +60959,5 @@ cont.9418: TreeMap navigation (floor/ceiling/higher/lower) verified — heavy pr
 cont.9419: AES/CBC/PKCS5Padding encrypt→decrypt roundtrip exact.
 
 cont.9420: Duration arithmetic fuzz landed (15 rounds plus/toMillis exact). No defects.
+
+cont.9421: ORACLE-CRAFT LESSON + file stream roundtrip verified: `arr(vm, elem, ...)` takes the ELEMENT descriptor without bracket ("B" not "[B") — guest arrays canonicalize r[1..] (lib.rs:16283). 30 malformed probe arrays fixed across io/util probes; several earlier probes had exercised degraded paths (byte-array write detection keys exact `elem == "B"`). The FileOutputStream binary corruption investigation resolved as probe-side — runtime write/read roundtrip is exact. Full suite 3629 green.

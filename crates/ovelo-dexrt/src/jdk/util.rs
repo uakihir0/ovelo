@@ -10549,7 +10549,7 @@ mod b64rt_fuzz_tests {
         for round in 0..60 {
             let n = (rnd() % 30) as usize; // include len%3 boundary cases
             let data: Vec<u8> = (0..n).map(|_| (rnd() % 256) as u8).collect();
-            let arr = crate::jdk::arr(&mut vm, "[B", data.iter().map(|b| V::I32(*b as i32)).collect());
+            let arr = crate::jdk::arr(&mut vm, "B", data.iter().map(|b| V::I32(*b as i32)).collect());
             let er = crate::jdk::call(&mut vm, ENC, "encodeToString", "([B)Ljava/lang/String;", &[enc, arr]);
             let encoded = match er {
                 Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),

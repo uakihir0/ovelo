@@ -47072,7 +47072,7 @@ mod raf_bounds_tests {
     fn raf_read_negative_offset_throws_not_clamps() {
         let mut vm = test_vm();
         let raf = open_raf(&mut vm);
-        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        let buf = arr(&mut vm, "B", vec![V::I32(0); 8]);
         let r = read3(&mut vm, raf, buf, -1, 4);
         assert!(r.is_err(), "negative offset must throw IndexOutOfBounds");
     }
@@ -47081,7 +47081,7 @@ mod raf_bounds_tests {
     fn raf_read_overflowing_length_throws_not_truncates() {
         let mut vm = test_vm();
         let raf = open_raf(&mut vm);
-        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        let buf = arr(&mut vm, "B", vec![V::I32(0); 8]);
         // off=6 len=4 in an 8-byte array: 6+4 > 8.
         let r = read3(&mut vm, raf, buf, 6, 4);
         assert!(r.is_err(), "off+len beyond array must throw");
@@ -47091,7 +47091,7 @@ mod raf_bounds_tests {
     fn raf_read_negative_length_throws() {
         let mut vm = test_vm();
         let raf = open_raf(&mut vm);
-        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        let buf = arr(&mut vm, "B", vec![V::I32(0); 8]);
         let r = read3(&mut vm, raf, buf, 0, -2);
         assert!(r.is_err(), "negative len must throw");
     }
@@ -47100,7 +47100,7 @@ mod raf_bounds_tests {
     fn raf_read_exact_fit_and_zero_len_still_legal() {
         let mut vm = test_vm();
         let raf = open_raf(&mut vm);
-        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        let buf = arr(&mut vm, "B", vec![V::I32(0); 8]);
         // off+len == array.length exactly: legal.
         let r = read3(&mut vm, raf, buf, 4, 4);
         assert!(r.is_ok(), "exact-fit read must not throw");
@@ -47113,7 +47113,7 @@ mod raf_bounds_tests {
     fn raf_write_overflow_throws_not_truncates() {
         let mut vm = test_vm();
         let raf = open_raf(&mut vm);
-        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        let buf = arr(&mut vm, "B", vec![V::I32(0); 8]);
         let r = crate::jdk::call(
             &mut vm,
             "Ljava/io/RandomAccessFile;",
@@ -47128,7 +47128,7 @@ mod raf_bounds_tests {
     fn raf_write_plain_array_overload_unaffected() {
         let mut vm = test_vm();
         let raf = open_raf(&mut vm);
-        let buf = arr(&mut vm, "[B", vec![V::I32(65); 8]);
+        let buf = arr(&mut vm, "B", vec![V::I32(65); 8]);
         let r = crate::jdk::call(
             &mut vm,
             "Ljava/io/RandomAccessFile;",
@@ -47459,7 +47459,7 @@ mod fc_posread_tests {
             Ok(Some(Some(ch))) => ch,
             _ => panic!("getChannel"),
         };
-        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        let buf = arr(&mut vm, "B", vec![V::I32(0); 8]);
         let r = crate::jdk::call(
             &mut vm,
             "Ljava/nio/channels/FileChannel;",
@@ -47511,7 +47511,7 @@ mod baos_bounds_tests {
     fn baos_write_negative_offset_throws() {
         let mut vm = test_vm();
         let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
-        let buf = arr(&mut vm, "[B", vec![V::I32(1); 8]);
+        let buf = arr(&mut vm, "B", vec![V::I32(1); 8]);
         assert!(write3(&mut vm, b, buf, -1, 2).is_err(), "negative off must throw");
     }
 
@@ -47519,7 +47519,7 @@ mod baos_bounds_tests {
     fn baos_write_overflow_throws() {
         let mut vm = test_vm();
         let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
-        let buf = arr(&mut vm, "[B", vec![V::I32(1); 8]);
+        let buf = arr(&mut vm, "B", vec![V::I32(1); 8]);
         assert!(write3(&mut vm, b, buf, 6, 4).is_err(), "off+len beyond array must throw");
     }
 
@@ -47527,7 +47527,7 @@ mod baos_bounds_tests {
     fn baos_write_negative_len_throws() {
         let mut vm = test_vm();
         let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
-        let buf = arr(&mut vm, "[B", vec![V::I32(1); 8]);
+        let buf = arr(&mut vm, "B", vec![V::I32(1); 8]);
         assert!(write3(&mut vm, b, buf, 0, -3).is_err(), "negative len must throw");
     }
 
@@ -47535,7 +47535,7 @@ mod baos_bounds_tests {
     fn baos_write_exact_fit_and_content_correct() {
         let mut vm = test_vm();
         let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
-        let buf = arr(&mut vm, "[B", (10..18).map(V::I32).collect());
+        let buf = arr(&mut vm, "B", (10..18).map(V::I32).collect());
         // off=2 len=4 exact fit (2+4<=8): writes bytes 12,13,14,15.
         assert!(write3(&mut vm, b, buf, 2, 4).is_ok(), "exact-fit write legal");
         let r = crate::jdk::call(
@@ -47552,7 +47552,7 @@ mod baos_bounds_tests {
     fn baos_write_full_array_overload_unaffected() {
         let mut vm = test_vm();
         let b = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Bytes(std::rc::Rc::new(vec![]), 0));
-        let buf = arr(&mut vm, "[B", vec![V::I32(7); 5]);
+        let buf = arr(&mut vm, "B", vec![V::I32(7); 5]);
         let r = crate::jdk::call(
             &mut vm,
             "Ljava/io/ByteArrayOutputStream;",
@@ -47638,7 +47638,7 @@ mod fis_bounds_tests {
         ));
         std::fs::write(&path, b"0123456789abcdef").unwrap();
         let fis = host(&mut vm, "Ljava/io/FileInputStream;", HostState::File(std::fs::File::open(&path).unwrap()));
-        let buf = arr(&mut vm, "[B", vec![V::I32(0); 8]);
+        let buf = arr(&mut vm, "B", vec![V::I32(0); 8]);
         // Negative off / negative len / overflow all throw.
         for (off, len) in [(-1i32, 2i32), (0, -1), (6, 4)] {
             let r = crate::jdk::call(
@@ -47750,7 +47750,7 @@ mod gzip_write_bounds_tests {
             &[gz, inner],
         );
         assert!(init.is_ok(), "gzip init must succeed");
-        let buf = arr(&mut vm, "[B", vec![V::I32(1); 8]);
+        let buf = arr(&mut vm, "B", vec![V::I32(1); 8]);
         for (off, len) in [(-1i32, 2i32), (0, -1), (6, 4)] {
             let r = crate::jdk::call(
                 &mut vm,
@@ -70103,7 +70103,7 @@ mod pushback_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const PB: &str = "Ljava/io/PushbackInputStream;";
         const BAIS: &str = "Ljava/io/ByteArrayInputStream;";
-        let data = crate::jdk::arr(&mut vm, "[B", vec![V::I32(b'a' as i32), V::I32(b'b' as i32)]);
+        let data = crate::jdk::arr(&mut vm, "B", vec![V::I32(b'a' as i32), V::I32(b'b' as i32)]);
         let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
         let bc = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, data]);
         assert!(bc.is_ok(), "bais");
@@ -70155,7 +70155,7 @@ mod bytearray_fuzz_tests {
         for _step in 0..40 {
             let n = (rnd() % 12 + 1) as usize;
             let chunk: Vec<u8> = (0..n).map(|_| (rnd() % 256) as u8).collect();
-            let arr = crate::jdk::arr(&mut vm, "[B", chunk.iter().map(|b| V::I32(*b as i32)).collect());
+            let arr = crate::jdk::arr(&mut vm, "B", chunk.iter().map(|b| V::I32(*b as i32)).collect());
             let w = crate::jdk::call(&mut vm, BAOS, "write", "([BII)V", &[baos, arr, V::I32(0), V::I32(n as i32)]);
             if w.is_ok() {
                 oracle.extend_from_slice(&chunk);
@@ -70363,7 +70363,7 @@ mod ziprt_fuzz_tests {
             assert!(zec.is_ok(), "entry constructs");
             let pe = crate::jdk::call(&mut vm, ZOS, "putNextEntry", "(Ljava/util/zip/ZipEntry;)V", &[zos, ze]);
             assert!(pe.is_ok(), "putNextEntry");
-            let arr = crate::jdk::arr(&mut vm, "[B", data.iter().map(|b| V::I32(*b as i32)).collect());
+            let arr = crate::jdk::arr(&mut vm, "B", data.iter().map(|b| V::I32(*b as i32)).collect());
             let w = crate::jdk::call(&mut vm, ZOS, "write", "([BII)V", &[zos, arr, V::I32(0), V::I32(data.len() as i32)]);
             assert!(w.is_ok(), "write");
             let ce = crate::jdk::call(&mut vm, ZOS, "closeEntry", "()V", &[zos]);
@@ -70389,7 +70389,7 @@ mod ziprt_fuzz_tests {
                     let nm = match gnm { Ok(Some(Some(x))) => crate::jdk::sv(&vm, x).unwrap_or_default(), _ => break };
                     // read bytes until -1
                     let mut got: Vec<u8> = Vec::new();
-                    let buf = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0); 256]);
+                    let buf = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 256]);
                     loop {
                         let rr = crate::jdk::call(&mut vm, ZIS, "read", "([BII)I", &[zis, buf, V::I32(0), V::I32(256)]);
                         match rr {
@@ -70787,7 +70787,7 @@ mod filesrt_fuzz_tests {
             let pathstr = crate::jdk::jstr(&mut vm, tmp.to_str().unwrap());
             let gp = crate::jdk::call(&mut vm, P, "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[pathstr]);
             let path = match gp { Ok(Some(Some(v))) => v, other => panic!("paths.get unresolved — non-vacuous: {}", matches!(other, Err(_))) };
-            let arr = crate::jdk::arr(&mut vm, "[B", data.iter().map(|b| V::I32(*b as i32)).collect());
+            let arr = crate::jdk::arr(&mut vm, "B", data.iter().map(|b| V::I32(*b as i32)).collect());
             let empty = crate::jdk::arr(&mut vm, "[Ljava/nio/file/OpenOption;", vec![]);
             let w = crate::jdk::call(&mut vm, F, "write", "(Ljava/nio/file/Path;[B[Ljava/nio/file/OpenOption;)Ljava/nio/file/Path;", &[path, arr, empty]);
             assert!(w.is_ok(), "write resolves");
@@ -70994,7 +70994,7 @@ mod isrutf16_probe_tests {
         const BAIS: &str = "Ljava/io/ByteArrayInputStream;";
         // "hi" utf-16be with bom
         let raw: Vec<u8> = vec![0xFE, 0xFF, 0x00, 0x68, 0x00, 0x69];
-        let arr = crate::jdk::arr(&mut vm, "[B", raw.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let arr = crate::jdk::arr(&mut vm, "B", raw.iter().map(|b| V::I32(*b as i8 as i32)).collect());
         let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
         let bc = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, arr]);
         assert!(bc.is_ok(), "bais");
@@ -71157,7 +71157,7 @@ mod mdhex_probe_tests {
         let gi = crate::jdk::call(&mut vm, MD, "getInstance", "(Ljava/lang/String;)Ljava/security/MessageDigest;", &[algo]);
         let md = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))) };
         // "abc" bytes
-        let data = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0x61), V::I32(0x62), V::I32(0x63)]);
+        let data = crate::jdk::arr(&mut vm, "B", vec![V::I32(0x61), V::I32(0x62), V::I32(0x63)]);
         let _ = crate::jdk::call(&mut vm, MD, "update", "([B)V", &[md, data]);
         let dg = crate::jdk::call(&mut vm, MD, "digest", "()[B", &[md]);
         match dg {
@@ -71206,7 +71206,7 @@ mod digestmd5_probe_tests {
             let a = crate::jdk::jstr(&mut vm, algo);
             let gi = crate::jdk::call(&mut vm, MD, "getInstance", "(Ljava/lang/String;)Ljava/security/MessageDigest;", &[a]);
             let md = match gi { Ok(Some(Some(v))) => v, other => panic!("{algo} unresolved — non-vacuous: {}", matches!(other, Err(_))) };
-            let data = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0x61), V::I32(0x62), V::I32(0x63)]);
+            let data = crate::jdk::arr(&mut vm, "B", vec![V::I32(0x61), V::I32(0x62), V::I32(0x63)]);
             let dg = crate::jdk::call(&mut vm, MD, "digest", "([B)[B", &[md, data]);
             match dg {
                 Ok(Some(Some(v))) => {
@@ -71262,7 +71262,7 @@ mod base64url_probe_tests {
         for round in 0..10 {
             let n = (rnd() % 30 + 1) as usize;
             let data: Vec<u8> = (0..n).map(|_| (rnd() % 256) as u8).collect();
-            let arr = crate::jdk::arr(&mut vm, "[B", data.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+            let arr = crate::jdk::arr(&mut vm, "B", data.iter().map(|b| V::I32(*b as i8 as i32)).collect());
             let er = crate::jdk::call(&mut vm, B64E, "encodeToString", "([B)Ljava/lang/String;", &[enc, arr]);
             match er {
                 Ok(Some(Some(v))) => {
@@ -71318,21 +71318,21 @@ mod cipherrt_probe_tests {
         let gi = crate::jdk::call(&mut vm, CI, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[xform]);
         let cipher = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))) };
         // 16-byte zero key
-        let kb = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0); 16]);
+        let kb = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 16]);
         let ks = crate::jdk::host(&mut vm, SK, crate::value::HostState::Empty);
         let alg = crate::jdk::jstr(&mut vm, "AES");
         let kc = crate::jdk::call(&mut vm, SK, "<init>", "([BLjava/lang/String;)V", &[ks, kb, alg]);
         assert!(kc.is_ok(), "keyspec");
         // iv
         const IVS: &str = "Ljavax/crypto/spec/IvParameterSpec;";
-        let ivb = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0); 16]);
+        let ivb = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 16]);
         let iv = crate::jdk::host(&mut vm, IVS, crate::value::HostState::Empty);
         let _ = crate::jdk::call(&mut vm, IVS, "<init>", "([B)V", &[iv, ivb]);
         // init encrypt mode=1
         let ini = crate::jdk::call(&mut vm, CI, "init", "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V", &[cipher, V::I32(1), ks, iv]);
         assert!(ini.is_ok(), "init encrypt");
         let pt: Vec<u8> = b"sixteen bytes!!.".to_vec();
-        let pta = crate::jdk::arr(&mut vm, "[B", pt.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let pta = crate::jdk::arr(&mut vm, "B", pt.iter().map(|b| V::I32(*b as i8 as i32)).collect());
         let df = crate::jdk::call(&mut vm, CI, "doFinal", "([B)[B", &[cipher, pta]);
         match df {
             Ok(Some(Some(v))) => {
@@ -71350,16 +71350,16 @@ mod cipherrt_probe_tests {
                 // decrypt
                 let gi2 = crate::jdk::call(&mut vm, CI, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[xform]);
                 let c2 = match gi2 { Ok(Some(Some(v))) => v, other => panic!("getInstance2 — non-vacuous: {}", matches!(other, Err(_))) };
-                let kb2 = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0); 16]);
+                let kb2 = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 16]);
                 let ks2 = crate::jdk::host(&mut vm, SK, crate::value::HostState::Empty);
                 let alg2 = crate::jdk::jstr(&mut vm, "AES");
                 let _ = crate::jdk::call(&mut vm, SK, "<init>", "([BLjava/lang/String;)V", &[ks2, kb2, alg2]);
-                let ivb2 = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0); 16]);
+                let ivb2 = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 16]);
                 let iv2 = crate::jdk::host(&mut vm, IVS, crate::value::HostState::Empty);
                 let _ = crate::jdk::call(&mut vm, IVS, "<init>", "([B)V", &[iv2, ivb2]);
                 let ini2 = crate::jdk::call(&mut vm, CI, "init", "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V", &[c2, V::I32(2), ks2, iv2]);
                 assert!(ini2.is_ok(), "init decrypt");
-                let cta = crate::jdk::arr(&mut vm, "[B", ct.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+                let cta = crate::jdk::arr(&mut vm, "B", ct.iter().map(|b| V::I32(*b as i8 as i32)).collect());
                 let df2 = crate::jdk::call(&mut vm, CI, "doFinal", "([B)[B", &[c2, cta]);
                 match df2 {
                     Ok(Some(Some(v2))) => {
@@ -71379,5 +71379,91 @@ mod cipherrt_probe_tests {
             }
             other => panic!("doFinal unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
+    }
+}
+
+#[cfg(test)]
+mod fileio_probe_tests {
+
+    /// FileOutputStream/FileInputStream oracle: bytes written through
+    /// one end read back through the other — the raw file channel
+    /// beneath every abstraction.
+    #[test]
+    fn probe_file_stream_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FOS: &str = "Ljava/io/FileOutputStream;";
+        const FIS: &str = "Ljava/io/FileInputStream;";
+        let tmp = std::env::temp_dir().join(format!("ovelo-fileio-{}.bin", std::process::id()));
+        let path = crate::jdk::jstr(&mut vm, tmp.to_str().unwrap());
+        let fos = crate::jdk::host(&mut vm, FOS, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, FOS, "<init>", "(Ljava/lang/String;)V", &[fos, path]);
+        assert!(cr.is_ok(), "fos constructs");
+        let payload: Vec<u8> = vec![0xDE, 0xAD, 0xBE, 0xEF, 0x01];
+        let arr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let w = crate::jdk::call(&mut vm, FOS, "write", "([B)V", &[fos, arr]);
+        assert!(w.is_ok(), "write");
+        let _ = crate::jdk::call(&mut vm, FOS, "close", "()V", &[fos]);
+        let fis = crate::jdk::host(&mut vm, FIS, crate::value::HostState::Empty);
+        let path2 = crate::jdk::jstr(&mut vm, tmp.to_str().unwrap());
+        let cr2 = crate::jdk::call(&mut vm, FIS, "<init>", "(Ljava/lang/String;)V", &[fis, path2]);
+        assert!(cr2.is_ok(), "fis constructs");
+        let mut got = Vec::new();
+        loop {
+            let r = crate::jdk::call(&mut vm, FIS, "read", "()I", &[fis]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let b = crate::jdk::i32v(v);
+                    if b < 0 { break; }
+                    got.push(b as u8);
+                }
+                _ => break,
+            }
+            if got.len() > 16 { break; }
+        }
+        assert_eq!(got, payload, "file roundtrip exact");
+        let _ = std::fs::remove_file(&tmp);
+    }
+}
+
+#[cfg(test)]
+mod fileio_dbg_probe_tests {
+
+    #[test]
+    fn probe_file_write_disk_bytes() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const FOS: &str = "Ljava/io/FileOutputStream;";
+        let tmp = std::env::temp_dir().join(format!("ovelo-filedbg-{}.bin", std::process::id()));
+        let path = crate::jdk::jstr(&mut vm, tmp.to_str().unwrap());
+        let fos = crate::jdk::host(&mut vm, FOS, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, FOS, "<init>", "(Ljava/lang/String;)V", &[fos, path]);
+        assert!(cr.is_ok(), "fos constructs");
+        let payload: Vec<u8> = vec![0xDE, 0xAD, 0x01];
+        let arr = crate::jdk::arr(&mut vm, "B", payload.iter().map(|b| V::I32(*b as i8 as i32)).collect());
+        let w = crate::jdk::call(&mut vm, FOS, "write", "([B)V", &[fos, arr]);
+        assert!(w.is_ok(), "write");
+        let _ = crate::jdk::call(&mut vm, FOS, "close", "()V", &[fos]);
+        let ondisk = std::fs::read(&tmp).unwrap_or_default();
+        println!("ONDISK: {:02x?}", ondisk);
+        let _ = std::fs::remove_file(&tmp);
     }
 }
