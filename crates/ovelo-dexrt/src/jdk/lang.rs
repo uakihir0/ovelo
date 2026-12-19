@@ -34259,3 +34259,64 @@ mod hexfloat_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod parsenum_matrix_probe_tests {
+
+    /// Numeric parse oracle matrix: java's parseDouble accepts type
+    /// suffixes and signed specials; parseLong rejects whitespace and
+    /// empty exactly like java.
+    #[test]
+    fn probe_numeric_parse_matrix() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/lang/Double;";
+        const L: &str = "Ljava/lang/Long;";
+        let pd = |vm: &mut crate::Vm, t: &str| {
+            let j = crate::jdk::jstr(vm, t);
+            crate::jdk::call(vm, D, "parseDouble", "(Ljava/lang/String;)D", &[j])
+        };
+        // suffix forms parse
+        for (t, want) in [("2.5d", 2.5f64), ("2.5f", 2.5), ("+1.5", 1.5), ("NaN", f64::NAN), ("Infinity", f64::INFINITY)] {
+            match pd(&mut vm, t) {
+                Ok(Some(Some(v))) => {
+                    let x = crate::jdk::f64v(v);
+                    if want.is_nan() {
+                        assert!(x.is_nan(), "{t} parses NaN");
+                    } else if want.is_infinite() {
+                        assert!(x.is_infinite() && x.is_sign_positive() == want.is_sign_positive(), "{t} parses infinite");
+                    } else {
+                        assert!((x - want).abs() < 1e-9, "{t} = {want}, got {x}");
+                    }
+                }
+                other => panic!("{t} parse failed — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        // whitespace-wrapped double is REJECTED by parseDouble? — java:
+        // parseDouble trims whitespace! (" 1.5 " parses). verify either contract
+        let ws = pd(&mut vm, " 2.5 ");
+        match ws {
+            Ok(Some(Some(v))) => {
+                let x = crate::jdk::f64v(v);
+                assert!((x - 2.5).abs() < 1e-9, "whitespace-trimmed parses per java");
+            }
+            _ => panic!("java Double.parseDouble trims whitespace — must parse"),
+        }
+        // empty string throws NumberFormatException
+        let e = pd(&mut vm, "");
+        assert!(e.is_err(), "empty string throws — non-vacuous");
+        // parseLong rejects whitespace entirely
+        let lj = crate::jdk::jstr(&mut vm, " 42");
+        let rl = crate::jdk::call(&mut vm, L, "parseLong", "(Ljava/lang/String;)J", &[lj]);
+        assert!(rl.is_err(), "parseLong rejects whitespace-padded input — non-vacuous");
+    }
+}
