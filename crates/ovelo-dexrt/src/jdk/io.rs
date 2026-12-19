@@ -32796,6 +32796,30 @@ fn cert_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Option<Option<
                 None => Some(Some(V::Ref(0))),
             }
         }
+        (_, "getPrivateExponent") => {
+            // RSAPrivateKey introspection: the key bytes are PKCS#8 —
+            // the existing walker extracts (n, d).
+            let bytes = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Key { bytes, .. },
+                        ..
+                    }) => bytes.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            match pkcs8_rsa_private_key(&bytes) {
+                Some((_, d)) => Some(Some(bigint_mint(vm, &{
+                    let mut x = d.as_slice();
+                    while x.len() > 1 && x[0] == 0 {
+                        x = &x[1..];
+                    }
+                    x.to_vec()
+                }))),
+                None => Some(Some(V::Ref(0))),
+            }
+        }
         (_, "getModulus") | (_, "getPublicExponent") => {
             // RSA/EC key introspection (deferred-item close): jwt JWK
             // construction reads modulus/exponent off the key object.
@@ -73062,6 +73086,58 @@ mod ecintro_probe_tests {
                 }
             }
             other => panic!("getW unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod rsapriv_probe_tests {
+
+    /// RSA private exponent introspection: getPrivateExponent answers a
+    /// positive 2048-bit-ish integer consistent with the key.
+    #[test]
+    fn probe_rsa_private_exponent() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const KPG: &str = "Ljava/security/KeyPairGenerator;";
+        let algo = crate::jdk::jstr(&mut vm, "RSA");
+        let gi = crate::jdk::call(&mut vm, KPG, "getInstance", "(Ljava/lang/String;)Ljava/security/KeyPairGenerator;", &[algo]);
+        let kpg = match gi {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("kpg unresolved"),
+        };
+        let _ = crate::jdk::call(&mut vm, KPG, "initialize", "(I)V", &[kpg, V::I32(2048)]);
+        let kp = match crate::jdk::call(&mut vm, KPG, "generateKeyPair", "()Ljava/security/KeyPair;", &[kpg]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("genkeypair unresolved"),
+        };
+        let privk = match crate::jdk::call(&mut vm, "Ljava/security/KeyPair;", "getPrivate", "()Ljava/security/PrivateKey;", &[kp]) {
+            Ok(Some(Some(v))) => v,
+            _ => panic!("getPrivate unresolved"),
+        };
+        const RSAPRIV: &str = "Ljava/security/interfaces/RSAPrivateKey;";
+        let gd = crate::jdk::call(&mut vm, RSAPRIV, "getPrivateExponent", "()Ljava/math/BigInteger;", &[privk]);
+        match gd {
+            Ok(Some(Some(v))) => {
+                let bl = crate::jdk::call(&mut vm, "Ljava/math/BigInteger;", "bitLength", "()I", &[v]);
+                match bl {
+                    Ok(Some(Some(bv))) => {
+                        let n = crate::jdk::i32v(bv);
+                        assert!(n > 2000, "private exponent ~2048 bits, got {n} — non-vacuous");
+                    }
+                    _ => panic!("bitLength unresolved"),
+                }
+            }
+            other => panic!("getPrivateExponent unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }
