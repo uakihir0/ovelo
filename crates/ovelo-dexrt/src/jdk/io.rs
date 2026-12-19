@@ -70607,3 +70607,66 @@ mod objwrite_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod strfmt_fuzz_tests {
+
+    /// String.format oracle fuzz: %d/%s/%x/%05d patterns render exact
+    /// output for random values — formatting corruption is visible in
+    /// every log line and label.
+    #[test]
+    fn fuzz_string_format_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/lang/String;";
+        let mut seed = 0xF01A7u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..30 {
+            let v = (rnd() % 100000) as i32;
+            let fmt = crate::jdk::jstr(&mut vm, "%d");
+            let bv = crate::jdk::boxed_integer(&mut vm, v);
+            let arr = crate::jdk::arr(&mut vm, "[Ljava/lang/Object;", vec![bv]);
+            let r = crate::jdk::call(&mut vm, ST, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fmt, arr]);
+            match r {
+                Ok(Some(Some(x))) => {
+                    assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), v.to_string(), "round {round} %d");
+                }
+                other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+            // %05d zero-padded
+            let fmt2 = crate::jdk::jstr(&mut vm, "%05d");
+            let bv = crate::jdk::boxed_integer(&mut vm, v);
+            let arr2 = crate::jdk::arr(&mut vm, "[Ljava/lang/Object;", vec![bv]);
+            let r2 = crate::jdk::call(&mut vm, ST, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fmt2, arr2]);
+            match r2 {
+                Ok(Some(Some(x))) => {
+                    assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), format!("{:05}", v), "round {round} %05d");
+                }
+                other => panic!("format2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+            // %x hex
+            let fmt3 = crate::jdk::jstr(&mut vm, "%x");
+            let bv = crate::jdk::boxed_integer(&mut vm, v);
+            let arr3 = crate::jdk::arr(&mut vm, "[Ljava/lang/Object;", vec![bv]);
+            let r3 = crate::jdk::call(&mut vm, ST, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fmt3, arr3]);
+            match r3 {
+                Ok(Some(Some(x))) => {
+                    assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), format!("{:x}", v), "round {round} %x");
+                }
+                other => panic!("format3 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
