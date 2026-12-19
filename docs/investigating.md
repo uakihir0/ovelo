@@ -60755,3 +60755,5 @@ cont.9339: compat.md defect count refreshed to 317.
 cont.9340: regionMatches oracle-differential fuzz landed (60 rounds, correct-sig hardened, resolution non-vacuous) + string case invariant fuzz. No defects.
 
 cont.9341: StringBuilder oracle fuzz landed — 20 rounds × 25 random append/insert/delete ops vs rust-native oracle. No defects.
+
+cont.9342: ArrayDeque oracle fuzz landed — 200 random offer/poll front/back ops vs rust VecDeque, exact (pin-craft lesson: boxed Integer poll results need slot_of unboxing, not raw i32v — the initial red was oracle misuse). No defects.

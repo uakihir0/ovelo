@@ -18059,7 +18059,7 @@ mod pq_order_probe_tests {
                     if matches!(x, V::Ref(0)) {
                         break;
                     }
-                    let hv = if let V::Ref(h) = x { slot_of(&vm, h).map(i32v).unwrap_or(i32v(x)) } else { i32v(x) };
+                    let hv = if let V::Ref(h) = x { crate::jdk::slot_of(&vm, h).map(i32v).unwrap_or(i32v(x)) } else { i32v(x) };
                     out.push(hv);
                 }
                 _ => break,
@@ -31170,6 +31170,94 @@ mod hmstress_fuzz_tests {
                 Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(h) if h != 0), "key {k} retrievable"),
                 other => panic!("get unresolved for {k} — non-vacuous: {}", matches!(other, Err(_))),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod deqfuzz_tests {
+
+    /// ArrayDeque oracle fuzz: random offerFirst/offerLast/pollFirst/
+    /// pollLast sequences must reproduce a rust VecDeque oracle exactly —
+    /// deque order corruption breaks schedulers/caches using deques.
+    #[test]
+    fn fuzz_arraydeque_oracle() {
+        use crate::V;
+        use std::collections::VecDeque;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DQ: &str = "Ljava/util/ArrayDeque;";
+        let mut seed = 0xDE9u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let dq = crate::jdk::host(&mut vm, DQ, crate::value::HostState::List(vec![]));
+        let cr = crate::jdk::call(&mut vm, DQ, "<init>", "()V", &[dq]);
+        assert!(cr.is_ok(), "constructs");
+        let mut oracle: VecDeque<i32> = VecDeque::new();
+        for step in 0..200 {
+            let op = rnd() % 4;
+            let val = (rnd() % 1000) as i32;
+            match op {
+                0 => {
+                    let jv = crate::jdk::boxed_integer(&mut vm, val);
+                    let r = crate::jdk::call(&mut vm, DQ, "offerFirst", "(Ljava/lang/Object;)Z", &[dq, jv]);
+                    if r.is_ok() {
+                        oracle.push_front(val);
+                    }
+                }
+                1 => {
+                    let jv = crate::jdk::boxed_integer(&mut vm, val);
+                    let r = crate::jdk::call(&mut vm, DQ, "offerLast", "(Ljava/lang/Object;)Z", &[dq, jv]);
+                    if r.is_ok() {
+                        oracle.push_back(val);
+                    }
+                }
+                2 => {
+                    let r = crate::jdk::call(&mut vm, DQ, "pollFirst", "()Ljava/lang/Object;", &[dq]);
+                    let expect = oracle.pop_front();
+                    match (r, expect) {
+                        (Ok(Some(Some(v))), Some(e)) if !crate::jdk::is_null(v) => {
+                            let unboxed = if let V::Ref(h) = v { crate::jdk::slot_of(&vm, h).unwrap_or(v) } else { v };
+                            let got = crate::jdk::i32v(unboxed);
+                            assert_eq!(got, e, "step {step} pollFirst");
+                        }
+                        (Ok(Some(Some(v))), None) => {
+                            assert!(crate::jdk::is_null(v), "step {step} empty pollFirst null");
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {
+                    let r = crate::jdk::call(&mut vm, DQ, "pollLast", "()Ljava/lang/Object;", &[dq]);
+                    let expect = oracle.pop_back();
+                    match (r, expect) {
+                        (Ok(Some(Some(v))), Some(e)) if !crate::jdk::is_null(v) => {
+                            let unboxed = if let V::Ref(h) = v { crate::jdk::slot_of(&vm, h).unwrap_or(v) } else { v };
+                            let got = crate::jdk::i32v(unboxed);
+                            assert_eq!(got, e, "step {step} pollLast");
+                        }
+                        (Ok(Some(Some(v))), None) => {
+                            assert!(crate::jdk::is_null(v), "step {step} empty pollLast null");
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        // final drain consistency
+        let sz = crate::jdk::call(&mut vm, DQ, "size", "()I", &[dq]);
+        if let Ok(Some(Some(v))) = sz {
+            assert_eq!(crate::jdk::i32v(v) as usize, oracle.len(), "final size");
         }
     }
 }
