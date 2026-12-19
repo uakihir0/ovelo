@@ -70229,3 +70229,109 @@ mod bbpos_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ziprt_fuzz_tests {
+
+    /// ZipOutputStream→ZipInputStream roundtrip fuzz: random entries
+    /// with random payloads write then read back exactly — archive
+    /// corruption destroys asset pipelines and backup features.
+    #[test]
+    fn fuzz_zip_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ZOS: &str = "Ljava/util/zip/ZipOutputStream;";
+        const ZIS: &str = "Ljava/util/zip/ZipInputStream;";
+        const ZE: &str = "Ljava/util/zip/ZipEntry;";
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const BAIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let mut seed = 0x2190u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        // build entries
+        let n_entries = 3;
+        let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+        for e in 0..n_entries {
+            let n = (rnd() % 40 + 1) as usize;
+            let data: Vec<u8> = (0..n).map(|_| (rnd() % 256) as u8).collect();
+            entries.push((format!("entry{e}.bin"), data));
+        }
+        // write
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let _ = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        let zos = crate::jdk::host(&mut vm, ZOS, crate::value::HostState::Empty);
+        let zc = crate::jdk::call(&mut vm, ZOS, "<init>", "(Ljava/io/OutputStream;)V", &[zos, baos]);
+        assert!(zc.is_ok(), "zos constructs");
+        for (name, data) in &entries {
+            let jn = crate::jdk::jstr(&mut vm, name);
+            let ze = crate::jdk::host(&mut vm, ZE, crate::value::HostState::Empty);
+            let zec = crate::jdk::call(&mut vm, ZE, "<init>", "(Ljava/lang/String;)V", &[ze, jn]);
+            assert!(zec.is_ok(), "entry constructs");
+            let pe = crate::jdk::call(&mut vm, ZOS, "putNextEntry", "(Ljava/util/zip/ZipEntry;)V", &[zos, ze]);
+            assert!(pe.is_ok(), "putNextEntry");
+            let arr = crate::jdk::arr(&mut vm, "[B", data.iter().map(|b| V::I32(*b as i32)).collect());
+            let w = crate::jdk::call(&mut vm, ZOS, "write", "([BII)V", &[zos, arr, V::I32(0), V::I32(data.len() as i32)]);
+            assert!(w.is_ok(), "write");
+            let ce = crate::jdk::call(&mut vm, ZOS, "closeEntry", "()V", &[zos]);
+            assert!(ce.is_ok(), "closeEntry");
+        }
+        let cl = crate::jdk::call(&mut vm, ZOS, "close", "()V", &[zos]);
+        assert!(cl.is_ok(), "close");
+        // read back
+        let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        let blob = match tb { Ok(Some(Some(v))) => v, other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
+        let bc = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, blob]);
+        assert!(bc.is_ok(), "bais");
+        let zis = crate::jdk::host(&mut vm, ZIS, crate::value::HostState::Empty);
+        let zic = crate::jdk::call(&mut vm, ZIS, "<init>", "(Ljava/io/InputStream;)V", &[zis, bais]);
+        assert!(zic.is_ok(), "zis constructs");
+        let mut read_entries: Vec<(String, Vec<u8>)> = Vec::new();
+        for _ in 0..n_entries + 2 {
+            let gn = crate::jdk::call(&mut vm, ZIS, "getNextEntry", "()Ljava/util/zip/ZipEntry;", &[zis]);
+            match gn {
+                Ok(Some(Some(v))) if !crate::jdk::is_null(v) => {
+                    let gnm = crate::jdk::call(&mut vm, ZE, "getName", "()Ljava/lang/String;", &[v]);
+                    let nm = match gnm { Ok(Some(Some(x))) => crate::jdk::sv(&vm, x).unwrap_or_default(), _ => break };
+                    // read bytes until -1
+                    let mut got: Vec<u8> = Vec::new();
+                    let buf = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0); 256]);
+                    loop {
+                        let rr = crate::jdk::call(&mut vm, ZIS, "read", "([BII)I", &[zis, buf, V::I32(0), V::I32(256)]);
+                        match rr {
+                            Ok(Some(Some(rv))) => {
+                                let n = crate::jdk::i32v(rv);
+                                if n <= 0 { break; }
+                                if let Some(crate::Obj::Array { data: dd, .. }) = vm.heap.get(if let V::Ref(h) = buf { h } else { 0 }) {
+                                    for i in 0..n as usize {
+                                        got.push(crate::jdk::i32v(dd[i]) as u8);
+                                    }
+                                }
+                                if got.len() > 4096 { break; }
+                            }
+                            _ => break,
+                        }
+                    }
+                    read_entries.push((nm, got));
+                }
+                _ => break,
+            }
+        }
+        assert_eq!(read_entries.len(), entries.len(), "entry count roundtrips");
+        for (i, (nm, data)) in entries.iter().enumerate() {
+            assert_eq!(&read_entries[i].0, nm, "entry {i} name");
+            assert_eq!(&read_entries[i].1, data, "entry {i} payload");
+        }
+    }
+}

@@ -60802,3 +60802,5 @@ cont.9355: ByteBuffer position/flip oracle fuzz landed (20 rounds × 15 put-posi
 cont.9356: TreeSet first/last ordering verified.
 
 cont.9357: MessageFormat out-of-order indexed substitution verified.
+
+cont.9358: zip output→input roundtrip fuzz landed (3 entries random payloads, names+bytes exact). No defects.
