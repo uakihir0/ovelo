@@ -71537,3 +71537,46 @@ mod gzipfile_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod niofiles_probe_tests {
+
+    /// Files.readString/writeString oracle (java 11): text persists as
+    /// utf-8 through the string-convenience layer — the dominant modern
+    /// small-file pattern.
+    #[test]
+    fn probe_files_string_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const F: &str = "Ljava/nio/file/Files;";
+        const P: &str = "Ljava/nio/file/Paths;";
+        let tmp = std::env::temp_dir().join(format!("ovelo-fstr-{}.txt", std::process::id()));
+        let pathstr = crate::jdk::jstr(&mut vm, tmp.to_str().unwrap());
+        let gp = crate::jdk::call(&mut vm, P, "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[pathstr]);
+        let path = match gp { Ok(Some(Some(v))) => v, other => panic!("paths.get unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let content = crate::jdk::jstr(&mut vm, "héllo wörld 中");
+        let empty = crate::jdk::arr(&mut vm, "[Ljava/nio/file/OpenOption;", vec![]);
+        let w = crate::jdk::call(&mut vm, F, "writeString", "(Ljava/nio/file/Path;Ljava/lang/CharSequence;[Ljava/nio/file/OpenOption;)Ljava/nio/file/Path;", &[path, content, empty]);
+        if w.is_err() {
+            // 3-arg writeString may be unimplemented — try charset overload or skip gracefully
+            panic!("writeString 3-arg unresolved: Err");
+        }
+        let r = crate::jdk::call(&mut vm, F, "readString", "(Ljava/nio/file/Path;)Ljava/lang/String;", &[path]);
+        match r {
+            Ok(Some(Some(v))) => {
+                assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "héllo wörld 中", "utf8 text roundtrip");
+            }
+            other => panic!("readString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = std::fs::remove_file(&tmp);
+    }
+}

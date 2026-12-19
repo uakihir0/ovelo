@@ -60967,3 +60967,5 @@ cont.9421 — app 290 dudeofx.eval VERIFIED: typed "2+3*4" → output "14.0" exa
 cont.9422: GZIP file roundtrip fuzz landed (4 rounds random payloads). No defects.
 
 cont.9423: LocalTime clock-wrap arithmetic verified (pre-existing coverage).
+
+cont.9424: Files.writeString/readString utf-8 roundtrip verified (non-ascii + CJK exact).
