@@ -69910,3 +69910,51 @@ mod pwflush_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pathres_probe_tests {
+
+    /// Path.resolve oracle: resolving an ABSOLUTE other-path replaces
+    /// the receiver wholesale — the base is discarded like java does.
+    #[test]
+    fn probe_path_resolve_absolute_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/nio/file/Paths;";
+        const PT: &str = "Ljava/nio/file/Path;";
+        let base = crate::jdk::jstr(&mut vm, "/a/b");
+        let g = crate::jdk::call(&mut vm, P, "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[base]);
+        let bp = match g {
+            Ok(Some(Some(v))) => v,
+            other => panic!("paths.get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let abs = crate::jdk::jstr(&mut vm, "/x/y");
+        let g2 = crate::jdk::call(&mut vm, P, "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[abs]);
+        let ap = match g2 {
+            Ok(Some(Some(v))) => v,
+            other => panic!("paths.get2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        };
+        let r = crate::jdk::call(&mut vm, PT, "resolve", "(Ljava/nio/file/Path;)Ljava/nio/file/Path;", &[bp, ap]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let ts = crate::jdk::call(&mut vm, PT, "toString", "()Ljava/lang/String;", &[v]);
+                if let Ok(Some(Some(tv))) = ts {
+                    let got = crate::jdk::sv(&vm, tv).unwrap_or_default();
+                    assert_eq!(got, "/x/y", "absolute other replaces base");
+                } else {
+                    panic!("tostring unresolved");
+                }
+            }
+            other => panic!("resolve unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
