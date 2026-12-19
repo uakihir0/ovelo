@@ -33247,12 +33247,12 @@ mod regionm_fuzz_tests {
         };
         let pool = b"abcdefgh";
         for round in 0..60 {
-            let mk = |vm: &mut crate::Vm, n: usize| -> (V, String) {
-                let t: String = (0..n).map(|_| pool[(rnd() as usize) % pool.len()] as char).collect();
-                (crate::jdk::jstr(vm, &t), t)
-            };
-            let (ha, ta) = mk(&mut vm, (rnd() % 10 + 4) as usize);
-            let (hb, tb) = mk(&mut vm, (rnd() % 10 + 4) as usize);
+            let na = (rnd() % 10 + 4) as usize;
+            let ta: String = (0..na).map(|_| pool[(rnd() as usize) % pool.len()] as char).collect();
+            let nb = (rnd() % 10 + 4) as usize;
+            let tb: String = (0..nb).map(|_| pool[(rnd() as usize) % pool.len()] as char).collect();
+            let ha = crate::jdk::jstr(&mut vm, &ta);
+            let hb = crate::jdk::jstr(&mut vm, &tb);
             let toff = (rnd() as usize) % 3;
             let ooff = (rnd() as usize) % 3;
             let len = (rnd() % 4 + 1) as usize;
