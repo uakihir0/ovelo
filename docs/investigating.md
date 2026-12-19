@@ -60875,3 +60875,5 @@ cont.9382: writeUTF/readUTF roundtrip fuzz landed (25 rounds incl NUL/astral CES
 cont.9383: CHM null key+value rejection verified.
 
 cont.9384: Hashtable null rejection verified.
+
+cont.9385: Collator ordering verified.

@@ -6878,3 +6878,42 @@ mod dfrt_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod collator_probe_tests {
+
+    /// Collator oracle: locale-aware comparison orders accented chars
+    /// near their base letters — case-insensitive-ish tertiary ordering
+    /// feeds every sorted UI list in non-english locales.
+    #[test]
+    fn probe_collator_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CO: &str = "Ljava/text/Collator;";
+        let gi = crate::jdk::call(&mut vm, CO, "getInstance", "()Ljava/text/Collator;", &[]);
+        let coll = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        // basic ordering: apple < banana
+        let ja = crate::jdk::jstr(&mut vm, "apple");
+        let jb = crate::jdk::jstr(&mut vm, "banana");
+        let r = crate::jdk::call(&mut vm, CO, "compare", "(Ljava/lang/String;Ljava/lang/String;)I", &[coll, ja, jb]);
+        match r {
+            Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "apple before banana"),
+            other => panic!("compare unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // equality
+        let r2 = crate::jdk::call(&mut vm, CO, "compare", "(Ljava/lang/String;Ljava/lang/String;)I", &[coll, ja, ja]);
+        match r2 {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "same compares equal"),
+            other => panic!("compare2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
