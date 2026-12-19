@@ -70549,3 +70549,61 @@ mod utf8dec_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod objwrite_probe_tests {
+
+    /// DataOutput writeUTF modified-utf8 oracle fuzz: random strings
+    /// roundtrip through writeUTF→readUTF exactly — including NUL and
+    /// astral chars, the CESU-8 edge cases.
+    #[test]
+    fn fuzz_writeutf_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const DOS: &str = "Ljava/io/DataOutputStream;";
+        const DIS: &str = "Ljava/io/DataInputStream;";
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        const BAIS: &str = "Ljava/io/ByteArrayInputStream;";
+        let mut seed = 0x0F88u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let pool: Vec<char> = ('a'..='z').chain(['\0', 'é', '日', '\u{1F600}']).collect();
+        for round in 0..25 {
+            let n = (rnd() % 6 + 1) as usize;
+            let text: String = (0..n).map(|_| pool[(rnd() as usize) % pool.len()]).collect();
+            let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+            let _ = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+            let dos = crate::jdk::host(&mut vm, DOS, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, DOS, "<init>", "(Ljava/io/OutputStream;)V", &[dos, baos]);
+            let jt = crate::jdk::jstr(&mut vm, &text);
+            let w = crate::jdk::call(&mut vm, DOS, "writeUTF", "(Ljava/lang/String;)V", &[dos, jt]);
+            assert!(w.is_ok(), "writeUTF");
+            let _ = crate::jdk::call(&mut vm, DOS, "flush", "()V", &[dos]);
+            let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+            let blob = match tb { Ok(Some(Some(v))) => v, other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, blob]);
+            let dis = crate::jdk::host(&mut vm, DIS, crate::value::HostState::Empty);
+            let _ = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bais]);
+            let r = crate::jdk::call(&mut vm, DIS, "readUTF", "()Ljava/lang/String;", &[dis]);
+            match r {
+                Ok(Some(Some(v))) => {
+                    let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                    assert_eq!(got, text, "round {round} utf roundtrip of {text:?}");
+                }
+                other => panic!("readUTF unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
