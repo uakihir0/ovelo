@@ -70039,3 +70039,69 @@ mod pushback_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bytearray_fuzz_tests {
+
+    /// ByteArrayOutputStream oracle fuzz: random write sequences
+    /// accumulate exactly; toByteArray after reset is empty — byte
+    /// accumulation is the backbone of serialization/imaging paths.
+    #[test]
+    fn fuzz_baos_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        let mut seed = 0xBA05u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let cr = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        assert!(cr.is_ok(), "constructs");
+        let mut oracle: Vec<u8> = Vec::new();
+        for _step in 0..40 {
+            let n = (rnd() % 12 + 1) as usize;
+            let chunk: Vec<u8> = (0..n).map(|_| (rnd() % 256) as u8).collect();
+            let arr = crate::jdk::arr(&mut vm, "[B", chunk.iter().map(|b| V::I32(*b as i32)).collect());
+            let w = crate::jdk::call(&mut vm, BAOS, "write", "([BII)V", &[baos, arr, V::I32(0), V::I32(n as i32)]);
+            if w.is_ok() {
+                oracle.extend_from_slice(&chunk);
+            }
+        }
+        let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        match tb {
+            Ok(Some(Some(v))) => {
+                let got: Vec<i32> = if let V::Ref(ah) = v {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                        data.iter().map(|e| crate::jdk::i32v(*e)).collect()
+                    } else {
+                        vec![]
+                    }
+                } else {
+                    vec![]
+                };
+                let gotu: Vec<u8> = got.iter().map(|x| *x as u8).collect();
+                assert_eq!(gotu, oracle, "accumulated bytes exact");
+            }
+            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // reset empties
+        let rs = crate::jdk::call(&mut vm, BAOS, "reset", "()V", &[baos]);
+        assert!(rs.is_ok(), "reset resolves");
+        let sz = crate::jdk::call(&mut vm, BAOS, "size", "()I", &[baos]);
+        match sz {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "reset empties"),
+            other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
