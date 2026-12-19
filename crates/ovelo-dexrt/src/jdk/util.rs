@@ -10467,3 +10467,50 @@ mod sjprobe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod rdfuzz_tests {
+
+    /// java.util.Random oracle fuzz: same-seed streams must be identical
+    /// across two independent instances (determinism contract), and
+    /// nextInt(bound) stays in [0, bound) — the LCG implementation
+    /// detail pins exist, but the stream determinism is the app-facing
+    /// contract games/simulations rely on.
+    #[test]
+    fn fuzz_random_determinism() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RD: &str = "Ljava/util/Random;";
+        for seed in [0i64, 42, 123456789] {
+            let mk = |vm: &mut crate::Vm| {
+                let r = crate::jdk::host(vm, RD, crate::value::HostState::Empty);
+                let c = crate::jdk::call(vm, RD, "<init>", "(J)V", &[r, V::I64(seed)]);
+                assert!(c.is_ok(), "constructs");
+                r
+            };
+            let r1 = mk(&mut vm);
+            let r2 = mk(&mut vm);
+            for step in 0..50 {
+                let n1 = crate::jdk::call(&mut vm, RD, "nextInt", "(I)I", &[r1, V::I32(997)]);
+                let n2 = crate::jdk::call(&mut vm, RD, "nextInt", "(I)I", &[r2, V::I32(997)]);
+                match (n1, n2) {
+                    (Ok(Some(Some(a))), Ok(Some(Some(b)))) => {
+                        let (va, vb) = (crate::jdk::i32v(a), crate::jdk::i32v(b));
+                        assert_eq!(va, vb, "seed {seed} step {step} deterministic");
+                        assert!(va >= 0 && va < 997, "seed {seed} step {step} bounded");
+                    }
+                    _ => panic!("nextInt unresolved — non-vacuous"),
+                }
+            }
+        }
+    }
+}
