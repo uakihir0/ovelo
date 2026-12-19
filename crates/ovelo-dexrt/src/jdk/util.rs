@@ -10575,3 +10575,72 @@ mod b64rt_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod hmiter_fuzz_tests {
+
+    /// HashMap entrySet iteration oracle fuzz: every inserted key
+    /// appears EXACTLY once across iteration — iteration order may be
+    /// anything, but duplication/omission corrupts serialization.
+    #[test]
+    fn fuzz_hashmap_iteration_completeness() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HM: &str = "Ljava/util/HashMap;";
+        let mut seed = 0x117Eu64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..15 {
+            let hm = crate::jdk::host(&mut vm, HM, crate::value::HostState::Map(vec![]));
+            let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[hm]);
+            let n = (rnd() % 25 + 5) as usize;
+            let mut keys = Vec::new();
+            for i in 0..n {
+                let k = format!("rk{round}x{i}");
+                let jk = crate::jdk::jstr(&mut vm, &k);
+                let vv = crate::jdk::jstr(&mut vm, "v");
+                let _ = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[hm, jk, vv]);
+                keys.push(k);
+            }
+            // iterate keySet
+            let ks = crate::jdk::call(&mut vm, HM, "keySet", "()Ljava/util/Set;", &[hm]);
+            let set = match ks { Ok(Some(Some(v))) => v, other => panic!("keySet unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let itr = crate::jdk::call(&mut vm, "Ljava/util/Set;", "iterator", "()Ljava/util/Iterator;", &[set]);
+            let it = match itr { Ok(Some(Some(v))) => v, other => panic!("iterator unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let mut seen = Vec::new();
+            loop {
+                let hn = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "hasNext", "()Z", &[it]);
+                match hn {
+                    Ok(Some(Some(v))) if crate::jdk::i32v(v) != 0 => {
+                        let nx = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "()Ljava/lang/Object;", &[it]);
+                        if let Ok(Some(Some(v2))) = nx {
+                            seen.push(crate::jdk::sv(&vm, v2).unwrap_or_default());
+                        } else {
+                            break;
+                        }
+                    }
+                    _ => break,
+                }
+                if seen.len() > n + 5 {
+                    panic!("round {round} iteration runaway");
+                }
+            }
+            let mut sorted_seen = seen.clone();
+            sorted_seen.sort();
+            let mut sorted_keys = keys.clone();
+            sorted_keys.sort();
+            assert_eq!(sorted_seen, sorted_keys, "round {round} iteration complete and exact");
+        }
+    }
+}

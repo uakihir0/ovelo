@@ -60782,3 +60782,5 @@ cont.9348: String.split oracle fuzz landed (50 rounds roundtrip + trailing-empty
 cont.9349: ByteArrayOutputStream accumulation+reset oracle fuzz landed (40 random write chunks exact, reset empties). No defects.
 
 cont.9350: Base64 roundtrip fuzz landed (60 random vectors incl padding-boundary lengths). No defects. (bigint fuzz collided with pre-existing lanes — removed mine; theirs green.)
+
+cont.9351: HashMap keySet iteration completeness fuzz landed (15 rounds, exact key sets no dup/no omission). No defects.
