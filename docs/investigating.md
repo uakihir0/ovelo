@@ -60889,3 +60889,6 @@ cont.9389: Files.write/readAllBytes roundtrip fuzz landed (8 rounds real temp fi
 cont.9390: optional/concat/uuid verified (heavy pre-existing coverage).
 
 cont.9391: iso-8859 family COMPLETED — members 3/4/6/9/10/11/13/14/15/16 tables implemented from reference codecs, all full-range roundtrip verified; every iso-8859-x Android supports now resolves+decodes+encodes.
+
+### cont.9291
+Mining honest negatives: HashDroid — typing renders visibly in the field but does NOT reach the model: clickview CALCULATE produced md5 of EMPTY string (d41d8cd98f00b204e9800998ecf8427e — cryptographically correct for empty input, so the hash pipeline+display chain works end-to-end) instead of md5("abc"). Text-input-to-model wedge instance, same family as epmobile checkbox-state: visual commits, model read fails. ALSO note: keepass password entry may share this — db creation succeeded but possibly with empty password; creation/encryption/file evidence unaffected either way. voclet: flat rows fire (Sample Wordlist expands inline) but practice-mode CARDS are dead taps — compose nested-card wedge consistent. IME/focus layout-shift flakiness observed in HashDroid: content reflows down randomly on field focus, breaking fixed-coordinate taps — use clickview for legacy buttons in forms.
