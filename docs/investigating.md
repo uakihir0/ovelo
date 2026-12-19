@@ -60842,3 +60842,5 @@ cont.9370: JSONObject roundtrip fuzz landed (20 rounds × 4 entries, hardened no
 cont.9371: BufferedReader.readLine oracle fuzz landed (30 rounds random multiline). No defects.
 
 cont.9372: String.trim ascii-only + NBSP-survival verified (pre-existing correct).
+
+cont.9373: BitSet oracle fuzz landed (150 random ops + nextSetBit ordered walk vs bitvec oracle). No defects.

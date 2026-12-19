@@ -10896,3 +10896,77 @@ mod jsonrt_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bitset_fuzz2_tests {
+
+    /// BitSet cardinality oracle fuzz: random set/clear/flip sequences
+    /// reproduce a rust-native bitvec oracle exactly — cardinality and
+    /// nextSetBit drive bloom filters and index scans.
+    #[test]
+    fn fuzz_bitset_oracle2() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BS: &str = "Ljava/util/BitSet;";
+        let mut seed = 0xB175E7u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let bs = crate::jdk::host(&mut vm, BS, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, BS, "<init>", "()V", &[bs]);
+        assert!(cr.is_ok(), "constructs");
+        let mut oracle: [bool; 256] = [false; 256];
+        for step in 0..150 {
+            let bit = (rnd() % 256) as usize;
+            match rnd() % 3 {
+                0 => {
+                    let _ = crate::jdk::call(&mut vm, BS, "set", "(I)V", &[bs, V::I32(bit as i32)]);
+                    oracle[bit] = true;
+                }
+                1 => {
+                    let _ = crate::jdk::call(&mut vm, BS, "clear", "(I)V", &[bs, V::I32(bit as i32)]);
+                    oracle[bit] = false;
+                }
+                _ => {
+                    let _ = crate::jdk::call(&mut vm, BS, "flip", "(I)V", &[bs, V::I32(bit as i32)]);
+                    oracle[bit] = !oracle[bit];
+                }
+            }
+            if step % 50 == 49 {
+                let cc = crate::jdk::call(&mut vm, BS, "cardinality", "()I", &[bs]);
+                if let Ok(Some(Some(v))) = cc {
+                    let expect = oracle.iter().filter(|b| **b).count() as i32;
+                    assert_eq!(crate::jdk::i32v(v), expect, "step {step} cardinality");
+                }
+            }
+        }
+        // nextSetBit walk matches oracle order
+        let mut oracle_bits: Vec<usize> = (0..256).filter(|i| oracle[*i]).collect();
+        let mut idx = 0i32;
+        loop {
+            let ns = crate::jdk::call(&mut vm, BS, "nextSetBit", "(I)I", &[bs, V::I32(idx)]);
+            match ns {
+                Ok(Some(Some(v))) => {
+                    let b = crate::jdk::i32v(v);
+                    if b < 0 {
+                        break;
+                    }
+                    assert_eq!(b as usize, oracle_bits.remove(0), "nextSetBit order");
+                    idx = b + 1;
+                }
+                other => panic!("nextSetBit unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+        assert!(oracle_bits.is_empty(), "all set bits walked");
+    }
+}
