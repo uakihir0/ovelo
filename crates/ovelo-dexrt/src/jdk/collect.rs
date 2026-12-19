@@ -2680,6 +2680,16 @@ pub(crate) fn call(
                 Some(None)
             }
             "offer" | "add" | "put" => {
+                // java: blocking queues forbid null elements — null is
+                // the internal empty/timeout sentinel, so inserting it
+                // corrupts the queue's own signalling (defect #316:
+                // null offers slid in silently).
+                if matches!(args.get(1), Some(V::Ref(0))) {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/NullPointerException;",
+                        "blocking queues forbid null elements",
+                    ));
+                }
                 // Bounded-capacity contract: a full queue refuses —
                 // offer answers false, add throws IllegalStateException,
                 // put blocks for space. Unbounded queues (no ctor
@@ -3502,6 +3512,19 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 return Err(vm.throw_builtin(
                     "Ljava/lang/NullPointerException;",
                     "PriorityQueue forbids null elements",
+                ));
+            }
+        }
+        // ConcurrentLinkedQueue/Deque — java forbids null here as well
+        // (the internal linked nodes use null as the empty sentinel).
+        if deque_insert
+            && (rdesc.contains("ConcurrentLinkedQueue") || rdesc.contains("ConcurrentLinkedDeque"))
+        {
+            let elem_null = matches!(args.get(1), Some(V::Ref(0)) | None);
+            if elem_null {
+                return Err(vm.throw_builtin(
+                    "Ljava/lang/NullPointerException;",
+                    "concurrent linked queues forbid null elements",
                 ));
             }
         }
@@ -30979,5 +31002,37 @@ mod pqnull_probe_tests {
         let five = crate::jdk::jstr(&mut vm, "5");
         let ok = crate::jdk::call(&mut vm, PQ, "offer", "(Ljava/lang/Object;)Z", &[pq, five]);
         assert!(ok.is_ok(), "non-null offer works");
+    }
+}
+
+#[cfg(test)]
+mod lbqnull_probe_tests {
+
+    /// LinkedBlockingQueue oracle: offer(null) throws NPE — blocking
+    /// queues forbid nulls (null is the poll-timeout sentinel internally).
+    #[test]
+    fn probe_lbq_null_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LBQ: &str = "Ljava/util/concurrent/LinkedBlockingQueue;";
+        let q = crate::jdk::host(&mut vm, LBQ, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, LBQ, "<init>", "()V", &[q]);
+        let r = crate::jdk::call(&mut vm, LBQ, "offer", "(Ljava/lang/Object;)Z", &[q, V::Ref(0)]);
+        assert!(r.is_err(), "null offer throws");
+        // ConcurrentLinkedQueue — same java contract
+        const CLQ: &str = "Ljava/util/concurrent/ConcurrentLinkedQueue;";
+        let cq = crate::jdk::host(&mut vm, CLQ, crate::value::HostState::List(vec![]));
+        let _ = crate::jdk::call(&mut vm, CLQ, "<init>", "()V", &[cq]);
+        let r2 = crate::jdk::call(&mut vm, CLQ, "offer", "(Ljava/lang/Object;)Z", &[cq, V::Ref(0)]);
+        assert!(r2.is_err(), "clq null offer throws");
     }
 }
