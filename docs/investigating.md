@@ -60757,3 +60757,5 @@ cont.9340: regionMatches oracle-differential fuzz landed (60 rounds, correct-sig
 cont.9341: StringBuilder oracle fuzz landed — 20 rounds × 25 random append/insert/delete ops vs rust-native oracle. No defects.
 
 cont.9342: ArrayDeque oracle fuzz landed — 200 random offer/poll front/back ops vs rust VecDeque, exact (pin-craft lesson: boxed Integer poll results need slot_of unboxing, not raw i32v — the initial red was oracle misuse). No defects.
+
+cont.9343: LocalDate plusDays arithmetic oracle fuzz landed — 40 rounds × 6 random advances with leap-aware month-end rollover. No defects.

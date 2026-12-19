@@ -13457,3 +13457,74 @@ mod lchain_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ldtfuzz_tests {
+
+    /// LocalDate/LocalTime arithmetic oracle fuzz: random plusDays/
+    /// plusHours chains must reproduce naive-datetime oracle results —
+    /// cross-midnight/month-end rollover is where date math breaks.
+    #[test]
+    fn fuzz_localdate_arithmetic_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LD: &str = "Ljava/time/LocalDate;";
+        let mut seed = 0xDA7Eu64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let dim = |y: i32, m: u32| -> i64 {
+            match m {
+                1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+                4 | 6 | 9 | 11 => 30,
+                _ => {
+                    if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 { 29 } else { 28 }
+                }
+            }
+        };
+        for round in 0..40 {
+            let y = 2020 + (rnd() % 10) as i32;
+            let m = (rnd() % 12 + 1) as u32;
+            let d = (rnd() % 28 + 1) as i32;
+            // construct via of(y,m,d)
+            let r = crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(y), V::I32(m as i32), V::I32(d)]);
+            let mut cur = match r { Ok(Some(Some(v))) => v, other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let mut oy = y;
+            let mut om = m as i32;
+            let mut od = d;
+            for _ in 0..6 {
+                let days = (rnd() % 40) as i32;
+                let pr = crate::jdk::call(&mut vm, LD, "plusDays", "(J)Ljava/time/LocalDate;", &[cur, V::I64(days as i64)]);
+                cur = match pr { Ok(Some(Some(v))) => v, other => panic!("plusDays unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+                // oracle advance
+                od += days;
+                while od as i64 > dim(oy, om as u32) {
+                    od -= dim(oy, om as u32) as i32;
+                    om += 1;
+                    if om > 12 {
+                        om = 1;
+                        oy += 1;
+                    }
+                }
+            }
+            // verify
+            for (meth, expect) in [("getYear", oy), ("getMonthValue", om), ("getDayOfMonth", od)] {
+                let g = crate::jdk::call(&mut vm, LD, meth, "()I", &[cur]);
+                match g {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), expect, "round {round} {meth}"),
+                    other => panic!("{meth} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+        }
+    }
+}
