@@ -60855,3 +60855,5 @@ cont.9375: defect #319 FIXED — charset canonicalization trailed decode capabil
 cont.9376: Collections.reverse oracle fuzz landed. No defects.
 
 cont.9377: utf-8 valid-sequence decode fuzz landed (100 rounds across 1-4 byte ranges). No defects.
+
+cont.9378: codePointCount astral-aware fuzz landed. No defects.

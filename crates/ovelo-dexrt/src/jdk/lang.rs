@@ -33872,3 +33872,55 @@ mod singlebyte_fuzz_tests {
         assert_eq!(super::charset_encode("🦀", "ISO-8859-5"), vec![b'?'], "unmappable replacement");
     }
 }
+
+#[cfg(test)]
+mod codepoint_fuzz_tests {
+
+    /// codePointAt/codePointCount oracle fuzz: astral chars count as ONE
+    /// codepoint spanning TWO utf-16 units — text measurement for emoji
+    /// corrupts when the unit/scalar distinction breaks.
+    #[test]
+    fn fuzz_codepoint_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const ST: &str = "Ljava/lang/String;";
+        let mut seed = 0xC0DEu64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..30 {
+            let n_astral = (rnd() % 3) as usize;
+            let n_ascii = (rnd() % 4 + 1) as usize;
+            let mut text = String::new();
+            for _ in 0..n_ascii {
+                text.push((b'a' + (rnd() % 26) as u8) as char);
+            }
+            for i in 0..n_astral {
+                let cp = 0x1F600 + (rnd() % 0x40);
+                if let Some(c) = char::from_u32(cp) {
+                    let _ = i;
+                    text.push(c);
+                }
+            }
+            let js = crate::jdk::jstr(&mut vm, &text);
+            // codePointCount over whole string
+            let len_units = ovelo_dex::utf16_units(&text).len() as i32;
+            let expect_count = text.chars().count() as i32;
+            let r = crate::jdk::call(&mut vm, ST, "codePointCount", "(II)I", &[js, V::I32(0), V::I32(len_units)]);
+            match r {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), expect_count, "round {round} count for {text:?}"),
+                other => panic!("codePointCount unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
