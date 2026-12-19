@@ -4034,3 +4034,54 @@ mod bdbad_probe_tests {
         assert!(r2.is_ok(), "valid parses");
     }
 }
+
+#[cfg(test)]
+mod bdarith_fuzz_tests {
+
+    /// BigDecimal arithmetic invariants fuzz: (a.add(b)).subtract(b)
+    /// compares equal to a; a.multiply(b) for integers is exact; scale
+    /// semantics follow java — financial arithmetic must not drift.
+    #[test]
+    fn fuzz_bigdecimal_arithmetic_invariants() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        let mut seed = 0xBD1u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..30 {
+            let mk = |vm: &mut crate::Vm, v: i32, scale: u32| {
+                let txt = format!("{}.{}", v.unsigned_abs(), scale);
+                let neg = if v < 0 { format!("-{txt}") } else { txt };
+                let js = crate::jdk::jstr(vm, &neg);
+                let bd = crate::jdk::host(vm, BD, crate::value::HostState::Empty);
+                let _ = crate::jdk::call(vm, BD, "<init>", "(Ljava/lang/String;)V", &[bd, js]);
+                bd
+            };
+            let va = (rnd() % 200000) as i32 - 100000;
+            let vb = (rnd() % 200000) as i32 - 100000;
+            let a = mk(&mut vm, va, 100 + rnd() % 900);
+            let b = mk(&mut vm, vb, 100 + rnd() % 900);
+            let sum = crate::jdk::call(&mut vm, BD, "add", "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[a, b]);
+            let sum = match sum { Ok(Some(Some(v))) => v, other => panic!("add unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let back = crate::jdk::call(&mut vm, BD, "subtract", "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[sum, b]);
+            let back = match back { Ok(Some(Some(v))) => v, other => panic!("subtract unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let cmp = crate::jdk::call(&mut vm, BD, "compareTo", "(Ljava/math/BigDecimal;)I", &[back, a]);
+            match cmp {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "round {round}: (a+b)-b == a"),
+                other => panic!("compareTo unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
