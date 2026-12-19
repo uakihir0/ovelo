@@ -61019,3 +61019,5 @@ cont.9442: urlcodec probe collided — removed mine, theirs green. Saturation in
 cont.9443: URI.resolve RFC 3986 matrix verified (heavy coverage).
 
 cont.9444: AtomicLong sequence semantics verified (heavy coverage).
+
+cont.9445 — mine batch 222 with probe8: antimine main menu renders fully (START/NEW GAME/THEMES/CONTROLS/SETTINGS/STATISTICS) but both tapview NEW GAME and direct-coords START taps produce zero response — nested-compose input wedge confirmed again. activeTAN welcome screen renders (banking QR-activation core is camera-dependent, uncountable). ZOMBIE-WINDOW HAZARD confirmed again: batch-end pkill raced, leftover wallabag/photobackup windows corrupted two probe captures — now verifying ps count zero before interactive probes. mergejo/uranophilelab/speaker/nemi/pocketfoundry boot with content — queued.
