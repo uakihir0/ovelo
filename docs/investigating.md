@@ -60788,3 +60788,9 @@ cont.9351: HashMap keySet iteration completeness fuzz landed (15 rounds, exact k
 cont.9352: UTF-16BE/LE wire-format pins landed (endianness + surrogate pair byte layouts exact). No defects.
 
 cont.9353: URLEncoder/Decoder roundtrip fuzz landed (60 random unicode vectors incl & = % + space). No defects.
+
+### cont.9284
+FIDELITY-BASELINE METHOD established: F-Droid official screenshots downloadable via fdroid_db LocalizedFileList (type='phone') at https://f-droid.org/repo<name> — no emulator needed. First concrete fidelity gap proven with ground truth: chess.clock official screenshot shows the TOP player's clock digits ROTATED 180 degrees (and "Moves: 17" upside-down) for the opposite player; ovelo's render does not rotate — the known glyph-rotation defect now has documented ground truth (docs/fidelity-baselines/chess-clock-official-fdroid.png). Layout/colors otherwise match. Emulator baseline ABANDONED for now: system image needs 3+GB beyond the 4.1Gi free after cleanup; the disk ceiling (14G untouchable apk corpus + 6G target) makes it chronically unviable on this machine. SDK deleted, space reclaimed.
+
+### cont.9285
+Category mining waves continue: Finance/Calendar batch in progress. Confirmed blank-compose is the dominant blocker in Timer/Note veins (Cuppa/infusion/brethap/meditation/worktimer/repeatme/jawt/EnRecipes/easydiary/noteless/wdnotes/orgro/markdownr/queueToDo/personaltasklogger all uniform blank scaffolds). easydiary diagnostic: NOT compose — AppCompat legacy, full lifecycle completes, window opens, renders blank with zero errors — legacy content-inflation wedge variant (lane pin).
