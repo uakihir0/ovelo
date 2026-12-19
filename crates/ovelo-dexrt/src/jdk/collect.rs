@@ -31556,3 +31556,35 @@ mod collops_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod chmnull_probe_tests {
+
+    /// ConcurrentHashMap oracle: null keys AND null values both throw —
+    /// the concurrent contract is stricter than HashMap's because null
+    /// would be ambiguous with absence in concurrent reads.
+    #[test]
+    fn probe_chm_null_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CHM: &str = "Ljava/util/concurrent/ConcurrentHashMap;";
+        let chm = crate::jdk::host(&mut vm, CHM, crate::value::HostState::Map(vec![]));
+        let cr = crate::jdk::call(&mut vm, CHM, "<init>", "()V", &[chm]);
+        assert!(cr.is_ok(), "constructs");
+        let jv = crate::jdk::jstr(&mut vm, "v");
+        let jk = crate::jdk::jstr(&mut vm, "k");
+        let r1 = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[chm, V::Ref(0), jv]);
+        assert!(r1.is_err(), "null key throws");
+        let r2 = crate::jdk::call(&mut vm, CHM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[chm, jk, V::Ref(0)]);
+        assert!(r2.is_err(), "null value throws");
+    }
+}
