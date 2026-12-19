@@ -60661,3 +60661,5 @@ cont.9306: printf(locale, …) threaded the same separator; comma-decimal langua
 cont.9307: Formatter(sb, locale) construction-time locale now drives decimal rendering in the object lane too — all three format entry points consistent.
 
 cont.9308: percent-instance formatting verified.
+
+cont.9309: currency-instance formatting verified.
