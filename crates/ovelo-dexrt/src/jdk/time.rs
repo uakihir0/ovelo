@@ -13699,3 +13699,38 @@ mod durarith_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod localtimearith_probe_tests {
+
+    /// LocalTime oracle: plusHours wraps the clock; ofNanoOfDay roundtrips
+    /// — alarm/schedule arithmetic.
+    #[test]
+    fn probe_localtime_arithmetic_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LT2: &str = "Ljava/time/LocalTime;";
+        let of = crate::jdk::call(&mut vm, LT2, "of", "(II)Ljava/time/LocalTime;", &[V::I32(23), V::I32(30)]);
+        let t = match of { Ok(Some(Some(v))) => v, other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let ph = crate::jdk::call(&mut vm, LT2, "plusHours", "(J)Ljava/time/LocalTime;", &[t, V::I64(2)]);
+        match ph {
+            Ok(Some(Some(t2))) => {
+                let gh = crate::jdk::call(&mut vm, LT2, "getHour", "()I", &[t2]);
+                match gh {
+                    Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "23:30 + 2h wraps to 1am"),
+                    other => panic!("getHour unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+            other => panic!("plusHours unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

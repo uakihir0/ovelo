@@ -60965,3 +60965,5 @@ cont.9421: ORACLE-CRAFT LESSON + file stream roundtrip verified: `arr(vm, elem, 
 cont.9421 — app 290 dudeofx.eval VERIFIED: typed "2+3*4" → output "14.0" exactly correct with operator precedence — input field → expression parser → evaluator chain complete, offline deterministic. ath0.rpn negative: license dialog dismisses but custom keypad taps produce zero display change (custom-view input wedge family). Wave-2 candidates from F-Droid mostly server/hardware/media-dependent — store is structurally mined out for easy families. termux.api/wirelessDebuggingSwitch skip (ecosystem/root-dependent). shifenmiao OneBox: toolbox cards render but modern compose — nested input risk.
 
 cont.9422: GZIP file roundtrip fuzz landed (4 rounds random payloads). No defects.
+
+cont.9423: LocalTime clock-wrap arithmetic verified (pre-existing coverage).
