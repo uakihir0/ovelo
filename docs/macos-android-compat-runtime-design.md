@@ -206,6 +206,26 @@ measurements, not application-level speedup promises.
    LayoutNode/NodeCoordinator methods are pure dex layout logic and the
    dangerous measure entry points are already name-filtered.
 
+   Frontier state (post-stage-50 census): the lane hit rate measures
+   feeder 90.2% / K-9 78.4% of dispatch decisions, and because the
+   census counts tier-3 compiled lane targets as hits, the residual
+   misses are genuinely slow-path dispatches dominated by four
+   structural categories: dex implementations correctly executed as
+   compiled code (collection/iterator families), correct rejections
+   where the receiver really does carry an override (data-class
+   equals/hashCode), warmup-inherent compile latency, and
+   filter-protected coroutine machinery (kotlin/coroutines stays
+   filtered because the host emulates CoroutineContext.get/fold/plus/
+   minusKey for host-minted contexts — a carve-out would shadow it).
+   Constructor lanes need no resolution reasoning at all: invoke-direct
+   never virtual-dispatches, so fp109 (String.<init>([CII)V) and the
+   no-op constructor family are exact by construction. Host-arm
+   allocation service is the complement frontier: lanes skip dispatch
+   but host arms that clone per call (cursor row vecs, pushback tail
+   vecs) still allocate — the O(1) pushback cursor conversion is the
+   template, observably identical because every accessor slices from
+   the cursor.
+
 
 ## Verification model
 
