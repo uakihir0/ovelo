@@ -2546,6 +2546,26 @@ pub(crate) fn call(
         {
             pseudo_set(vm, this, P_DATA, wrapped);
         }
+        // defect #321: bare StringWriter/CharArrayWriter construction
+        // left state Empty — the accumulation lane keys on StrBuf, so
+        // every write through a constructor-built writer silently
+        // dropped (in-memory templating produced empty strings).
+        // Initialize the accumulator like java's char-buffer alloc.
+        if (class.ends_with("StringWriter;") || class.ends_with("CharArrayWriter;"))
+            && args.len() <= 2
+        {
+            if let Some(V::Ref(this)) = args.first() {
+                if matches!(
+                    vm.heap.get(*this),
+                    Some(Obj::Host {
+                        state: HostState::Empty,
+                        ..
+                    })
+                ) {
+                    replace_host_state(vm, args[0], class, HostState::StrBuf(String::new()));
+                }
+            }
+        }
         // Charset-bearing constructors (OutputStreamWriter(stream, cs)):
         // capture the encoding name — and reject unknown charsets the
         // way java does (UnsupportedEncodingException at construction,
@@ -70725,6 +70745,39 @@ mod filesrt_fuzz_tests {
                 other => panic!("readAllBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
             }
             let _ = std::fs::remove_file(&tmp);
+        }
+    }
+}
+
+#[cfg(test)]
+mod chararray_probe_tests {
+
+    /// CharArrayWriter→CharArrayReader oracle: written chars read back
+    /// exactly — the in-memory char pipe backs string templating.
+    #[test]
+    fn probe_chararray_roundtrip() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CW: &str = "Ljava/io/CharArrayWriter;";
+        let cw = crate::jdk::host(&mut vm, CW, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, CW, "<init>", "()V", &[cw]);
+        assert!(cr.is_ok(), "constructs");
+        let txt = crate::jdk::jstr(&mut vm, "hello world");
+        let w = crate::jdk::call(&mut vm, CW, "write", "(Ljava/lang/String;II)V", &[cw, txt, V::I32(0), V::I32(5)]);
+        assert!(w.is_ok(), "write resolves");
+        let ts = crate::jdk::call(&mut vm, CW, "toString", "()Ljava/lang/String;", &[cw]);
+        match ts {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "hello", "windowed write"),
+            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
         }
     }
 }

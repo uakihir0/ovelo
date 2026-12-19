@@ -34142,3 +34142,20 @@ mod legacyrt_fuzz_tests {
         assert_eq!(super::charset_decode(&enc2, "IBM866"), "\u{0411}", "ibm866 roundtrip");
     }
 }
+
+#[cfg(test)]
+mod gb18030_probe_tests {
+
+    /// GB18030 oracle: the 4-byte sequence range (mandatory for all
+    /// non-bmp chars in the chinese national standard) decodes exactly.
+    /// U+1F4A9 is 0x94 0x39 0xDA 0x33 in gb18030 (oracle: reference codec).
+    #[test]
+    fn probe_gb18030_4byte_fidelity() {
+        let bytes = vec![0x94u8, 0x39, 0xDA, 0x33];
+        let dec = super::charset_decode(&bytes, "GB18030");
+        assert_eq!(dec, "\u{1F4A9}", "gb18030 4-byte decode — oracle-verified against reference codec");
+        // two-byte range still works
+        let b2 = vec![0xD6u8, 0xD0];
+        assert_eq!(super::charset_decode(&b2, "GB18030"), "中", "gb18030 2-byte");
+    }
+}
