@@ -70891,3 +70891,55 @@ mod srchain_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod oswchain_probe_tests {
+
+    /// OutputStreamWriter charset oracle: writes through an explicit
+    /// latin1 writer encode bytes as latin1 — é arrives as E9 not the
+    /// utf-8 two-byte sequence (the write-side charset audit twin).
+    #[test]
+    fn probe_outputstreamwriter_charset_encode() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const OW: &str = "Ljava/io/OutputStreamWriter;";
+        const BAOS: &str = "Ljava/io/ByteArrayOutputStream;";
+        let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(vec![]), 0));
+        let bc = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
+        assert!(bc.is_ok(), "baos");
+        let ow = crate::jdk::host(&mut vm, OW, crate::value::HostState::Empty);
+        let cs = crate::jdk::jstr(&mut vm, "ISO-8859-1");
+        let cr = crate::jdk::call(&mut vm, OW, "<init>", "(Ljava/io/OutputStream;Ljava/lang/String;)V", &[ow, baos, cs]);
+        assert!(cr.is_ok(), "constructs");
+        let txt = crate::jdk::jstr(&mut vm, "é");
+        let w = crate::jdk::call(&mut vm, OW, "write", "(Ljava/lang/String;II)V", &[ow, txt, V::I32(0), V::I32(1)]);
+        assert!(w.is_ok(), "write");
+        let fl = crate::jdk::call(&mut vm, OW, "flush", "()V", &[ow]);
+        assert!(fl.is_ok(), "flush");
+        let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
+        match tb {
+            Ok(Some(Some(v))) => {
+                let got: Vec<u8> = if let V::Ref(ah) = v {
+                    if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                        data.iter().map(|e| crate::jdk::i32v(*e) as u8).collect()
+                    } else {
+                        vec![]
+                    }
+                } else {
+                    vec![]
+                };
+                assert_eq!(got, vec![0xE9u8], "latin1 single byte — got {got:?}");
+            }
+            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

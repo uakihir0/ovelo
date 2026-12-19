@@ -31619,3 +31619,56 @@ mod htnull_probe_tests {
         assert!(r2.is_err(), "null value throws");
     }
 }
+
+#[cfg(test)]
+mod enummap_probe_tests {
+
+    /// EnumMap-ish oracle: a map keyed on small fixed keyspaces
+    /// preserves iteration in key insertion order for LinkedHashMap —
+    /// config tables enumerate keys expecting stability.
+    #[test]
+    fn probe_linkedhashmap_order_stability() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const LH: &str = "Ljava/util/LinkedHashMap;";
+        let lh = crate::jdk::host(&mut vm, LH, crate::value::HostState::Map(vec![]));
+        let cr = crate::jdk::call(&mut vm, LH, "<init>", "()V", &[lh]);
+        assert!(cr.is_ok(), "constructs");
+        for k in ["zeta", "alpha", "mid"] {
+            let jk = crate::jdk::jstr(&mut vm, k);
+            let jv = crate::jdk::jstr(&mut vm, "1");
+            let _ = crate::jdk::call(&mut vm, LH, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[lh, jk, jv]);
+        }
+        // iterate keySet — insertion order
+        let ks = crate::jdk::call(&mut vm, LH, "keySet", "()Ljava/util/Set;", &[lh]);
+        let set = match ks { Ok(Some(Some(v))) => v, other => panic!("keySet unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let itr = crate::jdk::call(&mut vm, "Ljava/util/Set;", "iterator", "()Ljava/util/Iterator;", &[set]);
+        let it = match itr { Ok(Some(Some(v))) => v, other => panic!("iterator unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let mut order = Vec::new();
+        loop {
+            let hn = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "hasNext", "()Z", &[it]);
+            match hn {
+                Ok(Some(Some(v))) if crate::jdk::i32v(v) != 0 => {
+                    let nx = crate::jdk::call(&mut vm, "Ljava/util/Iterator;", "next", "()Ljava/lang/Object;", &[it]);
+                    if let Ok(Some(Some(v2))) = nx {
+                        order.push(crate::jdk::sv(&vm, v2).unwrap_or_default());
+                    } else {
+                        break;
+                    }
+                }
+                _ => break,
+            }
+            if order.len() > 6 { break; }
+        }
+        assert_eq!(order, vec!["zeta".to_string(), "alpha".to_string(), "mid".to_string()], "insertion order");
+    }
+}
