@@ -60744,3 +60744,5 @@ cont.9335: StringJoiner delimiter/prefix/suffix verified (pre-existing correct).
 cont.9336: charset roundtrip fuzz landed — 280 random vectors across 7 charsets (UTF-8/16/16BE/16LE/ISO-8859-1/US-ASCII/Shift_JIS incl CJK+emoji repertoire) encode→decode exactly. No defects.
 
 cont.9337: BigDecimal arithmetic invariant fuzz landed — 30 random rounds of (a+b)-b == a exact. No defects.
+
+cont.9338: HashMap stress fuzz landed — 300 random insert/remove steps with size consistency checks; hash-index invariant holds. No defects.

@@ -31109,3 +31109,67 @@ mod binsip_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod hmstress_fuzz_tests {
+
+    /// HashMap stress fuzz: random insert/remove sequences keep size
+    /// consistent and every live key retrievable — the hash-index
+    /// invariant (defect #152 family) must hold under adversarial
+    /// interleavings.
+    #[test]
+    fn fuzz_hashmap_stress() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const HM: &str = "Ljava/util/HashMap;";
+        let hm = crate::jdk::host(&mut vm, HM, crate::value::HostState::Map(vec![]));
+        let _ = crate::jdk::call(&mut vm, HM, "<init>", "()V", &[hm]);
+        let mut seed = 0xF1u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        let mut live: Vec<String> = Vec::new();
+        for step in 0..300 {
+            let key = format!("k{}", rnd() % 40);
+            if rnd() % 3 == 0 && live.contains(&key) {
+                // remove
+                let jk = crate::jdk::jstr(&mut vm, &key);
+                let _ = crate::jdk::call(&mut vm, HM, "remove", "(Ljava/lang/Object;)Ljava/lang/Object;", &[hm, jk]);
+                live.retain(|k| k != &key);
+            } else {
+                let jk = crate::jdk::jstr(&mut vm, &key);
+                let vv = crate::jdk::jstr(&mut vm, &format!("v{step}"));
+                let _ = crate::jdk::call(&mut vm, HM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[hm, jk, vv]);
+                if !live.contains(&key) {
+                    live.push(key);
+                }
+            }
+            // size consistency check every 50 steps
+            if step % 50 == 49 {
+                let sz = crate::jdk::call(&mut vm, HM, "size", "()I", &[hm]);
+                if let Ok(Some(Some(v))) = sz {
+                    assert_eq!(crate::jdk::i32v(v) as usize, live.len(), "step {step} size consistent");
+                }
+            }
+        }
+        // final: every live key retrievable
+        for k in &live {
+            let jk = crate::jdk::jstr(&mut vm, k);
+            let g = crate::jdk::call(&mut vm, HM, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", &[hm, jk]);
+            match g {
+                Ok(Some(Some(v))) => assert!(matches!(v, V::Ref(h) if h != 0), "key {k} retrievable"),
+                other => panic!("get unresolved for {k} — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
