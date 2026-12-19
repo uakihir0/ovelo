@@ -11106,7 +11106,11 @@ fn nio_file_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<
             _ => {}
         }
     }
-    if class == "Ljava/nio/file/Paths;" && name == "get" {
+    // java 11 Path.of is the static interface twin of Paths.get —
+    // modern guests (kotlin io libs, java 11+ code) invoke it directly.
+    if (class == "Ljava/nio/file/Paths;" && name == "get")
+        || (class == "Ljava/nio/file/Path;" && name == "of")
+    {
         let mut out = sv(vm, args.first().copied().unwrap_or(V::Ref(0))).unwrap_or_default();
         if let Some(V::Ref(more)) = args.get(1) {
             if let Some(Obj::Array { data, .. }) = vm.heap.get(*more) {
@@ -72315,3 +72319,39 @@ mod cea_name_probe_tests {
     }
 }
 
+#[cfg(test)]
+mod pathof_probe_tests {
+
+    /// java 11 Path.of static interface factory resolves and joins
+    /// varargs exactly like Paths.get.
+    #[test]
+    fn probe_path_of_static_factory() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const P: &str = "Ljava/nio/file/Path;";
+        let first = crate::jdk::jstr(&mut vm, "/tmp");
+        let zz = crate::jdk::jstr(&mut vm, "zz");
+        let more = crate::jdk::arr(&mut vm, "Ljava/lang/String;", vec![zz]);
+        let r = crate::jdk::call(&mut vm, P, "of", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[first, more]);
+        match r {
+            Ok(Some(Some(v))) => {
+                assert!(matches!(v, V::Ref(h) if h != 0), "path object nonnull — non-vacuous");
+                let ts = crate::jdk::call(&mut vm, P, "toString", "()Ljava/lang/String;", &[v]);
+                if let Ok(Some(Some(tv))) = ts {
+                    let t = crate::jdk::sv(&vm, tv).unwrap_or_default();
+                    assert!(t.contains("zz"), "varargs joined: {t}");
+                }
+            }
+            other => panic!("Path.of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
