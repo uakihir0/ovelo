@@ -34074,22 +34074,23 @@ fn socket_channel_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                 return Ok(Some(Some(V::I32(0))));
             }
             let mut tmp = vec![0u8; remaining.min(65536)];
-            let got = {
-                let mut st = shared.borrow_mut();
+            {
+                let st = shared.borrow();
                 if st.closed {
                     return Err(vm.throw_builtin("Ljava/nio/channels/ClosedChannelException;", "channel closed"));
                 }
                 if st.plain.is_none() && st.tls.is_none() {
                     return Err(vm.throw_builtin("Ljava/nio/channels/NotYetConnectedException;", "not connected"));
                 }
-                match st.read(&mut tmp) {
-                    Ok(0) => -1i32, // EOF: channel contract is -1
-                    Ok(n) => n as i32,
-                    Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => -1,
-                    Err(e) => {
-                        return Err(vm.throw_builtin("Ljava/io/IOException;", &format!("channel read: {e}")));
-                    }
-                }
+            }
+            // Blocking channel contract: wait for data instead of
+            // surfacing the non-blocking transport's WouldBlock as a
+            // spurious IOException. socket_read_paced suspends the
+            // worker cooperatively between attempts.
+            let got = match socket_read_paced(vm, &shared, &mut tmp) {
+                Ok(0) => -1i32, // EOF: channel contract is -1
+                Ok(n) => n as i32,
+                Err(e) => return Err(e),
             };
             if got > 0 {
                 if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(back) {
@@ -34123,23 +34124,24 @@ fn socket_channel_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<
                     .collect(),
                 _ => vec![],
             };
-            let mut st = shared.borrow_mut();
-            if st.closed {
-                return Err(vm.throw_builtin("Ljava/nio/channels/ClosedChannelException;", "channel closed"));
+            {
+                let st = shared.borrow();
+                if st.closed {
+                    return Err(vm.throw_builtin("Ljava/nio/channels/ClosedChannelException;", "channel closed"));
+                }
+                if st.plain.is_none() && st.tls.is_none() {
+                    return Err(vm.throw_builtin("Ljava/nio/channels/NotYetConnectedException;", "not connected"));
+                }
             }
-            if st.plain.is_none() && st.tls.is_none() {
-                return Err(vm.throw_builtin("Ljava/nio/channels/NotYetConnectedException;", "not connected"));
-            }
-            match st.write_all(&bytes) {
+            // Blocking channel contract: partial writes and WouldBlock
+            // must be paced, never surfaced as spurious IOExceptions.
+            match socket_write_paced(vm, &shared, &bytes) {
                 Ok(()) => {
                     let n = bytes.len();
-                    drop(st);
                     bb_advance(vm, buf_h, n);
                     Some(Some(V::I32(n as i32)))
                 }
-                Err(e) => {
-                    return Err(vm.throw_builtin("Ljava/io/IOException;", &format!("channel write: {e}")));
-                }
+                Err(e) => return Err(e),
             }
         }
         "setOption" => Some(Some(args.first().copied().unwrap_or(V::Ref(0)))),
