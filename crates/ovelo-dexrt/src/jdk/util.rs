@@ -11362,3 +11362,44 @@ mod propsctor_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod treemap_probe_tests {
+
+    /// TreeMap oracle: keys iterate in sorted order regardless of
+    /// insertion order; firstKey/lastKey answer the extremes — sorted
+    /// maps back every range-ordered index.
+    #[test]
+    fn probe_treemap_ordering_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const TM: &str = "Ljava/util/TreeMap;";
+        let tm = crate::jdk::host(&mut vm, TM, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, TM, "<init>", "()V", &[tm]);
+        assert!(cr.is_ok(), "constructs");
+        for (k, v) in [("mango", "1"), ("apple", "2"), ("zebra", "3")] {
+            let jk = crate::jdk::jstr(&mut vm, k);
+            let jv = crate::jdk::jstr(&mut vm, v);
+            let _ = crate::jdk::call(&mut vm, TM, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", &[tm, jk, jv]);
+        }
+        let fk = crate::jdk::call(&mut vm, TM, "firstKey", "()Ljava/lang/Object;", &[tm]);
+        match fk {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "apple", "firstKey sorted"),
+            other => panic!("firstKey unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let lk = crate::jdk::call(&mut vm, TM, "lastKey", "()Ljava/lang/Object;", &[tm]);
+        match lk {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "zebra", "lastKey sorted"),
+            other => panic!("lastKey unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}
