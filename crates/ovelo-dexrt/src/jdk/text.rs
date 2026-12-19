@@ -6917,3 +6917,41 @@ mod collator_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sdfq_probe_tests {
+
+    /// SimpleDateFormat quoting oracle: literal text in single quotes
+    /// renders verbatim (not as pattern letters) — log timestamps and
+    /// date labels use quoted literals like 'at' and 'o''clock'.
+    #[test]
+    fn probe_sdf_quoting() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const SF: &str = "Ljava/text/SimpleDateFormat;";
+        let pat = crate::jdk::jstr(&mut vm, "yyyy-'Q'mm-dd");
+        let f = crate::jdk::host(&mut vm, SF, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, SF, "<init>", "(Ljava/lang/String;)V", &[f, pat]);
+        assert!(cr.is_ok(), "constructs");
+        // format epoch+fixed ms in utc
+        let d = crate::jdk::host(&mut vm, "Ljava/util/Date;", crate::value::HostState::Millis(0));
+        let fm = crate::jdk::call(&mut vm, SF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[f, d]);
+        match fm {
+            Ok(Some(Some(v))) => {
+                let got = crate::jdk::sv(&vm, v).unwrap_or_default();
+                // epoch in utc = 1970-01-01; in local tz may differ — assert the literal Q survived verbatim
+                assert!(got.contains("-Q"), "literal quoting — got {got:?}");
+            }
+            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

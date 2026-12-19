@@ -60919,3 +60919,5 @@ cont.9401: InputStreamReader UTF-16 BOM decode verified.
 cont.9402: ByteBuffer flip/compact oracle fuzz landed (6 rounds payload-exact). No defects.
 
 cont.9403: UUID wire format fuzz landed (15 rounds canonical 8-4-4-4-12 + parse roundtrip). No defects.
+
+cont.9404: SimpleDateFormat literal quoting verified ('Q' verbatim in pattern).
