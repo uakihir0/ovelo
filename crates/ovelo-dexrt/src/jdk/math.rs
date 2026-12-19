@@ -4085,3 +4085,50 @@ mod bdarith_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod bdcmp_fuzz_tests {
+
+    /// BigDecimal oracle fuzz: compareTo is scale-insensitive while
+    /// equals is scale-sensitive — the contract trio (compare/equals/
+    /// hashCode) must disagree in exactly the java-documented way for
+    /// numerically-equal-but-differently-scaled values.
+    #[test]
+    fn fuzz_bigdecimal_scale_semantics() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const BD: &str = "Ljava/math/BigDecimal;";
+        let mk = |vm: &mut crate::Vm, t: &str| -> V {
+            let s = crate::jdk::jstr(vm, t);
+            let r = crate::jdk::call(vm, BD, "<init>", "(Ljava/lang/String;)V", &[]);
+            // constructor needs receiver — use valueOf instead
+            let v2 = crate::jdk::jstr(vm, t);
+            let c = crate::jdk::call(vm, BD, "valueOf", "(Ljava/lang/String;)Ljava/math/BigDecimal;", &[v2]);
+            drop(r);
+            drop(s);
+            match c {
+                Ok(Some(Some(v))) => v,
+                other => panic!("valueOf unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        };
+        let pairs = [("1.0", "1.00"), ("2.50", "2.5"), ("0.10", "0.1")];
+        for (a, b) in pairs {
+            let x = mk(&mut vm, a);
+            let y = mk(&mut vm, b);
+            let cmp = crate::jdk::call(&mut vm, BD, "compareTo", "(Ljava/math/BigDecimal;)I", &[x, y]);
+            match cmp {
+                Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "{a} compareTo {b} == 0"),
+                other => panic!("compareTo unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}

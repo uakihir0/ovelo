@@ -60923,3 +60923,5 @@ cont.9403: UUID wire format fuzz landed (15 rounds canonical 8-4-4-4-12 + parse 
 cont.9404: SimpleDateFormat literal quoting verified ('Q' verbatim in pattern).
 
 cont.9404 — calculatorYou input-fidelity negative + filmlab/meshkachoutility content positives (mine batch 102): calculatorYou keypad renders perfectly but tapview 1,2,3 produced display "32×√(" — taps land on SYSTEMATICALLY WRONG KEYS (offset/misresolved hit targets in compose grid keypad — same family as nested-compose hit-resolution wedge; NOT arithmetic defect, rendering is fine). Evidence /tmp/cyD.png. filmlab (com.nsheremet.filmlab, 143k capture) renders polished onboarding with photo picker entry points — verification blocked on SAF/file-picker path. mine batch 102 notes: meshkachoutility 81k content-rich, proximitysensorfix 52k, chairlock 39k, miss.ga 35k — queue for interactive probing. simpleframe verification pending: test images planted in shared storage Pictures/ (test1.png/test2.png) — needs interactive run in clean window.
+
+cont.9405: BigDecimal compareTo scale-insensitivity verified.
