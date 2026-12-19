@@ -31451,3 +31451,57 @@ mod arrcopy_fuzz_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod sublprobe_tests {
+
+    /// ArrayList.subList oracle: the sublist is a VIEW — mutations
+    /// through it write back into the parent (java backing semantics).
+    /// Non-view copies silently desync adapter data.
+    #[test]
+    fn probe_sublist_view_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const L: &str = "Ljava/util/List;";
+        let al = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![]));
+        let cr = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[al]);
+        assert!(cr.is_ok(), "constructs");
+        for v in [1, 2, 3, 4] {
+            let jv = crate::jdk::boxed_integer(&mut vm, v);
+            let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[al, jv]);
+        }
+        let sr = crate::jdk::call(&mut vm, AL, "subList", "(II)Ljava/util/List;", &[al, V::I32(1), V::I32(3)]);
+        let sub = match sr { Ok(Some(Some(v))) => v, other => panic!("subList unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        // sub content = [2,3]
+        let g0 = crate::jdk::call(&mut vm, L, "get", "(I)Ljava/lang/Object;", &[sub, V::I32(0)]);
+        match g0 {
+            Ok(Some(Some(v))) => {
+                let unboxed = if let V::Ref(h) = v { crate::jdk::slot_of(&vm, h).unwrap_or(v) } else { v };
+                assert_eq!(crate::jdk::i32v(unboxed), 2, "sublist[0]");
+            }
+            other => panic!("subget unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        // set through the view writes the parent index 1
+        let nine = crate::jdk::boxed_integer(&mut vm, 9);
+        let st = crate::jdk::call(&mut vm, L, "set", "(ILjava/lang/Object;)Ljava/lang/Object;", &[sub, V::I32(0), nine]);
+        assert!(st.is_ok(), "set resolves");
+        let pg = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[al, V::I32(1)]);
+        match pg {
+            Ok(Some(Some(v))) => {
+                let unboxed = if let V::Ref(h) = v { crate::jdk::slot_of(&vm, h).unwrap_or(v) } else { v };
+                assert_eq!(crate::jdk::i32v(unboxed), 9, "view write-back into parent");
+            }
+            other => panic!("parentget unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

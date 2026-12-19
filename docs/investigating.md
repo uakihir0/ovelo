@@ -60832,3 +60832,5 @@ PRECISE PIN — view-rotation compositing wedge: chess.clock AND masterclock bot
 xmp/openmensa/SendReduced/meritous/and-bible wave: xmp changelog dismisses fine but file browser doesn't list planted files in shared-storage/emulated/0/mod (white circle artifact — possible viz/broken cover); openmensa accept fires + spinner active but canteen fetch never completes (network-async wedge, API verified reachable via curl); SendReduced settings render completely but share-target core flow untestable standalone; and-bible boot-stalls at splash (async wedge); meritous boots 17k (SDL game, unverified input). None counted.
 
 cont.9367: String.replace literal-semantics fuzz landed (40 rounds + regex-metachar literalness pin). No defects.
+
+cont.9368: subList backing-view write-back verified (pre-existing correct).
