@@ -241,6 +241,21 @@ measurements, not application-level speedup promises.
    cost of these tiny helpers is small and the shape-corruption risk of
    a misjudgment is large, so the filter stays coarse deliberately.
 
+   Blocking-IO contract (networking correctness invariant): every
+   socket transport is non-blocking at the syscall level, and the
+   blocking semantics Java callers expect live entirely in the pacing
+   layer — socket_read_paced/socket_write_paced, poll_work_paced for
+   connect and TLS handshakes on helper threads, and the accept queue
+   loop. A transport left in blocking mode hard-freezes the worker
+   inside the syscall and silently disables cooperative suspension,
+   read timeouts and close interruption; the audit that established
+   this invariant found exactly that in accepted sockets, the
+   starttls-style upgrade path, and SocketChannel connect, plus
+   single-shot channel read/write arms that surfaced WouldBlock as
+   spurious IOExceptions instead of waiting. When extending the
+   networking surface, never call a blocking syscall on a worker
+   thread: pace it or move it to a helper thread and poll it.
+
 
 ## Verification model
 
