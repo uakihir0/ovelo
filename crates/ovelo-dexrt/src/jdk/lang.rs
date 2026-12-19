@@ -34226,3 +34226,36 @@ mod fullwidth_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod hexfloat_probe_tests {
+
+    /// Double.parseDouble oracle: java accepts hexadecimal floating
+    /// point literals ("0x1.8p1" = 3.0) — a java-specific surface rust
+    /// doesn't natively parse; json/sql serializers emitting hex floats
+    /// read back through exactly this.
+    #[test]
+    fn probe_parse_double_hexfloat() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const D: &str = "Ljava/lang/Double;";
+        let hex = crate::jdk::jstr(&mut vm, "0x1.8p1");
+        let r = crate::jdk::call(&mut vm, D, "parseDouble", "(Ljava/lang/String;)D", &[hex]);
+        match r {
+            Ok(Some(Some(v))) => {
+                let x = crate::jdk::f64v(v);
+                assert!((x - 3.0).abs() < 1e-12, "0x1.8p1 = 3.0, got {x}");
+            }
+            other => panic!("hex float parse failed — non-vacuous: {}", matches!(other, Err(_))),
+        }
+    }
+}

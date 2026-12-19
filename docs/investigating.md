@@ -61043,3 +61043,5 @@ cont.9451 — VM INCIDENT + harness rebuild: mine batch with SIGTERM-only pkill 
 cont.9452: compat.md refreshed to 326 defects / ~3690 tests.
 
 cont.9453: defect #327 — CodingErrorAction.name()/toString() answered constant "REPLACE" regardless of instance, mislabeling REPORT/IGNORE in diagnostics and equality-by-name audits. Now reflects the instance state.
+
+cont.9454: Double.parseDouble hex-float literal contract (0x1.8p1 = 3.0) verified correct.
