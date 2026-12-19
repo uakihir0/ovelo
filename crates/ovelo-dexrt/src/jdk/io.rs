@@ -4544,11 +4544,9 @@ pub(crate) fn call(
             let dec_sep = match args.first().copied() {
                 Some(V::Ref(h)) => {
                     let mut sep = None;
-                    for key in [0xFFFD_FF71u64] {
-                        if let Some(V::Ref(lh)) = pseudo_get(vm, h, key) {
-                            if lh != 0 {
-                                sep = locale_dec_sep(vm, lh);
-                            }
+                    if let Some(V::Ref(lh)) = pseudo_get(vm, h, 0xFFFD_FF71u64) {
+                        if lh != 0 {
+                            sep = locale_dec_sep(vm, lh);
                         }
                     }
                     sep
