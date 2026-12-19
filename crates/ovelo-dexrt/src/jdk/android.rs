@@ -26429,13 +26429,15 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 return Err(vm.throw_builtin("Ljava/io/FileNotFoundException;", &fname));
             };
             Some(Some({
-                // openFd/openNonAssetFd hand the caller a parcelled
-                // descriptor, not a stream — returning the stream type
-                // crashes the caller's cast before any bytes are read.
+                // AOSP signatures: `open` hands back an InputStream while
+                // openFd/openNonAssetFd return AssetFileDescriptor (which
+                // itself wraps a ParcelFileDescriptor). Returning the bare
+                // ParcelFileDescriptor fails the caller's
+                // `check-cast AssetFileDescriptor` before any bytes are read.
                 let d = if name == "open" {
                     "Ljava/io/ByteArrayInputStream;"
                 } else {
-                    "Landroid/os/ParcelFileDescriptor;"
+                    "Landroid/content/res/AssetFileDescriptor;"
                 };
                 let h = vm.alloc_host(d, HostState::Bytes(std::rc::Rc::new(b), 0));
                 if crate::hotflags().assetdbg {
