@@ -34338,3 +34338,73 @@ mod unmappable_probe_tests {
         assert_eq!(latin, b"abc", "latin exact");
     }
 }
+
+#[cfg(test)]
+mod string_census_probe_tests {
+
+    /// java.lang.String breadth census: the highest-frequency class in
+    /// every guest — every common method must resolve.
+    #[test]
+    fn probe_string_method_census() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const S: &str = "Ljava/lang/String;";
+        let t = crate::jdk::jstr(&mut vm, "Hello World");
+        let arg_int = |vm: &mut crate::Vm| V::I32(1);
+        let _ = arg_int;
+        let a1 = crate::jdk::jstr(&mut vm, "l");
+        let a2 = crate::jdk::jstr(&mut vm, "x");
+        let cases: Vec<(&str, &str, Vec<V>)> = vec![
+            ("length", "()I", vec![t]),
+            ("charAt", "(I)C", vec![t, V::I32(0)]),
+            ("substring", "(I)Ljava/lang/String;", vec![t, V::I32(1)]),
+            ("indexOf", "(Ljava/lang/String;)I", vec![t, a1]),
+            ("lastIndexOf", "(Ljava/lang/String;)I", vec![t, a1]),
+            ("contains", "(Ljava/lang/CharSequence;)Z", vec![t, a1]),
+            ("startsWith", "(Ljava/lang/String;)Z", vec![t, a1]),
+            ("endsWith", "(Ljava/lang/String;)Z", vec![t, a1]),
+            ("replace", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;", vec![t, a1, a2]),
+            ("replaceAll", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", vec![t, a1, a2]),
+            ("replaceFirst", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", vec![t, a1, a2]),
+            ("toUpperCase", "()Ljava/lang/String;", vec![t]),
+            ("toLowerCase", "()Ljava/lang/String;", vec![t]),
+            ("trim", "()Ljava/lang/String;", vec![t]),
+            ("strip", "()Ljava/lang/String;", vec![t]),
+            ("isEmpty", "()Z", vec![t]),
+            ("isBlank", "()Z", vec![t]),
+            ("split", "(Ljava/lang/String;)[Ljava/lang/String;", vec![t, a1]),
+            ("concat", "(Ljava/lang/String;)Ljava/lang/String;", vec![t, a1]),
+            ("equalsIgnoreCase", "(Ljava/lang/String;)Z", vec![t, a1]),
+            ("compareTo", "(Ljava/lang/String;)I", vec![t, a1]),
+            ("toCharArray", "()[C", vec![t]),
+            ("getBytes", "()[B", vec![t]),
+            ("intern", "()Ljava/lang/String;", vec![t]),
+            ("repeat", "(I)Ljava/lang/String;", vec![t, V::I32(2)]),
+            ("chars", "()Ljava/util/stream/IntStream;", vec![t]),
+            ("codePointAt", "(I)I", vec![t, V::I32(0)]),
+            ("offsetByCodePoints", "(II)I", vec![t, V::I32(0), V::I32(1)]),
+            ("subSequence", "(II)Ljava/lang/CharSequence;", vec![t, V::I32(0), V::I32(2)]),
+            ("contentEquals", "(Ljava/lang/CharSequence;)Z", vec![t, a1]),
+            ("matches", "(Ljava/lang/String;)Z", vec![t, a1]),
+            ("formatted", "([Ljava/lang/Object;)Ljava/lang/String;", vec![t]),
+        ];
+        let mut unresolved = Vec::new();
+        for (name, sig, args) in &cases {
+            let r = crate::jdk::call(&mut vm, S, name, sig, args);
+            match r {
+                Ok(Some(Some(_))) | Ok(Some(None)) | Err(_) => {}
+                Ok(None) => unresolved.push(*name),
+            }
+        }
+        assert!(unresolved.is_empty(), "unresolved String methods: {unresolved:?} — non-vacuous census");
+    }
+}
