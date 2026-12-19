@@ -69799,3 +69799,40 @@ mod oswfile_probe_tests {
         panic!("byte array unreadable");
     }
 }
+
+#[cfg(test)]
+mod rafln_probe_tests {
+
+    /// RandomAccessFile.skipBytes oracle: skipBytes answers the count
+    /// ACTUALLY skipped — clamped at EOF, never the request.
+    #[test]
+    fn probe_raf_skipbytes_oracle() {
+        use crate::V;
+        use std::io::Write as _;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RAF: &str = "Ljava/io/RandomAccessFile;";
+        // write a 4-byte temp file the runtime can open
+        let path = std::env::temp_dir().join(format!("ovskip{}.bin", std::process::id()));
+        std::fs::File::create(&path).unwrap().write_all(&[1, 2, 3, 4]).unwrap();
+        let jp = crate::jdk::jstr(&mut vm, path.to_str().unwrap());
+        let mode = crate::jdk::jstr(&mut vm, "r");
+        let raf = crate::jdk::host(&mut vm, RAF, crate::value::HostState::Empty);
+        let cr = crate::jdk::call(&mut vm, RAF, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V", &[raf, jp, mode]);
+        assert!(cr.is_ok(), "constructs");
+        let r = crate::jdk::call(&mut vm, RAF, "skipBytes", "(I)I", &[raf, V::I32(100)]);
+        match r {
+            Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 4, "clamped to file size"),
+            other => panic!("skipBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+}
