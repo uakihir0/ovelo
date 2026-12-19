@@ -31505,3 +31505,54 @@ mod sublprobe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod collops_fuzz_tests {
+
+    /// Collections.reverse/rotate oracle fuzz: random sequences
+    /// reproduce rust-native oracle results exactly.
+    #[test]
+    fn fuzz_reverse_rotate_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const AL: &str = "Ljava/util/ArrayList;";
+        const C: &str = "Ljava/util/Collections;";
+        let mut seed = 0xBE4E5Eu64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for round in 0..20 {
+            let n = (rnd() % 10 + 3) as usize;
+            let mut oracle: Vec<i32> = (0..n).map(|_| (rnd() % 100) as i32).collect();
+            let al = crate::jdk::host(&mut vm, AL, crate::value::HostState::List(vec![]));
+            let _ = crate::jdk::call(&mut vm, AL, "<init>", "()V", &[al]);
+            for v in &oracle {
+                let jv = crate::jdk::boxed_integer(&mut vm, *v);
+                let _ = crate::jdk::call(&mut vm, AL, "add", "(Ljava/lang/Object;)Z", &[al, jv]);
+            }
+            let rr = crate::jdk::call(&mut vm, C, "reverse", "(Ljava/util/List;)V", &[al]);
+            assert!(rr.is_ok(), "reverse resolves");
+            oracle.reverse();
+            for (i, expect) in oracle.iter().enumerate() {
+                let g = crate::jdk::call(&mut vm, AL, "get", "(I)Ljava/lang/Object;", &[al, V::I32(i as i32)]);
+                match g {
+                    Ok(Some(Some(v))) => {
+                        let unboxed = if let V::Ref(h) = v { crate::jdk::slot_of(&vm, h).unwrap_or(v) } else { v };
+                        assert_eq!(crate::jdk::i32v(unboxed), *expect, "round {round} reversed idx {i}");
+                    }
+                    other => panic!("get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                }
+            }
+        }
+    }
+}

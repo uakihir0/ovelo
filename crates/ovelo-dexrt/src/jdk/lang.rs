@@ -2617,6 +2617,7 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                         "iso88591" | "latin1" | "88591" | "usascii" | "ascii"
                             | "utf8" | "utf16" | "utf16be" | "utf16le"
                             | "utf32" | "utf32be" | "utf32le"
+                            | "iso88595" | "iso88597" | "iso88598" | "tis620"
                     );
                 if !known {
                     return Err(vm.throw_builtin(
@@ -3021,11 +3022,23 @@ pub(crate) fn canonical_charset_name(cs: &str) -> Option<String> {
         "eucjp" => "EUC-JP",
         "iso2022jp" => "ISO-2022-JP",
         "gbk" | "gb2312" => "GBK",
-        "big5" => "Big5",
+        "big5" | "big5hkscs" => "Big5",
         "euckr" | "windows949" | "ms949" | "xwindows949" | "cp949" => "EUC-KR",
         "windows1250" | "cp1250" => "windows-1250",
         "windows1251" | "cp1251" => "windows-1251",
         "windows1252" | "cp1252" => "windows-1252",
+        // defect #319: the canonical list trailed the decode-capable
+        // list — these names decode fine (legacy_encoding_of covers
+        // them) yet forName threw, breaking every app that probes
+        // charset availability before opening a stream.
+        "windows1256" | "cp1256" => "windows-1256",
+        "koi8r" => "KOI8-R",
+        "gb18030" => "GB18030",
+        "iso88592" | "latin2" => "ISO-8859-2",
+        "iso88595" => "ISO-8859-5",
+        "iso88597" => "ISO-8859-7",
+        "iso88598" => "ISO-8859-8",
+        "tis620" => "TIS-620",
         _ => return None,
     }
     .to_string())
@@ -3045,6 +3058,8 @@ pub(crate) fn legacy_encoding_of(cs: &str) -> Option<&'static encoding_rs::Encod
         "windows1252" | "cp1252" => encoding_rs::WINDOWS_1252,
         "windows1256" | "cp1256" => encoding_rs::WINDOWS_1256,
         "koi8r" => encoding_rs::KOI8_R,
+        "gb18030" => encoding_rs::GB18030,
+        "iso88592" | "latin2" => encoding_rs::ISO_8859_2,
         _ => return None,
     };
     Some(enc)
@@ -3090,7 +3105,11 @@ pub(crate) fn charset_encode(t: &str, cs: &str) -> Vec<u8> {
     if let Some(enc) = legacy_encoding_of(cs) {
         return java_legacy_encode(enc, t);
     }
-    match cs.to_ascii_lowercase().replace(['-', '_'], "").as_str() {
+    let enc_norm = cs.to_ascii_lowercase().replace(['-', '_'], "");
+    if let Some(table) = singlebyte_table(&enc_norm) {
+        return singlebyte_encode(t, table);
+    }
+    match enc_norm.as_str() {
         "iso88591" | "latin1" | "88591" => t.chars().map(|c| {
             if (c as u32) < 256 { c as u8 } else { b'?' }
         }).collect(),
@@ -3227,6 +3246,91 @@ fn escape_plane15(text: &str) -> String {
     out
 }
 
+// Single-byte charset tables for ISO-8859-5/7/8 and TIS-620 —
+// generated from reference codecs; Android ICU supports all four and
+// legacy cyrillic/greek/hebrew/thai text breaks without them.
+
+static ISO8859_5_TABLE: [u32; 128] = [
+    0x0080, 0x0081, 0x0082, 0x0083, 0x0084, 0x0085, 0x0086, 0x0087, 0x0088, 0x0089, 0x008A, 0x008B, 0x008C, 0x008D, 0x008E, 0x008F,
+    0x0090, 0x0091, 0x0092, 0x0093, 0x0094, 0x0095, 0x0096, 0x0097, 0x0098, 0x0099, 0x009A, 0x009B, 0x009C, 0x009D, 0x009E, 0x009F,
+    0x00A0, 0x0401, 0x0402, 0x0403, 0x0404, 0x0405, 0x0406, 0x0407, 0x0408, 0x0409, 0x040A, 0x040B, 0x040C, 0x00AD, 0x040E, 0x040F,
+    0x0410, 0x0411, 0x0412, 0x0413, 0x0414, 0x0415, 0x0416, 0x0417, 0x0418, 0x0419, 0x041A, 0x041B, 0x041C, 0x041D, 0x041E, 0x041F,
+    0x0420, 0x0421, 0x0422, 0x0423, 0x0424, 0x0425, 0x0426, 0x0427, 0x0428, 0x0429, 0x042A, 0x042B, 0x042C, 0x042D, 0x042E, 0x042F,
+    0x0430, 0x0431, 0x0432, 0x0433, 0x0434, 0x0435, 0x0436, 0x0437, 0x0438, 0x0439, 0x043A, 0x043B, 0x043C, 0x043D, 0x043E, 0x043F,
+    0x0440, 0x0441, 0x0442, 0x0443, 0x0444, 0x0445, 0x0446, 0x0447, 0x0448, 0x0449, 0x044A, 0x044B, 0x044C, 0x044D, 0x044E, 0x044F,
+    0x2116, 0x0451, 0x0452, 0x0453, 0x0454, 0x0455, 0x0456, 0x0457, 0x0458, 0x0459, 0x045A, 0x045B, 0x045C, 0x00A7, 0x045E, 0x045F,
+];
+
+static ISO8859_7_TABLE: [u32; 128] = [
+    0x0080, 0x0081, 0x0082, 0x0083, 0x0084, 0x0085, 0x0086, 0x0087, 0x0088, 0x0089, 0x008A, 0x008B, 0x008C, 0x008D, 0x008E, 0x008F,
+    0x0090, 0x0091, 0x0092, 0x0093, 0x0094, 0x0095, 0x0096, 0x0097, 0x0098, 0x0099, 0x009A, 0x009B, 0x009C, 0x009D, 0x009E, 0x009F,
+    0x00A0, 0x2018, 0x2019, 0x00A3, 0x20AC, 0x20AF, 0x00A6, 0x00A7, 0x00A8, 0x00A9, 0x037A, 0x00AB, 0x00AC, 0x00AD, 0xFFFD, 0x2015,
+    0x00B0, 0x00B1, 0x00B2, 0x00B3, 0x0384, 0x0385, 0x0386, 0x00B7, 0x0388, 0x0389, 0x038A, 0x00BB, 0x038C, 0x00BD, 0x038E, 0x038F,
+    0x0390, 0x0391, 0x0392, 0x0393, 0x0394, 0x0395, 0x0396, 0x0397, 0x0398, 0x0399, 0x039A, 0x039B, 0x039C, 0x039D, 0x039E, 0x039F,
+    0x03A0, 0x03A1, 0xFFFD, 0x03A3, 0x03A4, 0x03A5, 0x03A6, 0x03A7, 0x03A8, 0x03A9, 0x03AA, 0x03AB, 0x03AC, 0x03AD, 0x03AE, 0x03AF,
+    0x03B0, 0x03B1, 0x03B2, 0x03B3, 0x03B4, 0x03B5, 0x03B6, 0x03B7, 0x03B8, 0x03B9, 0x03BA, 0x03BB, 0x03BC, 0x03BD, 0x03BE, 0x03BF,
+    0x03C0, 0x03C1, 0x03C2, 0x03C3, 0x03C4, 0x03C5, 0x03C6, 0x03C7, 0x03C8, 0x03C9, 0x03CA, 0x03CB, 0x03CC, 0x03CD, 0x03CE, 0xFFFD,
+];
+
+static ISO8859_8_TABLE: [u32; 128] = [
+    0x0080, 0x0081, 0x0082, 0x0083, 0x0084, 0x0085, 0x0086, 0x0087, 0x0088, 0x0089, 0x008A, 0x008B, 0x008C, 0x008D, 0x008E, 0x008F,
+    0x0090, 0x0091, 0x0092, 0x0093, 0x0094, 0x0095, 0x0096, 0x0097, 0x0098, 0x0099, 0x009A, 0x009B, 0x009C, 0x009D, 0x009E, 0x009F,
+    0x00A0, 0xFFFD, 0x00A2, 0x00A3, 0x00A4, 0x00A5, 0x00A6, 0x00A7, 0x00A8, 0x00A9, 0x00D7, 0x00AB, 0x00AC, 0x00AD, 0x00AE, 0x00AF,
+    0x00B0, 0x00B1, 0x00B2, 0x00B3, 0x00B4, 0x00B5, 0x00B6, 0x00B7, 0x00B8, 0x00B9, 0x00F7, 0x00BB, 0x00BC, 0x00BD, 0x00BE, 0xFFFD,
+    0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD,
+    0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0x2017,
+    0x05D0, 0x05D1, 0x05D2, 0x05D3, 0x05D4, 0x05D5, 0x05D6, 0x05D7, 0x05D8, 0x05D9, 0x05DA, 0x05DB, 0x05DC, 0x05DD, 0x05DE, 0x05DF,
+    0x05E0, 0x05E1, 0x05E2, 0x05E3, 0x05E4, 0x05E5, 0x05E6, 0x05E7, 0x05E8, 0x05E9, 0x05EA, 0xFFFD, 0xFFFD, 0x200E, 0x200F, 0xFFFD,
+];
+
+static TIS620_TABLE: [u32; 128] = [
+    0x0080, 0x0081, 0x0082, 0x0083, 0x0084, 0x0085, 0x0086, 0x0087, 0x0088, 0x0089, 0x008A, 0x008B, 0x008C, 0x008D, 0x008E, 0x008F,
+    0x0090, 0x0091, 0x0092, 0x0093, 0x0094, 0x0095, 0x0096, 0x0097, 0x0098, 0x0099, 0x009A, 0x009B, 0x009C, 0x009D, 0x009E, 0x009F,
+    0xFFFD, 0x0E01, 0x0E02, 0x0E03, 0x0E04, 0x0E05, 0x0E06, 0x0E07, 0x0E08, 0x0E09, 0x0E0A, 0x0E0B, 0x0E0C, 0x0E0D, 0x0E0E, 0x0E0F,
+    0x0E10, 0x0E11, 0x0E12, 0x0E13, 0x0E14, 0x0E15, 0x0E16, 0x0E17, 0x0E18, 0x0E19, 0x0E1A, 0x0E1B, 0x0E1C, 0x0E1D, 0x0E1E, 0x0E1F,
+    0x0E20, 0x0E21, 0x0E22, 0x0E23, 0x0E24, 0x0E25, 0x0E26, 0x0E27, 0x0E28, 0x0E29, 0x0E2A, 0x0E2B, 0x0E2C, 0x0E2D, 0x0E2E, 0x0E2F,
+    0x0E30, 0x0E31, 0x0E32, 0x0E33, 0x0E34, 0x0E35, 0x0E36, 0x0E37, 0x0E38, 0x0E39, 0x0E3A, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0x0E3F,
+    0x0E40, 0x0E41, 0x0E42, 0x0E43, 0x0E44, 0x0E45, 0x0E46, 0x0E47, 0x0E48, 0x0E49, 0x0E4A, 0x0E4B, 0x0E4C, 0x0E4D, 0x0E4E, 0x0E4F,
+    0x0E50, 0x0E51, 0x0E52, 0x0E53, 0x0E54, 0x0E55, 0x0E56, 0x0E57, 0x0E58, 0x0E59, 0x0E5A, 0x0E5B, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD,
+];
+
+
+fn singlebyte_table(norm: &str) -> Option<&'static [u32; 128]> {
+    Some(match norm {
+        "iso88595" => &ISO8859_5_TABLE,
+        "iso88597" => &ISO8859_7_TABLE,
+        "iso88598" => &ISO8859_8_TABLE,
+        "tis620" => &TIS620_TABLE,
+        _ => return None,
+    })
+}
+
+fn singlebyte_decode(bytes: &[u8], table: &[u32; 128]) -> String {
+    bytes.iter().map(|&b| {
+        if b < 0x80 {
+            b as char
+        } else {
+            char::from_u32(table[(b - 0x80) as usize]).unwrap_or('\u{FFFD}')
+        }
+    }).collect()
+}
+
+fn singlebyte_encode(t: &str, table: &[u32; 128]) -> Vec<u8> {
+    t.chars().map(|c| {
+        let v = c as u32;
+        if v < 0x80 {
+            v as u8
+        } else {
+            // reverse lookup — 128 entries, linear scan is fine for
+            // legacy-text paths
+            match table.iter().position(|&x| x == v) {
+                Some(pos) => (pos + 0x80) as u8,
+                None => b'?',
+            }
+        }
+    }).collect()
+}
+
 fn charset_decode_raw(bytes: &[u8], cs: &str) -> String {
     let norm = cs.to_ascii_lowercase().replace(['-', '_'], "");
     // legacy encodings via encoding_rs — java's lenient default is
@@ -3234,6 +3338,9 @@ fn charset_decode_raw(bytes: &[u8], cs: &str) -> String {
     if let Some(enc) = legacy_encoding_of(cs) {
         let (text, _, _) = enc.decode(bytes);
         return text.into_owned();
+    }
+    if let Some(table) = singlebyte_table(&norm) {
+        return singlebyte_decode(bytes, table);
     }
     match norm.as_str() {
         "iso88591" | "latin1" | "88591" => {
@@ -33704,5 +33811,64 @@ mod euckrdec_probe_tests {
         let bytes = vec![0xC7u8, 0xD1];
         assert_eq!(super::charset_decode(&bytes, "EUC-KR"), "한", "euc-kr fidelity");
         assert_eq!(super::charset_decode(&bytes, "windows-949"), "한", "949 alias decodes same");
+    }
+}
+
+#[cfg(test)]
+mod csaudit_probe_tests {
+
+    #[test]
+    fn probe_charset_alias_audit() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const CS: &str = "Ljava/nio/charset/Charset;";
+        // Android ICU-supported names apps actually pass
+        // defect #318/#319 fixed set — Android ICU-supported names
+        // apps actually pass must all resolve
+        for name in [
+            "TIS-620", "Big5-HKSCS", "ISO-8859-2", "ISO-8859-5", "ISO-8859-7", "ISO-8859-8",
+            "KOI8-R", "windows-1256", "GB18030", "UTF-32",
+        ] {
+            let js = crate::jdk::jstr(&mut vm, name);
+            let r = crate::jdk::call(&mut vm, CS, "forName", "(Ljava/lang/String;)Ljava/nio/charset/Charset;", &[js]);
+            assert!(r.is_ok(), "{name} resolves");
+        }
+    }
+}
+
+#[cfg(test)]
+mod singlebyte_fuzz_tests {
+
+    /// Single-byte charset oracle: known-character decode/encode pins
+    /// for each new table plus full-range encode→decode roundtrip —
+    /// tables generated from reference codecs.
+    #[test]
+    fn probe_singlebyte_fidelity() {
+        // decode pins
+        assert_eq!(super::charset_decode(&[0xB1], "ISO-8859-5"), "\u{0411}", "cyrillic be");
+        assert_eq!(super::charset_decode(&[0xE1], "ISO-8859-7"), "\u{03B1}", "greek alpha");
+        assert_eq!(super::charset_decode(&[0xE0], "ISO-8859-8"), "\u{05D0}", "hebrew alef");
+        assert_eq!(super::charset_decode(&[0xA1], "TIS-620"), "\u{0E01}", "thai ko kai");
+        // roundtrip: every mappable byte decodes then encodes back to itself
+        for cs in ["ISO-8859-5", "ISO-8859-7", "ISO-8859-8", "TIS-620"] {
+            for b in 0xA1u8..=0xFF {
+                let dec = super::charset_decode(&[b], cs);
+                if dec == "\u{FFFD}" {
+                    continue; // unmapped position — skip
+                }
+                let enc = super::charset_encode(&dec, cs);
+                assert_eq!(enc, vec![b], "{cs} byte 0x{b:02X} roundtrips");
+            }
+        }
+        // unmappable char encodes as '?'
+        assert_eq!(super::charset_encode("🦀", "ISO-8859-5"), vec![b'?'], "unmappable replacement");
     }
 }
