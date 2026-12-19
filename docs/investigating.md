@@ -60959,3 +60959,5 @@ cont.9418: TreeMap navigation (floor/ceiling/higher/lower) verified — heavy pr
 cont.9419: AES/CBC/PKCS5Padding encrypt→decrypt roundtrip exact.
 
 cont.9420: Duration arithmetic fuzz landed (15 rounds plus/toMillis exact). No defects.
+
+cont.9421 — app 290 dudeofx.eval VERIFIED: typed "2+3*4" → output "14.0" exactly correct with operator precedence — input field → expression parser → evaluator chain complete, offline deterministic. ath0.rpn negative: license dialog dismisses but custom keypad taps produce zero display change (custom-view input wedge family). Wave-2 candidates from F-Droid mostly server/hardware/media-dependent — store is structurally mined out for easy families. termux.api/wirelessDebuggingSwitch skip (ecosystem/root-dependent). shifenmiao OneBox: toolbox cards render but modern compose — nested input risk.
