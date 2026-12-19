@@ -3,7 +3,8 @@ let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as
 for w in list {
     if let owner = w[kCGWindowOwnerName as String] as? String, owner.lowercased().contains("ovelo") {
         if let num = w[kCGWindowNumber as String] as? Int {
-            print(num)
+            let title = w[kCGWindowName as String] as? String ?? ""
+            print("\(num)\t\(title)")
         }
     }
 }
