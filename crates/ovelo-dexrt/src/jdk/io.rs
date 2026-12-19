@@ -71179,3 +71179,51 @@ mod mdhex_probe_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod digestmd5_probe_tests {
+
+    /// MD5/SHA-1 RFC vectors — the legacy digests still sign
+    /// certificates and checksums everywhere.
+    #[test]
+    fn probe_legacy_digest_vectors() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const MD: &str = "Ljava/security/MessageDigest;";
+        for (algo, expect_hex) in [
+            ("MD5", "900150983cd24fb0d6963f7d28e17f72"),
+            ("SHA-1", "a9993e364706816aba3e25717850c26c9cd0d89d"),
+        ] {
+            let a = crate::jdk::jstr(&mut vm, algo);
+            let gi = crate::jdk::call(&mut vm, MD, "getInstance", "(Ljava/lang/String;)Ljava/security/MessageDigest;", &[a]);
+            let md = match gi { Ok(Some(Some(v))) => v, other => panic!("{algo} unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let data = crate::jdk::arr(&mut vm, "[B", vec![V::I32(0x61), V::I32(0x62), V::I32(0x63)]);
+            let dg = crate::jdk::call(&mut vm, MD, "digest", "([B)[B", &[md, data]);
+            match dg {
+                Ok(Some(Some(v))) => {
+                    let got: Vec<u8> = if let V::Ref(ah) = v {
+                        if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                            data.iter().map(|e| crate::jdk::i32v(*e) as u8).collect()
+                        } else {
+                            vec![]
+                        }
+                    } else {
+                        vec![]
+                    };
+                    let expect: Vec<u8> = (0..expect_hex.len()/2).map(|i| u8::from_str_radix(&expect_hex[i*2..i*2+2], 16).unwrap()).collect();
+                    assert_eq!(got, expect, "{algo} rfc vector");
+                }
+                other => panic!("{algo} digest(byte[]) unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            }
+        }
+    }
+}
