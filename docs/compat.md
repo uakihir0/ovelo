@@ -278,6 +278,7 @@ corpus or requiring redesign.
 | Kana Quiz | `com.noprestige.kanaquiz` | 🟢 | Hiragana quiz — correct answers advance deterministically, score tracking engages. |
 
 | ReallyBasicVocab | `de.herrmann_engel.rbv` | 🟢 | Deck/pack creation chain — form input → Room commit (db ground truth) → cross-restart persistence → list reflection. Card-level creation unverified; form text overlap fidelity issues. |
+| Chubby Click | `agrigolo.chubbyclick` | 🟢 | Metronome — +1 taps increment tempo exactly (100→103), tempo persists across reboot, START→STOP state machine, live beat-slot animation. Tap-tempo untested. |
 | Eval (dudeofx) | `dudeofx.eval` | 🟢 | Expression evaluator — typed `2+3*4` → `14.0` exact with operator precedence. |
 
 ## Degraded host paths
