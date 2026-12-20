@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9709
+
+com.autismprime.fall: drop-detector — UI renders fully (sensitivity
+slider computing to 8.0m/s^2 threshold, volume slider, background
+checkbox) but the core function needs an accelerometer. Skipped as
+hardware-dependent, not counted. Fidelity note: circular progress
+artifacts overlap the STOP/CHOOSE SOUND/OK buttons.
+
 ### cont.9708
 
 app.udderance: WebView AAC speech app — instruction content renders
