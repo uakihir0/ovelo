@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9644
+
+SOUNDTREE COUNTED (353): full audio-recorder chain verified end-to-end
+— REC starts recording (timer counting 0:06+, live amplitude waveform
+visualizing input, pause/stop controls, MARK button), stop saves, and
+the Library shows the entry with correct duration (0:16) and timestamp
+under a month group (DECEMBER 2026), bottom-nav tabs ALL/UNSORTED/
+TOPICS/DETAILS render. Recording pipeline + persistence + library UI
+all work. Evidence archived (recording + library shots).
+
 ### cont.9643
 
 MATRIXRAIN COUNTED (352, yellow-note): live matrix-rain animation
