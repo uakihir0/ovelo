@@ -2218,6 +2218,33 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9872
+
+ROOT CAUSE ISOLATED to the image-change detection: update_dex_view
+compares images with Rc::ptr_eq (guest.rs ~757), but DexViewInfo.image
+is produced by view_content_image→image_pixels→bitmap_pixels which
+RE-EXTRACTS the pixel vector into a FRESH Rc on every materialize —
+no memoization anywhere in the chain. ptr_eq therefore fails every
+frame for every bitmap-backed ImageView: img_changed=true →
+changed=true → invalidate → dirty traversal → re-extract — the
+2.1M-invalidates/3min perpetual loop, fully explaining why image-heavy
+klondike churns at 55% CPU while text-only listmaker idles at 2.4%.
+DOUBLE COST: the extraction itself re-copies every card bitmap (some
+45×117×4 ≈ 21KB each × 81 cards × ~75fps ≈ 125MB/sec of pointless
+copying) on top of the repaint cost. THE FIX (next window, high
+confidence): memoize extracted pixels on the bitmap object keyed by
+bitmap mutation state — return the SAME Rc when the bitmap has not
+changed. Correctness note: bitmaps can mutate through Canvas draws,
+so the memo key must incorporate the bitmap's own mutation tracking
+(check for an existing generation/invalidation counter on bitmap
+write paths — Canvas.setBitmap and the raster ops); if none exists,
+key on (bitmap handle, width, height) plus a conservative bump on
+any canvas-draw targeting that bitmap. Regression test: extract the
+same bitmap twice, assert Rc::ptr_eq. Expected impact: eliminates
+the perpetual dirty loop in every image-heavy app — klondike CPU
+should drop to idle levels and boot-time activity switching may
+stop drowning (the original 'slow boot' symptom).
+
 ### cont.9871
 
 SMOKING GUN: 2,128,000 host-side view-invalidate calls in ~3 minutes
