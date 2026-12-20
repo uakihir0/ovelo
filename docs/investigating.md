@@ -2218,6 +2218,20 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9806
+
+Blast-radius sweep after the default_lp fix: simpleaccounting (was
+BLANK main screen) now renders the ledger header row
+(Day/Reference/Credit/Debit/Balance) + December month row + yellow
+FAB. Honest fidelity caveat: the table columns and FAB overflow the
+RIGHT edge of the window (Balance half-clipped, FAB half-offscreen)
+— content now measures full-width but appears sized slightly wider
+than the window or offset; possible table-weight or clipping issue,
+NOT a regression (nothing rendered before). nexnote renders
+full-bleed dark theme with correct FAB/bottomnav. scorehub renders
+the full game list with thumbnails. Verification depth varies —
+interaction round-trips still open for all three.
+
 ### cont.9805
 
 Regression coverage for the default_lp fix landed:
