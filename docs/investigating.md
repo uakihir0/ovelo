@@ -2218,6 +2218,25 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9869
+
+CULPRIT ELIMINATION: dex-side invalidate() is NEVER called in the
+settled-but-churning klondike game — the INVDBG census (every-500th
+invalidate with caller chain) produced ZERO hits across 3+ minutes
+while the traversal census showed continuous dirty. The perpetual
+dirtiness is therefore HOST-SIDE: something in the materialize/
+frame-pump/draw path re-dirties the tree without any dex invalidate.
+Note the probe was noisy — OVELO_INVDBG collides with the
+pre-existing invdbg opcode tracer in output; the census lines are
+distinguished by 'invdbg] h'. NEXT: instrument the host dirty
+setters instead — grep for where the SharedView/GuestView dirty
+flag is set in the frame loop (materialize/pump/measure paths) and
+rate-limit-print the setter site. Strong prime suspect already
+visible in earlier reading: the pump recaptures custom-draw frames
+every refresh and the re-drive layout passes mark layout-changed —
+either suffices for a perpetual loop. This remains a klondike-family
+lane, runtime infra is exonerated.
+
 ### cont.9868
 
 SETTLE TEST RESULT: tableau fully up (third render confirmation —

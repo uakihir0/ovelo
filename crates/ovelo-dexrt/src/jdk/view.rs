@@ -13417,6 +13417,30 @@ pub(crate) fn call(
             if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg] invalidate h{this} {} seq={}", vm.dbg_class_of(this), invalid_seq(vm, this));
             }
+            // OVELO_INVDBG culprit census (cont.9868): klondike never
+            // settles — count invalidates per class+method-caller and
+            // dump the leaders once a second to name the perpetual
+            // invalidation source.
+            if std::env::var_os("OVELO_INVDBG").is_some() {
+                use std::sync::atomic::{AtomicU64, Ordering};
+                static SEQ: AtomicU64 = AtomicU64::new(0);
+                let n = SEQ.fetch_add(1, Ordering::Relaxed);
+                if n.is_multiple_of(500) {
+                    let caller = vm
+                        .stack
+                        .iter()
+                        .rev()
+                        .take(4)
+                        .map(|m| vm.describe_method(*m).to_string())
+                        .collect::<Vec<_>>()
+                        .join(" <- ");
+                    eprintln!(
+                        "[invdbg] h{this} {} caller={}",
+                        vm.dbg_class_of(this),
+                        caller
+                    );
+                }
+            }
             Some(None)
         }
         "setBackgroundColor" => {
