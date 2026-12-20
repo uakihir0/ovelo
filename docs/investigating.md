@@ -2218,6 +2218,25 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9859
+
+ACTIVITY-SWITCH WEDGE IS REAL AND FLAKY: three consecutive boots
+(kl14/kl15/tp1) all show the same signature — menu lifecycle reaches
+onStop/onSaveInstanceState (so the New Game tap LANDED and the
+activity switch INITIATED) but GameActivity is never created
+(zero GameActivity lines, no error/exception output, menu window
+stays visible forever even after 4 minutes). kl13 with the same
+binary and same script got through and rendered the tableau. So the
+game-activity creation itself is racy — most likely a dex threading
+deadlock/wedge inside the huge GameActivity.onCreate (3637 units,
+81 findViewById) or in the activity-switch handoff. NOT input
+flakiness, NOT patience. NEXT WINDOW: instrument one failing boot —
+check thread states (are dex threads parked/deadlocked?), METHDBG on
+GameActivity onCreate progress, and the startActivity dispatch path
+in the framework guest code. This blocks counting all four veldsoft
+card titles even though the measurement lane is fixed — the tableau
+only renders when the activity race is won.
+
 ### cont.9858
 
 tri.peaks probe inconclusive this boot: menu renders correctly
