@@ -2218,6 +2218,23 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9771
+
+Paradox sharpened: methdbg on minimalist shows mapRect firing 645x and
+preTranslate 1938x per boot — matrix ops DO execute somewhere (canvas
+draw traffic included, indiscriminate). Yet RectF.set-with-ref never
+reaches rectf_call (rectdbg zero). Since the matrix ops plausibly run,
+the failure point is narrowed to the RectF.set dispatch itself:
+either (a) dex passes the rect arg type-confused (not a V::Ref) so the
+ref-arm never enters — extend rectdbg to print unconditionally at the
+top of rectf_call with name + arg types, one boot answers it; or
+(b) the set invoke resolves to a different overload/dispatch path.
+NEXT single probe: move the rectdbg eprintln to the TOP of rectf_call
+printing name+args.len+arg1-variant, boot minimalist, grep. If "set"
+appears with non-Ref arg1 → type confusion upstream (coroutine/
+register spill family). If "set" never appears at all → dispatch-level
+misresolution of the invoke-virtual.
+
 ### cont.9770
 
 DECISIVE NEGATIVE: rectdbg instrumentation inside rectf_call "set"
