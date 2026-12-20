@@ -2218,6 +2218,27 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9862
+
+OVELO_TIMEMETHODS profiler landed (inclusive wall-time per method,
+env-gated, zero-cost when off) but DOES NOT FIRE: zero output in a
+5-minute heavily-interpreting klondike boot (CPU 56%) and zero in the
+interp_dense_loop throughput test. Routing verified: invokes do pass
+through exec_frame_inner_impl (21963 exec_frame → 22363
+exec_frame_inner → 22544 exec_frame_inner_impl). Test caveat: the
+throughput tests run few long-lived frames so 50k frame-EXIT threshold
+may genuinely never hit there — but the klondike boot does thousands
+of invokes/sec and should hit it in seconds. OPEN THEORIES for next
+window: (a) frame exits are rarer than assumed because the interpreter
+loop reuses one Rust frame for many dex frames internally; (b) the
+guard is dropped during longjmp-ish unwind paths that bypass Drop;
+(c) thread-local CELL initializer syntax silently misbehaving. DEBUG
+PROTOCOL: add an unconditional first-1000-drops counter print behind
+the same flag and probe a fast-booting app (nano) instead of klondike.
+The boot-performance question itself (why interpreted minutes) is
+still wide open and now the top priority lane: it gates every
+heavy-onCreate app including all veldsoft card titles.
+
 ### cont.9861
 
 AOT hotness lane (quick scan, unverified): compile triggers at hotness
