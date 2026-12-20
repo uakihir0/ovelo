@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9696
+
+com.app.dailylog: welcome screen renders (CREATE FILE / SELECT FILE),
+but CREATE FILE leads to a blank window — the SAF file-creation
+picker intent cannot be fulfilled (same lane as fossify gallery /
+texetescribe real-file-IO). Pinned uncounted.
+
 ### cont.9695
 
 com.appmindlab.nano (neutriNote CE): note list renders with correct
