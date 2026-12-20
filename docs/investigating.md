@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9669
+
+ca.rmen.android.scrumchatter: white screen, no content ever renders.
+Pinned.
+
 ### cont.9668
 
 at.h4x.awhip: safety notice dismisses, Bull Whip main screen renders —
