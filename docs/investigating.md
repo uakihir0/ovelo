@@ -2218,6 +2218,28 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9864
+
+Render-cost lane anatomy (code reading, unverified by probe):
+perform_traversals DOES skip clean trees (is_dirty early-out), but
+every dirty frame repaints WHOLESALE: draw_color(bg) fullscreen +
+clear_frame_texts + full measure + full layout + full draw — there
+is no dirty-rect clipping beyond the full-window clip. So the CPU
+cost per dirty frame is proportional to the whole window, and any
+continuous-dirtiness source saturates a core indefinitely. Suspects
+for continuous dirt during boot: (a) the measurement re-drive lane
+itself (cont.9855) — while inflation progresses the budget keeps
+resetting, meaning continuous re-measure/re-layout exactly during
+the boot window, which matches the observed CPU profile timing;
+(b) animation/dex churn. OPEN: measure blend cost per frame and
+dirty-frame frequency (trav census behind OVELO_TRAVDBG already
+counts nodirty/nocontent — extend with a dirty census and a blend
+timer), then decide between dirty-rect clipping in Canvas vs
+reducing dirtiness. Also NOTE: the sample evidence shows the red
+herring — 'blend_pixels' frames in the sample are the per-frame
+fullscreen repaint of a STATIC menu window, not real content
+changes.
+
 ### cont.9863
 
 BOOT-PERFORMANCE LANE COMPLETELY REFRAMED by decisive sample(1)
