@@ -2218,6 +2218,18 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9651
+
+camp.werewolf.infraarcana: SDL lane pin — app shows its own error
+dialog "SDL C/Java version mismatch (expected 2.30.9, got )". The
+EMPTY "got" means SDL native never initialized. The apk SHIPS proper
+arm64-v8a libs (libSDL2/libSDL2_image/libSDL2_mixer/libmain all
+present) so this is a runtime native-load or JNI-link wedge, not a
+packaging issue. Lifecycle runs fine (onResume, window focus). LANE:
+the whole SDL family on F-Droid is large — native-load lane for SDL
+is high-value. Investigation hooks: check System.loadLibrary path +
+JNI symbol resolution for SDL2. NOT counted.
+
 ### cont.9650
 
 STOIC READING COUNTED (356): full offline reading chain verified —
