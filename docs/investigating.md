@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9728
+
+PIN — io.github.jens_3.socialdeductiongame: black screen after
+boot. Black/GL-family wedge. Uncounted.
+
 ### cont.9727
 
 SKIP — com.torchclient.game: boots to a downloader UI ("The Mojang
