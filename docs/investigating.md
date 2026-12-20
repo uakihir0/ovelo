@@ -2218,6 +2218,42 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9610
+
+CARD-WEDGE FINAL NARROWING (solitaire_cg). The pipeline is 90% working:
+- Game logic fully runs: 52 cards dealt, anchors positioned, 28 fps
+  onDraw, timer ticks.
+- canvas.drawBitmap fires 429x/run; Drawable.draw extraction fixed
+  (cont.9609); small card-cache backing bitmaps composite correctly
+  (77 [blit] lines: cardback 66x96, suit strips 28x7 into h225-235).
+- THE EXACT FAILURE: the per-frame board blit op
+  `[op] B dst(0,0,360x724) src360x724 nz0/260640` — the board backing
+  bitmap is COMPLETELY EMPTY. Nothing ever composites into the 360x724
+  board bitmap even though small-bitmap compositing works.
+REMAINING QUESTION (one-step): why does compositing into the large
+board bitmap never land while small bitmaps work? Hypotheses ranked:
+1. Cards are drawn onto the board canvas via drawBitmap of the small
+   cache bitmaps — the drawBitmap arm's target-composite path
+   (gfx.rs ~2206 `match target`) may bail for these calls specifically
+   (matrix/transform variant? clip? the SRC rect crop arithmetic at
+   gfx.rs 2160-2185 producing cw/ch == 0 for card-sized srcs).
+2. raster_bitmap_clipped drops large-target composites.
+3. The board canvas never gets PK_TARGET because the bitmap is created
+   AFTER the canvas or dims read (0,0) at ctor time.
+NEXT WINDOW — concrete first probe: add temporary eprintln in the
+drawBitmap target arm printing th dims + crop results, boot solitaire,
+watch what happens for draws into the board canvas. Also check
+DrawMaster.DrawCards/DrawLastBoard in the dex to learn EXACTLY how the
+board bitmap is assembled (methdump example on the apk).
+NOTE the crop math at gfx.rs:2160: `if full_w <= 0.0 || cw == 0` EARLY
+RETURNS `Ok(Some(None))` — silently dropping the draw! A src rect
+whose edges land outside the bitmap (negative or oversized) zeroes cw
+and the whole composite vanishes. SolitaireCG draws cards with src
+rects = full card cache bitmap and dst = board position — if the Rect
+objects don't resolve (rect_edges_of fails for dex Rect instances?),
+rects vec is EMPTY and dst offsets collapse to floats — the x/y floats
+path then uses src dims unscaled. Either way instrument first.
+
 ### cont.9609
 
 CARD-WEDGE LANE 1 FIX LANDED (40d60db00): bitmap_pixels never consulted
