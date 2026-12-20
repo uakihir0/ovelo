@@ -61278,3 +61278,22 @@ with what the renderer actually paints.
 
 weckmich probe note: FAB hit needed logical (180,735) — the bottom-center
 compose FAB, not the corner position legacy apps use.
+
+## cont.9508 juvavum measure-semantics root pin refined
+
+juvavum BoardView forensics: activity adds `layout.addView(boardView)` with
+NO LayoutParams (MainActivity.kt:78) into a match_parent RelativeLayout;
+BoardView extends raw View with no onMeasure override. AOSP semantics:
+default View.onMeasure -> getDefaultSize() returns the SPEC SIZE for
+AT_MOST/EXACTLY offers, so the child measures at the parent's offered
+extent (full width, remaining height) — the board is large on real devices.
+In ovelo the same view's hit frame degenerates to 0x0 (touchdbg
+`try h297 BoardView 0,56,0,56`), meaning the measure pipeline never
+applies getDefaultSize-spec-size semantics to this programmatic
+custom-view path — while the RENDERER still paints the dex canvas at
+window size (which is why the board is visible at all). Two independent
+frame truths diverge: renderer canvas = window-sized, hit frame = zero.
+Lane pin sharpened: the fix is in the measure pipeline's treatment of
+programmatically-added no-LP custom views (spec-size adoption), not in
+input dispatch. Whole legacy custom-canvas game family (juvavum, and the
+canvas-drawn board/puzzle apps pinned since cont.9493) blocks on this.
