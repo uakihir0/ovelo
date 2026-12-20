@@ -2218,6 +2218,31 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9622
+
+LANE 2 GEOMETRY EVIDENCE (nexnote template sheet): precise screen-space
+measurement shows the sheet renders VERTICALLY CENTERED in the window
+(scaled y 200-525 of ~75-635 span) — a Material3 modal bottom sheet
+must be BOTTOM-anchored. Strong wedge theory: the sheet's RENDER
+position and HIT-TEST position disagree (render centered vs hit
+bottom-anchored, or the overlay window frame misplaced), so row clicks
+land in dead space or the scrim — explaining "click dismisses, no
+navigation" even with pixel-accurate row targeting. The FAB speed-dial
+clicks work because they're in the main scaffold where render==hit.
+NEXT WINDOW:
+1. Find sheet/dialog window positioning in the runtime: compose popup/
+   dialog/sheet host window frame computation — grep PopupLayout/
+   Dialog/bottomSheet in jdk/view.rs + guest.rs. The center-vs-bottom
+   anchoring bug is likely in the popup window positioning logic
+   (gravity application for dialog-type windows).
+2. Verify with a click at the position the row WOULD occupy if the
+   sheet were bottom-anchored — if THAT navigates, the hit geometry is
+   correct-bottom-anchored and only rendering is misplaced; if not,
+   the inverse.
+This is likely the shared root for nexnote/deepanjanxyz/leftovers —
+and may also explain the SECUSO collapse family and other dialog-
+positioning artifacts.
+
 ### cont.9621
 
 LANE 2 REPRODUCED LIVE (nexnote, real clicks): + FAB opens speed-dial
