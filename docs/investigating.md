@@ -2218,6 +2218,27 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9817
+
+Button-bar lane reconnaissance: listmaker ships multiple weight-
+using button layouts (res/A1,BA,LN,Os,Re,Y-,a2,cH,ew,j9,jH,oT,vD,
+vM.xml — obfuscated names). The runtime HAS weight machinery
+(P_LP_WEIGHT, child_layout_weight, the 0dp+weight measure path at
+view.rs 20079/20165+) and its unit tests pass — so the crush is
+an interaction defect, not a missing feature. Leading hypotheses:
+(a) the dialog window width is measured UNSPECIFIED/narrow so the
+weighted buttons split a tiny or zero width (positive crushed
+while Cancel renders — asymmetric because Cancel may be first in
+measure order or wrap-content wins), (b) weightSum handling
+divergence, (c) the buttons are inside a horizontal LinearLayout
+whose own measure spec is AT_MOST-with-zero. Next window: repro
+with TOUCHDBG/frames — read the actual button frames in the live
+dialog via viewdump (input-script kind 7 exists: `viewdump`), then
+trace the measure specs the button bar receives. Also worth
+checking: dialog window width itself — the dialog renders narrow
+relative to the surface, which may be correct Android behavior
+but constrains the bar.
+
 ### cont.9816
 
 Restart test verdict: NO rice/ricerice persisted — the sliver click
