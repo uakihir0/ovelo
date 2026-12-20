@@ -2218,6 +2218,25 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9634
+
+SOLITAIRE_CG COUNTED (349, yellow-caveat): menu New re-deals into the
+correct-generation board and EVERYTHING works — green table, stock
+with card-back, 4 foundations, 7 tableau columns with correct suits/
+pips/face cards, timer live; clicking the stock draws 3 cards to the
+waste (verified 4s/7c/10h). Boot-time board is still blank (assembly
+stranded in the phantom 780 generation) — the user-accessible New
+game path re-assembles correctly. INTERACTION + RENDERING + GAME
+LOGIC all confirmed working; the residual defect is purely boot
+ordering. Evidence archived: app-solitairecg-cards-dealt-b8b2aa44b.png
+THEORY 2 CONFIRMED: the whole rendering/compositing pipeline is
+correct — the only wedge is that the boot-time first deal assembles
+into the first-generation (construction-time-size) board before the
+chrome-corrected size arrives. NEXT for full fix: either correct the
+construction-time size read (DisplayMetrics/whatever the app reads)
+or make the corrected onSizeChanged re-fire assembly. klondike next —
+same family, may already count through the same path.
+
 ### cont.9633
 
 LANE 1 deeper-path fix landed (measure_drive_extent fallback now
