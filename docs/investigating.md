@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9732
+
+SKIP — at.h4x.awhip: safety dialog dismisses and the main screen
+renders (whip image + title), but the core function is
+accelerometer-shake detection; tapping does nothing. Sensor-
+dependent — skipped, not counted.
+
 ### cont.9731
 
 PIN — ardash.doodledudette: blank white window after 28+s.
