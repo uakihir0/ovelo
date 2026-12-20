@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9710
+
+com.autismprime.krassesSpiel: mode picker (MOTION/TOUCH) navigates
+into the game, but the play field is a static black rectangle with
+no animation and no touch response. Pinned uncounted.
+
 ### cont.9709
 
 com.autismprime.fall: drop-detector — UI renders fully (sensitivity
