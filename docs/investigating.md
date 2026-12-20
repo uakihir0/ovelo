@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9716
+
+COUNT 377 — jwtc.android.chess: full chess engine verified. Board
+renders with correct piece sprites; tap-tap move e2 to e4 lands
+exactly, the ENGINE REPLIES c5 (Sicilian), the notation list shows
+"1. e4 c5", the opening name "King's Pawn Game" appears, and the
+spoken-position text updates to "Pawn E4. Black's turn". Counted as
+working — flagship chess-AI verification.
+
 ### cont.9715
 
 COUNT 376 — eu.webdragon.storygame: word-chip story game. Clicking
