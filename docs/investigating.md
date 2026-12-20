@@ -2218,6 +2218,22 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9837
+
+Fix-site fork for next window: the host weight-pass exists in the
+measure fallback (view.rs 20165+, correct-looking AOSP weight
+distribution). OPEN QUESTION deciding the fix site: does the
+dialog root h8334 measure through the HOST fallback
+(group_measure_fallback) or through DEX-executed LinearLayout
+measure code? The measdbg spec sequence (AT_MOST pass then
+EXACTLY-117 weight pass) could come from either. Discriminator:
+add a one-line eprintln in the host weight-pass arm gated on a hot
+flag, repro, check whether it fires for h8334. If dex-exec: the
+defect is in runtime-visible state the dex math reads (measured
+dims/width specs) — fix in interception fidelity. If host: fix
+the ordering in the host pass directly. Either way the lane is
+one instrumentation line away from its fix site.
+
 ### cont.9836
 
 DECISIVE measdbg numbers for the dialog lane: root LinearLayout
