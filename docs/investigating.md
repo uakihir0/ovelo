@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9551
+
+mobapp.game verified (app 333) — touch-and-hold propulsion, scrolling
+track, score increment. Evidence: app-mobapp-track-score1-f13b201d8.png.
+
 ### cont.9550
 
 monly yellow-verified (app 332) — account creation solid, transaction
