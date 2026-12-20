@@ -2218,6 +2218,23 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9758
+
+LANE NARROWING — TextInputLayout zero-width is a LAYOUT-pass
+defect, not measure. MSRDBG on moneytracker's add-expense form:
+every TextInputLayout measures CORRECTLY (h7335/h7649 meas 328x108,
+spec EXACTLY 328 width, setdim fired) — yet at hit-test time the
+child AppCompatEditText frame is zero width (16,264,16,360).
+Therefore measure-spec arithmetic is innocent; the corruption is in
+the layout pass: either the dex onLayout child.layout() calls are
+intercepted with wrong coordinates for some children, a fallback
+layout pass clobbers correct frames afterwards, or re-layout
+ordering leaves stale zero frames. NEXT PROBE: implement layout
+instrumentation (no LAYOUTDBG exists yet — trace child.layout()
+interceptions with class names inside TextInputLayout subtrees) and
+compare the layout() args vs final frames for h7907 (the zero-width
+EditText) vs h7668 (correct FrameLayout sibling).
+
 ### cont.9757
 
 PIN — com.emmanuelmess.simpleaccounting: ledger UI renders (amber
