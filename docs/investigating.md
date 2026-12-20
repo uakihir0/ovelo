@@ -2218,6 +2218,23 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9753
+
+COUNT 384 — com.git.amarradi.leafpad: complete note lifecycle
+verified end-to-end. German changelog dialog renders fully and
+dismisses; empty-state leaf vector renders beautifully; MAKE A NOTE
+opens the editor; Title and Note fields both take input correctly
+WITH WORKING FOCUS TRANSITION (typed "Test" in title, clicked note
+field, "Hello leafpad" landed in the correct second field — this
+app uses plain EditTexts, not TextInputLayout, consistent with the
+cont.9750 lane diagnosis); Android Back saves and returns to the
+list showing the entry with correct date/time; tapping the row
+reopens it in the READING view (EDIT button, read/edit mode
+distinction intact). Yellow-note fidelity caveat: list rows render
+cramped — the title text is partially clipped behind overlay
+elements in the compressed list layout. Evidence
+docs/app-screenshots/app-leafpad-reading-<hash>.png
+
 ### cont.9752
 
 PIN — com.github.gianlucanitti.expreval: input works end-to-end at
