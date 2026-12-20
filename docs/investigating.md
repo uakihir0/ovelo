@@ -2218,6 +2218,37 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9766
+
+FAB wedge — decisive narrowing via TRACE_FIELD+methdbg on minimalist:
+
+1. mAnchorView RESOLVES correctly: LayoutParams obj=2242 gets
+   mAnchorView=Ref(1580) through findAnchorView/verifyAnchorView, and
+   onLayoutChild reads it 30x. The anchor resolution lane is INNOCENT.
+2. androidx does NOT call ViewGroup.offsetDescendantRectToMyCoords
+   for anchor math — it uses a STATIC copy:
+   `Landroidx/coordinatorlayout/widget/ViewGroupUtils;.getDescendantRect`
+   invoked staticdirect with (coordinator, descendant, rect). The
+   runtime-side ViewGroup arms added in cont.9765 therefore never fire
+   for this path — they remain correct for direct dex invocations but
+   are NOT the FAB fix.
+3. androidx ViewGroupUtils pre-API29 implementation either uses
+   reflection on the hidden ViewGroup method
+   `offsetRectBetweenParentAndChild(View,Rect,boolean,boolean)` or a
+   per-level getMatrix walk. NEXT PROBE: determine which internal path
+   executes — trace `offsetRectBetweenParentAndChild` (add methdbg
+   filter) and check whether reflection resolves it. If the matrix
+   path: per-level View.getMatrix()/rect mapping fidelity becomes the
+   suspect. If reflection fails to resolve the hidden method, the fix
+   is implementing offsetRectBetweenParentAndChild in view.rs AND
+   making reflective method lookup resolve it (framework-hidden-method
+   reflection lane — affects other androidx reflective lookups too).
+   NOTE: getDescendantRect on h1033 DrawerCustomLayout also appears —
+   same utility used for multiple children, so the utility itself
+   executes; question is output correctness, then whether the computed
+   frame is applied by layoutChildWithAnchor (frame writes — use
+   FRAMEDBG filter OutlineFab + methdbg getDesiredAnchoredChildRect).
+
 ### cont.9765
 
 ViewGroup coordinate transforms implemented and pushed (zero prior
