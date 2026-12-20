@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9841
+
+Two final hazard reads for the layout lane: (1) linear_vertical
+falls through to HORIZONTAL for plain LinearLayout when the
+orientation attr/pseudo/field all miss — correct per AOSP default,
+but any attr-resolution failure on a vertical dialog layout
+flips it horizontal and produces overlap-class breakage; (2) even
+in horizontal mode the observed positions do NOT monotonically
+advance either (x: 20,0,0,41) — so the cursor-advance alone cannot
+explain the geometry regardless of orientation. The remaining
+consistent explanation: PER-CHILD GRAVITY positioning overriding
+cursor positions — if each child is independently gravity-centered
+(center horizontal seen in these dialogs: layout_gravity=49 in
+related layouts) and the cursor contribution is small/zero, every
+child lands centered-overlapping. Next window discriminator:
+read the per-child gravity application in the second loop of
+group_layout_fallback — check whether gravity is applied ON TOP
+of cursor positions (correct AOSP) or INSTEAD of them (broken).
+That is now the single sharpest question in the lane.
+
 ### cont.9840
 
 Tree structure CONFIRMED flat: viewdump indentation shows all four
