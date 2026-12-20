@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9845
+
+BLAST RADIUS CONFIRMED — the dialog/insertion lane fix
+generalizes beyond listmaker. scorehub scripted round-trip
+(tapview Akropolis -> ADD PLAYER -> type Bob -> ADD): Bob now
+renders LIVE in the Selected Players list in the same session
+(previously: input perfect, insertion invisible until never).
+Evidence: app-scorehub-player-insert-live-<hash>.png shows Alice
+and Bob both listed with ADD PLAYER/START GAME buttons correctly
+laid out at the bottom. Probe-state map for the rest of the
+family: simpleaccounting's remaining defect is NOT the dialog
+lane — its LedgerRow frames land at x=368+ (outside the 360-wide
+window, the cont.9806 right-edge overflow) inside a zero-height
+LedgerView, a custom-view measurement lane of its own; leftovers
+is compose-based (obfuscated xl0/vd/rc1 classes, 1x1 host view)
+so its insertion depends on the compose hit-resolution lane, not
+this one. COUNT UPDATE: listmaker now verified end-to-end
+(insert round-trip + restart persistence, yellow-note dialog
+title/field fidelity) -> working-APK count 390.
+
 ### cont.9844
 
 DIALOG OVERLAP LANE — FIXED AND VERIFIED END-TO-END. Two-part
