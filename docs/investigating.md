@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9772
+
+rectdbg unconditional-top instrumentation result: in a full minimalist
+boot only ONE rectf_call fires at all — a single inset(F32) — ZERO
+set(), zero mapRect-adjacent traffic attributable to the coordinator.
+RectF dispatch itself works (inset proves the funnel routes). So the
+coordinator matrix path diverges INSIDE offsetDescendantRect's dex
+execution before any RectF use, WITHOUT a visible throw, yet the
+layout() call chain completes. Prime suspect revised: the sget-object
+static reads of the ViewGroupUtils ThreadLocal fields — if
+ViewGroupUtils.<clinit> never ran (or the static field read lane
+misses), the ThreadLocal is null and the utility's dex execution
+diverges silently. PROBE PRESCRIBED: methdbg filter
+"ViewGroupUtils" alone — check whether <clinit> appears; plus dump
+ViewGroupUtils.<clinit> existence via methdump. If clinit missing in
+dex (unusual — statics are final ThreadLocals initialized inline) or
+never fired, the class-static-init lane for library classes with only
+static-field use is the defect — a GENERAL lane (affects every
+library class whose clinit only initializes statics used through
+sget). Also verify: invoke-static on the utility enters but the body
+reads statics through a lane keyed on canonical owner that R8 might
+have renamed inconsistently.
+
 ### cont.9771
 
 Paradox sharpened: methdbg on minimalist shows mapRect firing 645x and

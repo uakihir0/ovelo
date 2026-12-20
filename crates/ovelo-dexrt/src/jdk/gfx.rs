@@ -5485,6 +5485,15 @@ fn rendernode_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
 /// Android, but custom drawing code uses their arithmetic to size and
 /// center vector glyphs before issuing Canvas operations.
 fn rectf_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if std::env::var("OVELO_RECTDBG").is_ok() {
+        let a1 = args.get(1).map(|v| match v {
+            V::Ref(r) => format!("Ref({r})"),
+            V::I32(i) => format!("I32({i})"),
+            V::F32(f) => format!("F32({f})"),
+            other => format!("{other:?}"),
+        });
+        eprintln!("[rectdbg] rectf.{name} nargs={} a1={a1:?}", args.len());
+    }
     let V::Ref(h) = arg(args, 0) else {
         return Ok(Some(None));
     };
