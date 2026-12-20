@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9745
+
+PIN — com.benny.pxerstudio: canvas editor boots directly with tool
+bar. Dragging on the canvas DOES register input — the title gains
+the dirty-modified asterisk (Untitled -> Untitled*) — but no stroke
+ever becomes visible. Either the canvas repaint path or the stroke
+rasterization is broken (not the input path). Uncounted — pinned
+as a canvas-repaint wedge instance worth a probe since the input
+side is proven alive.
+
 ### cont.9744
 
 PIN — com.blogspot.e_kanivets.moneytracker: add-expense form renders
