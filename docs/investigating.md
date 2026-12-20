@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9674
+
+ca.ramzan.delist: white screen, no content. Pinned (same blank-shape
+as sibling ca.ramzan.virtuosity — possibly a shared-stack defect).
+
 ### cont.9673
 
 DAILYPILL COUNTED (364): medication tracker interactive — YES I HAVE
