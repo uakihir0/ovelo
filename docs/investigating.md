@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9553
+
+minimalprimitives verified (app 335) — previously pinned as
+compose-card-input-dead; real clicks enter puzzles, place lines, solve
+detection and level progression all work. Evidence:
+app-minimalprimitives-slant-level2-c47a7009f.png.
+
 ### cont.9552
 
 chogan verified (app 334) — onboarding -> library -> minesweeper with
