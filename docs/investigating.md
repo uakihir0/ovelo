@@ -61202,3 +61202,32 @@ itself was pinned as fires-but-no-effect and is fully functional.
 Also: legacy KEYCODE_MENU path irrelevant — the synthetic legacy actionbar
 overflow button at top-right (x~334,y~28 logical) opens the options popup
 directly; menu item click dispatch to onOptionsItemSelected works end to end.
+
+## cont.9505 probe wave: jrbp timer works, tablechips socket pin, nexnote nav wedge, prepper barcode gate
+
+Post-brainstonz wave with corrected generous-gap timing:
+
+- jrbpsurvey: TEST mode navigates (legacy buttons work); START/STOP survey
+  timer runs wall-clock accurate (0:00 -> 0:15 with play->stop icon swap).
+  Core is GPS transect survey though — map tiles/GPS absent offline; timer
+  alone insufficient for counting. Not counted.
+- tablechips: compose form chain fully works — Create-a-table navigation,
+  text field focus + typed input lands ("Devin"), validation enables the
+  submit button. Tap -> "The table could not be opened" banner: TRACE_THROW
+  shows NPE `null receiver calling Closeable.close()` inside obfuscated
+  coroutine/ktor server setup — the LAN server socket creation returned
+  null and the cleanup close NPE'd. ServerSocket exists in io.rs; the null
+  is upstream (likely a socket-channel/open or interface-enumeration gap).
+  Precise lane pin. Not counted (multiplayer LAN core regardless).
+- nexnote: FAB speed-dial fan opens, template picker dialog renders
+  (Blank/Checklist/Journal high fidelity), but tapping a template dismisses
+  without opening the editor even with a 9s gap — compose post-dialog
+  navigation wedge. Not counted.
+- prepper: dashboard cards navigate (Locations screen), + FAB opens the
+  Register Location form, typed input lands in the Name field — but the
+  Barcode field rejects typed input entirely (scan-only by design), submit
+  stays disabled, db ground truth confirms nothing committed. Location
+  creation is barcode-scan-gated = camera-dependent. Not countable offline.
+
+Wave lesson reinforced: generous gaps confirmed necessary — the nexnote
+9s-gap retest still failed, so its wedge is real navigation, not starvation.
