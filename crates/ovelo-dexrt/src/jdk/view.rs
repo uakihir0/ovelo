@@ -3148,6 +3148,11 @@ fn frame_set_write(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool 
         if f.is_empty() || f.split(',').any(|s| cd.contains(s)) {
             let (ow, oh) = (pint(vm, h, P_RIGHT) - pint(vm, h, P_LEFT), pint(vm, h, P_BOTTOM) - pint(vm, h, P_TOP));
             eprintln!("[framedbg] h{h} {cd} ({ow}x{oh}) -> ({l},{t},{r},{b})");
+            if std::env::var_os("OVELO_FRAMECALLER").is_some() {
+                for (i, m) in vm.stack.iter().rev().take(5).enumerate() {
+                    eprintln!("[framedbg]   caller[{i}] {}", vm.describe_method(*m));
+                }
+            }
         }
     }
     // cont.1942: negative-frame watchpoint — a parent-relative child frame

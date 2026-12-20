@@ -2218,6 +2218,32 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9843
+
+BREAKTHROUGH — FRAMECALLER instrumentation (new, committed next)
+paid off immediately: ALL dialog-button frame writes originate
+inside the app's own dex `MainListFragment.addListItem()` — the
+dialog content is composed PROGRAMMATICALLY in app code, not XML.
+Two write generations visible: FIRST generation correct-ish
+(h8315 at y 134-182, h8317 at y 182-230 — proper vertical stack!)
+then a SECOND generation overwrites into the overlap (both at
+y=188, widths inconsistent). The second generation is the host
+fallback layout pass firing nested inside the dex call chain —
+and its overlap geometry is now fully explained: at the time the
+fallback ran, the programmatically-created children's measured
+sizes were still ZERO (never yet measured — the normal pipeline
+guarantees measure-before-layout but these views were created and
+laid out inside a single dex burst), so the vertical cursor never
+advanced (heights read 0) and every child landed at the same y
+with only margin/gravity x offsets. FIX PRESCRIPTION (AOSP-
+faithful, small): in group_layout_fallback, when a child has zero
+measured size on the advance axis, measure it first with the
+proper child spec before positioning — or alternatively defer/skip
+the fallback pass when children are unmeasured and let the next
+measure-complete pass position them. The first option matches
+AOSP ordering guarantees more closely. Implement + verify
+listmaker dialog, then re-probe the whole confirm-flow family.
+
 ### cont.9842
 
 Advance-logic read complete: group_layout_fallback's cursor math
