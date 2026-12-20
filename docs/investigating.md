@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9747
+
+PIN — com.codedead.deadhash: main UI renders (file path field,
+compare field, CALCULATE) and review dialog dismissed correctly.
+First typing batch partially arrived ("/storage/emulated/0/Download/"
+— filename chars dropped = lost-key-events recurrence), second
+batch never arrived at all. Keyboard-input reliability wedge blocks
+the hash-verification flow. Uncounted.
+
 ### cont.9746
 
 PINS — com.dozingcatsoftware.cardswithcats: blank white window (log
