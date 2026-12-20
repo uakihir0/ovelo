@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9715
+
+COUNT 376 — eu.webdragon.storygame: word-chip story game. Clicking
+the LIGHT chip consumes it (becomes "USED BUTTON") and fills story
+slot [1] with "Light" — the core select-and-fill loop verified with
+real state change. Counted as working.
+
 ### cont.9714
 
 com.bytehamster.flowitgame: blank white window, no content. Pinned
