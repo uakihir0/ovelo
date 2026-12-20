@@ -19377,10 +19377,33 @@ fn text_input_layout_fixup(vm: &mut Vm, this: u32, width: i32, height: i32) {
     let edit_h = (pint(vm, edit, P_MEAS_H) & 0x00FF_FFFF).min(height).max(1);
     let (pad_l, pad_t, pad_r, pad_b) = view_padding(vm, this);
     let input_top = pad_t + (height - pad_t - pad_b - edit_h).max(0);
+    // The edit field is usually wrapped in Material's inner input
+    // frame — a direct child of the TIL that is neither the edit nor an
+    // end icon. Counting it among the end icons zeroes the edit width
+    // (its measured width is the full row) and repositions the wrapper
+    // itself as an end icon, clobbering the correct dex layout inside
+    // it (moneytracker zero-width inputs, cont.9758).
+    let mut edit_wrapper = 0;
+    {
+        let mut cur = edit;
+        for _ in 0..8 {
+            match pseudo_get(vm, cur, P_PARENT) {
+                Some(V::Ref(p)) if p != 0 => {
+                    if p == this {
+                        edit_wrapper = cur;
+                        break;
+                    }
+                    cur = p;
+                }
+                _ => break,
+            }
+        }
+    }
+    let edit_is_direct = edit_wrapper == edit;
     let mut end_w = 0;
     for c in children(vm, this) {
         let V::Ref(ch) = c else { continue };
-        if ch == edit || view_is_gone(vm, ch) {
+        if ch == edit || ch == edit_wrapper || view_is_gone(vm, ch) {
             continue;
         }
         let cw = (pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF).min(width);
@@ -19392,14 +19415,19 @@ fn text_input_layout_fixup(vm: &mut Vm, this: u32, width: i32, height: i32) {
         let y = input_top + ((edit_h - chh) / 2).max(0);
         frame_set(vm, ch, width - pad_r - cw, y, width - pad_r, y + chh);
     }
-    frame_set(
-        vm,
-        edit,
-        pad_l,
-        input_top,
-        width - pad_r - end_w,
-        height - pad_b,
-    );
+    // Repositioning the edit in TIL coordinates is only meaningful when
+    // the edit is a direct child; a wrapped edit is laid out by the
+    // input frame's own pass in that frame's coordinate space.
+    if edit_is_direct {
+        frame_set(
+            vm,
+            edit,
+            pad_l,
+            input_top,
+            width - pad_r - end_w,
+            height - pad_b,
+        );
+    }
 }
 
 fn child_layout_weight(vm: &Vm, ch: u32) -> f32 {
