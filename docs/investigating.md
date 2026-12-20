@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9739
+
+SKIP — com.akylas.aard2: dictionary shell boots (Lookup UI) but
+requires .slob dictionary files to have any function — content-
+dependent, skipped not counted.
+
 ### cont.9738
 
 PIN — com.aisleron: empty shopping-list screen renders with FAB,
