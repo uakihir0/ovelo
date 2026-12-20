@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9568
+
+deepanjanxyz.notepad pinned — high-fidelity main UI (search, color
+chips, FAB) and the Create-Note bottom sheet both render, but the
+Text-Note row never navigates. SAME wedge family as nexnote (template
+dialog rows) and leftovers (overlay Got-it): compose bottom-sheet row
+items render but their click never fires navigation — a recurring
+high-value wedge family worth a dedicated lane. dumberkit.calculator
+pinned (keypad never expands).
+
 ### cont.9567
 
 farmerbb notepad yellow-verified (app 341) — save chain works but fast
