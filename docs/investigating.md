@@ -2218,6 +2218,17 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9522
+
+gmdice verified (app 308) — RPG dice roller, tapview 1D6/3D20 each fire
+correct in-range rolls and history accumulates. Evidence:
+app-gmdice-rolls-1d6-3d20-3dca53f26.png. bootwave harvest continued:
+blokish drag interaction LIVE (piece follows drag, magnifier overlay
+shows) but placement commit unverified — pin: exact corner targeting.
+mastermindy broken (raw "%1$d" format string visible). patolli HOW TO
+PLAY blank yellow body. shipcaptainandcrew/maze_squirrel/piratedice all
+fully rendered, probes queued.
+
 ### cont.9521
 
 yahtzeedicer verified (app 307). Notable: SECUSO app WITHOUT the
