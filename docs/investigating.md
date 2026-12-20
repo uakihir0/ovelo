@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9570
+
+vatcalculator pinned — form renders but typed digits never reach the
+Base field (input wedge). Note: stress/mindfulscale from the same
+publisher verified earlier via scripted input — the real-click path may
+hit different focus behavior here.
+
 ### cont.9569
 
 mynotes verified (app 342) — perfect input fidelity, save chain.
