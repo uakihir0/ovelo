@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9700
+
+COUNT 373 — com.ashkanrafiee.balance: offline bank-balance tracker.
+Four-step onboarding completes, dashboard renders (Persian calendar:
+"Azar 1405"), Adjust balance accepts typed input, and saving 5000
+updates BOTH the Cash row (5,000 Toman) and TOTAL BALANCE, with an
+accurate "Last updated: Azar 29 1405" stamp (Dec 20 2026 — correct
+calendar conversion). Counted as working. Minor fidelity note: the
+adjust-dialog explanatory text overlaps its title in this build.
+
 ### cont.9699
 
 com.arcom.life_rpg: blank white window, no content. Pinned uncounted.
