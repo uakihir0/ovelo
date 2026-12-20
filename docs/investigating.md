@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9533
+
+connectfourstudio verified (app 319) — column drop -> AI reply + move
+counter + analysis panel. Evidence:
+app-connectfour-ai-response-938b20b69.png. tangram pinned (drags inert
+on piece tray).
+
 ### cont.9532
 
 secuso 2048 verified (app 318, yellow) — NEW GAME, swipes merge tiles,
