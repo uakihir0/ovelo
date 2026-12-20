@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9581
+
+taskmanager pinned — FAB creates a dated task row (correct date+time)
+but no text field accepts input; core editing unverifiable.
+
 ### cont.9580
 
 cleantimer pinned — content exists (cube scramble + timer) but text
