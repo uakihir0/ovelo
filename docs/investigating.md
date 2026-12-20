@@ -2218,6 +2218,23 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9781
+
+*** COUNT 387: ca.toadlybroodle.minimalist (MinimaList) 🟡 *** — the
+first FAB-wedge-family count. Full round-trip verified across two
+boots: FAB click (correct bottom-end position post-fix) adds a new
+item row, typing enters the item text ("milk"), the item PERSISTS
+across process restart (visible in fresh boot — the input-starved
+first session had actually saved it), and row taps produce selection
+response. Yellow note: the selection highlight renders as a broad
+blue band rather than a subtle ripple/state change — fidelity
+imperfection in the selection-state drawable lane; checkbox checked
+visual not clearly confirmed. Evidence: ss_4061955d (milk row in
+fresh boot), ss_572d4924 (row selection response). This count is the
+direct harvest of the cont.9778 RectF/Rect fix — the anchor-position
+lane is now proven end-to-end. Family re-probes (aisleron response,
+nano, simpleaccounting) remain queued in cont.9780.
+
 ### cont.9780
 
 Blast-radius first pass: aisleron boots with the FAB now CORRECTLY
