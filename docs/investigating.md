@@ -2218,6 +2218,10 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9591
+
+clock31 pinned (process dies during boot).
+
 ### cont.9590
 
 linkasanote pinned — app bar + FAB render but FAB never responds.
