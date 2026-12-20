@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9721
+
+PIN — org.benoitharrault.sudoku: blank white window after 30+s
+(SurfaceView-based; getHolder fires but no frame ever composites).
+Blank/SurfaceView family. Pinned uncounted.
+
 ### cont.9720
 
 COUNT 379 — me.zakharenka.sudoku: full sudoku loop verified.
