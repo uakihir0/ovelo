@@ -2218,6 +2218,30 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9611
+
+CARD-WEDGE repro result: backing_canvas_drawbitmap_composites_pixels
+PASSES — the basic bitmap-backed canvas composite path works in
+isolation (regression test committed). The app-level wedge is therefore
+in the canvas STATE handling, not the blit math. Ranked suspects:
+1. CLIP: raster_bitmap_clipped with a mismanaged clip rect (save/clip/
+   restore tracking across the backing canvas) zeroing every composite.
+2. MATRIX: mat_read of the backing canvas picking up a stale/non-identity
+   transform — DrawMaster positions cards via x/y args, but if the
+   canvas carries a translate from the runtime's own onDraw plumbing the
+   composite lands off-bitmap.
+3. The board assembly draws may happen through the per-frame capture
+   canvas rather than the backing canvas — i.e. the app reuses ONE
+   canvas object, retargeting with setBitmap; if the runtime hands the
+   dex onDraw a DIFFERENT canvas object than the one the app retargets,
+   the board bitmap never receives anything while the main canvas gets
+   the ops. STRONG CANDIDATE: SolitaireCG creates its own canvas for the
+   board bitmap — verify by tracing which canvas handle receives the
+   card drawBitmap calls vs which one carries PK_TARGET for the board.
+PROBE: METHDBG 'graphics/Canvas' + capture the canvas HANDLES in the
+drawBitmap calls (methdbg prints recv=hNNN) and compare with the ctor/
+setBitmap handle that got PK_TARGET for the 360x724 bitmap.
+
 ### cont.9610
 
 CARD-WEDGE FINAL NARROWING (solitaire_cg). The pipeline is 90% working:

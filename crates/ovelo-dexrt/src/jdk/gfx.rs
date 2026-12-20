@@ -6741,6 +6741,67 @@ mod tests {
     use super::*;
     use ovelo_dex::testdex::*;
 
+    // Card-wedge repro (cont.9610): drawing a small bitmap into a
+    // bitmap-backed canvas with the simple (Bitmap, FF, Paint) variant —
+    // exactly what SolitaireCG does to assemble its board — must
+    // composite pixels into the backing bitmap.
+    #[test]
+    fn backing_canvas_drawbitmap_composites_pixels() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Lx;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let board = vm.alloc_host(
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap {
+                w: 50,
+                h: 50,
+                rgba: std::rc::Rc::new(vec![0u8; 50 * 50 * 4]),
+            },
+        );
+        let px: Vec<u8> = (0..16).flat_map(|_| [255u8, 0, 0, 255]).collect();
+        let small = vm.alloc_host(
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap {
+                w: 4,
+                h: 4,
+                rgba: std::rc::Rc::new(px),
+            },
+        );
+        let canvas = vm.alloc_host("Landroid/graphics/Canvas;", HostState::CanvasOps(Vec::new()));
+        let _ = call(
+            &mut vm,
+            "Landroid/graphics/Canvas;",
+            "<init>",
+            "(Landroid/graphics/Bitmap;)V",
+            &[V::Ref(canvas), V::Ref(board)],
+        );
+        let paint = vm.alloc_host("Landroid/graphics/Paint;", HostState::Empty);
+        let _ = call(
+            &mut vm,
+            "Landroid/graphics/Canvas;",
+            "drawBitmap",
+            "(Landroid/graphics/Bitmap;FFLandroid/graphics/Paint;)V",
+            &[V::Ref(canvas), V::Ref(small), V::F32(10.0), V::F32(10.0), V::Ref(paint)],
+        );
+        if let Some(Obj::Host {
+            state: HostState::Bitmap { rgba, .. },
+            ..
+        }) = vm.heap.get(board)
+        {
+            let nz = rgba.chunks(4).filter(|c| c[3] != 0).count();
+            assert!(nz > 0, "backing composite must land, nz={nz}");
+        } else {
+            panic!("board bitmap lost");
+        }
+    }
+
     // Regression test for the framework-image ops synthesis (cont.1187):
     // a plain ImageView — no dex onDraw anywhere in its chain — whose src
     // is a host bitmap must still reach the flattened display stream as a
