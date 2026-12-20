@@ -2218,6 +2218,28 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9825
+
+ROOT CAUSE CONFIRMED IN CODE: the recurring layout walk in guest.rs
+(fn drive_layout ~3855+) starts ONLY from vm.activity_content
+(activity) — dialog/popup overlay roots are never enumerated as
+walk starts. They render (the raster walk unions popup roots) but
+never receive recurring measure/layout, so a dialog's content keeps
+whatever partial single-pass layout it got at show time — exactly
+the listmaker symptoms (narrow width, non-advancing overlapping
+children). IMPLEMENTATION PRESCRIPTION: after the activity-content
+walk in the same pass, iterate vm.popup_view_roots_for(activity)
+(or all popup roots) and drive the same measure/layout walk per
+root with EXACTLY specs derived from each dialog's own intended
+width (AOSP dialogs measure at window bounds — the dialog width
+itself likely also needs proper sizing: minWidth-major or the
+content's requested width, see the dialog_show initial sizing
+path). Then verify: listmaker dialog buttons side-by-side, dialog
+wider; regression-check that popup menus/tooltips (also popup
+roots) still position correctly since they use compact-layout
+paths. All evidence gathered; this is now a mechanical
+implementation task for the next window.
+
 ### cont.9824
 
 guest.rs reconnaissance: popup roots ARE handled in the rendering/
