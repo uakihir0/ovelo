@@ -2218,6 +2218,28 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9792
+
+Mining round (3 remaining store candidates): guessaday — blank white
+window (blank family). mafia — blank salmon window (content never
+materializes). resumebuilder — RENDERS Personal Info form, text input
+works with focus transitions (Taro Yamada/Engineer entered), but
+hamburger drawer never opens after click-wait-click protocol; pinned
+partial, not countable. Store candidate pool now exhausted at ~entry
+620 — remaining uncounted apps are blank-family or server/hardware
+dependent. Lane analysis note for the dynamic-attach wedge: host
+`refresh_dex_tree` re-walks the whole dex tree EVERY tick when
+view_gen/draw_gen bump, and notify does gen_bump — so the wedge is
+NOT a stale-cache problem; rows must either never enter the pseudo
+children tree or be dropped in the walk (zero frame / visibility).
+Boot rows are dex-created too (onCreateViewHolder 5x/boot) so the
+attach path is identical — the difference must be timing-relative:
+at boot the walk happens after rows attach; in-session perhaps the
+row attaches during a dex re-layout that runs AFTER the walk in the
+same tick and the NEXT walk is skipped because no further gen bump
+fires after the row actually lands. Probe next: does view_gen bump
+AFTER the row's attach completes?
+
 ### cont.9791
 
 Wedge confirmation: listmaker boot with TWO persisted lists renders
