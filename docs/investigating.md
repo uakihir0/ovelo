@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9740
+
+PIN — com.amaze.filemanager: boots to browser UI but the directory
+listing is EMPTY even though shared storage on disk has real
+directories (A2DPVol, Android, DCIM, Documents, Download...).
+Confirms the real-file-IO lane gap is in the runtime filesystem
+bridge, not app logic. FAB also renders as plain magenta square
+missing its icon (same fidelity defect as timetable). Uncounted.
+
 ### cont.9739
 
 SKIP — com.akylas.aard2: dictionary shell boots (Lookup UI) but
