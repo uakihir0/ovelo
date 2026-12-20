@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9694
+
+com.averi.worldscribe: privacy-policy dialog renders correctly, but
+clicking AGREE fires an external browser intent AND finishes the
+root activity; the agreement is not persisted (dialog reappears on
+next boot) so the main world-list UI is unreachable. Pinned uncounted
+— first-run agreement/activity-result wedge.
+
 ### cont.9693
 
 bombvault.halleluja.design: blank white window, no content. Pinned.
