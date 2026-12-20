@@ -2218,6 +2218,20 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9607
+
+CARD-WEDGE DECISIVE NARROWING: solitaire_cg with OVELO_IMGDBG2 —
+129K log lines, ZERO decodeResource/BitmapFactory hits, no throws.
+The app NEVER ATTEMPTS to load card bitmaps: the wedge is upstream of
+resource loading, in the game-start chain itself. Canvas/timer/text all
+work. Likely candidates: a game thread or Handler chain that never
+starts, or initialization silently dying before the resource load.
+NEXT: use OVELO_METHDBG or stub trace on solitaire_cg boot to find where
+the init chain stops (compare with the activity lifecycle callbacks
+which DO complete). SolitaireCG source: sourceforge project solitairecg
+— game thread created in SolitaireView constructor; check whether the
+view constructor or thread.start() fires.
+
 ### cont.9606
 
 CARD-WEDGE LANE INVESTIGATION STARTED (kicker lane 1). Facts gathered:
