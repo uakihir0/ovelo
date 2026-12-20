@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9797
+
+ROOT CAUSE SIGHTED in listmaker: the hit-test recursion shows the
+outer FragmentContainerView h918 correctly spans 0,56,360,780, but
+its child h4332 (nested FragmentContainerView hosting the actual
+list fragment) is framed at **0,56,123,197** — 123 wide, 141 tall,
+roughly a third of the window — and sibling h2339 has a ZERO frame
+0,56,0,56. The rows crowding at the top-left and untouchable rows
+are both direct consequences: the RecyclerView lays out inside a
+123x141 box, and taps outside that box never reach the rows. The +
+button drawn at top is inside the compressed region. This is a
+MEASURE defect in the fragment/constraint chain — same family as
+the material TextInputLayout zero-width defect (fixed earlier):
+inner content measured at a fraction of the parent width. NOT a
+render/hit divergence after all — hit-testing is consistent with
+the (wrong) dex frames, and rendering honors the same frames.
+NEXT: trace measure inputs for h4332 — what width/height spec does
+the ConstraintLayout pass, and does the FragmentContainerView's
+measure respect it (wrap_content vs match_parent LP resolution).
+Blast radius: every fragment-in-constraint-layout app — nexnote,
+leftovers, scorehub, simpleaccounting all show compressed/empty
+list symptoms.
+
 ### cont.9796
 
 DECISIVE touch evidence in listmaker: a click landing on the drawn
