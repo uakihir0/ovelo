@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9550
+
+monly yellow-verified (app 332) — account creation solid, transaction
+form live with correct date; amount entry garbles keystroke order
+(key-forwarding fidelity). accelerace pinned (frozen frame, game loop
+dead). cathunt pinned (static scene, likely gyro/AR dependent).
+coloring pinned (splash wedge). Evidence:
+app-monly-account796-created-d84f60bcf.png.
+
 ### cont.9549
 
 spass verified (app 331) — New item -> type -> Save -> TestEntry in list.
