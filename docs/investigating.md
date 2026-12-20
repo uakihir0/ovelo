@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9725
+
+PIN — com.wordgame.nian: menu navigation works (NIAN opens the game
+screen with score "0/39 ord", BLANDA/OK buttons, input field), but
+(a) only ONE of the nine letter tiles renders — content-missing
+wedge on the tile row, and (b) typing into the input field enters
+nothing (keyboard input not reaching the field). Uncounted.
+
 ### cont.9724
 
 PIN — org.opensgolf.game: black window, GL-game wedge family
