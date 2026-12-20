@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9719
+
+PIN — io.github.munzzyy.puzzlepress: window opens but stays blank
+white after 30+s. Blank-screen family. Pinned uncounted.
+
 ### cont.9718
 
 COUNT 378 — org.moire.opensudoku: full sudoku loop verified.
