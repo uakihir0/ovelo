@@ -2218,6 +2218,18 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9636
+
+SECUSO MINESWEEPER COUNTED (350): NEW GAME -> high-fidelity 6x10 board
+(blue cells, mine counter, MARK MINES mode button) -> cell clicks
+REGISTER AND EVALUATE: the probe click hit a mine and the game-over
+dialog fired correctly ("That mine got you after 1:02", Mode: Easy,
+New best time! stats tracking, GO TO STATS/OK!/REPLAY buttons). The
+old pin "board renders but cells don't respond" is DEAD — killed by
+the real-click methodology + measure/input lane fixes. Evidence
+archived (board + gameover shots). The 1:02 timer reads long because
+it counts from deal time including the boot minute — acceptable.
+
 ### cont.9635
 
 klondike (eu.veldsoft.free.klondike) re-probe after the lane-1 fixes:
