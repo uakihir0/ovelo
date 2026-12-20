@@ -2218,6 +2218,24 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9810
+
+TOUCHDBG decisive evidence (host_supers chain binary now built +
+copied): hit delivery chain WORKS — a click reaching the surface
+dispatched through the full correct ancestor chain: RecyclerView ←
+ConstraintLayout(0,0,360,724) ← inner FragmentContainerView
+(0,0,360,724 FULL WIDTH — the measure fix holds in the live hit
+path) ← outer FCV ← ContentFrameLayout(0,56,360,780) ← decor. The
+miss-clicks are a PROBE-TARGETING artifact: computer-space click
+(595,549) mapped to logical (145,479) — NOT the FAB at ~(316,736).
+Screen-to-logical scaling is unreliable for manual clicks; the
+input-script `tap` uses logical pixels directly and is the correct
+probe channel. FAB hit reliability is therefore likely FINE — the
+two failed clean-boot clicks never reached the FAB. Next probe:
+input script `20000 tap 316 736` (+ long lead for cold boot), then
+type + enter; verify rice/bread insertion in-session AND check the
+dialog opens.
+
 ### cont.9809
 
 IMPORTANT control result: clean boot (NO input script), two direct
