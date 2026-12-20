@@ -2218,6 +2218,18 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9879
+
+klondike INTERACTION VERIFIED (partial): scripted tap on the stock
+pile deals a card to the waste — before/after screenshots show the
+empty waste slot gaining a face-up card (2h). Touch delivery to
+game objects + game logic response + re-render all confirmed live.
+Settled CPU during gameplay boot: 3.3% (the frame-war fix holds in
+gameplay, not just idle). rsaintro confirmed as the intermittent
+suite flake (fails ~1/4 runs in isolation, documented). Card-move
+mechanics (drag or tap-to-move) still under test — veldsoft games
+commonly use tap-select-then-tap-destination rather than drag.
+
 ### cont.9878
 
 FIX VERIFIED AND LANDED (6fef72189): settled klondike CPU 55% ->
