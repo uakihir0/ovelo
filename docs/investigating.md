@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9556
+
+leftovers re-probed — java.time fix VERIFIED in-app: the app now boots
+fully and renders its December budget home + onboarding overlay (was a
+hard YearMonth wedge before). New pin: the onboarding Got-it button does
+not fire under real clicks at 10% CPU idle — compose overlay hit wedge,
+not starvation. solitaire_cg pinned: timer live but card tableaux never
+render — same klondike-family layout wedge. premymines not installed
+(catalog error, skip).
+
 ### cont.9555
 
 gita verified (app 336) — chapter list -> chapter 1 full verse text,
