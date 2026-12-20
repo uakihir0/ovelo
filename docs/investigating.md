@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9757
+
+PIN — com.emmanuelmess.simpleaccounting: ledger UI renders (amber
+theme, Day/Reference/Credit/Debit/Balance headers, correct December
+month label) but the FAB is both iconless (plain yellow square —
+FAB-missing-icon fidelity recurrence) and does not respond to
+clicks (FAB-no-response wedge recurrence, same family as
+aisleron/nano). Uncounted.
+
 ### cont.9756
 
 PIN — com.fencing.scores: scoresheet grid renders (Nr/Round Nr
