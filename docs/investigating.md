@@ -2218,6 +2218,36 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9831
+
+Writer-identity analysis: the two writes both pass frame_set_write
+(the parent-dump second lines are the post-write tree snapshot, not
+a separate lane). Prime structural suspect: DOUBLE POSITIONING —
+the host group_layout_fallback fires for the skeleton LinearLayout
+h8310 through the super.onLayout arm, AND the dex-side LinearLayout
+layout logic (appcompat chain executing in the interpreter) also
+positions the same children. They measure with different inputs
+(hence 104x42 vs 117x48) and the later one wins. AOSP-correct
+behavior: exactly one lane should own positioning. Discriminator
+for next window: the fallback advances children with cur_t/cur_l
+cursors — its output positions NEVER overlap by construction. The
+overlapping final state (0,188.. / 41,188.. sharing y row with x
+overlap) CANNOT come from the fallback cursor logic (each child
+gets cursor-advanced position; horizontal advance would put Cancel
+at x>=104 not 41 — overlapping IS impossible). THEREFORE the
+overlapping writer is the DEX-side chain, and it runs LAST. The
+fix direction: either the dex chain needs correct inputs (the
+width-spec visibility problem) or, when the fallback already
+positioned correctly, the dex pass should not re-clobber. Note the
+y=188 same-row for both buttons implies the parent LinearLayout is
+HORIZONTAL — buttons side by side is correct design; only the x
+advance is broken (Cancel should start at x>=104+margins, got 41).
+So the dex LinearLayout horizontal positioning advance computes
+wrong child widths when advancing — likely reading measured width
+as ~41-ish or adding wrong offsets. THAT is the precise defect:
+the dex advance cursor gets wrong child widths (probably margin/
+width confusion in the dex-executed layout math).
+
 ### cont.9830
 
 GOLD EVIDENCE — the writer race is real and captured: the SAME
