@@ -2218,6 +2218,32 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9608
+
+CARD-WEDGE FORENSIC CHAIN COMPLETE (solitaire_cg, kicker lane 1):
+1. getDrawable FIRES for card resources (ids 0x7f01001e family).
+2. rasterize RUNS for those ids (RASTERDBG lines print).
+3. BitmapDrawable objects created, setBounds/draw invoked — but host
+   objects show `#ffffffffffffffff` (invalid -1 backing handle).
+4. Resource chain verified via resdbg: 0x7f01001e (cardback) is a
+   bitmap XML (res/3B.xml) with src=Reference(0x7f010022) ->
+   cardback_66x96 (res/Fg.png, valid 66x96 PNG, 8-bit COLORMAP).
+   render_bitmap_xml recursion + image-crate decode should both work
+   (image crate handles palette PNGs).
+5. Other card pngs are mixed RGBA/gray+alpha/palette — all valid PNGs.
+CONCLUSION: decode is almost certainly fine; the wedge is DOWNSTREAM —
+either (a) the rasterize result never reaches the BitmapDrawable host
+object (framework_drawable_for_res_pkg path for bitmap XML), or
+(b) BitmapDrawable.draw does not blit its backing bitmap onto the
+canvas properly. NEXT WINDOW: instrument framework_drawable_for_res_pkg
++ BitmapDrawable.draw path; check whether the rasterized pixels make it
+into the host BitmapDrawable state. Also verify what the `#ffff..`
+field in methdbg formatting actually is (grep the recv formatter) —
+if it is a pixmap handle of -1 the backing bitmap really is missing.
+Also note klondike (tobiasbielefeld) ERROR tiles: those use plain PNG
+card sprites directly (no bitmap XML), so BOTH games share lane only
+if the wedge is in the common BitmapDrawable draw/decode-store path.
+
 ### cont.9607
 
 CARD-WEDGE DECISIVE NARROWING: solitaire_cg with OVELO_IMGDBG2 —
