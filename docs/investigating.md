@@ -2218,6 +2218,33 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9839
+
+Deeper read of the host weight pass: it DOES write the post-weight
+total back (`cw = final_total` for horizontal) — so the width
+resolution mechanism exists. Yet the EXACTLY-width pass observed
+on the dialog buttons was in the WIDTH position
+(spec=0x40000075,…) — meaning h8334's measure treats the bar as
+HORIZONTAL (linear_h) with weighted children. But the dialog
+root's children are title+EditText+two buttons — a horizontal
+arrangement of those four makes no semantic sense for the app's
+dialog design (which is vertical: title over field over button
+row). STRUCTURAL HYPOTHESIS (now leading): the real layout XML is
+a vertical root containing a nested horizontal button-bar
+LinearLayout, and the runtime's inflation or dialog composition
+FLATTENED/MIS-NESTED the tree — the buttons became direct
+children of the vertical root, making every positioning pass
+incoherent regardless of measure correctness. This would also
+explain the narrow root (horizontal wrap measure of a mismatched
+row). NEXT WINDOW: verify tree structure fidelity — compare the
+inflated viewdump hierarchy against the app's dialog XML shape
+(find the true dialog layout res by matching the id of the
+EditText/buttons). If confirmed, the fix is in inflation nesting,
+not measure. If refuted (the XML really is horizontal/flat), the
+defect is the app's design being weight-based and the measure
+width-resolution needs the post-weight recompute verified end to
+end.
+
 ### cont.9838
 
 FORK RESOLVED by construction: h8334 is android/widget/LinearLayout
