@@ -2218,6 +2218,17 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9665
+
+ca.toadlybroodle.minimalist: outliner renders (welcome bullet, +FAB,
+toolbar) but NEITHER the FAB nor the bullet responds to clicks — app-
+local input-hit wedge. NOT counted.
+
+### cont.9664
+
+be.digitalia.fosdem: "No data available" — schedule must be fetched
+from the network; nothing offline-verifiable. Skipped.
+
 ### cont.9663
 
 JTX BOARD COUNTED (362): journal/task/note manager interactive —
