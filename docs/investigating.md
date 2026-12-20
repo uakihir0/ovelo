@@ -2218,6 +2218,28 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9822
+
+Dialog architecture mapped: the runtime synthesizes alert dialogs —
+positive/negative/neutral buttons are created host-side
+(dialog_button) and attached to the dialog ROOT, tagged
+P_DIALOG_BUTTON_WHICH, positioned by layout_dialog_buttons (the
+52px bottom strip). BUT listmaker's Add/Cancel are NOT those: the
+viewdump shows them as direct children of h8334, a plain
+LinearLayout that is the dialog's CUSTOM CONTENT (inflated from the
+app's own XML with its own buttons inline). So the overlap arises
+in the layout pass of the custom-content LinearLayout itself — the
+synthetic button-bar path is irrelevant to this case. The question
+collapses back to cont.9820/9821: who lays out h8334's children
+and why don't positions advance — AND the narrowness (157px wide
+content in a 360 surface) probably comes from the dialog window
+sizing. STRONG NEW LEAD: both symptoms (narrow + overlap) are
+consistent with the custom content NEVER being properly measured/
+laid out at window width — the buttons cluster because their
+measured heights in the dex/host layout pass were near-zero so
+cumulative advance collapsed. Discriminator stands: trace
+getMeasuredHeight values during the h8334 layout pass.
+
 ### cont.9821
 
 Lead for next window: view.rs has a SYNTHETIC dialog-button layout
