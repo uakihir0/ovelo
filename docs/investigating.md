@@ -2218,6 +2218,21 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9765
+
+ViewGroup coordinate transforms implemented and pushed (zero prior
+arms — zero regression surface). FAB frame UNCHANGED in verification
+(minimalist still 16,28,72,84) — the transforms were necessary but
+not sufficient. Remaining prime suspect: mAnchorView never resolves
+(androidx resolveAnchorView walks the tree by mAnchorId) so the
+anchor positioning path is never entered at all. NEXT PROBE:
+trace dex field writes for the LP anchor-view field (identify via
+LP ctor trace — field 9644=Ref(2243) candidate) or methdbg
+CoordinatorLayout.resolveAnchorView / getResolvedAnchorView to see
+whether findViewById inside the coordinator subtree returns h1580.
+Also possible: the dex onLayout passes use a DIFFERENT layout pass
+than the one the touch frames come from.
+
 ### cont.9764
 
 FAB wedge — remaining suspects ranked after cont.9763 evidence:
