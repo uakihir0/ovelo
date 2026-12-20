@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9814
+
+Click-chain fully traced: scripted FAB tap → hit FAB first in
+z-order → dex onTouchEvent → base-ote action=1 within=true → dex
+OnClickListener (MainListFragment$$ExternalSyntheticLambda7)
+INVOKED, returned Ok — the ENTIRE input chain is proven working
+end to end. Yet the tap-only probe (no enter key) showed no dialog
+at screenshot time. Counter-evidence: the post-LP-fix validation
+window DID visually open the Add List Item dialog via a direct
+click. Unresolved divergence: scripted-vs-direct downstream
+behavior, OR cold-boot timing variance in when the tap lands
+relative to fragment initialization (the lambda may run before
+the fragment is fully attached and silently no-op), OR the dialog
+opens and closes. NEXT WINDOW protocol: INPUTDBG+TOUCHDBG both on,
+tap-only script, screenshot at multiple times after the tap, and
+trace the dialog-show path (DialogFragment.show / fragment
+transaction execution) for whether the dex side even attempts the
+dialog transaction. This verification is the gate for the whole
+dynamic-insertion round-trip family.
+
 ### cont.9813
 
 BREAKTHROUGH — the FAB wedge is NOT hit delivery. TOUCHDBG on the
