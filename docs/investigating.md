@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9544
+
+scramblednet verified (app 328) — NOVICE board, tile click rotates with
+Moves 0->1 exact, live timer. Evidence:
+app-scramblednet-move1-rotated-84f55a4a6.png.
+
 ### cont.9543
 
 quelltext.memory verified (app 327) — level select -> card board ->
