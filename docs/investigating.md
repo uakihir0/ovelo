@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9572
+
+opencalculator pinned — Material3 keypad renders high-fidelity but
+digit taps never register in the display (input wedge). workouttimer
+pinned (blank).
+
 ### cont.9571
 
 dozencalc verified (app 343) — dozenal arithmetic correct (5+7=10).
