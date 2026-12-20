@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9530
+
+secuso memory verified (app 316, yellow) — cards flip, Tries 0->2,
+Pairs tracking live. CAVEAT: 4x4 grid collapses to single column —
+partial fidelity. sudoku: NEW GAME works but board area collapsed
+(number pad + undo only). minesweeper: board drawn, cells dont reveal.
+
 ### cont.9529
 
 same verified (app 315) — taps cycle tile icon states. Evidence:
