@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9569
+
+mynotes verified (app 342) — perfect input fidelity, save chain.
+Evidence: app-mynotes-testmemo-saved-39566e9f0.png.
+
 ### cont.9568
 
 deepanjanxyz.notepad pinned — high-fidelity main UI (search, color

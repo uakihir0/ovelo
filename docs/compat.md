@@ -323,6 +323,7 @@ corpus or requiring redesign.
 | uNote | `app.varlorg.unote` | 🟢 | Note app — create note with title+body typing, SAVE persists to the main list. Dark UI renders correctly. |
 | Kotlin Quiz | `com.example.kotlinquiz` | 🟢 | Quiz app — name entry starts the quiz, answer selection + SUBMIT scores and advances to GET NEXT QUESTION state. |
 | Notepad (farmerbb) | `com.farmerbb.notepad` | 🟡 | Note app — New Note editor, save persists with title derived from content. Caveat: fast typing drops characters (key-event loss under load). |
+| My Notes | `com.aa.mynotes` | 🟢 | Note app — New note editor, flawless typing, back-arrow saves to list. |
 | Privacy Friendly Yahtzee Dice | `org.secuso.privacyfriendlyyahtzeedicer` | 🟢 | Yahtzee dice roller — ROLL THE DICE rolls five dice with correct pip rendering, round counter increments exactly once per roll tap (Round:0→2 over two taps). Dice, layout and controls render faithfully. |
 | Ithaka Board Game | `eu.veldsoft.ithaka.board.game` | 🟢 | 4x4 abstract board game — SINGLE PLAYER GAME enters the board, tapping a piece then a destination moves it (before/after arrangement verified), AI responds. Pieces render crisply in correct quadrant colors. Minor caveat: player-label text overlaps the top-left corner. |
 | Nonocross | `com.picross.nonocross` | 🟢 | Nonogram puzzle — random-level dialog (rows/columns/difficulty sliders) generates a 10x10 puzzle, cell taps place X elimination marks at the exact tapped cells, game timer counts live. Grid, row/column clues and toolbar render faithfully. |
