@@ -2218,6 +2218,35 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9769
+
+RectF.set(Rect) zero-copy bug FIXED (gfx.rs rectf_call edges closure now
+honors Rect int edges) — correct regardless, but FAB frame UNCHANGED
+(16,28,72,84 verified post-fix). The read side was not the only broken
+link. Remaining suspects in strict order:
+
+1. WRITE SIDE canon resolution: rectf_write/mat_rectf_write drop writes
+   silently when field_index_of("Landroid/graphics/RectF;",name) is None.
+   CRITICAL NUANCE: field_index_of searches the dex field tables by exact
+   (owner,name) — if the app dex references RectF fields through a
+   different owner string (the methdump output showed garbled owner refs
+   like Landroid/app/Activity;.requireViewById for what should be
+   rectF.left — either dump-tool display bug OR genuinely weird refs),
+   the canon lookup misses and BOTH writes and ifield reads fall to
+   pseudo/zero while dex iget reads yet another key. NEXT PROBE: dump
+   the actual field references — write a tiny example or extend methdump
+   to print field owner/name/type properly for the iget instructions in
+   offsetDescendantRect (instructions 49-59).
+2. ThreadLocal identity: sMatrix/sRectF ThreadLocal.get must return the
+   SAME object per thread. If ThreadLocal is broken-shared or
+   always-null, matrix recreation is harmless but a SHARED matrix across
+   threads corrupts concurrently. Verify ThreadLocal lane quickly.
+3. Matrix.mapRect write-back path (mat_rectf_write) — same canon
+   resolution question as (1).
+INSTRUMENT-FIRST next step: temporary eprintln in rectf_call "set"
+printing class_of(src) + copied edges + post-write canon readback —
+one boot of minimalist answers write-side vs read-side definitively.
+
 ### cont.9768
 
 FAB wedge — FULL dex execution path now mapped via methdump on the

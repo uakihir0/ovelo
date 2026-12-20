@@ -5488,7 +5488,20 @@ fn rectf_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = arg(args, 0) else {
         return Ok(Some(None));
     };
-    let edges = |vm: &Vm, h: u32| super::rectf_edges(vm, h);
+    // RectF reads against a Rect source must honor the Rect's int
+    // edges — `super::rectf_edges` keys on RectF field indices/pseudo
+    // keys and silently yields zeros for a Rect, which collapsed the
+    // androidx CoordinatorLayout anchor computation (RectF.set(rect)
+    // copying zeros into the offset matrix path — the FAB family,
+    // cont.9768).
+    let edges = |vm: &Vm, h: u32| {
+        if super::class_of(vm, V::Ref(h)) == "Landroid/graphics/Rect;" {
+            let (l, t, r, b) = android::rect_edges(vm, h);
+            (l as f32, t as f32, r as f32, b as f32)
+        } else {
+            super::rectf_edges(vm, h)
+        }
+    };
     Ok(match name {
         "<init>" => {
             let (l, t, r, b) = if args.len() >= 5 {
