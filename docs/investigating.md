@@ -2218,6 +2218,24 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9816
+
+Restart test verdict: NO rice/ricerice persisted — the sliver click
+did not execute insertion (hit Cancel or dead space; the positive
+button is crushed to a few px wide so it is effectively unclickable
+even when correctly targeted). THE DIALOG BUTTON-BAR LAYOUT DEFECT
+IS NOW THE CRITICAL LANE: AlertDialog-style button bars crush the
+positive button to a sliver left of Cancel — this blocks every
+confirm-driven flow (listmaker insert, scorehub game creation,
+nano save, simpleaccounting entries). Blast radius potentially
+huge. Next window: inspect the button-bar layout path — likely a
+LinearLayout with layout_weight buttons measuring wrong (weight
+distribution lane) or the button bar uses the same 0dp constraint
+machinery; the crushed-positive geometry should be reproducible in
+any alert dialog. Everything upstream (click chain, dialog open,
+text input) is proven working — fixing this one layout defect may
+unlock the whole confirm-flow family in one stroke.
+
 ### cont.9815
 
 MAJOR VERIFICATION LANDMARK: scripted FAB tap OPENS the Add List
