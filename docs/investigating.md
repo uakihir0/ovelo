@@ -2218,6 +2218,38 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9616
+
+CARD-WEDGE ROOT CAUSE IDENTIFIED — bitmap-generation stranding:
+- h52/target51 is the ONLY board-assembly canvas; all 29 card
+  composites land in bitmap 51 with FULL nonzero content
+  (nonzero=2101/2106). Compositing, binding, extraction all work.
+- Bitmap 51 is the FIRST-GENERATION board (360x640 — the first
+  createBitmap call). The window content height settles 640 -> 584 ->
+  724 during startup layout. Each resize spawns a NEW board bitmap;
+  the per-frame blit correctly uses the final 360x724 generation —
+  but cards were only ever composited into generation 1. The final
+  board bitmap is forever empty -> black screen.
+- WHY no re-assembly: resize events arrive during/after the slow
+  interpreted assembly. On real Android assembly is instant and
+  re-draw trivially keeps up. The app's re-draw logic either never
+  re-fires or its results land in orphaned generations.
+RUNTIME FIX DIRECTIONS (ranked):
+1. STOP REPORTING BOGUS INTERMEDIATE SIZES: 640 is neither the window
+   height (780) nor final content height (724) — the runtime reports a
+   wrong initial content size then corrects it, breaking every app
+   that caches size-dependent bitmaps at first measure. If the first
+   reported size were already correct, generation stranding disappears.
+   INVESTIGATE: where does 640 come from — initial display metrics vs
+   post-chrome content height? Probably window_size vs content-area
+   mismatch at different pipeline stages.
+2. Ensure onSizeChanged/invalidate re-drive the dex view so the app
+   re-assembles into the current generation (correctness fix, but
+   timing-sensitive).
+Fix direction 1 likely unblocks klondike/similar cache-on-size games
+wholesale. Files: view size plumbing in jdk/view.rs (widthPixels/
+heightPixels at 7727), window chrome accounting in ovelo-framework.
+
 ### cont.9615
 
 CARD-WEDGE final facts this window:

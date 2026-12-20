@@ -2201,6 +2201,13 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 _ => None,
             };
             let paint = ps(vm, args);
+            if crate::dbg_flag("OVELO_TGTDBG") {
+                if let V::Ref(h) = this {
+                    eprintln!(
+                        "[tgtdbg] canvas h{h} target={target:?} src={src_w}x{src_h} xy={x},{y} sig={sig}"
+                    );
+                }
+            }
             match target {
                 Some(V::Ref(th)) if th != 0 => {
                     if sig.contains("Landroid/graphics/Matrix;") {
