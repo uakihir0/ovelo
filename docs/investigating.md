@@ -2218,6 +2218,28 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9606
+
+CARD-WEDGE LANE INVESTIGATION STARTED (kicker lane 1). Facts gathered:
+- solitaire_cg: black canvas, TIP text + live timer draw fine, cards never
+  render. Canvas text works -> the canvas pipeline itself is fine; the
+  failure is specific to CARD BITMAPS.
+- APK resources use modern flattened obfuscated names (res/-E.png,
+  res/CA.png ~17KB etc). Card sprites exist in the apk.
+- Display.getWidth/getHeight return vm.window_size correctly; density
+  1.0/160dpi — positions should be computable.
+- Other canvas games (naqbu, gravityplay, dodge) DO render sprites, so
+  drawBitmap is not universally broken.
+NEXT STEPS for the continuing window:
+1. Instrument BitmapFactory.decodeResource with logging (or reuse
+   existing imgdbg) for solitaire_cg: check whether card bitmap decode
+   returns null/zero-size, or decodes fine. If null -> resource-table
+   resolution wedge for flattened res/ names (HIGH-VALUE: affects many
+   modern apps). If decode fine -> the draw path with src/dst Rects.
+2. SolitaireCG draws cards via drawBitmap(bitmap, srcRect, dstRect,
+   paint) — verify the rect-overload path in gfx.rs line 2119 family.
+3. klondike compressed-cards is likely the SAME root cause.
+
 ### cont.9605
 
 runny pinned (blank, Godot family).
