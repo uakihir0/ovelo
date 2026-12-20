@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9703
+
+com.akexorcist.ruammij: privacy-scanner UI renders well and the first
+bottom-nav transition (Overview to Accessibility) works with correct
+empty-state content — but the Installed App tab never activates on
+repeated precise clicks, so the core installed-app scan is
+unreachable. Pinned uncounted (tab-navigation wedge).
+
 ### cont.9702
 
 com.arsvechkarev.vault: black window, no content. Pinned uncounted.
