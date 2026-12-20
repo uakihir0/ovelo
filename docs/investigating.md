@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9828
+
+Frame-write architecture mapped: frame_set_write already enforces
+pinned popup frames AND has dialog-content negative-edge correction
+(cont.1942 — the appcompat dex chain positions decor in window
+coords and compensates by subtraction, writing negative child
+origins). The overlap wedge is therefore most likely INSIDE the
+appcompat dex layout chain execution itself: the chain positions
+children in window coordinates with subtraction compensation, and
+where the compensation inputs (panel position reads) go wrong the
+children cluster near partial offsets. The negative-edge fix only
+catches l<0/t<0 — overlapping positive-but-wrong positions pass
+through. This is coherent with everything: widths correct (measure
+caches), positions clustered. The next probe should use
+OVELO_FRAMEDBG filtered on Button during the dialog layout pass
+and capture WHO writes the 0,188 / 41,188 frames with the writer
+lane visible (negframe watchpoint prints the caller chain) — that
+directly identifies the miscomputing lane. Lane remains
+evidence-driven; no implementation yet.
+
 ### cont.9827
 
 CRITICAL CORRECTION to the cont.9825 hypothesis: layout_dialog_root
