@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9823
+
+measdbg probe result: layout passes iterate ONLY the activity
+content (pass-activity=128 content=Some(429)) — popup/dialog roots
+do not appear in the recurring layout-pass enumeration at all. The
+dialog therefore gets laid out only once (at show time, through
+whatever initial path positions it) and never re-laid at proper
+width — consistent with both symptoms: narrow wrap-ish width and
+non-advancing child positions from a single partial pass. NEXT
+WINDOW concrete steps: (1) read where view_roots / popup roots are
+enumerated in the recurring layout sweep in guest.rs/main.rs —
+check whether dialog roots are excluded; (2) read the dialog-show
+initial layout path — what width spec does the content receive at
+show time; (3) the fix likely belongs in one of those two places:
+either include popup roots in the recurring layout pass, or give
+the dialog content correct width at show. Verify with listmaker:
+buttons side-by-side non-overlapping, wider dialog. This lane is
+now fully scoped and evidence-complete — implementation should be
+mechanical.
+
 ### cont.9822
 
 Dialog architecture mapped: the runtime synthesizes alert dialogs —
