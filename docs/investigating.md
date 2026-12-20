@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9671
+
+ca.farrelltonsolar.classic: gorgeous analog gauge cluster renders
+(power/volts/current dials) but core needs a bluetooth-connected
+charge controller — hardware-dependent, skipped. NOTE: raw
+"android/widget/ListView@41a" toString text leaks into the tab bar —
+view-debug-string rendering defect worth investigating.
+
 ### cont.9670
 
 barilyuk.texetescribe: teleprompter renders chrome; dropping a test
