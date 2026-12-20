@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9795
+
+LANDED: no-op re-attach no longer bumps view_gen nor requests layout
+(AOSP attachViewToParent semantics — attachViewToParent never calls
+requestLayout). The unconditional gen_bump on attach made every
+RecyclerView layout pass invalidate the next: rows re-attached every
+pass in a self-sustaining layout loop and the tree never settled
+(listmaker adddbg showed the same row handles re-attaching
+endlessly). After the fix the boot log SETTLES (adddbg stops growing
+after the final pass). 3681/3681 lib tests pass. Visually the boot
+rows still crowd at the top — the loop was real but the wrong
+positions have a separate cause (constraint solving or measure
+fidelity). The loop fix is correct hardening regardless: infinite
+invalidation was burning every frame. NEXT: measure the actual row
+frames — do dex P_LEFT/TOP/RIGHT/BOTTOM values match the drawn
+positions or is rendering divorced from dex frames (same class as
+the FAB wedge)? Hit-test evidence: clicking the drawn + position
+opens nothing; if dex frames are correct-at-bottom the hit target
+is invisible — decisive for which side is wrong.
+
 ### cont.9794
 
 listmaker layout is broken AT BOOT, not just dynamically: rows crowd

@@ -26499,7 +26499,32 @@ pub(crate) fn attach_at(
     // later child attach went unnoticed and the container was never
     // re-measured — flashlight's root container measured before its
     // children inflated and stayed empty forever.
-    gen_bump(vm, 9);
+    //
+    // EXCEPT a pure no-op re-attach (child already at its target
+    // position): RecyclerView's layout passes re-attach already-
+    // positioned rows through attachViewToParent, which in AOSP does
+    // NOT requestLayout. Bumping the generation for those made every
+    // layout pass invalidate the next one — a self-sustaining layout
+    // loop where the same rows detach/reattach forever and the tree
+    // never settles (listmaker, cont.9793).
+    let noop_reattach = if let Some(a) = children_arr(vm, parent) {
+        match vm.heap.get(a) {
+            Some(Obj::Array { data, .. }) => {
+                let old = data.iter().position(|&c| value_eq(vm, c, child));
+                match (old, idx) {
+                    (Some(o), Some(i)) => o == i,
+                    (Some(o), None) => o + 1 == data.len(),
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    } else {
+        false
+    };
+    if !noop_reattach {
+        gen_bump(vm, 9);
+    }
     if let V::Ref(ch) = child {
         // inflate_res registers every inflated root in view_roots so
         // findViewById can reach unattached trees. Once the view gains a
@@ -26519,15 +26544,18 @@ pub(crate) fn attach_at(
             Some(Obj::Array { data, .. }) => data.iter().position(|&c| value_eq(vm, c, child)),
             _ => None,
         };
-        gen_bump(vm, 10);
-        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(a) {
-            if let Some(old) = old {
-                data.remove(old);
-            }
-            match idx {
-                Some(i) if i <= data.len() => data.insert(i, child),
-                _ => data.push(child),
-            }
+        if !noop_reattach {
+            gen_bump(vm, 10);
+        }
+        if !noop_reattach {
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(a) {
+                if let Some(old) = old {
+                    data.remove(old);
+                }
+                match idx {
+                    Some(i) if i <= data.len() => data.insert(i, child),
+                    _ => data.push(child),
+                }
             // The child list lives in a backing array, not in a pseudo
             // field on the view, so this structural mutation otherwise
             // escapes view_gen when layout-request bits were already set.
@@ -26543,6 +26571,7 @@ pub(crate) fn attach_at(
                     "[viewdbg] attach_at h{parent} list now [{}]",
                     dump.join(" ")
                 );
+            }
             }
         }
         pseudo_set(vm, parent, P_IS_GROUP, V::I32(1));
@@ -26564,8 +26593,11 @@ pub(crate) fn attach_at(
         // the layout pass gate skips the parent forever once it has been
         // laid out — children attached after the first pass (RPN's
         // programmatic copyright scroller) never get positions and every
-        // sibling stays at its zero frame.
-        mark_layout_requested(vm, parent);
+        // sibling stays at its zero frame. No-op re-attaches skip it:
+        // AOSP attachViewToParent never requests layout.
+        if !noop_reattach {
+            mark_layout_requested(vm, parent);
+        }
         if is_view_animator(vm, parent) {
             view_animator_sync(vm, parent);
         }
