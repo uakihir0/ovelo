@@ -2218,6 +2218,30 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9619
+
+CARD-WEDGE — final precise state (solitaire_cg):
+- REPRODUCED: both board surfaces constructed (360x780 gen-1, then
+  360x724 gen-2) but ALL 29 card assembly draws land in gen-1 only.
+  Gen-2 is created but never composited into — the app's re-assembly
+  never runs for it (DrawCards fires exactly once per boot).
+- 780 = full window height; 724 = content height after the 56px
+  action-bar inset. THE ROOT RUNTIME DEFECT: the first measure pass
+  gives the content frame the FULL window height (chrome not yet
+  accounted), then corrects to 724 when the action bar materializes.
+  Real Android never exposes the chrome-inclusive height to the
+  content frame — the first measure is already final. If ovelo seeds
+  content-frame sizing with the action-bar inset from the start,
+  exactly ONE board generation exists, assembly lands in the
+  displayed bitmap, cards render. No app-logic mystery remains.
+FIX LOCATION: framework layout plumbing — measure_drive_extent and
+the content-frame inset logic in crates/ovelo-framework/src/guest.rs
+(tests at 4871-4923 already model a parent inset: 640->576 there —
+the boot-time first pass apparently bypasses or zeroes it). The initial
+measure pass must apply the same action-bar inset as later passes.
+Also candidate: drive_dex_layout_pass initial frames in main.rs.
+This is the lane fix for klondike + every cache-on-size canvas game.
+
 ### cont.9618
 
 PROGRESS: phantom-640 fix landed in cli (window_size seeded to real
