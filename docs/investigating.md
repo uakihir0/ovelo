@@ -2218,6 +2218,19 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9723
+
+COUNT 380 (yellow) — com.vecturagames.android.app.passwordgenerator:
+GENERATE regenerates the password deterministically
+(GFtrmoe7U3QGXNlFEP22 -> 3tsUX6OHITXagSPxbQle), character-class
+checkboxes render checked correctly. Counted with fidelity notes:
+the entropy label shows the RAW FORMAT STRING "%s (~%d bits)"
+unsubstituted — same format-string wedge family as mastermindy
+(getString(int, Object...) varargs formatting not substituting);
+checkbox label overlap in the options block. The generator core
+works; the format-string wedge deserves a lane probe since it is
+a small, well-isolated runtime surface.
+
 ### cont.9722
 
 PIN — org.xolatgames.burgers: Godot engine fails to initialize
