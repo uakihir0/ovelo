@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9742
+
+PIN — com.bbzone.isitprime: keyboard text input WORKS ("97" lands
+in the field correctly) but Enter never triggers evaluation —
+the editor-action/IME-done event does not reach the app. NEW LANE
+CANDIDATE: ime-action wedge, affects any form submitted via
+keyboard Enter (distinct from the lost-key-events lane — chars do
+arrive). Worth a runtime probe of how KEYCODE_ENTER maps to
+onEditorAction. Uncounted.
+
 ### cont.9741
 
 PIN — com.aerotoad.thud: onboarding completes and navigation works
