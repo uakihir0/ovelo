@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9639
+
+S.N.A.K.E: black screen wedge — lifecycle completes (onPostResume,
+window opens, 34% CPU active rendering loop) but nothing ever draws;
+tap does nothing. Likely a GL-surface or custom-render-loop app in the
+antimine libGDX family shape. Pin: black-render lane. NOT counted.
+
 ### cont.9638
 
 com.joeld.minesweeper: difficulty menu renders beautifully (Easy/
