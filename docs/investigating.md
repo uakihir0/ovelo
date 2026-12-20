@@ -2218,6 +2218,27 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9870
+
+Host-dirty anatomy narrowed (code reading): dirty clears in layout()
+(view.rs — every laid-out view goes clean), so a perpetual-dirty tree
+means some view either never reaches layout() or is re-invalidated
+after layout within each pass. GENDBG probe evidence: view_gen bumps
+are RARE in the settled churning game (44→56 over minutes) — dex-store
+mutation is exonerated completely; the re-dirtying happens inside the
+host traversal machinery itself. Mirror-sync invalidations (guest.rs
+793ff) are properly change-gated. Remaining suspect narrowed to one:
+the custom-ops recapture path — the frame pump re-records custom-draw
+views every refresh (pump_captured), and the recapture path likely
+marks views dirty to force the next capture, which is correct for
+animations but a perpetual loop for STATIC custom-draw content.
+Klondike's card ImageViews have adjustViewBounds+bitmap content and
+the ad banner is a live webview-ish widget — either qualifies as
+custom-draw. NEXT: read the pump/recapture dirty-marking in the frame
+loop (search invalidate/dirty in the pump section of guest.rs), verify
+whether recapture dirties unconditionally, and gate it on actual ops
+change (compare captured op seq before invalidating).
+
 ### cont.9869
 
 CULPRIT ELIMINATION: dex-side invalidate() is NEVER called in the
