@@ -2218,6 +2218,21 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9729
+
+FORMAT-STRING WEDGE — diagnosis narrowed. com.vecturagames passgen
+entropy label ("%s (~%d bits)" displayed raw): OVELO_FMTDBG shows
+the string is NEVER fetched through Context/Resources.getString
+with format args (only two unrelated no-arg lookups fire), and
+OVELO_STUBDBG shows zero unimplemented-surface hits. Inference:
+the app formats via kotlin's String.format extension / Formatter
+directly and either (a) that call silently fails inside the app
+(caught) leaving the template the app pre-set, or (b) the entropy
+computation upstream throws and the catch branch leaves the
+template. Not a Resources.getString defect — the varargs pipeline
+is implemented. Next probe: OVELO_TRACE_THROW=1 watching for a
+throw in the entropy update path. Pinned for the lane.
+
 ### cont.9728
 
 PIN — io.github.jens_3.socialdeductiongame: black screen after
