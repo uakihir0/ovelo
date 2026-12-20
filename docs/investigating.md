@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9873
+
+QUANTITATIVE NARROWDOWN: 2.1M invalidates / 3min ≈ 11.8k/sec, and
+traversals (~75/sec) × tree size (~160 views: 81 cards + containers)
+≈ 12k/sec — EXACTLY one invalidate per view per traversal. So the
+whole tree re-invalidates once per pass, not a cascade. tint_image is
+exonerated for the untinted case (None tint returns the original Rc
+unchanged; ptr_eq holds) and bitmap rgba is already Rc-shared. The
+unstable comparison must therefore be in a UNIVERSAL field — one that
+every view carries: lp_margins / lp_weight / lp_gravity / alpha /
+scale / padding / scroll or the frame sync itself. Representation-
+mismatch pattern to look for: info extracts from pseudo fields in
+one unit/type each materialize while the mirror stores another, so
+!= is permanently true (e.g. scale stored as f32 1.0 vs extracted
+fixed-point, margins as tuple vs array, gravity normalization).
+NEXT: instrument update_dex_view with a census of WHICH field
+changed per class (print once per field per second), one probe
+pinpoints it exactly. Alternatively read each extraction pairwise
+against its storage type — the mismatch should be visible in code.
+
 ### cont.9872
 
 ROOT CAUSE ISOLATED to the image-change detection: update_dex_view
