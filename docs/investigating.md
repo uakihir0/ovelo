@@ -2218,6 +2218,24 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9815
+
+MAJOR VERIFICATION LANDMARK: scripted FAB tap OPENS the Add List
+Item dialog (visual proof — timing explains all earlier confusion:
+the tap fires at loop-time 25s which lands much later in wall time
+than naive estimates; earlier "silent" probes were simply
+screenshotted before the tap fired). Text input into the dialog
+Item-name field WORKS (host typing lands). enter does NOT confirm.
+The positive dialog button is CRUSHED to a tiny sliver left of
+Cancel — a real dialog-button-layout fidelity defect (probably
+button-bar weights). Clicking the sliver position closed the
+dialog; list shows no new row in-session. RESTART TEST in progress
+at journal time: if rice/ricerice appears after restart, the data
+round-trip is proven and the only remaining wedge is in-session
+row rendering + the button-bar layout defect. The entire input
+chain (hit-scan z-order, dispatch, dex onTouchEvent, listener
+invocation, dialog transaction, text input) is now PROVEN working.
+
 ### cont.9814
 
 Click-chain fully traced: scripted FAB tap → hit FAB first in
