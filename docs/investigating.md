@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9698
+
+ca.chancehorizon.paseo: pedometer dashboard renders with correct live
+date (Dec 20, 2026), day/week/month/year panels and target-percentage
+math — but the core function (step counting) needs a motion sensor
+the runtime cannot supply. Skipped as hardware-dependent, not counted.
+
 ### cont.9697
 
 com.atr.hiit: blank white window, no content. Pinned uncounted.
