@@ -2218,6 +2218,18 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9835
+
+IN-FLIGHT PROBE for next window: a combined MEASDBG+FRAMEDBG=Button
+probe with script `25000 tap 316 736 / 8000 dumpview` was launched
+against listmaker; log at /tmp/lm_combined.log (if the probe or its
+log survives — /tmp persists on this VM's disk across session
+compaction but NOT reboots). At the last check the script events
+had not fired yet (frame ~1980, loop clock still pre-25s due to
+stall-pacing) — harvest late: grep for `widget/Button` frames and
+measdbg lines for the dialog handles. If the log is gone, rerun
+the same probe with a 120s+ harvest window.
+
 ### cont.9834
 
 KEY identity correction: roots=[334, 8334] — h8334 IS the dialog
