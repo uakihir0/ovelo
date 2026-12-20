@@ -2218,6 +2218,31 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9836
+
+DECISIVE measdbg numbers for the dialog lane: root LinearLayout
+h8334 measured AT_MOST 288x460 (spec 0x80000120/0x800001cc) yet
+its final frame is only 157 wide (101..258) — the width collapses
+BELOW the offered extent, meaning the root resolves to a
+content-driven width and the content itself measured narrow.
+Children first measured AT_MOST 248 then FORCE-remeasured
+EXACTLY 117 (spec 0x40000075) — the exact-width second pass is
+the LinearLayout weight-distribution pass firing: the horizontal
+bar distributes width equally, BUT 117x2=234 already exceeds the
+157-wide root, so the two weighted buttons cannot fit — overlap
+is geometrically inevitable once the root is narrow. REVISED root
+cause chain: the PRIMARY defect is the narrow dialog ROOT width
+(157 vs AOSP ~280-300) — with a correct width the weight pass
+would distribute ~half-each and positions would not overlap. The
+writer race is downstream noise. Why is the root narrow: measured
+AT_MOST 288 but resolved content width 157 — the widest content
+row (the button bar with two wrap-content buttons) should be
+~230+ wide, so the wrap resolution itself is under-measuring the
+horizontal bar (probably because the bar children's widths were
+measured AFTER the root width resolution — chicken-and-egg in the
+weight pass ordering). THIS is the precise defect to fix: weight
+pass ordering in horizontal LinearLayout measure.
+
 ### cont.9835
 
 IN-FLIGHT PROBE for next window: a combined MEASDBG+FRAMEDBG=Button
