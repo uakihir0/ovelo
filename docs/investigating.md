@@ -2218,6 +2218,25 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9860
+
+ACTIVITY "RACE" RESOLVED — it is SLOWNESS, not deadlock: instrumented
+boot (METHDBG) shows GameActivity.onCreate progressing steadily through
+setContentView → registerActivityLifecycleCallbacks → onCreateOptionsMenu
+→ getMenuInflater with CPU at 51% actively interpreting. The tableau
+rendered again (second verified boot, evidence
+app-screenshots/app-klondike-tableau-second-boot-*.png). The earlier
+"frozen" logs were the known stdout block-buffering artifact hiding
+progress + the huge interpreted onCreate taking minutes wall-time.
+No race exists — worst-case boots just need 4-5+ minutes. THE REAL
+LANE is boot performance: GameActivity.onCreate (3637 units + 104
+HashMap puts + 81 findViewById) runs interpreted for minutes — check
+why Cranelift AOT does not compile these methods sooner. That is a
+perf lane, not correctness. Klondike interaction test remains
+inconclusive (tap fired but deals shuffle every game — cannot diff
+visually); needs a deterministic probe comparing viewdump before/
+after a stock tap.
+
 ### cont.9859
 
 ACTIVITY-SWITCH WEDGE IS REAL AND FLAKY: three consecutive boots
