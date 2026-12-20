@@ -2218,6 +2218,30 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9827
+
+CRITICAL CORRECTION to the cont.9825 hypothesis: layout_dialog_root
+(view.rs 31379) IS a full recurring dialog-layout driver with
+frame pinning, generation-based settled-skip, and re-entrancy
+guards — dialogs DO get layout. The cont.9825 "popup roots never
+layout" theory is WRONG as stated; the measdbg activity-only
+evidence reflects that dialogs drive through this separate driver,
+not the guest.rs walk. The journal of this driver already knows a
+nasty race: "the view_roots walker clobbers overlay frames to the
+origin EVERY pass and the re-pin in sweep_popup_frames races this
+driver". REVISED wedge candidates for the overlap: (a) the width
+spec this driver feeds the content measure — read further into
+layout_dialog_root for the spec construction and compare against
+the observed narrow 157px content; (b) the clobber/re-pin race
+clobbering CHILD positions — the walker clobbers overlay frames,
+and if the re-pin only restores the root frame while children keep
+clobbered/near-origin positions, THAT produces exactly the overlap
+cluster (children at partial offsets). Candidate (b) is highly
+consistent with ALL evidence: widths correct (measured once,
+cached) but positions near-origin-clustered. NEXT WINDOW: read
+sweep_popup_frames and the view_roots walker overlay handling —
+the fix likely belongs there, not in any layout driver.
+
 ### cont.9826
 
 Implementation-site reconnaissance complete: guest.rs walk() at
