@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9524
+
+blokish verified (app 310) — drag piece from tray to board corner
+commits and persists; magnifier overlay during drag is a game UI.
+Evidence: app-blokish-pieces-placed-corner-9c72fabce.png.
+
 ### cont.9523
 
 maze_squirrel verified (app 309) — landscape dpad maze game, taps move
