@@ -2218,6 +2218,17 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9743
+
+COUNT 383 — com.bombfork.opensecretsanta: full flow verified.
+Navigation (scroll + Create), form input (typed participant names
+accepted — newline-separated multiline input works), seed
+pre-generated, and Generate produces "Secret Santa Created!" with
+the admin link and per-participant encoded links (Alice, Bob...).
+The assignment engine runs end-to-end offline. Counted as working.
+Notable: HTML form validation ("Fill out this field") fires for
+empty fields — form validation surface works.
+
 ### cont.9742
 
 PIN — com.bbzone.isitprime: keyboard text input WORKS ("97" lands
