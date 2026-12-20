@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9788
+
+Mining round pins — and a STRONG lane signal. scorehub: rich boot
+(game covers, sorted list, search), row click navigates to game
+setup, Add Player dialog opens with name field + color picker,
+typing lands ("Bob" verified in field), ADD closes the dialog — but
+the player NEVER materializes in Selected Players. listmaker: same
+shape — Add List Item dialog, typed "groceries", dialog closes, the
+list stays empty. vatbub scoreboard: FAB correctly positioned
+bottom-right (post-fix rendering) but click-dead across 3 attempts
+(FAB hit-registration residual). THE LANE SIGNAL: multiple
+independent apps die at exactly "dialog completes -> newly inserted
+item does not materialize in the list view". Whether it is
+adapter-row materialization (unmerged PR #161 territory),
+notifyDataSetChanged invalidation, or db-write-then-read, this is
+now the highest-value mining lane — nexnote/leftovers/scorehub/
+listmaker/simpleaccounting all plausibly share it. NEXT: instrument
+one app (listmaker, simplest) with adapter/db tracing to determine
+which of the three links breaks.
+
 ### cont.9787
 
 *** COUNT 389: com.github.muellerma.coffee (Coffee) 🟡 *** — Material3
