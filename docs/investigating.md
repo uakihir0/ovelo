@@ -2218,6 +2218,22 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9539
+
+MAJOR re-diagnosis: the WebView-input wedge is a HARNESS artifact, not
+an app defect. counting (app 324) verified fully working via real mouse
+clicks through the computer tool: menu -> levels -> answer 1 correct ->
+next question dealt. The native WKWebView overlay consumes real macOS
+input natively and the game logic runs fine; only the runtime's
+synthesized javascript-eval tap-forward path (input-script taps) fails
+to reach page handlers. All WebView-game inert verdicts (blockbuster,
+asafonov family, quelltext family, kingpong, etc.) are false-negative
+suspects. Verification methodology: use real computer-tool clicks for
+WebView apps. Evidence: app-counting-level1-question2-33b796abc.png.
+Open runtime question: whether the tap-forward coordinate mapping
+(logical vs CSS pixels) or the event synthesis itself is broken —
+worth fixing for harness automation even though end users are unaffected.
+
 ### cont.9538
 
 canvas-menu wedge re-diagnosed: blockbuster (and likely the whole
