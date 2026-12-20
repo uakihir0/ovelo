@@ -2218,6 +2218,28 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9838
+
+FORK RESOLVED by construction: h8334 is android/widget/LinearLayout
+— a framework skeleton class with no dex implementation, so its
+measure/layout MUST execute through the HOST path
+(group_measure_fallback / weight pass at view.rs 20165+). The
+EXACTLY-117 second-pass measurements in measdbg ARE the host
+weight pass firing. Therefore the defect is IN the host
+LinearLayout horizontal measure+layout implementation itself:
+specifically width resolution when horizontal children carry
+layout_weight — the root resolved narrow (157) even though the
+weighted bar needed ~230+, meaning the host horizontal measure
+under-counts weighted children when sizing a wrap_content root.
+Implementation target is now precise: view.rs horizontal
+LinearLayout measure — the wrap-width resolution must account for
+the weight pass outcome (in AOSP the weighted children are
+remeasured with their share BEFORE the root width is finalized,
+and the root width uses the post-weight child widths). Next
+window: implement + verify listmaker dialog buttons side-by-side
+in a correctly wide dialog. Regression watch: every horizontal
+weighted LinearLayout (many forms/toolbars).
+
 ### cont.9837
 
 Fix-site fork for next window: the host weight-pass exists in the
