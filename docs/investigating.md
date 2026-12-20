@@ -2218,6 +2218,17 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9676
+
+DICEAPP COUNTED (366): ROLL produces an in-range d6 result (5 shown),
+config rows render. Evidence archived.
+### cont.9677
+
+com.ahorcado: white screen. Pinned.
+com.agateau.catgenerator: black screen. Pinned.
+ca.littlesvr.everyonestimetable: school-server account required.
+Skipped.
+
 ### cont.9675
 
 TICHU COUNTER COUNTED (365): card-game scorekeeper interactive end-
