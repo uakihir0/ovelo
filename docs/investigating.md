@@ -2218,6 +2218,37 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9773
+
+INVESTIGATION REDIRECT — TRACE_THROW on minimalist reveals an upstream
+NPE CASCADE during inflation that reframes the whole wedge:
+
+MainActivity.mo4772b(Z)V throws NPEs REPEATEDLY inside
+DrawerCustomLayout.onFinishInflate (chained from setContentView):
+  +0012 null receiver calling Toolbar.setBackgroundColor — the TOOLBAR
+        reference is null: findViewById/inflation never resolved it
+  +0035 iget DrawerCustomLayout.f3729e null
+  +0047 null ArrayList.iterator
+  +00ad null receiver setBackgroundTintList
+  +00bd iget SettingsFragment.f3871a null
+The app's view/fragment setup is INCOMPLETE — multiple views and the
+SettingsFragment never resolve. This is the most-upstream defect:
+the coordinator anchor investigation (cont.9765-9772) may be chasing
+a downstream ghost — if parts of the layout never inflate or fragment
+transactions never complete, the layout structure the dex math runs
+against is not the real one. NEW PRIMARY LANE: why does the Toolbar
+reference resolve null in minimalist? Candidates: (a) <merge>/<include>
+inflation lane drops portions of the layout; (b) Toolbar class inflation
+fails silently (appcompat widget construction lane); (c) fragment
+inflation/attachment in layouts never completes. Also explains why the
+FAB-family investigation was so noise-resistant. Other benign throws in
+the log: AppLocalesMetadataHolderService NameNotFound (normal androidx
+control flow), ViewUtils.makeOptionalFitsSystemWindows NoSuchMethod
+(normal reflection probe). Verify hypothesis cheaply: probe whether the
+toolbar exists in the view tree at all (VIEWDBG or a layout dump) —
+if absent, inflation lane; if present but findViewById misses, id
+resolution lane.
+
 ### cont.9772
 
 rectdbg unconditional-top instrumentation result: in a full minimalist
