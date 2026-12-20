@@ -2218,6 +2218,37 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9876
+
+HOSTPUB=0 A/B — DECISIVE: with both host frame-publish lanes
+disabled (guest.rs:2793 bridged lane + :2999 dex_views lane),
+settled klondike drops CPU 55% -> 4.1% and gensite census goes
+completely quiet (zero frame_set bumps vs 30000 before), while the
+tableau STILL RENDERS PERFECTLY — full card faces, cascade, aces,
+stock, even the ebingo ad banner (screenshot verified). The dex
+measurement fix (cont.9855) made dex layout correct, so the
+provisional host-publish scaffolding became a permanent fighter:
+framedbg caught h1078 (Button) oscillating 320,6,356,50 <->
+320,6,356,62 EVERY PASS — height flipping 44/56 forever. Each
+alternating write is a real change -> draw_gen bump -> full
+re-materialize -> custom-ops invalidate x recursive-down cascade ->
+whole-tree dirty every frame. THE PERPETUAL LOOP, fully explained.
+Open question for the convergence fix: whether the war is (a) one
+lane fighting the dex layout pass, or (b) BOTH host lanes publishing
+the same view with different measured sizes (lane1 reads self.views
+mirrors, lane2 reads dex_views mirrors — a view present in both
+maps gets two disagreeing publishes per refresh, inherently
+unconvergent regardless of dex-layout-done gates). Fix attempt in
+testing: lane1 publishes only while dex layout has NOT laid out the
+view (drop the permanent view_layout_published republish clause,
+escape hatch OVELO_HOSTPUB_REPUBLISH). If insufficient, lane (b)
+needs a single-authority rule: never publish a handle present in
+dex_views from the bridged lane and vice versa.
+BUILD INTERFERENCE NOTE: target/debug/ovelo transiently DISAPPEARS
+mid-copy — a concurrent session on this machine is linking in the
+same checkout; cp must retry and verify, launching on a missing cp
+runs the stale probe binary (bit twice this window).
+
 ### cont.9875
 
 BACKTRACE EVIDENCE (dirtydbg-bt): sampled invalidates in settled
