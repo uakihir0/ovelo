@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9529
+
+same verified (app 315) — taps cycle tile icon states. Evidence:
+app-same-tiles-mutated-cf17793fd.png. pins: SECUSO minesweeper board
+cells dont reveal (custom board canvas), geoperion compose card hit
+wedge, kingpong/krassesSpiel/scramblednet menu hit wedge.
+
 ### cont.9528
 
 naqbu verified (app 314) — keyboard-driven roguelike, type x begins
