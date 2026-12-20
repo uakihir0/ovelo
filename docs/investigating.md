@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9783
+
+*** COUNT 388: com.appmindlab.nano (neutriNote CE) 🟡 *** — second
+FAB-wedge-family count. Full round-trip in one boot: FAB click (correct
+bottom-end position) opens the new-note editor, typing enters text
+("hello nano"), back navigation raises the proper Save/Discard dialog,
+Save persists and the list updates to "All: 2 item(s)" with the new
+entry. Yellow notes: (a) date-format pattern tokens render raw
+("JustNowPastPrefix JustNowPattern JustNowPastSuffix" — a localized
+date-format substitution fidelity bug, lane candidate: icu4j/java.time
+pattern localization); (b) a transient "Unsafe to encode / Operation
+canceled" warning appears in the editor without blocking the flow.
+Evidence: ss_40af8f2e (editor open), ss_933c9470 (text input),
+ss_042f030b (save dialog), ss_f8e1a738 (list updated). aisleron pin
+refined in cont.9782/this-window: MainActivity.onCreate NPEs partway
+(null receiver Object.getClass) — activity-init incomplete, expansion
+failure is downstream of that; separate lane. simpleaccounting: FAB
+correct position, clicks produce nothing visible, no throws — needs
+TOUCHDBG probe (queued).
+
 ### cont.9782
 
 aisleron partial progress: FAB click now REGISTERS — the FAB icon
