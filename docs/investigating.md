@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9525
+
+numberguesser verified (app 311) — type 50, GUESS -> Tries 5->4 +
+correct hint text. Evidence: app-numberguesser-hint-tries-4c9e81694.png.
+chess.clock: ADJUST dialog opens/closes (CANCEL verified) but clock
+toggle not proven — pin. 138 installed pure-dex game candidates
+enumerated via AppMetadataFts MATCH — bootwave harvest ongoing.
+
 ### cont.9524
 
 blokish verified (app 310) — drag piece from tray to board corner
