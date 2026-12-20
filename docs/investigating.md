@@ -2218,6 +2218,19 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9791
+
+Wedge confirmation: listmaker boot with TWO persisted lists renders
+BOTH rows correctly at boot (groceries + tasks) — boot-time
+materialization handles N rows; only dynamic in-session attach is
+broken. DEFINITIVE. Bonus layout fidelity pin: the "+" add button
+renders at TOP overlapping row 2, but the app's own welcome text
+says "add button at the bottom of the screen" — a position/layout
+defect (rows also crowd to the very top under the app bar instead
+of below it). Disk emergency handled: deps/*.o accumulation deleted,
+863Mi -> 2.5Gi free. NOTE for next window: re-verify ovelo binary
+still builds after the .o cleanup (cargo will relink lazily).
+
 ### cont.9790
 
 Lane narrowing continues (lm4 METHDBG): the wedge is NOT the layout
