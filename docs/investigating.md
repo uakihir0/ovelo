@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9558
+
+mundraub pinned — core function is an internet map of fruit locations
+(server-dependent), offline verification impossible.
+
 ### cont.9557
 
 wishday pinned — Quick-add sheet opens, Name field types perfectly, but
