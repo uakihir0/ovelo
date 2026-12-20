@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9534
+
+lifecounter verified (app 320) — independent per-side tap adjust +
+history trail. Evidence: app-lifecounter-17-18-98e1281a2.png. pins:
+wortmuehle (letters shuffle per run, Enter unverified), twa/apipepanic/
+cubit blank, flip_a_coin FLIP inert, solitaire_cg empty canvas,
+shipcaptainandcrew still unverified-roll.
+
 ### cont.9533
 
 connectfourstudio verified (app 319) — column drop -> AI reply + move
