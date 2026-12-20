@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9621
+
+LANE 2 REPRODUCED LIVE (nexnote, real clicks): + FAB opens speed-dial
+(works!), note icon opens "Choose a template" bottom sheet — HIGH
+fidelity (Blank note/Checklist/Journal rows, search field, chips all
+rendered, screenshot archived). Clicking a row DISMISSES the sheet but
+no navigation — back to "0 notes". Two live theories:
+(a) click fell through the row to the scrim (hit-test geometry
+    mismatch — sheet rows positioned differently than rendered),
+(b) row handler fired but navigation/dispatch is broken.
+DISCRIMINATOR next window: click directly on the row TEXT with tighter
+coordinates and watch whether the dismiss-behavior differs (scrim
+dismissal animates the sheet away instantly; row activation should
+ripple first). Better: instrument compose pointer-input dispatch —
+does the row's onClick ever execute? Compare tally's WORKING picker
+sheet rows: what's structurally different in hit dispatch. Note the
+ FAB speed-dial expanding proves compose clicks in the MAIN scaffold
+work fine — the wedge is specific to dialog/sheet-layer hit dispatch,
+consistent with the overlay-layer positioning theory (a).
+
 ### cont.9620
 
 LANE 2 SEED (bottom-sheet row navigation): nexnote boots with high
