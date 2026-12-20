@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9638
+
+com.joeld.minesweeper: difficulty menu renders beautifully (Easy/
+Medium/Hard New Game buttons + Create custom), but clicking New Game
+leads to a BLANK white screen — game activity lifecycle runs (onPost
+Resume then onStop/onSaveInstanceState) yet nothing draws. No visible
+throw in tail. Pin: game-screen-render wedge, unprobed deeper. NOT
+counted.
+
 ### cont.9637
 
 SECUSO sudoku: menu+NEW GAME work, but the game screen shows the
