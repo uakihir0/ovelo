@@ -2218,6 +2218,33 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9612
+
+CARD-WEDGE — composite mechanics PROVEN WORKING, sizing wedge found:
+- OPSDBG shows card-cache backing bitmaps are created at only **27x20**
+  while the card art composited into them is 62x54: `tgt27x20 B
+  dst(-27,-20,27x20) src62x53 nz2480` — composite lands but is cropped
+  to the top-left corner of the card. THE COMPOSITE PATH WORKS.
+- h52 (main canvas) receives correct per-position card drawBitmap calls
+  spreading to x=304 — game layout math is right.
+- The 360x724 full-screen nz0 blit is probably the BACKGROUND texture,
+  not a board bitmap — cards are drawn directly per-frame.
+TWO open wedges, in order:
+1. WHY are backing bitmaps 27x20? SolitaireCG sizes card bitmaps from
+   measured view dimensions or display metrics at init — likely the
+   runtime reports wrong dims at init time (before layout) or density
+   scaling is misapplied (27/62 ~ 0.43, 20/54 ~ 0.37 — not a clean dpi
+   ratio, so probably dimensions-of-record timing: the view was 27x20
+   or similar when the cache initialized). PROBE: trace
+   Bitmap.createBitmap args (METHDBG createBitmap) — see what w/h the
+   APP passes. If the app passes 27x20 the app's inputs are wrong
+   (upstream metrics); if it passes 62x54 but the bitmap is 27x20 the
+   runtime scales wrong.
+2. Even cropped cards should paint SOMETHING per-frame on h52 — the
+   screen is fully black, so main-canvas bitmap ops may not reach
+   playback either. Verify whether ANY nonzero-card op lands in the
+   flattened display stream (guest_draw_ops capture).
+
 ### cont.9611
 
 CARD-WEDGE repro result: backing_canvas_drawbitmap_composites_pixels
