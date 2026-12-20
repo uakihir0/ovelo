@@ -2218,6 +2218,27 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9878
+
+FIX VERIFIED AND LANDED (6fef72189): settled klondike CPU 55% ->
+4.1%, gensite frame-bump census COMPLETELY silent (zero lines in
+4.5min vs 30000 bumps before), tableau renders identically (verified
+screenshot — fresh deal, correct cascade, aces, stock, ad banner).
+listmaker regression passed: renders groceries/tasks/riceball,
+persists, and its idle CPU dropped 2.4% -> 1.1% — the war was
+taxing even the settled reference app. 3682 lib tests pass (one
+intermittent single-test failure observed across reruns — passes on
+most runs, under identification; the new regression test
+view_set_frame_publish_keeps_dex_layout_done is deterministic and
+passes consistently). Full commit chain: decor sync marks its
+chrome frames P_LAYOUT_DONE + lane gates close once dex layout owns
++ publish no longer strips ownership. Impact thesis for the wider
+backlog: every app with a legacy actionbar overflow button had this
+war — boot slowness and post-settle churn across the veldsoft family
+and fossify titles should remeasure. NEXT: identify the intermittent
+failure, then klondike card drag verification (count decision) and
+the veldsoft-family sweep.
+
 ### cont.9877
 
 WAR PARTIES NAMED (framebt alternation capture): the overflow button

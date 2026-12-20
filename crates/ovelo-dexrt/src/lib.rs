@@ -27329,6 +27329,33 @@ mod tests {
     // Equally: a no-change sweep must NOT bump (per-tick re-materialize
     // would spin a core).
     #[test]
+    fn view_set_frame_publish_keeps_dex_layout_done() {
+        // cont.9877 war-engine regression: a host frame publish must not
+        // invalidate the dex layout pass's ownership — removing
+        // P_LAYOUT_DONE re-opened the publish lanes after every pass and
+        // the two authorities alternated writes forever (the settled-
+        // klondike perpetual-invalidation loop, 55% idle CPU).
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.alloc_instance_raw("Landroid/view/View;").unwrap();
+        jdk::pseudo_set(&mut vm, h, jdk::view::P_IS_VIEW, V::I32(1));
+        jdk::view::frame_set(&mut vm, h, 0, 0, 100, 44);
+        jdk::pseudo_set(&mut vm, h, jdk::view::P_LAYOUT_DONE, V::I32(1));
+        vm.view_set_frame(h, 0, 0, 100, 56);
+        assert!(
+            vm.view_dex_layout_done(h),
+            "host publish must not strip dex layout ownership"
+        );
+    }
+
     fn sweep_popup_frames_bumps_draw_gen_only_on_change() {
         let (bytes, _ix) = build(&[C {
             ext: false,
