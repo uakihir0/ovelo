@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9641
+
+app.brix: onboarding renders high fidelity (6-step wizard) but the
+app is an IRL streaming client — core function requires camera and a
+streaming server (RTMP). Not offline-verifiable by design. Skipped,
+same family as the server-dependent pins.
+
 ### cont.9640
 
 CHUBBY CLICK COUNTED (351): metronome fully interactive — BPM display
