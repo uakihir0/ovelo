@@ -2218,6 +2218,40 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9853
+
+MAJOR: klondike wedge REFRAMED AGAIN with decisive evidence. The
+tableau XML (OE.xml/cZ.xml/l2.xml) positions cards via
+layout_alignParentRight=true + varying marginRight (55/265px
+etc) + marginTop — inline TYPE_DIMENSION values that decode
+correctly (mantissa = data>>8 dip at density 1: 0x501->5px,
+0x4801->72px verified against live mt). VIEWDBG probe proves:
+(1) rules parse fine (alignParentRight/Top present as I32(1));
+(2) the relative fallback computes CORRECT positions — h534 at
+305,5 and h548 at 95,10 are properly spread x! (3) BUT
+meas=0x0 for every card — the measured size is ZERO, so the
+frame writes degenerate. The final x=0,45-wide strip frames are
+yet another later writer's output (identity still open — but
+irrelevant if measurement is fixed). THE WEDGE IS THE ZERO
+MEASUREMENT of fixed-width ImageViews. XML width is a fixed
+t0x5 dimension (0x2d01 = 45px) — an EXACTLY spec should force
+measured width 45 regardless of image state, so 0x0 means the
+measure pass either never reaches these children or its spec
+computation degenerates (suspect: child_measure_spec padding
+argument includes the huge marginRight — 360-265=95 available
+should still be fine; or the cards' measure is simply never
+driven because the skeleton RelativeLayout measure fallback
+skips/mishandles them). NEXT: probe with OVELO_MEASDBG to see
+what specs the cards receive, and read group_measure_fallback's
+handling of fixed-dimension children — a fixed-width child
+should NEVER measure zero. Also note: height is wrap_content
+with adjustViewBounds=true and images that may not resolve —
+height zero is plausible-legitimate, width zero is not. The
+width-45 in the final strip frames suggests SOME pass does
+eventually measure width correctly — the final frames being
+x=0,y=mt,45x719-tall remains partially unexplained; verify
+after the zero-measure fix lands.
+
 ### cont.9852
 
 listmethods.rs added (per-class method inventory with code sizes).
