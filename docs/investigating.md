@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9818
+
+DECISIVE viewdump evidence on the button-bar defect: Add button
+frame=0,188,104,230 and Cancel frame=41,188,145,230 — BOTH are
+104 wide (not crushed!) but they OVERLAP: Cancel starts at x=41
+inside Add's 0-104 span. The visual "sliver" is the Add button
+mostly hidden UNDER Cancel (z-order). Two independent defects
+visible: (1) buttons overlap — positions don't advance
+cumulatively as a horizontal LinearLayout would require, so the
+bar is either a ConstraintLayout whose constraints aren't
+resolving (both pinned toward parent start with only margins
+separating them) or the offset-advance logic is broken for this
+container; (2) the dialog itself is narrow (~145px content in a
+360 surface) vs AOSP-alert width ~300 — consistent with the
+dialog window measuring wrap-content-ish instead of the platform
+min-dialog-width. The overlap explains why clicking "the sliver"
+hit Cancel: the sliver IS the Add button's visible strip but
+Cancel is on top in most of the strip area. Next window: identify
+the dialog layout container class from the viewdump ancestry in
+the same log (h8339/h8341 parents), then check whether it is a
+LinearLayout (offset-advance bug) or ConstraintLayout
+(constraint-resolution gap for button chains).
+
 ### cont.9817
 
 Button-bar lane reconnaissance: listmaker ships multiple weight-
