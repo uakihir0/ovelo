@@ -2218,6 +2218,21 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9680
+
+HOURGLASS COUNTED (367): manual-entry dialog sets 5:00, tapping the
+timer starts a live countdown reading 04:54 exactly matching elapsed
+time; hourglass renders beautifully throughout. Dialog/main-ui overlap
+noted as minor fidelity caveat. Evidence archived.
+### cont.9681
+
+com.abezb.thirukuraldaily: black screen. Pinned.
+
+### cont.9679
+
+ch.joshuah.bibleverseapp: stuck at "Loading bible verse…" — content
+never materializes. Pinned.
+
 ### cont.9678
 
 com.al.countforme: gorgeous interval-timer config renders with correct
