@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9780
+
+Blast-radius first pass: aisleron boots with the FAB now CORRECTLY
+bottom-end positioned (blue rounded square bottom-right — was
+collapsed top-left before the fix, ss_610e2c40). FAB click produced
+no visible response yet — input starvation (first clicks often lost)
+or a residual hit/action issue; needs the click-wait-verify loop with
+gaps per input-starvation protocol. com.appmindlab.nano is the correct
+nano package (de.dbeelabs.nano was wrong). NEXT WINDOW QUEUE:
+1. minimalist count completion: boot, FAB click, wait, type item text
+   into the new row, toggle checkbox — count if round-trip works.
+2. aisleron: repeat clicks with 3-4s gaps; check TOUCHDBG whether the
+   hit now lands on the FAB (frame correct so hit should land; the
+   question is the click action firing — maybe composeroom repository
+   coroutines lane).
+3. simpleaccounting/com.appmindlab.nano same verification.
+4. then resume kicker order: nexnote/deepanjanxyz bottom-sheet row
+   navigation (per-hop coordinate transform hypothesis cont.9631),
+   NumberPicker drag in sleeptimer, key-loss/stale-repaint lane.
+
 ### cont.9779
 
 FAB fix end-to-end verification on minimalist: real click on the FAB
