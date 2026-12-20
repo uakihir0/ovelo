@@ -2218,6 +2218,25 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9809
+
+IMPORTANT control result: clean boot (NO input script), two direct
+clicks at the previously-validated FAB hit position — dialog did
+NOT open. The probe binary is timestamp-identical to the one used
+in the successful post-LP-fix validation (Dec 20 10:01; host_supers
+chain commit was never rebuilt into the harness — so this is NOT a
+code regression from the chain). Interpretation options: (a) the
+original validation click was lucky timing and FAB hit delivery is
+FLAKY across boots; (b) clicks landed before the view tree became
+interactive (first click ~20s post-boot-start, but second click
+~60s in still failed — argues against pure settling); (c) focus/
+windowserver interference. The dynamic-insertion round-trip
+question and FAB-click reliability are both OPEN and now the top
+verification priority: next window should rebuild+copy the binary
+(host_supers chain included), boot fresh, wait longer, and probe
+hit delivery with TOUCHDBG frame evidence rather than black-box
+clicks.
+
 ### cont.9808
 
 Input-script investigation: ms values are CUMULATIVE from process
