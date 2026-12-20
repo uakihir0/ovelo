@@ -2218,6 +2218,20 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9779
+
+FAB fix end-to-end verification on minimalist: real click on the FAB
+(now correctly bottom-end positioned) ADDS A NEW ITEM ROW — a fresh
+circle-checkbox row appears below the existing item (screenshot
+evidence ss_d48873de). Before the fix clicks at that position fell
+through to nothing. The new item's inline text editing not yet
+verified (next: type into the new row, toggle checkbox, count if the
+round-trip works). BLAST-RADIUS re-probe queue for the family:
+aisleron, nano (de.dbeelabs.nano), simpleaccounting — all previously
+pinned on the FAB-not-responding wedge. minimalist itself is close to
+countable: list renders, item add works — the item interaction
+round-trip is the remaining bar.
+
 ### cont.9778
 
 *** FAB WEDGE FIXED *** — the true final link: android.rs has its OWN
