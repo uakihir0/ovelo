@@ -61231,3 +61231,22 @@ Post-brainstonz wave with corrected generous-gap timing:
 
 Wave lesson reinforced: generous gaps confirmed necessary — the nexnote
 9s-gap retest still failed, so its wedge is real navigation, not starvation.
+
+## cont.9506 antimine LOADING reclassified: libGDX engine-ready wedge, not coroutines
+
+Source forensics (github lucasnlm/antimine-android): the 'LOADING…' text in
+GameActivity.kt is driven by `isEngineLoading || !isActorsLoaded` in the
+game state, NOT minefield generation. The board renders through libGDX
+(gdx module, GameApplicationListener/MinefieldStage); GameEvent.EngineReady
+fires from GameRenderFragment when the GL engine initializes. The persistent
+LOADING means the GDX engine never becomes ready — this is the GL/EGL
+surface wedge (libGDX is 🟡 in compat.md: simple geometry renders, full
+EGL/GL behavior missing), firmly native/GL lane territory. A longer wait
+will not unblock it. antimine deprioritized until the GL lane lands fixes.
+
+Regression note: countaway/skillapp cold-boot regression sweep after the
+openFd AssetFileDescriptor fix PASSED — both boot with persisted data intact
+(TokyoTrip 1-day countdown; Piano skill row). Earlier NO-WINDOW scares were
+wrong-package-name probe artifacts (dev.samuelmcmurray.countaway and
+com.akratino.skillapp do not exist; correct: com.santiagorodriguez.countaway,
+com.theskillapp.skillapp).
