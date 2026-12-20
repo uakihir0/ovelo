@@ -2218,6 +2218,18 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9574
+
+alarmclock verified (app 344) — alarm creation + time adjust + duration
+recompute. Evidence: app-alarmklock-time-adjusted-da3360d6a.png.
+
+### cont.9573
+
+deskclock pinned — welcome scrolls fine (drag works), tab bar navigates
+(Alarm/Clock labels appear) but tab content never materializes and no
+FAB renders; icons degrade to generic outlines. astrostrike pinned
+(Godot engine init failure — native lane).
+
 ### cont.9572
 
 opencalculator pinned — Material3 keypad renders high-fidelity but
