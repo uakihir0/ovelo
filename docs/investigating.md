@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9519
+
+triage pins: shougibu Godot-engine wedge ("Unable to initialize Godot
+engine" dialog — native family). sumatora parked: offline japanese
+dictionary reads its database extremely slowly under interpretation
+("Reading database..." still at 100s — may be legitimate slowness not
+a wedge; DB is tens of MB; needs a patient re-probe). darknetcrawler:
+Tor-daemon dependent, honestly uncountable offline. xw4 board-open
+remains blocked on list-row click resolution.
+
 ### cont.9518
 
 tri.peaks probe: NEW GAME enters the table and the game DEALS (face-up
