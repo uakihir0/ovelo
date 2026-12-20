@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9741
+
+PIN — com.aerotoad.thud: onboarding completes and navigation works
+(Home -> Discover), but the Trending skeletons never resolve —
+network fetch stalls indefinitely. Server-dependent content
+unverifiable. Uncounted.
+
 ### cont.9740
 
 PIN — com.amaze.filemanager: boots to browser UI but the directory
