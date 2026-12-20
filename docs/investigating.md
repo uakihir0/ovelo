@@ -2218,6 +2218,25 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9811
+
+Scripted-input probe with correct logical FAB coords (25000 tap 316
+736 etc): ZERO hit evidence — no touchdbg hit lines at all, no
+rice/bread. The script events are NOT reaching the hit-scan even
+though the tree was fully laid out by t=25s. INPUT SCRIPT INJECTION
+IS NOW A SUSPECTED TOOLING DEFECT in this build: either events fire
+into a pre-boot void (clock starts at process start, boot eats most
+of the lead time — but 25s lead vs ~17s boot should still land) or
+the injection path itself is broken. Meanwhile DIRECT clicks DO
+deliver (touchdbg hit lines prove it) but screen-to-logical mapping
+for manual clicks is unreliable: computer (595,549) landed at
+logical (145,479) — mid-list not FAB. Round-trip verification is
+BLOCKED ON INSTRUMENTATION, not on the runtime: next window should
+(a) read the input-script dispatch code path in main.rs for why
+events misfire (add fire-logging), or (b) calibrate direct-click
+mapping empirically with two known hits. All runtime evidence so
+far says the hit chain and measure fix are correct.
+
 ### cont.9810
 
 TOUCHDBG decisive evidence (host_supers chain binary now built +
