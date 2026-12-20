@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9597
+
+solitaire ERROR-strings are NOT a runtime fallback — no ERROR string
+exists in runtime resource resolution; the tiles display the app's own
+error text, most likely because card/game drawable assets fail to load
+and the app's error handler substitutes labels. Asset-loading lane,
+not resource-string lane.
+
 ### cont.9596
 
 tobiasbielefeld.solitaire pinned — HIGH-VALUE forensic: menu grid
