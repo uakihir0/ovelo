@@ -2218,6 +2218,34 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9624
+
+LANE 2 DECISIVE TOUCHDBG EVIDENCE (nexnote sheet row click):
+- The click DOES reach the correct window: hit-test descends into the
+  sheet content tree — hit view h51855 Lxa; inside LinearLayout frame
+  36,160,324,620. Window-layer targeting is NOT the wedge.
+- The touch goes UNHANDLED at View level (no clickable row consumes),
+  and then compose's OWN pointer-input machinery processes it as a
+  scrim dismissal: `dialog dismiss arm fires` with caller chain
+  Ly2;.a ← Ldc0;.e ← Lnk0;.f ← Lq00;.e/d ← m70.i ← doFrame — i.e.
+  compose interprets the tap as OUTSIDE the sheet rows even though it
+  landed inside the sheet content frame.
+- SYNTHESIS: compose re-hit-tests internally with its own node coords.
+  Its layout positions for the sheet rows DISAGREE with where the rows
+  render (rows render center-ish of the screen). Click at rendered-row
+  position = scrim in compose's coordinate space → dismissal, no nav.
+- ROOT-CAUSE CANDIDATE: the sheet dialog window's content is measured/
+  laid out by compose assuming bottom-anchored placement, but the host
+  window frame/render offset places it elsewhere (or vice versa). The
+  render transform vs layout transform mismatch for dialog windows is
+  the precise wedge. NEXT: compare where the compose dialog content
+  root is PLACED (layout coords) vs the window frame offset applied at
+  render time — grep the dialog/popup window frame computation in
+  guest.rs/view.rs (DialogWindowProvider / AndroidDialog / popup
+  position lanes) and check which one wrongly centers. Tally's sheet
+  works — compare its window type (may be in-activity compose overlay,
+  no separate dialog window) to discriminate.
+
 ### cont.9623
 
 LANE 2 discriminator result: bottom-anchored-position click ALSO fails
