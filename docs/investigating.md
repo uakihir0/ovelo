@@ -2218,6 +2218,21 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9653
+
+TESSELLA COUNTED (357): tessellation editor fully interactive —
+welcome dialog, template browser (Regular/Semi-regular/Aperiodic tabs
+with mathematically correct preview thumbnails), triangular template
+loads into the editor canvas with zoom/rotation status + mode display
++ polygon shape palette. Canvas cell clicks register and change cell
+state (hatched triangle appears) and activate the redo control.
+Evidence archived.
+
+### cont.9652
+
+audio.omgsoundboard: dark blank screen that never resolves (20s+
+wait). Pin: black-render lane. NOT counted.
+
 ### cont.9651
 
 camp.werewolf.infraarcana: SDL lane pin — app shows its own error
