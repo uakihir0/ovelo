@@ -2218,6 +2218,27 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9790
+
+Lane narrowing continues (lm4 METHDBG): the wedge is NOT the layout
+machinery — RecyclerView.onLayout runs 26x, onMeasure 52x,
+dispatchLayout 155x, requestLayout fires, getItemCount is read
+253+351x per boot, onCreateViewHolder/onBindViewHolder fire. AND row
+click NAVIGATION works (groceries detail screen opens with back
+arrow). The surviving hypothesis, now strongly favored: rows present
+at boot materialize into the host render tree during the initial
+traversal, but rows created dynamically by the dex LayoutManager
+during a re-layout never enter the host render tree — the
+addView/attach bridge for dex-created views inside an already-built
+dex container (exactly the unmerged PR #161 adapter-row
+materialization territory). The dex side is fully live
+(count/insert/notify/layout all correct) — the gap is purely the
+host render-tree registration of dynamically attached rows. Probe
+next: trace addView/attach_in_host during a live insert; if the row
+view handle never registers, implement the dynamic-attach bridge.
+This is the single highest-value known lane: nexnote, leftovers,
+scorehub, listmaker, simpleaccounting, F-Droid-adjacent lists.
+
 ### cont.9789
 
 ITEM-MATERIALIZATION LANE — decisive narrowing (listmaker METHDBG).
