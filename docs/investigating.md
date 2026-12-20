@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9560
+
+nexnote re-probed with real clicks — FAB speed-dial expands, template
+dialog opens (Blank/Checklist/Journal), but selecting Blank note
+dismisses without opening the editor: template-to-editor navigation
+wedge. Input chain alive through the dialog layer.
+
 ### cont.9559
 
 kaesekaestchen pinned — blank white canvas, overflow menu never opens
