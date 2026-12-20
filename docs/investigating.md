@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9516
+
+xw4 (CrossWords) deep probe — game creation chain works, board blocked
+on list-row click. Chain verified: options menu -> NEW ONE-DEVICE GAME ->
+dialog (USE DEFAULTS radio selectable, button morphs Cancel->"Start game")
+-> game created and listed in "New games (N game(s))" -> PERSISTS across
+cold boots (Game 4/5 accumulated across probe runs). BLOCKER: tapping a
+game listing does not open the board — neither tapview on row text nor
+coordinate taps at verified row centers produce any response. Suspect
+adapter-row click resolution wedge (ListView item click family). The
+game list rows are custom adapter rows; the chevron expander is a
+separate control. NOTE date fidelity bug: game rows show
+"1969-12-31 16:00:00" — epoch-zero date leak (java.util.Date/db cursor
+family, minor). xw4 parked uncounted pending row-click wedge.
+
+Batch 347-370 mining complete. Triage: sudoku blank-at-boot (needs
+focused probe — boot capture may be too early), darknetcrawler rich
+content (114K capture), meritous/epmobile/marxist mid-content,
+most others blank/server/system. scribe4: game starts ("Game mode:
+Majority", "It's your turn!") but BOARD INVISIBLE — render wedge not
+input. vitosha.blackjack: game screen reached but layout badly
+overlapping — honestly uncountable.
+
 ### cont.9515
 
 nonocross verified (app 305) — another custom-canvas wedge unlock.
