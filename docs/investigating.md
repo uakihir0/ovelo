@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9526
+
+dodge verified (app 312) — NEW GAME -> live field with animated falling
+enemies + player ball. Evidence: app-dodge-gameplay-live-8b0b8c710.png.
+pins: scramblednet/breakthrough menu taps inert (canvas-drawn menus),
+randomlydie Tap-to-Roll taps inert, chess.clock dialog open/close works
+but timer toggle unproven.
+
 ### cont.9525
 
 numberguesser verified (app 311) — type 50, GUESS -> Tries 5->4 +
