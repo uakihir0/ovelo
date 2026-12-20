@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9548
+
+openchaoschess re-diagnosed via real clicks: SOLO PLAY fires, board
+renders with pieces, piece tap SELECTS (highlight visible) but moves never
+execute and computer never responds — move-execution wedge, honestly
+uncounted. Menu-inert verdicts for native games were partly harness
+artifacts too: the scripted-input tap starvation, not dead views.
+
 ### cont.9547
 
 spacetraderclassic verified (app 330) — commander creation with live
