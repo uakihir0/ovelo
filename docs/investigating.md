@@ -61250,3 +61250,31 @@ openFd AssetFileDescriptor fix PASSED — both boot with persisted data intact
 wrong-package-name probe artifacts (dev.samuelmcmurray.countaway and
 com.akratino.skillapp do not exist; correct: com.santiagorodriguez.countaway,
 com.theskillapp.skillapp).
+
+## cont.9507 app 300 weckmich VERIFIED; juvavum custom-view-frame pin
+
+weckmich (io.github.anka1981.weckmich) VERIFIED as app 300 — alarm clock:
++ FAB (bottom-center, logical 180,735) opens a Material time picker (clock
+dial renders fully), dial tap selects hour, OK commits, alarm card appears
+in list — 7:00 PM toggle ON, countdown math exact (created at 12:08 with
+'in 6 h 52 min' = 19:00 precisely), expanded detail panel shows weekday
+repeat chips/sound/snooze/vibrate (checkbox state correct). COLD-BOOT
+persistence confirmed: fresh process lists 7:00 PM with countdown
+recomputed live (6h51 one minute later). Fidelity notes: AM/PM picker
+column slightly clipped; full-screen-intent permission banner is authentic
+Android behavior.
+
+juvavum precise wedge pin (custom-canvas input family mechanism): the
+custom BoardView RENDERS full-size (5x5 grid + tiles crisp) but its hit
+frame is DEGENERATE — touchdbg shows `try h297 BoardView 0,56,0,56` (zero
+width AND height), so hit-testing skips it and taps land on the parent
+RelativeLayout. BoardView.onTouchEvent never fires. This is the exact
+mechanism behind the custom-canvas input wedge: renderer geometry and
+hit-frame geometry disagree — the measure/layout pass never assigns the
+programmatic custom view a real frame. The blue tiles visible in probes
+are the AI opponent's own domino placements (game auto-progresses), not
+input artifacts. Lane pin: reconcile custom-view measure/frame assignment
+with what the renderer actually paints.
+
+weckmich probe note: FAB hit needed logical (180,735) — the bottom-center
+compose FAB, not the corner position legacy apps use.
