@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9663
+
+JTX BOARD COUNTED (362): journal/task/note manager interactive —
+seeded sample entries render (4/4 with correct dates and the welcome
+text), Journals/Notes/Task tabs, and the FAB creates a new entry that
+appears in the list immediately with TODAY's correct date (20 Dec
+2026) properly sorted above the Dec 18 seeded entries. Creation +
+persistence + date handling verified. Evidence archived.
+
 ### cont.9662
 
 FRENCH CALENDAR COUNTED (361): the revolutionary-calendar converter
