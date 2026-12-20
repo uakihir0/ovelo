@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9832
+
+axml note for next window: LinearLayout orientation attr encoding
+is 0=HORIZONTAL, 1=vertical (j9.xml — a non-dialog layout — shows
+orientation=0 with weighted children). When hunting the dialog
+layout among the obfuscated res candidates, match files containing
+two MaterialButton/Button elements; check orientation there. All
+lane evidence through cont.9831 stands as the implementation
+input.
+
 ### cont.9831
 
 Writer-identity analysis: the two writes both pass frame_set_write
