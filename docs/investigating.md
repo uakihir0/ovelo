@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9678
+
+com.al.countforme: gorgeous interval-timer config renders with correct
+derived math (10 cycles from 10:00/1:00, 30s work/rest split), START
+enters the READY phase screen with controls — but the countdown never
+ticks (frozen at 10 across 4+ seconds). Timer/coroutine-pumping lane.
+NOT counted.
+
 ### cont.9676
 
 DICEAPP COUNTED (366): ROLL produces an in-range d6 result (5 shown),
