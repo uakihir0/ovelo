@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9840
+
+Tree structure CONFIRMED flat: viewdump indentation shows all four
+children (title/EditText/Add/Cancel) as DIRECT children of the
+popup-root LinearLayout h8334, nc=4 — no nested button bar exists
+in the runtime tree. Whether the app's XML actually nests them is
+still unchecked (no res candidate matched yet — the content may
+be composed in code). KEY simplification of the defect pattern:
+if the root is VERTICAL, correct output is strictly increasing y
+per child — instead both buttons share the SAME y (188) as if the
+cursor failed to advance past the first button (zero height at
+layout time) while x offsets differ (0 vs 41 — consistent with
+margins/gravity applied per child). The pairwise-overlap pattern
+= cursor advance reading zero heights DURING LAYOUT even though
+measured heights are non-zero afterward. Alternatively if the
+root is horizontal the same logic applies to x. Either way: THE
+CURSOR ADVANCE READS ZERO FOR THE FIRST SIBLING'S SIZE. Next
+window: trace P_MEAS_H/P_MEAS_W visibility inside the layout pass
+for h8334 — the values exist post-pass (frames are 42-48 tall) so
+the question is what the layout pass saw mid-flight, and the
+prime suspect is pass ORDERING (layout running before the measure
+that produced those values, or reading a stale generation).
+
 ### cont.9839
 
 Deeper read of the host weight pass: it DOES write the post-weight
