@@ -2218,6 +2218,28 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9842
+
+Advance-logic read complete: group_layout_fallback's cursor math
+is correct for both orientations (cur_t = ct+chh+mb etc.) — IF it
+runs, positions cannot pairwise-overlap in the advance axis. The
+observed geometry is non-monotonic in BOTH axes (y: 12,0,188,188;
+x: 20,0,0,41) — inconsistent with the fallback in either
+orientation. STRONGEST REMAINING THEORY: neither write comes from
+group_layout_fallback at all — some other lane positions the
+dialog children with independent gravity-centering per child
+(centered children of equal size overlap exactly as observed:
+buttons both 42-48 tall sharing y=188 with small x offsets).
+Candidates: the dex-executed layout for the ALERT DIALOG decor
+chain (appcompat positions children in window coords — cont.1942
+documents exactly this compensation machinery), or a dialog-
+specific synthetic positioning lane in dialog_show/layout_dialog_
+root. This reframes the fix hunt again but narrowly: find WHICH
+lane writes frames for children of a dialog popup root. The
+framedbg caller-chain instrumentation (print vm.stack at write
+time, like the negframe watchpoint does) is the one decisive tool
+— implement it gated on handle or class filter, one probe, done.
+
 ### cont.9841
 
 Two final hazard reads for the layout lane: (1) linear_vertical
