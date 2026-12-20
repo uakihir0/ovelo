@@ -2218,6 +2218,34 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9617
+
+SIZE-PLUMBING FACTS: Vm::new default window_size = (360,640) hardcoded
+(lib.rs:6213); real logical size arrives later via set_window_size each
+layout pass (main.rs:3818, from w.logical_size()). Generations seen in
+solitaire: 640 (the bogus default) -> 584 -> 724 (final content).
+KEY STRUCTURAL INSIGHT: setBitmap is NEVER called by the app, yet the
+board bitmap is recreated per size generation. Therefore either (a)
+the app constructs a NEW Canvas per generation — and we only ever saw
+assembly into generation 1 because later-generation assemblies never
+ran — or (b) the app reuses canvas h52 bound to gen-1 forever, so even
+re-assembly (if it runs) strands into the orphaned gen-1 bitmap.
+Either way content never reaches the displayed generation.
+NEXT WINDOW — pick precisely:
+1. Trace Canvas ctor calls with bitmap args (METHDBG unreliable for
+   ctors — instead add an eprintln in the gfx canvas <init> arm itself,
+   printed always under OVELO_TGTDBG). Count generations: if a second
+   canvas+board binding appears, the app DOES reassemble -> the wedge
+   is assembly content landing but per-frame blit reading a DIFFERENT
+   object; if no second ctor appears, the app never reassembles ->
+   wedge is missing resize/invalidation re-drive (direction 2 of
+   cont.9616).
+2. Cheap high-value parallel fix regardless: initialize Vm::new
+   window_size to the REAL logical size — the CLI knows (360,780) at
+   startup (main.rs:2932). Pass it into Vm construction or call
+   set_window_size immediately at boot before dex init. Kills the
+   bogus 640 generation entirely — one less resize cascade.
+
 ### cont.9616
 
 CARD-WEDGE ROOT CAUSE IDENTIFIED — bitmap-generation stranding:
