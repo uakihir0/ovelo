@@ -2218,6 +2218,24 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9635
+
+klondike (eu.veldsoft.free.klondike) re-probe after the lane-1 fixes:
+menu renders, NEW GAME enters the table, cards now RENDER (progress —
+previously blank) but the layout is broken: card cluster compressed
+against the left margin partially off-screen instead of spread across
+the tableau, plus a stray sprite artifact spelling "ebingo" mid-table.
+NOT COUNTED — the residual wedge is the card-position layout math
+(pinned: positions computed against a wrong width — likely the same
+measure-generation family: positions baked for the phantom width/
+height then never recomputed, or an aspect/scaling lane). solitaire_cg
+by contrast counts (349) because its positions are relative offsets
+inside correct-size backing bitmaps. NEXT for klondike: probe whether
+positions correct themselves after an in-game restart like solitaire's
+New-game path did — the veldsoft menu has no in-game new-game AFAIK;
+check. Otherwise measure what width the game computes positions from
+(TGTDBG xy spread on the assembly composites).
+
 ### cont.9634
 
 SOLITAIRE_CG COUNTED (349, yellow-caveat): menu New re-deals into the
