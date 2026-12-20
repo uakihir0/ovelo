@@ -24235,14 +24235,33 @@ fn dispatch_touch_inner(
                 1 => (false, true),
                 _ => (true, true),
             };
-            let mut js = String::from("javascript-eval:(function(x,y){var el=document.elementFromPoint(x,y)||document.body;if(!el)return;function touch(type){try{var t=new Touch({identifier:1,target:el,clientX:x,clientY:y});el.dispatchEvent(new TouchEvent(type,{touches:type=='touchend'?[]:[t],targetTouches:type=='touchend'?[]:[t],changedTouches:[t],bubbles:true,cancelable:true}))}catch(e){try{var ev=document.createEvent('Event');ev.initEvent(type,true,true);ev.touches=type=='touchend'?[]:[{clientX:x,clientY:y,target:el}];ev.changedTouches=[{clientX:x,clientY:y,target:el}];el.dispatchEvent(ev)}catch(_){}}};");
+            // Logical-to-CSS coordinate scaling (cont.9539): rx/ry are
+            // dex logical pixels, but elementFromPoint and the events'
+            // clientX/clientY are CSS pixels in the page viewport. Pages
+            // without a viewport meta lay out at WebKit's 980px default
+            // and scale down, so logical != CSS and unscaled forwards land
+            // nowhere near the intended element — scripted input into
+            // HTML5 games silently no-oped even though real native clicks
+            // (which WebKit maps itself) worked fine. Scale by the ratio
+            // of the page's CSS viewport to the view's logical frame.
+            let (fw, fh) = vm
+                .view_abs_frame(target)
+                .map(|(l, t, r, b)| ((r - l).max(1), (b - t).max(1)))
+                .unwrap_or((1, 1));
+            // Emit the synthesis as a flat statement list: format! only
+            // for the numeric header (no braces), plain concatenation for
+            // the fixed body — no format escaping anywhere.
+            let mut js = format!(
+                "javascript-eval:var x={rx}*(window.innerWidth/{fw}),y={ry}*(window.innerHeight/{fh});"
+            );
+            js.push_str("var el=document.elementFromPoint(x,y)||document.body;if(el){var tgt=el;function touch(type){try{var t=new Touch({identifier:1,target:tgt,clientX:x,clientY:y});tgt.dispatchEvent(new TouchEvent(type,{touches:type=='touchend'?[]:[t],targetTouches:type=='touchend'?[]:[t],changedTouches:[t],bubbles:true,cancelable:true}))}catch(e){try{var ev=document.createEvent('Event');ev.initEvent(type,true,true);ev.touches=type=='touchend'?[]:[{clientX:x,clientY:y,target:tgt}];ev.changedTouches=[{clientX:x,clientY:y,target:tgt}];tgt.dispatchEvent(ev)}catch(_){}}}");
             if down {
-                js.push_str("touch('touchstart');el.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));el.dispatchEvent(new MouseEvent('mousedown',{clientX:x,clientY:y,bubbles:true}));");
+                js.push_str("touch('touchstart');tgt.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mousedown',{clientX:x,clientY:y,bubbles:true}));");
             }
             if up {
-                js.push_str("touch('touchend');el.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));el.dispatchEvent(new MouseEvent('mouseup',{clientX:x,clientY:y,bubbles:true}));el.dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true}));");
+                js.push_str("touch('touchend');tgt.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mouseup',{clientX:x,clientY:y,bubbles:true}));tgt.dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true}));");
             }
-            js.push_str(&format!("}})({rx},{ry}))"));
+            js.push_str("}");
             if dbg {
                 eprintln!("[touchdbg] h{target} webview tap forward rel={rx},{ry}");
             }

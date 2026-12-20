@@ -534,8 +534,28 @@ mod macos {
                                 wv.evaluateJavaScript_completionHandler(&js, Some(&block));
                             }
                         } else {
-                            unsafe {
-                                wv.evaluateJavaScript_completionHandler(&js, None);
+                            if std::env::var_os("OVELO_WVDBG").is_some() {
+                                use block2::RcBlock;
+                                use objc2::runtime::AnyObject;
+                                let src_copy = source.chars().take(80).collect::<String>();
+                                let block = RcBlock::new(
+                                    move |obj: *mut AnyObject, err: *mut objc2_foundation::NSError| {
+                                        if !err.is_null() {
+                                            let d = unsafe { &*err };
+                                            eprintln!("[wvdbg] eval err for '{src_copy}': {d:?}");
+                                        } else {
+                                            let ok = !obj.is_null();
+                                            eprintln!("[wvdbg] eval ok={ok} for '{src_copy}'");
+                                        }
+                                    },
+                                );
+                                unsafe {
+                                    wv.evaluateJavaScript_completionHandler(&js, Some(&block));
+                                }
+                            } else {
+                                unsafe {
+                                    wv.evaluateJavaScript_completionHandler(&js, None);
+                                }
                             }
                         }
                     }

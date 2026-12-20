@@ -2218,6 +2218,20 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9540
+
+WebView tap-forward FIXED (runtime): two compounding defects — (1) the
+synthesized JS had a format-escaping brace corruption throwing on every
+eval (confirmed via new OVELO_WVDBG eval-error logging), and (2) logical
+coordinates were never scaled into CSS pixels. Rewritten as flat
+statements with numbers inlined, scaling x/y by
+innerWidth/frameWidth. counting now navigates menu -> levels -> Level 1
+question ENTIRELY through scripted taps (evidence cn8 capture). The whole
+HTML5-game family (asafonov, quelltext, kingpong, etc.) is now
+script-probeable. Also: probe_rsa_modulus_introspection is a pre-existing
+flaky test — modulus of two 1024-bit primes is 2047/2048 bits ~50/50,
+keygen lacks the re-sample loop real RSA generation uses. Lane pin.
+
 ### cont.9539
 
 MAJOR re-diagnosis: the WebView-input wedge is a HARNESS artifact, not
