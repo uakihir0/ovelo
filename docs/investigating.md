@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9565
+
+unote verified (app 339) — full create-save-list chain with keyboard
+input in both fields. Evidence: app-unote-testnote-saved-01d3a48ee.png.
+
 ### cont.9564
 
 zazentimer verified (app 338) — session select + START opens live
