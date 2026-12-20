@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9726
+
+PIN — one.scarecrow.games.OPMT: menu chain alive (PLAY WITH
+COMPUTER -> "Who will go first" dialog -> Human), then the game
+board never materializes — white blank. Same game-board
+materialization wedge family as blockpuzzle/krassesSpiel.
+Uncounted.
+
 ### cont.9725
 
 PIN — com.wordgame.nian: menu navigation works (NIAN opens the game
