@@ -2218,6 +2218,27 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9798
+
+Measure-spec decode for the listmaker compression: outer h918 gets
+EXACTLY 360x724 (spec 0x40000168/0x400002d4 — correct), but inner
+fragment containers h2339/h4332 are measured with **AT_MOST 360x724**
+(spec 0x80000168/0x800002d4). Under AT_MOST the container collapses
+to its content size — the 123x141 observed frame. In real Android
+the same XML chain fills the parent, so either (a) the LP is
+match_constraint (0dp) and the dex ConstraintLayout solver fails to
+resolve spread constraints to EXACTLY-parent-width, or (b) LP width
+attr resolution misreads match_parent as wrap_content. The measure
+spec itself comes from dex ConstraintLayout logic, so the suspects
+are its INPUTS: inflated LP width/height values and constraint
+anchors. NEXT: dump the inner FragmentContainerView's LP attrs at
+inflate (width/height raw values + layout_constraint* anchors) —
+attr resolution for ConstraintLayout LP is the prime suspect, and
+the TypedArray Map-resolution fix landed this week may have only
+covered part of the constraint attrs. This measure-collapse family
+likely explains compressed lists across nexnote/leftovers/scorehub/
+simpleaccounting — the biggest remaining blast radius.
+
 ### cont.9797
 
 ROOT CAUSE SIGHTED in listmaker: the hit-test recursion shows the
