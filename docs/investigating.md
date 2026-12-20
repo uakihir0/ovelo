@@ -2218,6 +2218,40 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9630
+
+LANE 2 INPUT VERDICT (deepanjanxyz TOUCHDBG): input delivery into
+sheets is PROVEN CORRECT — the row click hits h40082 Lt7; inside the
+sheet dialog tree with PERFECT full-window frames (root 0,0,360,780,
+the geometry fix working), dex dispatchTouchEvent fires on the compose
+container with correct window-relative coords — and then dies inside
+compose with zero effect. Same for nexnote. CONCLUSION: the wedge is
+NOT input delivery, NOT hit geometry, NOT scrim misinterpretation —
+it is INSIDE compose's pointer-input processing: events enter
+dispatchTouchEvent but the clickable row never activates. Prime
+suspect: compose pointer input is COROUTINE-driven
+(awaitPointerEventScope suspends/resumes per event) — the
+"Pointer input was reset" cancellation observed in nexnote is exactly
+this machinery. Working theory: pointer-input coroutines in dialog
+compositions don't resume/pump correctly in ovelo (dispatcher or
+frame-clock linkage), so events arrive but no handler ever processes
+the tap gesture. COUNTER-EVIDENCE to explain: bottom-nav clicks in
+the MAIN scaffold DO work (nexnote calendar nav) — so either main-
+scaffold pointer input pumps fine and dialog-scoped composition
+pumping is broken, or those clicks activate through a different
+(non-coroutine) path. NEXT WINDOW:
+1. Compare what pumps compose pointer input in the main composition
+   vs dialog compositions — the frame clock (Recomposer/
+   AndroidUiDispatcher) linkage for dialog-scoped composers. m3 sheet
+   content composes in the dialog's OWN subcomposition; if its
+   coroutine context lacks a working frame clock/dispatcher lane in
+   ovelo, pointer input coroutines there never resume while the main
+   one does.
+2. Instrument: does the row's pointer-input coroutine EVER resume
+   after the DOWN event (inside dex — hard) OR check whether the
+   runtime's choreographer/frame-callback lane services all composers
+   or only the activity's.
+
 ### cont.9629
 
 LANE 2 deepanjanxyz re-probe with fixed geometry: the Create Note
