@@ -2218,6 +2218,30 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9786
+
+NumberPicker lane LANDED + sleeptimer correct diagnosis. (1) Lane fix:
+AOSP parent-interception semantics for NumberPicker — the internal
+EditText child's greedy touch claim now yields when a NumberPicker
+ancestor exists (previously the child swallowed every event and the
+wheel was structurally input-dead), plus host wheel interaction: tap
+upper/lower third steps the value, vertical drag steps continuously,
+OnValueChangeListener captured and fired. (2) pseudo-key collision
+repair: the uniqueness test caught live collisions — my new keys AND
+the pre-existing P_WINDOW_LAYOUT_W/H vs P_WINDOW_STATUS/NAV_COLOR
+overlap (window setLayout capture was clobbering the status/nav color
+keys!) — all moved to fresh keyspace; uniqueness test passes again
+(3680 pass, only the known flaky rsa probe fails). (3) sleeptimer
+CORRECTLY diagnosed: dex contains ZERO NumberPicker references — the
+wheel-looking rows are direct-entry AppCompatEditTexts. Typing works
+("030" entered). START click fires MainActivity$2.onClick but the dex
+bytecode (methdump) shows: DevicePolicyManager.isAdminActive gate —
+inactive admin shows a Toast and returns. The app is a DEVICE-ADMIN
+lane lockout: its core function (sleep-then-lock-screen) inherently
+requires device admin activation, deferred as a policy lane; even then
+the payoff (screen lock) is marginal in a desktop window. Toast did
+NOT visibly render — toast-rendering gap noted as a minor lane.
+
 ### cont.9785
 
 nexnote bottom-sheet lane — decisive narrowing via live click probes:

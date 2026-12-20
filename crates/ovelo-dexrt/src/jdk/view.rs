@@ -5891,6 +5891,11 @@ const P_DIALOG_ONCREATE_DONE: u32 = u32::MAX - 5045;
 const P_NPICK_MIN: u32 = u32::MAX - 5041;
 const P_NPICK_MAX: u32 = u32::MAX - 5042;
 const P_NPICK_VALUE: u32 = u32::MAX - 5043;
+/// NumberPicker wheel-interaction state: the OnValueChangeListener,
+/// the gesture's DOWN absolute-Y and the accumulated scroll remainder.
+const P_NPICK_LISTENER: u32 = u32::MAX - 5153;
+const P_NPICK_DOWNY: u32 = u32::MAX - 5154;
+const P_NPICK_MOVED: u32 = u32::MAX - 5155;
 /// GestureDetector listener and ACTION_DOWN snapshot used for fling detection.
 const P_GESTURE_LISTENER: u32 = u32::MAX - 5057;
 const P_GESTURE_DOWN_X: u32 = u32::MAX - 958;
@@ -5920,8 +5925,8 @@ const P_COMPOUND_TINT_MODE: u32 = u32::MAX - 847;
 const P_BG_TINT_LIST: u32 = u32::MAX - 848;
 const P_BG_TINT_MODE: u32 = u32::MAX - 849;
 const P_GRIDVIEW_COLW: u32 = u32::MAX - 850;
-const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5068;
-const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5069;
+const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5156;
+const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5157;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
 const P_ITEM_SELECTED_LISTENER: u32 = u32::MAX - 1031;
 /// Synthetic legacy-preference row state: the preference key string and
@@ -13813,6 +13818,15 @@ pub(crate) fn call(
             let cur = pint(vm, this, P_NPICK_VALUE).clamp(min, max);
             pseudo_set(vm, this, P_NPICK_VALUE, V::I32(cur));
             bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "setOnValueChangedListener" | "setOnValueChangeListener" => {
+            pseudo_set(
+                vm,
+                this,
+                P_NPICK_LISTENER,
+                args.get(1).copied().unwrap_or(V::Ref(0)),
+            );
             Some(None)
         }
         "getValue" => Some(Some(V::I32(pint(vm, this, P_NPICK_VALUE)))),
@@ -23998,6 +24012,82 @@ fn dispatch_touch_inner(
         if v == 0 {
             break;
         }
+        // AOSP NumberPicker steals vertical drags from its internal
+        // EditText through onInterceptTouchEvent — without this the
+        // child claims the whole gesture and the wheel is input-dead
+        // (cont.9786 sleeptimer). Taps in the upper/lower third step
+        // the value, vertical drags step continuously.
+        {
+            let desc = class_of(vm, V::Ref(v));
+            if desc.contains("NumberPicker") || vm.extends_named(&desc, "NumberPicker") {
+                let vh = (pint(vm, v, P_BOTTOM) - pint(vm, v, P_TOP)).max(3);
+                let elem = (vh / 3).max(1);
+                let min = pint(vm, v, P_NPICK_MIN);
+                let max = pint(vm, v, P_NPICK_MAX).max(min);
+                let fire = |vm: &mut Vm, old: i32, new: i32| {
+                    if let Some(V::Ref(l)) = pseudo_get(vm, v, P_NPICK_LISTENER) {
+                        if l != 0 {
+                            let _ = vm.call_virtual(
+                                l,
+                                "onValueChange",
+                                &[V::Ref(v), V::I32(old), V::I32(new)],
+                            );
+                        }
+                    }
+                };
+                match action {
+                    0 => {
+                        pseudo_set(vm, v, P_NPICK_DOWNY, V::I32(y));
+                        pseudo_set(vm, v, P_NPICK_MOVED, V::I32(0));
+                        return Ok(true);
+                    }
+                    2 => {
+                        let downy = pint(vm, v, P_NPICK_DOWNY);
+                        let dy = downy - y;
+                        if dy.abs() >= elem {
+                            let steps = dy / elem;
+                            if steps != 0 {
+                                let old = pint(vm, v, P_NPICK_VALUE);
+                                let newv = (old + steps).clamp(min, max);
+                                if newv != old {
+                                    pseudo_set(vm, v, P_NPICK_VALUE, V::I32(newv));
+                                    bump_invalid_seq(vm, v);
+                                    fire(vm, old, newv);
+                                }
+                                pseudo_set(vm, v, P_NPICK_DOWNY, V::I32(y));
+                                pseudo_set(vm, v, P_NPICK_MOVED, V::I32(1));
+                            }
+                        }
+                        return Ok(true);
+                    }
+                    1 | 3 => {
+                        let moved = pint(vm, v, P_NPICK_MOVED) != 0;
+                        if action == 1 && !moved {
+                            let (_, oy) = abs_origin(vm, v);
+                            let rel = y - oy;
+                            let old = pint(vm, v, P_NPICK_VALUE);
+                            let delta = if rel < vh / 3 {
+                                1
+                            } else if rel >= vh * 2 / 3 {
+                                -1
+                            } else {
+                                0
+                            };
+                            if delta != 0 {
+                                let newv = (old + delta).clamp(min, max);
+                                if newv != old {
+                                    pseudo_set(vm, v, P_NPICK_VALUE, V::I32(newv));
+                                    bump_invalid_seq(vm, v);
+                                    fire(vm, old, newv);
+                                }
+                            }
+                        }
+                        return Ok(true);
+                    }
+                    _ => {}
+                }
+            }
+        }
         // getX/getY report coordinates relative to the receiving
         // view (AOSP transforms on dispatch) — rewrite before each hop.
         let (ox, oy) = abs_origin(vm, v);
@@ -24060,18 +24150,38 @@ fn dispatch_touch_inner(
         // AOSP editable text views are clickable: consume the gesture and
         // take focus on ACTION_DOWN.
         if class_of(vm, V::Ref(v)).contains("EditText") {
-            if action == 0 {
-                clear_window_focus(vm);
-                set_view_focused_state(vm, v, true);
-                if let Some(off) = tap_text_offset(vm, v, x, y) {
-                    pseudo_set(vm, v, P_EDIT_SEL_START, V::I32(off));
-                    pseudo_set(vm, v, P_EDIT_SEL_END, V::I32(off));
-                }
-                if dbg {
-                    eprintln!("[touchdbg] h{v} edittext focus+claim");
+            // A NumberPicker ancestor intercepts wheel gestures ahead of
+            // its internal input field (AOSP onInterceptTouchEvent) —
+            // the field's greedy claim must yield or the picker is dead.
+            let mut anc = pseudo_get(vm, v, P_PARENT);
+            let mut picker_above = false;
+            for _ in 0..16 {
+                match anc {
+                    Some(V::Ref(a)) if a != 0 => {
+                        let ad = class_of(vm, V::Ref(a));
+                        if ad.contains("NumberPicker") || vm.extends_named(&ad, "NumberPicker") {
+                            picker_above = true;
+                            break;
+                        }
+                        anc = pseudo_get(vm, a, P_PARENT);
+                    }
+                    _ => break,
                 }
             }
-            return Ok(true);
+            if !picker_above {
+                if action == 0 {
+                    clear_window_focus(vm);
+                    set_view_focused_state(vm, v, true);
+                    if let Some(off) = tap_text_offset(vm, v, x, y) {
+                        pseudo_set(vm, v, P_EDIT_SEL_START, V::I32(off));
+                        pseudo_set(vm, v, P_EDIT_SEL_END, V::I32(off));
+                    }
+                    if dbg {
+                        eprintln!("[touchdbg] h{v} edittext focus+claim");
+                    }
+                }
+                return Ok(true);
+            }
         }
         // Host-base pressed feedback for clickable framework widgets. The
         // direct dispatcher historically performed their click without ever
