@@ -2218,6 +2218,46 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9613
+
+createBitmap census (solitaire_cg): 360x724 board CORRECT, 53x card
+caches at 39x54 CORRECT, 52x mini at 11x14, 12x small at 27x20,
+360x640+360x584 early boards. So the app's cache sizing is RIGHT — the
+27x20 mistarget composite was a red herring (those are the app's own
+small caches). REMAINING WEDGE precisely: the 360x724 board bitmap
+stays nz0 despite h52 receiving correct positioned card draws. Two
+live hypotheses:
+A. h52 is the board-backing canvas but composites into it don't land
+   (clip/matrix state), OR
+B. h52 is the MAIN canvas and the per-frame card ops DO record but the
+   op rgba is a snapshot of still-empty cache bitmaps — record-time
+   vs composite-time ordering bug: cards are blitted into ops BEFORE
+   the piece-compositing into the cache bitmaps happens, so the ops
+   bake empty rasters. In real Android canvas draws are immediate-mode
+   so ordering is correct by construction; ovelo records ops carrying
+   rgba CLONES — if compositing into the cache bitmap happens after the
+   op is recorded, the recorded copy is permanently empty. THIS IS THE
+   PRIME SUSPECT — a structural immediate-mode-vs-recording mismatch
+   affecting every app that draws a bitmap into a canvas and then
+   mutates the bitmap expecting earlier draws to be unaffected... wait
+   actually correct Android semantics DO snapshot — draws are immediate.
+   But here the ORDER is inverted: the cache compositing must happen
+   FIRST (init) then per-frame blits. If ordering is right, ops should
+   carry nonzero content. UNLESS the per-frame blit passes the bitmap
+   object and gfx records a CLONE at record time — which is correct
+   only if the cache was already filled. Since [blit] composites DO
+   land in cache bitmaps (nz2480), the per-frame ops SHOULD carry
+   nonzero rgba. But the board op shows nz0 — meaning at record time
+   the cache bitmap really is still empty. So the compositing into the
+   board happens AFTER the per-frame recording, or never for the board.
+NEXT WINDOW single decisive probe: boot with OPSDBG and compare ORDER
+of [blit] (composite-into-cache) lines vs [op] B (record) lines — if
+blits land after the ops, ordering/timing is the wedge; if blits
+into the 360x724 target never appear at all, the backing-canvas
+binding for the board is the wedge (h52 PK_TARGET unset — check ctor
+ordering: the app may create canvas before bitmap exists, or reuse
+the canvas across bitmap generations without re-binding).
+
 ### cont.9612
 
 CARD-WEDGE — composite mechanics PROVEN WORKING, sizing wedge found:
