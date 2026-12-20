@@ -2218,6 +2218,23 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9620
+
+LANE 2 SEED (bottom-sheet row navigation): nexnote boots with high
+fidelity (Notes UI, bottom nav, FAB, dark theme all correct —
+screenshot archived). The wedge to verify next window: + FAB opens
+the template bottom sheet, rows render but clicks don't navigate
+(per prior pins). Tally counter-evidence says bottom sheets are NOT
+universally wedged — compare nexnote's sheet row structure vs
+tally's working picker. Investigation plan: real-click probe — open
+sheet, computer left_click a template row, observe. If rows are
+compose canvas text (invisible to tapview), instrumentation path:
+check whether the row click handler fires through compose's pointer
+input dispatch at all (the compose-input lanes from cont.9552).
+WINDOW STATE AT COMPACTION: lane 1 fix needs chrome-inset first-
+measure work in guest.rs measure plumbing (cont.9619 is the precise
+spec); lane 2 needs the nexnote sheet probe above.
+
 ### cont.9619
 
 CARD-WEDGE — final precise state (solitaire_cg):
