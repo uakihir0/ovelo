@@ -2218,6 +2218,18 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9782
+
+aisleron partial progress: FAB click now REGISTERS — the FAB icon
+flips from + to a back-arrow state (ss_36c7a98e), proving hit
+delivery works post-fix (pre-fix clicks fell through entirely). The
+expected expansion (speed-dial items or add-shop dialog) does not
+visibly materialize — either the expansion animation/views lane or a
+further interaction is required. Not countable yet. Pin precisely:
+hit-delivery fixed, expansion-incomplete. Probe next: TOUCHDBG for
+the dispatch target + watch for dialog/popup window creation in the
+log after the click.
+
 ### cont.9781
 
 *** COUNT 387: ca.toadlybroodle.minimalist (MinimaList) 🟡 *** — the
