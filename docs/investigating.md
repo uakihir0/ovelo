@@ -2218,6 +2218,24 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9627
+
+LANE 2 DISCRIMINATOR RESOLVED: compose navigation WORKS in nexnote —
+bottom-nav click navigates to a fully-rendered high-fidelity Calendar
+destination (December 2026 month grid, today highlighted, tabs, date
+header — archived screenshot). Input delivery inside sheets is also
+correct (search field focuses). The residual template-row wedge is
+therefore EDITOR-SPECIFIC: row click -> sheet hide (correct behavior)
+-> editor destination fails to materialize. NEXT WINDOW:
+1. OVELO_TRACE_THROW probe across the row click: the editor compose
+   content probably throws during creation (rich-text/markdown editor
+   dependency?) — the throw origin pinpoints the missing runtime piece.
+2. If no throw: check whether the editor destination composes but
+   renders invisibly (focus/keyboard-first screen with no visible
+   chrome?) — compare with a known-working editor app (journal 347).
+3. deepanjanxyz/leftovers re-probe — their sheet wedges may have been
+   purely geometric and could already be fixed by the setLayout lane.
+
 ### cont.9626
 
 LANE 2 PARTIAL FIX LANDED (view.rs, this window): Window.setLayout was
