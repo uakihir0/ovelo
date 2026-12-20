@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9580
+
+cleantimer pinned — content exists (cube scramble + timer) but text
+elements overlap into an unreadable pile at the top (layout wedge).
+infusion_timer pinned (blank).
+
 ### cont.9579
 
 tally verified (app 346) — one of the highest-fidelity compose apps:
