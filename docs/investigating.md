@@ -2218,6 +2218,33 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9632
+
+LANE 1 chrome-inset fix LANDED (guest.rs root_extent fallback now
+win_h-56 when parent frame absent) — partial progress verified on
+solitaire_cg: the SECOND board generation is now created at the
+correct 360x724 on first try, and the per-frame screen blit reads it.
+BUT the generation stranding PERSISTS upstream: TGTDBG shows the app
+still creates a FIRST-generation 360x780 bitmap (h51/canvas h52) and
+ALL 29 card-assembly composites target it, while the screen blits the
+empty 724 board. No throws. Assembly itself works — wrong generation.
+ROOT: the first measure still reports chrome-INCLUSIVE 780 through a
+path the root_extent fix does not cover — the legacy_chrome drive flag
+itself is false on the first pass because legacy_actionbar_decor
+materializes AFTER the first measure (chicken-and-egg). NEXT WINDOW:
+1. Trace exactly where the 780 reaches the view: candidates — content
+   frame created at full window size before chrome materializes;
+   decor sync frame_set ordering; onSizeChanged fired with 780 then
+   corrected. Instrument frame sizes at the view level for the first
+   passes (or check where legacy_actionbar_decor first becomes Some
+   vs first measure).
+2. Correct fix direction: decide chrome-inset applicability from the
+   activity's theme/manifest at CREATION time (before any measure),
+   not from the materialized decor — or seed the content frame with
+   the inset from the start when the activity will have legacy chrome.
+3. klondike verification once fixed — same family.
+Tests: 3680 pass after the guest.rs change.
+
 ### cont.9631
 
 LANE 2 frame-clock check: postFrameCallback pushes into the GLOBAL

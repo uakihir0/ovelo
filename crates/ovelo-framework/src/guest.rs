@@ -3922,7 +3922,18 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             vm.dex_view(info.parent)
                 .and_then(|p| p.frame)
                 .map(|f| (f.2 - f.0, f.3 - f.1))
-                .unwrap_or((win_w, win_h))
+                // Real Android NEVER measures content against the
+                // chrome-inclusive window height: the decor's content
+                // frame sits below the 56px action bar from the very
+                // first measure pass. Falling back to the full window
+                // size here gave first-pass measurements a phantom
+                // extent that the chrome materialization then corrected
+                // — apps that allocate size-dependent cache bitmaps at
+                // first measure (solitaire_cg's card board) stranded
+                // their rendered content in the dead first generation
+                // forever (cont.9619/9625). The 56 matches the legacy
+                // chrome inset in sync_legacy_action_bar_frames.
+                .unwrap_or((win_w, (win_h - 56).max(1)))
         } else {
             (win_w, win_h)
         };
