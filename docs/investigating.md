@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9587
+
+warpclock pinned — duration adjust buttons work (8h->7h correct) but
+SET ALARM produces no visible confirmation; alarm-scheduling effect
+unverifiable (AlarmManager integration silent). Not counted per
+ambiguity rule.
+
 ### cont.9586
 
 aeonsend pinned (title bar only, blank content).
