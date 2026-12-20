@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9537
+
+twistcubee verified (app 323) — PLAY transition + swipe layer turns
+(moves counter exact), live timer. Evidence:
+app-twistcubee-2-moves-fc14ee5d4.png. counting pinned (Play inert);
+spacetraderclassic pinned (START inert).
+
 ### cont.9536
 
 eidetic verified (app 322) — taps advance digit rounds, lives hearts
