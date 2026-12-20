@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9826
+
+Implementation-site reconnaissance complete: guest.rs walk() at
+~4313 takes the activity content root; popup roots have special
+handling when reached AS CHILDREN (4268) but are never starts.
+IMPORTANT IMPLEMENTATION CAVEAT discovered: driving popup roots
+with the window EXACTLY spec would be WRONG — dialogs must measure
+at their own window width (wrap/min-width semantics from the
+synthetic dialog_show sizing path), not fullscreen. The correct
+implementation must: (a) enumerate popup roots after the activity
+walk; (b) for each, derive the width spec from the dialog's own
+intended width (read the dialog_show initial sizing — what spec
+the content receives at show time — and reuse exactly that);
+(c) the walk is self-gating (needs_layout false => no re-drive),
+so traversal cost is low and regression risk concentrated in the
+spec choice; (d) menus/tooltips with P_POPUP_COMPACT already have
+dedicated compact layout paths — skip or verify them explicitly.
+Recommend implementing behind no flag but testing popup menus
+(nexnote/scorehub flows) alongside the listmaker dialog.
+
 ### cont.9825
 
 ROOT CAUSE CONFIRMED IN CODE: the recurring layout walk in guest.rs
