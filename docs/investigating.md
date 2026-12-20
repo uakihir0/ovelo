@@ -2218,6 +2218,35 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9852
+
+listmethods.rs added (per-class method inventory with code sizes).
+GameActivity: onCreate is huge (3637 units) — contains the full
+static-init: 104x HashMap.put of Card.valueBy->image resources,
+81x findViewById, 2 click listeners, then SolitaireBoard.
+createBoard/newGame/dealOutBoard + updateImages. ZERO positioning
+calls anywhere in onCreate. SolitaireBoard's methods are pure
+game-logic model (createBoard only constructs Column/AcePile/
+SingleCell models). CONCLUSION: the app NEVER positions cards
+imperatively — positions MUST come from XML layout inflation.
+Therefore the klondike wedge is an XML-inflation/layout-resolution
+defect after all, not a missing-init defect. The 81 children of
+the h526 RelativeLayout must be positioned by XML rules/margins
+that inflation either fails to parse or the layout pass fails to
+resolve. OPEN THREADS: (1) no XML in the apk references id
+0x7f09006e directly (scan completed, no hits) — the card slots
+may inflate through include chains or id-value resources; find
+the actual tableau layout by scanning for the h526-era structure
+(RelativeLayout with many children) or the margin patterns;
+(2) the cards' mt values DID parse (5/72/10) — so inflation
+parses marginTop but apparently not whatever drives horizontal
+spread (toRightOf rules? marginLeft with different unit types?
+dimension-reference margins — recall XML used @0x7f07xxxx dimen
+REFS for width — maybe marginLeft is a dimen REFERENCE and the
+inflater only resolves inline dimensions, dropping reference-
+typed margins). THEORY (2) IS THE STRONGEST LEAD: check dimen-
+reference resolution for margin attrs in the inflation path.
+
 ### cont.9851
 
 HAND-DECODE of resizeImageViews raw units (28 units dumped via
