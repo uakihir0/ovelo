@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9563
+
+diceware verified (app 337) — offline regeneration verified. Evidence:
+app-diceware-regenerated-72d97c2e6.png. aeropayout pinned (blank).
+
+### cont.9562
+
+retrodrawing pinned — window renders but content is blank with faint
+dashed artifacts (custom canvas/engine wedge).
+
 ### cont.9561
 
 mentalmath pinned — config screen renders but operator icon labels are
