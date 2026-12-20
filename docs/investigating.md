@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9868
+
+SETTLE TEST RESULT: tableau fully up (third render confirmation —
+evidence app-screenshots/app-klondike-tableau-third-boot-*.png, new
+deal each boot proves real shuffling) yet dirty never settles —
+census 18000 calls nodirty frozen 1959, CPU 55% steady-state IN THE
+FULLY RENDERED GAME. So the churn is NOT creation-transient: some
+perpetual invalidation source lives in the running game. Candidates:
+(a) the ebingo ad view refreshing/animating, (b) a game timer or
+thread posting invalidates, (c) a runtime-side invalidate feedback
+loop specific to this view tree. Diagnostic for next window: the
+viewdump/invalidation path needs a culprit tracer — log WHICH view
+is dirty when is_dirty returns true (walk the tree once per second
+and print the first dirty handle+class), then match against the ad
+view or a specific widget. Once the culprit is known: if it is a
+legitimately animating view the answer is dirty-rect scoped repaint;
+if it is a spurious invalidate loop the answer is change-detection
+in the invalidate path. Either way the runtime-wide infrastructure
+is exonerated and the fix is bounded.
+
 ### cont.9867
 
 DECISIVE CONTRAST — the dirty churn is APP-SPECIFIC, not a runtime
