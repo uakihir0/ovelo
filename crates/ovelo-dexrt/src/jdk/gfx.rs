@@ -6,7 +6,7 @@
 
 use super::{
     android, f64v, fields_mut, host, i32v, jstr, params, pseudo_get, pseudo_remove, pseudo_set, s,
-    sv, P_BITMAP_SLOT, P_BOUNDS, P_DATA,
+    sv, P_BITMAP_SLOT, P_BOUNDS, P_DATA, P_RECTF_B, P_RECTF_L, P_RECTF_R, P_RECTF_T,
 };
 use crate::value::{CanvasOp, HostState, Obj, PaintState, PathCmd, V};
 use crate::{Rt, Vm};
@@ -3716,6 +3716,20 @@ fn mat_rectf_edges(vm: &Vm, h: u32) -> (f32, f32, f32, f32) {
 }
 
 fn mat_rectf_write(vm: &mut Vm, h: u32, l: f32, t: f32, r: f32, b: f32) {
+    // Pseudo fallback first: canon resolution of RectF fields fails on
+    // apps whose dex never references the fields directly (androidx
+    // coordinatorlayout's ViewGroupUtils matrix path — the anchor rect
+    // mapping dropped every write, collapsing FAB-family positioning,
+    // cont.9768-9775). rectf_edges/ifield reads fall back to the same
+    // pseudo keys, keeping the path self-consistent.
+    for (key, v) in [
+        (P_RECTF_L, l),
+        (P_RECTF_T, t),
+        (P_RECTF_R, r),
+        (P_RECTF_B, b),
+    ] {
+        pseudo_set(vm, h, key, V::F32(v));
+    }
     for (name, v) in [("left", l), ("top", t), ("right", r), ("bottom", b)] {
         if let Some(f) = vm
             .field_index_of("Landroid/graphics/RectF;", name)

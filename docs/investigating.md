@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9776
+
+mat_rectf_write pseudo-fallback fix pushed (correct hardening: canon
+resolution failure no longer drops writes) — FAB frame STILL
+16,28,72,84. Since canon keys unify by (name,type) across owners and
+the bytecode verifiably contains the rectF igets (so references exist,
+so canon resolution should succeed), the write-loss hypothesis is
+weakened. TLSDBG proved the matrix/rectf objects materialize and are
+fetched 675x/boot — the path RUNS. Remaining unknown is purely
+factual: WHAT VALUES flow through the rectF during the mapping.
+FINAL PRESCRIBED PROBE (one cycle): instrument mat_rectf_write AND
+mat_rectf_edges in the mapRect path with eprintln of actual values
+(gated OVELO_RECTDBG2) plus the preTranslate values in the matrix arm
+— one boot reveals whether (a) translations are zero (getLeft/getTop/
+scroll reads failing on the dex chain — pseudo vs dex-field split for
+VIEW positions!), or (b) rectF roundtrip loses values. Strong new
+suspect: offsetDescendantMatrix reads view.getLeft/getTop/getScrollX
+on DEX-INFLATED views whose positions live in pseudo keys while the
+dex-side mLeft fields read zero (or vice versa) — the matrix would
+then be identity-ish and the anchor rect stays at origin — matching
+the margin-only outcome EXACTLY. Verify getLeft arm: does it serve
+pseudo P_LEFT or the dex mLeft field, and are both written by frame_set?
+
 ### cont.9775
 
 KEY REFRAME: minimalist screenshots from earlier probes show the app UI
