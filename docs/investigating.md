@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9727
+
+SKIP — com.torchclient.game: boots to a downloader UI ("The Mojang
+assets must be downloaded") — requires proprietary Minecraft asset
+download; not verifiable as an offline working app. Skipped, not
+counted.
+
 ### cont.9726
 
 PIN — one.scarecrow.games.OPMT: menu chain alive (PLAY WITH
