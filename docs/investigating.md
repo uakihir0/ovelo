@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9693
+
+bombvault.halleluja.design: blank white window, no content. Pinned.
+ac.stresa.uturn: companion helper app for Podcini by design, not a
+standalone app — skipped, not counted.
+com.aidinhut.simpletextcrypt: passcode screen renders and accepts
+input; after Unlock the window is blank white with no list or FAB —
+post-unlock content does not materialize. Pinned uncounted.
+
 ### cont.9692
 
 COUNT 372 — com.ath0.rpn: RPN calculator. Digit entry registers live
