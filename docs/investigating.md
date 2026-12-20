@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9567
+
+farmerbb notepad yellow-verified (app 341) — save chain works but fast
+typing drops characters (typed "Shopping list: milk, eggs", landed
+"Shopping lis, eggs") — key-event loss fidelity issue, lane-pin.
+Evidence: app-farmerbb-note-saved-fa62fe1be.png.
+
 ### cont.9566
 
 kotlinquiz verified (app 340) — name -> question -> answer -> submit ->
