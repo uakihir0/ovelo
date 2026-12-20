@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9549
+
+spass verified (app 331) — New item -> type -> Save -> TestEntry in list.
+Keyboard input into the webview works. Evidence:
+app-spass-testentry-saved-1fd257584.png. carrot pinned (game-load
+beachball hang after Play).
+
 ### cont.9548
 
 openchaoschess re-diagnosed via real clicks: SOLO PLAY fires, board
