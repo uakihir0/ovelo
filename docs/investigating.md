@@ -2218,6 +2218,19 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9744
+
+PIN — com.blogspot.e_kanivets.moneytracker: add-expense form renders
+(date/time correct) and typing works, BUT clicking a second field
+does NOT move focus — "100" typed in Price then "Lunch" typed after
+clicking Title landed concatenated as "100Lunch" in Price. Focus-
+transition wedge recurrence (same family as wishday date fields).
+ALSO the category chip renders the raw view-debug-string
+"androidx/appcompat/widget/AppCompatAutoCompleteTextView@20.." —
+second confirmed instance of the view-debug-string rendering defect
+(first: solar classic ListView@41a). Two lane evidence pins in one
+app. Uncounted.
+
 ### cont.9743
 
 COUNT 383 — com.bombfork.opensecretsanta: full flow verified.
