@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9712
+
+de.mwvb.blockpuzzle: menu chain works deep — animated starfield menu,
+Stone Wars story intro, navigation screen with game state (Planet #1,
+Gravitation 5) — but after New Game the playfield never renders the
+block grid (starfield background only, Score: 0 static). Pinned
+uncounted (game-board materialization wedge).
+
 ### cont.9711
 
 name.boyle.chris.sgtpuzzles: root activity finishes immediately at
