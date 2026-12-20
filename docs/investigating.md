@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9707
+
+COUNT 374 — ca.leradar.app: Quebec student-media news/radio
+aggregator. Real network content loads end-to-end: live article feed
+with correct French date banner, animated sports ticker cycling real
+events, weather widget, bottom-nav navigation to Explorer (media
+list), and the follow toggle flips Suivre to Suivi interactively.
+Counted as working (network-dependent but verified end-to-end).
+Article-detail opening did not trigger on tap — minor caveat.
+
 ### cont.9706
 
 cc.occm.app: blank white window, no content. Pinned uncounted.
