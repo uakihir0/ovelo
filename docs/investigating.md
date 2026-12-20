@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9557
+
+wishday pinned — Quick-add sheet opens, Name field types perfectly, but
+the Day/Year compose fields never take keyboard focus under real clicks
+(digits land in the still-focused Name field). Compose focus-transfer
+wedge, distinct from the starvation family.
+
 ### cont.9556
 
 leftovers re-probed — java.time fix VERIFIED in-app: the app now boots
