@@ -2218,6 +2218,23 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9881
+
+Interaction verification batch results: house.of.cards — tapview
+"New Game" FAILS (button text is inside the custom button image,
+not a TextView) but a COORDINATE tap at the button center enters
+the game: full in-game screen renders (0 pts, deck with 55 left,
+played 10h, player hand suits at bottom). colors.overflow — NEW
+GAME tap works, 8x8 game grid renders but NO pieces (empty board —
+piece-rendering defect, contrast with counted dice.overflow whose
+pieces draw). broker — SINGLE PLAYER GAME enters a blank white
+game screen (broken). svarka — CALCULATE tap inconclusive by
+design (no cards selected; needs selection flow first). tuty —
+SPIN tapview twice, slot reel frame stays empty (reel rendering
+defect or tap miss). VERIFICATION LESSON: graphical veldsoft menus
+need coordinate taps, text menus take tapview; svarka-style
+verification needs multi-step scripted flows.
+
 ### cont.9880
 
 VELDSOFT FAMILY SWEEP (12 titles, menu boot captures, post frame-war
