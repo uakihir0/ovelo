@@ -2218,6 +2218,35 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9865
+
+DECISIVE census evidence (OVELO_TRAVDBG on klondike boot): 9000
+traversal calls in ~2 minutes (75/sec) with nodirty FROZEN at 1942 —
+after the first seconds EVERY traversal finds the tree dirty, so
+every one of ~7000 passes repaints the whole window: fullscreen
+draw_color + measure + layout + draw + blend. That is the 51% CPU
+and the boot drown-out, fully explaining the sample profile. The
+wedge is now precise: SOMETHING dirties the tree every frame even
+when nothing visible changes. Prime suspects to check next window:
+(a) the measurement re-drive loop from cont.9855 — each re-driven
+measure/layout pass almost certainly marks dirty, and with
+progress-resetting the passes never stop while any unmeasured view
+remains (GONE views are NEVER measured — they stay meas=0 forever,
+making the scan permanently true and the re-drive PERMANENT — this
+is very likely a regression I introduced: the cap only stops
+STAGNANT passes, but a pass that re-measures anything counts as
+progress, and re-measurement itself writes state that counts as
+scan-relevant change... check whether the scan count can ever go
+negative-progress for GONE-heavy trees); (b) dex-side invalidate
+churn. PROTOCOL: log is_dirty transitions with culprit info, or
+test the theory directly with OVELO_INTEROP_REDRIVE=0-style env
+kill-switch on the measurement re-drive — if CPU collapses, the
+re-drive loop is confirmed as the dirtiness source. NOTE the
+tension: the re-drive FIX is what made klondike render at all —
+the correct fix is not reverting but making measured-state scan
+ignore permanently-unmeasurable views (GONE) and treating
+already-measured-once subtrees as terminal.
+
 ### cont.9864
 
 Render-cost lane anatomy (code reading, unverified by probe):
