@@ -2218,6 +2218,17 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9518
+
+tri.peaks probe: NEW GAME enters the table and the game DEALS (face-up
+9-club + face-down stock visible) but the card layout compresses into
+the top-left corner cluster — the SAME layout-math wedge as klondike.
+PATTERN: veldsoft card games (klondike/tri.peaks) derive card geometry
+from view dimensions in a way that degenerates, while veldsoft board
+games with fixed grids (ithaka/dice/fish.rings/brainstonz) are healthy.
+Card-game family pinned uncounted on fidelity grounds. sudoku
+(org.benoitharrault) blank even at 60s — genuine blank wedge, pinned.
+
 ### cont.9517
 
 ithaka verified (app 306). SINGLE PLAYER GAME -> board; tap piece then
