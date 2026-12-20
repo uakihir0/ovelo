@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9684
+
+STUDYDESK COUNTED (369): study planner interactive end-to-end — guest
+mode, language picker, onboarding pages, course creation (typed
+"Biology" with perfect input fidelity, colour picker) and the main
+"Next Up" screen renders with the correct date (Sunday 20 December)
+and 4-tab bottom nav. Offline-capable core verified. Evidence archived.
+
 ### cont.9683
 
 JERGASCOLOMBIA COUNTED (368): offline Colombian slang dictionary —
