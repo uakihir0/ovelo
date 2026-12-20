@@ -25532,8 +25532,17 @@ pub(crate) fn view_debug_dump(vm: &mut Vm) {
             Some(V::I32(id)) => format!(" id={id:#x}"),
             _ => String::new(),
         };
+        let (ml, mt) = match pseudo_get(vm, h, P_LP) {
+            Some(V::Ref(lp)) if lp != 0 => (
+                lp_field(vm, lp, "leftMargin").and_then(|f| lp_px(vm, f)).unwrap_or(0),
+                lp_field(vm, lp, "topMargin").and_then(|f| lp_px(vm, f)).unwrap_or(0),
+            ),
+            _ => (0, 0),
+        };
+        let txv = match pseudo_get(vm, h, P_TRANSX) { Some(V::F32(f)) => f, Some(V::I32(i)) => i as f32, _ => 0.0 };
+        let tyv = match pseudo_get(vm, h, P_TRANSY) { Some(V::F32(f)) => f, Some(V::I32(i)) => i as f32, _ => 0.0 };
         eprintln!(
-            "[viewdump] {:pad$}h{h} {} frame={},{},{},{} vis={} nc={} int={}{}{} text={txt:?} cd={cd:?} hint={hint:?}",
+            "[viewdump] {:pad$}h{h} {} frame={},{},{},{} vis={} nc={} int={} ml={ml} mt={mt} tx={txv} ty={tyv}{}{} text={txt:?} cd={cd:?} hint={hint:?}",
             "",
             desc,
             pint(vm, h, P_LEFT),

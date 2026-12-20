@@ -2218,6 +2218,36 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9846
+
+KLONDIKE TABLEAU LANE — mechanism identified, fix locus narrowed:
+(1) card ImageViews all land at x=0 with ml=0 tx=0 ty=0 but mt
+nonzero (5/72/10) — neither margins nor translations position the
+columns. (2) dex string scan: the app NEVER references
+RelativeLayout$LayoutParams and barely uses margins; it positions
+cards directly via View.setLeft/setRight/setTop/setBottom (14/11
+references) — all implemented in the runtime (they write frame
+pseudos + P_LAYOUT_DONE). (3) LEADING DEFECT THEORY: the manual
+positions are correct when written, but the runtime's perpetual
+layout sweep re-runs relative_layout_fallback every pass and
+unconditionally rewrites every child frame from rules/margins
+(which are all zero) — clobbering the manual positions back to
+x=0. In AOSP a layout pass clobbers manual positions too, BUT
+passes only run when dex calls requestLayout; the game positions
+cards after the initial layout and they stick. The runtime sweep
+must not re-run fallback layout for settled trees — the correct
+fix locus is WHERE/WHY the sweep re-invokes the fallback without
+a requestLayout trigger, NOT skip-logic inside the fallback.
+Investigate: drive_layout's firing conditions for unchanged
+subtrees. Note alignParentTop+Bottom in card XMLs legitimately
+stretches card slots full-height — the tall-strip frames are
+partly correct for hidden template views (visibility 1/2 in XML);
+the visible compression is the x=0 clobber. probe tooling added:
+viewdump now prints ml/mt/tx/ty per view (committed next push).
+APK analysis: ids 0x7f09xxxx sequential = XML-inflated static
+slots; no XML has >4 ImageViews — cards inflate per-column
+templates or repeated small layouts.
+
 ### cont.9845
 
 BLAST RADIUS CONFIRMED — the dialog/insertion lane fix
