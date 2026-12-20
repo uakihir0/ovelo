@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9692
+
+COUNT 372 — com.ath0.rpn: RPN calculator. Digit entry registers live
+in the display; sqrt key on 3 yields exactly 1.73 — real arithmetic
+verified. Counted as working. Fidelity note: the operator column
+labels render faintly/dotted in this build, but the keypad is fully
+interactive.
+
 ### cont.9691
 
 COUNT 371 — com.apps.adrcotfas.goodtime: pomodoro timer. One tap on
