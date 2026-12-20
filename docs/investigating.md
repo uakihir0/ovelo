@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9705
+
+com.aragaer.jtt: process exits during boot, no window. Pinned
+uncounted.
+
 ### cont.9704
 
 com.asdoi.timetable: deep interaction chain works — weekday tabs,
