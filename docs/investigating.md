@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9734
+
+COUNT 381 — ca.rmen.nounours: interactive teddy-bear toy. The bear
+renders asleep/resting on boot; tapping it wakes it — the sprite
+changes to the upright awake pose facing forward (animation frame
+swapping works). High visual fidelity: rainbow gradient background,
+detailed bear sprite, action bar icons all correct. Counted as
+working.
+
 ### cont.9733
 
 PIN — ca.rmen.android.poetassistant: main screen renders (Rhymer/
