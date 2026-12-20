@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9761
+
+FAB-wedge investigation state (minimalist evidence, all decisive):
+- FAB is a DIRECT CHILD of dex CoordinatorLayout h1002 (full-size).
+- layout() receives the wrong coords DIRECTLY (16,28,72,84) — never
+  clobbered afterwards; corruption is upstream in position computation.
+- Margins ARE honored (left=16) but gravity resolves to top|start
+  default instead of bottom|end.
+- LP is NOT a host placeholder (no viewdbg placeholder line for h1981);
+  node dump shows lp=-2x-2 (wrap/wrap, plausible) and img=Some((24,24))
+  — the icon EXISTS in the model, so the iconless rendering is a
+  separate draw-path issue, not resource loss.
+- HYPOTHESIS (next probe): margins land via the host-intercepted
+  MarginLayoutParams super-ctor, but layout_gravity is parsed by the
+  DEX CoordinatorLayout$LayoutParams ctor body itself through
+  obtainStyledAttributes(set, R.styleable.CoordinatorLayout_Layout).
+  If the dex styleable-array attr-id resolution for android:
+  layout_gravity (0x010100b3) fails or the dex ctor never runs its
+  gravity assignment, the field stays NO_GRAVITY -> top|start.
+  PROBE: OVELO_TRACE_FIELD on the LP gravity field key, or methdbg
+  the dex LP ctor; verify whether the dex ctor body executes and what
+  the TypedArray returns for the gravity index.
+
 ### cont.9760
 
 FAB-NO-RESPONSE WEDGE root-cause narrowed (minimalist TOUCHDBG):
