@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9531
+
+ugaday verified (app 317) — type+submit+evaluate loop. Evidence:
+app-ugaday-undershoot-b50140bce.png. pins: minos (accel maze — swipes
+inert), solitaire_cg (empty board area — canvas empty), kaesekaestchen
+(blank body), ludo NEW GAME inert after SKIP works.
+
 ### cont.9530
 
 secuso memory verified (app 316, yellow) — cards flip, Tries 0->2,
