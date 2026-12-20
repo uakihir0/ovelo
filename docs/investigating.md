@@ -2218,6 +2218,17 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9718
+
+COUNT 378 — org.moire.opensudoku: full sudoku loop verified.
+Puzzle #47 renders with correct givens, timer ticks (00:05 to
+00:29), tapping an empty cell then digit 1 enters the digit in the
+cell (yellow selection highlight) and the validation engine
+increments "Mistakes: 1" — the input-validation loop works.
+Same-digit numpad highlight also renders. Counted as working.
+Notable: this app does NOT suffer the SECUSO-collapse layout wedge
+— grid and numpad lay out perfectly.
+
 ### cont.9717
 
 PIN — com.bagaturchess: boots to its animated "Loading..." splash
