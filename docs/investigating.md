@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9733
+
+PIN — ca.rmen.android.poetassistant: main screen renders (Rhymer/
+Thesaurus tabs, hints) but the appbar SearchView never expands on
+click — search input unreachable. Appbar-search-expand wedge
+candidate (worth checking whether other SearchView apps share it).
+Uncounted.
+
 ### cont.9732
 
 SKIP — at.h4x.awhip: safety dialog dismisses and the main screen
