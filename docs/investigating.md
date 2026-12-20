@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9543
+
+quelltext.memory verified (app 327) — level select -> card board ->
+cards flip revealing digit/dot representations. Evidence:
+app-quelltextmemory-cards-flipped-e79dac259.png.
+
 ### cont.9542
 
 kingpong verified (app 326) — CAMPAIGN -> TAP TO SERVE -> live rally vs
