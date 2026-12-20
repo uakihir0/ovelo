@@ -2218,6 +2218,28 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9830
+
+GOLD EVIDENCE — the writer race is real and captured: the SAME
+button h8317 receives two inconsistent frame writes in sequence:
+(104x42) -> (20,182,137,230) then (117x48) -> (41,188,145,230).
+h8315 gets (117x48) -> (0,188,104,230). Two writers disagree on
+BOTH the measured size (104x42 vs 117x48) and the position — the
+final overlapping state is the last writer's output. Note the
+first write (20,182,137,230) is actually CORRECT-ish for one
+button in a properly-laid bar: non-overlapping positions existed
+transiently! So one lane lays out correctly and a later lane
+clobbers with the overlap. This is a writer-identity problem now:
+the framedbg output does not include caller info — rerun with
+negframe/watchpoint or add caller-chain printing to framedbg for
+the dialog button handles, OR reason from the size difference:
+104x42 vs 117x48 implies different width specs (wrap vs
+measure-corrected) — the two lanes are likely (a) the dex
+appcompat measure/layout chain and (b) group_layout_fallback or
+the dialog driver re-laying with different inputs. ALL evidence
+for this lane is now gathered; next window implements the fix by
+identifying and reconciling the two writers.
+
 ### cont.9829
 
 FRAMEDBG probe incomplete: only FAB frame writes captured (44
