@@ -2218,6 +2218,33 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9863
+
+BOOT-PERFORMANCE LANE COMPLETELY REFRAMED by decisive sample(1)
+evidence: during the minutes-long "slow boot" the process has ZERO
+samples in exec_frame_inner/invoke_inner/compile — the dex
+interpreter is NOT the bottleneck at all. The main thread is
+saturated inside ovelo_ui Surface::blend_pixels — CPU software
+rendering/blending of the window. The timemethods histogram
+corroborates: total inclusive times for the entire menu-activity
+boot chain are tens of MILLISECONDS (MenuActivity.onCreate 10.8ms,
+startup init 7.8ms) — interpretation is fast. So: (1) the AOT
+hotness theory is DEAD for this lane — nothing needs compiling,
+the dex work is already done quickly; (2) the minutes of wall time
+with 52% CPU are the rasterizer re-blending the framebuffer every
+pass; (3) the "GameActivity never appears" boots are very likely
+the render pipeline drowning — frames enqueue but each blend pass
+costs so much that the activity switch visually never happens.
+THE REAL LANE: blend_pixels optimization — why is blending on the
+critical path every frame, how large is the surface, is it
+re-blending the full window instead of dirty rects, and why does
+it run during boot at all when nothing changed. This affects EVERY
+app, not just heavy ones — potentially the single biggest runtime
+performance lever in the project. NEXT: read the blend/dirty-rect
+path in ovelo-ui surface + framework root perform_traversals —
+check whether damage tracking exists and is honored, and whether
+the blend is fullscreen-every-frame.
+
 ### cont.9862
 
 OVELO_TIMEMETHODS profiler landed (inclusive wall-time per method,
