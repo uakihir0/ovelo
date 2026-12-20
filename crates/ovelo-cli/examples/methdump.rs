@@ -54,6 +54,8 @@ fn main() {
                     insns.len(),
                     code.insns.len()
                 );
+                let hex: Vec<String> = code.insns.iter().map(|u| format!("{u:04x}")).collect();
+                println!("  raw: {}", hex.join(" "));
                 for ins in &insns {
                     let mut extra = String::new();
                     if let Some(ix) = ins.idx {

@@ -2218,6 +2218,36 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9851
+
+HAND-DECODE of resizeImageViews raw units (28 units dumped via
+new methdump raw hex): the decode is NOT misaligned — the method
+genuinely is: new DisplayMetrics(v0); getWindowManager().
+getDefaultDisplay().getMetrics(v0); v3 = sget static array;
+v0 = array.length; for (v1=0; v1<v0; v1++) { v2 = v3[v1]; }
+return. THE LOOP BODY IS EMPTY — each card ImageView is loaded
+into v2 and nothing is done with it. The decoder was never
+broken. Implications: either (a) the method is vestigial and the
+real positioning lives in a DIFFERENT method that never runs
+(bigger fish: find what positions cards by scanning ALL
+GameActivity/game-class methods for writes to view positioning
+APIs — methdump now has raw-hex support to verify decodes), or
+(b) the dex shipped stripped/post-processed in a way that gutted
+the body (implausible — the game works on real Android). MOST
+IMPORTANT CORRECTION: the whole "init chain truncates inside
+resizeImageViews" framing was wrong — the method completes
+exactly as compiled; the positioning logic was never in it.
+NEXT WINDOW START HERE: dump GameActivity's full method list
+(strings scan for method names in the class) and methdump the
+candidates (onWindowFocusChanged/onCreate/onStart plus any
+position-sounding private methods), verifying with raw hex.
+Also scan other classes — Column/CardStack/Deck may drive view
+positions. The empty loop also means findViewById×81 fills the
+static array for use ELSEWHERE. methdump now prints raw hex
+units (committed) — hand-decoding methodology documented in this
+entry: dex unit = little-endian, low byte opcode, 23x/35x/3rc
+formats as in the entry analysis.
+
 ### cont.9850
 
 methdump diagnostic added (code_units vs decoded counts). For
