@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9668
+
+at.h4x.awhip: safety notice dismisses, Bull Whip main screen renders —
+but the core is accelerometer shake detection, unverifiable on desktop.
+Skipped.
+
 ### cont.9667
 
 arbeitszeiterfassung2: setup wizard fully navigable (6+ steps,
