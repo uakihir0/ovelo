@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9722
+
+PIN — org.xolatgames.burgers: Godot engine fails to initialize
+("Unable to initialize Godot engine Error!" dialog). Another
+confirmation of the Godot runtime lane (same as astrostrike
+family). Pinned to the lane.
+
 ### cont.9721
 
 PIN — org.benoitharrault.sudoku: blank white window after 30+s
