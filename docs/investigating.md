@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9545
+
+breakthrough verified (app 329) — START -> live run -> collision -> RUN
+OVER score 34m high score tracked. Evidence:
+app-breakthrough-runover-34m-3fc3b036e.png.
+
 ### cont.9544
 
 scramblednet verified (app 328) — NOVICE board, tile click rotates with
