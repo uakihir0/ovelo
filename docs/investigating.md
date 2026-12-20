@@ -2218,6 +2218,34 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9614
+
+CARD-WEDGE — the board never receives ANY composite. Definitive facts:
+- All 77 composites finish at INIT (lines 34-296), all into SMALL
+  card-piece bitmaps (h225-h407). ZERO composites ever target the
+  360x724 board bitmap.
+- Per-frame stream has ZERO individual card ops — only the empty board
+  blit. Cards exist only inside the never-filled board bitmap.
+- The card-positioned drawBitmap calls on canvas h52 (x up to 304) are
+  the board assembly — but they neither composite (no blit to board)
+  nor display. CONSISTENT WITH EXACTLY ONE CAUSE: h52 lacks PK_TARGET,
+  so the drawBitmap arm falls into `rec()` — recording ops into a
+  non-display backing canvas where they vanish silently.
+WHY would h52 lack PK_TARGET when the small-cache canvases have it?
+The small caches composite fine — their binding works. PRIME SUSPECT:
+the known runtime gotcha — constructors of host-only framework classes
+never fire the dexrt <init> interception on DIRECT dex instantiation.
+The board canvas may be created via a DIFFERENT path than the piece
+canvases (e.g. `new Canvas(boardBitmap)` direct dex new vs a factory),
+or createBitmap(360x724) returns a bitmap whose dims read (0,0) at
+ctor time (bitmap created empty then resized?). NEXT WINDOW decisive
+probe: METHDBG filter 'Canvas' catching ctor+setBitmap+drawBitmap
+together — check whether h52's <init> EVER fires and with what bitmap
+arg; cross-check android::bitmap_dims for the 360x724 bitmap object at
+that moment. If ctor fires with valid bitmap -> the dims gate or
+pseudo binding is broken; if ctor never fires -> the host-only-ctor
+gotcha, fix = register explicit Canvas ctor emulation in guest.rs.
+
 ### cont.9613
 
 createBitmap census (solitaire_cg): 360x724 board CORRECT, 53x card
