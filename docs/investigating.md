@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9867
+
+DECISIVE CONTRAST — the dirty churn is APP-SPECIFIC, not a runtime
+defect: listmaker census shows nodirty tracking calls almost 1:1
+(7131/7200 — virtually every pass correctly early-outs) with CPU at
+2.4% idle. The traversal/dirty infrastructure is CORRECT for normal
+apps. Klondike's continuous dirtiness is its own dex mutation churn:
+either the minutes-long GameActivity.onCreate genuinely keeps
+mutating views the whole time (81 findViewById + card setup writes),
+or a perpetual invalidation loop in the app/runtime interaction
+specific to this family. REFRAME of the whole performance lane: no
+runtime-wide fire — the remaining question is only why klondike's
+onCreate takes minutes of continuous mutation. Given interpretation
+was measured fast (timemethods: ms-scale for menu chain), the
+minutes must be either (a) render-side cost of processing those
+continuous mutations (each mutation → dirty → fullscreen repaint,
+thousands of repaints during creation), or (b) something in the
+creation path looping far beyond the dex work itself. NEXT: measure
+klondike post-settle — if the game screen ever completes, does CPU
+drop to idle? If yes the cost is creation-transient and the fix is
+reducing per-mutation repaint cost (dirty rects or coalescing),
+not the mutation count.
+
 ### cont.9866
 
 A/B RESULT — zero-scan re-drive EXONERATED: with OVELO_ZERO_SCAN=0
