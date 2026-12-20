@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9796
+
+DECISIVE touch evidence in listmaker: a click landing on the drawn
+groceries row hits ONLY h918 FragmentContainerView — the hit test
+never descends into the RecyclerView or its rows (ancestor chain
+h918 -> h727 ConstraintLayout 0,0,360,724 -> ContentFrameLayout ->
+ActionBarOverlayLayout). Yet the rows RENDER — so the render walk
+reaches them while the hit-test walk does not. RENDER/HIT-TREE
+DIVERGENCE is the unified defect candidate: the rows are visible but
+untouchable, the + button is visible but its hit target is elsewhere
+(or nowhere), and dynamically inserted rows suffer the same tree
+disconnect. This reframes the entire lane again: it is not layout
+positions and not attach — it is which tree each consumer walks.
+Open questions for next window: (a) is the RecyclerView itself in
+h918's pseudo children? (b) does the render walk use a different
+child enumeration (e.g. fragment-view registry) than hit testing?
+(c) is the h918 fragment content ever attached as a pseudo child —
+fragment views may register through a separate fragment lane that
+rendering honors but hit-testing skips.
+
 ### cont.9795
 
 LANDED: no-op re-attach no longer bumps view_gen nor requests layout
