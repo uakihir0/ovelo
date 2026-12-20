@@ -2218,6 +2218,41 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9759
+
+LANE FIX LANDED — TextInputLayout zero-width defect root-caused and
+fixed in text_input_layout_fixup: the inner input frame (the edit
+field's own wrapper, a direct child of the TIL measuring full row
+width) was counted among the END ICONS, so end_w consumed the entire
+row width and the edit's layout width became zero — plus the wrapper
+itself was repositioned as an end icon, clobbering the correct dex
+layout inside it. FRAMEDBG smoking gun: correct write (0,0,328,96)
+followed by degenerate (0,12,0,108) — width zero, height correct,
+the exact asymmetry of width - pad_r - end_w = 0. Fix: walk up from
+the edit to the direct child of the TIL, skip it in the end-icon
+loop, and only reposition the edit directly when it IS a direct
+child. VERIFIED on moneytracker: focus transition works (Price "42"
+then Title "zz" landed in their own fields), material box strokes
+render — evidence app-moneytracker-focus-transition-<hash>.png.
+Pushed in the lane-fix commit. NOTE: the measure pipeline was
+INNOCENT all along (MSRDBG: TIL measures 328x108 correctly) — the
+corruption was purely in the layout-fixup lane.
+
+Blast-radius verification results:
+- wishday: bottom sheet opens high-fidelity (Quick add with
+  Month/Day/Year), Name field typing works. REMAINING WEDGE: the
+  Month DropdownMenu does not expand on click — compose DropdownMenu
+  expansion lane (also blocks moneytracker's category completion,
+  though that one is an AppCompatAutoCompleteTextView debug-string
+  rendering issue — the view-debug-string lane).
+- minimalist: list renders with item but + FAB unresponsive — the
+  FAB-no-response wedge family (aisleron/nano/simpleaccounting),
+  now the highest-value open input lane.
+
+itsdicey pinned: tap-to-roll produces nothing, content stays blank.
+dib2calc blank, muellerma stopwatch shows fallback "Tap me" content
+instead of real UI.
+
 ### cont.9758
 
 LANE NARROWING — TextInputLayout zero-width is a LAYOUT-pass
