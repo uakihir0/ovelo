@@ -2529,6 +2529,22 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                 for d in dex_files {
                     v.add_dex(d)?;
                 }
+                // Seed the REAL logical window size before any dex code
+                // runs: the baked-in (360,640) default is a phantom size
+                // generation, and apps that allocate size-dependent cache
+                // bitmaps at first measure strand their rendered content
+                // in it when the real size arrives (solitaire_cg board
+                // never displays, cont.9617). Orientation mirrors the
+                // window creation below.
+                {
+                    let land = info
+                        .manifest
+                        .activity_orientations
+                        .get(&launcher)
+                        .is_some_and(|o| *o == 0 || *o == 6 || *o == 8);
+                    let (iw, ih) = if land { (640, 360) } else { (360, 780) };
+                    v.set_window_size(iw, ih);
+                }
                 v.guest_root = data_dir.join("files");
                 // Shared external storage is part of the install store,
                 // not per-app private data and not volatile temp storage:

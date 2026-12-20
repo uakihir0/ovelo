@@ -2218,6 +2218,35 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9618
+
+PROGRESS: phantom-640 fix landed in cli (window_size seeded to real
+logical size at Vm creation) — board generations reduced 3 -> 2
+(780 -> 724). Still black: assembly runs exactly ONCE into dst51 (the
+first-generation 780 bitmap) and NEVER re-runs for the 724 generation,
+even though onSizeChanged IS dispatched (view.rs:3225). Added
+unconditional ctor instrumentation in the gfx canvas <init> arm
+(OVELO_TGTDBG prints every canvas construction with bitmap dims).
+NEXT WINDOW decisive probe: boot solitaire with TGTDBG, count
+canvas-ctor lines carrying large bitmaps (360xNNN). If only ONE large
+board canvas is ever constructed, the app never recreates the assembly
+surface — investigate WHY re-assembly doesn't run: possibilities
+(a) SolitaireCG only assembles in a lazy getter gated by a null/empty
+    check that the runtime state corrupts,
+(b) the re-assembly IS invoked but draws into the stale canvas still
+    bound to gen-1 (setBitmap never called — the app may construct
+    canvas+bitmap once and resize the BITMAP in place, which the
+    runtime can't represent — bitmap recreation vs in-place resize
+    semantics mismatch!),
+(c) onSizeChanged fires before layout settles and the app's logic
+    dedupes by raw width (360 unchanged across generations! ONLY THE
+    HEIGHT CHANGES 780->724 — if SolitaireCG keys cache validity on
+    width or on pixel area in a way that misses height-only changes,
+    it never rebuilds — REAL APPS do key on both, but verify).
+Hypothesis (c) is cheap to check first: width stays 360 in every
+generation — the only change is height. A cache keyed even loosely
+could miss it.
+
 ### cont.9617
 
 SIZE-PLUMBING FACTS: Vm::new default window_size = (360,640) hardcoded

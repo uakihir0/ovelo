@@ -1423,6 +1423,12 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         "<init>" => {
             // Canvas() or Canvas(Bitmap): a Bitmap arg becomes the
             // draw target (pixel-backed) and its size the canvas size.
+            if crate::dbg_flag("OVELO_TGTDBG") {
+                if let V::Ref(h) = this {
+                    let bd = args.get(1).copied().map(|b| android::bitmap_dims(vm, b));
+                    eprintln!("[tgtdbg] canvas-ctor h{h} bitmaparg={:?} dims={bd:?}", args.get(1));
+                }
+            }
             if let V::Ref(h) = this {
                 if let Some(V::Ref(b)) = args.get(1).copied() {
                     if android::bitmap_dims(vm, V::Ref(b)) != (0, 0) {
