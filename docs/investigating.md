@@ -2218,6 +2218,18 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9687
+
+POSTWRITER COUNTED (370): minimalist writing pad — clicking the body
+takes focus and typed text ("Test note") renders perfectly in the
+editor; the write-surface IS the app's entire core. Evidence archived.
+
+### cont.9686
+
+ch.hgdev.toposuite: about screen renders but content overflows the
+window horizontally (text clipped both edges) and back navigation
+does not respond. Fidelity + input wedges. NOT counted.
+
 ### cont.9685
 
 com.LAPARCELA.nihonoari: white screen. Pinned.
