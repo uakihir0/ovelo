@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9746
+
+PINS — com.dozingcatsoftware.cardswithcats: blank white window (log
+shows SurfaceView holder path — SurfaceView bridge family).
+com.dozingcatsoftware.bouncy: pinball menu renders fully (Select
+Table / START GAME / HIGH SCORES / HELP / QUIT) but NO button
+responds to clicks — menu-hit wedge recurrence in a custom-view
+game. Uncounted.
+
 ### cont.9745
 
 PIN — com.benny.pxerstudio: canvas editor boots directly with tool
