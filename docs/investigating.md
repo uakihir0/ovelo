@@ -2218,6 +2218,10 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9702
+
+com.arsvechkarev.vault: black window, no content. Pinned uncounted.
+
 ### cont.9701
 
 com.autismprime.animationmaker: minimal test-grade app — single "Tap
