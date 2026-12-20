@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9662
+
+FRENCH CALENDAR COUNTED (361): the revolutionary-calendar converter
+computes correctly from the live system date — 2026-12-20 maps to day
+29 of month 3 (Frimaire) year 235 with the correct plant-of-the-day
+(Olive); year math (235 = correct post-equinox reckoning) validated.
+SETTINGS opens a full preference screen with correct ON/OFF states,
+Romme calculation-method documentation, widget/notification sections.
+Navigation + conversion engine verified. Evidence archived.
+
 ### cont.9661
 
 NOUNOURS COUNTED (360): the teddy-bear companion app fully works —
