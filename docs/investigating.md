@@ -2218,6 +2218,17 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9829
+
+FRAMEDBG probe incomplete: only FAB frame writes captured (44
+writes, all correct 280,644,336,700) — the dialog-button writes
+never appeared because the probe was harvested before the scripted
+tap fired (loop-25s tap lands at wall ~50-55s+; capture window too
+short). NEXT WINDOW protocol correction: probes harvesting
+scripted interactions need 90+s of capture AFTER boot, not 60-65s.
+Everything else stands: run the same FRAMEDBG=Button probe with a
+longer harvest and the button-frame writer lane will be visible.
+
 ### cont.9828
 
 Frame-write architecture mapped: frame_set_write already enforces
