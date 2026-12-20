@@ -3882,6 +3882,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         drove: &mut bool,
         drive: Drive,
         zero_scan: &std::collections::HashMap<u32, bool>,
+        zero_counts: &std::collections::HashMap<u32, u32>,
     ) {
         let (win_w, win_h) = win;
         if depth > 64 {
@@ -3963,8 +3964,12 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // counter never gates real content changes.
         let zero_frame_below = !parent_is_dex
             && !info.layout_requested
-            && ovelo_dexrt::zero_redrives(vm, h) < 24
-            && zero_scan.get(&h).copied().unwrap_or(false);
+            && zero_scan.get(&h).copied().unwrap_or(false)
+            && ovelo_dexrt::zero_scan_progress(
+                vm,
+                h,
+                zero_counts.get(&h).copied().unwrap_or(0),
+            );
         let needs_layout =
             root_size_changed || info.frame.is_none() || info.layout_requested || zero_frame_below;
         if viewdbg() && !parent_is_dex {
@@ -4021,9 +4026,6 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             && info.parent != 0;
         if drive.layout && (!platform_child_skip && !parent_is_dex && needs_layout || (compose_owner_zero && compose_redrive_enabled()) || interop_zero) {
             *drove = true;
-            if zero_frame_below {
-                ovelo_dexrt::bump_zero_redrives(vm, h);
-            }
             // The root tracks the window: after a resize its stored
             // frame is stale, so re-measure at the new extent — the
             // stored frame only wins for deeper subtree roots whose
@@ -4268,7 +4270,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             if ovelo_dexrt::is_popup_root(vm, ch) {
                 continue;
             }
-            walk(vm, ch, depth + 1, win, drove, drive, zero_scan);
+            walk(vm, ch, depth + 1, win, drove, drive, zero_scan, zero_counts);
         }
     }
     // Bottom-up zero-frame scan, once per pass: the per-node
@@ -4279,6 +4281,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
     // computes the same answers in O(n); the map is a heuristic input
     // only, so mild staleness within the pass is acceptable.
     let mut zero_scan: std::collections::HashMap<u32, bool> = std::collections::HashMap::new();
+    let mut zero_counts: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
     {
         let mut child_lists: std::collections::HashMap<u32, Vec<u32>> = std::collections::HashMap::new();
         let mut own_zero: std::collections::HashMap<u32, bool> = std::collections::HashMap::new();
@@ -4291,7 +4294,15 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             }
             if let Some(info) = vm.dex_view(h) {
                 order.push(h);
-                let zero = !matches!(info.frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0);
+                // Measurement-state-aware scan (cont.9854): a view whose
+                // frame was pre-seeded nonzero but which never ran a
+                // measure pass is just as unlaid-out as a zero-framed one.
+                // klondike's tableau: the content root carried a full-window
+                // frame from the start and the fallback layout wrote nonzero
+                // strip frames for never-measured cards, so the frame-only
+                // scan never re-drove measure — cards stayed meas=0x0 forever.
+                let zero = !matches!(info.frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0)
+                    || !ovelo_dexrt::view_measured(vm, h);
                 own_zero.insert(h, zero);
                 child_lists.insert(h, info.children.clone());
                 for c in &info.children {
@@ -4300,15 +4311,19 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             }
         }
         for h in order.iter().rev() {
-            let mut z = own_zero.get(h).copied().unwrap_or(false);
-            if !z {
-                if let Some(kids) = child_lists.get(h) {
-                    z = kids
-                        .iter()
-                        .any(|c| zero_scan.get(c).copied().unwrap_or(false));
+            let own = own_zero.get(h).copied().unwrap_or(false);
+            let mut count = if own { 1u32 } else { 0 };
+            let mut z = own;
+            if let Some(kids) = child_lists.get(h) {
+                for c in kids {
+                    count = count.saturating_add(zero_counts.get(c).copied().unwrap_or(0));
+                    if zero_scan.get(c).copied().unwrap_or(false) {
+                        z = true;
+                    }
                 }
             }
             zero_scan.insert(*h, z);
+            zero_counts.insert(*h, count);
         }
     }
     let mut drove = false;
@@ -4324,6 +4339,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             legacy_chrome: vm.legacy_actionbar_decor(activity).is_some(),
         },
         &zero_scan,
+        &zero_counts,
     );
     // Android fires OnGlobalLayoutListener after an actual layout pass.
     // Firing it for a skipped clean-tree walk just re-enters guest code

@@ -2887,13 +2887,41 @@ pub fn zero_redrives(vm: &mut Vm, h: u32) -> u32 {
     }
 }
 
+/// Whether the view has completed a measure pass (setMeasuredDimension
+/// or the host fallback). Views that reach layout without ever being
+/// measured report degenerate sizes — the walk uses this to re-drive
+/// measurement even when frames were pre-seeded nonzero (cont.9854).
+pub fn view_measured(vm: &mut Vm, h: u32) -> bool {
+    pseudo_get(vm, h, P_MEAS_SETDIM).map(i32v).unwrap_or(0) != 0
+}
+
 /// Increment the zero-frame re-drive counter for a view.
 pub fn bump_zero_redrives(vm: &mut Vm, h: u32) {
     let n = zero_redrives(vm, h);
     pseudo_set(vm, h, P_ZERO_REDRIVES, V::I32((n + 1) as i32));
 }
 
-/// Drive a dex `computeScroll` override at host traversal boundaries.
+/// Progress-aware zero-scan budget (cont.9854): the naive 24-redrive
+/// cap burns out in under a second of boot-time passes, long before
+/// slow interpreted inflation (klondike's 81-card onCreate) finishes —
+/// re-drives then stop forever and late-inflated content never measures.
+/// Track the zero/unmeasured descendant count per subtree: a pass that
+/// reduces the count is progress and resets the budget; only stagnant
+/// passes consume it. Returns true while re-driving is still allowed.
+pub fn zero_scan_progress(vm: &mut Vm, h: u32, zero_count: u32) -> bool {
+    const P_ZERO_LASTCOUNT: u32 = 0xFFFD_FF62;
+    let last = pseudo_get(vm, h, P_ZERO_LASTCOUNT).map(i32v).unwrap_or(-1);
+    pseudo_set(vm, h, P_ZERO_LASTCOUNT, V::I32(zero_count as i32));
+    if last < 0 || (zero_count as i32) < last {
+        // First observation or progress: reset the stagnation budget.
+        pseudo_set(vm, h, P_ZERO_REDRIVES, V::I32(0));
+        return true;
+    }
+    bump_zero_redrives(vm, h);
+    zero_redrives(vm, h) < 24
+}
+
+/// Drive a dex `computeScroll` override at host traversal boundaries./// Drive a dex `computeScroll` override at host traversal boundaries.
 /// Android reaches this through `View.draw`; the host renderer snapshots
 /// dex state without executing that pipeline, so scrolling containers
 /// otherwise start a Scroller whose position never advances.

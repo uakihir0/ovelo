@@ -2218,6 +2218,38 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9855
+
+FIXED + VERIFIED: klondike tableau renders — full solitaire layout
+with real card faces, cascading columns, foundation aces, card backs
+(evidence app-screenshots/app-klondike-tableau-renders-*.png). Root
+cause was drive-activation, exactly as cont.9854 isolated: the game
+content root carried a pre-seeded full-window frame and the frame-only
+zero-scan never re-drove measure, so the tree was NEVER measured.
+Fix (two parts, both in the walk machinery):
+1. Measurement-aware zero-scan (guest.rs): a view counts as zero-ish
+   when its frame is nonpositive OR it never completed a measure pass
+   (view_measured / P_MEAS_SETDIM). Pre-seeded frames no longer mask
+   never-measured subtrees.
+2. Progress-aware re-drive budget (zero_scan_progress in view.rs):
+   the flat 24-redrive cap burned out in under a second of boot-time
+   passes — long before slow interpreted inflation (81 cards) finished.
+   Now the scan tracks the zero/unmeasured descendant COUNT per subtree:
+   a pass that reduces the count is progress and resets the budget;
+   only stagnant passes consume it. Correct but slow inflation gets
+   unbounded chances; truly empty subtrees still cap out.
+3682 tests pass. Fidelity notes (honest): the tableau renders and the
+cards are correctly positioned/sized per the XML margins, but the
+cascade columns look compressed vs a real device and interactivity
+(card drag/drop) is untested — count decision deferred until the
+cascade geometry is compared against a reference. The blast radius
+of this lane is large: ANY app whose content inflates slowly in the
+interpreter (big onCreate) previously risked never measuring at all —
+a whole family of boot-time layout corruption explains away here.
+NEXT: regression-check listmaker/scorehub boots, compare klondike
+cascade geometry against the XML margin ladder, then back to the
+kicker order.
+
 ### cont.9854
 
 WEDGE CHAIN COMPLETE: measdbg probe shows ZERO measure calls for
