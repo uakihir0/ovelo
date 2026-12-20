@@ -2218,6 +2218,31 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9800
+
+DECISIVE XML evidence: listmaker's activity layout (res/R5.xml) declares
+the NavHostFragment FragmentContainerView with
+`layout_width/layout_height = t0x5:0x1` — TYPE_DIMENSION with encoded
+mantissa 0, unit dip — i.e. **0dp MATCH_CONSTRAINT**, plus all four
+`layout_constraint{X}_to{X}Of = 0` (0 IS the correct PARENT_ID in
+ConstraintLayout — not a parse failure). The attr decode chain is in
+theory correct end-to-end: attr_v decodes dim→F32(typed_px)=F32(0.0);
+len_v F32 path preserves 0; lp_px F32 path preserves 0. So the zero
+must die in the DEX-side path: ConstraintLayout.LayoutParams'<init>
+reads width through obtainStyledAttributes/TypedArray dex-side and the
+solver reads the LP fields. Suspect ranking: (1) the TypedArray
+styleable lookup for ConstraintLayout_Layout:layout_width misses or
+misdecodes the dimension (getDimensionPixelSize vs getLayout_dimension
+— AOSP LP constructors use getLayout_dimension which special-cases
+-1/-2 symbolic values; an implementation returning raw px for dim 0dp
+is correct=0 BUT a miss returns the default -2 wrap), (2) the LP
+constructor never runs through the dex path and the host LP fallback
+(LP_ATTRS mapping) reads attrset values — the F32(0.0) dims are fine
+there, so a miss means the constructor arm died earlier. NEXT PROBE:
+read the actual LP width field of the inner FragmentContainerView
+post-inflate (field trace on ConstraintLayout$LayoutParams.width) —
+0 means LP correct and the solver is at fault; -2 means TypedArray.
+
 ### cont.9799
 
 lpdbg evidence (listmaker): NO zero-width (0dp match_constraint) LP
