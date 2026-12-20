@@ -2218,6 +2218,25 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9804
+
+Round-trip verification attempt (listmaker): + FAB opens the Add
+List Item dialog, text input lands ("bread"), but the confirm click
+at the guessed button position closed the dialog with NO new list —
+and after restart "bread" is absent, meaning either the click hit
+Cancel or the insert never fired. INCONCLUSIVE on the dynamic-insert
+wedge; the dialog's own layout renders oddly (the confirm button is
+a tiny teal square left of Cancel — possibly itself a measure-chain
+victim) so blind clicking can't resolve it. NEXT: use
+OVELO_INPUT_SCRIPT with tapview on the confirm button's visible text
+(need the actual button label — inspect dialog XML) or compute the
+hit position from TOUCHDBG frames. NOTE: the scorehub/nexnote
+evidence (full-width lists, correct FAB positions) proves the
+default_lp fix transforms STATIC layout; whether it also unlocks
+dynamic-insert rendering remains open — the original insert wedge
+may have an independent component (or may collapse entirely once
+the dialog button geometry is correct and a real confirm lands).
+
 ### cont.9803
 
 ROOT CAUSE LANDED: the listmaker measure collapse was
