@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9598
+
+ical pinned — requires Android Calendar Provider (no calendars found
+dialog), system-content-provider dependent.
+
 ### cont.9597
 
 solitaire ERROR-strings are NOT a runtime fallback — no ERROR string
