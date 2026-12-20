@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9787
+
+*** COUNT 389: com.github.muellerma.coffee (Coffee) 🟡 *** — Material3
+keep-awake tile app. TOGGLE COFFEE click flips the service state:
+label changes "Turned off" -> "Turned on" and the cup icon fills.
+Toggle is the app's interactive core and works end-to-end; the actual
+wakelock is system-dependent (yellow). Evidence: ss_da22f2f1.
+
 ### cont.9786
 
 NumberPicker lane LANDED + sleeptimer correct diagnosis. (1) Lane fix:
