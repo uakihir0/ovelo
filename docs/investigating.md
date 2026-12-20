@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9701
+
+com.autismprime.animationmaker: minimal test-grade app — single "Tap
+me" button that produces no visible response. Pinned uncounted.
+
 ### cont.9700
 
 COUNT 373 — com.ashkanrafiee.balance: offline bank-balance tracker.
