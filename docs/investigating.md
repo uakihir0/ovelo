@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9650
+
+STOIC READING COUNTED (356): full offline reading chain verified —
+philosopher list (12+ stoics) -> Marcus Aurelius -> THE MEDITATIONS ->
+12-book list -> BOOK 1 renders the complete numbered passage text in
+clean typography. Navigation deep-linking through 4 levels works,
+high fidelity. Evidence archived.
+
 ### cont.9649
 
 RAPIDSPLIT COUNTED (355): full chain verified — 3-step onboarding
