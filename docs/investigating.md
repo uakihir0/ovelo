@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9685
+
+com.LAPARCELA.nihonoari: white screen. Pinned.
+com.aisleron: empty list + FAB render but the FAB never responds.
+Pinned (compose FAB hit wedge family).
+
 ### cont.9684
 
 STUDYDESK COUNTED (369): study planner interactive end-to-end — guest
