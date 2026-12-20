@@ -644,6 +644,21 @@ fn make_dex_view(vm: &Vm, info: &ovelo_dexrt::DexViewInfo, fonts: &Rc<FontSet>) 
 }
 
 fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) {
+    // OVELO_FLDCMP (cont.9874): per-field instability census — klondike
+    // re-invalidates every view once per traversal; print which field
+    // name fired the change, rate-limited per field.
+    macro_rules! fldhit {
+        ($name:expr) => {
+            if std::env::var_os("OVELO_FLDCMP").is_some() {
+                use std::sync::atomic::{AtomicU64, Ordering};
+                static SEQ: AtomicU64 = AtomicU64::new(0);
+                let n = SEQ.fetch_add(1, Ordering::Relaxed);
+                if n.is_multiple_of(997) {
+                    eprintln!("[fldcmp] h{dh} {} field={}", info.desc, $name);
+                }
+            }
+        };
+    }
     let mut changed = false;
     if dh != 0 {
         g.view_mut().dbgh = dh;
@@ -672,22 +687,27 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
         if v.lp_w != w || v.lp_h != h {
             v.lp_w = w;
             v.lp_h = h;
+            fldhit!("lp_wh");
             changed = true;
         }
         if v.lp_weight != info.lp_weight {
             v.lp_weight = info.lp_weight;
+            fldhit!("lp_weight");
             changed = true;
         }
         if v.lp_margins != info.lp_margins {
             v.lp_margins = info.lp_margins;
+            fldhit!("lp_margins");
             changed = true;
         }
         if v.lp_gravity != info.lp_gravity {
             v.lp_gravity = info.lp_gravity;
+            fldhit!("lp_gravity");
             changed = true;
         }
         if v.alpha != info.alpha {
             v.alpha = info.alpha;
+            fldhit!("alpha");
             changed = true;
         }
         let bg = info.bg_color.map(argb);
@@ -2116,6 +2136,18 @@ impl GuestUi {
     /// pressed state and listener closures survive rebuilds. Skipped
     /// once the guest bound a real `GuestView` as its content view.
     pub fn refresh_dex_tree(&mut self, vm: &mut Vm, activity: u32) -> bool {
+        if std::env::var_os("OVELO_GENCENSUS").is_some() {
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static LAST: AtomicU64 = AtomicU64::new(0);
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            let last = LAST.swap(now, Ordering::Relaxed);
+            if now.saturating_sub(last) >= 2000 {
+                eprintln!("[gencensus] view_gen={} draw_gen={}", vm.view_gen, vm.draw_gen);
+            }
+        }
         // A bound GLSurfaceView.Renderer draws every frame in
         // continuous mode — its output isn't triggered by view-tree
         // changes, so pump it every tick: for materialized dex views

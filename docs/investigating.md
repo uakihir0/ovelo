@@ -2218,6 +2218,28 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9875
+
+BACKTRACE EVIDENCE (dirtydbg-bt): sampled invalidates in settled
+klondike carry three lanes — (a) guest.rs:821 region mirror-compare
+(gravity/scroll/clip/horizontal group sync), (b) guest.rs:3467 the
+custom-ops `recaptured || display_stale` invalidate firing DURING
+materialize recursion (3483 self-recursive), (c) widget.rs:492 —
+Group::invalidate recursively invalidates ALL DESCENDANTS, so any
+single invalidate anywhere amplifies to the whole subtree (explains
+the once-per-view-per-traversal census signature without needing a
+per-view source). fldcmp exonerated update_dex_view field comparisons
+(~2k hits in 4min vs 11.8k/sec needed). The materialize lane (b)
+only runs when the gen gate fails — so the perpetual loop requires
+view_gen/draw_gen bumping CONTINUOUSLY. frame_set is change-guarded;
+bump sites are few (frame_set/invalid_seq/sweep). GENCENSUS probe
+running: per-second gen values + per-callsite bump census will name
+the spinning site. Prime theory: measure-pass (30/s cap) frame
+writes never reach a fixed point in the klondike tree — each pass
+writes changed frames → draw_gen bumps → full re-materialize →
+custom-ops invalidate cascade × recursive-down amplification =
+whole-tree dirty every frame, 55% CPU forever.
+
 ### cont.9873
 
 QUANTITATIVE NARROWDOWN: 2.1M invalidates / 3min ≈ 11.8k/sec, and

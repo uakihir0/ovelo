@@ -237,6 +237,14 @@ impl View {
             let n = N.fetch_add(1, Ordering::Relaxed);
             if n.is_multiple_of(2000) {
                 eprintln!("[dirtydbg] view-invalidate total={n} dbgh={}", self.dbgh);
+                // Capture the caller chain — the perpetual loop's source
+                // is unknown and field-cmp exonerated update_dex_view
+                // (cont.9875). Backtrace frames name the invalidating
+                // call site directly.
+                let bt = std::backtrace::Backtrace::force_capture();
+                let s = format!("{bt}");
+                let frames: Vec<&str> = s.lines().filter(|l| l.contains("ovelo")).take(6).collect();
+                eprintln!("[dirtydbg-bt] {}", frames.join(" | "));
             }
         }
     }

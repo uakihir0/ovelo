@@ -2990,6 +2990,7 @@ pub(crate) fn bump_invalid_seq(vm: &mut Vm, h: u32) {
     let n = pint(vm, h, P_INVALID_SEQ);
     pseudo_set(vm, h, P_INVALID_SEQ, V::I32(n.wrapping_add(1)));
     vm.draw_gen = vm.draw_gen.wrapping_add(1);
+    crate::gen_site_census("invalid_seq");
 }
 
 fn value_references_bitmap(vm: &Vm, v: V, bitmap: u32) -> bool {
@@ -3261,6 +3262,7 @@ fn frame_set_write(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool 
         // (unlock-screen/entry-row stale-collapse family). draw_gen, not
         // view_gen: view_gen would re-trigger the measure pass itself.
         vm.draw_gen = vm.draw_gen.wrapping_add(1);
+        crate::gen_site_census("frame_set");
         let (w, hh) = (r - l, b - t);
         if (w != old_w || hh != old_h)
             && vm.has_dex_virtual(h, "onSizeChanged", &["I", "I", "I", "I"])

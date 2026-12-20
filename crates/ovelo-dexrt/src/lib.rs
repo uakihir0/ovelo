@@ -61103,3 +61103,29 @@ mod aot_invoke_tests {
     }
 
 }
+
+/// OVELO_GENCENSUS per-callsite draw_gen bump census (cont.9876):
+/// prints per-site totals every 2000 bumps so the perpetual-loop
+/// source names itself.
+pub fn gen_site_census(site: &str) {
+    if std::env::var_os("OVELO_GENCENSUS").is_none() {
+        return;
+    }
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::Mutex;
+    use std::collections::HashMap;
+    static TOTAL: AtomicU64 = AtomicU64::new(0);
+    static SITES: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
+    let n = TOTAL.fetch_add(1, Ordering::Relaxed) + 1;
+    {
+        let mut g = SITES.lock().unwrap();
+        let m = g.get_or_insert_with(HashMap::new);
+        *m.entry(site.to_string()).or_insert(0) += 1;
+        if n.is_multiple_of(2000) {
+            let mut v: Vec<(&String, &u64)> = m.iter().collect();
+            v.sort_by_key(|(_, c)| std::cmp::Reverse(**c));
+            let s: Vec<String> = v.iter().take(4).map(|(k, c)| format!("{k}={c}")).collect();
+            eprintln!("[gensite] total={n} {}", s.join(" "));
+        }
+    }
+}
