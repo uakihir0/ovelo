@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9515
+
+nonocross verified (app 305) — another custom-canvas wedge unlock.
+Random-level dialog -> OK -> 10x10 nonogram; cell taps place X marks at
+the tapped cells, timer counts live, undo/redo/save toolbar rendered.
+Evidence: app-nonocross-xmarks-timer-026835ea0.png. klondike remains
+honestly uncounted: its tableau custom view now measures but the game
+compresses cards to a tiny corner cluster — separate layout-math wedge
+(game derives layout from view size in a way that still degenerates).
+
 ### cont.9514
 
 custom-canvas measure wedge FIXED at root + juvavum verified (app 304).
