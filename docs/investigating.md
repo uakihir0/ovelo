@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9683
+
+JERGASCOLOMBIA COUNTED (368): offline Colombian slang dictionary —
+Palabras opens the alphabetical list, tapping a word expands its
+definition inline ("Apuntarse" -> correct definition + usage example
+in Spanish). Navigation + offline content verified. Evidence archived.
+
 ### cont.9682
 
 Blank-screen family is HETEROGENEOUS: manman (legacy MainPagerActivity
