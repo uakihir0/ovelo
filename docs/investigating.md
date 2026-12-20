@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9546
+
+justchess re-diagnosed: menu chain ALIVE via real clicks (Single Player
+-> Black/White dialog -> NEW GAME splash) but the board never loads after
+11+s — board-load wedge, honestly uncounted. Not a webview app.
+
 ### cont.9545
 
 breakthrough verified (app 329) — START -> live run -> collision -> RUN
