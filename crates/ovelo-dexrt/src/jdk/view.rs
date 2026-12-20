@@ -12440,6 +12440,54 @@ pub(crate) fn call(
                     pseudo_set(vm, this, P_MEAS_H, V::I32(resolve_size(112, hspec, true)));
                 }
             }
+            // AOSP base-View default measurement: a leaf custom view that
+            // does not override onMeasure still passes through
+            // View.onMeasure, which calls
+            // setMeasuredDimension(getDefaultSize(...)) — adopting the spec
+            // size under AT_MOST/EXACTLY. The dex dispatch above only fires
+            // when the app OVERRIDES onMeasure, so without this fallback
+            // such views measure 0x0: hit frames degenerate while dex
+            // onDraw still paints at canvas size (juvavum BoardView family).
+            // Scope is deliberately narrow: leaf views whose FIRST framework
+            // ancestor is exactly android.view.View (no widget/layout
+            // semantics in between).
+            if !measuring
+                && !dex_ran
+                && !cache_hit
+                && !memo_hit
+                && !cl_simple
+                && !text_simple
+                && children(vm, this).is_empty()
+            {
+                let cd = class_of(vm, V::Ref(this));
+                if !cd.is_empty() && cd.starts_with('L') {
+                    let mut cur = cd.clone();
+                    let mut first_fw = None;
+                    for _ in 0..32 {
+                        if cur.starts_with("Landroid/") || cur.starts_with("Landroidx/") {
+                            first_fw = Some(cur.clone());
+                            break;
+                        }
+                        match vm.super_desc(&cur) {
+                            Some(s) => cur = s,
+                            None => break,
+                        }
+                    }
+                    if first_fw.as_deref() == Some("Landroid/view/View;") {
+                        let w = resolve_size(0, ws_raw, false).max(0) & 0x00FF_FFFF;
+                        let h = resolve_size(0, hs_raw, false).max(0) & 0x00FF_FFFF;
+                        pseudo_set(vm, this, P_MEAS_W, V::I32(w));
+                        pseudo_set(vm, this, P_MEAS_H, V::I32(h));
+                        pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(1));
+                        pseudo_set(vm, this, P_MEAS_REAL, V::I32(1));
+                        if crate::hotflags().measdbg {
+                            eprintln!(
+                                "[measdbg] baseview-default h{this} {cd} {w}x{h}"
+                            );
+                        }
+                    }
+                }
+            }
             if crate::hotflags().measdbg && dex_ran {
                 let mh = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
                 let desc = crate::jdk::class_of(vm, V::Ref(this));
