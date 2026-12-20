@@ -61172,3 +61172,33 @@ tapview "Rechenen" and raw tile-image coords both produce zero change — same
 wedge family, no further investigation (kids math app).
 
 Mining resumes at line ~314 of regenerated unexplored2.txt (113 candidates left).
+
+## cont.9504 app 299 brainstonz VERIFIED — input-starvation methodology correction
+
+brainstonz (eu.veldsoft.brainstonz) fully verified as app 299: legacy 4x4
+board game with AI opponent. Chain: boot -> splash auto-redirect (Timer) ->
+GameActivity -> tap synthetic action-bar overflow -> options menu popup ->
+tapview "New Game" -> onOptionsItemSelected returns true -> game state
+FIRSTMOVE, "BLACK'S TURN / First Move" rendered -> tile tap hits tile
+ImageView, performClick fires GameActivity$2 listener -> black stone placed
+at tapped tile -> computer opponent (white) places stones via background
+Thread -> "WHITE'S TURN / Place Second Stone" with correct black/white
+stone sprites on the wooden board. Full interactive game loop offline.
+
+CRITICAL METHODOLOGY CORRECTION — input starvation, not input death:
+the post-menu tile tap with a 2.5s gap produced ZERO hit-test output
+(bst2); the same tap with an 8s gap hit and clicked correctly (bst3).
+Cause: after a heavy dex action (menu item click -> newGame -> updateViews
+-> 16x setImageResource), the single main-loop thread is busy in dex for
+many seconds under interpretation; input events injected during that window
+are not lost but massively delayed — probes that capture/exit within a few
+seconds see "input dead" falsely. Every prior verdict based on rapid
+tap sequences after heavy actions is suspect: probes must use generous
+(6-10s) gaps after actions that trigger significant dex work, and negative
+input verdicts need a long-gap control before pinning wedges. The cont.9493
+"fires-but-no-effect" family may partly be this timing artifact — brainstonz
+itself was pinned as fires-but-no-effect and is fully functional.
+
+Also: legacy KEYCODE_MENU path irrelevant — the synthetic legacy actionbar
+overflow button at top-right (x~334,y~28 logical) opens the options popup
+directly; menu item click dispatch to onOptionsItemSelected works end to end.
