@@ -2218,6 +2218,19 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9824
+
+guest.rs reconnaissance: popup roots ARE handled in the rendering/
+orphan-culling lanes (popup_view_roots unions) — so dialogs render;
+the open question is strictly the LAYOUT sweep: which roots the
+recurring measure/layout pass enumerates. measdbg evidence
+(pass-activity=128 content=Some(429) only) says the recurring pass
+walks activity content only. Where the layout pass enumerates roots
+remains the exact read target — grep 'layout-pass frame' emission
+site in view.rs/main.rs and check its root enumeration. All other
+lane evidence is complete; this is the final read before
+implementation.
+
 ### cont.9823
 
 measdbg probe result: layout passes iterate ONLY the activity
