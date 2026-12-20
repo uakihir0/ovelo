@@ -286,6 +286,7 @@ corpus or requiring redesign.
 | CountAway | `com.santiagorodriguez.countaway` | 🟢 | Compose event countdown — compose text fields accept typed input, SAVE persists, day-math exact (1-day countdown shown), cold-boot persistence verified. |
 | Skill App | `com.theskillapp.skillapp` | 🟢 | Skill creation chain — + → form → typed name → SAVE → list reflection; db ground truth row present; cold-boot read-back verified (slow async load ~80s). Minor label-overlap fidelity issues. |
 | Eval (dudeofx) | `dudeofx.eval` | 🟢 | Expression evaluator — typed `2+3*4` → `14.0` exact with operator precedence. |
+| Brainstonz | `eu.veldsoft.brainstonz` | 🟢 | Legacy 4x4 board game vs AI — options-menu New Game chain works, tile taps place black stones, computer opponent answers with white stones on a background thread, turn/move text updates. Post-move dex work is slow (needs multi-second input gaps). |
 
 ## Degraded host paths
 
