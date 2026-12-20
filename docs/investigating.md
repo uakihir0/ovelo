@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9801
+
+Field-trace DECISIVE twist: ConstraintLayout$LayoutParams.width DOES
+receive 0 (match_constraint) — obj=3746 shows width=0 validated
+repeatedly. TypedArray delivery is INNOCENT for at least some views.
+Other LPs read -1 and -2 — the mix is expected across different
+children. This kills hypothesis (b) for the general case and
+redirects the investigation: the measure collapse of the inner
+FragmentContainerView is NOT LP attr loss. SURVIVING HYPOTHESIS:
+the inner FCVs (h4332/h2339) are children of h918 — a
+FragmentContainerView = plain FrameLayout. FrameLayout does NOT
+understand match_constraint: an lp width of 0 inside a FrameLayout
+parent is literal 0px in AOSP too — but in real Android these
+containers work, so their lp must be -1 there. If fragment view
+adoption hands the wrong lp (or the fragment root's own lp is
+wrap_content and the chain collapses content-sized), the FrameLayout
+measures AT_MOST exactly as observed. NEXT: correlate the lp object
+handle to the view handle — the iput for mLayoutParams on the FCV
+itself — and compare with what the fragment root XML declares.
+NOTE also: 123px content width suggests the RecyclerView rows
+measure at their own content width — rows may legitimately be
+wrap_content and the collapse propagates upward through wrap chains.
+
 ### cont.9800
 
 DECISIVE XML evidence: listmaker's activity layout (res/R5.xml) declares
