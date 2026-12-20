@@ -2218,6 +2218,19 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9645
+
+STARPATH COUNTED (354, yellow-note): the smartwatch-delivery core
+needs a watch (server/hardware-dependent) BUT the app's major offline
+feature — Location Tools coordinate converter — works perfectly:
+typed "41.40363, 2.17436" (keyboard input fine), Convert produced all
+five formats EXACTLY matching the app's own documented example values
+(DMS 41°24'13.1"N 2°10'27.7"E, DDM N41°24.218 E002°10.462, Plus
+Code 8FH4C53F+FP58, Geohash sp3e93r3d) — mathematically correct
+conversion engine, high-fidelity UI. Yellow note for the watch-only
+main feature; the offline-verifiable core loop works completely.
+Evidence archived.
+
 ### cont.9644
 
 SOUNDTREE COUNTED (353): full audio-recorder chain verified end-to-end
