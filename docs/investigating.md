@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9538
+
+canvas-menu wedge re-diagnosed: blockbuster (and likely the whole
+asafonov family) is a WebView/HTML5 game — touchdbg shows taps hit
+Landroid/widget/WebView full-frame and forward correctly
+(webview tap forward rel=320,262) but produce no effect. The wedge is
+WebView-input-to-JS, not view hit-testing. chogan onboarding inert to
+tap+swipe (compose pager wedge); carrot Play inert; mobapp.game Play
+highlight-only; accelerace scene frozen. All pinned.
+
 ### cont.9537
 
 twistcubee verified (app 323) — PLAY transition + swipe layer turns
