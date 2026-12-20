@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9706
+
+cc.occm.app: blank white window, no content. Pinned uncounted.
+
+NOTE for lane work: com.aragaer.jtt boot hits repeated
+"[vmlock] depth milestone depth=8192" — unbounded recursive lock
+acquisition during boot; a concrete runtime-defect lead worth
+instrumenting (which method re-enters).
+
 ### cont.9705
 
 com.aragaer.jtt: process exits during boot, no window. Pinned
