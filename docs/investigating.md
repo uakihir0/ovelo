@@ -2218,6 +2218,21 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9555
+
+gita verified (app 336) — chapter list -> chapter 1 full verse text,
+offline. JustQuran pinned again: Surahs click grinds 90s+ at 100% CPU
+without navigating (composition/loading wedge, not input). xw4 pinned:
+dialog chain alive but game creation never completes. Evidence:
+app-gita-chapter1-verses-283efcc54.png.
+
+### cont.9554
+
+xw4 pinned — real clicks open the new-game dialog chain (USE
+DEFAULTS/CONFIGURE radio + Start game) but Start game returns to the
+list with no new game created and board never opens; likely dictionary
+asset loading wedge underneath. Menu/dialog input chain itself is alive.
+
 ### cont.9553
 
 minimalprimitives verified (app 335) — previously pinned as
