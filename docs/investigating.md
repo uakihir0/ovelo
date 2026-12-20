@@ -2218,6 +2218,25 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9821
+
+Lead for next window: view.rs has a SYNTHETIC dialog-button layout
+path `layout_dialog_buttons` gated on P_DIALOG_HAS_BUTTONS (view.rs
+~12709, fired inside the layout arm after group_layout_fallback).
+If listmaker's dialog carries that pseudo flag, the overlap may be
+produced or partially corrected there — read layout_dialog_buttons
+first. If the flag is absent, the dex-executed LinearLayout layout
+is the suspect per cont.9820 (zero measured-dim visibility).
+Either way the measured widths (104px) ARE correct in host state —
+the defect is purely in position assignment. Quick discriminator:
+viewdbg/methdbg whether group_layout_fallback or the dex onLayout
+runs for h8334 (the dialog root LinearLayout) — the dialog root is
+a plain android/widget/LinearLayout (framework skeleton class) so
+group_layout_fallback SHOULD run — but then positions should
+advance correctly... unless the overlap comes from a SECOND writer
+(dex layout pass for a nested button-bar container) overwriting
+positions afterward. Timeline correlation needed.
+
 ### cont.9820
 
 group_layout_fallback read: the host path DOES advance positions
