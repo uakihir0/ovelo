@@ -2218,6 +2218,17 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9523
+
+maze_squirrel verified (app 309) — landscape dpad maze game, taps move
+squirrel, star counter x0->x1. Landscape logical is 640x360 (event_loop
+.rs:294). Evidence: app-maze-squirrel-star-collected-85c5d7218.png.
+pins: piratedice taps+swipes inert (custom compass canvas); mancala
+type echoes but skey-enter consumption unverifiable (blank output);
+shipcaptainandcrew dice IDENTICAL across runs — navigation/player-count
+live but ROLL mechanic unproven, honest not-counted; randomix bottom
+nav live but roulette canvas renders black blobs.
+
 ### cont.9522
 
 gmdice verified (app 308) — RPG dice roller, tapview 1D6/3D20 each fire
