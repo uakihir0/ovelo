@@ -2218,6 +2218,17 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9637
+
+SECUSO sudoku: menu+NEW GAME work, but the game screen shows the
+pinned SECUSO COLLAPSE — the numpad (1-9 + undo) fills the entire
+screen at huge size while the board collapses to nothing (timer
+frozen at 00:00 too). Minesweeper (same family) works fine, so the
+collapse is specific to sudoku's weighted LinearLayout chain — the
+lane fix is the layout-weight resolution defect, not input. Evidence
+archived. Still NOT counted; the SECUSO collapse item stays on the
+per-app lane with this precise shape documented.
+
 ### cont.9636
 
 SECUSO MINESWEEPER COUNTED (350): NEW GAME -> high-fidelity 6x10 board
