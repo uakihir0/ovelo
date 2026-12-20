@@ -2218,6 +2218,10 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9604
+
+amsprung pinned — sparse broken layout, game canvas not rendering.
+
 ### cont.9603
 
 smartcookie pinned — web wrapper, server-dependent.
