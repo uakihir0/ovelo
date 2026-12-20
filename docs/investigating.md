@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9589
+
+dozeoff pinned — beautiful onboarding but core function is Doze-mode
+power-management prevention, inherently Android-system-dependent and
+offline-unverifiable.
+
 ### cont.9588
 
 dozenalclock verified (app 348) — clock ticks live (2;4015 -> 2;4068
