@@ -2218,6 +2218,37 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9854
+
+WEDGE CHAIN COMPLETE: measdbg probe shows ZERO measure calls for
+the entire game content — h526 (tableau RelativeLayout) and all
+cards are NEVER measured, not even once (the 19 measure calls in
+the probe are all menu-activity views). Layout passes fire
+continuously (layout-pass frame2970+) yet never measure. Cause
+chain in guest.rs walk: needs_layout = root_size_changed ||
+frame.is_none() || layout_requested || zero_frame_below. The game
+content's frame is pre-seeded (0,0,360,724 — set by the attach/
+content-frame path), dex never requestLayouts after the initial
+burst, and zero_frame_below fails TWO ways: (a) the 24-redrive
+cap can burn out during the attach flurry before inflation even
+completes, and (b) the scan keys on FRAMES not measurement state —
+the fallback layout pass writes nonzero frames (x=0,mt,45,719
+strips) even for never-measured children, so the scan turns
+negative while measurement has never run. THE FIX (next window):
+add measurement-state awareness to the walk — a subtree root whose
+descendants contain views with P_MEAS_SETDIM unset should re-drive
+measure regardless of frame state (cap it like zero_redrives but
+key the scan on measurement, not frames). Alternatively and more
+AOSP-faithfully: the initial content attach must guarantee one
+full measure pass AFTER inflation completes — investigate why the
+first pass either never ran for h526 or ran before children
+existed without any re-trigger. Also: measure fallback for the
+container never even fired once, so the zero-measure is not a
+spec-computation defect — it is purely a drive-activation defect.
+The correct positions already computed by relative_layout_fallback
+(305,5 etc) prove everything downstream is ready once measurement
+runs.
+
 ### cont.9853
 
 MAJOR: klondike wedge REFRAMED AGAIN with decisive evidence. The
