@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9720
+
+COUNT 379 — me.zakharenka.sudoku: full sudoku loop verified.
+Resume unpauses the game (timer ticks), cell tap + digit 5 enters
+the digit in blue (user-entry color distinct from black givens),
+same-digit highlighting activates across the grid, the numpad
+remaining-count under 5 decrements, and selection highlight is
+visible. Counted as working. Second sudoku app after opensudoku
+that does not suffer the SECUSO-collapse wedge.
+
 ### cont.9719
 
 PIN — io.github.munzzyy.puzzlepress: window opens but stays blank
