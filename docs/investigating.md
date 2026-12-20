@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9708
+
+app.udderance: WebView AAC speech app — instruction content renders
+in the WebView, but in-page links (Freeform Input) do not navigate
+and the core WebSpeech TTS path is unverifiable. Pinned uncounted.
+
 ### cont.9707
 
 COUNT 374 — ca.leradar.app: Quebec student-media news/radio
