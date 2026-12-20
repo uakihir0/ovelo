@@ -2218,6 +2218,24 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9748
+
+LANE RECLASSIFICATION — the "lost key events" wedge is at least
+substantially a STALE TEXT REPAINT wedge, not input loss. KEYDBG on
+deadhash: every typed character reached the model — the final insert
+line shows text="abc/storage/emulated/0/Download/testhash.txt"
+complete with routed=true and correct selection offsets — while the
+on-screen field visibly froze at "abc/storage/emulated/0/Download/".
+The display stopped repainting once the text grew past the field's
+visible width (horizontal-scroll territory). Implications: (1)
+moneytracker/wishday-style focus and typing evidence needs
+re-examination — the model may hold correct text in apps we pinned
+for "dropped keys"; (2) the fix point is EditText repaint
+invalidation when the text width exceeds the clip — likely the
+horizontal scroll offset rendering path for single-line editors.
+farmerbb-style fast-typing drops may still be a separate real
+defect; not yet re-verified.
+
 ### cont.9747
 
 PIN — com.codedead.deadhash: main UI renders (file path field,
