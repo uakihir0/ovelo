@@ -2218,6 +2218,34 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9609
+
+CARD-WEDGE LANE 1 FIX LANDED (40d60db00): bitmap_pixels never consulted
+P_BITMAP_SLOT — host-created BitmapDrawables from resource rasterization
+extracted nothing when drawn via Drawable.draw(canvas). Fixed with
+pseudo-slot fallback lane; verified DRAWDBG now shows
+`Drawable.draw px=66x96` / `px=62x54` extraction successes in
+solitaire_cg (was px=- before). All 3680 tests pass.
+
+CARD-WEDGE LANE 2 (REMAINING, the actual solitaire_cg blocker): the
+game never deals. Evidence: IMGDBG boot shows ZERO canvas.drawBitmap
+calls anywhere in 120K lines; SolitaireView onDraw emits only 6 ops
+(background + TIP text + timer). The Drawable.draw calls observed go to
+OFFSCREEN backing canvases (h226/375-403) — the one-time card-cache
+rendering, which now works post-fix. But the per-frame board blits
+never happen because game state has no dealt cards. Timer ticks, so
+the view/thread is alive — the DEAL chain (initGame/newGame/restore)
+silently dies. NEXT WINDOW:
+1. SolitaireCG deals in onCreate/restore chain — instrument with
+   OVELO_METHDBG='deal\|initGame\|restore\|newGame' or read the dex
+   (methdump example) to find the entry method and trace where it dies.
+2. Suspect: SharedPreferences restore path or a silent exception in the
+   shuffle/deal logic (control-flow throw swallowed).
+3. klondike (tobiasbielefeld) ERROR tiles are a DIFFERENT wedge (app's
+   own error text — asset load failure at a different layer).
+The lane-1 fix should independently help every custom-view app that
+draws resource drawables onto canvases.
+
 ### cont.9608
 
 CARD-WEDGE FORENSIC CHAIN COMPLETE (solitaire_cg, kicker lane 1):
