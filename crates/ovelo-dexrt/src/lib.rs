@@ -10985,9 +10985,17 @@ impl Vm {
                 .unwrap_or(true);
             jdk::view::frame_set(self, h, l, t, r, b);
             jdk::pseudo_set(self, h, jdk::view::P_LAYOUT_PUBLISHED, V::I32(1));
-            if changed {
-                jdk::pseudo_remove(self, h, jdk::view::P_LAYOUT_DONE);
-            }
+            // cont.9877: do NOT remove P_LAYOUT_DONE here. The removal
+            // re-opened the publish gates after every dex layout pass,
+            // and since host measurement can persistently differ from the
+            // dex pass by a few px, the two authorities alternated writes
+            // forever — the settled-klondike perpetual-invalidation loop
+            // (30k frame_set bumps in minutes, 55% CPU). Publication is
+            // provisional: once the dex pass owns the frame it is the
+            // sole authority, and the measurement-aware re-drive
+            // (cont.9855) corrects any early-measurement errors through
+            // the measure/layout cycle itself.
+            let _ = changed;
             self.release_view_posts_for_view(h);
             jdk::view::clear_layout_requested(self, h);
         }

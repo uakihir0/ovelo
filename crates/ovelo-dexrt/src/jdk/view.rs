@@ -3250,6 +3250,32 @@ fn frame_set_write(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool 
                 if par != 0 { class_of(vm, V::Ref(par)) } else { "-".to_string() }
             );
         }
+        // OVELO_FRAMEBT: capture caller chains of ALTERNATING writes —
+        // when a write restores the value-before-last (A->B->A), the
+        // view is in a dual-authority war; the backtrace names one of
+        // the fighters directly. Self-identifying, no handle guessing.
+        // Rate-limited per handle pair so a hot war stays readable.
+        if std::env::var_os("OVELO_FRAMEBT").is_some() {
+            use std::sync::Mutex;
+            use std::collections::HashMap;
+            static HIST: Mutex<Option<HashMap<u32, ((i32,i32,i32,i32),(i32,i32,i32,i32), u64)>>> = Mutex::new(None);
+            let now = (l, t, r, b);
+            let mut g = HIST.lock().unwrap();
+            let m = g.get_or_insert_with(HashMap::new);
+            let e = m.entry(h).or_insert((now, now, 0));
+            if now == e.1 && now != e.0 {
+                // third write closing the A->B->A triangle (e.0=last,
+                // e.1=previous): capture at most 3 times per handle.
+                e.2 += 1;
+                if e.2 <= 3 {
+                    let bt = format!("{}", std::backtrace::Backtrace::force_capture());
+                    let frames: Vec<&str> = bt.lines().filter(|ln| ln.contains("ovelo")).take(8).collect();
+                    eprintln!("[framebt] h{h} {l},{t},{r},{b} prev={:?} {}", e.1, frames.join(" | "));
+                }
+            }
+            e.1 = e.0;
+            e.0 = now;
+        }
         pseudo_set(vm, h, P_LEFT, V::I32(l));
         pseudo_set(vm, h, P_TOP, V::I32(t));
         pseudo_set(vm, h, P_RIGHT, V::I32(r));
@@ -28064,23 +28090,36 @@ pub(crate) fn sync_legacy_action_bar_frames(vm: &mut Vm, decor: u32, w: i32, h: 
             sync_legacy_action_bar_width(vm, activity, w);
         }
     }
+    // The decor lane is the sole layout authority for host-created
+    // chrome — these views never pass through dex layout (their comment
+    // above). Marking them layout-done closes the host frame-publish
+    // lanes (guest.rs lane1/lane2 both gate on view_dex_layout_done):
+    // before this, the publish lanes re-wrote the overflow button with
+    // their own measured height every refresh and the decor lane wrote
+    // it back — a dual-authority war alternating 44/56px at frame rate,
+    // ~150 frame_set bumps/sec from ONE button, which kept draw_gen
+    // spinning and the whole tree re-materializing forever (cont.9878).
     frame_set(vm, decor, 0, 0, w, h);
+    pseudo_set(vm, decor, P_LAYOUT_DONE, V::I32(1));
     for c in children(vm, decor) {
         let V::Ref(ch) = c else { continue };
         match pseudo_get(vm, ch, P_VIEW_ID) {
             Some(V::I32(id)) if id == ANDROID_ID_ACTION_BAR => {
                 frame_set(vm, ch, 0, 0, w, 56);
+                pseudo_set(vm, ch, P_LAYOUT_DONE, V::I32(1));
                 for b in children(vm, ch) {
                     if let V::Ref(bh) = b {
                         if pseudo_get(vm, bh, P_MENU_OVERFLOW_BUTTON).is_some() {
                             let width = pint(vm, bh, P_RIGHT) - pint(vm, bh, P_LEFT);
                             frame_set(vm, bh, w - 4 - width, 6, w - 4, 50);
+                            pseudo_set(vm, bh, P_LAYOUT_DONE, V::I32(1));
                         }
                     }
                 }
             }
             Some(V::I32(id)) if id == ANDROID_ID_CONTENT => {
                 frame_set(vm, ch, 0, 56, w, h);
+                pseudo_set(vm, ch, P_LAYOUT_DONE, V::I32(1));
             }
             _ => {}
         }

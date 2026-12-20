@@ -2218,6 +2218,32 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9877
+
+WAR PARTIES NAMED (framebt alternation capture): the overflow button
+h1078 oscillates between sync_decor_frames (sync_legacy_action_bar_
+frames hard-codes `frame_set(bh, w-4-width, 6, w-4, 50)` — bottom 50)
+and the guest.rs:3022 lane2 host-publish (measured 56 — bottom 62),
+BOTH writing every refresh forever. ~150 alternating bumps/sec from
+this ONE button explains the entire 30k-bump census magnitude. The
+lane1 fix did not converge because lane2's publish gate never closes:
+P_LAYOUT_DONE never gets set for these chrome views (they never pass
+through dex layout BY DESIGN — the decor lane exists exactly because
+of that). Also lane2 published COLLAPSED x=0 host-mirror positions
+for tableau cards (0,285,45,724 sz=45x439 — the host mirror doesn't
+implement RelativeLayout rules) — harmless only because repetitive
+identical writes are gen-silent, but pure poison when they differ.
+FIX LANDED (testing): sync_legacy_action_bar_frames now marks every
+view it writes P_LAYOUT_DONE — the decor lane IS the layout authority
+for host chrome, and both publish lanes gate closed on
+view_dex_layout_done. Plus the two supporting fixes already in the
+tree: lane1 publishes only while dex layout hasn't run (dropped the
+permanent republish clause), and view_set_frame no longer removes
+P_LAYOUT_DONE on publish (the war engine). Remaining question after
+settle-check: whether OTHER lanes war for non-decor views — framebt
+only captured the button (per-handle cap 3), card lanes may hide a
+second war; the gensite census after settle will tell.
+
 ### cont.9876
 
 HOSTPUB=0 A/B — DECISIVE: with both host frame-publish lanes

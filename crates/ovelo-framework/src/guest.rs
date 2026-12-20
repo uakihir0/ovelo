@@ -2783,12 +2783,25 @@ impl GuestUi {
             // against the content frame's real extent.
             let legacy_content_root = vm.activity_content(activity) == Some(h)
                 && legacy_decor;
-            if s.w > 0 && s.h > 0 && (!vm.view_dex_layout_done(h) || vm.view_layout_published(h)) && !legacy_content_root {
+            // cont.9877: the `view_layout_published` clause made host
+            // publication PERMANENT once it fired — dex layout writes and
+            // host republish then fought forever (h1078 oscillating
+            // 44/56px every pass, 30k frame_set bumps, 55% CPU settled).
+            // Publication is provisional by design: once the dex layout
+            // pass owns the frame it is the sole authority. Escape hatch
+            // OVELO_HOSTPUB_REPUBLISH restores the old behavior.
+            let republish = std::env::var_os("OVELO_HOSTPUB_REPUBLISH").is_some();
+            let owns = !vm.view_dex_layout_done(h) || (republish && vm.view_layout_published(h));
+            if s.w > 0 && s.h > 0 && owns && !legacy_content_root
+                && std::env::var("OVELO_HOSTPUB").map(|v| v != "0").unwrap_or(true) {
                 let (pl, pt) = abs_origin(vm, &self.views, vm.dex_parent(h));
                 if std::env::var_os("OVELO_IMGDRAW").is_some()
                     && std::env::var("OVELO_HMEAS").ok().and_then(|v| v.parse::<u32>().ok()) == Some(h)
                 {
                     eprintln!("[hmeas] publish-bridged h{h} inst={:x} measured={}x{}", rc.borrow().view() as *const _ as usize, s.w, s.h);
+                }
+                if std::env::var_os("OVELO_PUBDBG").is_some() {
+                    eprintln!("[pubdbg-L1] h{h} -> {},{},{},{} sz={}x{}", l - pl, t - pt, l - pl + s.w, t - pt + s.h, s.w, s.h);
                 }
                 vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
             }
@@ -2979,7 +2992,13 @@ impl GuestUi {
             // cont.1575-1577) — so keep republishing while dex layout
             // has not run; the host measure converges and the frame
             // tracks it.
-            if !dex_zero && vm.view_dex_layout_done(h) {
+            // cont.9877: dex layout is the final authority once it has
+            // run — even when it leaves a zero frame (GONE/zero-size
+            // content is legitimate). Publishing over a dex-owned frame
+            // re-opens the dual-authority war. The measurement-aware
+            // re-drive corrects measurement-order zeros through the dex
+            // pass itself.
+            if vm.view_dex_layout_done(h) {
                 continue;
             }
             let parent = vm.dex_parent(h);
@@ -2996,7 +3015,12 @@ impl GuestUi {
             } else {
                 (0, 0)
             };
-            vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
+            if std::env::var("OVELO_HOSTPUB").map(|v| v != "0").unwrap_or(true) {
+                if std::env::var_os("OVELO_PUBDBG").is_some() {
+                    eprintln!("[pubdbg-L2] h{h} -> {},{},{},{} sz={}x{} dexdone={}", l - pl, t - pt, l - pl + s.w, t - pt + s.h, s.w, s.h, vm.view_dex_layout_done(h));
+                }
+                vm.view_set_frame(h, l - pl, t - pt, l - pl + s.w, t - pt + s.h);
+            }
         }
         self.drain_pending_layout_params();
         // GL probing is the expensive optional part below. Frame and
