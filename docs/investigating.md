@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9599
+
+spider (org.kknickkk.spider) pinned — not solitaire but an SSH client,
+network-dependent.
+
 ### cont.9598
 
 ical pinned — requires Android Calendar Provider (no calendars found
