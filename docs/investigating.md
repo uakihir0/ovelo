@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9528
+
+naqbu verified (app 314) — keyboard-driven roguelike, type x begins
+game, fresh character + dungeon render. Evidence:
+app-naqbu-dungeon-ganzir-1e8cbd002.png.
+
 ### cont.9527
 
 gravityplay verified (app 313) — taps consume ammo and mutate score,
