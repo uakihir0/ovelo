@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9547
+
+spacetraderclassic verified (app 330) — commander creation with live
+validation, universe generation, System Info screen. Evidence:
+app-spacetrader-systeminfo-stakoron-93317cb16.png.
+
 ### cont.9546
 
 justchess re-diagnosed: menu chain ALIVE via real clicks (Single Player
