@@ -2218,6 +2218,32 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9777
+
+Ordering hypothesis KILLED: LAYOUTDBG ordering shows the anchor
+FrameLayout (0,56,360,780) lays out at log line 38, BEFORE the FAB at
+line 70 — positions exist when the FAB math runs. Also refined the
+semantic understanding: lp.gravity=0 is the DEFAULT for anchored
+children (child top-start at the anchor POINT), so correct FAB
+rendering depends entirely on the anchor POINT coordinates — for
+anchorGravity END|BOTTOM the point is the anchor's bottom-end corner
+in coordinator space. Observed 16,28 = margins-only from a point at
+(0,0) — the anchor rect passed into the math is positioned at the
+ORIGIN despite the anchor being laid out at 0,56 — the matrix mapping
+is verified-running (objects materialize, 675 fetches) yet contributes
+no offset. The remaining precise suspects: (a) the preTranslate input
+values — getLeft/getTop on the anchor inside offsetDescendantMatrix
+read pseudo keys which frame_set writes — but intermediate PARENT
+scrolls/parent chain: if getParent returns a host-mirror parent object
+rather than the dex parent the recursion may walk a wrong chain;
+(b) the matrix values never make it into mapRect because preTranslate
+writes pseudo keys keyed on the matrix object while mapRect reads them
+— same mechanism, should be consistent. DECISIVE FINAL PROBE (one
+cycle, prescribed): instrument the preTranslate arm in gfx.rs matrix
+dispatch to eprintln x,y values when OVELO_RECTDBG set, plus print the
+mat_rectf_edges result inside mapRect — one boot of minimalist shows
+the exact numbers flowing and closes the case.
+
 ### cont.9776
 
 mat_rectf_write pseudo-fallback fix pushed (correct hardening: canon
