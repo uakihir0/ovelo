@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9697
+
+com.atr.hiit: blank white window, no content. Pinned uncounted.
+
+Mining hit rate is dropping (most remaining unprobed apps are in the
+blank-screen or server-dependent families). Pivoting to lane-level
+work: the ViewPager/fragment adapter-row materialization lane (cf.
+closed-unmerged PR #161) — highest expected unlock count per fix.
+
 ### cont.9696
 
 com.app.dailylog: welcome screen renders (CREATE FILE / SELECT FILE),
