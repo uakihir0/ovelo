@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9596
+
+tobiasbielefeld.solitaire pinned — HIGH-VALUE forensic: menu grid
+renders with correct layout but EVERY tile label shows literal "ERROR"
+text (string-resource resolution wedge in this app's resource table),
+and tapping a tile kills the window (crash). The ERROR-string family is
+worth a runtime investigation lane — strings exist in the apk but
+resolve to the error fallback.
+
 ### cont.9595
 
 dib2calc pinned (blank).
