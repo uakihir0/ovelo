@@ -2218,6 +2218,20 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9857
+
+Cascade geometry VERIFIED correct per XML: the dumpview frames match
+the marginRight ladder exactly — h534 right edge at 305 (margin 55px
+= 0x3701 ladder step), h548 right edge at 95 (margin 265px = 0x10901).
+Seven columns at 50px spacing span the full width as designed; the
+"compressed" look in the screenshot is the runtime-wide density-1px
+rendering caveat (everything smaller than a real phone at density
+2-3), not a klondike layout defect. The klondike structural wedge is
+CLOSED: rules parse, positions compute, measurement now runs, cards
+render with real faces. Count decision rests on interaction testing
+(card drag/drop) — deferred to the next window along with the other
+veldsoft family titles (19+ share this layout machinery).
+
 ### cont.9856
 
 Regression check PASSED for the measurement-aware re-drive: listmaker
