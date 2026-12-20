@@ -2218,6 +2218,21 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9807
+
+Kicker items: regression test for the default_lp fix landed +
+pushed (cont.9805). Blast-radius: simpleaccounting ledger renders
+(header row + FAB, right-edge overflow caveat). listmaker dynamic-
+insert round-trip probe: input script produced ZERO injection —
+no tapview/inject evidence in log at all, script did not fire in
+this build/boot timing (script clock vs slow cold boot mismatch
+suspect; needs longer leading delays or a readiness gate). The
+in-session-vs-restart rendering question therefore remains OPEN.
+minimalist click on item row enters SELECTION mode (toolbar with
+batch ops appears) — the app may not expose an edit flow at all
+(its name is minimalist); the edit round-trip kicker item may be
+inapplicable, core function (add/list/select/persist) is verified.
+
 ### cont.9806
 
 Blast-radius sweep after the default_lp fix: simpleaccounting (was
