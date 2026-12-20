@@ -2218,6 +2218,17 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9751
+
+PIN — com.emmanuelmess.tictactoe: libGDX AndroidLauncher crashes
+with a null-PC SEGV before any window (mach-exc type=1 code=(0x1,0x0)
+pc=0x0) — native lane, same family as other libGDX/ARM-native boot
+crashes. Uncounted. Also: PR #1056 (preapproval broadcast, parallel
+session) left open — CI red and review correctly notes the verdict
+must go to the passed IntentSender, not the session broadcast; main
+still has the no-op. PR #822 is a diagnostic probe PR. PRs #35/#23
+already merged historically (kicker item verified complete).
+
 ### cont.9750
 
 LANE ROOT-CAUSE — the focus-transition wedge is a MEASURE/LAYOUT
