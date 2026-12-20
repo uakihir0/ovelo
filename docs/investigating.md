@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9691
+
+COUNT 371 — com.apps.adrcotfas.goodtime: pomodoro timer. One tap on
+the time display starts the session; 25:00 ticks down accurately
+(24:52 observed after the elapsed span), a stop control appears, and
+the completed-sessions counter is visible. Rendering is the clean dark
+Material timer UI. Counted as working.
+
 ### cont.9690
 
 ch.logixisland.anuto: tower-defense game reaches IN-GAME state with
