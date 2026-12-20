@@ -2218,6 +2218,32 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9631
+
+LANE 2 frame-clock check: postFrameCallback pushes into the GLOBAL
+vm.frame_callbacks queue with a floor delay — not per-composition —
+so dialog composers' frame callbacks pump through the same lane as
+the main one; the naive frame-clock theory weakens. REFINED THEORY:
+compose PointerInputEventProcessor dispatches events SYNCHRONOUSLY
+inside dispatchTouchEvent and suspending handlers resume inline via
+AndroidUiDispatcher — coroutine-frame-clock is NOT required for the
+tap itself. The failure must then be in the synchronous hit
+resolution: either (a) the event coordinates compose sees are wrong
+for the INNER AndroidComposeView — ovelo rewrites coords relative to
+the hit TARGET (Lt7 wrapper), but if the actual AndroidComposeView
+sits at a nonzero offset INSIDE that wrapper, compose hit-tests at
+wrong positions (rows missed by exactly that inner offset); or (b)
+the LayoutNode positions inside dialog subcompositions are wrong
+(e.g. the sheet content measured against wrong constraints — the
+compose side still believes the sheet is small/centered while the
+host frame is full-window). NEXT WINDOW discriminator: in TOUCHDBG,
+log the INNER compose-view offset within Lt7 — dump the child chain
+frames below the hit target. If the inner compose view sits at
+nonzero offset, the per-hop coordinate rewrite is confirmed broken
+for compose dialogs: events must be re-translated as they pass
+through the actual compose view, exactly like AOSP's per-level
+transform.
+
 ### cont.9630
 
 LANE 2 INPUT VERDICT (deepanjanxyz TOUCHDBG): input delivery into
