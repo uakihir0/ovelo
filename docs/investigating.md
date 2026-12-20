@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9541
+
+blockbuster verified (app 325) — full breakout loop: Start -> live
+gameplay (score 2 on block hits) -> game over with high score + New game.
+Real-click verification. NOTE: scripted taps into landscape WebViews
+still unreliable (portrait counting worked) — coordinate mapping for
+landscape logical space needs follow-up. Evidence:
+app-blockbuster-gameover-highscore-61c48fb47.png.
+
 ### cont.9540
 
 WebView tap-forward FIXED (runtime): two compounding defects — (1) the
