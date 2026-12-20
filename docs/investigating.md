@@ -2218,6 +2218,24 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9649
+
+RAPIDSPLIT COUNTED (355): full chain verified — 3-step onboarding
+(language/theme/currency dialogs all rendering with correct compose
+surfaces, Next/Back advancing), main trips screen, Load sample trip
+-> the Soča trip editor (dates, description, legs/currencies tabs,
+bottom nav), and the Summary tab computes the settlement engine:
+total cost €1,966.70 across 13 participants / 4 drivers / 2,516 km,
+"Who pays whom" list with exact per-person settlements (Adrian M. ->
+Steve F. €199.45 etc), Pay buttons, Share-as-PDF. High-fidelity
+compose UI throughout. Evidence archived.
+
+### cont.9648
+
+app.snapfade: screenshot-manager needing system capture permission +
+display-over-apps — core function is system-API-dependent, not
+verifiable in ovelo. Setup UI renders. Skipped.
+
 ### cont.9647
 
 app.palimpsest: hard SEGV in libsystem_malloc during boot — native
