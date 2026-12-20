@@ -7482,6 +7482,9 @@ pub(crate) fn call(
             Some(None)
         }
         "onClick" if pseudo_get(vm, this, P_POPUP_OWNER).is_some() => {
+            if crate::hotflags().touchdbg {
+                eprintln!("[touchdbg] popuprow-onclick-enter h{this}");
+            }
             let popup = match pseudo_get(vm, this, P_POPUP_OWNER) {
                 Some(V::Ref(h)) => h,
                 _ => 0,
