@@ -22556,6 +22556,75 @@ impl Vm {
     }
 
     fn exec_frame_inner_impl(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
+        // OVELO_TIMEMETHODS (cont.9862): inclusive wall-time histogram per
+        // method — the count-based OVELO_TOPMETHODS profile cannot see
+        // one-shot giant frames (klondike GameActivity.onCreate) whose
+        // single execution dominates boot. Dumps top-45 by inclusive ns
+        // at doubling frame-count intervals.
+        struct TimeGuard {
+            midx: GIdx,
+            desc: String,
+            t0: std::time::Instant,
+            active: bool,
+        }
+        impl Drop for TimeGuard {
+            fn drop(&mut self) {
+                if !self.active {
+                    return;
+                }
+                let ns = self.t0.elapsed().as_nanos() as u64;
+                thread_local! {
+                    static TNS: std::cell::RefCell<std::collections::HashMap<GIdx, u64>> = std::cell::RefCell::new(std::collections::HashMap::new());
+                    static TFRAMES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+                    static TNEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(50_000) };
+                    static TNAMES: std::cell::RefCell<std::collections::HashMap<GIdx, String>> = std::cell::RefCell::new(std::collections::HashMap::new());
+                }
+                let midx = self.midx;
+                let dump = TNS.with(|m| {
+                    *m.borrow_mut().entry(midx).or_insert(0) += ns;
+                    if !self.desc.is_empty() {
+                        TNAMES.with(|nm| {
+                            nm.borrow_mut().entry(midx).or_insert_with(|| self.desc.clone());
+                        });
+                    }
+                    TFRAMES.with(|f| {
+                        let n = f.get() + 1;
+                        f.set(n);
+                        if n >= TNEXT.with(|d| d.get()) {
+                            TNEXT.with(|d| d.set(d.get() * 2));
+                            true
+                        } else {
+                            false
+                        }
+                    })
+                });
+                if dump {
+                    let top: Vec<(GIdx, u64)> = TNS.with(|m| {
+                        let mut v: Vec<(GIdx, u64)> =
+                            m.borrow().iter().map(|(k, x)| (*k, *x)).collect();
+                        v.sort_by_key(|(_, x)| std::cmp::Reverse(*x));
+                        v.into_iter().take(45).collect()
+                    });
+                    eprintln!("[timemethods] inclusive-ns top:");
+                    for (m, x) in &top {
+                        let nm = TNAMES.with(|nm| nm.borrow().get(m).cloned().unwrap_or_default());
+                        eprintln!("  {:>13} {}", x, nm);
+                    }
+                    // Names resolved in the second pass below — the guard
+                    // has no Vm access, so a sibling thread dumps names
+                    // on process exit; for live reading, midx pairs with
+                    // the OVELO_TOPMETHODS count dump.
+                }
+            }
+        }
+        static TM_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let tm_active = *TM_ON.get_or_init(|| std::env::var_os("OVELO_TIMEMETHODS").is_some());
+        let _time_guard = TimeGuard {
+            midx: loc.midx,
+            desc: if tm_active { self.describe_method(loc.midx).to_string() } else { String::new() },
+            t0: std::time::Instant::now(),
+            active: tm_active,
+        };
         static XDBG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
         if let Some(f) = XDBG.get_or_init(|| std::env::var("OVELO_EXDBG").ok()) {
             let eff = self.describe_method(loc.midx);
