@@ -3445,6 +3445,40 @@ fn jtime_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
                 HostState::Millis(ms + (day - 1) * 86_400_000),
             )))
         }
+        ("Ljava/time/YearMonth;", "atEndOfMonth") => {
+            let ms = millis_of(vm, args.first().copied().unwrap_or(V::I64(0)));
+            let (y, m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            Some(Some(host(
+                vm,
+                "Ljava/time/LocalDate;",
+                HostState::Millis(civil_ms(y, m, 1) + (dim(y, m) - 1) * 86_400_000),
+            )))
+        }
+        ("Ljava/time/YearMonth;", "format") => Some(Some(jstr(
+            vm,
+            &format_temporal(vm, args.get(1).copied().unwrap_or(V::Ref(0)), args[0]),
+        ))),
+        ("Ljava/time/YearMonth;", "from") => {
+            // static from(TemporalAccessor): host-backed temporals carry
+            // epoch millis — the year/month fields are pure civil math on
+            // them. Anything else falls through unresolved rather than
+            // fabricating January 1970.
+            let acc = args.first().copied().unwrap_or(V::Ref(0));
+            let backed = matches!(
+                acc,
+                V::Ref(h) if matches!(vm.heap.get(h), Some(Obj::Host { state: HostState::Millis(_), .. }))
+            );
+            if !backed {
+                return Ok(None);
+            }
+            let ms = millis_of(vm, acc);
+            let (y, m, _d) = civil_from_days(ms.div_euclid(86_400_000));
+            Some(Some(host(
+                vm,
+                class,
+                HostState::Millis(civil_ms(y, m, 1)),
+            )))
+        }
         // OffsetTime — local time plus fixed zone offset. Time-of-day
         // rides in HostState::Millis (millis-of-day, the LocalTime
         // representation); the offset seconds live in the P_META pseudo.
@@ -5826,8 +5860,23 @@ fn localdate_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                     Some(Some(host(vm, "Ljava/time/LocalDate;", HostState::Millis(ms2))))
                 }
                 None => {
-                    // Unknown adjuster: identity is wrong but non-crashing;
-                    // better to leave unresolved so the census surfaces it.
+                    // Unknown adjuster — the AOSP contract delegates to
+                    // the adjuster's own adjustInto(temporal). Dex-implemented
+                    // adjusters (app/library lambdas, compose calendar
+                    // adjusters) carry that method; invoking it is exact
+                    // semantics, not an approximation. Host-tagged adjusters
+                    // never reach here (they matched above), and adjusters
+                    // without a dex override fall through unresolved.
+                    if let V::Ref(ah) = adj {
+                        if ah != 0 && vm.has_dex_virtual(ah, "adjustInto", &["Ljava/time/temporal/Temporal;"]) {
+                            let this_v = args.first().copied().unwrap_or(V::Ref(0));
+                            if let Ok(Some(out)) =
+                                vm.call_virtual(ah, "adjustInto", &[this_v])
+                            {
+                                return Ok(Some(Some(out)));
+                            }
+                        }
+                    }
                     return Ok(None);
                 }
             }
@@ -9394,6 +9443,56 @@ mod year_month_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(i32v(v), 1, "month rollover"),
             other => panic!("getMonthValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
         }
+    }
+
+    /// atEndOfMonth is leap-aware civil math; from() extracts year/month
+    /// off a host-backed temporal.
+    #[test]
+    fn probe_yearmonth_end_and_from() {
+        let mut vm = avm();
+        let feb24 = match crate::jdk::call(&mut vm, YM, "of", "(II)Ljava/time/YearMonth;", &[V::I32(2024), V::I32(2)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let end = match crate::jdk::call(&mut vm, YM, "atEndOfMonth", "()Ljava/time/LocalDate;", &[feb24]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("atEndOfMonth unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "getDayOfMonth", "()I", &[end]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 29, "leap feb ends 29"),
+            other => panic!("getDayOfMonth unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        let feb23 = match crate::jdk::call(&mut vm, YM, "of", "(II)Ljava/time/YearMonth;", &[V::I32(2023), V::I32(2)]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("of unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let end2 = match crate::jdk::call(&mut vm, YM, "atEndOfMonth", "()Ljava/time/LocalDate;", &[feb23]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("atEndOfMonth unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "getDayOfMonth", "()I", &[end2]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 28, "plain feb ends 28"),
+            other => panic!("getDayOfMonth unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // from(host temporal) round-trips the year/month
+        let back = match crate::jdk::call(&mut vm, YM, "from", "(Ljava/time/temporal/TemporalAccessor;)Ljava/time/YearMonth;", &[end]) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("from unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        match crate::jdk::call(&mut vm, YM, "getYear", "()I", &[back]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2024, "from year"),
+            other => panic!("getYear unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        match crate::jdk::call(&mut vm, YM, "getMonthValue", "()I", &[back]) {
+            Ok(Some(Some(v))) => assert_eq!(i32v(v), 2, "from month"),
+            other => panic!("getMonthValue unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        }
+        // null/absent accessor must NOT fabricate January 1970
+        assert!(
+            crate::jdk::call(&mut vm, YM, "from", "(Ljava/time/temporal/TemporalAccessor;)Ljava/time/YearMonth;", &[V::Ref(0)]).is_err()
+                || matches!(crate::jdk::call(&mut vm, YM, "from", "(Ljava/time/temporal/TemporalAccessor;)Ljava/time/YearMonth;", &[V::Ref(0)]), Ok(None)),
+            "null accessor falls unresolved"
+        );
     }
 }
 
