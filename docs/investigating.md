@@ -2218,6 +2218,30 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9813
+
+BREAKTHROUGH — the FAB wedge is NOT hit delivery. TOUCHDBG on the
+scripted tap at (316,736): hit-scan correctly resolves
+h4535 FloatingActionButton FIRST in z-order (its frame 280,700,
+336,756 — inside the full-width 0,56,360,780 content chain, the
+measure fix confirmed live), both down and up dispatch to it,
+dex onTouchEvent fires, base-ote reports listener=4818 down=4535
+within=true. Hit delivery is PERFECT end-to-end. Yet no dialog
+opens. The wedge is strictly downstream: either (a) the dex
+OnClickListener registration never reached the host view object
+(setOnClickListener interception gap), (b) performClick doesn't
+fire on the up-event path in the runtime's base onTouchEvent
+emulation, or (c) performClick fires but the dex listener
+invocation fails silently. listener=4818 is the TOUCH listener
+pseudo-slot, not evidence of a click listener. NEXT WINDOW: trace
+the action=1 -> performClick -> mOnClickListener chain in view.rs
+for h4535; check whether listmaker's dex setOnClickListener call
+was intercepted at boot (grep boot log for the listener
+registration). This is a small, precise surface — the same wedge
+likely explains multiple dead-button apps (scorehub confirm,
+nexnote rows, aisleron expansion all showed correct hit delivery
+with no effect).
+
 ### cont.9812
 
 Scripted-input verdict: NOT a tooling defect — INPUTDBG proves the
