@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9536
+
+eidetic verified (app 322) — taps advance digit rounds, lives hearts
+tracked. Evidence: app-eidetic-new-digits-1f7e53e3a.png. counting pinned
+(Play inert).
+
 ### cont.9535
 
 enchantedfortress verified (app 321) — full turn loop, stats advance
