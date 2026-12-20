@@ -2218,6 +2218,37 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9514
+
+custom-canvas measure wedge FIXED at root + juvavum verified (app 304).
+
+Root cause (commit 52d75145a): a leaf custom view that does not override
+onMeasure never passed through any equivalent of AOSP View.onMeasure —
+the measure arm's dex dispatch only fires for OVERRIDING classes, so
+direct-View-subclass leaves measured 0x0. Hit frames degenerated while
+dex onDraw painted at canvas size: the exact draw/hit mismatch pinned in
+cont.9507/9508. Fix: walk the dex superclass chain to the first framework
+ancestor; when it is exactly Landroid/view/View;, apply the getDefaultSize
+measurement (resolve_size with resolve=false — AT_MOST/EXACTLY adopt the
+spec size). Deliberately narrow scope: widgets/layouts carry their own
+framework measure semantics and are untouched. GOTCHA found en route:
+P_MEAS_SETDIM is a sticky cross-pass flag (only reset inside the
+dex-dispatch path), so it cannot gate non-dex fallback measurement —
+the final fix does not consult it.
+
+In-app verification (juvavum): BoardView now measures 350x714, hit-test
+reaches it (touchdbg hits line shows h297[i]), taps place tiles at the
+tapped cell, CONFIRM MOVE evaluates through the rule engine — an
+"Invalid move / Please try again" dialog surfaces for illegal
+placements. NEW GAME resets the board. Rendering faithful (wooden table,
+grid, piece colors). Evidence: app-juvavum-tile-placed-52d75145a.png,
+app-juvavum-invalidmove-dialog-52d75145a.png. cargo test -p ovelo-dexrt
+3680 passed 0 failed.
+
+Wedge family now open for re-verification: klondike (tableau custom
+view), nonocross, sakuro, and every custom-canvas game previously pinned
+under the degenerate-frame wedge.
+
 ### cont.739 — extends_named memoized (test 355)
 Post-scan-fix profiles (kp745 sample) showed the remaining construction
 marathon dominated by `invoke_inner`/`step` (genuine interpretation) plus
