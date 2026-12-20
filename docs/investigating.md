@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9754
+
+COUNT 385 — com.fredhappyface.brainf: brainfuck interpreter verified
+executing real programs. Cleared the pre-filled instructional text
+(batched backspaces), typed `++++++++[>++++++++<-]>+.` (8*8+1=65)
+into the code editor, RUN PROGRAM produced exactly `A` (chr 65) in
+the Output Text area — loop semantics, memory tape, and output
+correct end-to-end. Evidence
+docs/app-screenshots/app-brainf-output-A-<hash>.png
+
 ### cont.9753
 
 COUNT 384 — com.git.amarradi.leafpad: complete note lifecycle
