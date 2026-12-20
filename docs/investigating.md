@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9667
+
+arbeitszeiterfassung2: setup wizard fully navigable (6+ steps,
+dialogs dismiss correctly) BUT wizard pages overflow horizontally
+(text clipped both sides, overlapping labels) and the main screen
+after FINISH is blank — core time-tracking never renders. NOT counted.
+
 ### cont.9666
 
 YEEMP COUNTED (363): timestamped event-queue tracker interactive —
