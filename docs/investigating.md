@@ -2218,6 +2218,27 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9789
+
+ITEM-MATERIALIZATION LANE — decisive narrowing (listmaker METHDBG).
+The entire dex chain is PROVEN working: MainListFragment.addListItem
+-> Room MainItemDao_Impl.insert -> EntityInsertionAdapter.insert ->
+InvalidationTracker.refreshVersionsAsync -> ObserverWrapper.
+notifyByTableInvalidStatus -> MainAdapter.notifyDataSetChanged ->
+AdapterDataObservable.notifyChanged AND notifyItemRangeInserted all
+fire with correct receivers. Persistence verified (items reappear on
+restart, correctly rendered). Therefore the wedge is downstream of
+AdapterDataObservable.notifyItemRangeInserted: either (a) androidx
+RecyclerView's observer-processing / requestLayout posting is dropped
+(posted-runnable/async pumping lane overlap), or (b) the host frame
+scheduler does not re-run dex measure/onLayout on the RecyclerView
+even though mark_layout_requested fires and gen bumps, or (c) the
+layout re-runs but row materialization for the new index fails
+(getItemCount still stale in the host read-path). Probe next: METHDBG
+filter "requestLayout,dispatchLayout,onMeasure,onLayout,getItemCount"
+in a live add session, watching whether getItemCount is re-read and
+dex layout re-runs. listmaker is one fix away from counting.
+
 ### cont.9788
 
 Mining round pins — and a STRONG lane signal. scorehub: rich boot
