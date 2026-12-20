@@ -2218,6 +2218,34 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9774
+
+Toolbar EXISTS in the tree (h1400 laid out 0,0,360,56 167x per boot) —
+inflation is innocent. The NPE cascade pattern refined: mo4772b invoked
+at least 5x, each invocation dying at a LATER offset (+0012 then +0035,
++0047, +00ad, +00bd) — progressive resolution across invocations, i.e.
+the fields ARE being populated over time but each invocation starts
+before the tree/lookups are ready. This is a BOOT-ORDERING/TIMING lane
+or a findViewById-miss lane: the app's view lookups return null during
+the critical early invocations. TWO discriminating possibilities:
+(a) findViewById misses because the ID never lands on inflated views
+    (id attr lane — remember TypedArray Map-backed resolution fix in
+    cont.9764 covered styleable attrs but android:id is read through a
+    DIFFERENT path in the inflater!) — VERIFY: check P_VIEW_ID on h1400
+    (VIEWDBG or add to an existing dump).
+(b) lookup timing: the invocations happen before the toolbar subtree
+    is attached — a boot-ordering artifact that eventually resolves;
+    then the FAB wedge is unrelated to these NPEs and the matrix-path
+    investigation (cont.9772: why the coordinator math never reaches
+    RectF) is still the live question.
+Given the progressive-resolution pattern (a) is more likely structural:
+android:id resolution for inflated views — a GENERAL lane hitting every
+app that looks views up by id after inflation (i.e. nearly all of them).
+NEXT PROBE: grep viewtree dump for h1400's id value vs the app's
+R.id.toolbar constant (findable in the dex/arsc). If id is zero or
+mismatched → the id-inflation lane is the fix that unlocks the FAB
+family AND likely many other apps' findViewById-dependent wiring.
+
 ### cont.9773
 
 INVESTIGATION REDIRECT — TRACE_THROW on minimalist reveals an upstream
