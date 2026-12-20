@@ -2218,6 +2218,19 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9643
+
+MATRIXRAIN COUNTED (352, yellow-note): live matrix-rain animation
+runs beautifully (katakana columns falling, real-time canvas), and
+the customization chain is fully interactive end-to-end: main ->
+Customization Settings (color palette, glyph-size/cascade-speed
+sliders, effect toggles all rendered high fidelity) -> picked red ->
+Apply Settings -> the rain turned RED. The core user loop (customize
++ live preview) is verified. Caveat: the literal "Set Live Wallpaper"
+function is a system wallpaper service not meaningfully testable in
+ovelo, hence the yellow note — but everything the user can do inside
+the app works. Evidence archived (green default + red applied).
+
 ### cont.9642
 
 opendrummer: main screen renders (SELECT A STYLE FROM THE MENU) and
