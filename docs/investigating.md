@@ -2218,6 +2218,14 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9713
+
+COUNT 375 — crypto.o0o0o0o0o.games.blackjack: full hand cycle
+verified — Place Bet deals real rendered cards (dealer A-of-clubs,
+player 9+K), Stand triggers the dealer draw (second dealer card
+appears), and the round resolves back to the betting state. Card
+graphics render correctly with suits/faces. Counted as working.
+
 ### cont.9712
 
 de.mwvb.blockpuzzle: menu chain works deep — animated starfield menu,
