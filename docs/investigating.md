@@ -61151,3 +61151,24 @@ cont.9500 — anno1404warenrechner FAB forensics: SECOND clean instance of the f
 cont.9501 — dex defect FIXED: AssetManager.openFd/openNonAssetFd returned bare ParcelFileDescriptor but AOSP returns AssetFileDescriptor; antimine's START onClick died on check-cast ClassCastException (audio asset load). One-line type fix in android.rs:26440 — AssetFileDescriptor machinery (init/createInputStream/getParcelFileDescriptor/getLength) already existed. After fix: START navigates to game screen, tutorial dialog renders. Board currently stuck at 'LOADING…' (level gen slow under interpretation or coroutine wedge — investigating). tests 3679+1 pass. VM suspended mid-session (dead_box) — /tmp wiped, harness rebuilt, unexplored2.txt regenerated (427 candidates from 2389 store pkgs).
 
 cont.9502 — antimine post-fix status: START onClick now executes fully (audio ClassCastException gone — openFd fix confirmed live), tutorial dialog dismisses, but the board sits at 'LOADING…' even 60+s — level generation never completes (coroutine-dispatch wedge family). NOT countable yet. The openFd fix is a platform-level unblock for every app that loads assets via openFd (audio, fonts, level data). antimine toolbar/board-frame renders with minor red-stripe artifacts.
+
+## cont.9503 arkitekturo fires-but-no-effect; zahlenschatzjagd wedged
+
+arkitekturo (cathedral architecture viewer): stunning high-fidelity render —
+full Gothic cathedral maquette, navigation bar with 4 tabs, Couper/Parties/
+Recentrer chips, Entrer button. Input reaches the correct view: TOUCHDBG shows
+tap on "Articles" tab hits obfuscated custom view Lt9; at logical coords,
+dex dispatchTouchEvent fires for BOTH down and up actions — yet zero visual
+change, no onclick, no navigation (cont.9503 captures). Same for Entrer and
+Parties chips. Fires-but-no-effect family (same shape as brainstonz/anno1404):
+framework hit resolution is correct, dex dispatch runs, downstream mutation
+invisible. The obfuscated receiver chain (Lrq/Lp4/Lt9/Ll22 — all custom classes,
+no compose root visible) suggests a custom-rendered UI toolkit. PIN for lanes:
+dispatchTouchEvent returns but never produces performClick or state mutation —
+trace what Lt9.dispatchTouchEvent does internally.
+
+zahlenschatzjagd: parchment menu with 4 image tiles renders beautifully but
+tapview "Rechenen" and raw tile-image coords both produce zero change — same
+wedge family, no further investigation (kids math app).
+
+Mining resumes at line ~314 of regenerated unexplored2.txt (113 candidates left).
