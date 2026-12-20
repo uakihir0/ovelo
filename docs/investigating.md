@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9735
+
+PIN — com.agateau.catgenerator: black screen. libGDX-family GL
+wedge. Uncounted.
+
 ### cont.9734
 
 COUNT 381 — ca.rmen.nounours: interactive teddy-bear toy. The bear
