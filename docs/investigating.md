@@ -2218,6 +2218,30 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9802
+
+Structural decode of the nested FragmentContainerViews — NO synthesis
+anomaly: listmaker's XML chain is fully correct everywhere (activity:
+FCV navhost 0dp+parent constraints; fragment res/-O.xml: root
+ConstraintLayout -1/-1, RecyclerView -1/-1, FAB -2/-2 anchored
+bottom-end). The nesting is genuine AOSP structure: h918 (the XML
+nav host) hosts NavHostFragment whose onCreateView returns its OWN
+FragmentContainerView — THAT is h4332/h2339 — which in turn hosts
+the destination fragment's ConstraintLayout. In real androidx
+NavHostFragment.onCreateView constructs the inner FCV
+programmatically and the FragmentNavigator adds fragment views to
+it; the inner container ends up MATCH_PARENT through the fragment
+add transaction. The 123x141 collapse therefore localizes to ONE of:
+(a) the inner FCV never gets its match_parent LP because its
+programmatic construction hits ovelo's FCV-constructor special
+casing (view.rs:15158 — "FragmentContainerView's public constructors
+throw UOE by design") and the LP setup dies with it, or (b) the
+FragmentNavigator's addView transaction passes the fragment view
+with no/wrap LP. NEXT PROBE: trace the inner FCV's construction —
+does NavHostFragment.onCreateView even execute (METHDBG filter
+onCreateView), and what LP object/width is set on the inner
+container right after.
+
 ### cont.9801
 
 Field-trace DECISIVE twist: ConstraintLayout$LayoutParams.width DOES
