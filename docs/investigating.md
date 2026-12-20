@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9561
+
+mentalmath pinned — config screen renders but operator icon labels are
+missing (blank white circles, asset/vector fidelity) and Start never
+fires.
+
 ### cont.9560
 
 nexnote re-probed with real clicks — FAB speed-dial expands, template
