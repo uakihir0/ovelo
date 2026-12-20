@@ -22149,9 +22149,17 @@ pub(crate) fn default_lp(vm: &mut Vm, parent: u32) -> V {
     let lp = lp_class_for(vm, parent);
     let h = vm.alloc_host(&lp, HostState::Empty);
     let parent_desc = class_of(vm, V::Ref(parent));
-    let (width, height) = if parent_desc.contains("FrameLayout") {
+    let (width, height) = if parent_desc.contains("FrameLayout")
+        || vm.extends_named(&parent_desc, "FrameLayout")
+    {
         // FrameLayout overrides ViewGroup's wrap-content default: children
-        // added programmatically without params fill the frame.
+        // added programmatically without params fill the frame. The
+        // extends check is load-bearing: FragmentContainerView IS a
+        // FrameLayout by inheritance but its name doesn't contain the
+        // string, so nav-hosted fragment views (added LP-less by the
+        // FragmentNavigator transaction) fell to wrap/wrap and the whole
+        // fragment content tree measured AT_MOST/content-sized — the
+        // listmaker 123x141 collapse (cont.9797-9802).
         (-1, -1)
     } else if parent_desc.contains("LinearLayout") && linear_vertical(vm, parent) {
         (-1, -2)

@@ -2218,6 +2218,28 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9803
+
+ROOT CAUSE LANDED: the listmaker measure collapse was
+`default_lp`'s name-based FrameLayout check —
+`parent_desc.contains("FrameLayout")` — missing FragmentContainerView
+(FrameLayout by INHERITANCE, name does not contain the string).
+Nav-hosted fragment views are added LP-less by the FragmentNavigator
+transaction, so the host default-LP generation decided their measure
+spec: wrap/wrap instead of FrameLayout's match_parent/match_parent.
+Every nav-component fragment content tree measured AT_MOST and
+collapsed to content size (123x141). Fix: extends_named check. VERIFIED
+VISUALLY: listmaker now renders rows full-width correctly stacked,
+and the + FAB sits at the correct bottom-right (matching the app's
+own "add button at the bottom of the screen" text); clicking it OPENS
+the Add List Item dialog — hit registration works at the correct
+positions. Test status: 3680 pass / 1 fail — the failure is the
+pre-existing flaky rsaintro_probe (2047-vs-2048-bit flakiness
+documented since before this lane); pseudo_key uniqueness passes.
+BLAST RADIUS: every Navigation-component app — nexnote, leftovers,
+scorehub, simpleaccounting, F-Droid-adjacent lists. Re-probe those
+next; this may be the single biggest count-unlock of the cycle.
+
 ### cont.9802
 
 Structural decode of the nested FragmentContainerViews — NO synthesis
