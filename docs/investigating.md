@@ -2218,6 +2218,33 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9750
+
+LANE ROOT-CAUSE — the focus-transition wedge is a MEASURE/LAYOUT
+defect inside material TextInputLayout, not focus logic. TOUCHDBG
+on moneytracker tapping the title field: hit-test recursion reaches
+the TextInputLayout subtree fine (h7649 frame 16,240,344,348 —
+correct full width), but the inner children carry ZERO-WIDTH frames:
+AppCompatEditText h7907 frame `16,264,16,360` (right==left),
+LinearLayout h7674 `16,252,16,348`, FrameLayout h7676 same —
+while a sibling FrameLayout h7668 in the same subtree has correct
+width (16,252,344,348). The tap x=180 falls outside the zero-width
+frames, so the EditText never sees the touch, never takes focus,
+and keys keep routing to the first-in-tree fallback field (the
+"100Lunch" concatenation). Sibling inconsistency (one child correct,
+others collapsed) inside the same dex-laid-out group points at the
+measure pipeline: TextInputLayout measures its edit child with a
+width-constraint spec derived through dex-side arithmetic
+the runtime answers incorrectly for SOME children (frame correct
+for h7668 but not its siblings). This is the SAME family as the
+horizontal-compression defects in bmicalc columns and the
+toposuite/arbeitszeiterfassung2 overflow wedge — one lane.
+TextInputLayout is ubiquitous in material apps: a fix here unblocks
+moneytracker, wishday, minimalist, and most material-form apps.
+NEXT PROBE: compare measure-spec values handed to h7668 (correct)
+vs h7674/h7907 (collapsed) in the dex onMeasure pass — the diff
+isolates which measureSpec mode/width arithmetic breaks.
+
 ### cont.9749
 
 PINS — com.bytehamster.flowitgame, com.catalin.css_px_converter:
