@@ -2218,6 +2218,17 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9656
+
+LIFT COUNTED (358, yellow-note): workout tracker interactive — routine
+selection radio (Bench Press / Overhead Press options), RECORD
+WORKOUT opens the per-exercise form (Squat/Bench/Row with weights,
+reps sliders), and Done Set increments the counter exactly 0->1 with
+progress bar. Yellow fidelity note: the workout date defaults to
+1969-12-31 (epoch zero) instead of today — a date-initialization
+defect worth a runtime look (Calendar.getInstance default or
+SimpleDateFormat epoch leak). Evidence archived.
+
 ### cont.9655
 
 mindfulnessmeditation: chrome renders (purple header counters, bottom
