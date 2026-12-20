@@ -2218,6 +2218,55 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9768
+
+FAB wedge — FULL dex execution path now mapped via methdump on the
+minimalist dex (disassembly decisive, no more guessing):
+
+1. androidx coordinatorlayout does NOT use Gravity.apply for anchor
+   positioning — getDesiredAnchoredChildRectWithoutConstraints computes
+   positions by RAW DEX ARITHMETIC: iget rect edges + Rect.width()/
+   height() + add/sub chains + Rect.set(out). The runtime Gravity.apply
+   implementation is irrelevant to this wedge.
+2. The anchor rect content comes from ViewGroupUtils.getDescendantRect:
+   out.set(0,0,desc.getWidth(),desc.getHeight()) then offsetDescendantRect
+   = THREADLOCAL Matrix + RectF path (NOT the ViewGroup method!):
+   offsetDescendantMatrix recursion (getParent chain, preTranslate with
+   -scroll/getLeft/getTop per level, getMatrix+preConcat), then
+   RectF.set(rect), matrix.mapRect(rectF), then iget rectF.left/top/
+   right/bottom + 0.5f rounding, float-to-int, out.set(...).
+   CONFIRMED: offsetDescendantRectToMyCoords is NEVER invoked (methdbg
+   count 0) — the ViewGroup arms from cont.9765 are correct-but-dead
+   for this app. The matrix path is unconditional in this androidx ver.
+3. Numerology: FAB fixed point 16,28,72,84 satisfies x=right-56,
+   y=bottom-56 exactly — self-consistent with the anchor rect
+   containing the FAB OWN FRAME values (16=72-56, 28=84-56). The
+   feedback loop converges on the first pass and stays. Mechanism
+   unknown but suggests the out/anchor rects share content or the
+   matrix-map output is garbage that then feeds itself.
+4. Runtime dependencies of the matrix path, in order of suspicion:
+   a. mat_rectf_write (gfx.rs ~3714) writes canon RectF fields ONLY IF
+      field_index_of("Landroid/graphics/RectF;",name) resolves — RectF
+      is a FRAMEWORK class never defined in dex; if its field indices
+      are only registered lazily by dex field access, writes before the
+      first dex iget SILENTLY DROP. Also verify dex iget rectF.left
+      resolution path uses the same canon key.
+   b. RectF.set(Rect) — argument-type handling for Rect-typed source.
+   c. Matrix.mapRect(RectF) — the mat_rectf_edges read path mixes canon
+      fields, rect fallback, and pseudo fallback.
+   d. View.getMatrix() returns fresh HostState::Empty matrix — pseudo
+      key state means identity ops work, verified plausible-innocent.
+   e. ThreadLocal get/set for sMatrix/sRectF — verify per-thread
+      semantics (shared corruption across threads would scramble
+      everything).
+5. DECISIVE NEXT STEP (no more probes needed before it): write a
+   focused #[cfg(test)] unit test replicating the exact sequence on a
+   real Vm — new dex Rect, rect_write(0,0,360,724), RectF.set(rect),
+   Matrix.preTranslate(0,56), mapRect(rectF), then read back the
+   canon RectF fields as dex iget would — each link verified in
+   isolation. The broken link will show immediately. THEN the fix is
+   mechanical. All probe logs in /tmp/mn*.log on the machine.
+
 ### cont.9767
 
 FAB wedge — fault boundary NOW FULLY INSIDE DEX MATH: LAYOUTDBG shows
