@@ -2218,6 +2218,18 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9517
+
+ithaka verified (app 306). SINGLE PLAYER GAME -> board; tap piece then
+destination -> arrangement changes within the input window (blue piece
+moved r1c2->r2c2, orange shifted; AI response). Evidence:
+app-ithaka-pieces-moved-998928b45.png. tri.peaks/kechi: generic wave
+taps produced no visual change — need game-specific probes (peaks
+requires NEW GAME menu chain the generic script mistimed; kechi piece
+moves need valid-move knowledge). scribe4 board invisible (render wedge)
+pinned. klondike layout-math wedge pinned: custom view now measures but
+game derives card geometry from something still degenerate.
+
 ### cont.9516
 
 xw4 (CrossWords) deep probe — game creation chain works, board blocked
