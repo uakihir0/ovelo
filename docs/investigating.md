@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9717
+
+PIN — com.bagaturchess: boots to its animated "Loading..." splash
+(piece art renders) but never leaves it after 40+s. Engine init
+appears to stall — possibly a worker/threading wedge since the
+search engine usually boots off-thread. Pinned uncounted.
+
 ### cont.9716
 
 COUNT 377 — jwtc.android.chess: full chess engine verified. Board
