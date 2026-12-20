@@ -29848,6 +29848,21 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     }
     let spec_w = 0x4000_0000i32 | width;
     let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(0)]);
+    // AOSP list rows carry android:minHeight=?listPreferredItemHeight
+    // (~48dp) from the popup theme; the host measure pipeline does not
+    // seed that floor, so plain text rows collapse to bare text height
+    // (~20px) and LinearLayout stacks them compressed/contiguous while
+    // the popup height math below assumes 48px rows — hit frames land
+    // nowhere near the rendered rows. Floor each row at the standard
+    // list item height before layout consumes the measured dims.
+    for row_v in children(vm, root) {
+        if let V::Ref(row_h) = row_v {
+            let cur = pint(vm, row_h, P_MEAS_H) & 0x00ff_ffff;
+            if cur < 48 {
+                pseudo_set(vm, row_h, P_MEAS_H, V::I32(48));
+            }
+        }
+    }
     let measured_height = (pint(vm, root, P_MEAS_H) & 0x00ff_ffff).max(rows * 48);
 
     let anchor = match lpw_field(vm, popup, "anchor") {
@@ -30055,6 +30070,21 @@ fn spinner_dropdown_show(vm: &mut Vm, spinner: u32) {
 
     let spec_w = 0x4000_0000i32 | width;
     let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(0)]);
+    // AOSP list rows carry android:minHeight=?listPreferredItemHeight
+    // (~48dp) from the popup theme; the host measure pipeline does not
+    // seed that floor, so plain text rows collapse to bare text height
+    // (~20px) and LinearLayout stacks them compressed/contiguous while
+    // the popup height math below assumes 48px rows — hit frames land
+    // nowhere near the rendered rows. Floor each row at the standard
+    // list item height before layout consumes the measured dims.
+    for row_v in children(vm, root) {
+        if let V::Ref(row_h) = row_v {
+            let cur = pint(vm, row_h, P_MEAS_H) & 0x00ff_ffff;
+            if cur < 48 {
+                pseudo_set(vm, row_h, P_MEAS_H, V::I32(48));
+            }
+        }
+    }
     let measured_height = (pint(vm, root, P_MEAS_H) & 0x00ff_ffff).max(rows * 48);
 
     let (ww, wh) = vm.window_size;
