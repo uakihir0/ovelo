@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9737
+
+PIN — com.abezb.thirukuraldaily: black screen after boot.
+Uncounted.
+
 ### cont.9736
 
 COUNT 382 — ca.rmen.android.frenchcalendar: French Revolutionary
