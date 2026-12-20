@@ -2218,6 +2218,40 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9849
+
+Klondike synthesis after 5 probe cycles — the init-execution
+picture is now precise: resizeImageViews RUNS once (METHDBG
+proof) yet produces ZERO observable writes: no setLayoutParams,
+no addRule, no setX/setY/setLeft/setMargins, no exceptions, no
+widthPixels iget traces. The garbled decode shows its shape:
+new DisplayMetrics, getWindowManager.getDefaultDisplay.
+getMetrics, then sget-static-array + array-length + loop. The
+static array is the 81-card ImageView table filled via
+findViewById (81 hits observed). STRONGEST UNIFIED THEORY: the
+loop body early-exits or writes nothing because its inputs are
+degenerate — either (a) the metrics write-back reads zero so
+card metrics collapse, or (b) findViewById results are null/
+mismatched so the array entries skip. NOTE the metrics evidence
+is ambiguous: the iget tracer may miss host-layer writes, so
+zero widthPixels traces are inconclusive on the write side but
+DO prove dex never re-reads the field through the interpreted
+iget lane — actually supportive of theory (a) only if the read
+happens at all; the decode shows getMetrics output fields must
+be read to compute anything, yet no iget fired. NEXT DECISIVE
+STEPS in order: (1) fix methdump proto resolution — proto=6142
+for resizeImageViews is absurd; a correct disassembly settles
+every open question at zero probe cost; (2) alternatively add
+result-logging to METHDBG or a findViewById null-counter probe;
+(3) verify the DisplayMetrics write-back with a targeted unit
+test replicating dex-instantiated metrics + getMetrics arm +
+iget readback. onWindowFocusChanged IS delivered once per
+activity (main.rs 3860 focus_sent_for gate) and onGlobalLayout
+registration never happens (zero addOnGlobalLayoutListener in
+an app whose dex references it once) — both consistent with
+the init chain cutting off inside resizeImageViews. Parked here
+with full context; the veldsoft family (19+ titles) rides on it.
+
 ### cont.9848
 
 Klondike lane deepened — initialization RUNS but positions never
