@@ -2218,6 +2218,22 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9760
+
+FAB-NO-RESPONSE WEDGE root-cause narrowed (minimalist TOUCHDBG):
+the custom OutlineFab is DRAWN bottom-right but its hit FRAME is at
+top-left (16,28,72,84 — correct 56x56 size, wrong position). Taps at
+the visual location fall through to the ScrollView beneath. This is
+a layout-gravity positioning defect: bottom|end gravity on the FAB's
+LP is not honored in whichever layout pass positions it (FrameLayout
+or CoordinatorLayout). Gravity machinery exists at view.rs:4191
+(lp_gravity_of + gravity_or_anchor_fallback) — NEXT PROBE: read the
+FAB's lp gravity value at layout time (is the LP field materialized
+at all?) and determine which pass writes the top-left frame; check
+whether dex onLayout or the fallback positions it. Same family as
+aisleron/nano/simpleaccounting — one fix unblocks all. Phantom-hitbox
+test inconclusive (toolbar overlap).
+
 ### cont.9759
 
 LANE FIX LANDED — TextInputLayout zero-width defect root-caused and
