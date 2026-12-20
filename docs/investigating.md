@@ -2218,6 +2218,21 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9833
+
+Dialog-layout hunt negative so far: res/em.xml is a two-field form
+(horizontal LinearLayout orientation=0 with weighted
+TextInputLayouts — NOT the dialog), res/8_.xml is a bare
+TextInputLayout wrapper. The Add-List-Item dialog layout is likely
+composed programmatically or via an appcompat/material dialog
+layout rather than a simple app res — OR the buttons are
+synthesized by the runtime's dialog path after all (re-examine:
+the viewdump showed them inside the custom content LinearLayout
+h8334/h8310, but that doesn't exclude the app adding them in
+code). Next window should identify the dialog content layout from
+the inflated view hierarchy directly (dumpview ancestry gives the
+chain) rather than guessing res files.
+
 ### cont.9832
 
 axml note for next window: LinearLayout orientation attr encoding
