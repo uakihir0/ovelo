@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9584
+
+sleeptimer pinned — UI renders perfectly but the NumberPicker widgets
+never respond to drags or wheel scrolls: NumberPicker scroll/fling input
+wedge, affects all picker-based time selection.
+
 ### cont.9583
 
 journal verified (app 347) — markdown editing live. Evidence:
