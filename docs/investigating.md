@@ -2218,6 +2218,27 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9629
+
+LANE 2 deepanjanxyz re-probe with fixed geometry: the Create Note
+sheet now renders TEXTBOOK-correct — bottom-anchored full-width card,
+drag handle, dimmed scrim, three rows (Text Note/Checklist/Drawing
+Note) with icons+descriptions, archived screenshot. ROW CLICKS HAVE
+ZERO EFFECT though — no navigation, no dismissal, sheet stays open
+(different shape from nexnote where the sheet at least hides). Two
+precise clicks on Text Note, nothing. Theories: (a) row hit fires,
+handler navigates immediately (no hide), navigation silently broken —
+shared wedge with nexnote but at the navigation step; (b) row hit
+never fires in this app. nexnote proved input CAN work inside sheets
+(search field focused). DISCRIMINATOR NEXT WINDOW: TOUCHDBG on
+deepanjanxyz row click — if dex dispatchTouchEvent on the compose
+container fires and compose processes it, input is fine and the wedge
+is purely compose-navigation/editor-creation for BOTH apps (the
+nexnote coroutine-cancellation theory becomes one instance of a wider
+compose-navigation lane). If unhandled-at-view-level again, compare
+the two apps' compose versions — the hit geometry inside sheets may
+still be off for some content shapes.
+
 ### cont.9628
 
 LANE 2 TRACE_THROW result (nexnote row click): the only throws across
