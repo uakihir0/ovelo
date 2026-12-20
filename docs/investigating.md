@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9794
+
+listmaker layout is broken AT BOOT, not just dynamically: rows crowd
+to the very top overlapping the + button, and the + button renders at
+the TOP though the app text says it belongs at the bottom — a
+boot-time frame/layout defect family (ConstraintLayout percent/
+chain positioning?). Clicking the drawn + position does nothing;
+clicking the expected bottom position also nothing this boot —
+hit-registration unresolved, input starvation not excluded. KEY
+REFRAME: the "dynamic insert does not render" wedge in listmaker may
+be downstream of the general layout breakage rather than a distinct
+attach defect — rows DO attach (adddbg proof, cont.9793) and rows DO
+render (boot rows visible, wrong positions). The single unified
+hypothesis now: dex ConstraintLayout/RecyclerView row layout produces
+wrong frames in this app generally; dynamically inserted rows may
+get zero or never-finalized frames through the same defect. Next
+probe must instrument the row frames (P_LEFT/TOP/RIGHT/BOTTOM) of
+both boot rows and (after a successful scripted insert) the new row,
+comparing. The endless re-attach churn (cont.9793) suggests the
+LayoutManager never settles — possibly because measure/layout never
+converges (frames keep changing), which would ALSO explain wrong
+positions at boot.
+
 ### cont.9793
 
 Wedge reframe — the "dynamic rows never enter the pseudo tree"
