@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9647
+
+app.palimpsest: hard SEGV in libsystem_malloc during boot — native
+crash wedge, no window. Pin: malloc-corruption crash lane. NOT counted.
+
+### cont.9646
+
+app.solyto: sign-in wall (email/password/passkey) — account-required
+server app, not offline-verifiable. Skipped.
+
 ### cont.9645
 
 STARPATH COUNTED (354, yellow-note): the smartwatch-delivery core
