@@ -2218,6 +2218,25 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9775
+
+KEY REFRAME: minimalist screenshots from earlier probes show the app UI
+fully functional (toolbar drawn, correct content) — so the mo4772b NPE
+chain eventually COMPLETES: the progressive-resolution invocations are
+boot-transient noise, not a structural failure. Hypothesis (b) timing —
+the FAB wedge is probably UNRELATED to the NPE noise and the live
+question returns to the matrix path: execution verifiably ENTERS
+ViewGroupUtils.offsetDescendantRect (methdbg) but no RectF ops ever
+fire (rectdbg). The divergence is inside the utility body's first
+handful of instructions (sget ThreadLocal / ThreadLocal.get /
+check-cast / if-nez chain) — since the layout pass completes without
+throwing, suspicion falls on interpreter-level divergence: either
+check-cast or the branch semantics on the ThreadLocal.get result.
+NEXT PROBE (single decisive): TRACE_FIELD or a static-field read trace
+on the two ThreadLocal statics, or instrument ThreadLocal.get itself
+(eprintln in its arm) with the return value — one boot shows whether
+the matrix object ever materializes. All context in cont.9764-9775.
+
 ### cont.9774
 
 Toolbar EXISTS in the tree (h1400 laid out 0,0,360,56 167x per boot) —
