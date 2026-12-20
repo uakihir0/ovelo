@@ -2218,6 +2218,18 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9856
+
+Regression check PASSED for the measurement-aware re-drive: listmaker
+cold-boot renders identically to before (groceries/tasks/riceball rows
+full-width, FAB bottom-right, persistence intact). The scan change only
+adds re-drives for never-measured subtrees; measured trees unaffected.
+OPEN for klondike count decision: cascade column geometry vs the XML
+margin ladder (marginRight steps of ~50px per column: 0x501=5px,
+0x3701=55px etc) — the screenshot columns look compressed relative to
+a 7-column spread across 360px; verify the ladder decode before
+counting. Card drag/drop interaction also untested.
+
 ### cont.9855
 
 FIXED + VERIFIED: klondike tableau renders — full solitaire layout
