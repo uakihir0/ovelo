@@ -2218,6 +2218,23 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9784
+
+simpleaccounting precision pin: TOUCHDBG shows FAB hits land correctly
+(dex onTouchEvent fires on the material FAB) — input delivery innocent
+post-fix. But: zero sqlite/database activity in the ENTIRE boot log,
+no performClick evidence, no throws. The click logic enters dex and
+dies silently. Two suspects: (a) the sqlite/Room lane never initializes
+for this app (empty table at boot corroborates — the December grid
+shows no entries and no db traffic), so insert-and-refresh silently
+no-ops; (b) click-listener wiring. Probe next: METHDBG filter for
+SQLiteOpenHelper/getWritableDatabase to see if the db ever opens.
+Re-probe wave verdict: minimalist COUNTED (387), nano COUNTED (388),
+aisleron pinned to activity-init NPE lane, simpleaccounting pinned to
+silent-db/click-effect lane. Moving to kicker item 2: bottom-sheet row
+navigation (nexnote/deepanjanxyz/leftovers) — the per-hop coordinate
+transform hypothesis cont.9631.
+
 ### cont.9783
 
 *** COUNT 388: com.appmindlab.nano (neutriNote CE) 🟡 *** — second
