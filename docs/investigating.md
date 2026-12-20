@@ -2218,6 +2218,33 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9615
+
+CARD-WEDGE final facts this window:
+- setBitmap NEVER called by the app (0 hits in full run).
+- Canvas <init> methdbg hits: ZERO — but per AGENTS.md negative methdbg
+  evidence is unreliable (stdout block-buffered, process pkill'ed), so
+  this only weakly suggests ctor interception misses.
+- YET small-cache composites WORK — so SOME binding path fires for
+  them. Contradiction unresolved.
+NEXT WINDOW concrete plan:
+1. Determine how dex `new Canvas(bitmap)` resolves: does the runtime
+   bootclasspath ship a dex android/graphics/Canvas whose <init>
+   shadows the host arm? grep the framework dex/guest.rs for Canvas
+   registration. If a dex Canvas class exists, its ctor is a no-op and
+   PK_TARGET never binds — matching everything. FIX: strip or forward.
+2. DEFENSIVE ALTERNATIVE FIX (high value regardless): in the drawBitmap
+   arm, when the canvas lacks PK_TARGET and the draw is large-position
+   spread, nothing can recover — instead focus on (1).
+3. VERIFY the positive: trace h52's object class+fields at runtime —
+   dump whether PK_TARGET pseudo exists on it (a one-off eprintln in
+   the drawBitmap arm printing pseudo_get(PK_TARGET) presence).
+MEANWHILE lane 1 fix (40d60db00) is real independent progress: any app
+drawing resource-drawables through Drawable.draw onto recording
+canvases now renders. Regression sweep of pinned canvas apps
+(kaesekaestchen, mentalmath, DartChecker blackouts) is warranted —
+some may have been exactly this wedge.
+
 ### cont.9614
 
 CARD-WEDGE — the board never receives ANY composite. Definitive facts:
