@@ -2218,6 +2218,18 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9642
+
+opendrummer: main screen renders (SELECT A STYLE FROM THE MENU) and
+the action-bar menu DOES fire — clicking the overflow area opened the
+About/license dialog with correct GPL text. BUT the popup menu and
+dialog render with TRANSPARENT backgrounds: menu items invisible,
+dialog text floats on the content behind. The OK button click did not
+dismiss reliably. Pin: legacy popup-menu/dialog transparent-background
+rendering wedge — the menu infrastructure works (actions fire), only
+the panel surfaces don't draw. NOT counted. Note: chubbyclick (same
+dev, compose) works perfectly — this is a legacy-view-app defect.
+
 ### cont.9641
 
 app.brix: onboarding renders high fidelity (6-step wizard) but the
