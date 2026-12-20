@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9724
+
+PIN — org.opensgolf.game: black window, GL-game wedge family
+(same as S.N.A.K.E). Pinned uncounted.
+
 ### cont.9723
 
 COUNT 380 (yellow) — com.vecturagames.android.app.passwordgenerator:
