@@ -4039,6 +4039,9 @@ fn matrix_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                 } else {
                     (0.0, 0.0)
                 };
+                if kind == "Translate" && std::env::var("OVELO_RECTDBG2").is_ok() {
+                    eprintln!("[rdbg2] {n} x={a1} y={a2}");
+                }
                 let op = if kind == "Rotate" && n == "setSinCos" || kind == "SinCos" {
                     // setSinCos(sinValue, cosValue[, px, py])
                     let (s, c) = (a1, a2);
@@ -4144,6 +4147,10 @@ fn matrix_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                     mat_write_arr(vm, &dst, doff, &out);
                 }
                 "mapRect" => {
+                    if std::env::var("OVELO_RECTDBG2").is_ok() {
+                        let m6 = mat_read(vm, this);
+                        eprintln!("[rdbg2] mapRect m=({},{},{},{},{},{})", m6[0],m6[1],m6[2],m6[3],m6[4],m6[5]);
+                    }
                     // mapRect(dst,src) / mapRect(rect) / mapRect(dst,l,t,r,b).
                     let (l, t, r, b) = if args.len() >= 5 {
                         (

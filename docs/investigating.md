@@ -2218,6 +2218,28 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9778
+
+*** FAB WEDGE FIXED *** — the true final link: android.rs has its OWN
+RectF interception arm (line ~28582) which SHADOWS gfx.rs rectf_call
+in the module fan-out order — the earlier gfx.rs fix was dead code.
+The android.rs "set"/copy-init arms read Rect sources through
+rectf_edges (RectF-keyed) copying ZEROS — the exact same Rect/RectF
+confusion one module over. Fix: rectf_edges_rectaware helper honoring
+Rect int edges. VERIFIED: minimalist FAB frame is now 288,708,344,764
+— exact expected bottom-end anchor position (was 16,28,72,84
+margin-only). The full chain now works: TypedArray Map resolution
+(cont.9764) feeds anchorGravity -> mAnchorView resolves -> matrix
+mapping (verified working per cont.9776 values) -> correct anchor
+rect -> correct frame. BLAST RADIUS: every CoordinatorLayout
+anchor-positioned app (aisleron, nano, simpleaccounting, the whole
+FAB family) plus every androidx copy of this utility. VERIFY NEXT:
+real-click the FAB, then re-probe the FAB-family apps for count
+candidates. Also note: gfx.rs rectf_call may now be fully shadowed
+dead code for these methods — audit whether android.rs arm covers the
+whole RectF surface (intersect/union/sort etc.) or some methods still
+fall through to gfx — no action needed, both are now correct.
+
 ### cont.9777
 
 Ordering hypothesis KILLED: LAYOUTDBG ordering shows the anchor

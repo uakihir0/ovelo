@@ -28596,7 +28596,7 @@ fn graphics_call(
                             flt32(args[4]),
                         );
                     } else if let Some(V::Ref(src)) = args.get(1).copied() {
-                        let (l, t, r, b) = rectf_edges(vm, src);
+                        let (l, t, r, b) = rectf_edges_rectaware(vm, src);
                         rectf_write(vm, this, l, t, r, b);
                     } else {
                         rectf_write(vm, this, 0.0, 0.0, 0.0, 0.0);
@@ -28614,7 +28614,7 @@ fn graphics_call(
                             flt32(args[4]),
                         );
                     } else if let Some(V::Ref(src)) = args.get(1).copied() {
-                        let (l, t, r, b) = rectf_edges(vm, src);
+                        let (l, t, r, b) = rectf_edges_rectaware(vm, src);
                         rectf_write(vm, this, l, t, r, b);
                     }
                     Some(None)
@@ -30226,6 +30226,19 @@ mod vincenty_tests {
         assert_close(dist, 403_584.799_7, 0.02, "tokyo-osaka distance");
         assert_close(initial, -104.521356716, 0.000_001, "tokyo-osaka initial bearing");
         assert_close(final_bearing, -106.979902994, 0.000_001, "tokyo-osaka final bearing");
+    }
+}
+
+/// RectF edge read that honors a Rect source — `rectf_edges` keys on
+/// RectF field indices/pseudo keys and silently yields zeros for a
+/// Rect, which collapsed the androidx CoordinatorLayout anchor mapping
+/// (RectF.set(rect) copying zeros — the FAB family, cont.9778).
+fn rectf_edges_rectaware(vm: &Vm, h: u32) -> (f32, f32, f32, f32) {
+    if crate::jdk::class_of(vm, V::Ref(h)) == "Landroid/graphics/Rect;" {
+        let (l, t, r, b) = rect_edges(vm, h);
+        (l as f32, t as f32, r as f32, b as f32)
+    } else {
+        rectf_edges(vm, h)
     }
 }
 
