@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9858
+
+tri.peaks probe inconclusive this boot: menu renders correctly
+(NEW GAME/ABOUT US/HELP/EXIT — layout faithful) but the boot
+log froze at 18 lines (menu lifecycle only) and the scripted
+tapview New Game never fired within 170s — cold-boot flake per
+AGENTS.md, needs a repeat before any negative verdict. The
+already-counted veldsoft board games (scribe4/dice.overflow/
+brainstonz/ithaka/fish.rings/vitoshdm — all 🟢) use ImageView
+grid boards, NOT the measurement-lane card machinery; the card
+titles (klondike/tri.peaks/house.of.cards/complica4) are the
+measurement-lane beneficiaries and none are in compat.md yet.
+Klondike interaction evidence (tap the stock) also still open —
+the kl14 boot flaked the same way (menu stopped but game window
+never raised). PATTERN TO INVESTIGATE: GameActivity starts
+(onStop/onSaveInstanceState fire on the menu) but the game window
+sometimes never appears — possible regression or flake in activity
+switching worth one instrumented probe before counting any card
+title.
+
 ### cont.9857
 
 Cascade geometry VERIFIED correct per XML: the dumpview frames match
