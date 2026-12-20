@@ -2218,6 +2218,25 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9661
+
+NOUNOURS COUNTED (360): the teddy-bear companion app fully works —
+beautiful rendering (bear photo, rainbow gradient, themed action bar),
+and tapping the bear triggers its response animation: the bear curled
+up into a ball. Touch interaction + image-state machine verified.
+Evidence archived (idle + curled).
+
+### cont.9660
+
+at.h4x.amsprung: chrome renders (title, star/clock icons, one green
+block) but content is empty/missing — and it is a transit-times app
+(server data) anyway. Skipped, not countable offline.
+
+### cont.9659
+
+ardash.doodledudette: blank white window, never renders. Pin.
+NOT counted.
+
 ### cont.9658
 
 RANDOMLYDIE COUNTED (359): dice roller flawless — Tap to Roll drew
