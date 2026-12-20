@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9564
+
+zazentimer verified (app 338) — session select + START opens live
+meditation with circular progress and elapsed counter. bmicalc pinned
+(table column layout collapse). Evidence:
+app-zazentimer-meditation-running-28a3b29d1.png.
+
 ### cont.9563
 
 diceware verified (app 337) — offline regeneration verified. Evidence:
