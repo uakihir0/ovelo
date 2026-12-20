@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9819
+
+Fuller viewdump anatomy of the dialog: root h8334 LinearLayout
+frame=101,271,258,509 (157x238 content, narrow) with nc=4 direct
+children: title TextView 20,12,137,38 / EditText 0,0,76,96 /
+Add 0,188,104,230 / Cancel 41,188,145,230. The overlaps are
+EVERYWHERE, not just the buttons: the EditText (y 0-96) overlaps
+the title (y 12-38), and both buttons share the same y row
+(188-230) while overlapping in x. In a vertical LinearLayout
+every child's y must advance cumulatively — instead they cluster
+near origin with partial offsets. CONCLUSION: LinearLayout child
+position advancement is broken in this layout pass (measurement
+widths are plausible — buttons 104 each — but layout positions
+don't accumulate). Main-screen vertical stacking is unaffected
+because RecyclerView rows are positioned by the dex LayoutManager,
+not the host LinearLayout path — which is why the defect hides in
+list screens but kills dialog content. NEXT: read the host
+LinearLayout layout path (group_layout_fallback / dex LinearLayout
+onLayout interception) and find where child top/left should
+advance; check whether the dialog's LinearLayout is host-measured
+or dex-measured. This is a top-blastic lane: every dialog,
+settings screen, and form using stock LinearLayout stacking.
+
 ### cont.9818
 
 DECISIVE viewdump evidence on the button-bar defect: Add button
