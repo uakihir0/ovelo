@@ -12840,6 +12840,68 @@ pub(crate) fn call(
             }
             Some(None)
         }
+        // ViewGroup coordinate transforms the dex androidx layouts
+        // depend on. CoordinatorLayout's anchor positioning resolves
+        // the anchor rect through getDescendantRect — unimplemented,
+        // the rect stayed zero and anchored children (FAB family)
+        // collapsed to margin-only top-left frames while the host
+        // mirror drew them correctly (minimalist, cont.9763).
+        "offsetDescendantRectToMyCoords" | "offsetRectIntoDescendant" | "getDescendantRect" => {
+            let V::Ref(desc) = args.get(1).copied().unwrap_or(V::Ref(0)) else {
+                return Ok(Some(None));
+            };
+            let V::Ref(rh) = args.get(2).copied().unwrap_or(V::Ref(0)) else {
+                return Ok(Some(None));
+            };
+            if rh == 0 || desc == 0 {
+                return Ok(Some(None));
+            }
+            // AOSP walks the descendant's parent chain up to this
+            // view, accumulating each child's left/top minus the
+            // parent's scroll — the scroll of a view shifts its
+            // children, never the view itself.
+            let rel_of = |vm: &Vm, from: u32, upto: u32| -> (i32, i32) {
+                let mut x = 0;
+                let mut y = 0;
+                let mut cur = from;
+                for _ in 0..64 {
+                    if cur == upto {
+                        break;
+                    }
+                    let p = match pseudo_get(vm, cur, P_PARENT) {
+                        Some(V::Ref(p)) if p != 0 => p,
+                        _ => break,
+                    };
+                    x += pint(vm, cur, P_LEFT) - pint(vm, p, P_SCROLL_X);
+                    y += pint(vm, cur, P_TOP) - pint(vm, p, P_SCROLL_Y);
+                    cur = p;
+                }
+                (x, y)
+            };
+            let (dx, dy) = rel_of(vm, desc, this);
+            let (px, py) = (0, 0);
+            let (mut l, mut t, mut r, mut b) = if name == "getDescendantRect" {
+                (
+                    0,
+                    0,
+                    pint(vm, desc, P_RIGHT) - pint(vm, desc, P_LEFT),
+                    pint(vm, desc, P_BOTTOM) - pint(vm, desc, P_TOP),
+                )
+            } else {
+                crate::jdk::android::rect_edges(vm, rh)
+            };
+            let (ox, oy) = if name == "offsetRectIntoDescendant" {
+                (px - dx, py - dy)
+            } else {
+                (dx - px, dy - py)
+            };
+            l += ox;
+            r += ox;
+            t += oy;
+            b += oy;
+            crate::jdk::android::rect_write(vm, rh, l, t, r, b);
+            Some(None)
+        }
         "offsetLeftAndRight" => {
             let d = vint(args.get(1));
             pseudo_set(vm, this, P_LEFT, V::I32(pint(vm, this, P_LEFT) + d));
