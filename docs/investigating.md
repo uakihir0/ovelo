@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9535
+
+enchantedfortress verified (app 321) — full turn loop, stats advance
+per rules. Evidence: app-enchantedfortress-turn3-043dc3952.png.
+
 ### cont.9534
 
 lifecounter verified (app 320) — independent per-side tap adjust +
