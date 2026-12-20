@@ -21099,6 +21099,29 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         } else {
             (0, 0, 0, 0)
         };
+        // AOSP ordering guarantee: measure always precedes layout in the
+        // same traversal. Views created programmatically inside a single dex
+        // burst (listmaker's programmatic dialog composition, cont.9843)
+        // reach this pass never-measured — positioning them with zero sizes
+        // collapses the cursor advance and overlaps every sibling. Catch up
+        // with a one-time measure for never-measured children only.
+        if pseudo_get(vm, ch, P_MEAS_SETDIM).map(i32v).unwrap_or(0) == 0 {
+            let lp2 = match pseudo_get(vm, ch, P_LP) {
+                Some(V::Ref(l2)) => l2,
+                _ => 0,
+            };
+            let lpw = lp_field(vm, lp2, "width")
+                .and_then(|v| lp_px(vm, v))
+                .unwrap_or(-2);
+            let lph2 = lp_field(vm, lp2, "height")
+                .and_then(|v| lp_px(vm, v))
+                .unwrap_or(-2);
+            let pw = 0x4000_0000 | ((r - _l) & 0x00FF_FFFF);
+            let ph = 0x4000_0000 | ((b - _t) & 0x00FF_FFFF);
+            let ws = child_measure_spec(pw, pad_l + pad_r + ml + mr, lpw);
+            let hs = child_measure_spec(ph, pad_t + pad_b + mt + mb, lph2);
+            let _ = vm.call_virtual(ch, "measure", &[V::I32(ws), V::I32(hs)]);
+        }
         let mut cw = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
         let mut chh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
         // AOSP ScrollView fillViewport, enforced at layout time: the
@@ -31489,6 +31512,20 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         measured_w.min(max_width)
     } else {
         max_width
+    };
+    // AOSP alert dialogs never shrink below the width their button bar
+    // needs — the button panel is part of the measured hierarchy there.
+    // Here the synthetic buttons are strip-laid at 104px each, so a
+    // content-narrow dialog (listmaker's Add-List-Item measured 157px,
+    // cont.9844) would overlap them. Floor the width at the strip's
+    // extent whenever the dialog carries synthesized buttons.
+    let has_synth_buttons = children(vm, root)
+        .iter()
+        .any(|c| matches!(c, V::Ref(h) if *h != 0 && pseudo_get(vm, *h, P_DIALOG_BUTTON_WHICH).is_some()));
+    let width = if has_synth_buttons {
+        width.max((240i32).min(max_width))
+    } else {
+        width
     };
     let height = if measured_h > 0 {
         measured_h.min(max_height)

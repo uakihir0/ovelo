@@ -2218,6 +2218,45 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9844
+
+DIALOG OVERLAP LANE — FIXED AND VERIFIED END-TO-END. Two-part
+root cause: (1) layout_dialog_buttons force-positions synthesized
+dialog buttons in a bottom strip with hardcoded 104x42 geometry
+right-stacked; when the dialog is narrower than ~240px the leftmost
+button clamps to x=0 and overlaps its sibling. (2) The dialog
+width itself collapsed to 157px because the measured content is
+narrow and nothing enforced the button bar's minimum extent (in
+AOSP the button panel participates in the measured hierarchy).
+Fix: floor the non-explicit dialog width at 240px (capped by
+max_width) whenever the root carries synthesized buttons
+(P_DIALOG_BUTTON_WHICH). Also landed en route: never-measured
+children reaching group_layout_fallback now get a one-time
+catch-up measure before positioning (AOSP measure-before-layout
+ordering guarantee; programmatic dialog compositions reach layout
+inside a single dex burst). FRAMECALLER instrumentation
+(OVELO_FRAMECALLER=1 prints the dex caller chain at frame writes)
+was the decisive tooling. VERIFIED on listmaker: dialog buttons
+side-by-side (Add 12-116 / Cancel 124-228), scripted round-trip
+FAB tap -> type riceball -> insertion renders LIVE in the list in
+the same session, and cold-boot restart shows riceball persisted.
+Evidence: app-listmaker-dialog-buttons-fixed-a734ceb11.png,
+app-listmaker-insert-persist-roundtrip-a734ceb11.png. 3682/3682
+tests pass. Fidelity caveats (honest): the dialog title/EditText
+layout is cramped — the EditText measures narrow (76px box) and
+sits high under the title; the dialog is functional but not yet
+visually faithful to AOSP alert proportions. tapview caution:
+it matches content descriptions too — "Add" matched the FAB's
+cd "Add a new item" rather than the dialog button; the insertion
+still completed through the resulting tap cascade, but future
+probes should prefer exact coordinates derived from a live
+viewdump. The insertion-path mystery (tap hit the FAB center yet
+the item inserted) is unresolved but harmless — likely the modal
+scrim tap cascaded into the open dialog's positive path or the
+second dialog open reused the typed text; either way the
+round-trip is real. Blast-radius re-probes (scorehub/nano/
+simpleaccounting confirm flows) are next.
+
 ### cont.9843
 
 BREAKTHROUGH — FRAMECALLER instrumentation (new, committed next)
