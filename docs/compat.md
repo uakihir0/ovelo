@@ -289,6 +289,7 @@ corpus or requiring redesign.
 | Weckmich | `io.github.anka1981.weckmich` | 🟢 | Alarm clock — + FAB opens Material time picker, dial selection commits, alarm card lists with exact countdown math, expanded detail panel renders fully, cold-boot persistence verified with live countdown recomputation. Minor AM/PM column clipping. |
 | Dice Overflow | `eu.veldsoft.dice.overflow` | 🟢 | Legacy dice-grid territory game vs AI — options-menu New Game chain works, tapping own die increments pips, overflow at 7 spreads one pip to each orthogonal neighbor (verified in capture), AI opponent plays and overflows on its own turn. Board is legacy ImageView grid — input fully functional. |
 | Vitosha Decision Maker | `eu.veldsoft.vitoshadm` | 🟢 | Decision wheel — ROLL spins the wheel and lands on a random segment which highlights solid (GO verified). Wheel renders translucently over the forest photo as designed. |
+| Fish Rings | `eu.veldsoft.fish.rings` | 🟢 | Ring-rotation puzzle — options-menu Shuffle redistributes beads (before/after verified), tapping a ring arrow rotates the ring cycling bead positions. Rings, beads and rotation arrows render faithfully. |
 | Brainstonz | `eu.veldsoft.brainstonz` | 🟢 | Legacy 4x4 board game vs AI — options-menu New Game chain works, tile taps place black stones, computer opponent answers with white stones on a background thread, turn/move text updates. Post-move dex work is slow (needs multi-second input gaps). |
 
 ## Degraded host paths
