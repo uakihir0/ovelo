@@ -2218,6 +2218,30 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9762
+
+FAB-wedge DECISIVE trace (OVELO_TRACE_FIELD on CoordinatorLayout
+LP gravity, minimalist): the dex LP ctor RUNS and writes gravity=0
+(iput in <init>(Context,AttributeSet)), and layoutChild/
+getDesiredAnchoredChildRectWithoutConstraints read back 0 — the
+TypedArray getInteger for the styleable gravity index returns the
+default, NOT bottom|end. Either (a) the dex styleable-array
+attr-id resolution for android:layout_gravity fails, or (b) the
+attr is genuinely absent and the FAB positions via anchorGravity/
+Behavior instead. KEY INCONSISTENCY: the FAB DRAWS bottom-right
+while its dex frame is top-left — the draw/materialize path and
+the dex frame DISAGREE, meaning some host-side pass positions it
+correctly for drawing while dex frames stay wrong. Next probe:
+identify which lane produces the correct draw position (host
+materialize FAB gravity heuristic?) and reconcile frames with it;
+also ground-truth the XML (does layout_gravity bottom|end exist on
+the FAB — res/axml dump of minimalist main layout).
+
+Mining pins this window: tabletoptools (dice area blank, tap no
+response), sushi (blank), dib2calc (blank), itsdicey (blank),
+muellerma stopwatch (fallback "Tap me" content instead of real UI —
+activity inflation failure family).
+
 ### cont.9761
 
 FAB-wedge investigation state (minimalist evidence, all decisive):
