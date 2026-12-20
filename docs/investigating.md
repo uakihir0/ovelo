@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9571
+
+dozencalc verified (app 343) — dozenal arithmetic correct (5+7=10).
+Evidence: app-dozencalc-5plus7-eq-10-a6242ef35.png.
+
 ### cont.9570
 
 vatcalculator pinned — form renders but typed digits never reach the
