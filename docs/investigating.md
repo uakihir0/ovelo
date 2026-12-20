@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9763
+
+TypedArray Map-backed AttributeSet fix LANDED and pushed — dex
+styleable parses against inflated views now resolve (52 attrs in one
+minimalist boot vs structural miss before: 1492/1504 lookups missed).
+This is a GENERAL lane fix — every dex LayoutParams/styleable parse
+against XML-inflated views was starving.
+
+FAB wedge peeled further: LP ctor now correctly writes anchorGravity
+8388693 and anchor id 2131296617; the anchor target EXISTS (h1580
+FrameLayout at 0,56,360,780, P_VIEW_ID matches). Yet the FAB frame
+stays 16,28,72,84 — the remaining failure is in dex-side anchor
+RESOLUTION or positioning math. Expected frame (288,708,344,764).
+Suspects in order: (1) mAnchorView resolution — androidx resolves
+the anchor view by walking the tree matching mAnchorId; if the
+runtime findViewById/walk misses h1580, positioning falls back to
+gravity-less top-left; (2) positioning math reading anchor view
+coords before they are laid out. NEXT PROBE: trace whether dex
+reads fields on h1580 during layoutChild/getDesiredAnchoredChildRect
+(methdbg CoordinatorLayout) or trace the anchor-view field writes;
+the LP field dump shows field 9644=Ref(2243) — identify whether that
+is mAnchorView/mBehavior.
+
 ### cont.9762
 
 FAB-wedge DECISIVE trace (OVELO_TRACE_FIELD on CoordinatorLayout
