@@ -2218,6 +2218,32 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9871
+
+SMOKING GUN: 2,128,000 host-side view-invalidate calls in ~3 minutes
+of the settled klondike game (DIRTYDBG census), dbgh cycling through
+the whole card-view handle range — the entire tree is re-invalidated
+continuously at ~12k invalidates/sec. This dwarfs anything a normal
+sync could produce; it is a feedback cascade, not per-frame sync
+churn. Structure of the loop hypothesis: traversal dirty → measure/
+layout/draw → mirror sync (update_dex_view/materialize) writes state
+and invalidates (one of the write paths is change-UNgated or the
+comparison itself is unstable — e.g. comparing values that oscillate
+between representations) → next traversal. The 2M-count rules out
+any once-per-frame-per-view path (~81 cards × 75fps = 6k/sec would
+be 1M in 3min — actually within range! so it CAN be a per-frame
+full-tree invalidate after all). NEXT: find the per-pass full-tree
+invalidate — prime candidate: update_dex_view is called for every
+view during every materialize, and if materialize runs every frame
+(because dex_gen or draw_gen keeps bumping — check draw_gen! the
+invalidate() dex arm bumps DRAW gen not view gen, and SOMETHING in
+klondike calls dex invalidate continuously after all — the INVDBG
+census may have been mis-sampled: 500-modulus sampling of a 12k/sec
+stream should still hit constantly though...). Verify by tracing
+invalid_seq/draw_gen growth rate — if draw_gen grows fast, dex-side
+invalidate IS firing (census bug) and the culprit is in the app or
+the runtime's own invalidate forwarding.
+
 ### cont.9870
 
 Host-dirty anatomy narrowed (code reading): dirty clears in layout()

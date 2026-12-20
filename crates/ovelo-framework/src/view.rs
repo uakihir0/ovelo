@@ -228,6 +228,17 @@ impl View {
     /// `invalidate()` — mark for redraw.
     pub fn invalidate(&mut self) {
         self.dirty = true;
+        // OVELO_DIRTYDBG (cont.9871): klondike never settles — census of
+        // host-side invalidates per call path to identify the perpetual
+        // source. Prints a running total every 2000 hits.
+        if std::env::var_os("OVELO_DIRTYDBG").is_some() {
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static N: AtomicU64 = AtomicU64::new(0);
+            let n = N.fetch_add(1, Ordering::Relaxed);
+            if n.is_multiple_of(2000) {
+                eprintln!("[dirtydbg] view-invalidate total={n} dbgh={}", self.dbgh);
+            }
+        }
     }
 
     /// Whether a redraw is pending (`isDirty`).
