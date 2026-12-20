@@ -2218,6 +2218,27 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9767
+
+FAB wedge — fault boundary NOW FULLY INSIDE DEX MATH: LAYOUTDBG shows
+dex itself calls layout(16,28,72,84) on h1981 OutlineFab — the runtime
+frame machinery downstream is INNOCENT; the anchor rect math inside
+getDesiredAnchoredChildRectWithoutConstraints computes wrong output.
+All inputs verified correct: mAnchorView=Ref(1580) resolves,
+layoutChildWithAnchor fires with the right anchor, anchorGravity
+0x800055 (END|BOTTOM) parses correctly. Remaining suspects in order:
+1. ViewGroupUtils.getDescendantRect utility output wrong — either
+   descendant.getWidth/getHeight reads zero on the dex object (pseudo
+   width lane) or the offset application path (reflection on hidden
+   ViewGroup.offsetRectBetweenParentAndChild, or getMatrix walk)
+   yields zero offsets.
+2. Gravity.apply math inputs fine but reads rect fields that
+   rect_write never populated (rect_write pseudo-vs-dex-field split:
+   the dex Rect fields must be written, pseudo alone invisible to dex
+   igets — VERIFY rect_write does write dex fields, not only pseudo!).
+NEXT: read rect_write at android.rs:30232 and confirm dex-field write;
+then trace the h4891/h5744 rect edges after ViewGroupUtils runs.
+
 ### cont.9766
 
 FAB wedge — decisive narrowing via TRACE_FIELD+methdbg on minimalist:
