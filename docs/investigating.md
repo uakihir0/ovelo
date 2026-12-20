@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9752
+
+PIN — com.github.gianlucanitti.expreval: input works end-to-end at
+the model level (typing renders in the field, EVALUATE consumes and
+clears it — the button round-trip fires) but no result ever appears
+in the large empty black region below, which is the results
+RecyclerView — consistent with the adapter-row materialization
+wedge (rows never become visible). Uncounted, pinned as adapter-row
+lane evidence.
+
 ### cont.9751
 
 PIN — com.emmanuelmess.tictactoe: libGDX AndroidLauncher crashes
