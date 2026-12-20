@@ -2218,6 +2218,37 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9633
+
+LANE 1 deeper-path fix landed (measure_drive_extent fallback now
+chrome-inset under legacy_chrome) — but TGTDBG ordering evidence shows
+the phantom generation is NOT measure-fed at all:
+- line 4: app allocates bitmap+canvas 360x780 AT BOOT INIT — before
+  any measure pass runs. The size source is construction-time
+  (DisplayMetrics or window size read in the view/activity init).
+- lines 508-540: card assembly composites into the 780 board —
+  positions correct (39x54 cards at xy=10,10/10,74/59,74 tableau
+  offsets).
+- line 541: app allocates the 724 board — the size CORRECTION reaching
+  it after assembly completed.
+- line 542+: per-frame blit of the empty 724 board.
+The sequence in real Android: the view's first size is correct, so
+exactly one allocation exists. In ovelo the construction-time read
+returns the chrome-inclusive height. NEXT WINDOW:
+1. Find what the app reads at construction: likely DisplayMetrics
+   height_pixels (activity-resources metrics) or Window size — check
+   what ovelo reports there vs what real Android reports for a
+   legacy-chrome activity. Real Android's activity DisplayMetrics
+   height EXCLUDES the action bar in practice for legacy apps? Verify
+   against SolitaireCG source (it is open source — net.sourceforge
+   .solitaire_cg — read DrawMaster/SolitaireView init).
+2. Alternative reading: in real Android the same phantom allocation
+   happens, but the correction arrives BEFORE assembly because game
+   start is user-triggered — in ovelo boot-compressed ordering loses
+   the race. If so the correct fix is ordering (fire the correct
+   onSizeChanged before the app's init assembly can run), not size
+   reporting.
+
 ### cont.9632
 
 LANE 1 chrome-inset fix LANDED (guest.rs root_extent fallback now

@@ -4039,7 +4039,17 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                 measure_drive_extent(
                     info.frame,
                     vm.dex_view(info.parent).and_then(|p| p.frame),
-                    (win_w, win_h),
+                    // Chrome-inclusive fallback heights must never reach
+                    // a first-pass measurement anywhere in the chain —
+                    // same phantom-generation defect as the depth-0
+                    // root_extent path (solitaire_cg board bitmap
+                    // allocated at 780 when the game view sits below the
+                    // content root, cont.9632).
+                    if drive.legacy_chrome {
+                        (win_w, (win_h - 56).max(1))
+                    } else {
+                        (win_w, win_h)
+                    },
                 )
             };
             // Compose no-dirty short-circuit workaround: AndroidComposeView's
