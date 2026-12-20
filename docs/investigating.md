@@ -2218,6 +2218,10 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9585
+
+recipath pinned (blank).
+
 ### cont.9584
 
 sleeptimer pinned — UI renders perfectly but the NumberPicker widgets
