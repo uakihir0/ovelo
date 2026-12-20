@@ -31297,6 +31297,26 @@ pub fn bitmap_pixels(vm: &Vm, v: V) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> 
             _ => {}
         }
     }
+    // Host-created BitmapDrawables (resource rasterization in vector.rs)
+    // carry their bitmap ONLY in the pseudo slot — the dex-field scan
+    // above can never reach it, so Drawable.draw(canvas) silently dropped
+    // every rasterized resource bitmap drawn by custom views
+    // (solitaire_cg/klondike card wedges, cont.9609). The slot is a
+    // fallback lane, not the first: dex-contract bitmaps (mBitmap) must
+    // keep winning where both exist.
+    if let V::Ref(h) = v {
+        if let Some(V::Ref(bh)) = pseudo_get(vm, h, P_BITMAP_SLOT) {
+            if bh != 0 {
+                if let Some(Obj::Host {
+                    state: HostState::Bitmap { w, h: bh_h, rgba },
+                    ..
+                }) = vm.heap.get(bh)
+                {
+                    return Some((*w, *bh_h, rgba.clone()));
+                }
+            }
+        }
+    }
     None
 }
 
