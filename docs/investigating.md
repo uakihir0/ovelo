@@ -2218,6 +2218,21 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9861
+
+AOT hotness lane (quick scan, unverified): compile triggers at hotness
+32 invocations (OVELO_AOT_HOTNESS). One-shot giant methods like
+GameActivity.onCreate never reach 32 — they are cold by COUNT but hot
+by SIZE. Yet straight-line interpretation of 3637 units should cost
+tens of ms, not minutes — so the minutes more likely come from nested
+loops inside called methods (81x findViewById tree walks, HashMap put
+chains) where the inner methods DO compile eventually but only after
+32 interpreted iterations each. NEXT for this lane: measure which
+methods dominate (a simple per-method interpretation-time histogram
+behind an env flag) before theorizing further — the compile-threshold
+policy (size-aware, or lower for large methods) should be driven by
+that profile.
+
 ### cont.9860
 
 ACTIVITY "RACE" RESOLVED — it is SLOWNESS, not deadlock: instrumented
