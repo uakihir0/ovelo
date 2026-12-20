@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9820
+
+group_layout_fallback read: the host path DOES advance positions
+via cur_t/cur_l cursors with margins and gravity — structurally
+correct, and many apps render stacked content through it fine.
+Therefore the dialog overlap is likely NOT this host path at all:
+the alert dialog content is probably laid out by DEX
+LinearLayout.onLayout execution (appcompat layout code running in
+the interpreter), meaning the overlap arises inside dex execution
+— prime suspect: dex-side child MEASURED dimensions read back as
+zero/partial during the dex layout pass (getMeasuredWidth/Height
+interception returning stale or zero values), so the dex advance
+math positions everything near origin with only margins
+separating them — exactly matching the observed partial offsets
+(title y=12 vs edittext y=0, buttons sharing y=188 but x-shifted
+by 41 — these look like MARGIN-only advances). Discriminating
+test next window: OVELO_TRACE_FIELD or methdbg on
+getMeasuredHeight/getMeasuredWidth during the dialog layout pass —
+if values are zero/wrong there, the wedge is measured-state
+visibility to dex layout code, a HIGH-blast-radius defect (every
+dex-executed layout pass affected: dialogs, toolbars, constraint
+helpers).
+
 ### cont.9819
 
 Fuller viewdump anatomy of the dialog: root h8334 LinearLayout
