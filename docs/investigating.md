@@ -2218,6 +2218,46 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9626
+
+LANE 2 PARTIAL FIX LANDED (view.rs, this window): Window.setLayout was
+a silent noop — the exact call compose dialogs use to declare their
+geometry. Now captured (P_WINDOW_LAYOUT_W/H) plus gravity read back
+from the window attrs at layout time. layout_dialog_root discriminates:
+- dialogs that EXPLICITLY declared layout (compose always does) are
+  measured against the FULL window and positioned by gravity
+  semantics; legacy undeclared AlertDialogs keep the centered 4/5x3/5
+  panel.
+- the synthetic legacy panel padding is stripped for explicit-layout
+  dialogs (sheets are edge-to-edge).
+VERIFIED on nexnote: the template sheet now renders full-width
+edge-to-edge with FOUR rows visible (was: centered 288-wide box with
+clipped rows) — a major fidelity advance for every bottom-sheet app.
+TESTS: 3680 pass.
+
+REMAINING WEDGE (re-pinned precisely): row clicks on the sheet still
+dismiss without opening the editor — BUT new evidence reshapes the
+theory:
+- The search-field click DOES land correctly (field focused, no
+  dismissal) — coordinate mapping render==hit is consistent inside
+  the sheet now.
+- The dismiss chain (Ly2/Ldc0/Lnk0/Lq00 obfuscated compose classes)
+  may NOT be a scrim dismissal at all: template-row click CORRECTLY
+  hides the sheet (m3 row handlers call sheetState.hide() then
+  navigate). The input side may be entirely correct now; the residual
+  defect is likely in the NAVIGATION/editor-creation step after the
+  sheet hide — a different lane (compose navigation or note editor).
+NEXT WINDOW discriminator:
+1. Probe whether ANY in-app navigation works in nexnote (e.g. bottom
+   nav rail tabs — calendar/tags/settings icons at the bottom). If
+   bottom-nav switches destinations, compose navigation works and the
+   wedge is editor-specific (the editor may crash/throw on creation —
+   check OVELO_TRACE_THROW during the post-click window).
+2. deepanjanxyz/leftovers re-probe with the fixed geometry — their
+   sheets may navigate now if their wedges were purely geometric.
+3. Consider counting the sheet RENDER fidelity advance in the compat
+   notes for affected apps.
+
 ### cont.9624
 
 LANE 2 DECISIVE TOUCHDBG EVIDENCE (nexnote sheet row click):

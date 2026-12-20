@@ -5903,6 +5903,12 @@ const P_EXPANDABLE_EXPANDED: u32 = u32::MAX - 1172;
 const P_SEARCH_QUERY_LISTENER: u32 = u32::MAX - 1173;
 const P_ADAPTERVIEW_ITEM_LONG_LISTENER: u32 = u32::MAX - 1174;
 const P_WINDOW_ATTRS: u32 = u32::MAX - 5067;
+/// Window.setLayout(width, height) captured values — compose dialog
+/// windows declare MATCH_PARENT×MATCH_PARENT here, and the legacy
+/// centered-panel default must yield to that explicit geometry
+/// (cont.9624 nexnote bottom-sheet wedge).
+const P_WINDOW_LAYOUT_W: u32 = u32::MAX - 5068;
+const P_WINDOW_LAYOUT_H: u32 = u32::MAX - 5069;
 /// Window feature bitmask recorded by requestFeature (AOSP mFeatures).
 const P_WINDOW_FEATURES: u32 = u32::MAX - 841;
 const P_HINT_COLORSL: u32 = u32::MAX - 842;
@@ -14119,8 +14125,19 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_WINDOW_NAV_COLOR, args.get(1).copied().unwrap_or(V::I32(0)));
             Some(None)
         }
-        "setLayout"
-        | "addFlags"
+        // Window.setLayout(width, height) — real geometry state, not a
+        // noop: ModalBottomSheet/compose dialogs declare MATCH_PARENT×
+        // MATCH_PARENT here, and layout_dialog_root keys the full-screen
+        // bottom-sheet layout off it. Also mirrored into the attributes
+        // object so a getAttributes() readback sees consistent values.
+        "setLayout" => {
+            let w = args.get(1).copied().map(i32v).unwrap_or(0);
+            let h = args.get(2).copied().map(i32v).unwrap_or(0);
+            pseudo_set(vm, this, P_WINDOW_LAYOUT_W, V::I32(w));
+            pseudo_set(vm, this, P_WINDOW_LAYOUT_H, V::I32(h));
+            Some(None)
+        }
+        "addFlags"
         | "clearFlags"
         | "setFlags"
         | "setSoftInputMode"
@@ -31150,8 +31167,49 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         drop(g);
     }
     let (ww, wh) = vm.window_size;
-    let max_width = (ww * 4 / 5).clamp(240, 680).min(ww);
-    let max_height = (wh * 3 / 5).clamp(160, 460).min(wh);
+    // Compose full-screen dialogs (ModalBottomSheet family) declare
+    // MATCH_PARENT×MATCH_PARENT through Window.setLayout: the legacy
+    // centered 4/5×3/5 panel geometry is exactly wrong for them — the
+    // sheet bottom-anchors its own content inside a FULL-WINDOW frame,
+    // so constraining/centering the frame both misrenders the sheet
+    // and misplaces every hit target (nexnote row clicks read as scrim
+    // taps, cont.9624). Legacy AlertDialogs never call setLayout, so
+    // the explicit declaration is a safe discriminator.
+    // Window-geometry discrimination: a dialog whose window EXPLICITLY
+    // declared its layout (compose dialogs always do — ModalBottomSheet
+    // is WRAP×WRAP with BOTTOM gravity, cont.9624/25) is measured and
+    // positioned by real WindowManager semantics: wrap content inside
+    // the full window, gravity-anchored. The legacy centered 4/5×3/5
+    // panel survives only for dialogs that never declared anything
+    // (legacy AlertDialogs) — for them the declaration is absent.
+    let (declared_w, declared_h, win_gravity) = dialog_window(vm, dialog)
+        .map(|w| {
+            let lw = pint(vm, w, P_WINDOW_LAYOUT_W);
+            let lh = pint(vm, w, P_WINDOW_LAYOUT_H);
+            let grav = pseudo_get(vm, w, P_WINDOW_ATTRS)
+                .and_then(|v| match v {
+                    V::Ref(a) if a != 0 => Some(lp_gravity_of(vm, a)),
+                    _ => None,
+                })
+                .unwrap_or(0);
+            (lw, lh, grav)
+        })
+        .unwrap_or((0, 0, 0));
+    let explicit_layout = declared_w != 0 || declared_h != 0;
+    let full_screen = explicit_layout && declared_w == -1 && declared_h == -1;
+    let (max_width, max_height) = if explicit_layout {
+        // Wrap-content windows measure against the FULL window — the
+        // content decides how much it occupies (bottom sheets span the
+        // width by design). MATCH_PARENT dimensions fill outright.
+        let mw = if declared_w == -1 { ww } else { ww };
+        let mh = if declared_h == -1 { wh } else { wh };
+        (mw, mh)
+    } else {
+        (
+            (ww * 4 / 5).clamp(240, 680).min(ww),
+            (wh * 3 / 5).clamp(160, 460).min(wh),
+        )
+    };
     let spec_w = (0x8000_0000u32 as i32) | max_width;
     let spec_h = (0x8000_0000u32 as i32) | max_height;
     let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(spec_h)]);
@@ -31200,8 +31258,32 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
             &[V::I32(0), V::I32(0), V::I32(cw), V::I32(ch)],
         );
     }
-    let x = ((ww - width) / 2).max(0);
-    let y = ((wh - height) / 2).max(0);
+    // Positioning: explicit-layout windows honor their gravity
+    // (BOTTOM 0x50 / TOP 0x30 vertical, horizontal defaults centered);
+    // undeclared dialogs keep the legacy centered placement.
+    let (x, y) = if full_screen {
+        (0, 0)
+    } else if explicit_layout {
+        let x = ((ww - width) / 2).max(0);
+        let y = if win_gravity & 0x50 == 0x50 {
+            (wh - height).max(0)
+        } else if win_gravity & 0x30 == 0x30 {
+            0
+        } else {
+            ((wh - height) / 2).max(0)
+        };
+        (x, y)
+    } else {
+        (((ww - width) / 2).max(0), ((wh - height) / 2).max(0))
+    };
+    if explicit_layout {
+        // The synthetic legacy panel's AlertDialog padding insets a
+        // full-bleed compose sheet by 20px on every side — a bottom
+        // sheet is edge-to-edge by design, so strip the padding.
+        for key in [P_PAD_L, P_PAD_T, P_PAD_R, P_PAD_B] {
+            pseudo_set(vm, root, key, V::I32(0));
+        }
+    }
     let pl = pint(vm, parent, P_LEFT);
     let pt = pint(vm, parent, P_TOP);
     // Idempotency (cont.1908): the sweep re-lays every dialog every
