@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9575
+
+kanaquiz verified (app 345) — correct-answer progression + score.
+maltaisn.notes pinned (blank). Evidence:
+app-kanaquiz-next-question-0733337cc.png.
+
 ### cont.9574
 
 alarmclock verified (app 344) — alarm creation + time adjust + duration
