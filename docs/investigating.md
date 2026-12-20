@@ -2218,6 +2218,32 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9623
+
+LANE 2 discriminator result: bottom-anchored-position click ALSO fails
+to navigate (still 0 notes). Pure center-vs-bottom geometry mismatch
+is NOT sufficient explanation — either the mismatch shape is different,
+or the row onClick fires but navigation itself is broken (log shows
+zero exceptions either way). Boot log is clean (10 lines).
+NEXT WINDOW instrumented approach (no more click guessing):
+1. Trace compose pointer-input dispatch for the sheet host: does the
+   row node receive the down/up events at all? The compose input lane
+   logging (cont.9552-era flags) or a targeted eprintln in the hit-
+   dispatch path for popup/dialog layers.
+2. Also verify whether the click even reaches the sheet WINDOW — the
+   sheet may be a separate window layer and input injection may only
+   target the main activity window (INPUT INJECTION IS GLOBAL —
+   window focus! The sheet dialog may not be the focused layer for
+   hit-testing even though it renders on top). STRONG NEW CANDIDATE:
+   clicks hit the MAIN window at those coords (dismissing the sheet
+   via outside-touch pass-through or simply landing behind it), never
+   reaching the sheet's own input layer. Check how overlay/dialog
+   windows participate in hit-testing vs the main window.
+3. tally's picker sheet WORKED — the structural difference may be
+   that tally's sheet is in-window compose (not a separate dialog
+   window) vs nexnote's modal sheet as a window-layer dialog. Verify
+   by comparing the two apps' sheet implementations.
+
 ### cont.9622
 
 LANE 2 GEOMETRY EVIDENCE (nexnote template sheet): precise screen-space
