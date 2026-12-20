@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9566
+
+kotlinquiz verified (app 340) — name -> question -> answer -> submit ->
+next-question progression. Evidence:
+app-kotlinquiz-answer-accepted-ed25b1d79.png.
+
 ### cont.9565
 
 unote verified (app 339) — full create-save-list chain with keyboard
