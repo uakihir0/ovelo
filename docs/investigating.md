@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9711
+
+name.boyle.chris.sgtpuzzles: root activity finishes immediately at
+boot on repeated attempts (no window). Pinned uncounted — early-exit
+boot wedge.
+
 ### cont.9710
 
 com.autismprime.krassesSpiel: mode picker (MOTION/TOUCH) navigates
