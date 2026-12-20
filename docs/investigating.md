@@ -2218,6 +2218,32 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9579
+
+tally verified (app 346) — one of the highest-fidelity compose apps:
+bottom sheets, colour pickers, chip groups, balance entry all work.
+IMPORTANT: compose bottom sheets are NOT universally wedged — the
+nexnote/deepanjanxyz/leftovers wedge is app-specific. Wheel scroll
+works for sheet scrolling. Evidence:
+app-tally-main-account-created-c615ce081.png.
+
+### cont.9578
+
+moodiary pinned — process dies during boot (crash, no window).
+
+### cont.9577
+
+toberquizz pinned — country selection navigates but the challenge list
+is empty (server-fetched content, offline-unverifiable). nanoledger
+pinned (blank).
+
+### cont.9576
+
+flashcard pinned — UI structure renders (create-folder form, typing
+works) but folder creation fails with the app's own error toast "An
+error occurred while creating the folder" — storage/filesystem defect
+underneath. Icon glyphs missing throughout (vector fidelity).
+
 ### cont.9575
 
 kanaquiz verified (app 345) — correct-answer progression + score.
