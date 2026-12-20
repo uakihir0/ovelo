@@ -2218,6 +2218,24 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9520
+
+list-popup row-hit wedge PARTIAL fix landed: rows measured ~20px (bare
+text height) because the host pipeline never seeds AOSP's
+listPreferredItemHeight minHeight, so rows compressed contiguously near
+the window top and every dropdown tap fell through to the background.
+Fix floors measured rows at 48px in both popup construction paths.
+Verified: vitosha poker odds spinner row taps now hit the correct row
+and the synthetic PopupRowClickListener performClick fires. REMAINING
+GAP: selection does not visually stick (Player Hand still shows "-")
+— the chain after performClick (refresh_adapter_view / spinner button
+text update or the touch-dispatch "unhandled" return path) has further
+breakage. The onClick forwarding arm itself looks correct on inspection;
+next forensic step is tracing whether the arm is reached at runtime
+(instrument the onClick arm entry). complica4 menu items likely share
+this chain. Regression check: cargo test 3679 pass, rsaintro flake is
+pre-existing parallelism oracle (passes isolated).
+
 ### cont.9519
 
 triage pins: shougibu Godot-engine wedge ("Unable to initialize Godot
