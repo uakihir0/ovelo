@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9738
+
+PIN — com.aisleron: empty shopping-list screen renders with FAB,
+but the FAB never responds to clicks (two attempts with generous
+gaps). FAB-no-response wedge (same family as nano). Uncounted.
+
 ### cont.9737
 
 PIN — com.abezb.thirukuraldaily: black screen after boot.
