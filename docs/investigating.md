@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9655
+
+mindfulnessmeditation: chrome renders (purple header counters, bottom
+nav Meditations/Journal/Support/More) but the CONTENT area is blank
+on every tab — list/content loading wedge. NOT counted.
+
+### cont.9654
+
+br.com.jotdown: blank white screen, never resolves. Pin. NOT counted.
+
 ### cont.9653
 
 TESSELLA COUNTED (357): tessellation editor fully interactive —
