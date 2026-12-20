@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9756
+
+PIN — com.fencing.scores: scoresheet grid renders (Nr/Round Nr
+columns, 10x10 striped cells) but cells are compressed tiny and
+tapping produces no visible score entry or selection. Grid-cell
+input wedge + compression fidelity defect. Uncounted.
+
 ### cont.9755
 
 COUNT 386 — com.git.amarradi.palatschinkencounter: pancake counter
