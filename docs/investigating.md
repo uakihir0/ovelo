@@ -2218,6 +2218,26 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9799
+
+lpdbg evidence (listmaker): NO zero-width (0dp match_constraint) LP
+resolutions appear anywhere in the boot — every resolved width is
+-1 or -2. The outer ConstraintLayout h727 correctly resolves
+-1/-1. If listmaker's XML uses match_constraint for the inner
+fragment hosts (the common androidx pattern), the attr resolution
+is not delivering the 0 — LP width silently defaults to wrap_content
+(-2), which is exactly the AT_MOST collapse observed. Alternative:
+the XML genuinely uses wrap_content and the dex ConstraintLayout
+solver's wrap-content behavior diverges from AOSP. DECISIVE NEXT
+STEP: extract the actual layout XML from the apk (res/ entries are
+obfuscated compiled XML — need a binary-xml walk for
+fragment_container tags) OR print lp width for FragmentContainerView
+handles specifically at inflate time (the lpdbg print site misses
+them — they are measured through a different measure_child path
+that bypasses the instrumented site; THAT INSTRUMENTATION GAP is
+itself a finding: there are at least two measure paths and only one
+is lpdbg-instrumented).
+
 ### cont.9798
 
 Measure-spec decode for the listmaker compression: outer h918 gets
