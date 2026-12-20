@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9812
+
+Scripted-input verdict: NOT a tooling defect — INPUTDBG proves the
+taps fire and dispatch through vm.dispatch_touch (identical path
+as host input, confirmed in main.rs kind==0 arm), full script
+completed pos=26 including all type/key events. Yet the FAB tap at
+logical (316,736) — dead center of the FAB frame in a verified
+360x780 surface — produces no dialog and no insertion. Meanwhile
+direct clicks DO produce touchdbg hit lines (RecyclerView hit at
+145,479 with correct full-width ancestor chain). Asymmetry to
+explain: scripted taps generated NO touchdbg hit lines in the
+touchdbg run at all — either hit-scan logging is host-event-only,
+or scripted dispatch resolves hits differently. Working hypothesis
+for the FAB wedge: hit-scan z-order — the FAB is declared after
+the RecyclerView in the ConstraintLayout (on top in z); if
+collect_hits iterates children in forward order the RecyclerView
+below swallows the touch before the FAB is tested. The original
+dialog-open validation click may have hit a spot where the
+RecyclerView doesn't extend (or scrolled state differed). NEXT
+WINDOW: read dispatch_touch/collect_hits ordering, add hit-scan
+logging for scripted events, and test tapping a point inside the
+FAB but outside the RecyclerView's item area.
+
 ### cont.9811
 
 Scripted-input probe with correct logical FAB coords (25000 tap 316
