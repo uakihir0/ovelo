@@ -33807,6 +33807,32 @@ mod tests {
         );
     }
 
+    // Regression: FragmentContainerView is a FrameLayout by INHERITANCE —
+    // its default LayoutParams must be match_parent/match_parent, not the
+    // ViewGroup wrap/wrap fallback. Nav-component fragment views are added
+    // LP-less by the FragmentNavigator transaction, so the wrong default
+    // collapsed every nav-hosted fragment tree to content size
+    // (listmaker 123x141, cont.9797-9803).
+    #[test]
+    fn fragment_container_view_default_lp_is_match_parent() {
+        let mut vm = test_vm();
+        let parent = vm.alloc_host(
+            "Landroidx/fragment/app/FragmentContainerView;",
+            HostState::Empty,
+        );
+        pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, parent, P_IS_GROUP, V::I32(1));
+        let lp = default_lp(&mut vm, parent);
+        let V::Ref(h) = lp else { panic!("default_lp") };
+        let w = lp_field(&vm, h, "width").and_then(|f| lp_px(&vm, f));
+        let ht = lp_field(&vm, h, "height").and_then(|f| lp_px(&vm, f));
+        assert_eq!(
+            (w, ht),
+            (Some(-1), Some(-1)),
+            "FragmentContainerView must inherit FrameLayout match_parent defaults"
+        );
+    }
+
     fn test_vm() -> Vm {
         let (bytes, _ix) = build(&[C {
             ext: false,

@@ -2218,6 +2218,17 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9805
+
+Regression coverage for the default_lp fix landed:
+host_supers gained the FragmentContainerView -> FrameLayout chain
+(previously missing — the table keyed measure/LP decisions even
+where dex hierarchy walks were unavailable) and a unit test pins
+default_lp(FragmentContainerView) == (-1, -1). Full suite: 3681
+pass / 1 fail where the failure is the documented flaky
+rsaintro_probe (passes/fails across runs depending on generated
+key bit length — pre-existing since before this lane, unrelated).
+
 ### cont.9804
 
 Round-trip verification attempt (listmaker): + FAB opens the Add

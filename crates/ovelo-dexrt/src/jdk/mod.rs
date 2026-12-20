@@ -9233,6 +9233,16 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         "Landroidx/recyclerview/widget/RecyclerView;" => {
             &["Landroid/view/ViewGroup;", "Landroid/view/View;", OBJ]
         }
+        // AOSP androidx: FragmentContainerView extends FrameLayout. The
+        // chain matters beyond dex resolution: default-LP generation and
+        // measure-spec decisions key on FrameLayout inheritance, and the
+        // dex superclass walk is unavailable for host-only constructions.
+        "Landroidx/fragment/app/FragmentContainerView;" => &[
+            "Landroid/widget/FrameLayout;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/view/View;",
+            OBJ,
+        ],
         "Landroidx/appcompat/widget/ButtonBarLayout;" => &[
             "Landroid/widget/LinearLayout;",
             "Landroid/view/ViewGroup;",
