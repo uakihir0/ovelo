@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9749
+
+PINS — com.bytehamster.flowitgame, com.catalin.css_px_converter:
+blank windows. com.ei.bmicalc: list header renders but columns
+overlap compressed (horizontal-compression fidelity defect) and
+the overflow menu does not open on click (menu-hit wedge
+recurrence). deadhash final: even with correct model text the
+CALCULATE button produced no hash output — likely the hashing
+coroutine/file-read path silently fails; stays uncounted.
+
 ### cont.9748
 
 LANE RECLASSIFICATION — the "lost key events" wedge is at least
