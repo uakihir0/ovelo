@@ -2218,6 +2218,35 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9628
+
+LANE 2 TRACE_THROW result (nexnote row click): the only throws across
+the click are compose TEARDOWN CONTROL FLOW ("Pointer input was
+reset", "The Modifier.Node was detached", "The coroutine scope left
+the composition") — normal cancellation-as-control-flow during sheet
+disposal, no editor-construction crash. Combined with cont.9627
+(navigation+input both verified working), the wedge narrows to exactly
+one question: does the template ROW's onClick actually fire? Evidence
+for YES: sheet hides only on row clicks, never on search-field clicks
+— a scrim dismissal would ALSO fire on any outside touch, but clicks
+inside the sheet (search) don't dismiss, consistent with proper
+row-hit + handler-driven hide. If the handler fires and hides the
+sheet, the navigation call after hide() must be the broken step —
+prime suspect: sheetState.hide() is a suspend fun; the click handler
+launches `scope.launch { state.hide(); nav.navigate(editor) }` — if
+the coroutine is CANCELLED at suspension (composition leaves during
+hide animation — exactly the "coroutine scope left the composition"
+cancellations observed!), navigate() NEVER RUNS. In real Android the
+sheet hide animation completes fast enough or the scope outlives it;
+in ovelo the teardown may cancel scopes too eagerly. NEXT WINDOW:
+1. Verify the cancellation-timing theory: instrument whether
+   nav controller navigate() is invoked at all after row clicks
+   (METHDBG filter on navigate, or the NavController dex class).
+2. If navigate never fires: the fix is in compose scope disposal
+   timing — the dialog's composition scope must survive its own hide
+   animation (LaunchedEffect/rememberCoroutineScope lifecycle lanes).
+3. deepanjanxyz/leftovers quick re-probe first — cheaper wins.
+
 ### cont.9627
 
 LANE 2 DISCRIMINATOR RESOLVED: compose navigation WORKS in nexnote —
