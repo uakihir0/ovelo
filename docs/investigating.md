@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9690
+
+ch.logixisland.anuto: tower-defense game reaches IN-GAME state with
+map rendering and the tower menu; SKIP TUTORIAL reacts — but the GOT
+IT tutorial step never advances (multi-step tutorial wedge or requires
+an in-game action that is not registering). NOT counted yet — promising.
+
 ### cont.9689
 
 ch.cryptobit.letterbox: apple picture renders but neither the picture
