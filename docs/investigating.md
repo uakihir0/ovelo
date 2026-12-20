@@ -2218,6 +2218,17 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9521
+
+yahtzeedicer verified (app 307). Notable: SECUSO app WITHOUT the
+collapse wedge — game screen is the launcher activity. ROLL THE DICE
+tap -> five dice render pip patterns, round counter increments exactly
+once per tap. Evidence: app-yahtzeedicer-round2-five-dice-e3ba03486.png.
+Boot-wave harvest in progress: mancala/mastermindy/blokish/patolli/
+piratedice/gmdice/shipcaptain/maze_squirrel all boot to windows; focused
+probes queued. mancala boots to an "Enter your command" prompt —
+possibly command-driven interface, needs source knowledge.
+
 ### cont.9520
 
 list-popup row-hit wedge PARTIAL fix landed: rows measured ~20px (bare
