@@ -3962,7 +3962,9 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // SOLELY because of the zero-frame scan. When dex code requests
         // layout, needs_layout is already true without the scan, so the
         // counter never gates real content changes.
-        let zero_frame_below = !parent_is_dex
+        let zero_scan_enabled = std::env::var("OVELO_ZERO_SCAN").map(|v| v != "0").unwrap_or(true);
+        let zero_frame_below = zero_scan_enabled
+            && !parent_is_dex
             && !info.layout_requested
             && zero_scan.get(&h).copied().unwrap_or(false)
             && ovelo_dexrt::zero_scan_progress(
@@ -4301,8 +4303,14 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                 // frame from the start and the fallback layout wrote nonzero
                 // strip frames for never-measured cards, so the frame-only
                 // scan never re-drove measure — cards stayed meas=0x0 forever.
-                let zero = !matches!(info.frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0)
-                    || !ovelo_dexrt::view_measured(vm, h);
+                // GONE views are never measured or laid out BY DESIGN —
+                // they must not count as measurement-pending, or the scan
+                // stays permanently true and the re-drive churns dirty
+                // frames forever (cont.9865).
+                let gone = ovelo_dexrt::view_is_gone_pub(vm, h);
+                let zero = !gone
+                    && (!matches!(info.frame, Some((l, t, r, b)) if r - l > 0 && b - t > 0)
+                        || !ovelo_dexrt::view_measured(vm, h));
                 own_zero.insert(h, zero);
                 child_lists.insert(h, info.children.clone());
                 for c in &info.children {

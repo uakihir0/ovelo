@@ -2887,6 +2887,14 @@ pub fn zero_redrives(vm: &mut Vm, h: u32) -> u32 {
     }
 }
 
+/// Whether the view is GONE — such views legitimately never measure,
+/// so the zero-scan must not treat them as measurement-pending
+/// (cont.9865: they made the scan permanently true and the re-drive
+/// a permanent dirty churn).
+pub fn view_is_gone_pub(vm: &mut Vm, h: u32) -> bool {
+    view_is_gone(vm, h)
+}
+
 /// Whether the view has completed a measure pass (setMeasuredDimension
 /// or the host fallback). Views that reach layout without ever being
 /// measured report degenerate sizes — the walk uses this to re-drive

@@ -2218,6 +2218,24 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9866
+
+A/B RESULT — zero-scan re-drive EXONERATED: with OVELO_ZERO_SCAN=0
+the census is identical (nodirty frozen at ~1953, CPU 53.8%) — the
+re-drive lane is NOT the dirtiness source. The GONE-exclusion fix
+(kept — it is correct regardless) and the kill-switch are both
+landed. NEW PRIME THEORY: self-perpetuating dirty loop — the
+measure/layout pass itself marks the tree dirty while writing
+frames/state, so every traversal enables the next one forever.
+Elegant fit for all evidence: starts after first real layout,
+never settles, independent of app content (menu static yet dirty).
+NEXT WINDOW: read the dirty-marking path — what sets is_dirty on
+the SharedView tree, and whether frame writes / measure writes
+dirty unconditionally rather than on actual change. AOSP invalidates
+only on real mutation; the host mirror should too. This is now the
+highest-value performance lane in the project: 75 fullscreen
+repaints/sec in EVERY app boot.
+
 ### cont.9865
 
 DECISIVE census evidence (OVELO_TRAVDBG on klondike boot): 9000
