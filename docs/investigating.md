@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9704
+
+com.asdoi.timetable: deep interaction chain works — weekday tabs,
+authorization dialog dismissal, FAB opens a subject picker, picking
+Biology opens the Add-subject form, the color picker applies a preset
+(the button visibly changes color) — but SAVE never commits/dismisses
+the form on repeated clicks. Pinned uncounted (save-commit wedge).
+Fidelity note: color-picker presets all render as the same gray
+square — color swatch rendering defect.
+
 ### cont.9703
 
 com.akexorcist.ruammij: privacy-scanner UI renders well and the first
