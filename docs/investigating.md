@@ -2218,6 +2218,27 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9834
+
+KEY identity correction: roots=[334, 8334] — h8334 IS the dialog
+POPUP ROOT itself (a plain android/widget/LinearLayout), not a
+content child. Its 4 direct children (title/EditText/Add/Cancel)
+are laid out by whatever drives popup-root layout. The overlap
+geometry constraints: if vertical, buttons must differ in y (they
+don't — both at y 188-230); if horizontal, all children share a
+row (they don't — title/EditText/buttons differ in y). Observed
+positions match NEITHER orientation — instead: elements cluster
+with correct-ish y-ordering overall (title top, buttons bottom)
+but siblings overlap pairwise. This pattern is consistent with a
+GRAVITY-based fallback positioning each child independently
+(center-horizontal + vertical gravity distribution) rather than
+cursor-advance — i.e. the layout pass for this root may be
+running with zero/incorrect measured sizes so the cursor never
+advances and gravity dominates. Confirms the measured-dimension
+visibility hypothesis (cont.9820). The discriminating probe
+remains: read child measured widths/heights DURING this root's
+layout pass (measdbg on the dialog root's pass).
+
 ### cont.9833
 
 Dialog-layout hunt negative so far: res/em.xml is a two-field form
