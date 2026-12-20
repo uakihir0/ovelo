@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9552
+
+chogan verified (app 334) — onboarding -> library -> minesweeper with
+correct flood-fill + numbers + timer. CRITICAL methodology finding: real
+clicks work on COMPOSE apps too — the compose-input wedge was also
+largely a scripted-input artifact. chogan was previously pinned as
+compose-onboarding-wedge; fully working. Evidence:
+app-chogan-minesweeper-floodfill-c1867be1c.png.
+
 ### cont.9551
 
 mobapp.game verified (app 333) — touch-and-hold propulsion, scrolling
