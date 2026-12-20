@@ -22578,6 +22578,7 @@ impl Vm {
                     static TFRAMES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
                     static TNEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(50_000) };
                     static TNAMES: std::cell::RefCell<std::collections::HashMap<GIdx, String>> = std::cell::RefCell::new(std::collections::HashMap::new());
+                    static TLAST: std::cell::RefCell<Option<std::time::Instant>> = std::cell::RefCell::new(None);
                 }
                 let midx = self.midx;
                 let dump = TNS.with(|m| {
@@ -22587,15 +22588,17 @@ impl Vm {
                             nm.borrow_mut().entry(midx).or_insert_with(|| self.desc.clone());
                         });
                     }
-                    TFRAMES.with(|f| {
-                        let n = f.get() + 1;
-                        f.set(n);
-                        if n >= TNEXT.with(|d| d.get()) {
-                            TNEXT.with(|d| d.set(d.get() * 2));
-                            true
-                        } else {
-                            false
+                    // Wall-clock dump matters more than frame-count dump:
+                    // boots dominated by a few long-lived frames (klondike's
+                    // interpreted onCreate) produce almost no frame exits,
+                    // exactly the case this profiler exists for (cont.9862).
+                    TLAST.with(|l| {
+                        let mut l = l.borrow_mut();
+                        let due = l.map(|x: std::time::Instant| x.elapsed().as_secs() >= 20).unwrap_or(true);
+                        if due {
+                            *l = Some(std::time::Instant::now());
                         }
+                        due
                     })
                 });
                 if dump {
