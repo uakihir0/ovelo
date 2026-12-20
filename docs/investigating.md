@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9532
+
+secuso 2048 verified (app 318, yellow) — NEW GAME, swipes merge tiles,
+score 20 tracked. Sparse tile rendering caveat noted. minos/bobball/
+kaesekaestchen/solver pins (accel or inert/blank).
+
 ### cont.9531
 
 ugaday verified (app 317) — type+submit+evaluate loop. Evidence:
