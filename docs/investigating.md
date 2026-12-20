@@ -2218,6 +2218,36 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9770
+
+DECISIVE NEGATIVE: rectdbg instrumentation inside rectf_call "set"
+(committed in the tree, gated on OVELO_RECTDBG) printed ZERO lines in
+a full minimalist boot — RectF.set-with-ref NEVER reaches rectf_call,
+even though dex bytecode verifiably contains the invoke. RectF IS in
+the mod.rs graphics funnel (line ~8930) so dispatch should route.
+Possibilities in order:
+1. The matrix path never reaches the RectF.set instruction — an earlier
+   step in offsetDescendantRect throws or diverges: ThreadLocal.get/set
+   lane is the prime suspect (sMatrix ThreadLocal is the FIRST op).
+   If ThreadLocal.get throws or returns garbage, the whole utility
+   silently dies — yet layout() still fires, so the exception must be
+   caught or the throw happens in a way that aborts only the utility.
+   PROBE: OVELO_TRACE_THROW=1 boot of minimalist, grep for throws in
+   ViewGroupUtils/ThreadLocal.
+2. The invoke-virtual on RectF resolves through a receiver-class
+   mismatch: R8 may invoke RectF methods through a wrong-owner
+   reference (methdump displayed garbled owners — possibly NOT just a
+   display bug). If dex references Lx/y/z;.set with a RectF receiver,
+   the funnel keyed on exact "Landroid/graphics/RectF;" never matches.
+   PROBE: methdump needs fixing to print true field/method refs — or
+   grep the dex strings table for RectF owner references.
+3. The instrumentation itself: verify with a positive control (any app
+   using RectF.set — grep other probes).
+The instrument is committed — future probes just set OVELO_RECTDBG=1.
+This wedge is ONE link away from resolution; the FAB family
+(minimalist/aisleron/nano/simpleaccounting + every CoordinatorLayout
+anchor-positioned app) opens when it lands.
+
 ### cont.9769
 
 RectF.set(Rect) zero-copy bug FIXED (gfx.rs rectf_call edges closure now

@@ -5530,6 +5530,10 @@ fn rectf_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 .filter(|v| matches!(v, V::Ref(h) if *h != 0))
             {
                 let (l, t, r, b) = edges(vm, src);
+                if std::env::var("OVELO_RECTDBG").is_ok() {
+                    let canon_ok = vm.field_index_of("Landroid/graphics/RectF;", "left").is_some();
+                    eprintln!("[rectdbg] rectf.set src={} edges={l},{t},{r},{b} canon_resolve={canon_ok}", super::class_of(vm, V::Ref(src)));
+                }
                 super::rectf_write(vm, h, l, t, r, b);
             } else if args.len() >= 5 {
                 super::rectf_write(
