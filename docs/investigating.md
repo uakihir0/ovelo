@@ -2218,6 +2218,36 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9785
+
+nexnote bottom-sheet lane — decisive narrowing via live click probes:
+delivery is INNOCENT at every level. All clicks (working bottom-nav,
+non-working speed-dial mini FABs) show identical TOUCHDBG patterns:
+hit the full-window compose view h4764 Lxa at correct logical coords,
+dex dispatchTouchEvent fires, coords exact (abs=0,0 since the compose
+view fills the window). The per-hop coordinate transformation
+hypothesis (cont.9631) is DEAD for nexnote — the divergence is inside
+compose dex hit-testing itself. Pattern: bottom-nav bar and the main
+FAB activate correctly; ALL speed-dial overlay elements (three mini
+FABs at various positions) are hit-test dead, and tapping the open
+scrim area does not collapse the dial. No new window/popup is created
+at expansion time (no popup/window creation in the log) — the dial is
+an in-composition overlay. Working theory candidates, in order:
+(a) the overlay mini FABs are positioned by animated offset/graphicsLayer
+translations whose values hit-testing reads differently than drawing
+(animation-state divergence inside dex compose — both should read the
+same snapshot state, so this implies a runtime-level snapshot/recomposition
+defect); (b) compose pointer-input coroutine nodes for the overlay are
+not in the hit-test tree because the overlay composition's layout nodes
+attach lazily. KEY FOLLOW-UP: instrument dispatchTouchEvent return
+values in dex compose (needs a METHDBG-level trace inside obfuscated
+compose — hard) OR reproduce with a minimal compose test app using an
+animated-offset overlay (much cheaper — byte-for-byte controllable).
+The lane is parked as deep-compose-internals; harvesting shifted to
+tractable classic-view lanes. NOTE: the runtime-side delivery coords
+are now logged (touchdbg xy/abs/local on every dex dispatchTouchEvent)
+— committed as a permanent instrument.
+
 ### cont.9784
 
 simpleaccounting precision pin: TOUCHDBG shows FAB hits land correctly

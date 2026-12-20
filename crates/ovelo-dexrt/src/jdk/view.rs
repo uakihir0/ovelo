@@ -24006,8 +24006,10 @@ fn dispatch_touch_inner(
         if vm.has_dex_virtual(v, "dispatchTouchEvent", &["Landroid/view/MotionEvent;"]) {
             if dbg {
                 eprintln!(
-                    "[touchdbg] h{v} dex dispatchTouchEvent {}",
-                    vm.dbg_class_of(v)
+                    "[touchdbg] h{v} dex dispatchTouchEvent {} xy={x},{y} abs={ox},{oy} local={},{}",
+                    vm.dbg_class_of(v),
+                    x - ox,
+                    y - oy
                 );
             }
             let dr = vm.call_virtual(v, "dispatchTouchEvent", &[V::Ref(evt)]);
