@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9682
+
+Blank-screen family is HETEROGENEOUS: manman (legacy MainPagerActivity
+— lifecycle completes clean, no throws, content never draws; ViewPager/
+fragment materialization lane, cf. closed PR #161), ramzan delist/
+virtuosity (kotlin "common.MainActivity" multiplatform-shape), scrum-
+chatter (legacy). No single root cause — per-family work needed.
+atm.nasaimages: server-dependent. com.adonai.manman: blank. Pinned.
+
 ### cont.9680
 
 HOURGLASS COUNTED (367): manual-entry dialog sets 5:00, tapping the
