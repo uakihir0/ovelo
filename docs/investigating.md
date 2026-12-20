@@ -2218,6 +2218,23 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9808
+
+Input-script investigation: ms values are CUMULATIVE from process
+start (t += ms per line), not per-event absolute — the first script
+(1500ms leading) fired long before cold boot finished (~15-17s),
+hence zero effect. tapview "+" additionally cannot resolve: the FAB
+plus is a vector ICON not text — tapview matches visible TEXT only.
+Second attempt (20s lead, raw coords 308,727 for the 360-wide
+surface): still no rice/bread rows. Direct-click control experiment
+in the SAME session also failed to open the dialog twice at the
+previously-validated FAB hit position — either the input-script env
+interferes with normal event delivery, the boot wasn't fully settled,
+or window focus ate the clicks. ANOMALY open: the same click DID
+open the dialog in the post-LP-fix validation boot (no script env).
+Next probe must be a clean boot WITHOUT OVELO_INPUT_SCRIPT, direct
+clicks only, verify dialog → type → confirm geometry.
+
 ### cont.9807
 
 Kicker items: regression test for the default_lp fix landed +
