@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9675
+
+TICHU COUNTER COUNTED (365): card-game scorekeeper interactive end-
+to-end — QUICK PLAY starts Round 1, custom numpad entry of 75 for
+team A auto-computes 25 for team B (correct 100-point tichu split),
+OK advances to Round 2 with running totals (75/25) and the round-1
+history row recorded. High-fidelity Material3 throughout. Evidence
+archived.
+
 ### cont.9674
 
 ca.ramzan.delist: white screen, no content. Pinned (same blank-shape
