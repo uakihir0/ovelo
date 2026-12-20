@@ -2218,6 +2218,28 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9793
+
+Wedge reframe — the "dynamic rows never enter the pseudo tree"
+hypothesis is DEAD: OVELO_ADDDBG on listmaker shows rows attaching
+into the RecyclerView (`attach h5652 ConstraintLayout -> h4414
+RecyclerView`) through the same dex path that boot rows use, and
+attach_at does unconditional gen_bump(9)/(10). Boot rows render —
+they are dex-created. Therefore in-session rows almost certainly
+attach too; the defect must be downstream: zero frame, visibility,
+or the host walk dropping them. NEW ANOMALY: the log shows the same
+row handles (h5652, h5319 alternating) re-attaching EVERY layout
+pass in an endless churn — RecyclerView never settles. If the
+LayoutManager loop bails out early each pass (or rows endlessly
+cycle through scrap), a newly inserted row may never reach the
+lay-out-with-frame stage. Probe next: measure the inserted row's
+frame (P_LEFT/TOP/RIGHT/BOTTOM) and visibility after a scripted
+insert. NOTE: the OVELO_INPUT_SCRIPT probe (tapview + / type /
+tapview OK) did NOT fire at all this boot — no dialog opened, no
+log lines for the insert; tapview "+" may not resolve (small teal
+square) or the script path is broken in this build. Use direct
+clicks instead.
+
 ### cont.9792
 
 Mining round (3 remaining store candidates): guessaday — blank white
