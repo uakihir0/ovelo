@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9688
+
+ch.gassenarbeit.bern.your.rights: WebView "Application Error — The
+connection to the server was unsuccessful (file:///android_asset/www/...)"
+— Cordova local-asset loading lane wedge (affects the Cordova family).
+Pinned.
+
 ### cont.9687
 
 POSTWRITER COUNTED (370): minimalist writing pad — clicking the body
