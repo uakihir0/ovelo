@@ -2218,6 +2218,27 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9880
+
+VELDSOFT FAMILY SWEEP (12 titles, menu boot captures, post frame-war
+fix — all settle at 2.5-5% CPU now): three render tiers emerged.
+TIER-A (menu/game renders, interaction-verifiable): house.of.cards
+(beautiful graphical menu — New Game/6 Cards/Jokers/High Scores/
+Help), colors.overflow (compressed but usable text menu), broker
+(sparse text menu, rows over-spaced), svarka.odds.calculator
+(CALCULATE UI + odds labels), tuty.fruty.slot (IN-GAME casino slot
+screen — BET/LINES/CREDIT labels + AUTOPLAY/SPIN buttons, but slot
+reel frame empty), vitosha.blackjack (IN-GAME blackjack table —
+scores, chip buttons 1/5/10/25/100, DEAL/HIT/DOUBLE/STAND, wager
+prompt). TIER-B (splash/stuck): complica4 (roleri.net splash at
+55s). TIER-C (corner-collapse disease — shared with tri.peaks):
+hungarian.rings (menu fragment compressed to top-left, ebingo
+banner ROTATED vertical at right edge — width collapsed narrow),
+kechi/no.thanks/politrics (small renders, cpu 5.6-10.5 — examine).
+The collapse family shares the ebingo-ad-banner layout path —
+one deep-dive likely unlocks several titles. Interaction verification
+batch running for the 5 menu-candidates (tapview on menu text).
+
 ### cont.9879
 
 klondike INTERACTION VERIFIED (partial): scripted tap on the stock
