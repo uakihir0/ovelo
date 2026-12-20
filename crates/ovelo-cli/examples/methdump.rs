@@ -45,8 +45,15 @@ fn main() {
                     continue;
                 };
                 let Ok(insns) = decode_all(&code.insns) else {
+                    println!("  (decode_all failed)");
                     continue;
                 };
+                println!(
+                    "  code_units={} decoded={} insns_size={}",
+                    code.insns.len(),
+                    insns.len(),
+                    code.insns.len()
+                );
                 for ins in &insns {
                     let mut extra = String::new();
                     if let Some(ix) = ins.idx {

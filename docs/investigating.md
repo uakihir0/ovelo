@@ -2218,6 +2218,22 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9850
+
+methdump diagnostic added (code_units vs decoded counts). For
+resizeImageViews: 28 units / 15 insns covering offsets 0-27 — the
+stream is contiguous BUT semantically impossible: the array loop
+(aget-object at 22, add-int at 24, goto at 26) has an EMPTY body —
+no operations on the element. Real code cannot look like this, so
+the decode is misaligned upstream of the loop (some multi-unit
+instruction width mishandled) or the method resolution itself is
+wrong (proto=6142 still suspect). NEXT WINDOW: compare against a
+reference disassembly — install baksmali if network allows, or
+fix decode_all width tables by auditing the opcodes present in
+this method (the misalignment is likely in the sget-object/const
+region before the loop). This remains the zero-probe-cost key to
+the whole veldsoft family.
+
 ### cont.9849
 
 Klondike synthesis after 5 probe cycles — the init-execution
