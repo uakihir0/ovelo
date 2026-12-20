@@ -12959,6 +12959,9 @@ pub(crate) fn call(
         "getRight" => Some(Some(V::I32(pint(vm, this, P_RIGHT)))),
         "getBottom" => Some(Some(V::I32(pint(vm, this, P_BOTTOM)))),
         "setLeft" => {
+            if crate::hotflags().viewdbg {
+                eprintln!("[viewdbg] setLeft h{this} <- {}", vint(args.get(1)));
+            }
             pseudo_set(vm, this, P_LEFT, V::I32(vint(args.get(1))));
             pseudo_set(vm, this, P_LAYOUT_DONE, V::I32(1));
             Some(None)

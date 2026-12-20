@@ -2218,6 +2218,31 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9847
+
+Klondike lane — CLOBBER THEORY DEAD: OVELO_VIEWDBG instrumentation
+on the setLeft arm shows ZERO setLeft calls during a full boot +
+New Game probe. The game never executes its positioning logic at
+all in the runtime — so nothing is being clobbered; the positions
+are simply never written. Cards keep the fallback's margin-only
+positions (x=0, top=mt) because no other writer ever runs.
+SURVIVING THEORIES: (a) the positioning logic lives in a dex
+callback the runtime never delivers — prime suspects
+onSizeChanged/onLayout of the custom game view or a sizing/focus
+event chain the skeleton swallows; (b) the positioning math runs
+but computes zeros from bad inputs (parent width read as 0) and
+the writes got optimized out — disproven-ish since setLeft with
+ANY value would still print; (c) positioning is driven by game-
+state initialization that depends on a broken upstream lane
+(resources/assets/threads). NEXT PROBE: instrument
+onSizeChanged/onLayout dispatch + check whether the custom game
+view class (likely a veldsoft GameView or the activity itself)
+receives sizing callbacks; also test whether layout() fires on
+individual cards. Tooling note: viewdump now prints ml/mt/tx/ty
+(committed) — mt nonzero/tx zero was the key discriminating
+evidence. METHDBG stdout block-buffering makes it useless for
+pkill-terminated probes; prefer eprintln-gated flags.
+
 ### cont.9846
 
 KLONDIKE TABLEAU LANE — mechanism identified, fix locus narrowed:
