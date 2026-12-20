@@ -2218,6 +2218,41 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9848
+
+Klondike lane deepened — initialization RUNS but positions never
+apply. METHDBG (filter is COMMA-separated, pipes silently match
+nothing — cost one probe) proves: GameActivity.onCreate ->
+setContentView -> resizeImageViews(1x) + updateImages(1x) +
+findViewById(81x — one per card) all execute. updateImages
+disassembles cleanly: only setImageResource/setImageBitmap — pure
+image assignment. resizeImageViews reads DisplayMetrics
+(WindowManager.getDefaultDisplay.getMetrics) then iterates the
+card array — methdump decode garbles its body (proto resolution
+suspect) but NO setX/setY/setLeft/setMargins/LP-write ever
+reaches the view layer afterward (final frames x=0..45, ml=0,
+tx=0 ty=0). SUSPECT CHAIN: (a) getMetrics write-back — runtime
+implements it (view.rs 7736) via set_named_field_all global
+name-scan; verify widthPixels actually reads back nonzero for a
+dex-instantiated DisplayMetrics — fields interned only as
+referenced; if the iget/write key lanes disagree the game
+computes zero positions and the layout writes degenerate
+values; (b) the positioning application mechanism is still
+unidentified — the one method that should contain it will not
+disassemble with methdump; consider fixing methdump proto
+resolution (proto=6142 for a 10-instruction method is absurd)
+or adding field-write tracing for the LP objects of card
+ImageViews during boot. also worth checking: whether positions
+are applied through a veldsoft CUSTOM layout container subclass
+whose onLayout is a dex override that the skeleton interception
+diverts — if the tableau RelativeLayout is actually a game
+subclass, group_layout_fallback SHADOWS the app's own onLayout
+math. CHECK FIRST in next window: the tableau container's exact
+class in a live dump is plain android/widget/RelativeLayout
+(h526) — so no override; the positioning must be imperative.
+h526 RelativeLayout frame 0,0,360,724 with 81 children.
+SplashActivity -> MenuActivity -> GameActivity chain boots fine.
+
 ### cont.9847
 
 Klondike lane — CLOBBER THEORY DEAD: OVELO_VIEWDBG instrumentation
