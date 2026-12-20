@@ -17077,6 +17077,29 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
                 }
                 return TaLookup::Value(v);
             }
+            // Map-backed AttributeSets (the inflater snapshots attrs
+            // into a per-view Map rather than keeping the live parser)
+            // carry the same local-name keys — the XML-only read above
+            // structurally misses them, which starved dex LayoutParams
+            // ctors of layout_gravity/anchorGravity and collapsed
+            // CoordinatorLayout anchor positioning to top|start
+            // (minimalist FAB, cont.9762).
+            if let Some(Obj::Host {
+                state: HostState::Map(m),
+                ..
+            }) = vm.heap.get(set_h)
+            {
+                let hit = m
+                    .iter()
+                    .find(|(k, _)| sv(vm, *k).as_deref() == Some(name.as_str()))
+                    .map(|(_, v)| *v);
+                if let Some(v) = hit {
+                    if crate::hotflags().viewdbg {
+                        eprintln!("[viewdbg]   ta_hit-map {name} = {v:?}");
+                    }
+                    return TaLookup::Value(v);
+                }
+            }
             if crate::hotflags().viewdbg {
                 eprintln!("[viewdbg]   ta_miss {name} set={set_h} xml={is_xml}");
             }
