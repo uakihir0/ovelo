@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9736
+
+COUNT 382 — ca.rmen.android.frenchcalendar: French Revolutionary
+calendar converter verified end-to-end. Boot shows today correctly
+(Dec 20 2026 = 29/3/235 Equinox, plant of the day "Olive"). Tapping
+the Gregorian day advances it 20->21 and the conversion tracks
+exactly: revolutionary day 29->30, day item changes Olive to
+"L'outil: Pelle" — the conversion engine and the day-item table
+both correct. Counted as working.
+
 ### cont.9735
 
 PIN — com.agateau.catgenerator: black screen. libGDX-family GL
