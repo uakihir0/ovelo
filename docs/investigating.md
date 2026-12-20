@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9527
+
+gravityplay verified (app 313) — taps consume ammo and mutate score,
+live space field. Evidence: app-gravityplay-ammo-score-7498d4d67.png.
+pins: clicc ball hit-frame clipped (menu+dialog fine, ball untappable),
+justchess menu taps inert, DartChecker START->black.
+
 ### cont.9526
 
 dodge verified (app 312) — NEW GAME -> live field with animated falling
