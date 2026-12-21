@@ -67955,3 +67955,16 @@ Using host CGEvent clicks (cliclick) instead of synthesized input:
     nexnote Blank-note click closes the dialog without navigating, same as
     synthesized. The wedge is a genuine user-facing runtime defect, NOT a
     harness artifact. This closes the input-path question for compose.
+
+cont.9974 — cordova file:///android_asset boot lane. Cordova apps (vs
+Capacitor) fail at boot with "Application Error — The connection to the
+server was unsuccessful (file:///android_asset/www/...)" — reproduced on
+org.example.rosary and team.swing.pendulums. Capacitor apps boot fine
+(https://localhost origin), so this is specific to the cordova file-scheme
+asset-serving path: either shouldInterceptRequest for file:///android_asset
+URLs is not wired, or the WebView blocks file-scheme navigation by default
+(setAllowFileAccess semantics). Blast radius: every cordova app in the
+store (~15+ in scan). Meanwhile the Capacitor vein is verified healthy
+for tap-driven in-page interaction (counts 443-449) — the productive
+verification pattern is real CGEvent input (cliclick/type.py), NOT the
+synthesized harness.
