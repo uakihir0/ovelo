@@ -67647,3 +67647,28 @@ while down; regression risk is low because legacy paths read events
 synchronously; (3) retest nexnote tap. If navigation unlocks, this
 single fix likely cascades across the entire compose catalog — the
 largest pending win in the project.
+
+cont.9952 — CORRECTION: MotionEvent reuse hypothesis dead. host()
+mints fresh objects per call — each action gets its own event object
+(and P_ME_ACTION/DOWN_TIME/EVENT_TIME/RAWX/RAWY are all properly set
+per event). In-hop reuse across views is correct Android semantics.
+Event stream is well-formed. ALSO discovered: thread identity is
+already correctly distinct per logical thread (P_THREAD_TID, cont.452
+fix) and ThreadLocal keys per emulated thread — the thread-local
+machinery is sound on paper. SURVIVING THEORIES, final ranking for
+next window: (1) compose INTERNAL hit-test divergence — the event
+enters the compose view at correct window coords, but compose's own
+layout tree positions diverge from both (the rendering projection may
+draw through a different transform chain than compose's layout). The
+tapview resolver uses RENDERED positions — the tap targets the visual
+position which may be dead space in compose's internal geometry.
+TEST: instrument the dex-side hit path — log what compose's
+hit-test resolves (fake but decisive alternative: tap the CENTER of
+the whole card rather than the link — center is robust to moderate
+divergence; if card-center taps navigate, divergence confirmed and
+measurable). (2) the voclet/nexnote divergence — same machinery,
+different outcomes — suggests app-specific composition structures
+rather than a universal break; nexnote cards may use pointerInput
+constructs voclet doesn't. Honestly assess: if (1) fails, the next
+lever is direct method tracing of the dex input pipeline in nexnote
+(eprintln-based, navigation/pointer-input class filters).
