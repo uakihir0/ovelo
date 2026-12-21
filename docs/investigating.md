@@ -67738,3 +67738,22 @@ framepulse — continuous pulses are NOT load-bearing for it. The
 historical 'quick-add wedged' verdict predates the delta-artifact
 discovery and other fixes; it was never a frame-starvation symptom.
 FRAMEPULSE stays experimental-only; no default-on justification.
+
+cont.9957 — NEW DISCRIMINATOR DATA POINT in leftovers: onboarding
+Continue buttons navigate fine (deep in-content!), but the coachmark
+overlay's 'Got it' button fires-and-nothing. Sharper wedge anatomy:
+in leftovers the plain content clicks WORK — what fails is the
+OVERLAY-RESIDENT button. Hypothesis: compose Popup/Dialog/scrim
+layers are separate composition roots; the tapview resolver finds
+rendered text regardless of root, but hit-test routing either misses
+overlay roots entirely (z-order/registration — the popup-root handling
+in dispatch_touch_inner was built for legacy popups, compose popups
+may register differently) or hits the underlying home content which
+consumes-or-ignores it. THIS IS CHEAP TO CHECK: touchdbg during a
+coachmark tap — does the hit land on a compose root that contains the
+overlay, and is there more than ONE compose root in the tree at that
+moment? nexnote's Use-template is also inside a card — hmm, but
+nexnote's plain cards fail too — different shape. The wedge may be a
+FAMILY, not one bug: overlay-routing (leftovers Got-it), focus
+(wishday fields), navigation-lib (nexnote). psyjournal avoiding all
+three explains its clean run.
