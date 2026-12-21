@@ -67626,3 +67626,24 @@ are compose, the difference may be modifier implementation
 NEXT WINDOW: cheapest first = read how the input script 'hold' is
 implemented (main.rs) and how MotionEvent objects are minted per
 action in dispatch_touch_inner — both pure code-reading, no probes.
+
+cont.9951 — MotionEvent minting facts: ONE evt object is reused across
+the whole gesture (P_ME_X/P_ME_Y rewritten in place per hop; the same
+handle is passed to dex dispatchTouchEvent for down, move and up).
+Real Android mints a fresh object per event (obtained from a pool).
+Compose's pointer-input machinery keeps references to previous events
+for gesture bookkeeping — with in-place mutation, the stored 'down'
+event silently becomes the 'up' (action, positions overwritten),
+corrupting any logic that diffs the gesture stream or reads back the
+initial event. STRONG wedge candidate for compose specifically while
+legacy widgets (stateless per-call handling) tolerate it. ALSO the
+action itself must be re-stored per dispatch — verify P_ME_ACTION
+rewrite happens per event, not just X/Y. NEXT WINDOW CONCRETE PLAN:
+(1) read where evt is minted (search the dispatch_touch entry) and how
+action/downTime/eventTime are stored; (2) implement per-action fresh
+MotionEvent objects with correct monotonic eventTime, matching
+downTime across the stream, correct tool type (finger), pressure 1.0
+while down; regression risk is low because legacy paths read events
+synchronously; (3) retest nexnote tap. If navigation unlocks, this
+single fix likely cascades across the entire compose catalog — the
+largest pending win in the project.
