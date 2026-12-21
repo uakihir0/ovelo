@@ -227,6 +227,7 @@ corpus or requiring redesign.
 | Coloring | 🟢 | 634 | quelltext coloring book — palette color selection plus flood fill both verified: canvas filled red, re-selecting green and re-tapping re-fills green — [evidence](docs/app-screenshots/app-coloring-greenfill-d27f068c9.png) |
 | itch.updater | 🟡 | 635 | live itch.io Android store browse in webview — 149,303 results with real cover art, tags and platform icons; bottom-tab selection state switches — [evidence](docs/app-screenshots/app-itchupdater-browse-f2db09fc3.png) caveat: in-webview game links do not navigate (tap unresponsive) |
 | RPN Calculator | 🟢 | 636 | reverse-polish calculator — digit entry, ENTER stack push (7.00 on stack), operator key computes 7÷8 = 0.88 correctly — [evidence](docs/app-screenshots/app-rpn-division-d81460d34.png) |
+| BookStash | 🟡 | 637 | AO3 fanfic tracker (compose) — bottom-nav to Discover, Track-a-tag bottom sheet with source picker, text input and tag chip commit all work — [evidence](docs/app-screenshots/app-bookstash-track-ed4bb08ac.png) caveat: AO3 autocomplete network fetch hangs at Searching |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
