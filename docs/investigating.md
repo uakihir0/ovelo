@@ -67401,3 +67401,24 @@ compose interop layer) and check whether click-lambda writes go
 through the same commit/notify path as composition-local writes.
 This is now a single well-scoped code-reading task with a decisive
 behavioral test ready (nexnote Use-template).
+
+cont.9943 — CRITICAL structural fact: there is NO runtime-side snapshot
+implementation — androidx.compose.runtime snapshots are pure dex
+bytecode interpreted in the VM (the only 'Snapshot' hits in dexrt are
+throw-site frames and method-trace name filters). The apply-observer
+mechanism is dex-implemented and thread-confined execution is therefore
+the whole game: compose's correctness depends on (a) writes and reads
+racing correctly across our cooperative threads — a write on thread X
+must be VISIBLE to a read on main; our heap is shared so raw visibility
+is fine, BUT (b) the Recomposer's invalidation scheduling dispatches
+through the effect-scheduler coroutine — and THAT is dispatch again.
+Refined unifying theory: every broken effect (navigation, aisleron
+content, opencalculator pipeline nondeterminism, F-Droid) funnels
+through coroutine dispatch/resumption quality, while pure-synchronous
+effects (expansion, checkbox, ripple start) work. The dispatch system
+itself is the single root — specifically the resume path for
+continuations enqueued while the pump is mid-frame or nested
+(depth-attribution). CONCRETE NEXT: pick the SIMPLEST failing case
+with a dex-visible oracle — opencalculator working-vs-failing boot
+diff (kicker item 1, still unrun) — because its nondeterminism makes
+A/B comparison possible within one app, unlike nexnote's binary failure.
