@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9902 kechi board renders after alpha fix; interaction verification still open
+
+- The paletted-PNG fix transformed kechi: boot now renders the full authentic board — white maze-pattern track cells, magenta (RED) pieces across one edge, blue across the other, gaps transparent. This matches the authored Board.java initial layout (RED/BLUE at row/col edges, AVAILABLE tracks, EMPTY gaps).
+- Interaction verification INCOMPLETE: taps hit cells and fire GameActivity$1 listeners (TOUCHDBG), but no visual state change results. Rules from source: click own piece (turn%2==cell.id) → selection dims via setAlpha(0.5F) → click AVAILABLE destination within cellsMoveLeft distance. Open questions for next probe: (a) does the view-alpha lane apply to rendering at all — selection dimming may happen but not render; (b) probe aiming — pieces sit at track intersections (col 0/4/8/12 x row 0/4/8/12 in model coords); exact pixel mapping uncertain. NOT counted — stays unverified.
+- compat evidence screenshot app-kechi-board-rendered-*.png committed.
+- next big lanes: spinner measurement-collapse (poker/svarka visual fidelity — re-layout positioning collapses while frames stay wide; needs P_MEAS_W instrumentation in the re-layout pass), klondike card-move verification, compose hit-resolution, F-Droid lanes, GitHub Releases distribution (still zero releases).
+
 ### cont.9901 alpha lane FIXED — uniform_rounded_silhouette was dropping authentic translucent src images
 
 - ROOT CAUSE: `view_content_image`'s output is filtered by `uniform_rounded_silhouette` (anti-ripple-mask-artifact measure, cont.1020 family) which dropped ANY bitmap whose >half alpha>128 pixels share one rgb — including complica4/kechi's paletted white piece discs (uniform white at alpha ~185), the AUTHENTIC src images of whole board grids. Decode/resize/resolve/wrap all proven innocent by the direct drawable_bitmap probe (white_paletted_png_probe — kept as a test).
