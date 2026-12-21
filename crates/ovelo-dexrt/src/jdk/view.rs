@@ -24453,6 +24453,14 @@ fn dispatch_touch_inner(
             let clickable = !vm.touch_gesture_long_fired
                 && (listener.is_some()
                     || pint(vm, v, P_CLICKABLE) != 0
+                    // AOSP wires `android:onClick` in the View constructor
+                    // through a DeclaredOnClickListener, which also marks
+                    // the view clickable — the performClick host arm below
+                    // already invokes the named activity method, but the
+                    // gesture gate here never let the UP through, so
+                    // XML-onClick keypads (opencalculator) rendered
+                    // perfectly yet swallowed every tap.
+                    || attr_find(vm, v, "onClick").is_some()
                     || pseudo_get(vm, v, P_DIALOG_BUTTON_WHICH).is_some()
                     || pseudo_get(vm, v, P_MENU_ITEM_OBJ).is_some()
                     || is_compound_desc(vm, &class_of(vm, V::Ref(v)))

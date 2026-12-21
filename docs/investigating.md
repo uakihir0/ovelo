@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9909 XML-onClick gesture gate fixed; opencalculator reveals reflection lane underneath
+
+- Fixed: the UP-dispatch `clickable` test omitted `android:onClick` XML attrs — XML-onClick buttons (opencalculator's whole MaterialButton keypad) rendered perfectly yet swallowed every tap because performClick was never invoked. Verified post-fix: performClick fires on all keypad buttons and touch ripple states render. (In AOSP the View constructor wires DeclaredOnClickListener which also marks the view clickable.)
+- Remaining blocker for opencalculator function: `onResume` crashes with NPE "null receiver calling Class.getMethod" inside h1/b.<init> <- h1/c.<clinit> — the app's reflective method-resolution pipeline (obfuscated androidx/appcompat family) dies in clinit, so the click-method infrastructure never initializes and digit input never lands. Per AGENTS.md null-receiver-reads mean type confusion upstream — prime suspects: reflective invocation boxing or class-object production. This is the next deep lane; opencalculator is now the ideal minimal reproduction (single activity, perfect rendering, deterministic keypad).
+
 ### cont.9908 bmicalc probe — text-input chain verified, date field blocks full calc verification
 
 - Height (5ft/10in) and weight (70kg) entries land correctly in their fields via tap+type chains — the input lane is solid. The BMI calculation itself requires the date field; typing a date produced mangled focus behavior (digits leaked into the height-feet field — the date tap either missed the field or the field's numeric inputType filtering scrambled subsequent input). Not counted beyond its existing row; the date-entry mechanism (picker dialog vs typed) needs source reading before the next probe.
