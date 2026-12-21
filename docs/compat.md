@@ -241,6 +241,7 @@ corpus or requiring redesign.
 | Swatch Beat Clock | 🟢 | 648 | Swatch Internet Time — the @969.beat display updates live (frame differs across 45s) — [evidence](docs/app-screenshots/app-swatchbeat-tick-1a66008c8.png) |
 | Shopt 2 | 🟢 | 649 | shopping-list successor — preset stores (Grocery/Hardware) with item checkboxes; tapping Milk toggles it checked — [evidence](docs/app-screenshots/app-shopt2-milk-8b3e4fc43.png) minor placeholder-text overlap in the input field |
 | Geoperion | 🟢 | 650 | geography quiz — flawless SVG flag rendering (Rwanda sun rays, Morocco pentagram, Vietnam star) and full quiz loop: correct answer turns green with progress 0/10→1/10 — [evidence](docs/app-screenshots/app-geoperion-correct-1163a1e12.png) |
+| My Notes (aa) | 🟢 | 651 | note app full loop — FAB opens editor, typed text saves on back-navigation, newnote42 appears at top of the list alongside notes persisted from prior sessions — [evidence](docs/app-screenshots/app-mynotes-saved-d0668941e.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
