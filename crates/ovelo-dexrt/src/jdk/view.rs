@@ -35643,6 +35643,27 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn popup_dismiss_fully_removes_owner_backlink() {
+        // Regression for the measurement-collapse family: dismissing a
+        // spinner/dialog popup used to reset the owner's P_POPUP_ROOT
+        // backlink with V::Ref(0), which still reads as Some(..) — every
+        // `.is_some()` overlay test (group-layout skip above all) then
+        // exiled the plain owner view from its parent's layout forever
+        // (poker/svarka post-selection corruption, cont.9903).
+        let (bytes, _ix) = build(&[]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let spinner = vm.alloc_host("Landroid/widget/Spinner;", HostState::Empty);
+        let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(&mut vm, spinner, P_POPUP_ROOT, V::Ref(root));
+        list_popup_dismiss(&mut vm, spinner);
+        assert_eq!(
+            pseudo_get(&vm, spinner, P_POPUP_ROOT),
+            None,
+            "dismiss must remove the backlink entirely, not zero it"
+        );
+    }
+
     fn spinner_row_click_updates_selection_and_fires_on_item_selected() {
         let (bytes, _ix) = build(&[C {
             ext: false,
