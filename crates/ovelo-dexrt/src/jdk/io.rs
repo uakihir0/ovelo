@@ -27872,8 +27872,12 @@ fn rsa_generate_keypair(bits: usize) -> Option<(Vec<u8>, Vec<u8>)> {
         loop {
             let mut b = vec![0u8; nbytes];
             rng(&mut b);
-            // force the top bit so the prime is full-size, force odd
-            b[0] |= 0x80;
+            // Force the top TWO bits so the prime exceeds sqrt(2)*2^(half-1)
+            // and the modulus product always reaches the exact requested
+            // bitlength (Java's RSA keypair generation guarantees exact
+            // keysize — a plain top-bit prime leaves the product a bit
+            // short more than half the time), force odd
+            b[0] |= 0xc0;
             let last = b.len() - 1;
             b[last] |= 1;
             let cand = BigUint::from_bytes_be(&b);
