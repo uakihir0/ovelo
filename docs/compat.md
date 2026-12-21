@@ -229,6 +229,7 @@ corpus or requiring redesign.
 | RPN Calculator | 🟢 | 636 | reverse-polish calculator — digit entry, ENTER stack push (7.00 on stack), operator key computes 7÷8 = 0.88 correctly — [evidence](docs/app-screenshots/app-rpn-division-d81460d34.png) |
 | BookStash | 🟡 | 637 | AO3 fanfic tracker (compose) — bottom-nav to Discover, Track-a-tag bottom sheet with source picker, text input and tag chip commit all work — [evidence](docs/app-screenshots/app-bookstash-track-ed4bb08ac.png) caveat: AO3 autocomplete network fetch hangs at Searching |
 | Moody Routine | 🟢 | 638 | mode list with live monitoring toast (automated triggers & locations) — Sleep toggle flips to Disabled with visual state change — [evidence](docs/app-screenshots/app-moodyroutine-toggle-ff1251a11.png) |
+| Spoken Numbers | 🟢 | 639 | Flash Anzan mental-math trainer — digit-count config, BEGIN starts the real-time flash sequence (button becomes STOP, numbers flash in the center) — [evidence](docs/app-screenshots/app-spokennumbers-flash-2cfca8aed.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
