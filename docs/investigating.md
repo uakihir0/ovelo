@@ -67118,3 +67118,17 @@ bottom-bar switching is nav-component or state recomposition — pull
 nexnote sources (open source, io.github.r0x4nk) and read the bottom
 bar implementation; if it IS nav-component then (b) is dead and the
 lane re-narrows to dialog/lazy-content input registration.
+
+cont.9930 — LISTMAKER COUNTED 404 (🟢): the cont.9804-inconclusive
+confirm flow is now verified end-to-end with correct delta timing:
+FAB tap (315,700) opens the Add List Item dialog, field tap focuses
+the EditText, type milk lands the text, tap on the Add button (105,480)
+commits — 'milk' renders in the list and persists across restarts.
+KEY LEARNINGS: (a) the type action needs the field focused first —
+typing into an unfocused dialog field silently drops; focus-tap first.
+(b) tapview 'Add' is ambiguous in listmaker (matches the dialog TITLE
+'Add List Item' as well as the button) — the resolution at (124,480)
+vs the FAB-label red-herring at (308,728) — prefer raw coordinates
+when a needle is a substring of multiple elements. (c) text input
+delivery to dex EditText fields WORKS — the type chain is proven
+end-to-end, unlocking form-based verification across apps.
