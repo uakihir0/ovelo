@@ -66851,3 +66851,38 @@ nm/strings-check the binary for both markers, and add a print INSIDE
 the if-let success branch BEFORE the refresh call — one probe decides
 which branch executes. Everything else about the stall is downstream
 of this paradox.
+
+cont.9919 — LEAKY-BUCKET INPUT PIPELINE (the stall recharacterized):
+the broken census throttle (LAST updated on every call, so the 2s window
+never elapsed — printed exactly once per process) invalidated ALL
+pump-stall conclusions from cont.9916/9917/9918. Fixed-throttle data:
+the pump iterates at full ~80Hz continuously, refresh_dex_tree runs
+constantly, view_gen advances steadily (2303→2487 over the tap window),
+draw_gen barely (258→260). THE REAL ANOMALY IS INPUT DELIVERY ITSELF:
+9 identical raw-coordinate taps at the key "1" position produced only
+5 hit-scan blocks, of which only 3 xml-onclick invocations fired — a
+leaky bucket at EVERY stage (9 taps → 5 scans → 3 invocations). Every
+scan that ran resolved correctly to h8591 and reached performClick
+(listener=None is expected — xml-onClick is the mechanism, already
+proven working). The miss pattern is timing-shaped, not logic-shaped:
+events arriving while the pipeline is mid-processing appear dropped.
+Corollary recharacterization: the 'display freeze at 2-3 digits' is
+most parsimoniously explained by input simply not being delivered past
+the first few taps — the app logic and redraw chain may never have been
+at fault at all (the tapview '123' vs pixels '12' evidence is equally
+consistent with the 4th tap never arriving). NEXT CONCRETE STEPS in
+order: (1) instrument the input-script dispatch point with a per-event
+eprintln (fire time + event index) and the gesture-gate accept/reject
+decision — this directly localizes which stage drops events; (2) check
+whether hit-scan entry is gated on frame/pump state (a scan only
+starting at frame boundaries would explain missed taps under load);
+(3) check whether xml-onclick invocation is skipped when the view is
+mid-rematerialization (the continuous refresh rebuilds state — a tap
+landing during a rebuild of the keypad row would resolve but fail the
+clickable/onClick wiring — the performClick listener=None line is
+suggestive: verify whether a FRESHLY rematerialized keypad button
+carries its xml-onClick attr wiring at all — if rematerialization
+re-inflates from snapshot without re-applyingDeclaredOnClickListener,
+every tap after the first layout-triggering digit lands on unwired
+rebuilt views — this unifies BOTH the input dropouts AND the display
+freeze under one root cause).

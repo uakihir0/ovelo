@@ -2143,8 +2143,9 @@ impl GuestUi {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_millis() as u64)
                 .unwrap_or(0);
-            let last = LAST.swap(now, Ordering::Relaxed);
+            let last = LAST.load(Ordering::Relaxed);
             if now.saturating_sub(last) >= 2000 {
+                LAST.store(now, Ordering::Relaxed);
                 eprintln!("[gencensus] view_gen={} draw_gen={}", vm.view_gen, vm.draw_gen);
             }
         }

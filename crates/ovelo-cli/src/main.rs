@@ -3842,6 +3842,14 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // "RefCell already borrowed". The pump repeats every frame, so
             // a skipped refresh is retried one frame later with no
             // observable loss.
+            if std::env::var_os("OVELO_GENCENSUS").is_some() {
+                use std::sync::atomic::{AtomicU64, Ordering};
+                static REACHN: AtomicU64 = AtomicU64::new(0);
+                let n = REACHN.fetch_add(1, Ordering::Relaxed) + 1;
+                if n.is_multiple_of(120) {
+                    eprintln!("[gencensus] refresh-section reached n={n}");
+                }
+            }
             if let Ok(mut u) = ui2.try_borrow_mut() {
                 u.refresh_dex_tree(vm, *this);
             } else if std::env::var_os("OVELO_GENCENSUS").is_some() {
