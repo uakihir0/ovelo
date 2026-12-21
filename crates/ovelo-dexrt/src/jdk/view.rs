@@ -2917,7 +2917,7 @@ pub fn bump_zero_redrives(vm: &mut Vm, h: u32) {
 /// reduces the count is progress and resets the budget; only stagnant
 /// passes consume it. Returns true while re-driving is still allowed.
 pub fn zero_scan_progress(vm: &mut Vm, h: u32, zero_count: u32) -> bool {
-    const P_ZERO_LASTCOUNT: u32 = 0xFFFD_FF62;
+    const P_ZERO_LASTCOUNT: u32 = 0xFFFD_FF7C;
     let last = pseudo_get(vm, h, P_ZERO_LASTCOUNT).map(i32v).unwrap_or(-1);
     pseudo_set(vm, h, P_ZERO_LASTCOUNT, V::I32(zero_count as i32));
     if last < 0 || (zero_count as i32) < last {
