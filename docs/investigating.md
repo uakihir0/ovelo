@@ -67140,3 +67140,21 @@ navigation fires but the new destination's content doesn't compose/
 draw — the content-collapse family. nexnote counted 🟡 (406) on the
 bottom-nav navigation + template-browser render evidence; its editor
 lane remains the in-content-trigger wedge.
+
+cont.9932 — wishday probe: renders beautifully (correct current date
+header, empty-state, Import/Quick-add buttons, extended FAB) but BOTH
+Quick-add buttons dead to centered taps — same in-content-trigger
+wedge shape as nexnote template links / voclet practice cards.
+IMPORTANT consolidation of the wedge evidence: in-content click
+lambdas CAN fire (voclet wordlist checkbox toggles — proven) while
+navigation-effect clicks don't — the wedge is NOT input registration
+but the navigation/commit effect downstream of the click. Since
+compose clickable effects all run as suspend-lambda dispatches on the
+composition coroutine scope, the unifying suspect narrows to: effects
+that are pure snapshot-state writes (checkbox) apply immediately and
+recompose, while effects that launch coroutine work (navigation with
+transition animations, db-insert-then-navigate) die in the dispatch/
+scope machinery — the SAME family as the opencalculator pipeline
+nondeterminism and possibly the F-Droid dispatcher lane. ONE runtime
+fix in coroutine dispatch/scope lifetime may unlock all of them.
+Highest-value single target for next window.
