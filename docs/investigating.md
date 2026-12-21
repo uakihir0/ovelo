@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9901 alpha lane FIXED — uniform_rounded_silhouette was dropping authentic translucent src images
+
+- ROOT CAUSE: `view_content_image`'s output is filtered by `uniform_rounded_silhouette` (anti-ripple-mask-artifact measure, cont.1020 family) which dropped ANY bitmap whose >half alpha>128 pixels share one rgb — including complica4/kechi's paletted white piece discs (uniform white at alpha ~185), the AUTHENTIC src images of whole board grids. Decode/resize/resolve/wrap all proven innocent by the direct drawable_bitmap probe (white_paletted_png_probe — kept as a test).
+- FIX: the filter now bails on any pixel with 128<alpha<250 — a translucent pixel can never be equivalently represented by the solid bg fill the filter's rationale assumes. Fully-opaque uniform bitmaps still suppress (no cont.1020 regression expected). Regression test `uniform_silhouette_filter_spares_translucent_images` passes.
+- VERIFY: complica4 boot now renders the full 7x7 board of translucent white discs, correctly compositing over both black background and the roleri logo (frosted-glass look — translucency pixel-faithful). Tap verification of the full drop loop in progress.
+- blast radius: every paletted-png board game / uniform translucent src image in every app — kechi move markers should now render too (re-probe next).
+
 ### cont.9900 alpha-lane root cause narrowed to a small zone — paletted PNG (ct=3+tRNS) correlation is PERFECT
 
 - evidence chain: (1) kechi/complica4 invisible images are EXACTLY the ct=3 paletted+tRNS PNGs (white.png, empty.png); ct=2 (roleri_logo) and ct=6 (fuchsia/blue/green/orange pieces) render correctly in both XML-src and programmatic lanes. aapt re-encodes repo ct=6 sources into ct=3 for simple images — repo source analysis MISLEADS, always inspect the APK bytes (`res/drawable-hdpi-v4/white.png` is ct=3 in-apk).

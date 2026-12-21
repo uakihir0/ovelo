@@ -4986,6 +4986,14 @@ pub(crate) fn uniform_rounded_silhouette(iw: u32, ih: u32, px: &[u8]) -> bool {
             }
             opaque += 1;
         }
+        // A translucent pixel can never be replaced by the solid bg fill
+        // this filter assumes carries the paint — complica4/kechi's
+        // paletted white piece discs (uniform white at alpha ~185) are
+        // authentic src images, not ripple-mask artifacts, and dropping
+        // them left whole board grids invisible (cont.9900).
+        if c[3] > 128 && c[3] < 250 {
+            return false;
+        }
     }
     opaque * 2 > total
 }
@@ -34099,6 +34107,29 @@ mod tests {
                 "{desc} row clickable mismatch: got {clickable}"
             );
         }
+    }
+
+    #[test]
+    fn uniform_silhouette_filter_spares_translucent_images() {
+        // cont.9900: paletted-png piece discs (uniform white at alpha ~185)
+        // are authentic src images — the ripple-mask suppression must not
+        // drop them. Fully-opaque uniform bitmaps still filter.
+        let mut translucent = vec![0u8; 32 * 32 * 4];
+        for px in translucent.as_chunks_mut::<4>().0 {
+            px.copy_from_slice(&[255, 255, 255, 185]);
+        }
+        assert!(
+            !super::uniform_rounded_silhouette(32, 32, &translucent),
+            "translucent uniform images must survive the silhouette filter"
+        );
+        let mut opaque_img = vec![0u8; 32 * 32 * 4];
+        for px in opaque_img.as_chunks_mut::<4>().0 {
+            px.copy_from_slice(&[255, 255, 255, 255]);
+        }
+        assert!(
+            super::uniform_rounded_silhouette(32, 32, &opaque_img),
+            "fully-opaque uniform bitmaps must still be suppressed"
+        );
     }
 
     fn test_vm() -> Vm {

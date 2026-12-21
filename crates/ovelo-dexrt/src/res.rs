@@ -5538,6 +5538,35 @@ mod color_chain_probe {
     /// What do the surface color resources actually contain?
     /// fillmine shows the card fill CSL is a flat valueOf(0) — the dex
     /// resolution chain yielded 0 somewhere. Dump the arsc entries.
+    // cont.9900 probe: paletted-png (ct=3) white.png from the real complica4
+    // apk through the production drawable_bitmap lane — decode is proven
+    // innocent offline, so this pins the failure inside the render chain
+    // vs the extraction lanes.
+    #[test]
+    fn white_paletted_png_probe() {
+        let path = "/Users/devin/.ovelo/store/apks/24cfca04c3293dcf5a31098bd4fd50ed0b5639d8b8b29dbc37612e438396d1b1";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("probe skip: apk not installed");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let rv = crate::jdk::vector::RCtx { res: &res, theme: 0, depth: 0 };
+        for (id, name) in [(0x7f020006u32, "white"), (0x7f020005u32, "roleri_logo")] {
+            eprintln!("probe {name} file_path={:?}", res.file_path(id));
+            match crate::jdk::vector::drawable_bitmap(rv, id) {
+                Some((w, h, px)) => {
+                    let cx = ((w / 2) + (h / 2) * w) as usize * 4;
+                    let nonzero = px.chunks(4).filter(|c| c[3] > 0).count();
+                    eprintln!(
+                        "probe {name}: drawable_bitmap {}x{} center={:02x?} nonzero={}/{}",
+                        w, h, &px[cx..cx + 4], nonzero, px.len() / 4
+                    );
+                }
+                None => eprintln!("probe {name}: drawable_bitmap NONE"),
+            }
+        }
+    }
+
     #[test]
     fn surface_color_entries_decode() {
         let home = std::env::var("HOME").unwrap();
