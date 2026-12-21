@@ -67482,3 +67482,29 @@ dex-created handler-dispatchers even in unobfuscated apps. Test:
 nexnote Use-template navigation should finally fire; regression-test
 Room/worker lanes (worker attribution must remain for genuine IO
 dispatchers). Also check OVELO_ALLWORKER experiment flag interactions.
+
+cont.9946 — attribution-theory refinement after reading the actual
+machinery: (1) the hostio-obf dispatch arms are gated on OVELO_HOSTIO
+which is OFF by default and was off in every failing probe — the
+short-circuit poison cannot explain the observed wedge. The defensive
+fix landed anyway (both arms now scan the receiver for a main-looper
+Handler via P_HANDLER_LOOPER and attribute correctly when HOSTIO is
+on — dex HandlerContext receivers are detectable regardless of R8
+renaming since android.os.Handler is a framework class). (2) myLooper
+is attribution-correct: workers get null, main gets the main looper,
+so dex HandlerContext inline-vs-post decisions are correctly steered
+in theory, and posts enqueue main-attributed — the whole attribution
+chain looks correct on paper, yet the wedge is real. THE OPEN
+QUESTION is therefore whether the navigate-triggering click lambda
+even EXECUTES its body, or executes and the backstack write
+propagates but NavHost never recomposes. NEXT DECISIVE STEP (cheap):
+instrument with eprintln at the runtime's snapshot-write or
+method-entry level for navigation classes — verify whether
+NavController.navigate dex frames appear after a Use-template tap
+(TRACE_METHOD-style but eprintln-based so pkill doesn't lose it).
+If navigate frames NEVER appear → the click lambda body never runs →
+back to gesture-coroutine resumption inside compose (pure-dex, so the
+failure would be in our coroutine resume mechanics after all — the
+q=0 queue evidence supports this: nothing even dispatches). If they
+DO appear → snapshot observation propagation is the wedge. This one
+trace settles the fork.

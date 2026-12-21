@@ -8957,6 +8957,51 @@ impl Vm {
         }
     }
 
+    /// Obfuscation-tolerant main-dispatcher detection (cont.9945):
+    /// kotlinx's Main dispatcher implementation (HandlerContext —
+    /// class AND method names renamable by R8) uniquely holds a
+    /// `Handler` bound to the main looper; IO/Default dispatchers are
+    /// CoroutineScheduler-based and never hold one. Scan the receiver's
+    /// reference fields (bounded, for immediate/delegate wrappers) for
+    /// an object whose `P_HANDLER_LOOPER` is the main looper. Without
+    /// this the obfuscated-dispatch short-circuit enqueues even
+    /// Dispatchers.Main continuations worker-attributed, and their
+    /// compose snapshot writes land in the worker thread-local table —
+    /// invisible to the main Recomposer (the in-content navigation
+    /// wedge).
+    pub(crate) fn dispatcher_targets_main(&self, h: u32) -> bool {
+        if self.main_looper_h == 0 {
+            return false;
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut frontier = vec![h];
+        let mut hops = 0usize;
+        while let Some(x) = frontier.pop() {
+            if hops >= 24 {
+                break;
+            }
+            hops += 1;
+            if x == 0 || !seen.insert(x) {
+                continue;
+            }
+            if let Some(V::Ref(l)) = jdk::pseudo_get(self, x, jdk::P_HANDLER_LOOPER) {
+                if l != 0 && l == self.main_looper_h {
+                    return true;
+                }
+            }
+            if let Some(Obj::Instance { fields, .. }) = self.heap.get(x) {
+                for v in fields.values() {
+                    if let V::Ref(r) = v {
+                        if *r != 0 && !seen.contains(r) {
+                            frontier.push(*r);
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+
     pub(crate) fn enqueue_runnable(&mut self, r: u32, on_main: bool) {
         // Experiment: treat every enqueued continuation as a
         // worker-attributed (natively suspendable) context. Validates
@@ -15929,11 +15974,16 @@ impl Vm {
             {
                 if let Some(&V::Ref(r)) = args.get(2) {
                     if r != 0 {
+                        let recv_h = match args.first() {
+                            Some(V::Ref(h)) => *h,
+                            _ => 0,
+                        };
+                        let on_main = self.dispatcher_targets_main(recv_h);
                         if crate::dbg_flag("OVELO_DDISDBG") {
                             let rc = jdk::class_of(self, args[0]);
-                            eprintln!("[ddis] hostio-obf dispatch h{r} recv={rc}");
+                            eprintln!("[ddis] hostio-obf dispatch h{r} recv={rc} main={on_main}");
                         }
-                        self.enqueue_runnable(r, false);
+                        self.enqueue_runnable(r, on_main);
                     }
                 }
                 Ok(None)
@@ -15949,11 +15999,16 @@ impl Vm {
                 // jdk — only dex receiver objects take this path.
                 if let Some(&V::Ref(r)) = args.get(2) {
                     if r != 0 {
+                        let recv_h = match args.first() {
+                            Some(V::Ref(h)) => *h,
+                            _ => 0,
+                        };
+                        let on_main = self.dispatcher_targets_main(recv_h);
                         if crate::dbg_flag("OVELO_DDISDBG") {
                             let rc = jdk::class_of(self, args[0]);
-                            eprintln!("[ddis] hostio dispatch h{r} recv={rc}");
+                            eprintln!("[ddis] hostio dispatch h{r} recv={rc} main={on_main}");
                         }
-                        self.enqueue_runnable(r, false);
+                        self.enqueue_runnable(r, on_main);
                     }
                 }
                 Ok(None)
