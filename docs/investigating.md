@@ -66960,3 +66960,21 @@ aisleron compose flows with delta-corrected scripts — most 'dead
 compose click' verdicts of the last weeks are suspect. leftovers full
 onboarding chain (currency -> budget setup -> home screen interaction)
 still to be completed for counting.
+
+cont.9923 — nexnote template-navigation wedge is REAL (not artifact):
+with correct delta-authored timing the full chain works up to the final
+step — FAB tap opens the speed-dial fan, fan-item tap opens the
+template picker dialog, tapview 'Blank' resolves Some((106,237)) and
+the tap lands — but the dialog then dismisses WITHOUT opening the
+note editor and no note is created. This is now isolated as a narrow
+genuine bug: Navigation-component post-dialog navigation (the tap
+fires, the dismiss happens, the navigate() either never fires or
+fires into a nav controller that ignores it). Contrast with leftovers
+whose onboarding advances fine — onboarding is state-driven
+recomposition within one destination, not nav-component navigation.
+INVESTIGATION HOOKS for next window: trace the dex-side navigate call
+after dialog dismissal (does the lambda invoke at all? does the nav
+controller's current-backstack lookup fail after the dialog destination
+pops?), and diff against the leftovers recomposition path that works.
+Affected surface: every Navigation-component app — nexnote counted as
+the wedge exemplar; scorehub/aisleron likely share it.
