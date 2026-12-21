@@ -166,6 +166,7 @@ corpus or requiring redesign.
 | BMI Calculator (characterdog) | 🟢 | 573 | [result](docs/app-screenshots/app-bmicalc-result-853a0dd62.png) 1.75m/70kg→BMI 22.9 Normal correct live computation |
 | Dart Checker | 🟢 | 574 | [scoring](docs/app-screenshots/app-dartchecker-scoring-fe283fbe4.png) START→301 game; throw input drops score 301→276 with dart count+average updating |
 | Notepad (farmerbb) | 🟢 | 575 | [list](docs/app-screenshots/app-farmerbb-notepad-454801dc4.png) create ovnote→save→list with cross-session persisted notes (testnote123) |
+| Offline Currency Converter | 🟡 | 576 | [rate](docs/app-screenshots/app-offlinecurr-rate-6dd7c6c76.png) live rate sync (1 USD = 0.934317 EUR)+favorites+trend chart render; amount input mangled by cursor-insertion defect (typed 100 shows 0) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
