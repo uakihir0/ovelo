@@ -67830,3 +67830,16 @@ never reaches DatagramSocket.send. The only signal is a guest NPE
 'null receiver calling Lorg/xbill/DNS/Message;.numBytes()' inside the
 androdns package. Lane parked: needs a method-trace of the xbill
 UDPClient send path to find where it diverges before the socket call.
+
+## cont.9964 — ViewPager settle freeze (easyfitness cheap repro)
+
+com.easyfitness onboarding: scripted swipe (down, 8 interpolated moves,
+up at +280ms — verified well-formed injection) leaves the ViewPager
+frozen at the exact drag position across identical runs — the drag
+itself tracks correctly (live interpolation visible) but the post-UP
+settle/fling never progresses. OVELO_FRAMEPULSE=1 does NOT unlock it
+(distinct from the nexnote idle-starvation shape). Compose scroll in
+opensecretsanta is fully dead instead — different shape, same family
+question. Cheap deterministic repro: boot easyfitness, one swipe, 2s
+idle. Likely affects every drag-release interaction (klondike card
+drag candidate root). Lane open.
