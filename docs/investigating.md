@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9905 kechi GREEN (402) — move chain verified, hit-row alignment documented
+
+- The verification blocker was probe aiming, not a runtime defect: METHDBG trace showed taps landing one row below the piece row (click(4,1)/(4,2) — AVAILABLE cells silently returning -1 per the game rules). Row boundaries in the hit frames sit ~12-24px above the visual piece row (pieces render y90-110 while logical row 0 spans ~y64-88) — tapping (107,76) hit click(4,0) = the RED piece, then (107,100) hit click(4,1) = valid destination. Pixel diff: magenta disc vacated the origin cell and appeared one row below — the full input->selection->move->updateViews->re-render loop is LIVE. Count 401 -> 402.
+- Open fidelity note: the ~24px vertical offset between hit frames and rendered piece positions needs investigation — either the RelativeLayout content offset double-counts in hit scan or the render lane under-counts it. Other veldsoft board games may share it (their probes all needed aim adjustment).
+
 ### cont.9904 kechi move rules decoded — RED first, verification blocked on hit-precision
 
 - Cell.java: RED id=0, BLUE id=1 — `turn % NUMBER_OF_PLAYERS` starts at 0 so RED (the magenta pieces) moves first. Board.click: EMPTY/UNAVAILABLE -> -1; first click must be own-color piece (turn%2==cell.id) with selection==null, else -1; destination must be AVAILABLE or opponent within distance <= cellsMoveLeft.
