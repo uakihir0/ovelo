@@ -67692,3 +67692,24 @@ machinery. NEXT: determine which navigation mechanism psyjournal uses
 (strings/classes scan for androidx.navigation in its dex) — if absent,
 the wedge scope is officially 'androidx.navigation backstack
 recomposition' and nexnote becomes the minimal repro.
+
+cont.9954 — wishday focus wedge isolated, two candidate mechanisms:
+precise tapview-resolved taps on Day (197,666) and Year (283,666)
+fields verifiably fire yet ALL typed text lands in the Name field —
+'Alice151990' reproducibly. Either (a) focus never transfers on tap
+(compose-internal focus requester broken — another in-content effect
+instance) or (b) HOST key-injection routing: dispatch_key_inner walks
+children depth-first invoking dispatchKeyEvent — there is no focused-
+leaf targeting visible in the walk; the first edit text in tree order
+may simply always win regardless of focus state. NOTE: dispatch_key
+pins cur_thread to main for snapshot visibility (cont.290-291). (b)
+is checkable purely by reading the rest of dispatch_key_inner — does
+ANY focus-owner tracking exist (a pseudo like P_FOCUSED set on tap)?
+and does the touch path even SET focus when a compose field is tapped
+(compose fields are not classic EditTexts — the host focus machinery
+may not know they exist; compose's own focus system is dex-internal
+and depends on the tap processing working correctly in the first
+place — which loops back to the core wedge). ALSO notable: the same
+probe series proved the full quick-add sheet opens reliably with
+FRAMEPULSE on — whether pulses are load-bearing for the sheet opening
+is UNVERIFIED — control probe without FRAMEPULSE is owed.
