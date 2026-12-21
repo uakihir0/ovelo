@@ -88,6 +88,11 @@ takes a FILE PATH, not inline script text — the runtime does
 `fs::read_to_string(&path)` and inline text silently injects NOTHING.
 An entire window of input-dead verdicts was invalidated by this
 (cont.9491). Always write the script to a file and pass the path.
+SECOND TRAP (cont.9921): the leading ms field is a CUMULATIVE DELTA
+added to the running script clock, NOT absolute time. Scripts authored
+with absolute-looking times (8000/8900/9800) fire events at 8s/16.9s/
+26.7s — an entire multi-week 'input stall' investigation chased this
+artifact. Use small deltas (8000 then 900/900/...) for spaced taps.
 
 ## Runtime structure gotchas
 

@@ -3231,10 +3231,21 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         // down — it waits for the next iteration (one frame, ~16ms,
         // gesture-neutral) while keys/lifecycle events are unaffected.
         let mut down_fired_this_pass = false;
+        if std::env::var_os("OVELO_INPUTDBG").is_some() && script_pos < script_events.len() {
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static CLOCKN: AtomicU64 = AtomicU64::new(0);
+            let n = CLOCKN.fetch_add(1, Ordering::Relaxed) + 1;
+            if n.is_multiple_of(60) {
+                eprintln!("[inputdbg] clock pos={script_pos} elapsed={} due={}", script_started.elapsed().as_millis(), script_events[script_pos].0);
+            }
+        }
         while script_pos < script_events.len()
             && script_started.elapsed().as_millis() >= script_events[script_pos].0
         {
             let (_, kind, a1, a2, act, meta) = script_events[script_pos];
+            if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                eprintln!("[inputdbg] fire idx={script_pos} kind={kind} act={act} at={}ms", script_started.elapsed().as_millis());
+            }
             if down_fired_this_pass && (kind == 0 || kind == 3) && act != 0 {
                 break;
             }

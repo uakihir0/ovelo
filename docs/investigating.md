@@ -66912,3 +66912,29 @@ queue being re-drained forever with input dispatches never interleaving;
 then find which runnable self-reposts (name-tag the runnables). The
 fix likely sits in animation completion (animator end-state detection)
 or in the self-rescheduling guard at lib.rs:5206.
+
+cont.9921 — THE STALL WAS A PROBE ARTIFACT ALL ALONG (lane closed):
+OVELO_INPUT_SCRIPT's first field is a CUMULATIVE DELTA added to the
+running script clock, NOT an absolute time (input-harness README states
+this plainly). Every calc probe script in this investigation was
+authored with absolute-looking times (8000/8900/9800/...), so taps
+actually fired at 8s, 16.9s, 26.7s, 37.4s — each gap exactly the
+accumulation of the authored 'times'. The 'stall after 2-3 digits' was
+probes ending before the exponentially-delayed later taps arrived. With
+correct delta authoring (8000 then 900x8) ALL 18 events fire in tight
+sequence and the display live-updates through nine digits WITH
+thousands separators (111,111,111) — input dispatch, xml-onclick,
+expression logic, text invalidation AND redraw all work perfectly end
+to end. EVERY prior conclusion in the stalled-redraw chain (cont.9913-
+9920: pump stalls, gen freezes, worker wedging, leaky-bucket input) is
+therefore retracted as artifact-chasing — the runtime was never broken
+in these lanes; the genuine bugs already found in the chain (the census
+throttle self-reset, the missing setText invalidation) were real but
+minor. CONSEQUENCE FOR THE WHOLE PROJECT: any negative probe evidence
+authored with absolute-style script times is suspect — this includes
+parts of the compose hit-resolution lane (nexnote/leftovers/aisleron
+clicks 'dying inside dispatch') and any multi-tap verification that
+showed 'first events land, later ones vanish'. Re-probe with correct
+delta authoring before believing ANY negative input evidence. AGENTS.md
+already documents the file-path trap right next to this; the
+delta-vs-absolute trap is now documented there too.
