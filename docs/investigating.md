@@ -67088,3 +67088,33 @@ work is enqueued but the queue never drains it, the wedge is the
 dispatcher, not cancellation; (3) check whether the dialog dismissal
 path runs dex code synchronously on the input dispatch while real
 Android posts it — an ordering inversion there would be the root.
+
+cont.9929 — NAVIGATION WEDGE NARROWED DECISIVELY: bottom-nav
+navigation in nexnote WORKS — tapping the bottom bar icons navigates
+to the fully-rendered Template browser (6 starting points, template
+cards with Use-template links, correct selected-tab state). So
+compose recomposition-driven navigation AND at least some
+screen-switching paths function. What FAILS is every IN-CONTENT
+navigation trigger: template-picker dialog items, the 'Use template'
+links on the template cards themselves (tapped dead-center at
+(264,288), verified resolution), and the FAB fan items
+(nondeterministic — the picker opened once via (222,541) but fan
+items mostly dead). nexnote is fully R8-obfuscated (zero androidx
+navigation descriptors survive) so name-keyed instrumentation is
+blind. REFINED WEDGE SHAPE: navigation-triggering click lambdas on
+lazily/conditionally composed content never fire their effect, while
+click handlers on always-composed scaffold content (bottom bar, FAB)
+work. Two candidate mechanisms remain: (a) clickable nodes composed
+after initial composition never register in the runtime's compose
+input dispatch — but the template-picker DID open once and dialog
+dismissal responds to taps, so some dynamic input works; (b) the
+navigation lambdas capture a navController/backstack entry whose
+state observation is broken for destinations composed after the
+initial NavHost layout — the navigate fires but the NavHost never
+recomposes to the new destination — CONSISTENT WITH EVERYTHING if
+bottom-nav is simple state-driven content switching (common pattern)
+rather than nav-component. NEXT: verify (b) by checking whether the
+bottom-bar switching is nav-component or state recomposition — pull
+nexnote sources (open source, io.github.r0x4nk) and read the bottom
+bar implementation; if it IS nav-component then (b) is dead and the
+lane re-narrows to dialog/lazy-content input registration.
