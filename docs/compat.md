@@ -215,6 +215,7 @@ corpus or requiring redesign.
 | Mobilizon | 🟢 | 622 | live fediverse event search — typing paris returns real result counts (Events 108 / Activities 6 / Groups 21) plus rendered event cards with images and dates — [evidence](docs/app-screenshots/app-mobilizon-search-fbaad641b.png) |
 | Blitz Chess Clock | 🟢 | 623 | tap one side and the opponent clock starts counting down in real time with tenths (05:00.0→04:50.1) while your own freezes — correct chess-clock semantics — [evidence](docs/app-screenshots/app-blitz-clock-54c56a917.png) |
 | Devinettes | 🟢 | 624 | riddle list → Sphinx riddle → typing man and submitting is judged Correct — full guess-validation loop — [evidence](docs/app-screenshots/app-devinettes-correct-b81595880.png) |
+| MinimaList | 🟢 | 625 | FAB inserts editable row inline, typed bread commits as a list item alongside seed entries — [evidence](docs/app-screenshots/app-minimalist-bread-28062613a.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
