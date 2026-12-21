@@ -179,6 +179,7 @@ corpus or requiring redesign.
 | LocalCrop | 🟡 | 586 | [filters](docs/app-screenshots/app-localcrop-filters-2f9ecbb0d.png) live map tiles render, welcome sheet dismisses, FILTERS panel full UI; listings data flow unverified (search/geolocation dead-end) |
 | Rosary | 🟢 | 587 | [annunciation](docs/app-screenshots/app-rosary-annunciation-264040054.png) cordova app boots past loadUrl timeout — mystery meditation text over artwork, mystery/decade/language selectors |
 | KFZ Kennzeichen | 🟢 | 588 | [plates](docs/app-screenshots/app-kfz-plates-250059784.png) cordova app past timeout — typing M filters offline plate database (M München/MA Mannheim/MAB Marienberg… city+state) |
+| How2Vote | 🟢 | 589 | [quiz](docs/app-screenshots/app-how2vote-quiz-9a1feea07.png) landing→age gate→29-question parliamentary quiz, answering advances to next question |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
