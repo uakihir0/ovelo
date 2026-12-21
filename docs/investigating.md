@@ -2218,6 +2218,39 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9892 — klondike layout fidelity verified against authored XML; cascade zero-height slot lane; PR #23/#35 already merged
+
+**Layout exoneration**: the klondike game table layout that eyeballed as
+"compressed" is a PIXEL-FAITHFUL rendering of the authored
+`layout/activity_game.xml`: foundation slots are authored as a 2x2 grid
+(imageView1-4, marginRight 55/5 x marginTop 5/72), only FOUR cascade
+columns exist (mr ladder 265/215/165/115 -> x 50/100/150/200), cascade
+overlap spacing is authored at 13px steps (mt 77..285), and stock/waste
+sit bottom-right (mr 55/5, mt 160/180/200). Screen shots of the real app
+on Google Play show the same arrangement — this is a simplified
+four-column klondike variant, not a defect. Density-1 window matches the
+360dp authoring width exactly.
+
+**Cascade zero-height slot lane (open)**: viewdump shows cascade slots
+beyond the initially-dealt depth collapse to ZERO HEIGHT (col x=50: mt
+77-129 measure 117px tall, mt 142+ are 0px) while remaining VISIBLE.
+If cards are ever moved/turned into those deep slots they would render
+nothing — a potential card-move rendering blocker orthogonal to input.
+Root cause unknown (unmeasured because never visible at measure time?
+catch-up measure misses visibility-flipped views?). Worth one probe:
+move a card deep and dumpview.
+
+**Blind-tap miss explained**: the previous window's cascade taps at
+y 400-500 hit empty felt — cascade rows bottom out at mt 285+56 = y 341
+window-absolute. Face-up bottom card of col1 (5 spades in the probe
+deal) measures frame 50,129,95,246 parent-relative -> input-absolute
+center (72, 243). Highlight-verify probe klhl fired at exactly that
+point.
+
+**PR #23/#35 backlog item closed as stale**: both PRs are already
+MERGED (verified via git_view_pr: #23 gate+ledger, #35 LinearLayout
+weight pass). The kicker backlog entry predated the merges.
+
 ### cont.9891 broker GREEN (397) — the checkbox mystery was probe coordinates, not the runtime; compound toggling + result-extras + newGame all verified working
 - TOUCHDBG decisive evidence: tap (60,14) hits h1001 CheckBox cleanly, performClick fires, and the compound-toggle arm in the performClick interception (set_compound_checked flip) is correct. Earlier failures were probe-script coordinates: the checkbox occupies only the TOP 28px of each 117px player row (the row height is dominated by the 96px EditText), so taps at row-center miss into the EditText/empty space. Exact frames come from the in-players-activity dumpview — rows stack cleanly at 117px intervals (h994 linear chain 0/117/234/351/468/585).
 - newGame requires 2-6 players (Board.java:280). Tapping all six rows' checkboxes at exact coordinates enabled enough players; the result-intent extras round-tripped through finish -> pop_finished_activity -> onActivityResult, board.gameInProgress() went true, and the dump showed every board/marker ImageView flip vis=4 -> vis=0.
