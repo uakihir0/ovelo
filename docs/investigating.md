@@ -67807,3 +67807,13 @@ Two probe-harness findings of general value:
    a cheap reproduction: ~35s of scripted Continue taps reaches it.
 
 Evidence: docs/app-screenshots/app-chompass-*-ec87131bf.png.
+
+## cont.9962 — BitAC green (412): network+persistence end-to-end
+
+ademar.bitac — legacy-view bitcoin balance checker. Verified chain:
+CHECK ADDRESS -> form with focused field -> typed 34-char address lands
+correctly -> CHECK fires a real network query (107.94218326 BTC live
+balance of the genesis address rendered) -> name entry + SAVE persists ->
+scriptless relaunch shows the entry present AND auto-refreshed over the
+network. Notable: unproxied outbound HTTPS to the blockchain API works
+from the dex runtime. Evidence: app-bitac-*-3d4bdab8e.png.
