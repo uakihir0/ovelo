@@ -67985,3 +67985,5 @@ the cursor at position 0 (later digits prepend: taps 7,+,3 render "37") and
 operator keys never register — a selection/cursor-advance lane defect affecting
 EditText-backed displays. vatcalculator accepts text input but the TextWatcher
 compute chain never recomputes Tax/Total — input-to-listener chain lane.
+
+cont.9977 (2026-12-21): productive vein census update — fossify suite (math/notes/paint/clock/calendar counted 513-517; filemanager list content-collapse; notes autosave fails) and eu.veldsoft suite (11 of 20 counted 518-528: dice/colors overflow, complica4, free klondike, ithaka, house of cards, fish rings, hungarian rings, tuty fruty slot, tri peaks, vitosha blackjack — mostly board-game/AI loops working; brainstonz/kechi/no.thanks input dead or content-collapse; broker/politrics/vitoshadm/scribe4/odds-apps unprobed or low-yield). v4lpt powertools vein opened (pwg 529). arity keypad input dead despite working eval engine. Verified probe pattern: real cliclick taps work on most legacy buttons EXCEPT some legacy list rows (prevotextpad-encrypttext pattern needs tapview fallback). Window geometry still (620,99)+capture for portrait.
