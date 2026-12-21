@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9888 broker/no.thanks blocked lane identified as legacy menu-key path — KEYCODE_MENU implemented; klondike boots into a MENU not the game
+- broker GameActivity extends plain android.app.Activity with the DEFAULT theme (themes.xml empty) — no actionbar decor node exists, so sync_legacy_action_bar correctly finds no ANDROID_ID_ACTION_BAR and no overflow affordance renders. The blank white GameActivity screen is partially correct chrome behavior; the board itself is invisible until the options-menu New Game chain completes (statically verified earlier). AOSP opens the legacy options menu from KEYCODE_MENU regardless of chrome — the runtime had NO keycode-82 handling at all.
+- Implemented: dispatch_key keycode 82 up-event -> menu_of(cur_activity) (lazily creates the MenuBuilder), dispatch onCreateOptionsMenu/onPrepareOptionsMenu when empty, then toggle_submenu_overflow anchored on the actionbar decor or falling back to the activity content root. Compile-check clean; verification probe queued after build.
+- klondike correction: the app boots into a MENU activity (NEW GAME/VIEW HELP/ABOUT/EXIT) — the game table only starts after NEW GAME, and the game-activity onCreate is the multi-minute interpreted boot. All prior "stock tap verified" evidence was post-menu. Move-verification probe redesigned accordingly (tapview NEW GAME, then long wait, then stock/waste taps).
+- vitosha.poker.odds: form renders but card-slot taps produce no visible card selection and CALCULATE leaves Chance% empty — same form-control family as svarka (input widgets sub-rendered or non-cycling). Parked as unverifiable until the form-control lane lands.
+- svarka/complica4/kechi re-probe states: svarka = input controls missing (form lane); complica4 = still splash-stuck (splash-transition lane); kechi = piece rows render but no board grid, mechanics unknown.
+
 ### cont.9887 verification wave after the coordinate-rule correction — tuty/house.of.cards/dice.overflow/hungarian.rings all confirmed interactive through real hit-testing; count 395
 - METHOD: single-line input scripts at window-absolute coordinates (viewdump parent-relative frames + ancestor offsets, +56y for the content FrameLayout), before/after window-capture md5 diffing plus visual state reads. tapview/clickview remain valid for text-bearing targets.
 - tuty.fruty.slot: BET x2 then SPIN real taps — reels fully rearranged. GREEN (394).

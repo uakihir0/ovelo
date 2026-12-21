@@ -25939,6 +25939,36 @@ fn dispatch_key_inner(
         return Ok(true);
     }
 
+    // KEYCODE_MENU (82): legacy options-menu toggle. Activities on
+    // actionbar-less themes have no overflow affordance — AOSP opens
+    // the panel menu from the menu key regardless of chrome. The menu
+    // is built lazily here exactly like the platform does on first
+    // open: create the builder, dispatch the creation/preparation
+    // callbacks, then toggle the synthetic popup with ALL items (the
+    // overflow partition only applies to action-bar presentations).
+    if keycode == 82 {
+        if action == 1 && vm.cur_activity != 0 {
+            let menu = match menu_of(vm, vm.cur_activity) {
+                V::Ref(m) if m != 0 => m,
+                _ => 0,
+            };
+            if menu != 0 {
+                if menu_items(vm, menu).is_empty() {
+                    let mv = V::Ref(menu);
+                    let _ = vm.call_virtual(vm.cur_activity, "onCreateOptionsMenu", &[mv]);
+                    let _ = vm.call_virtual(vm.cur_activity, "onPrepareOptionsMenu", &[mv]);
+                }
+                let decor = legacy_actionbar_decor(vm, vm.cur_activity)
+                    .or_else(|| activity_content(vm, vm.cur_activity))
+                    .unwrap_or(0);
+                if decor != 0 {
+                    toggle_submenu_overflow(vm, menu, decor);
+                }
+            }
+        }
+        return Ok(true);
+    }
+
     let V::Ref(evt) = host(vm, "Landroid/view/KeyEvent;", HostState::Empty) else {
         return Ok(false);
     };
