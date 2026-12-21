@@ -67757,3 +67757,12 @@ nexnote's plain cards fail too — different shape. The wedge may be a
 FAMILY, not one bug: overlay-routing (leftovers Got-it), focus
 (wishday fields), navigation-lib (nexnote). psyjournal avoiding all
 three explains its clean run.
+
+cont.9958 — pre-existing unrelated test failure noted:
+jdk::io::rsaintro_probe_tests::probe_rsa_modulus_introspection fails
+deterministically (modulus bitlength 2047 vs asserted 2048) — RSA
+keygen doesn't regenerate when the product's top bit is clear (two
+1024-bit primes multiply to 2047-2048 bits). Either regenerate-on-
+short or relax the assertion; real Android accepts either but
+libraries typically force exact bitlength. Unrelated to the
+attribution work; fix owed as a small correctness item.
