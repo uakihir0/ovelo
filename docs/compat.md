@@ -232,6 +232,7 @@ corpus or requiring redesign.
 | Spoken Numbers | 🟢 | 639 | Flash Anzan mental-math trainer — digit-count config, BEGIN starts the real-time flash sequence (button becomes STOP, numbers flash in the center) — [evidence](docs/app-screenshots/app-spokennumbers-flash-2cfca8aed.png) |
 | Lightweight Web Server | 🟡 | 640 | server lifecycle works — checkbox starts the HTTP server, status flips from not running to Address 127.0.0.1 Port 8080 — [evidence](docs/app-screenshots/app-lws-running-132f43c73.png) caveat: guest accepts TCP connections but never sends an HTTP response (server-socket lane, same family as tablechips) |
 | Number Guesser | 🟢 | 641 | hi-lo guessing game full loop — entering 50 and guessing decrements Tries 5→4 with correct directional feedback (X < 50) — [evidence](docs/app-screenshots/app-numberguesser-hint-d93592e0b.png) |
+| Fractal (girino) | 🟢 | 642 | Mandelbrot set computed and rendered in RGB bands — tap centers and + zoom recomputes at deeper magnification with new boundary detail — [evidence](docs/app-screenshots/app-frac-zoomed-37a54af2a.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
