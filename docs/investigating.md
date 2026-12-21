@@ -2218,6 +2218,37 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9893 — klondike GREEN: highlight mechanic verified end-to-end (TOUCHDBG + visual)
+
+Probe kltd (TOUCHDBG=1, script: tapview NEW GAME @45s, tap 282 274 @240s
+(stock), tap 72 243 @248s (cascade col1 bottom), dumpview @251s):
+
+- Stock tap hit exactly one ImageView (h824) and fired the GameActivity$4
+  listener; capture shows the waste slot gains a face-up card.
+- Cascade tap hit the overlapping cascade ImageView stack (h632 over
+  h629/h626/...) and performClick fired on the topmost — z-order correct
+  for the authored 13px overlap ladder.
+- Visual confirmation: in the post-tap capture the tapped bottom card of
+  column 1 (5 hearts) renders with the GRAY highlighted-variant artwork
+  while the bottom cards of columns 2-4 render normal white — the
+  highlight(card) -> updateVisual image-swap chain works end-to-end.
+- Coordinate math validated again: frame 50,129,95,246 parent-relative
+  +56 actionbar offset -> input-absolute (72, 243) — the probe-methodology
+  rule holds.
+
+klondike upgraded yellow -> green in compat.md (no count change — was
+already counted). Remaining honest caveats: deep cascade slots measure
+zero-height (mt>=142) — cosmetic while empty but a potential rendering
+gap if many cards pile in one column; multi-card move completion not
+explicitly exercised (same input lane as the verified highlight).
+
+**Probe-orchestration bug (self-inflicted, journaled for the pattern)**:
+the first klhl probe died silently right after "dispatch done — opening
+window" with no panic in the log — cold-boot flake, relaunch booted fine.
+Second design error: wrote tap timings as absolute (240000) forgetting
+the cumulative-ms rule, so the tap would have fired after the final
+capture — caught before wasting the full cycle.
+
 ### cont.9892 — klondike layout fidelity verified against authored XML; cascade zero-height slot lane; PR #23/#35 already merged
 
 **Layout exoneration**: the klondike game table layout that eyeballed as
