@@ -67324,3 +67324,19 @@ RIPPLE CHECK: capture within 300ms of the down event with pulses
 continuous — presence of ripple proves detection fired, killing (A)
 and confirming (B); absence supports (A). Cheap version of the sweep
 test FIRST since it needs no timing precision.
+
+cont.9939 — sweep test negative (crude). Vertical sweep x=264 through
+the Blank-note card (y 228-348 in 20px steps, ±60 around the visual
+link position) with continuous pulses: no offset navigated, end state
+identical. Weakens simple positional-divergence (theory A) within
+±60px — either the divergence is larger/structural (hit-path routing,
+not just offset) or theory B (effect dispatch) holds. REMAINING
+DISCRIMINATOR set out in cont.9938 (ripple timing capture) plus a new
+cheap one: tap the card BODY (title area) vs the link — any visible
+response in-content would prove routing works and isolate navigation
+as the broken effect specifically. NOTE voclet counter-evidence
+stands: in-content checkbox toggles DID respond there — routing is
+not uniformly dead across apps; nexnote's in-content deadness may be
+specific to its card implementation (e.g. combinedClickable or
+pointer-input handlers requiring coroutine resumption that the
+checkbox path doesn't).
