@@ -66706,3 +66706,39 @@ cont.9511 — APP 301: eu.veldsoft.dice.overflow VERIFIED — full gameplay loop
 cont.9512 — APP 302: eu.veldsoft.vitoshadm VERIFIED — ROLL button spins the decision wheel; capture shows landed state with GO segment highlighted solid teal vs all-translucent baseline. velwave2/3 triage results (9+9 titles): RENDER-ALIVE: ithaka (board+pieces after SINGLE PLAYER), politrics (full stratego-like board, cramped layout), tri.peaks/klondike (dealt cards but tableau layout compressed into left strip — layout wedge distinct from input), blackjack (table+controls but heavy text overlap), slot machine, kechi pieces, both rings puzzles, scribe4 'your turn'. BLANK/dead: broker, no.thanks post-menu play area, complica4 menu-item chain (menu opens, item tap inert — menu popup hit-resolution suspect). coloverflow/kechi/scribe4 byte-identical after generic board taps — either non-interactive positions or canvas wedge members. Family splits confirmed: ImageView-grid games (dice.overflow) fully interactive; canvas-drawn titles need per-title focused probes. Next: focused interactivity probes on ithaka/rings shuffle/kechi/tri.peaks deck tap.
 
 cont.9513 — APP 303: eu.veldsoft.fish.rings VERIFIED — within-probe before/after captures prove both Shuffle (beads fully redistribute) and ring rotation (tap on corner arc arrow rotates ring one bead position — single bead color change at the cycled position). Methodology note: initial arrangement is deterministic across boots (same capture bytes 3x), so within-probe before/after comparison cleanly isolates tap effects. klondike pinned separately: tableau renders compressed into a narrow left strip (columns don't spread) — layout/measure wedge family, visually wrong regardless of input; not countable.
+
+cont.9912 — REFLECTION LANE FIXED (a28e6397a): the opencalculator
+onResume NPE chain is fully dissected and repaired. kotlin-reflect's
+Java16SealedRecordLoader (obfuscated h1/b) walks
+Class.getMethod("getRecordComponents").getReturnType()
+.getComponentType() — java.lang.Class has no dex metadata so the minted
+mirror carried no method index and getReturnType fell back to Object;
+getComponentType then correctly answered null for the non-array and the
+dex chain dereferenced it. Fix: mint-time seeding of the true Java-16
+signatures (Z for isSealed/isRecord/isHidden, [Ljava/lang/Class; for
+getPermittedSubclasses/getRecordComponents) consulted before the Object
+fallback. Regression test walks the whole chain; 3688 lib tests pass.
+Verified live: onResume completes throw-free, EVERY keypad tap now hits
+hit-scan→performClick→xml-onclick invocation with correct coordinates.
+
+cont.9913 — OPEN LANE, precisely characterized: opencalculator display
+updates stall after EXACTLY TWO input-driven setText updates per boot,
+regardless of input content (1,2,3→"12"; 7,+→"7+"; 7,8→"78"; AC after
+the stall does NOT clear). Input side is proven innocent end-to-end:
+hit-scan resolves correct frames, performClick fires, xml-onclick host
+arm invokes call_virtual for EVERY tap including post-stall ones, no
+throws anywhere (TRACE_THROW clean beyond startup noise). App state
+persistence noise was eliminated by clearing the data dir — same
+pattern on a fresh boot. The downstream expression-update logic x()
+simply stops producing setText after the second update. Suspects in
+order: (a) reentrant xml-onClick invocation corrupting interpreter
+state after two iterations — note listener-based invocation chains
+(house.of.cards suit buttons) survive 3+ taps, xml-onclick may differ;
+(b) the live result-calculation engine wedging the update path — x()
+evaluates the expression for the result preview on every input;
+(c) a dex field corruption making x() early-out. METHDBG evidence is
+inconclusive (stdout block-buffering hides negative evidence per
+AGENTS.md). Next probe: count actual interpreter entries into x() per
+tap (unbuffered counter), or bisect by tapping listener-based keys
+(overflow menu) after the stall. Rendering note: small backspace-icon
+artifacts appear overlaid on untapped keys — separate fidelity defect.
