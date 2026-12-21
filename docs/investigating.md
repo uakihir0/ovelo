@@ -67365,3 +67365,17 @@ in the tree (or its text resolves via tapview needle like 'Title'/
 editor hints), navigation FIRED and the wedge is destination rendering
 (theory 3) — the cheapest decisive test: probe tap then tapview-query
 editor-only strings. NEXT WINDOW STARTS HERE.
+
+cont.9941 — editor-probe result: 'Title' needle never resolves after
+Use-template taps; 'Use template' and 'Blank' STILL resolve post-tap
+— the template browser remains composed. Inconclusive on rendering
+(needle may not match editor content — hints may not be resolvable)
+but the continued resolution of browser strings leans toward the
+backstack never changing (theory 1/2) over pure destination-render
+failure (theory 3), since a settled post-navigation composition
+should not retain the outgoing destination. Thread-attribution loss
+(cont.9929) remains the prime suspect. NEXT: direct attribution probe
+— DRAINDBG attr-fallback counting during the Use-template tap window
+(earlier run showed ZERO attr-fallbacks — but that probe was
+contaminated by the zombie process, so the evidence is VOID and must
+be re-run cleanly).
