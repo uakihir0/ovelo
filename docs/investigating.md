@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9887 verification wave after the coordinate-rule correction — tuty/house.of.cards/dice.overflow/hungarian.rings all confirmed interactive through real hit-testing; count 395
+- METHOD: single-line input scripts at window-absolute coordinates (viewdump parent-relative frames + ancestor offsets, +56y for the content FrameLayout), before/after window-capture md5 diffing plus visual state reads. tapview/clickview remain valid for text-bearing targets.
+- tuty.fruty.slot: BET x2 then SPIN real taps — reels fully rearranged. GREEN (394).
+- house.of.cards: menu tap entered game, spade-suit taps dealt cards (55 -> 53 left exactly matching 2 taps), suit score 0 -> 6 pts, house columns built. GREEN.
+- dice.overflow: taps place red player dice, blue AI opponent responds. Already green — confirmed the prior verdict with the corrected method.
+- hungarian.rings: arrow taps rotate rings — beads visibly cycle sections (red into green). NEW GREEN ROW (395).
+- svarka.odds.calculator: CALCULATE button and Win/Svarka/Lose labels render but the card-input controls do NOT render (blank form area) — the interaction lane is meaningless until spinner/selector rendering lands. Separate defect lane (form-control rendering), not input.
+- LESSON folded into memory: the coordinate rule, the LP margin trap, cumulative-ms scripting. All three veldsoft-family "input broken" suspicions dissolved into probe-script coordinate errors — a warning against inferring runtime defects from negative probe evidence without TOUCHDBG confirmation.
+
 ### cont.9886 hit-testing fully exonerated — the "lower-region hit defect" was a coordinate-space error in probe scripts, not the runtime (correcting cont.9885)
 - TOUCHDBG on tuty.fruty.slot, real tap at (307,523): scan descends root h4152 -> content FrameLayout h4157 (P_TOP=56) -> RelativeLayout h4053 -> SPIN h4133, computes bounds 285,511-330,536, hits=h4133[L], and the up event fires `performClick listener=SlotActivity$1`. The ENTIRE hit/dispatch/listener chain is correct including bottom control bars.
 - THE COORDINATE RULE (probe-script authors read this): viewdump frames are PARENT-RELATIVE. Input-script x/y must be WINDOW-ABSOLUTE = sum of the view's own P_LEFT/P_TOP plus every ancestor's P_LEFT/P_TOP (content FrameLayout contributes +56y below the toolbar). Taps aimed at raw dump frames land ~56px high — exactly the "lower-region miss" pattern, and capture-pixel coords land low by the opposite error. Upper-region targets roughly coincided, which is why klondike/tri.peaks stock taps "worked" at capture coords.
