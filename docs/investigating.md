@@ -67546,3 +67546,39 @@ cont.6132) and check what happens when a dex coroutine suspends during
 a direct dispatchTouchEvent invocation — the fix is likely to make
 input dispatch itself a proper suspendable activation or to defer
 input delivery into a queued main runnable so suspension is legal.
+
+cont.9948 — structural synthesis for the resume wedge: kotlin
+coroutine suspension is dex-level CPS — suspending means returning
+COROUTINE_SUSPENDED markers up the dex call chain; no native-stack
+machinery is needed for the suspend itself. The native WorkerCoroutine
+stacks exist only for quantum preemption of worker-attributed
+runnables. THEREFORE the foreign-stack concern is likely a red
+herring for the suspend side; the failure must be in the RESUME
+WIRING specific to compose's input path: in real compose, input events
+are dispatched into the AndroidComposeView which forwards them to the
+PointerInputEventProcessor — resuming awaiting continuations
+SYNCHRONOUSLY within the input dispatch. For the resume to happen, the
+continuation object must be invoked with the event — plain dex code.
+What in OUR chain could break: (a) the input never leaves the compose
+view's dex dispatchTouchEvent into the internal input router — e.g.
+the runtime's dispatchTouchEvent interception for the compose
+container class (h6290 Lxa;) intercepts and handles/short-circuits
+the event for its own purposes (hit-scan/click emulation!) instead of
+faithfully invoking the dex implementation — CHECK FIRST: does the
+touch dispatch path special-case compose container classes and bypass
+or partially invoke the real dex dispatchTouchEvent? The touchdbg line
+'h6290 dex dispatchTouchEvent' suggests the dex method IS invoked —
+but verify it runs to completion and what it returns; (b) the dex code
+runs fine but the resumed continuation's work — scheduling a recomposition
+or the click — requires the frame/looper machinery in ways still broken.
+NEXT WINDOW STARTS AT (a): read dispatch_touch in jdk/view.rs compose
+handling end-to-end; verify what the dex dispatchTouchEvent invocation
+returns for down vs up and whether the up event reaches the same code
+path. Also worth capturing: whether MotionEvent construction for UP is
+correct (action/buttonstate/pressure — a malformed up event would be
+ignored by compose's gesture detectors EXACTLY as observed — and would
+fit every fact including scaffold taps working IF those go through a
+different host-side click emulation path!). CHECK whether bottom-nav
+'working taps' actually travel dex dispatchTouchEvent or a host
+click-emulation shortcut — if the latter, ALL dex-path taps may be
+broken by malformed MotionEvents, unifying everything.
