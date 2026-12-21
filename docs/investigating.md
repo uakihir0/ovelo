@@ -67340,3 +67340,28 @@ not uniformly dead across apps; nexnote's in-content deadness may be
 specific to its card implementation (e.g. combinedClickable or
 pointer-input handlers requiring coroutine resumption that the
 checkbox path doesn't).
+
+cont.9940 — WEDGE RECHARACTERIZED AS NAVIGATION-SPECIFIC, not input.
+Re-examined voclet evidence: the practice-section CHEVRON EXPANSION
+is in-content compose and it WORKED (visually verified, counted 407).
+Same app, same screen: the navigation links were dead. Therefore
+compose hit-routing and in-content click detection are FUNCTIONAL —
+clicks fire, pure-state effects apply, recomposition renders. What
+dies is specifically navigate()-class effects. The chain:
+navigate() mutates the NavController backstack state → composition
+observes backstack → destination composes. Suspect links in order:
+(1) thread-attribution loss on the navigate continuation (cont.9929 —
+state write lands invisible to the main Recomposer); (2) backstack
+snapshot write applying but the NavHost's observation of it broken;
+(3) the destination composition itself failing (aisleron shape —
+nav FIRES but content empty — suggesting (3) is real THERE, maybe
+everywhere: navigation may 'work' and only the destination render is
+broken!). NOTE the aisleron shape is parsimonious as the UNIVERSAL
+explanation: if destination composition never renders, every nav looks
+dead even when the backstack updated correctly — nexnote's editor may
+be composing invisible. DISCRIMINATOR: after a Use-template tap, dump
+the compose view hierarchy/window content — if the editor's nodes exist
+in the tree (or its text resolves via tapview needle like 'Title'/
+editor hints), navigation FIRED and the wedge is destination rendering
+(theory 3) — the cheapest decisive test: probe tap then tapview-query
+editor-only strings. NEXT WINDOW STARTS HERE.
