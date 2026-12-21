@@ -10480,7 +10480,10 @@ impl Vm {
                     .recent_frame_cbs
                     .iter()
                     .copied()
-                    .filter(|h| !self.fired_frame_cbs.contains(h))
+                    .filter(|h| {
+                        std::env::var_os("OVELO_FRAMEPULSE_ALL").is_some()
+                            || !self.fired_frame_cbs.contains(h)
+                    })
                     .collect();
                 if std::env::var_os("OVELO_DRAINDBG").is_some() {
                     eprintln!("[drain] framepulse-rearm n={} ring={} fired={}", rearm.len(), self.recent_frame_cbs.len(), self.fired_frame_cbs.len());

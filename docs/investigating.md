@@ -67269,3 +67269,32 @@ dead with FRAMEPULSE=1 — consistent with the re-arm never firing (not
 yet evidence against the mechanism itself). NOTE also: the pass-loop
 may simply not run the frame section when workers_only — re-read the
 drain_runnables gate structure before v2.
+
+cont.9937 — FRAMEPULSE v2 DECISIVE NEGATIVE for the navigation wedge.
+v2 experiment (OVELO_FRAMEPULSE_ALL re-posting even fired ring handles):
+the pulse chain went fully continuous — 1268 positive re-arms, 1302
+doFrame executions vs 35 in the dead-chain baseline — PROVING (a)
+re-posting 'consumed' handles DOES re-execute doFrame dex logic — the
+single-use-token no-op theory is dead — and (b) a continuous vsync
+pulse is achievable cheaply. BUT nexnote STILL does not navigate:
+bottom-nav tap works (template browser shown), Use-template taps dead,
+identical visual end state. CONCLUSION: frame-pulse starvation is REAL
+(chain dies at idle) but it is NOT the in-content navigation wedge —
+the wedge lies elsewhere. Surviving hypotheses, re-ranked: (1) input
+routing INSIDE compose — events enter the view (dex dispatchTouchEvent
+fires) but never reach in-content gesture detectors; scaffold-level
+elements receive them fine. Investigate the hit-path/pointer-input
+router: whether compose's hit test produces different node resolution
+for in-content elements (z-order/layout-node child mapping broken in
+the interop bridge?). (2) navigation state-write invisibility (the
+cont.9929 thread-attribution theory) — still viable: bottom-nav works
+because its lambda runs on main; card clicks may resume on workers.
+NEXT: discriminate (1) vs (2) — check whether ANY effect of the card
+tap materializes (ripple visual? pressed state?) — ripple would prove
+gesture detection fired (routing fine) killing (1). The continuous-
+pulse scaffolding stays behind flags; it may still fix OTHER lanes
+(animations, transitions frozen at idle) — test tasks.org-style lanes
+later. ALSO LEARNED: pkill -x ovelo NEVER matches the probe binary —
+macOS truncates process names to 15 chars ('oveloprob'); use
+pkill -f oveloprobe9 — stale probes contaminated the v1 run entirely
+(empty logs, zombied window). Added to AGENTS.md-worthy traps.

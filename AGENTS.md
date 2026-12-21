@@ -281,3 +281,7 @@ if dead. If the hardcoded IPs ever rot, find fresh ones via
   typeOf "infinite loop" was finite-but-85s per iteration.
 - OVELO_HITDBG=name-substr[,substr2] counts method entries at exec_frame;
   eprintln-dumps every 10M steps — survives pkills, unlike stdout tracing.
+- `pkill -x ovelo` never matches the probe harness binary: macOS
+  truncates process names to 15 chars so `oveloprobe9` appears as
+  `oveloprob`. Use `pkill -f oveloprobe9` — a stale probe once
+  contaminated an entire experiment round (zombie window + empty logs).
