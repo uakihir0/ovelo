@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9911 reflection NLE dissected — h1/b.<init> is a handwritten reflective parcelizer chain
+
+- methdump decode of h1/b.<init>: a chain of `const-class`/`const-string` then `Class.getMethod` calls storing Method objects into IconCompatParcelizer read/write fields — with a middle link `getMethod(..).getReturnType().getComponentType()` feeding the NEXT getMethod call. The crash at +0020 is exactly the getMethod following that chain: `Class.getComponentType()` returns null for non-array types, so if the emulation's Method.getReturnType/Class.getComponentType lane produces null where real Android produces an array class object, the subsequent getMethod invocation is a null-receiver NPE — matching the observed throw precisely.
+- Next concrete step: check host implementations of Method.getReturnType and Class.getComponentType — verify array-type Class objects materialize (type confusion for array classes is the prime suspect). h1/b is androidx versioned-parcelable family machinery (IconCompatParcelizer read/write reflective init).
+
 ### cont.9910 opencalculator click chain now invokes — display-update lane is the remaining wedge
 
 - Post-fix instrumentation proves the XML-onClick methods ARE invoked successfully: keyDigitPadMappingToDisplay/multiplyButton/equalsButton all return ok on the activity. No new throws during taps. But the display still reads 0 — the digit input lands in dead state. Prime suspect remains the onResume clinit NPE (h1/b.<init> null-receiver Class.getMethod): whatever lifecycle/viewbinding infrastructure that pipeline initializes is dead, so the digit handler's state updates never reach the TextView. Next step: identify which Class object is null in h1/b.<init> +0020 — candidates: const-class materialization gaps (primitive/array types) or getClass returning null for host-backed objects. Instrumentation path: disassemble h1/b.<init> around +0020 with methdump and trace the receiver production.
