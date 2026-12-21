@@ -2218,6 +2218,11 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9907 popup-fix blast radius CONFIRMED on listmaker — dialog fidelity transformed
+
+- Post-fix boot shows the insert chain fully working end-to-end: zzztest (typed+added in the previous probe process) persists in All Lists, and a fresh FAB tap opens the Add List Item dialog rendering with proper title, input field, and side-by-side correctly-sized Add/Cancel buttons — a large fidelity improvement over the pre-fix cramped/overlapping state documented in cont.9843-9845. The earlier listener=None reading was a red herring: the insert actually succeeded (zzztest persisted), so the dex listener delivery lane works for these programmatic dialog buttons.
+- screenshot: docs/app-screenshots/app-listmaker-dialog-fidelity-*.png
+
 ### cont.9906 hit-offset misdiagnosis CORRECTED — the offset is the native titlebar
 
 - The ~24-28px vertical gap between hit frames and capture pixels is NOT a runtime defect: screencapture includes the macOS native window titlebar (~28-32px), while input-script coordinates are content-relative (root frame 0,0,360,780 in an 812px-tall capture — the missing 32px is exactly the titlebar). Hit-scan rows are consistent with render rows once the titlebar strip is subtracted. The cont.9905 "open fidelity note" is retracted; probes must simply aim with capture_y - 32.
