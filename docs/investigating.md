@@ -67732,3 +67732,9 @@ lookup needs the sha256 from the install record — the 'current' file
 format has package+signer only; find the blob by scanning recent
 blobs for the package string in binary manifest — the earlier python
 scan hit no output, retry with correct binary-manifest needle).
+
+cont.9956 — CONTROL RESULT: wishday quick-add sheet opens WITHOUT
+framepulse — continuous pulses are NOT load-bearing for it. The
+historical 'quick-add wedged' verdict predates the delta-artifact
+discovery and other fixes; it was never a frame-starvation symptom.
+FRAMEPULSE stays experimental-only; no default-on justification.
