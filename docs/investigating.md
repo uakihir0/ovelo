@@ -67817,3 +67817,16 @@ balance of the genesis address rendered) -> name entry + SAVE persists ->
 scriptless relaunch shows the entry present AND auto-refreshed over the
 network. Notable: unproxied outbound HTTPS to the blockchain API works
 from the dex runtime. Evidence: app-bitac-*-3d4bdab8e.png.
+
+## cont.9963 — androdns: query dispatch never reaches the UDP layer
+
+androdns renders its full DNS-query form; QUERY tap fires and the status
+row updates to 'query sent'. Two independent runtime gaps surfaced:
+(1) ConnectivityManager DNS auto-detection throws inside the app and
+falls back to ::1 — getLinkProperties/dnsServers surface missing;
+(2) even with a manual 8.8.8.8 server entered (typing verified working),
+OVELO_NETDBG shows ZERO [udp] send/recv lines — dnsjava's query path
+never reaches DatagramSocket.send. The only signal is a guest NPE
+'null receiver calling Lorg/xbill/DNS/Message;.numBytes()' inside the
+androdns package. Lane parked: needs a method-trace of the xbill
+UDPClient send path to find where it diverges before the socket call.
