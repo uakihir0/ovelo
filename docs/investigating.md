@@ -2218,6 +2218,12 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9904 kechi move rules decoded — RED first, verification blocked on hit-precision
+
+- Cell.java: RED id=0, BLUE id=1 — `turn % NUMBER_OF_PLAYERS` starts at 0 so RED (the magenta pieces) moves first. Board.click: EMPTY/UNAVAILABLE -> -1; first click must be own-color piece (turn%2==cell.id) with selection==null, else -1; destination must be AVAILABLE or opponent within distance <= cellsMoveLeft.
+- Pieces sit at (col,row) in {0,4,8,12}x{0,12} model coords per the initial array; visual board confirmed rendering them at track intersections after the paletted-png fix.
+- Open: probes tap cells and fire GameActivity$1 listeners (TOUCHDBG h284 etc) but no visual state change results. Since the alpha lane is implemented end-to-end (P_ALPHA -> info.alpha -> multiply_alpha), the likely cause is tap-to-cell mapping: the tapped cell is an AVAILABLE (white) cell rather than the small magenta piece rect — first-click on AVAILABLE returns -1 silently. Next probe must dump the cell grid coordinates (viewdump) and compute the exact piece centers before tapping.
+
 ### cont.9903 popup-owner backlink exile FIXED — spinner measurement-collapse lane closed
 
 - Root cause found through GLAYOUTDBG+VIEWDBG instrumentation: the dex frames themselves collapse — h77's frame moved (180,0,360,20)->(0,0,180,20) after a spinner selection. groupLayout SKIP evidence: the spinner h73 was skipped in its parent row's layout with gone=false — because `P_POPUP_ROOT` was still set on it. The spinner-dropdown design deliberately tags the OWNER spinner with P_POPUP_ROOT -> root as a backlink for dismiss bookkeeping; on dismiss the backlink was reset with `pseudo_set(.., V::Ref(0))` — but `Some(V::Ref(0))` still satisfies `.is_some()`, so every overlay test (the group-layout skip in group_layout_fallback, hit-resolution, fragment lanes) treated the plain spinner as a popup overlay FOREVER after the first dropdown dismiss. Skipped in layout, the spinner kept its stale frame while siblings re-flowed over it.
