@@ -188,6 +188,7 @@ corpus or requiring redesign.
 | Trailence | 🟢 | 595 | [map](docs/app-screenshots/app-trailence-map-d087ffa43.png) anonymous Try-it-now session → My trails collection → MAP tab live OSM tiles with full GIS toolbar |
 | Noir Gym | 🟢 | 596 | [saved](docs/app-screenshots/app-noirgym-saved-2826dba2d.png) full workout log flow: goal validation dialog → bench 60x3x10 saved → TODAY/MAX/VOLUME counters compute (1800=60·3·10), rest timer counts down live |
 | Jergas Colombia | 🟢 | 597 | [aguacate](docs/app-screenshots/app-jergascolombia-aguacate-f448586f6.png) Palabras dictionary list → tapping word expands inline definition accordion |
+| Udderance | 🟢 | 598 | [log](docs/app-screenshots/app-udderance-log-86ce5e04a.png) AAC speech app: typed hello world → Speak → timestamped utterance log entry, field reset |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
