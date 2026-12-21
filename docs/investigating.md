@@ -67864,3 +67864,12 @@ touch-to-focus path inside compose pointer-input processing is the dead
 lane. This reframes the wishday/tichu family: not a focus bug, a
 touch-routing-to-focus-request bug. Cheap repro: tichu boot -> CONTINUE
 -> tap left field (nothing) vs key 61 (focus moves).
+
+## cont.9967 — per-second timer ticks verified working (chess clock)
+
+com.chess.clock: CountDownTimer/Handler-based 1Hz ticks update the clock
+face in real time, turn switching freezes/resumes each clock correctly.
+This exonerates the timer/Handler machinery generically — the HIIT
+(com.atr.hiit) silent never-posted-work shape is an app-specific upstream
+failure (suspects: Service binding, TTS, or audio focus dependency in
+its timer setup chain), not a runtime-wide scheduling defect.
