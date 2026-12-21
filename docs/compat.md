@@ -162,6 +162,7 @@ corpus or requiring redesign.
 | STARGW FX | 🟢 | 569 | [rates](docs/app-screenshots/app-stargwfx-rates-de5dbc224.png) live ECB currency rates fetched+rendered with flags and conversion ratios (timestamp today) |
 | Material Tea Timer | 🟢 | 570 | [countdown](docs/app-screenshots/app-teatimer-countdown-c5b2596e5.png) tap starts countdown 2m30s→2m25s real time; tea photo/temp render |
 | Apps to Firewall | 🟡 | 571 | [toggle](docs/app-screenshots/app-fok-toggle-bf79796c2.png) real PackageManager enumeration of installed apps with icons; per-app toggle flips green→red; actual VPN firewall impossible without Android VPN service |
+| Weather USA | 🟡 | 572 | [forecast](docs/app-screenshots/app-weatherusa-forecast-35817ed75.png) live NOAA/NWS fetch (Dec 21-27 week, Fetched today) with High/Low/Dew values; column layout heavily compressed (fidelity defect) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
