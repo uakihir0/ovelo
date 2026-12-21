@@ -66783,3 +66783,24 @@ first-two vs post-stall invocations — decisive in one run. Also note
 the separate fidelity defect: small backspace-icon artifacts render
 overlaid at wrong positions on many keypad keys (state-list/ripple
 drawable misplacement family).
+
+cont.9916 — stall localized further: GENCENSUS evidence. The census
+print sits at the very top of refresh_dex_tree BEFORE the gen gate,
+throttled to one line per 2s of wall time — so continuous pumping
+would print ~13 lines in a 27s probe. Observed: exactly ONE line per
+boot (view_gen=2303 draw_gen=258, identical across runs — deterministic
+initial layout activity), and nothing during the 8-16s tap window even
+though taps demonstrably dispatch and the setText arm now bumps
+draw_gen on every call (cont.9915 fix attempt landed but NOT the
+cause). Conclusion: the defect is not in the invalidation→gen chain at
+all — refresh_dex_tree simply is never CALLED again after the initial
+burst. The frame/pump driver dies or sleeps once the startup activity
+settles; input injection still dispatches through its own path, which
+is why clicks work while pixels freeze. NEXT CONCRETE STEP: find the
+refresh_dex_tree call site (ovelo-cli main loop / framework tick) and
+trace what drives it — suspect an event-loop wait that only wakes on
+injected input but skips the repaint tick, or a choreographer/vsync
+emulation that stops scheduling after the first idle period. Verify by
+logging (unbuffered) each pump-loop iteration for 20s across the tap
+window. Also note: the occasional early digit updates ("12"/"123") are
+the tail of the startup pump burst catching mid-input states.

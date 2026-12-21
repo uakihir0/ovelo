@@ -10224,6 +10224,13 @@ pub(crate) fn call(
                     }
                 }
                 mark_layout_requested(vm, this);
+                // AOSP TextView.setText invalidates as well as requesting
+                // layout — the redraw half is what re-materializes the
+                // text pixels. Without it a settled tree (layout flags
+                // already consumed) never re-bumps any generation and the
+                // display freezes at whatever the early passes painted
+                // (opencalculator input display stall, cont.9915).
+                bump_invalid_seq(vm, this);
             }
             Some(None)
         }
