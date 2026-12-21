@@ -66827,3 +66827,27 @@ confirmed; then read the rearm arithmetic for a clock-unit mismatch
 first iteration, rearm uses elapsed+700 but original events use
 absolute script times — mixing the two clocks strands events forever).
 One-line-class fix likely once confirmed.
+
+cont.9918 — TOTAL PARADOX EVIDENCE (the stall's core): instrumented
+probe, no input script: the refresh SECTION (the statement immediately
+preceding `if let Ok(mut u) = ui2.try_borrow_mut()`) is reached 1800+
+times in 22s — the pump closure iterates at full ~80Hz and control flow
+reaches the refresh point continuously. Yet NEITHER branch accounts for
+those executions: refresh_dex_tree's first-line census printed ONCE
+(borrow-success path nearly never runs), AND the borrow-failure skip
+counter never printed either (zero multiples of 120 in the same 1800
+iterations). One of the two branches must execute per reach — both
+being silent is logically impossible unless: (a) refresh_dex_tree DOES
+run every time but the census throttle is broken — inspect: LAST.swap
+logic is sound on its face; (b) the eprintln evidence is being lost —
+stderr capture fine for other lines though; (c) try_borrow_mut neither
+succeeds nor fails observably because the `if let` branch panics INSIDE
+refresh before the first print — census is line 1 though; or (d) — the
+favored suspect — the measured binary cop-out: the reach print proves
+the new binary, but verify whether refresh_dex_tree in the RUNNING
+build is the same function the census was patched into (duplicate/
+shadowed definitions or a second refresh path). NEXT CONCRETE STEP:
+nm/strings-check the binary for both markers, and add a print INSIDE
+the if-let success branch BEFORE the refresh call — one probe decides
+which branch executes. Everything else about the stall is downstream
+of this paradox.
