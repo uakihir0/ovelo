@@ -67217,3 +67217,32 @@ chain death correlates with budget exhaustion (the nondeterminism of
 the wedge across boots/apps fits budget races). NEXT WINDOW STARTS
 HERE: instrument doFrame invocation completion vs budget exhaustion,
 then implement (a) or the budget fix accordingly.
+
+cont.9935 — TIMELINE REFRAME: the chain death is NORMAL IDLE, the wedge
+is REIGNITION. doFrame executions in nexnote complete successfully
+(out=Ok, 16-120k steps, no budget exhaustion — budget hypothesis
+DEAD): 35 pulses firing continuously through boot and composition,
+stopping at +11.1s — exactly when the UI finished settling. Compose
+correctly stops posting frame callbacks when nothing is animating or
+invalidated; real Android doesn't care because vsync is external and
+continuous. The failing Use-template taps then hit a system where the
+gesture/input machinery needs a frame pulse that will never come —
+the chicken-and-egg: input processing that depends on frame
+boundaries can't start because no frame is scheduled while idle.
+THE FIX SHAPE REFINED: input-triggered pulse — when dispatch_touch
+processes a down/move/up AND the frame-callback chain is dead, the
+input dispatch itself must cause a pulse (real Android: input events
+are choreographer frame triggers). Cost-free vs the cont.91 revert
+objection because it fires only on actual input, not continuously.
+IMPLEMENTATION SKETCH for next window: in the touch dispatch path
+(native_input_push/dispatch_touch in the cli or dexrt), after the
+dispatch completes, check `frame_callbacks.is_empty() &&
+recent_frame_cbs` nonempty — and re-post the compose frame clock
+token. CRITICAL UNKNOWN still: whether re-posting the consumed token
+is really a no-op dex-side (cont.9934) — if so the pulse must instead
+come from minting a fresh Choreographer callback registration or
+directly resuming the input-suspended continuations. VERIFY FIRST
+with a one-off experiment: force OVELO-level continuous pulses for a
+probe run (revert the revert behind a flag) and see if nexnote
+navigation unlocks — if yes the mechanism is confirmed and only the
+implementation shape remains.
