@@ -158,6 +158,7 @@ corpus or requiring redesign.
 | PaperTerm | 🟡 | 565 | [host saved](docs/app-screenshots/app-paperterm-hostsaved-c3a4e9ed8.png) form input+validation (Enter HostName and User toast)→save→root\@test.com persisted in list; SSH session unverified |
 | Shopping List Calc | 🟢 | 566 | [total](docs/app-screenshots/app-shoppinglistcalc-total-0e84eafb7.png) add item→price input 9.99→Total/Subtotal live-recompute to \$9.99 |
 | DataStopwatch | 🟢 | 567 | [ticking](docs/app-screenshots/app-datastopwatch-ticking-71f86290e.png) START tap→stopwatch ticks real time (00:03→00:06 in 3s); data-usage measurement stays 0 KB (no Android data API) |
+| MemeTastic | 🟡 | 568 | [editor](docs/app-screenshots/app-memetastic-editor-fa0183c71.png) template grid renders+scrolls, editor opens with full-bleed meme, caption input accepted; caption NOT visibly composited onto image |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
