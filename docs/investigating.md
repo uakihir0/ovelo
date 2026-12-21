@@ -2218,6 +2218,16 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9897 — APP 399: svarka GREEN (full monte-carlo calculation verified)
+
+Reverse-order chain probe svc2: spinners selected right-to-left (Q♥ in
+spinner3, K♥ in spinner2, A♥ in spinner1, 2 in players) — zero position
+misses. CALCULATE tap hit the button (touchdbg down+up), the dex
+monte-carlo simulation ran inside the 25s window, and the result row
+reads Win 94.69 / Svarka 4.7 / Lose 0.61 — sums to exactly 100.0, a real
+simulation output. Count 398 -> 399. Spinner-form lane is OPEN:
+vitosha.poker.odds is the same shape and next.
+
 ### cont.9896 — spinner lane OPENED: legacy dropdowns render+select (svarka)
 
 Two-part runtime fix landed (33755ad48): (1) refresh_adapter_view no
