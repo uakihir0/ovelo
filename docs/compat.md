@@ -199,6 +199,7 @@ corpus or requiring redesign.
 | Cofi | 🟢 | 606 | Recipe list → Ultimate V60 detail → START brew: live timer (00:03.81), real-time weight ramping (22.9g/30.0g), circular progress ring animating, step list with Up-next — compose animation+timer+state fully live — [evidence](docs/app-screenshots/app-cofi-brew-live-c832f8187.png) |
 | Computational Demonology | 🟢 | 607 | PROTECT launches the Rosencraft toroidal sequence: live fuzzy-torus rendering plus streaming formula readout, frame-diff confirmed animating — [evidence](docs/app-screenshots/app-computational-demonology-toroid-f5888778b.png) |
 | Bibel-Kapitel-Losung | 🟢 | 608 | "Drück mich" draws the daily chapter ("Lese im Buch Jesaja das Kapitel 66") — full one-shot flow, deliberately single-draw per day — [evidence](docs/app-screenshots/app-bikalo-chapter-drawn-ac8679d37.png) |
+| Coffee | 🟢 | 609 | TOGGLE COFFEE flips the keep-awake state Turned off→Turned on (wakelock lifecycle live) — [evidence](docs/app-screenshots/app-coffee-turned-on-ed03e7549.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
