@@ -2218,6 +2218,29 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9896 — spinner lane OPENED: legacy dropdowns render+select (svarka)
+
+Two-part runtime fix landed (33755ad48): (1) refresh_adapter_view no
+longer marks a closed Spinner's selected row clickable — the row is
+display-only in AOSP, and the clickable marking made it win
+hit-resolution and swallow the tap into a listenerless performClick;
+(2) interactive_view treats Spinner instances as hit targets. Regression
+test spinner_selected_row_is_not_clickable_but_list_row_is pins both
+sides. Live-verified: tap on the collapsed svarka spinner opens the dark
+dropdown popup rendering the full card_faces list; tapview on an item
+fires the synthetic PopupRowClickListener and the spinner's selected row
+text updates ("-" -> "2" confirmed in dumpview).
+
+**Probe-design lesson (layout-shift ordering)**: selecting an item
+changes the spinner row text width, which re-layouts the horizontal
+spinner row and SHIFTS the positions of all spinners to the right of the
+changed one — a forward-order fixed-coordinate tap chain misses.
+Reverse-order chains (rightmost spinner first) are stable because a
+width change at position i never moves positions < i.
+
+svarka full-calculation chain probe in flight (reverse order):
+Q-hearts/K-hearts/A-hearts + 2 players + CALCULATE + 25s sim window.
+
 ### cont.9895 — kechi re-probed after margin fix: geometry cured, white.png render lane isolated
 
 Post-margin-fix probe: cell frames are now PERFECT (cell0000 frame
