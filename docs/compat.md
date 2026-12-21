@@ -258,6 +258,7 @@ corpus or requiring redesign.
 | Healthy Battery Charging | 🟢 | 665 | battery-monitor — live host battery state bound correctly (Battery status: Charging, level 100% matching the host), charge-window config form (Low 40/High 80/check every 15 min) with SAVE/RESET — [evidence](docs/app-screenshots/app-healthybattery-live-ac40393c1.png) |
 | EP Mobile | 🟢 | 666 | cardiology calculator suite — QTc calculator exact: RR 800/QT 400 yields QTc = 447 msec under the Bazett formula (400/sqrt(0.8)=447.2), inputs accepted cleanly, formula toast shown — [evidence](docs/app-screenshots/app-epmobile-qtc-f9b469ccd.png) |
 | CountAway | 🟡 | 667 | event-countdown app — correct relative-date math (TokyoTrip Dec 20 → 1 day ago, persisted), full new-event form (type icons/title/countdown mode/default date tomorrow) — [evidence](docs/app-screenshots/app-countaway-form-29ea13271.png) SAVE button wedged (compose in-content lane) |
+| Unit Converter Ultimate | 🟢 | 668 | radio-button unit switching with live conversion recompute — [evidence](docs/app-screenshots/app-unitconverter-c66bc0478.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
