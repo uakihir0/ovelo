@@ -2218,6 +2218,30 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9895 — kechi re-probed after margin fix: geometry cured, white.png render lane isolated
+
+Post-margin-fix probe: cell frames are now PERFECT (cell0000 frame
+0,0,24,24 / cell0001 0,24,24,48 — exact authored 24dp grid). The
+earlier "board measure collapse" is cured by the LP-margin fix. What
+remains is NOT a grid defect — source analysis (GameActivity.updateViews)
+shows there IS no board grid by design: EMPTY/UNAVAILABLE cells use
+transparent empty.png, AVAILABLE cells use semi-transparent white.png
+tokens (move indicators), RED/BLUE use fuchsia/blue piece PNGs.
+
+Rendering anomaly isolated: fuchsia.png and blue.png (mostly-opaque
+content) render; white.png (same 300x300 RGBA colortype-6 format,
+nearly identical alpha coverage ~409/576 opaque-ish px at 24dp, but
+content alpha ~165-195 SEMI-transparent vs fuchsia's ~230+) renders
+NOTHING — mid-band capture pixels are pure black (mean 0, max 0).
+Initial board rows contain 11 AVAILABLE cells per row, so ~44 white
+tokens should be visible. Prime suspect: the semi-transparent alpha
+compositing lane drops or nulls partial-alpha content (premultiply or
+alpha-threshold bug). This is a rendering-lane defect candidate with
+blast radius beyond kechi (any app using semi-transparent PNG content).
+Next: find the image compositing path and test with a partial-alpha
+fixture; the alpha=0.5F selection-dimming in the same updateViews is a
+second consumer of the same lane.
+
 ### cont.9894 — APP 398: politrics GREEN (piece selection verified)
 
 Splash auto-redirect (5s Timer) into GameActivity works unassisted. The
