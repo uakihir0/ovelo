@@ -67298,3 +67298,29 @@ later. ALSO LEARNED: pkill -x ovelo NEVER matches the probe binary —
 macOS truncates process names to 15 chars ('oveloprob'); use
 pkill -f oveloprobe9 — stale probes contaminated the v1 run entirely
 (empty logs, zombied window). Added to AGENTS.md-worthy traps.
+
+cont.9938 — input PROVEN firing correctly; wedge narrowed to two
+surviving theories. INPUTDBG+TOUCHDBG on nexnote with continuous
+pulses: tapview 'Use template' resolves to logical (264,288) — the
+visually correct position — and BOTH down+up events dispatch into the
+compose root (h6290 Lxa;) with correct local coords. Script completes
+all 6 events. Yet zero navigation. THE INPUT SIDE IS FULLY EXONERATED
+— resolution, firing, dispatch entry all correct. Two surviving
+theories: (A) RENDER/LAYOUT DIVERGENCE — compose's internal hit-test
+coordinates diverge from where the interop bridge actually draws the
+content: the tapview resolver uses the RENDERED positions (correct
+visual), but compose hit-tests against its own layout tree — if the
+interop projection draws cards at offsets differing from compose's
+internal layout, events land where compose believes nothing exists.
+Scaffold elements (bottom nav/FAB) work because they sit at positions
+where both systems agree. DISCRIMINATING TEST: brute-force vertical
+sweep — tap raw coords in a column through the card at several y
+offsets (+/-20-60px from visual) — if ANY offset navigates, (A) is
+confirmed and the fix is in the projection/layout bridge. (B) state-
+write invisibility (thread attribution) — still possible but weakened:
+with continuous pulses, correctly-attributed or not, SOME visual
+response (ripple/pressed) should appear if gesture detection fired.
+RIPPLE CHECK: capture within 300ms of the down event with pulses
+continuous — presence of ripple proves detection fired, killing (A)
+and confirming (B); absence supports (A). Cheap version of the sweep
+test FIRST since it needs no timing precision.
