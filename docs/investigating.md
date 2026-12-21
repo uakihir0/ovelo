@@ -66938,3 +66938,25 @@ showed 'first events land, later ones vanish'. Re-probe with correct
 delta authoring before believing ANY negative input evidence. AGENTS.md
 already documents the file-path trap right next to this; the
 delta-vs-absolute trap is now documented there too.
+
+cont.9922 — compose hit-resolution lane REOPENED (artifact fallout):
+re-probing leftovers with correct delta-authored scripts shows compose
+taps DO work: a 'Got it' tap chain advanced the onboarding from the
+welcome overlay all the way to the currency-selection screen — compose
+click delivery, recomposition navigation, and screen transitions all
+function. The cont.9494-era 'compose wedge' verdicts (Got it dead,
+practice cards dead, settings gear dead) were largely or entirely the
+absolute-time script artifact: first taps in a script fire on time
+(immune), subsequent taps fire exponentially late — exactly matching
+the observed 'first works, rest dead' wedge shape. REMAINING genuine
+hazards discovered in the re-probe: (1) tapview rearm storms starve the
+rest of the script — a needle that never resolves retries ~112s while
+every later line waits, so chains must not assume a step exists; (2)
+advancement is nondeterministic boot-to-boot — some runs reach the
+currency screen, some stall at the help overlay despite identical
+scripts (cold-boot variance or hit-timing sensitivity); (3) overlay
+scroll positions vary. NEXT: re-probe voclet/deadmanshot/nexnote/
+aisleron compose flows with delta-corrected scripts — most 'dead
+compose click' verdicts of the last weeks are suspect. leftovers full
+onboarding chain (currency -> budget setup -> home screen interaction)
+still to be completed for counting.
