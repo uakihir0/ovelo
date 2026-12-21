@@ -67904,3 +67904,15 @@ shouldOverrideUrlLoading or the subsequent loadUrl stalls. NOTE:
 kingpong/tally HTML5 games were the original positive cases for this
 forwarding (cont.9539) — so the mechanism works at least sometimes;
 simplecooking is a navigation-link case rather than a canvas-game case.
+
+## cont.9971 — TextWatcher lane fully exonerated (vatcalculator)
+
+biz.binarysolutions.vatcalculator: typed digits land in the Base field
+and all 3 registered TextWatchers fire before/on/afterTextChanged with
+ok results for every keystroke. Yet the Tax/Total auto-calculation never
+updates. The defect is inside the app's calculation logic downstream of
+afterTextChanged — suspects: number parsing (NumberFormat/parseDouble),
+or the calculation triggering on a different signal (focus loss /
+editor action) that never arrives. The watcher-notification machinery
+itself is healthy — moneytracker's confirm-block is NOT a watcher
+problem either.
