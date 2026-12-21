@@ -2218,6 +2218,10 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9910 opencalculator click chain now invokes — display-update lane is the remaining wedge
+
+- Post-fix instrumentation proves the XML-onClick methods ARE invoked successfully: keyDigitPadMappingToDisplay/multiplyButton/equalsButton all return ok on the activity. No new throws during taps. But the display still reads 0 — the digit input lands in dead state. Prime suspect remains the onResume clinit NPE (h1/b.<init> null-receiver Class.getMethod): whatever lifecycle/viewbinding infrastructure that pipeline initializes is dead, so the digit handler's state updates never reach the TextView. Next step: identify which Class object is null in h1/b.<init> +0020 — candidates: const-class materialization gaps (primitive/array types) or getClass returning null for host-backed objects. Instrumentation path: disassemble h1/b.<init> around +0020 with methdump and trace the receiver production.
+
 ### cont.9909 XML-onClick gesture gate fixed; opencalculator reveals reflection lane underneath
 
 - Fixed: the UP-dispatch `clickable` test omitted `android:onClick` XML attrs — XML-onClick buttons (opencalculator's whole MaterialButton keypad) rendered perfectly yet swallowed every tap because performClick was never invoked. Verified post-fix: performClick fires on all keypad buttons and touch ripple states render. (In AOSP the View constructor wires DeclaredOnClickListener which also marks the view clickable.)
