@@ -67061,3 +67061,30 @@ flow on a dispatcher whose worker sometimes hasn't started when the
 first digit events arrive — events then land in a pipeline with no
 collector. If so this is the SAME dispatcher-timing family as the
 F-Droid lane and the fix may be shared.
+
+cont.9928 — compose navigation wedge: mechanism hypothesis with throw
+evidence. nexnote Blank tap: navigation never fires even with 18s of
+post-tap settling (not a slowness issue). TRACE_THROW at the tap moment
+shows repeated 'The Modifier.Node was detached' exceptions propagating
+through compose coroutine frames (dx2/mm0). MECHANISM HYPOTHESIS: the
+template click lambda calls navigate() in (or after) a composition
+scope that the dialog dismissal cancels — on real Android navigate()
+mutates nav state synchronously before/alongside dismissal, so the
+navigation is already queued when the scope dies; in ovelo the ordering
+may be inverted (dismissal processes synchronously, click lambda's
+navigate work deferred/cancelled), so the navigation never executes.
+This unifies nexnote (post-dialog navigation) and voclet (card tap —
+the practice screen may navigate through a scope that a simultaneous
+recomposition cancels). It is the SAME shape as the opencalculator
+nondeterministic pipeline hypothesis — work launched on scopes/
+dispatchers that die or never run — a general coroutine-scope-lifetime
+family. NEXT CONCRETE STEPS: (1) find how dex-launched coroutines are
+dispatched in the runtime — does a cancelled scope drop already-
+launched-but-not-yet-run blocks (it shouldn't — kotlin cancellation is
+cooperative at suspension points, and a block that never started still
+runs once if already enqueued to the main dispatcher); (2) instrument
+the main-dispatcher queue drain around the tap window — if navigation
+work is enqueued but the queue never drains it, the wedge is the
+dispatcher, not cancellation; (3) check whether the dialog dismissal
+path runs dex code synchronously on the input dispatch while real
+Android posts it — an ordering inversion there would be the root.
