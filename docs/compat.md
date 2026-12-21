@@ -239,6 +239,7 @@ corpus or requiring redesign.
 | Cookies Extractor | 🟡 | 646 | live network fetch of example.com rendered in-app with correct multilingual Unicode (English/Arabic RTL/Chinese/French/Russian paragraphs) — [evidence](docs/app-screenshots/app-cookiesextractor-example-5f8977f4e.png) interaction unverified |
 | OpenSetlist | 🟢 | 647 | Brazilian chord-sheet app — song list (Tom Jobim/Chico Buarque with keys) → full lyrics+chords detail view for Construcao with inline chord positions, auto-scroll and font controls, Bluetooth pedal icons — [evidence](docs/app-screenshots/app-opensetlist-chords-942156400.png) |
 | Swatch Beat Clock | 🟢 | 648 | Swatch Internet Time — the @969.beat display updates live (frame differs across 45s) — [evidence](docs/app-screenshots/app-swatchbeat-tick-1a66008c8.png) |
+| Shopt 2 | 🟢 | 649 | shopping-list successor — preset stores (Grocery/Hardware) with item checkboxes; tapping Milk toggles it checked — [evidence](docs/app-screenshots/app-shopt2-milk-8b3e4fc43.png) minor placeholder-text overlap in the input field |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
