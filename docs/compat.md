@@ -164,6 +164,7 @@ corpus or requiring redesign.
 | Apps to Firewall | 🟡 | 571 | [toggle](docs/app-screenshots/app-fok-toggle-bf79796c2.png) real PackageManager enumeration of installed apps with icons; per-app toggle flips green→red; actual VPN firewall impossible without Android VPN service |
 | Weather USA | 🟡 | 572 | [forecast](docs/app-screenshots/app-weatherusa-forecast-35817ed75.png) live NOAA/NWS fetch (Dec 21-27 week, Fetched today) with High/Low/Dew values; column layout heavily compressed (fidelity defect) |
 | BMI Calculator (characterdog) | 🟢 | 573 | [result](docs/app-screenshots/app-bmicalc-result-853a0dd62.png) 1.75m/70kg→BMI 22.9 Normal correct live computation |
+| Dart Checker | 🟢 | 574 | [scoring](docs/app-screenshots/app-dartchecker-scoring-fe283fbe4.png) START→301 game; throw input drops score 301→276 with dart count+average updating |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
