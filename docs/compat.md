@@ -134,7 +134,7 @@ corpus or requiring redesign.
 | Open Sudoku | `org.moire.opensudoku` | 🟢 | Full flow verified end-to-end: launcher renders fully, compose card navigation works (Browse Puzzles folder list with real solve counts/progress), and Continue Game opens the real in-progress puzzle — board with live game state (mistake-highlighted cells, running timer, input pad with digit selection) and working cell-selection interaction (tap moves the highlight, timer advances live). The compose-measure launcher leaf is closed. |
 | Tiny Weather Forecast Germany | `de.kaffeemitkoffein.tinyweatherforecastgermany` | 🟢 | Welcome pager renders correctly. |
 | NewPipe | `org.schabi.newpipe` | 🟢 | Live kiosk tab can fetch and render real Innertube titles/channels/thumbnails; subscription-dependent empty tabs are expected. |
-| F-Droid | `org.fdroid.fdroid` | 🟢 | Repository index sync, Discover rows, icons, and search input work; startup/sync/composition remain slow. |
+| F-Droid | `org.fdroid.fdroid` | 🟢 | Index sync (~2-3min cold), Discover/search/detail screens render with real data, compose text input works, and the install flow completes end-to-end (preapproval -> download -> session commit -> launch of the installed app). |
 | Foxy Droid | `nya.kitsunyan.foxydroid` | 🟢 | Repository sync populates the local database and the Available tab renders real application rows with icons end-to-end; search, details, and install interaction remain unverified. |
 | 2048 (AndStatus) | `org.andstatus.game2048` | 🟡 | Splash textures render through the GLES pipeline, but text batching/gameplay are very slow under interpretation. |
 | Snakes (drugi) | `red.drugi.snakes` | 🟡 | Godot lifecycle completes, but the verified window remains blank/GL-limited and lifecycle error surface remains. |
