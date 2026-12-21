@@ -67766,3 +67766,18 @@ keygen doesn't regenerate when the product's top bit is clear (two
 short or relax the assertion; real Android accepts either but
 libraries typically force exact bitlength. Unrelated to the
 attribution work; fix owed as a small correctness item.
+
+cont.9959 — brix triage: onboarding renders perfectly (6-step wizard,
+high fidelity) and the Skip tap FIRES and navigates (more evidence
+plain in-content taps work), but the destination is a permanently
+black screen — the aisleron content-collapse shape exactly, second
+clean instance. brix becomes the cheapest repro of content-collapse:
+one tap from boot to reproduce. The wedge-family map now: (1)
+navigation-fires-content-empty (aisleron, brix), (2) overlay-resident
+button dead (leftovers Got-it), (3) focus-transfer dead (wishday),
+(4) navigation-lib dead (nexnote Use-template), (5) everything works
+(psyjournal). Hypothesis worth testing on brix: the destination
+composes but never draws because its content depends on a coroutine-
+driven state that never arrives (camera/permission flow?) — check
+stubdbg for what the black screen awaits. CHEAP REPRO makes brix the
+right vehicle for the content-collapse lane.
