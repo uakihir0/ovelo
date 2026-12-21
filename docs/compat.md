@@ -213,6 +213,7 @@ corpus or requiring redesign.
 | 1toX | 🟢 | 620 | memory game full loop — New Game restart dialog, timed number flash animation, cell tap judged (wrong tap reveals hidden numbers 1/3 with Game over + Try again) — [evidence](docs/app-screenshots/app-1tox-gameover-656e34685.png) |
 | Planisphere | 🟢 | 621 | live star chart — planets (Venus/Jupiter/Saturn) and constellation lines+names computed for the current date/time, header clock ticks and chart re-renders in real time — [evidence](docs/app-screenshots/app-planisphere-chart-aa97e2e44.png) drag-rotate input unverified |
 | Mobilizon | 🟢 | 622 | live fediverse event search — typing paris returns real result counts (Events 108 / Activities 6 / Groups 21) plus rendered event cards with images and dates — [evidence](docs/app-screenshots/app-mobilizon-search-fbaad641b.png) |
+| Blitz Chess Clock | 🟢 | 623 | tap one side and the opponent clock starts counting down in real time with tenths (05:00.0→04:50.1) while your own freezes — correct chess-clock semantics — [evidence](docs/app-screenshots/app-blitz-clock-54c56a917.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
