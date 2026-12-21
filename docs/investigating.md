@@ -66886,3 +66886,29 @@ re-inflates from snapshot without re-applyingDeclaredOnClickListener,
 every tap after the first layout-triggering digit lands on unwired
 rebuilt views — this unifies BOTH the input dropouts AND the display
 freeze under one root cause).
+
+cont.9920 — WORKER-WEDGING UNIFIED THEORY (strongest fit): the input
+dropout pattern (9 taps -> 5 hit-scans -> 3 invocations, first-events-
+land-then-nothing) plus the frozen ripple rings plus the display freeze
+are ALL explained by the dex worker thread wedging shortly after the
+first tap: hit-scans run inside dispatch_touch ON THE WORKER — a scan
+that never ran means the worker never serviced that dispatch, i.e. the
+worker was busy/wedged, not that the gesture logic rejected it. The
+pump closure itself iterates at full rate throughout (1800 reaches —
+because sup.supervise does not hard-block, or times out). The frozen
+ripple rings are then re-read as evidence the ripple ANIMATOR never
+completes — prime suspect: animation machinery (animators HashMap /
+frame_callbacks / drain_runnables self-rescheduling) entering a state
+where a runnable reposts itself every pass forever, so the worker never
+returns to service input. This also explains why the monte-carlo apps
+(svarka/poker) worked: their verification chains used few sequential
+taps with long computation gaps, and crucially their widgets may not
+trigger the same animator path; and why the freeze is nondeterministic
+in how many events slip through (2-3) — it is a race between tap
+arrival and the wedge completing. NEXT CONCRETE STEP: instrument
+drain_runnables with a per-pass runnable-count eprintln (throttled) —
+a wedged worker shows an ever-growing or constant-nonzero runnable
+queue being re-drained forever with input dispatches never interleaving;
+then find which runnable self-reposts (name-tag the runnables). The
+fix likely sits in animation completion (animator end-state detection)
+or in the self-rescheduling guard at lib.rs:5206.
