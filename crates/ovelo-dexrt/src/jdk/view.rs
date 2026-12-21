@@ -9288,7 +9288,7 @@ pub(crate) fn call(
                     }
                 }
                 vm.view_roots.retain(|r| *r != ch);
-                pseudo_set(vm, ch, P_POPUP_ROOT, V::Ref(0));
+                pseudo_remove(vm, ch, P_POPUP_ROOT);
                 if crate::hotflags().vtdbg {
                     eprintln!("[vtdbg] wm.removeView h{ch}");
                 }
@@ -30515,7 +30515,11 @@ fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
     }
     let in_roots_before = vm.view_roots.contains(&root);
     vm.view_roots.retain(|r| *r != root);
-    pseudo_set(vm, popup, P_POPUP_ROOT, V::Ref(0));
+    // Removal, not a zero reset: `Some(V::Ref(0))` still satisfies the
+    // `.is_some()` overlay tests in the layout/hit paths, so a zeroed
+    // backlink permanently exiled the owner (a plain spinner!) from its
+    // parent's layout — the poker/svarka post-selection collapse.
+    pseudo_remove(vm, popup, P_POPUP_ROOT);
     if crate::hotflags().popdbg { eprintln!("[popdbg] tag popup line19956 h{}", popup); }
     if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] popup_dismiss h{popup} root h{root} parent={had_parent} in-roots={in_roots_before} detached");
@@ -30756,7 +30760,7 @@ fn notification_detach(vm: &mut Vm, root: u32) {
     vm.view_roots.retain(|r| *r != root);
     if let Some(V::Ref(n)) = pseudo_get(vm, root, P_POPUP_ROOT) {
         if n != 0 {
-            pseudo_set(vm, n, P_POPUP_ROOT, V::Ref(0));
+            pseudo_remove(vm, n, P_POPUP_ROOT);
         }
     }
 }
@@ -32472,7 +32476,7 @@ pub(crate) fn dialog_dismiss(vm: &mut Vm, dialog: u32) {
         detach(vm, parent, V::Ref(root), false);
     }
     vm.view_roots.retain(|r| *r != root);
-    pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(0));
+    pseudo_remove(vm, dialog, P_POPUP_ROOT);
     mark_layout_requested(vm, root);
     // AOSP fires OnDismissListener as the dialog tears down.
     if let Some(V::Ref(l)) = pseudo_get(vm, dialog, P_DIALOG_DISMISS_LISTENER) {

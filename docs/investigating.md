@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9903 popup-owner backlink exile FIXED — spinner measurement-collapse lane closed
+
+- Root cause found through GLAYOUTDBG+VIEWDBG instrumentation: the dex frames themselves collapse — h77's frame moved (180,0,360,20)->(0,0,180,20) after a spinner selection. groupLayout SKIP evidence: the spinner h73 was skipped in its parent row's layout with gone=false — because `P_POPUP_ROOT` was still set on it. The spinner-dropdown design deliberately tags the OWNER spinner with P_POPUP_ROOT -> root as a backlink for dismiss bookkeeping; on dismiss the backlink was reset with `pseudo_set(.., V::Ref(0))` — but `Some(V::Ref(0))` still satisfies `.is_some()`, so every overlay test (the group-layout skip in group_layout_fallback, hit-resolution, fragment lanes) treated the plain spinner as a popup overlay FOREVER after the first dropdown dismiss. Skipped in layout, the spinner kept its stale frame while siblings re-flowed over it.
+- Fix: all four zero-reset sites (WindowManager.removeView, list_popup_dismiss, popup-root teardown, dialog dismiss) now use pseudo_remove. Verified live on vitosha.poker.odds: post-selection both hand spinners keep correct positions x0/x180, both display the selected cards (screenshot evidence pk_fixed), CALCULATE chain completes with real monte-carlo output.
+- Blast radius: dialogs, legacy menus, appcompat popups and spinners all share this backlink machinery — every form app that opens and closes any popup was permanently corrupting its layout afterwards. This closes the measurement-collapse family documented in cont.9897/9898 (the svarka 6-11px spinner compression and the poker overlap exploit are both downstream).
+- Honest caveat: while a dropdown is OPEN the owner is still skipped transiently (pre-existing, matches the open-overlay semantic); rows render without spinner chrome; form rows are compressed vs a real device. monte-carlo output varies run to run (59.4 vs 67.3 observed for the same hole cards — sampling variance inside the app, not a runtime defect).
+
 ### cont.9902 kechi board renders after alpha fix; interaction verification still open
 
 - The paletted-PNG fix transformed kechi: boot now renders the full authentic board — white maze-pattern track cells, magenta (RED) pieces across one edge, blue across the other, gaps transparent. This matches the authored Board.java initial layout (RED/BLUE at row/col edges, AVAILABLE tracks, EMPTY gaps).

@@ -553,6 +553,14 @@ impl ViewGroup {
                     y + mt,
                 ),
             };
+            if std::env::var_os("OVELO_GLAYOUTDBG").is_some() {
+                eprintln!(
+                    "[glayout] parent@{},{} {} child dexf={:?} measured={}x{} margins={},{},{},{} pos={},{} horizontal={}",
+                    left, top,
+                    if self.horizontal { "H" } else { "V" },
+                    c.dex_frame(), cs.w, cs.h, ml, mt, mr, mb, cl, ct, horizontal
+                );
+            }
             c.layout(cl, ct);
             if !self.overlay {
                 if horizontal {
