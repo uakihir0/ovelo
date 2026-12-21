@@ -67968,3 +67968,5 @@ store (~15+ in scan). Meanwhile the Capacitor vein is verified healthy
 for tap-driven in-page interaction (counts 443-449) — the productive
 verification pattern is real CGEvent input (cliclick/type.py), NOT the
 synthesized harness.
+
+cont.9975: yam metronome gives visual proof of the JS-timer starvation lane — play/pause state toggles (tap events DO reach the page and mutate DOM state) but the beat highlight never advances across frames at 60 BPM. Timer callbacks (setInterval/setTimeout or the WebAudio lookahead scheduler) never fire in the embedded WKWebView. This kills the core function of every timer-dependent Capacitor/webview app (countforme, vibecheck confirm path, yam). HIGH-VALUE lane: timers are native WKWebView machinery — investigate why they starve; possibly the page is throttled as non-visible/backgrounded, or the runloop mode never services the web content timer source. Fixing this lane revives an entire family.
