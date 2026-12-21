@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9898 vitosha.poker.odds green (400) — preflop odds chain verified
+
+- probe pkc3: tap hand-spinner1 (90,126) → tapview A♥ → tap hand-spinner2 (SAME coords — after selection h77 collapses to x0 overlapping h73, and z-order puts the later sibling on top so the same coordinate hits spinner2) → tapview K♥ → CALCULATE (60,280) → Chance% EditText reads **67.32673267326733**. Heads-up A♥K♥ vs random preflop is theoretically ~67% (ties split fractionally, hence the non-integer at 100 iterations) — the monte-carlo simulation is functionally CORRECT.
+- dismiss actually works: both row clicks end with `popup_dismiss h73/h77 root hXXX parent=false in-roots=true detached` — the no-root-link lines are the benign double-dismiss (row-click dismiss + next-open pre-dismiss). Orphan rows lingering in dumps are detached remnants, not visible.
+- fidelity caveats (counted on function; visuals defective): (a) after a selection the hand spinners collapse — h73/h77 both measure x0-180 overlapping, selected-row TextView frames are 0x0 (selected card invisible in the closed spinner); same measurement-collapse family as svarka (cont.9897) — CONTENT-DEPENDENT: rows with short text collapse narrow. (b) dropdown count clamps at 32 rows (spinner_dropdown_show) so spades (items 40-52) never materialize — poker needs 53 rows; AOSP scrolls. Deferred: dropdown scrolling or clamp raise + popup height management. (c) the chain exploited the overlap bug (same coordinate tapped twice) — a correct layout needs distinct coordinates.
+- count 400. compat row: eu.veldsoft.vitosha.poker.odds 🟢 (400).
+
 ### cont.9897 — APP 399: svarka GREEN (full monte-carlo calculation verified)
 
 Reverse-order chain probe svc2: spinners selected right-to-left (Q♥ in
