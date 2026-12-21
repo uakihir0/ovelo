@@ -6471,7 +6471,19 @@ fn refresh_adapter_view(vm: &mut Vm, view: u32) {
         pseudo_set(vm, row_h, P_ADAPTER_ROW_PARENT, V::Ref(view));
         let visible_pos = pos + pint(vm, view, P_ADAPTERVIEW_HEADERS);
         pseudo_set(vm, row_h, P_ADAPTER_ROW_POS, V::I32(visible_pos));
-        pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
+        // A closed Spinner's selected row is display-only: in AOSP it is an
+        // ordinary non-clickable child, and the tap falls through to the
+        // spinner itself to open the dropdown. Marking it clickable (fine
+        // for ListView rows, which own item activation) makes the row win
+        // hit-resolution and swallow the tap with a listenerless
+        // performClick — legacy spinners could never open (svarka/poker
+        // form lane).
+        let row_view_desc = class_of(vm, V::Ref(view));
+        let is_spinner_row = row_view_desc.contains("Spinner")
+            || vm.assignable_desc(&row_view_desc, "Landroid/widget/Spinner;");
+        if !is_spinner_row {
+            pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
+        }
         vm.view_roots.retain(|r| *r != row_h);
         attach_at(vm, view, V::Ref(row_h), None, false, None);
         if let Some(Obj::Host {
@@ -23639,6 +23651,15 @@ fn dispatch_touch_inner(
             || is_seekbar_view(vm, h)
             || is_edit_text(vm, h)
             || is_compound_desc(vm, &class_of(vm, V::Ref(h)))
+            // A Spinner consumes taps to open its dropdown — in AOSP the
+            // widget is clickable by construction. Host-modeled framework
+            // spinners carry no dex listener, so without this the tap that
+            // should open the dropdown never resolves to the spinner.
+            || {
+                let d = class_of(vm, V::Ref(h));
+                d == "Landroid/widget/Spinner;"
+                    || vm.assignable_desc(&d, "Landroid/widget/Spinner;")
+            }
             || vm.has_dex_virtual(h, "dispatchTouchEvent", &["Landroid/view/MotionEvent;"])
             || vm.has_dex_virtual(h, "onTouchEvent", &["Landroid/view/MotionEvent;"])
     }
@@ -34034,6 +34055,50 @@ mod tests {
             (Some(-1), Some(-1)),
             "FragmentContainerView must inherit FrameLayout match_parent defaults"
         );
+    }
+
+
+    // Regression for the svarka/poker spinner-form lane: the materialized
+    // selected row inside a CLOSED Spinner must NOT be marked clickable —
+    // in AOSP it is a display-only child, and the tap must fall through to
+    // the spinner itself (which opens the dropdown). A clickable row wins
+    // hit-resolution and swallows the tap with a listenerless performClick.
+    // ListView rows keep clickable because they own item activation.
+    #[test]
+    fn spinner_selected_row_is_not_clickable_but_list_row_is() {
+        let mut vm = test_vm();
+        // Shared adapter: one string item in a host ArrayAdapter.
+        let alpha_j = jstr(&mut vm, "alpha");
+        let backing = host(&mut vm, "Ljava/util/ArrayList;", HostState::List(vec![alpha_j]));
+        let V::Ref(bh) = backing else { panic!() };
+        let adapter = host(&mut vm, "Landroid/widget/ArrayAdapter;", HostState::Empty);
+        let V::Ref(ad) = adapter else { panic!() };
+        pseudo_set(&mut vm, ad, P_ARRAYADAPTER_DATA, V::Ref(bh));
+
+        for (desc, expect_clickable) in [
+            ("Landroid/widget/Spinner;", false),
+            ("Landroid/widget/ListView;", true),
+        ] {
+            let av = vm.alloc_host(desc, HostState::Empty);
+            pseudo_set(&mut vm, av, P_IS_VIEW, V::I32(1));
+            pseudo_set(&mut vm, av, P_IS_GROUP, V::I32(1));
+            pseudo_set(&mut vm, av, P_ADAPTERVIEW_ADAPTER, V::Ref(ad));
+            pseudo_set(&mut vm, av, P_ADAPTERVIEW_SELECTED_POS, V::I32(0));
+            refresh_adapter_view(&mut vm, av);
+            // Exactly one row materialized, attached under the adapter view.
+            let rows = match pseudo_get(&vm, av, P_ADAPTERVIEW_ROWS) {
+                Some(V::Ref(rl)) => list_values(&vm, rl).unwrap_or_default(),
+                _ => panic!("rows list missing for {desc}"),
+            };
+            assert_eq!(rows.len(), 1, "{desc} must materialize its rows");
+            let V::Ref(row) = rows[0] else { panic!() };
+            let clickable = pint(&vm, row, P_CLICKABLE);
+            assert_eq!(
+                clickable != 0,
+                expect_clickable,
+                "{desc} row clickable mismatch: got {clickable}"
+            );
+        }
     }
 
     fn test_vm() -> Vm {
