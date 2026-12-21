@@ -249,6 +249,7 @@ corpus or requiring redesign.
 | Gurgle | 🟢 | 656 | Wordle clone full input loop — keyboard taps fill the grid (TYUOP entered), submit fires dictionary validation with a correct Not in word list toast — [evidence](docs/app-screenshots/app-gurgle-validation-8ff83783c.png) |
 | Specie | 🟢 | 657 | currency converter with live ECB rates (Updated: 2026-12-21, today) — editing EUR to 1.05 recalculates all currencies with exact proportionality (USD 1.070→1.123, GBP 0.837→0.879, CAD/AUD match ×1.05) — [evidence](docs/app-screenshots/app-specie-recalc-54e315e5f.png) cursor-position quirk in the numeric field |
 | Buses | 🟢 | 658 | UK bus-stop map — live OSM tiles render Great Britain; drag-pan scrolls the map (Wales/Channel coast re-rendered) — [evidence](docs/app-screenshots/app-buses-panned-c95c9bb73.png) |
+| FillMeUp Water Reminder | 🟢 | 659 | water-intake tracker — tapping +100 ml fills the first intake bottle (state change visible) — [evidence](docs/app-screenshots/app-fillmeup-intake-568166c09.png) caveat: overlapping text layout in the header and corrupted magenta FABs |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
