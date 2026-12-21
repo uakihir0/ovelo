@@ -67843,3 +67843,13 @@ opensecretsanta is fully dead instead — different shape, same family
 question. Cheap deterministic repro: boot easyfitness, one swipe, 2s
 idle. Likely affects every drag-release interaction (klondike card
 drag candidate root). Lane open.
+
+## cont.9965 — tichu: cheap focus-transfer wedge repro + keypad input works in material3
+
+ch.tichu.counter scoring screen: numeric keypad digit taps REGISTER in
+the focused field (compose/material3 — pointer input and state updates
+live). But tapping the OTHER score field never transfers focus — same
+shape as wishday Day/Year fields. This is the cheapest focus-transfer
+repro known: boot -> CONTINUE -> tap left field -> type — digits still
+land in the right field. Notably the keypad row y-coordinates in logical
+space: row1(789)~573, row2(456)~633, row3(123)~695 — capture minus 32.
