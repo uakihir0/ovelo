@@ -67132,3 +67132,11 @@ vs the FAB-label red-herring at (308,728) — prefer raw coordinates
 when a needle is a substring of multiple elements. (c) text input
 delivery to dex EditText fields WORKS — the type chain is proven
 end-to-end, unlocking form-based verification across apps.
+
+cont.9931 — aisleron wedge recharacterized: FAB tap NAVIGATES (up-arrow
+appears in the title bar — navigation state responds) but the
+destination content renders EMPTY. Different shape from nexnote: here
+navigation fires but the new destination's content doesn't compose/
+draw — the content-collapse family. nexnote counted 🟡 (406) on the
+bottom-nav navigation + template-browser render evidence; its editor
+lane remains the in-content-trigger wedge.
