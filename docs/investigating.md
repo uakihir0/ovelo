@@ -67021,3 +67021,19 @@ failure is a genuine missing-method-emulation bug in the runtime
 catches it and whether the fallback is itself broken. Also noted:
 mystery ring-outline artifacts render on UNtapped keys (ripple outline
 fidelity lane, cosmetic, separate).
+
+cont.9926 — constructor-theory weakening: instrumented getConstructor/
+getDeclaredConstructor logging for LA0/a specifically prints NOTHING in
+a full boot — the runtime's singular constructor-resolution path is
+never queried for that class. The NoSuchMethodException therefore
+either comes from the plural getDeclaredConstructors path, from
+Constructor.newInstance, or — most likely — is SYNTHESIZED BY
+KOTLIN-REFLECT'S OWN DEX CODE as control flow (libraries throw it in
+their own fallback logic; per the journal's standing caution a throw
+line is not proof of defect). The opencalculator pipeline-init wedge
+needs a differentiator probe next window: run TWO boots, one where
+digits land (rerun rel9 script until a success) and one where they
+don't, with TRACE_THROW on both, and DIFF the throw inventories — the
+causal exception is the one present only in failing boots. Without
+that diff the throw inventory is noise. The A0/a instrumentation
+stays in-tree (gated to that one class) as a permanent probe asset.

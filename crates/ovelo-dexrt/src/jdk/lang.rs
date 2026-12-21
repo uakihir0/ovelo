@@ -7018,6 +7018,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 return Err(t);
             }
             let midx = vm.find_ctor_sig(&owner, &params).unwrap_or_default();
+            if owner == "LA0/a;" {
+                eprintln!("[ctordbg] query owner={owner} params={params:?} hit={}", midx.is_some());
+            }
             if params.iter().any(|p| p.is_empty()) && !params.is_empty() {
                 // Unreadable param class — cannot match a real ctor.
                 let t = vm.throw_builtin(
@@ -7032,7 +7035,7 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 // classes (String, View, …) have no dex defs to match
                 // against, so fall through to a mirror without P_CTOR:
                 // newInstance then uses instantiate_with.
-                if crate::dbg_flag("OVELO_STUBDBG") {
+                if crate::dbg_flag("OVELO_STUBDBG") || owner == "LA0/a;" {
                     eprintln!("[ctordbg] miss owner={owner} params={params:?}");
                 }
                 let t = vm.throw_builtin(
