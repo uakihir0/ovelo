@@ -67916,3 +67916,22 @@ or the calculation triggering on a different signal (focus loss /
 editor action) that never arrives. The watcher-notification machinery
 itself is healthy — moneytracker's confirm-block is NOT a watcher
 problem either.
+
+cont.9972 — secuso custom-ViewGroup board lane (dame/battleship/ludo family).
+Symptom: menu chrome + navigation fully work (NEW GAME starts the match,
+"Black player's turn" HUD renders), but the BOARD itself is invisible in
+checkers and battleship. Dex scan: no SurfaceView — the board is
+`ui/CheckersLayout`, a custom ViewGroup subclassing (indirectly)
+RelativeLayout that positions child `CheckerImageView` pieces in custom
+layout logic. TOUCHDBG evidence: a tap mid-board hits
+`h7829 Landroid/widget/RelativeLayout;` as the TOPMOST hit — no
+CheckerImageView children in the hit chain at all, so the piece children
+are either never added, measured to zero, or never laid out. Suspects:
+(a) dex override dispatch for onLayout/onMeasure on custom ViewGroups —
+if the dex onLayout never runs or runs but its child-placement calls
+(child.layout(l,t,r,b)) are swallowed, every piece stays at 0x0;
+(b) the pieces ARE added but the custom measure pass yields zero size.
+This is the custom-ViewGroup-layout lane — blast radius covers secuso
+board games plus any app positioning children in custom layouts.
+Repro: org.secuso.privacyfriendlydame -> NEW GAME -> blank board with
+working HUD.
