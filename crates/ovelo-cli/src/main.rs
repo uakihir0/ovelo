@@ -3844,6 +3844,13 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             // observable loss.
             if let Ok(mut u) = ui2.try_borrow_mut() {
                 u.refresh_dex_tree(vm, *this);
+            } else if std::env::var_os("OVELO_GENCENSUS").is_some() {
+                use std::sync::atomic::{AtomicU64, Ordering};
+                static SKIPN: AtomicU64 = AtomicU64::new(0);
+                let n = SKIPN.fetch_add(1, Ordering::Relaxed) + 1;
+                if n.is_multiple_of(120) {
+                    eprintln!("[gencensus] refresh-skip borrow-blocked n={n}");
+                }
             }
             // View attachments queued during materialize — dispatch
             // outside the GuestUi borrow: the callback runs guest code

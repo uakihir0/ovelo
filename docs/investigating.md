@@ -66804,3 +66804,26 @@ emulation that stops scheduling after the first idle period. Verify by
 logging (unbuffered) each pump-loop iteration for 20s across the tap
 window. Also note: the occasional early digit updates ("12"/"123") are
 the tail of the startup pump burst catching mid-input states.
+
+cont.9917 — pump-stall paradox bounded: the on_vsync pump closure
+(main.rs:3217) demonstrably ITERATES for input — scripted taps dispatch
+through the in-closure path at 8-16s — yet refresh_dex_tree (same
+closure, ~300 lines later) ran exactly once per boot and the
+borrow-blocked skip counter never fired. So the closure runs but the
+control flow never reaches the refresh section after the first pass.
+Not the winit beat (60Hz WaitUntil design verified sound in
+event_loop.rs about_to_wait), not the ui borrow, not the gen gate.
+Suspects narrowed to main.rs control flow between the input dispatch
+and the refresh call: (a) the scripted-input rearm loop (while
+script_pos < len, main.rs:3234) — a rearmed event that never becomes
+due would spin the closure forever in the input section, starving the
+refresh section but STILL dispatching later taps when their time
+arrives — matches every observation including input-alive/refresh-dead;
+(b) an early break/continue path misfiring. NEXT CONCRETE STEP:
+instrument one unbuffered eprintln at the very END of the pump closure
+(throttled 2s) — if it never prints while inputdbg lines do, (a) is
+confirmed; then read the rearm arithmetic for a clock-unit mismatch
+(script_started.elapsed() vs event times — the script clock starts at
+first iteration, rearm uses elapsed+700 but original events use
+absolute script times — mixing the two clocks strands events forever).
+One-line-class fix likely once confirmed.
