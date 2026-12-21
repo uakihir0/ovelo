@@ -67882,3 +67882,25 @@ zip file appears in the app files dir, but it stays 0 bytes forever
 (EN-yue/EN-CS v007 zips). Prime suspect: app delegates to the system
 DownloadManager service which is stubbed/unimplemented in the runtime.
 Network itself works (bitac/weather radar HTTPS lanes verified).
+
+## cont.9969 — WebView input lane: content renders but link taps dead
+
+com.benarmstead.simplecooking renders a full offline HTML cookbook
+(links, images, SVG — high fidelity) but tapping the recipe link does
+nothing. Same shape as org.afrikalan.tuxmath (HTML-styled menu, dead
+buttons). WebView-content input routing appears to be a dead lane —
+big blast radius across web-wrapper apps. Not yet root-caused.
+
+## cont.9970 — WebView tap forwarding FIRES but page navigation does not happen
+
+simplecooking probe with TOUCHDBG: hit-test reaches the fullscreen
+WebView (h613), the fallback forwards down+up at correct rel coords,
+the javascript-eval synthesis is pushed. Yet no navigation. Input
+pipeline exonerated up to the webview_requests push; suspects now:
+(1) the JS synthesis errors inside the page (TouchEvent constructor
+fallback chain), (2) CSS-pixel scaling mismatch for pages without a
+viewport meta, (3) the click dispatches but the framework's
+shouldOverrideUrlLoading or the subsequent loadUrl stalls. NOTE:
+kingpong/tally HTML5 games were the original positive cases for this
+forwarding (cont.9539) — so the mechanism works at least sometimes;
+simplecooking is a navigation-link case rather than a canvas-game case.
