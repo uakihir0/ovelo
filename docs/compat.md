@@ -210,6 +210,7 @@ corpus or requiring redesign.
 | FOSS Browser | 🟢 | 617 | Start page (live Codeberg wiki) renders full remote content; tapping a link navigates to the user profile page (avatar, followers, repositories) — real browsing pipeline — [evidence](docs/app-screenshots/app-fossbrowser-navigated-88fedde87.png) |
 | Forecastie | 🟢 | 618 | Live OpenWeatherMap data for London (8.5°C drizzle + wind/pressure/humidity); Tomorrow tab switches to next-day multi-period forecast with distinct per-hour conditions — network+tabs fully live — [evidence](docs/app-screenshots/app-forecastie-tomorrow-8e1329163.png) |
 | Battery Voltage Monitor | 🟢 | 619 | live battery-voltage graph with real-time scrolling x-axis plus notification interval setting (+ taps advance 1.0→2.0 min) — [evidence](docs/app-screenshots/app-batteryvolt-monitor-342103eef.png) |
+| 1toX | 🟢 | 620 | memory game full loop — New Game restart dialog, timed number flash animation, cell tap judged (wrong tap reveals hidden numbers 1/3 with Game over + Try again) — [evidence](docs/app-screenshots/app-1tox-gameover-656e34685.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
