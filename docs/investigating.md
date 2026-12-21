@@ -66994,3 +66994,30 @@ dex — the NavController navigate call chain — and instrument whether
 the call fires at all vs fires-and-is-dropped. A cheap first probe:
 TRACE_THROW during the voclet card tap filtered to the window right
 after the up event.
+
+cont.9925 — opencalculator display-update wedge recharacterized as
+APP-INIT failure, not input and not redraw: with waitidle-hardened
+delta scripts ALL taps hit their correct distinct keys (h8591/h9370/
+h8851 — three different key handles) and every xml-onclick invokes
+ok-some, yet the display stays '0' in most boots while rel9 once showed
+a perfect 9-digit live-updating display. Input delivery, hit-testing,
+gesture gating and method invocation are now ALL proven innocent in
+the failing runs themselves — the wedge is inside the app's
+calculation pipeline initialization. TRACE_THROW lead: repeated
+NoSuchMethodException 'LA0/a;.<init>()' thrown inside LA/h;.z(Lj1/a;)
+Le1/o; — a reflective constructor resolution failure in what looks
+like a androidx/kotlinx factory path (e1/o return type — possibly the
+coroutines/collection pipeline the expression evaluator uses). If the
+pipeline object never constructs, keyDigit methods run but their
+result never reaches the display binding — exactly matching the
+evidence (invocations ok-some, zero visible effect). rel9's success
+then means the fallback path CAN engage — or a race decides which
+factory branch runs. NEXT CONCRETE STEPS: (1) methdump LA/h;.z in the
+opencalculator apk to identify what A0/a is and which constructor
+signature is probed; (2) check whether the constructor resolution
+failure is a genuine missing-method-emulation bug in the runtime
+(getDeclaredConstructor for dex classes with specific signatures);
+(3) the rethrown-twice pattern suggests a retry loop — find what
+catches it and whether the fallback is itself broken. Also noted:
+mystery ring-outline artifacts render on UNtapped keys (ripple outline
+fidelity lane, cosmetic, separate).
