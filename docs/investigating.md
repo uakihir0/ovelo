@@ -67422,3 +67422,35 @@ continuations enqueued while the pump is mid-frame or nested
 with a dex-visible oracle — opencalculator working-vs-failing boot
 diff (kicker item 1, still unrun) — because its nondeterminism makes
 A/B comparison possible within one app, unlike nexnote's binary failure.
+
+cont.9944 — SHARPEST MECHANICAL THEORY: enqueue-time attribution
+poisoning. Facts assembled: (1) compose snapshot state keys on
+ThreadLocal — implemented per-emulated-thread via cur_thread, CORRECT
+emulation; (2) continuation resume attribution uses the ENQUEUE-TIME
+recorded thread (runnable_main map) — attr-fallbacks fire ZERO times,
+so attribution always exists; (3) THE POISON: attribution is recorded
+at POST time from whoever is posting — but in real Android the thread
+is determined by the DISPATCHER (Dispatchers.Main always lands main
+regardless of who posts). Here a main-dispatched continuation that
+completes a suspension and gets re-enqueued FROM A WORKER context
+(kotlinx worker finishing the antecedent) records WORKER attribution;
+on resume it writes snapshot state into the worker's thread-local
+table — invisible to the main-thread Recomposer forever. Zero
+attr-fallbacks because attribution EXISTS — it is just WRONG.
+Explains: navigation death (navigate continuation resumed worker-
+attributed after IO/worker antecedents), opencalculator
+nondeterminism (race-dependent which context re-enqueues), voclet
+contrast (expansion state read in the SAME lambda's thread context —
+visible even if worker-attributed; backstack read by main Recomposer —
+invisible), aisleron, F-Droid — EVERYTHING. THE FIX: attribution must
+come from the DISPATCHER identity, not the posting context — when a
+continuation is enqueued through Dispatchers.Main (or the main
+Handler), record main attribution unconditionally. Implementation:
+find where runnable_main is recorded at enqueue; check whether the
+dispatcher/handler identity is available there (the enqueue path knows
+the target queue!) — if enqueuing onto the MAIN queue, attribution
+should be main unconditionally. That may already be partially true —
+verify: is there ANY path where a main-queue enqueue records worker?
+The smoking gun test: log attribution transitions for the navigate
+continuation's class in nexnote (filter dbg_class_of for navigation
+classes) and check for worker-attributed main-queue entries.
