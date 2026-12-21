@@ -2218,6 +2218,22 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9894 — APP 398: politrics GREEN (piece selection verified)
+
+Splash auto-redirect (5s Timer) into GameActivity works unassisted. The
+9x9 board renders faithful to the authored fixed-dp margins — piece
+frames match the XML exactly (dark_president frame=7,38,36,67 vs ml=7
+mt=38 29dp). Probe poltap: pre-tap capture at 50s, tap at input-absolute
+(21, 108) = dark_president center (+56 actionbar), post-tap capture at
+72s — the president piece switches from solid dark purple to the
+lavender selected variant (lineUpClick -> figure.select -> updateViews).
+Count 397 -> 398.
+
+Remaining veldsoft unverified: kechi (board-grid + input re-probe after
+the margin fix), svarka + vitosha.poker.odds (spinner-form lane —
+CALCULATE is tappable with default selections even if spinners never
+open), complica4 (roleri.net splash never advances).
+
 ### cont.9893 — klondike GREEN: highlight mechanic verified end-to-end (TOUCHDBG + visual)
 
 Probe kltd (TOUCHDBG=1, script: tapview NEW GAME @45s, tap 282 274 @240s
