@@ -67853,3 +67853,14 @@ shape as wishday Day/Year fields. This is the cheapest focus-transfer
 repro known: boot -> CONTINUE -> tap left field -> type — digits still
 land in the right field. Notably the keypad row y-coordinates in logical
 space: row1(789)~573, row2(456)~633, row3(123)~695 — capture minus 32.
+
+## cont.9966 — focus-transfer wedge NARROWED: keyboard traversal works, touch-focus dead
+
+ch.tichu.counter: KEYCODE_TAB (key 61) moves focus between the two score
+fields — digits then land in the newly focused field, OK validates and
+the round commits with correct arithmetic. But TOUCHING the other field
+never moves focus. The focus subsystem itself is functional; the
+touch-to-focus path inside compose pointer-input processing is the dead
+lane. This reframes the wishday/tichu family: not a focus bug, a
+touch-routing-to-focus-request bug. Cheap repro: tichu boot -> CONTINUE
+-> tap left field (nothing) vs key 61 (focus moves).
