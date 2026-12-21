@@ -172,6 +172,7 @@ corpus or requiring redesign.
 | SuperProductivity | 🟢 | 579 | [task](docs/app-screenshots/app-superproductivity-task-f35b428ca.png) flagship webview task app: FAB→input bar with tag/time syntax hints→buy milk created in Inbox/Today list |
 | blorp (Lemmy client) | 🟢 | 580 | [post](docs/app-screenshots/app-blorpblorp-post-ae48d0063.png) live federated Lemmy feed with images+votes; feed→post detail navigation verified |
 | Boky Fivavahana | 🟢 | 581 | [psalm](docs/app-screenshots/app-boky-psalm-5b2440d86.png) 3-level drilldown home→Salamo list→Psalm 1 full Malagasy text typeset |
+| FitTrack | 🟢 | 582 | [routine](docs/app-screenshots/app-fittrack-routine-56f0ce486.png) create-routine dialog (validation fires) → Morning template persisted in Templates |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
