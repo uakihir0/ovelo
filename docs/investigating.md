@@ -67189,3 +67189,31 @@ interception and count/register current waiters; (2) in drain_runnables,
 if waiters exist and no frame callback is pending, re-arm the most
 recent one (or synthesize a pulse); (3) verify nexnote Use-template
 then navigates; regression-test the starvation case from cont.91.
+
+cont.9934 — frame-pulse fix implementation spec (final facts gathered):
+(1) The dead-chain re-arm infrastructure EXISTS in state —
+last_frame_cb, recent_frame_cbs ring, fired_frame_cbs — but the re-arm
+was reverted because 'at chain death every posted callback is already
+consumed' AND re-running a consumed instance is a dex-side no-op (the
+single-use token semantics live in the dex objects, not just runtime
+tracking). Therefore re-arming existing handles CANNOT work — the fix
+must either (a) ensure the compose frame clock's re-post is never lost
+in the first place — investigate WHY the re-post chain dies: the
+re-post lands during doFrame execution and should appear in
+frame_callbacks next pass; a loss means either the re-post goes to a
+different queue (main queue vs choreographer queue — check how
+AndroidUiDispatcher/Recomposer posts) or the doFrame invocation itself
+dies mid-execution (budget/interpreter timeout!), or (b) synthesize a
+fresh callback object — only viable if the frame-clock callback token
+is runtime-minted. (2) The 22 coroutine_sleepers with minwake ~36s are
+timer-sleepers, NOT the gesture coroutines — compose pointerInput
+continuations suspend through the frame clock/input machinery and do
+not appear in that map, so their starvation is invisible in drain
+stats except as the q=0/fcb=0 flatline itself. (3) STRONGEST LEAD for
+the chain-death cause: interpreter instruction budget — if doFrame
+hits the budget mid-execution the re-post at its tail never runs;
+check whether drain invocations run under a budget cap and whether
+chain death correlates with budget exhaustion (the nondeterminism of
+the wedge across boots/apps fits budget races). NEXT WINDOW STARTS
+HERE: instrument doFrame invocation completion vs budget exhaustion,
+then implement (a) or the budget fix accordingly.
