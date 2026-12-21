@@ -181,6 +181,7 @@ corpus or requiring redesign.
 | KFZ Kennzeichen | 🟢 | 588 | [plates](docs/app-screenshots/app-kfz-plates-250059784.png) cordova app past timeout — typing M filters offline plate database (M München/MA Mannheim/MAB Marienberg… city+state) |
 | How2Vote | 🟢 | 589 | [quiz](docs/app-screenshots/app-how2vote-quiz-9a1feea07.png) landing→age gate→29-question parliamentary quiz, answering advances to next question |
 | Le Radar | 🟢 | 590 | [search](docs/app-screenshots/app-leradar-search-a085235d5.png) live student-media dashboard (radio song metadata, weather chips, ticking clock) + tab nav + search filters feed live |
+| Deine Rechte im Kanton Bern | 🟢 | 591 | [strafverfahren](docs/app-screenshots/app-deinerechte-strafverfahren-805a3f981.png) drawer chapter list → Strafverfahren chapter full legal text |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
