@@ -212,6 +212,7 @@ corpus or requiring redesign.
 | Battery Voltage Monitor | 🟢 | 619 | live battery-voltage graph with real-time scrolling x-axis plus notification interval setting (+ taps advance 1.0→2.0 min) — [evidence](docs/app-screenshots/app-batteryvolt-monitor-342103eef.png) |
 | 1toX | 🟢 | 620 | memory game full loop — New Game restart dialog, timed number flash animation, cell tap judged (wrong tap reveals hidden numbers 1/3 with Game over + Try again) — [evidence](docs/app-screenshots/app-1tox-gameover-656e34685.png) |
 | Planisphere | 🟢 | 621 | live star chart — planets (Venus/Jupiter/Saturn) and constellation lines+names computed for the current date/time, header clock ticks and chart re-renders in real time — [evidence](docs/app-screenshots/app-planisphere-chart-aa97e2e44.png) drag-rotate input unverified |
+| Mobilizon | 🟢 | 622 | live fediverse event search — typing paris returns real result counts (Events 108 / Activities 6 / Groups 21) plus rendered event cards with images and dates — [evidence](docs/app-screenshots/app-mobilizon-search-fbaad641b.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
