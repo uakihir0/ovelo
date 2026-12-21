@@ -2218,6 +2218,15 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9899 complica4 reclassification — game WORKS; alpha lane is the blocker; no redraw stall exists
+
+- The "complica4 splash wedge" is RESOLVED in passing: the splash→GameActivity transition fires correctly (log: GameActivity onCreate/onResume complete, no exceptions). The freeze was a MISREAD — pre-tap captures showed the game screen already correct: the roleri.net logo is **the game layout's own authored background** (`background_logo` ImageView src=@drawable/roleri_logo inside activity_game.xml — NOT leftover splash pixels). There is NO redraw-stall lane here.
+- Input verification: tap on piece00 hit h102, performClick fired GameActivity$3 listener, pieces dropped and bots responded — colored pieces (magenta/green/orange/blue) render correctly over the logo. The game loop is functionally ALIVE.
+- The blocker for 🟢: the empty-cell `@drawable/white` images render NOTHING — not black squares (they would occlude the logo; they don't — pieces draw OVER the logo in z-order) but fully transparent. Same lane as kechi: white.png there also invisible.
+- PNG forensics (white.png, kechi): 300x300 colortype-6 non-interlaced, python-decode correct — content is a translucent white disc rgba=(255,255,255,185), 56653 of 90000 px alpha>128, filter mix 0/1/2/4 all present. Over black it MUST render as bright gray — so the defect is downstream of decode, in the host bitmap/draw pipeline.
+- Refined alpha-lane theory: binary-alpha PNGs (piece bitmaps: alpha 0 or 255) composite correctly; partial-alpha PNGs (alpha 128-240) render nothing/black. Prime suspects now: (a) coverage/alpha conflation — the bitmap draw passes alpha coverage 0 for semi-transparent content somewhere upstream of blit_scaled; (b) premul applied twice (would render dim-gray not invisible — weaker fit); (c) the drawable never materializes its bitmap for these resources. blend_pixel/blit_scaled static math re-audited correct. NEXT: OVELO_IMGDRAW probe on kechi/complica4 — do draw_image ops fire for white cells at all, with what coverage?
+- poker postscript: orphan dropdown rows in dumps are detached remnants (benign).
+
 ### cont.9898 vitosha.poker.odds green (400) — preflop odds chain verified
 
 - probe pkc3: tap hand-spinner1 (90,126) → tapview A♥ → tap hand-spinner2 (SAME coords — after selection h77 collapses to x0 overlapping h73, and z-order puts the later sibling on top so the same coordinate hits spinner2) → tapview K♥ → CALCULATE (60,280) → Chance% EditText reads **67.32673267326733**. Heads-up A♥K♥ vs random preflop is theoretically ~67% (ties split fractionally, hence the non-integer at 100 iterations) — the monte-carlo simulation is functionally CORRECT.
