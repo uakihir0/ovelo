@@ -22126,10 +22126,16 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             writes.push((name.to_string(), "I".to_string(), V::I32(value)));
         }
     } else if sig.contains("AttributeSet") {
+        if std::env::var_os("OVELO_LPDBG").is_some() {
+            eprintln!("[lpdbg] lp_ctor attrsig class={class} sig={sig}");
+        }
         for (attr, fields) in LP_ATTRS {
             let Some(v) = attrset_value(vm, args.get(2).copied().unwrap_or(V::Ref(0)), attr) else {
                 continue;
             };
+            if std::env::var_os("OVELO_LPDBG").is_some() && attr.starts_with("layout_margin") {
+                eprintln!("[lpdbg] {attr} -> {v:?} px={:?}", lp_px(vm, v));
+            }
             for f in *fields {
                 if *f == "weight" {
                     if let V::F32(_) | V::F64(_) | V::I32(_) = v {
@@ -22225,6 +22231,18 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             ("width", "I") => pseudo_set(vm, this, P_LP_WIDTH, v),
             ("height", "I") => pseudo_set(vm, this, P_LP_HEIGHT, v),
             ("weight", "F") => pseudo_set(vm, this, P_LP_WEIGHT, v),
+            _ => {}
+        }
+        // Margins need the pseudo lane too: framework LP classes have
+        // no dex field metadata, so `field_keys_named` yields no keys
+        // and the instance-field writes below land nowhere — widths
+        // survived anyway through the attr fallback in view_lp_dims,
+        // which margins lack (tri.peaks corner collapse, cont.9882).
+        match (name.as_str(), ty.as_str()) {
+            ("leftMargin", "I") => pseudo_set(vm, this, P_LP_ML, v),
+            ("topMargin", "I") => pseudo_set(vm, this, P_LP_MT, v),
+            ("rightMargin", "I") => pseudo_set(vm, this, P_LP_MR, v),
+            ("bottomMargin", "I") => pseudo_set(vm, this, P_LP_MB, v),
             _ => {}
         }
         for g in lp_keys(vm, &name, &ty) {
@@ -38658,6 +38676,36 @@ mod abc_dialog_inflation_tests {
         assert!(
             c.is_some(),
             "theme_color must answer the framework colorForeground attr"
+        );
+    }
+
+    #[test]
+    fn lp_ctor_attribute_set_margins_survive_without_dex_fields() {
+        // cont.9882: framework LP classes (RelativeLayout$LayoutParams et
+        // al) have no dex field metadata, so the instance-field writes in
+        // lp_ctor land nowhere — margins parsed from XML vanished and
+        // veldsoft-family layouts collapsed to the corner. The pseudo
+        // lane must carry margins regardless of dex metadata.
+        let mut vm = bare_vm();
+        let lp = crate::jdk::host(&mut vm, "Landroid/widget/RelativeLayout$LayoutParams;", HostState::Empty);
+        let V::Ref(lh) = lp else { panic!("host ref") };
+        // Map-backed AttributeSet: string keys → values.
+        let k = crate::jdk::jstr(&mut vm, "layout_marginLeft");
+        let k2 = crate::jdk::jstr(&mut vm, "layout_marginTop");
+        let set_h = vm.alloc_host(
+            "Landroid/util/AttributeSet;",
+            HostState::Map(vec![(k, V::F32(110.0)), (k2, V::F32(55.0))]),
+        );
+        lp_ctor(
+            &mut vm,
+            "Landroid/widget/RelativeLayout$LayoutParams;",
+            "(Landroid/content/Context;Landroid/util/AttributeSet;)V",
+            &[V::Ref(lh), V::Ref(0), V::Ref(set_h)],
+        );
+        assert_eq!(
+            lp_margins_of(&vm, lh),
+            (110, 55, 0, 0),
+            "XML margins must reach lp_margins through the pseudo lane"
         );
     }
 }

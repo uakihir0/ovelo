@@ -2218,6 +2218,13 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9882 veldsoft margin lane: XML margins on framework LP classes vanished — tri.peaks/hungarian.rings corner collapse root-caused and fixed
+- tri.peaks game screen rendered with every card ImageView stacked at the origin (frame=0,0,45,86 for all cards, ml=0 mt=0) and score TextViews overlapping at bottom-left. The XML (res/layout/activity_game.xml) carries correct margins as TYPE_DIMENSION values (marginLeft=110px etc), and layout_width decoded correctly (banner 345px frame matched the authored 345dp) — so dimension decoding per se worked.
+- Chain: XML attr → lp_ctor (AttributeSet branch) parses margins through attrset_value/lp_px correctly (lpdbg probe: `layout_marginLeft -> F32(110.0) px=Some(110)` fired) — but the write-back inserts into instance fields keyed by `field_keys_named`, which are DEX-metadata-derived. Framework LP classes (RelativeLayout$LayoutParams et al) have NO dex field entries in the app, so the keys don't exist and the writes landed nowhere. Widths survived anyway because view_lp_dims falls back to reading layout_width off the XML attrs directly; margins have no such fallback. lp_field_t however DOES fall back to the P_LP_ML/MT/MR/MB pseudos — the ctor simply never wrote them (only width/height/weight got pseudos).
+- Fix: lp_ctor write loop now pseudo_sets the four margin fields alongside the instance-field writes. Regression test lp_ctor_attribute_set_margins_survive_without_dex_fields (Map-backed AttributeSet → lp_margins_of). 3683 lib tests pass.
+- Verification: tri.peaks game screen fully renders — green felt, tri-peaks card formation, face-up card row, stock/waste piles, score lines all in authored positions; TextViews spread along the bottom (Won: 0 / Cards Remaining: 43 / session stats). Evidence docs/app-screenshots/app-tripeaks-margin-fix-*.png. Fidelity caveats: rightmost cards clip past the 360-wide window because the layout is authored in absolute dp for 480-era phones at density 1 — authored geometry, not a runtime defect; minor text overlap in the two-column stats rows.
+- Blast radius: every classic XML-layout app positioning children with margins on framework ViewGroups — tri.peaks, hungarian.rings, kechi, no.thanks and beyond. Re-probe queue: the corner-collapse family first, then the whole veldsoft sweep.
+
 ### cont.9881
 
 Interaction verification batch results: house.of.cards — tapview
