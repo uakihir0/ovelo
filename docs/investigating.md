@@ -67158,3 +67158,34 @@ scope machinery — the SAME family as the opencalculator pipeline
 nondeterminism and possibly the F-Droid dispatcher lane. ONE runtime
 fix in coroutine dispatch/scope lifetime may unlock all of them.
 Highest-value single target for next window.
+
+cont.9933 — FRAME-PULSE STARVATION: the unifying wedge mechanism
+(strongest evidence yet). DRAINDBG on nexnote during the failing
+in-content taps: 165 drain passes, only 5 EVER had queue activity;
+during the 3-tap window exactly ONE pass had q=1 — the click lambdas
+never even dispatch. fcb=0 throughout: ZERO frame callbacks ever fire.
+Compose's pointerInput gesture coroutines (click detection) resume
+their up-event processing via withFrameNanos — they need a frame pulse.
+With the pulse dead, events enter the compose view (dex
+dispatchTouchEvent fires — proven) but the gesture coroutine never
+resumes, so the click never invokes — EXACTLY the observed wedge.
+What still works without pulses: snapshot-state writes (checkbox
+toggles apply synchronously inside the down-event invocation path or
+direct press handling) and recomposition (driven by snapshot apply,
+not frames) — consistent with every counter-example. ROOT CAUSE LINE:
+the cont.88-90 dead-chain re-arm was REVERTED (cont.91 evidence: it
+starved real work in other apps) — but that revert leaves compose apps
+with no frame pulse whenever nothing else drives the Choreographer.
+THE FIX SHAPE: re-arm frame pulses CONDITIONALLY — when coroutines
+are parked in withFrameNanos (the runtime can observe this: the
+withFrameNanos interception registers waiters) — rather than
+unconditionally. A pulsed frame only when waiters exist should not
+starve anything (no pulse needed = no waiters = no pulse). This one
+fix potentially unlocks: nexnote/voclet navigation, wishday/quick-add
+buttons, leftovers remaining taps, aisleron, opencalculator's
+nondeterministic pipeline, F-Droid interactions — the entire modern-
+compose surface. IMPLEMENT NEXT WINDOW: (1) find the withFrameNanos
+interception and count/register current waiters; (2) in drain_runnables,
+if waiters exist and no frame callback is pending, re-arm the most
+recent one (or synthesize a pulse); (3) verify nexnote Use-template
+then navigates; regression-test the starvation case from cont.91.
