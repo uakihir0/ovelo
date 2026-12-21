@@ -10467,6 +10467,28 @@ impl Vm {
             // death every posted callback is already consumed) and the
             // continuous pulses starve real work in other apps. See
             // compat.md cont.90-91 for the full evidence chain.
+            // cont.9935 experiment: OVELO_FRAMEPULSE=1 re-arms the chain
+            // unconditionally when fully dead — testing the hypothesis
+            // that compose input gestures starve without a vsync pulse
+            // after the UI settles idle (chicken-and-egg: input needs a
+            // frame, no frame is scheduled while idle).
+            if std::env::var_os("OVELO_FRAMEPULSE").is_some()
+                && due_frame_cbs.is_empty()
+                && self.frame_callbacks.is_empty()
+            {
+                let rearm: Vec<u32> = self
+                    .recent_frame_cbs
+                    .iter()
+                    .copied()
+                    .filter(|h| !self.fired_frame_cbs.contains(h))
+                    .collect();
+                if std::env::var_os("OVELO_DRAINDBG").is_some() {
+                    eprintln!("[drain] framepulse-rearm n={} ring={} fired={}", rearm.len(), self.recent_frame_cbs.len(), self.fired_frame_cbs.len());
+                }
+                for h in rearm {
+                    self.frame_callbacks.push((h, now));
+                }
+            }
             if dbg && !due_frame_cbs.is_empty() {
                 eprintln!(
                     "[drain] framecb due={} pending={}",

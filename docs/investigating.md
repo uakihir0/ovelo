@@ -67246,3 +67246,26 @@ with a one-off experiment: force OVELO-level continuous pulses for a
 probe run (revert the revert behind a flag) and see if nexnote
 navigation unlocks — if yes the mechanism is confirmed and only the
 implementation shape remains.
+
+cont.9936 — FRAMEPULSE experiment v1: NEGATIVE but confounded.
+Implemented OVELO_FRAMEPULSE=1 unconditional dead-chain re-arm
+(re-posting recent_frame_cbs handles not in fired_frame_cbs when both
+due-extracted and pending are empty). Probe result: re-arm fired ZERO
+times across the whole nexnote run — the empty-chain condition never
+holds. Structural question for v2: frame_callbacks may never be truly
+EMPTY because consumed/stale tokens with far-future due times linger,
+or because re-posting happens later in the same pass after the check.
+The pass-line 'fcb=0' evidence must be reconciled: if fcb counts
+pending entries and it reads 0 while the empty-check never holds, the
+check placement is inside a gate that skips idle passes entirely —
+verify which. EITHER WAY the v1 experiment is uninformative about the
+mechanism; v2 must (a) move/duplicate the re-arm check so it provably
+evaluates on idle passes (log the check itself, not just the re-arm),
+and (b) consider that tokens are single-use consumed — the correct
+pulse may require minting a FRESH choreographer callback registration
+invoking the same target, or directly resuming the input continuations.
+The behavior probe meanwhile showed template-browser navigation still
+dead with FRAMEPULSE=1 — consistent with the re-arm never firing (not
+yet evidence against the mechanism itself). NOTE also: the pass-loop
+may simply not run the frame section when workers_only — re-read the
+drain_runnables gate structure before v2.
