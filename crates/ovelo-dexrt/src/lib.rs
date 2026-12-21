@@ -9495,13 +9495,22 @@ impl Vm {
         }
         let url_v = V::Ref(self.intern_str(url));
         let name = if finished { "onPageFinished" } else { "onPageStarted" };
+        // Android signature asymmetry: onPageFinished is (WebView, String)
+        // but onPageStarted is (WebView, String, Bitmap favicon). Delivering
+        // the started event with two arguments resolved no dex override at
+        // all — cordova's SystemWebViewClient overrides the 3-parameter form
+        // to set isCurrentlyLoading=true, and without it onPageFinished
+        // short-circuits before clearLoadTimeoutTimer, so the loadUrl
+        // watchdog fired its TIMEOUT ERROR on every cordova app even with
+        // the page fully loaded (rosary/pendulums/screeps/piholedroid/kfz).
+        let arity = if finished { 2 } else { 3 };
         if crate::dbg_flag("WEBVIEW") {
             let desc = crate::jdk::class_of(self, V::Ref(client_h));
             let resolved = self
                 .heap
                 .class_of(client_h)
                 .map(|ci| {
-                    self.find_method_on_chain(ci, name, 2, None)
+                    self.find_method_on_chain(ci, name, arity, None)
                         .ok()
                         .flatten()
                         .is_some()
@@ -9509,7 +9518,11 @@ impl Vm {
                 .unwrap_or(false);
             eprintln!("[webview] nav {name} url={url} -> client h{client_h} desc={desc} dex_resolved={resolved}");
         }
-        let delivered = self.call_virtual(client_h, name, &[V::Ref(view), url_v]);
+        let delivered = if finished {
+            self.call_virtual(client_h, name, &[V::Ref(view), url_v])
+        } else {
+            self.call_virtual(client_h, name, &[V::Ref(view), url_v, V::Ref(0)])
+        };
         if crate::dbg_flag("WEBVIEW") {
             eprintln!("[webview] nav {name} delivered={delivered:?}");
         }
