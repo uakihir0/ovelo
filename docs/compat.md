@@ -155,6 +155,7 @@ corpus or requiring redesign.
 | Passwords to remember | 🟢 | 562 | [generated](docs/app-screenshots/app-passwords-to-remember-16a6a5cb5.png) pronounceable password with mixed case/digits/special per spec |
 | BobBall | 🟢 | 563 | [gameplay](docs/app-screenshots/app-bobball-gameplay-1743775a1.png) menu→single player→live grid game; frames differ (live animation) |
 | ConnectBot | 🟡 | 564 | [host saved](docs/app-screenshots/app-connectbot-hostsaved-2325f87b0.png) add-host form input→ssh://example.com:22 URI constructed+persisted in list; actual SSH session unverified |
+| PaperTerm | 🟡 | 565 | [host saved](docs/app-screenshots/app-paperterm-hostsaved-c3a4e9ed8.png) form input+validation (Enter HostName and User toast)→save→root\@test.com persisted in list; SSH session unverified |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
