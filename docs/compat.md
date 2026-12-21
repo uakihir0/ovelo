@@ -200,6 +200,7 @@ corpus or requiring redesign.
 | Computational Demonology | 🟢 | 607 | PROTECT launches the Rosencraft toroidal sequence: live fuzzy-torus rendering plus streaming formula readout, frame-diff confirmed animating — [evidence](docs/app-screenshots/app-computational-demonology-toroid-f5888778b.png) |
 | Bibel-Kapitel-Losung | 🟢 | 608 | "Drück mich" draws the daily chapter ("Lese im Buch Jesaja das Kapitel 66") — full one-shot flow, deliberately single-draw per day — [evidence](docs/app-screenshots/app-bikalo-chapter-drawn-ac8679d37.png) |
 | Coffee | 🟢 | 609 | TOGGLE COFFEE flips the keep-awake state Turned off→Turned on (wakelock lifecycle live) — [evidence](docs/app-screenshots/app-coffee-turned-on-ed03e7549.png) |
+| DA Translator | 🟢 | 610 | Typed "hello world" → live DeepL translation "Hallo Welt" appears in the result pane — network translation pipeline through the webview fully working — [evidence](docs/app-screenshots/app-datranslator-hallo-welt-da4b4c5b5.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
