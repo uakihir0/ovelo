@@ -67970,3 +67970,18 @@ verification pattern is real CGEvent input (cliclick/type.py), NOT the
 synthesized harness.
 
 cont.9975: yam metronome gives visual proof of the JS-timer starvation lane — play/pause state toggles (tap events DO reach the page and mutate DOM state) but the beat highlight never advances across frames at 60 BPM. Timer callbacks (setInterval/setTimeout or the WebAudio lookahead scheduler) never fire in the embedded WKWebView. This kills the core function of every timer-dependent Capacitor/webview app (countforme, vibecheck confirm path, yam). HIGH-VALUE lane: timers are native WKWebView machinery — investigate why they starve; possibly the page is throttled as non-visible/backgrounded, or the runloop mode never services the web content timer source. Fixing this lane revives an entire family.
+
+### cont.9976 autocomplete-view-toString leak blocks moneytracker save (fmt-leak family goes functional)
+Money Tracker's Add-expense form renders its category autocomplete content as
+the raw host VIEW toString ("androidx/appcompat/widget/AppCompatAutoCompleteTextView@2Cxx ×")
+instead of category names — the leak is the view object's own class@hash, not a
+model object's. This is the fmt-leak family crossing from cosmetic to FUNCTIONAL:
+because no real category can be selected, the form's validation rejects every save,
+blocking the app's core write path. Same shape suspected behind other apps whose
+form saves silently fail. Hypotheses: (1) the dropdown/adapter binding reads text
+from the wrong object (the field itself rather than adapter items), (2) error-path
+stringify of the view. Also noted this window: calculatorYou digit insertion keeps
+the cursor at position 0 (later digits prepend: taps 7,+,3 render "37") and
+operator keys never register — a selection/cursor-advance lane defect affecting
+EditText-backed displays. vatcalculator accepts text input but the TextWatcher
+compute chain never recomputes Tax/Total — input-to-listener chain lane.
