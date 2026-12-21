@@ -68010,3 +68010,47 @@ buttons dead to both real clicks and tapview. hpl math digit keys dead while
 is custom-drawn). tablechips ktor server still fails to open (Closeable.close
 NPE cascade in coroutines). onetimealarm time-picker rendering badly broken
 (overlapped digits, clock face solid circle) and SAVE validation never passes.
+
+## cont.9983 — lane findings from the 619-650 counting window
+
+- **Volley network lane broken**: dumpseeker geocoding to open-meteo fails with
+  toast `com.android.volley.VolleyError` while okhttp/HttpURLConnection-based
+  apps (mobilizon, asafonov weather, stargw) network fine. Volley's
+  HurlStack/NetworkDispatch path is suspect — likely a missing piece in the
+  `java.net`/`javax.net` emulation it depends on (or header-cache handling).
+  Volley is Google's own HTTP stack shipped in many F-Droid apps, so this lane
+  blocks a whole family.
+- **Server-socket lane**: Lightweight Web Server binds and displays
+  `Address: 127.0.0.1, Port: 8080`, but curl gets 000/empty — the accept path
+  never completes a real HTTP exchange. Same family as the tablechips ktor
+  failure. Client sockets work (many apps network fine); server-side
+  ServerSocket.accept or the read loop is the gap. Unblocks the server-app
+  family when fixed.
+- **hertz NaN math**: contact-mechanics calculator — TextWatcher chain fires
+  (input re-triggers compute) but results render NaN. Prime suspect is
+  fractional pow or another math intrinsic edge (cursor-insertion defect also
+  present in its numeric fields, compounding).
+- **wudict native extraction**: visible error `server binary not extracted:
+  /data/app/.../libwudict.so` — apps that ship executables/shared libs in
+  the apk lib/ tree and expect PackageManager extraction cannot find them.
+  The native-extraction lane needs the .so files copied out of the apk into
+  the app data dir at install/launch time.
+- **Game-loop freeze lane**: ballbreak — tap-to-start works, board renders,
+  but frames frozen (no animation). cpudefense GL surface white/dead.
+  patolli/justchess/blokish all freeze exactly when the AI opponent should
+  move (AI-worker lane) — worker-thread execution starvation suspect.
+- **Compose input inconsistency**: musicsearch/bookstash compose fields accept
+  typed text correctly; monocles translator and yarc keypad compose fields are
+  completely dead. The wedge is not uniform — some apps' text-field
+  implementations route differently.
+- **Compose in-content wedge** (largest single blocker): FAB/bottom-nav and
+  other always-on compose elements work, but clickable elements inside
+  sheets/dialogs/cards are dead in Tasks.org, Notepad, nexnote, voclet,
+  chompass. Fixing this one lane upgrades multiple 🟡 to 🟢.
+- **safekey authenticator signature self-verification works**: the app detects
+  its own APK signature mismatch and displays an Unofficial build warning —
+  positive evidence that ovelo's package-signature metadata path is realistic.
+- **misga SMS provider lane**: `column '_id' does not exist` — the SMS
+  content-provider is missing; messaging-family apps blocked.
+- **hyperroid NOWIN**: com.roguetemple.hyperroid produces no window at all
+  (native-game lane, uninstrumented).
