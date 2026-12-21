@@ -67781,3 +67781,29 @@ composes but never draws because its content depends on a coroutine-
 driven state that never arrives (camera/permission flow?) — check
 stubdbg for what the black screen awaits. CHEAP REPRO makes brix the
 right vehicle for the content-collapse lane.
+
+## cont.9961 — chompass: deep compose onboarding + AI-screen skip wedge (411)
+
+Chompass (app.chompass) onboarding navigates ~10 screens deep with correct
+cumulative-delta scripts: gender/birthday wheel pickers, goal screen showing
+a BMI-computed suggestion ("Maintain / Recomp — Based on a BMI of 22.9" —
+proof the app's own computation pipeline runs), notification screen, and the
+"Make Home yours" preview with a custom calorie gauge, macro bars and a food
+log entry rendering at high fidelity. Counted 🟡 (411).
+
+Two probe-harness findings of general value:
+
+1. tapview resolves through RENDERED FRAME TEXT RUNS (ovelo_ui frame_texts),
+   not the view tree — compose text usually resolves because compose
+   rasterizes through the frame canvas. "Skip for now" on the AI screen
+   reproducibly resolves None despite being visible — either that run never
+   enters frame_texts or frame invalidation drops it.
+2. The 'Skip for now' clickable text is DEAD across five coordinate-aimed
+   tap variants (logical y 720-763, x 160-200) with INPUTDBG-verified
+   delivery (touch returned) — an in-content wedge instance blocking the
+   main app. Unresolved whether element-specific (small text clickable) or
+   screen-level input death; the same screen's Continue button taps were
+   not conclusively tested (coordinate aim sloppy). Chompass's AI screen is
+   a cheap reproduction: ~35s of scripted Continue taps reaches it.
+
+Evidence: docs/app-screenshots/app-chompass-*-ec87131bf.png.
