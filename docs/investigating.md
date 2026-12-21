@@ -67713,3 +67713,22 @@ place — which loops back to the core wedge). ALSO notable: the same
 probe series proved the full quick-add sheet opens reliably with
 FRAMEPULSE on — whether pulses are load-bearing for the sheet opening
 is UNVERIFIED — control probe without FRAMEPULSE is owed.
+
+cont.9955 — host key-routing anatomy settled: input_view returns the
+FIRST tree-order view with onCreateInputConnection — no focus tracking
+exists host-side. BUT for pure-compose apps this is immaterial: the
+compose container is a single input view and keys correctly route into
+compose (proven: typed text reaches the auto-focused Name field —
+compose key input itself WORKS). The wishday focus failure is therefore
+compose-internal: the tap on the Day field doesn't move compose's
+focus — one more instance of the in-content tap-effect wedge, NOT a
+host routing bug. The strategic puzzle is now sharpened to a single
+comparison: psyjournal's LazyColumn row taps fire their effects
+correctly while nexnote/wishday in-content tap effects don't — find
+the structural difference. CHEAPEST DISCRIMINATOR remaining: does
+psyjournal use navigation-compose? A clean boot-log class scan was
+inconclusive; direct dex scan of the apk blob is owed (the blob hash
+lookup needs the sha256 from the install record — the 'current' file
+format has package+signer only; find the blob by scanning recent
+blobs for the package string in binary manifest — the earlier python
+scan hit no output, retry with correct binary-manifest needle).
