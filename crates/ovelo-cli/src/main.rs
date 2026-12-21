@@ -3106,6 +3106,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                     "key" if parts.len() >= 3 => {
                         let code = match parts[2].to_ascii_lowercase().as_str() {
                             "back" => 4,
+                            "menu" => 82,
                             // KEYCODE_DEL (67) — backward delete. Distinct
                             // from KEYCODE_BACK (4, navigation): soft IMEs
                             // delete via deleteSurroundingText, but hardware
