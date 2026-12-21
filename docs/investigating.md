@@ -67600,3 +67600,29 @@ the failing probe and READ THE UP EVENT's lines specifically: does the
 up reach 'dex dispatchTouchEvent' at all, or does the u32::MAX early-
 return eat it? That one log line settles which side of the boundary
 the wedge lives on. This is now a one-log-line decisive experiment.
+
+cont.9950 — confirmation from existing logs (no probe needed): both
+DOWN and UP events verifiably reach 'h6290 dex dispatchTouchEvent' for
+the failing Use-template taps — full gesture stream enters compose's
+dex implementation. The u32::MAX poison-early-return does NOT eat the
+up. The wedge is therefore strictly INSIDE compose's dex input
+processing or its dependencies. REMAINING FORK, sharply: (a) compose's
+internal hit-test — the event enters AndroidComposeView but its own
+layout-node hit resolution finds nothing at the position (internal
+layout diverges from rendered positions — the interop projection draws
+content where compose doesn't expect it). Counter-evidence problem:
+the hold-triggered selection DID react to the same position — but the
+hold command may use HOST long-press emulation (poll_long_press) which
+paths differently, so it does not cleanly exonerate dex hit-testing.
+MUST VERIFY: how the hold script command delivers — host-emulated vs
+raw stream. (b) stream semantics: motion events may lack correct
+eventTime ordering/pointer ids making compose discard the up as not-
+belonging-to-the-gesture — check MotionEvent minting: does each tap
+get a FRESH event object per action or a recycled one, and are
+down/event times monotonic? (c) voclet counter-evidence stands
+unresolved: chevron taps (up-dependent) DO work there — if both apps
+are compose, the difference may be modifier implementation
+(combinedClickable vs clickable) or app-specific composition states.
+NEXT WINDOW: cheapest first = read how the input script 'hold' is
+implemented (main.rs) and how MotionEvent objects are minted per
+action in dispatch_touch_inner — both pure code-reading, no probes.
