@@ -235,6 +235,7 @@ corpus or requiring redesign.
 | Fractal (girino) | 🟢 | 642 | Mandelbrot set computed and rendered in RGB bands — tap centers and + zoom recomputes at deeper magnification with new boundary detail — [evidence](docs/app-screenshots/app-frac-zoomed-37a54af2a.png) |
 | PipePanic | 🟢 | 643 | pipe puzzle full loop — game starts with live countdown timer (238→226), tapping a grid cell places a pipe piece and scores +10 (0000→0010) — [evidence](docs/app-screenshots/app-pipepanic-placed-d266db51a.png) |
 | Aktivpause to Go | 🟢 | 644 | break timer — play starts the configured 2h work-duration countdown ticking in real time (02:00:00→01:59:58) with pause/restart controls and exercise thumbnails — [evidence](docs/app-screenshots/app-aktivpause-countdown-b9601bb11.png) |
+| Duck.ai (DuckAssist) | 🟢 | 645 | live AI chat end-to-end — typing hi and asking produces a real GPT-6 Luna streaming reply (Hi! How can I help?) through the DuckDuckGo anonymizing proxy, with full chat UI (copy/share/download/vote) — [evidence](docs/app-screenshots/app-duckai-reply-c88e65829.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
