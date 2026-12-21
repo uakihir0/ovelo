@@ -66754,3 +66754,32 @@ evaluator early-exiting the update path. Curious anomaly: the void
 method keyDigitPadMappingToDisplay completes as Ok(Some(..)) rather
 than Ok(None) through the host reentry path — potentially a benign
 wrapping artifact of the host arm, unverified either way.
+
+cont.9915 — STALLED-REDRAW LANE BREAKTHROUGH (reframing cont.9913/9914):
+opencalculator's app logic is FULLY INNOCENT — proven by tapview: after
+taps 1,2,3 the display view's text model resolves "123" at the display
+position (304,86) even though the PIXELS still show "12". Input,
+xml-onclick invocation, and x() expression logic all work end-to-end.
+The defect is purely redraw: pixel updates land for the first 2-3 input
+events (nondeterministic — 10-digit probe rendered "123"), then freeze.
+Frozen ripple rings visible on untapped keys in the same captures prove
+the stall covers time-driven drawable animation frames too, not only
+text. NEGATIVE EVIDENCE: OVELO_HOSTPUB_REPUBLISH=1 (pre-dirty-war-fix
+behavior) shows the identical stall — the host-publish ownership lane
+is NOT involved. Mechanism facts: the host re-materializes the tree
+only when view_gen/draw_gen change (guest.rs ~2215 early-return gate);
+bump_invalid_seq is the draw_gen writer; mark_layout_requested bumps
+view_gen ONLY on a P_LAYOUT_REQ 0->1 transition somewhere in the
+ancestor chain, and the layout builtin clears the flag per-view when
+that view's own layout runs. Prime suspect: the invalidation→gen chain
+dies after initial layout settles — either (a) the dex leaf's own
+layout never runs again (container layout recursion gap — the display
+sits inside HorizontalScrollViews), leaving its P_LAYOUT_REQ stuck at
+1 so later setTexts never re-bump, or (b) dex invalidate() itself never
+reaches bump_invalid_seq for these views. NEXT CONCRETE STEP:
+instrument (eprintln, unbuffered) inside the invalidate builtin and the
+layout-builtin entry for the display leaf; probe 1,2,3,4 and compare
+first-two vs post-stall invocations — decisive in one run. Also note
+the separate fidelity defect: small backspace-icon artifacts render
+overlaid at wrong positions on many keypad keys (state-list/ripple
+drawable misplacement family).
