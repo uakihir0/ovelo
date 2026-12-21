@@ -68054,3 +68054,27 @@ NPE cascade in coroutines). onetimealarm time-picker rendering badly broken
   content-provider is missing; messaging-family apps blocked.
 - **hyperroid NOWIN**: com.roguetemple.hyperroid produces no window at all
   (native-game lane, uninstrumented).
+
+cont.9984 — count audit + opencalculator compose-input wedge empirical confirmation
+
+- CENSUS AUDIT: compat.md counts were inflated two ways: (1) union-merge
+  duplication of rows (up to 5x identical rows), (2) true double-counts of the
+  same app at different numbers (geoperion 451+650, weather usa 492+572+664,
+  my kanji 413+663, interval timer 476+661, fillmeup 509+659, my notes 512+651,
+  notepad-farmerbb 508+575, dozencalc, gamemaster dice, etc). Removed 80 dup
+  rows, renumbered dense: TRUE UNIQUE TOTAL = 415. Legacy unnumbered rows and
+  numbered rows merged into one numbered table. Going forward counts continue
+  from 416; pre-count dedupe check = grep app name in compat.md. Store probe
+  pre-filter: /tmp/counted.txt holds counted lowercase names for batch
+  filtering (imperfect — pkg fragments don't always match app names, e.g.
+  timenotification == Battery Voltage Monitor).
+- opencalculator (com.darkempire78.opencalculator): compose keypad renders
+  perfectly; taps produce visible RIPPLES on keys (input reaches compose
+  hit-testing) but the display never leaves "0" — click handler state updates
+  never propagate. This is the cleanest empirical confirmation of the
+  coroutine dispatcher/collector wedge: input pipeline fine, state collection
+  dead. Matches nexnote/voclet navigation wedge and in-content click wedge.
+  HIGH-VALUE: this app is small, renders perfectly, and reproduces the wedge
+  with a single tap — ideal trace target for the method-trace diff.
+- diaspora_android: pod list renders with scrolling, license overlay; not
+  verified further.
