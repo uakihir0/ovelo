@@ -152,6 +152,7 @@ corpus or requiring redesign.
 | Roll Some Dice | 🟢 | 559 | [roll](docs/app-screenshots/app-roll-some-dice-16a6a5cb5.png) tap re-rolls 2 dice with variance (6→7); 4-orientation table display updates |
 | Tomato Potato Clock | 🟢 | 560 | [running](docs/app-screenshots/app-tomato-potato-clock-16a6a5cb5.png) pomodoro clock face hand rotates in real time (frame-diff verified) |
 | Yes XOR No | 🟢 | 561 | [answer](docs/app-screenshots/app-yes-xor-no-16a6a5cb5.png) button tap computes and displays strict YES./NO. decision |
+| Passwords to remember | 🟢 | 562 | [generated](docs/app-screenshots/app-passwords-to-remember-16a6a5cb5.png) pronounceable password with mixed case/digits/special per spec |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
