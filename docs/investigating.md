@@ -67995,3 +67995,18 @@ cont.9979 census continues 531-557: fossify suite (music player playback state m
 cont.9980 census continues 559-576: v4lpt vein mined (roll some dice variance-verified reroll, tomato potato clock real-time hand rotation frame-diff, yes xor no, passwords-to-remember spec-conformant generation). ConnectBot+PaperTerm ssh host-creation flows verified end-to-end (form input->validation->URI construction->list persistence) but actual SSH sessions unverified (yellow). BobBall live grid game, STARGW FX live ECB rates with correct timestamp, material tea timer real countdown, shopping list calc live total recompute, datastopwatch real-time tick, dart checker 301 scoring state machine, farmerbb notepad create-save-list with cross-session persistence. New lane observations: cursor-insertion defect CONFIRMED blocking in bmicalc (701.75 concat) and offlinecurrencyconverter (typed 100 -> 0) — digits insert at wrong position in number-input fields specifically; expreval/morse text input was CORRECT so lane is specific to numeric/formatted fields. cursor lane now the highest-value runtime fix target: blocks calculatorYou/stdatmosphere/bmicalc/offlinecurrency. seekbar drag lane dead in ipcalc (dragxy no movement). tangram piece drag dead. tablechips server bind fails (socket-server lane). memetastic editor opens but caption not composited onto image. munzzyy compose cluster all blank. woehller69 browser url bar focus fails.
 
 cont.9981 — CORDOVA LANE FIXED (two-part): (1) Object.wait bounded timeouts now honored in full absent notify — the 10ms slice-and-return made cordova's single-shot loadUrl watchdog wait(20000) return after ~10ms, firing TIMEOUT ERROR before the page could load; (2) onPageStarted was delivered with 2 args but Android's signature is (WebView, String, Bitmap) — cordova's SystemWebViewClient override never ran, isCurrentlyLoading stayed false, onPageFinished short-circuited before clearLoadTimeoutTimer. Both fixes landed; rosary + luke.kfz boot clean past 30s, kfz offline plate search fully works. Family unlocked: rosary(587), kfz(588); pendulums/piholedroid past the timeout but have app-specific next issues (pendulums blank post-splash, piholedroid needs a server). Webview scroll gap noted: mouse-drag in WKWebView selects text instead of touch-scrolling — mobile web apps that need scrolling (bahnvorhersage, secretsanta, backlogtracker apply) can't be scrolled by drag; wheel events segfault in the ctypes harness. Regression-check pulse: clean boot, persisted state intact. Counts 582-588: fittrack, pulse, openear, backlogtracker, localcrop, rosary, kfz.
+
+## cont.9982 — counts 600-604; input-lane notes
+
+Counts: Vitosha Decision Maker 600 (ROLL sector highlight), Plees Tracker 601
+(start/stop loop + persistence), Amarok 602 (compose state flip), neutriNote 603
+(edit+autosave+cold-reboot reload), minimal primitives 604 (Slant placement).
+
+Negative evidence this window: patolli menu→board renders fully but turn stuck
+on Player 2 — no piece/die input registers and AI never moves (worker lane
+suspect). inkorb tutorial overlay tap-dead. svarka/vitosha-poker CALCULATE
+buttons dead to both real clicks and tapview. hpl math digit keys dead while
++/0 register — bizarre partial-keypad lane (layout-offset hypothesis; keypad
+is custom-drawn). tablechips ktor server still fails to open (Closeable.close
+NPE cascade in coroutines). onetimealarm time-picker rendering badly broken
+(overlapped digits, clock face solid circle) and SAVE validation never passes.
