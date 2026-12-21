@@ -67379,3 +67379,25 @@ should not retain the outgoing destination. Thread-attribution loss
 (earlier run showed ZERO attr-fallbacks — but that probe was
 contaminated by the zombie process, so the evidence is VOID and must
 be re-run cleanly).
+
+cont.9942 — CLEAN attribution probe: ZERO attr-fallbacks across all
+drain passes during the failing Use-template taps. Combined with the
+near-zero queue activity in tap windows: the navigate effect never
+even dispatches coroutine work — BUT navigate() is synchronous, not
+suspending, so no dispatch is expected anyway. NEW SHARP THEORY
+replacing attribution-loss: SNAPSHOT APPLY-OBSERVER ISOLATION. The
+decisive contrast within voclet: expansion state (written and read
+INSIDE one composition scope) becomes visible, while backstack state
+(written in the click lambda, read by the NavHost — a DIFFERENT
+composition/observation scope) never propagates. Compose's snapshot
+system notifies apply observers when mutable snapshot writes commit;
+if writes made outside the main composition context never trigger the
+global apply notification, local reads still observe the value but
+cross-scope observers never fire — exactly matching every in-content
+counter-example. NEXT WINDOW: find the runtime's snapshot
+implementation (androidx.compose.runtime.snapshots interop — search
+for Snapshot/applyObserver/globalSnapshot handling in dexrt or the
+compose interop layer) and check whether click-lambda writes go
+through the same commit/notify path as composition-local writes.
+This is now a single well-scoped code-reading task with a decisive
+behavioral test ready (nexnote Use-template).
