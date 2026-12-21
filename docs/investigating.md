@@ -67935,3 +67935,23 @@ This is the custom-ViewGroup-layout lane — blast radius covers secuso
 board games plus any app positioning children in custom layouts.
 Repro: org.secuso.privacyfriendlydame -> NEW GAME -> blank board with
 working HUD.
+
+cont.9973 — WebView input/timer lanes precisely split (real-input experiments).
+Using host CGEvent clicks (cliclick) instead of synthesized input:
+(1) Capacitor in-page interaction WORKS — ca.vaults.randomlydie tap-to-roll
+    produced real dice results with totals and roll history (counted 443).
+    The runtime WebView lane is functional for real input; the synthesized
+    harness path is the dead one (harness-only gap).
+(2) In-page NAVIGATION (link hrefs) is dead even with real clicks —
+    simplecooking recipe links never navigate (shouldOverrideUrlLoading/
+    loadUrl lane, matches cont.9969/9970).
+(3) WebView JS TIMERS STARVE — com.al.countforme START transitions in-page
+    to the timer screen (in-page state transitions work!) but the countdown
+    never ticks (READY 10 forever), even under OVELO_FRAMEPULSE=1.
+    setInterval/rAF callbacks in the JS engine never fire — this kills the
+    core function of most Capacitor apps whose logic is timer-driven.
+    JS STATE TRANSITIONS ON TAP EVENTS DO WORK (evidence: screen switch).
+(4) Compose navigation wedge reproduces identically under REAL input —
+    nexnote Blank-note click closes the dialog without navigating, same as
+    synthesized. The wedge is a genuine user-facing runtime defect, NOT a
+    harness artifact. This closes the input-path question for compose.
