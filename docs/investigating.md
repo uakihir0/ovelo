@@ -67582,3 +67582,21 @@ different host-side click emulation path!). CHECK whether bottom-nav
 'working taps' actually travel dex dispatchTouchEvent or a host
 click-emulation shortcut — if the latter, ALL dex-path taps may be
 broken by malformed MotionEvents, unifying everything.
+
+cont.9949 — final structural facts for the resume wedge investigation:
+(1) dispatch_touch force-attributes main (cur_thread = main_thread_h
+during dispatch) — input is correctly main-context; (2) gesture
+ownership tracking exists (touch_gesture_target — UP/MOVE route to the
+DOWN owner even off-bounds) — stream routing correct in design; (3)
+gesture cancellation path: action 1/2/3 with target==u32::MAX consumes
+silently — u32::MAX is a poisoned/cancelled sentinel; CHECK whether
+the failing taps hit this early-return (a DOWN that never completes
+its hit resolution could poison the target to MAX, eating the UP — a
+concrete wedge candidate: the DOWN processing inside compose's dex
+dispatchTouchEvent may run the coroutine machinery which NEVER RETURNS
+control properly, and the host-side gesture state then mis-sequences).
+INSTRUMENT NEXT: touchdbg already prints hit/dispatch per event — run
+the failing probe and READ THE UP EVENT's lines specifically: does the
+up reach 'dex dispatchTouchEvent' at all, or does the u32::MAX early-
+return eat it? That one log line settles which side of the boundary
+the wedge lives on. This is now a one-log-line decisive experiment.
