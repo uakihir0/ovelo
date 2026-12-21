@@ -2218,6 +2218,10 @@ with argdescs showing the label strings, the commit is exonerated and
 the leaf is retrieval-side; if zero putField lines despite unlock
 completing (check for "Database file saved"), the commit is the leaf.
 
+### cont.9908 bmicalc probe — text-input chain verified, date field blocks full calc verification
+
+- Height (5ft/10in) and weight (70kg) entries land correctly in their fields via tap+type chains — the input lane is solid. The BMI calculation itself requires the date field; typing a date produced mangled focus behavior (digits leaked into the height-feet field — the date tap either missed the field or the field's numeric inputType filtering scrambled subsequent input). Not counted beyond its existing row; the date-entry mechanism (picker dialog vs typed) needs source reading before the next probe.
+
 ### cont.9907 popup-fix blast radius CONFIRMED on listmaker — dialog fidelity transformed
 
 - Post-fix boot shows the insert chain fully working end-to-end: zzztest (typed+added in the previous probe process) persists in All Lists, and a fresh FAB tap opens the Add List Item dialog rendering with proper title, input field, and side-by-side correctly-sized Add/Cancel buttons — a large fidelity improvement over the pre-fix cramped/overlapping state documented in cont.9843-9845. The earlier listener=None reading was a red herring: the insert actually succeeded (zzztest persisted), so the dex listener delivery lane works for these programmatic dialog buttons.
