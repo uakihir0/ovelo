@@ -217,6 +217,7 @@ corpus or requiring redesign.
 | Devinettes | 🟢 | 624 | riddle list → Sphinx riddle → typing man and submitting is judged Correct — full guess-validation loop — [evidence](docs/app-screenshots/app-devinettes-correct-b81595880.png) |
 | MinimaList | 🟢 | 625 | FAB inserts editable row inline, typed bread commits as a list item alongside seed entries — [evidence](docs/app-screenshots/app-minimalist-bread-28062613a.png) |
 | Salasana | 🟢 | 626 | domain+master-password derivation pipeline end-to-end: entering example.com/hunter2 and GENERATE derives Mh+dct/8OG7HQ@1a, copies it through the clipboard bridge onto the HOST clipboard (verified with pbpaste), posts the notification and auto-closes per spec — [evidence](docs/app-screenshots/app-salasana-form-8d5cadf8b.png) |
+| Breakout | 🟢 | 627 | live brick-breaker gameplay — press-and-hold starts Level 1/7, ball physics destroy bricks with explosion particles, score 0$→2$, coins drop and are collected (counter 3), paddle follows drag — [evidence](docs/app-screenshots/app-breakout-gameplay-1a0ac3f1f.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
