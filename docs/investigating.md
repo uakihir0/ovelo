@@ -67672,3 +67672,23 @@ rather than a universal break; nexnote cards may use pointerInput
 constructs voclet doesn't. Honestly assess: if (1) fails, the next
 lever is direct method tracing of the dex input pipeline in nexnote
 (eprintln-based, navigation/pointer-input class filters).
+
+cont.9953 — PsyJournal counted GREEN (408) — and the wedge theory
+reframed: COMPOSE NAVIGATION IS NOT UNIVERSALLY BROKEN. psyjournal
+(modern obfuscated compose, same generation as nexnote) navigates
+multi-level in-content chains flawlessly: FAB tap → substance picker,
+substance row tap → detail, Next chain through the safer-use wizard —
+at least 4-5 distinct screens across independent runs, every tap
+firing correctly (INPUTDBG resolutions confirm). Therefore nexnote's
+dead in-content navigation is APP-SPECIFIC, not a runtime-wide compose
+defect. The investigation pivot: what do nexnote/voclet-navlinks
+share that psyjournal lacks? Candidates: (a) navigation-compose
+library (navhost backstack) vs psyjournal's simpler conditional-
+composition navigation — if psyjournal uses state-driven conditional
+content rather than androidx.navigation, the wedge narrows to the
+navigation-component library specifically — STRONGEST hypothesis,
+unifies aisleron too; (b) combinedClickable vs clickable modifier
+machinery. NEXT: determine which navigation mechanism psyjournal uses
+(strings/classes scan for androidx.navigation in its dex) — if absent,
+the wedge scope is officially 'androidx.navigation backstack
+recomposition' and nexnote becomes the minimal repro.
