@@ -150,6 +150,8 @@ corpus or requiring redesign.
 | Block Buster | 🟢 | 557 | Full breakout lifecycle: Start launches live gameplay, ball physics breaks bricks (score climbs 12->47, yellow damage marks), then "You Lost" game-over dialog with New High Score 47 and Games won 0/2 — physics/scoring/state-machine verified. Caveat: paddle steering input unverified (game may be self-playing demo-style). Evidence: docs/app-screenshots/app-blockbuster-gameover-68a291ef4.png |
 | Monly | 🟢 | 558 | Finance tracker live: accounts/budgets/transactions render with persisted data (Account796, prior transaction 20/12), tapping add transaction creates a new row dated today (21/12/2026) — creation pipeline plus cross-session persistence verified. Evidence: docs/app-screenshots/app-monly-transaction-3c74d5c87.png |
 | Roll Some Dice | 🟢 | 559 | [roll](docs/app-screenshots/app-roll-some-dice-16a6a5cb5.png) tap re-rolls 2 dice with variance (6→7); 4-orientation table display updates |
+| Tomato Potato Clock | 🟢 | 560 | [running](docs/app-screenshots/app-tomato-potato-clock-16a6a5cb5.png) pomodoro clock face hand rotates in real time (frame-diff verified) |
+| Yes XOR No | 🟢 | 561 | [answer](docs/app-screenshots/app-yes-xor-no-16a6a5cb5.png) button tap computes and displays strict YES./NO. decision |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
