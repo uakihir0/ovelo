@@ -190,6 +190,7 @@ corpus or requiring redesign.
 | Jergas Colombia | 🟢 | 597 | [aguacate](docs/app-screenshots/app-jergascolombia-aguacate-f448586f6.png) Palabras dictionary list → tapping word expands inline definition accordion |
 | Udderance | 🟢 | 598 | [log](docs/app-screenshots/app-udderance-log-86ce5e04a.png) AAC speech app: typed hello world → Speak → timestamped utterance log entry, field reset |
 | Reddinator | 🟢 | 599 | [feed](docs/app-screenshots/app-reddinator-feed-2c0b07961.png) live reddit feed with images/votes, post→viewer→comments navigation chain; caveats: moustache template placeholders leak ({fa-refresh}), comments page blank |
+| Vitosha Decision Maker | 🟢 | 600 | ROLL tap randomly selects and highlights a decision sector (GO shown, teal fill + bold label) over the forest wheel — [evidence](docs/app-screenshots/app-vitosha-decision-maker-roll-30bd3a0d2.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
