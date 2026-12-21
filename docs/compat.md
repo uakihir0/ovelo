@@ -238,6 +238,7 @@ corpus or requiring redesign.
 | Duck.ai (DuckAssist) | 🟢 | 645 | live AI chat end-to-end — typing hi and asking produces a real GPT-6 Luna streaming reply (Hi! How can I help?) through the DuckDuckGo anonymizing proxy, with full chat UI (copy/share/download/vote) — [evidence](docs/app-screenshots/app-duckai-reply-c88e65829.png) |
 | Cookies Extractor | 🟡 | 646 | live network fetch of example.com rendered in-app with correct multilingual Unicode (English/Arabic RTL/Chinese/French/Russian paragraphs) — [evidence](docs/app-screenshots/app-cookiesextractor-example-5f8977f4e.png) interaction unverified |
 | OpenSetlist | 🟢 | 647 | Brazilian chord-sheet app — song list (Tom Jobim/Chico Buarque with keys) → full lyrics+chords detail view for Construcao with inline chord positions, auto-scroll and font controls, Bluetooth pedal icons — [evidence](docs/app-screenshots/app-opensetlist-chords-942156400.png) |
+| Swatch Beat Clock | 🟢 | 648 | Swatch Internet Time — the @969.beat display updates live (frame differs across 45s) — [evidence](docs/app-screenshots/app-swatchbeat-tick-1a66008c8.png) |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
