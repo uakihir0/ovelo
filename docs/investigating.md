@@ -66742,3 +66742,15 @@ AGENTS.md). Next probe: count actual interpreter entries into x() per
 tap (unbuffered counter), or bisect by tapping listener-based keys
 (overflow menu) after the stall. Rendering note: small backspace-icon
 artifacts appear overlaid on untapped keys — separate fidelity defect.
+
+cont.9914 — refinement of cont.9913: detailed result tracing proves the
+xml-onclick invocations for post-stall taps DO execute and complete —
+third tap invocation returns ok-some from call_virtual. Input dispatch
+and method entry are both innocent; the stall is inside x()'s own
+branching/state. Ranked suspects now: (a) a reentrancy-guard or
+dirty-flag field in the app whose reset path mis-executes in the dex
+interpreter (field-write corruption lanes), (b) the live result
+evaluator early-exiting the update path. Curious anomaly: the void
+method keyDigitPadMappingToDisplay completes as Ok(Some(..)) rather
+than Ok(None) through the host reentry path — potentially a benign
+wrapping artifact of the host arm, unverified either way.

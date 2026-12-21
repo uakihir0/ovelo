@@ -11057,7 +11057,7 @@ pub(crate) fn call(
                     if act != 0 {
                         let r = vm.call_virtual(act, &mname, &[V::Ref(this)]);
                         if crate::hotflags().touchdbg {
-                            eprintln!("[touchdbg] xml-onclick h{this} method={mname} act=h{act} result={}", if matches!(r, Ok(Some(_))) { "ok" } else { "FAIL" });
+                            eprintln!("[touchdbg] xml-onclick h{this} method={mname} act=h{act} result={}", match &r { Ok(Some(_)) => "ok-some".to_string(), Ok(None) => "ok-none".to_string(), Err(e) => format!("err {e:?}").chars().take(90).collect() });
                         }
                         fired = true;
                     }
