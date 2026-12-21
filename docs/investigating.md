@@ -67873,3 +67873,12 @@ This exonerates the timer/Handler machinery generically — the HIIT
 (com.atr.hiit) silent never-posted-work shape is an app-specific upstream
 failure (suspects: Service binding, TTS, or audio focus dependency in
 its timer setup chain), not a runtime-wide scheduling defect.
+
+## cont.9968 — quickdic download lane: 0-byte zips (DownloadManager suspect)
+
+de.reimardoeffinger.quickdic: tapping a dictionary download button
+starts a job (button flips to cancel-X — tap response verified) and a
+zip file appears in the app files dir, but it stays 0 bytes forever
+(EN-yue/EN-CS v007 zips). Prime suspect: app delegates to the system
+DownloadManager service which is stubbed/unimplemented in the runtime.
+Network itself works (bitac/weather radar HTTPS lanes verified).
