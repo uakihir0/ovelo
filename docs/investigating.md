@@ -67454,3 +67454,31 @@ verify: is there ANY path where a main-queue enqueue records worker?
 The smoking gun test: log attribution transitions for the navigate
 continuation's class in nexnote (filter dbg_class_of for navigation
 classes) and check for worker-attributed main-queue entries.
+
+cont.9945 — ROOT CAUSE CONFIRMED STRUCTURALLY: the obfuscated-dispatch
+interception IS the poison. Mechanism fully assembled: (1) the
+sig-shape arm at lib.rs ~15930 intercepts ANY method whose signature
+matches (L?;)Ljava/lang/Runnable;)V-shape in obfuscated apps and
+enqueues the continuation with runnable_main=FALSE (worker)
+unconditionally; (2) in unobfuscated apps the kotlinx Main dispatcher
+never hits this because HandlerContext (the real Main dispatcher
+implementation) dispatches by posting to the main Handler, whose
+interception enqueues main-attributed correctly — but the shape arm
+SHORT-CIRCUITS that dex logic before it runs, so in OBFUSCATED apps
+even Dispatchers.Main dispatches land worker-attributed; (3) worker-
+attributed continuations write compose snapshot state into the
+worker's ThreadLocal table — invisible to the main Recomposer —
+nexnote/voclet/aisleron/leftovers navigation wedge, and plausibly the
+opencalculator + F-Droid lanes since both are R8-obfuscated modern
+apps. THE FIX (implement next window): in the sig-shape arm, before
+enqueue_runnable(r, false), determine whether the receiver dispatcher
+is a Main-dispatcher — pragmatic heuristic: scan the receiver
+instance's field values (Obj::Instance fields, one level deep into
+wrapped delegates) for a Handler instance whose looper is the main
+looper (HandlerContext holds the handler as a field). If found —
+enqueue with true. ALSO audit: the `Lkotlinx/coroutines/` non-MainCoroutine
+arm just below it has the same structural short-circuit risk for
+dex-created handler-dispatchers even in unobfuscated apps. Test:
+nexnote Use-template navigation should finally fire; regression-test
+Room/worker lanes (worker attribution must remain for genuine IO
+dispatchers). Also check OVELO_ALLWORKER experiment flag interactions.
