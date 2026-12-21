@@ -6599,11 +6599,15 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 V::Ref(h) => class_desc_of(vm, h).unwrap_or_default(),
                 _ => String::new(),
             };
-            Some(Some(if let Some(inner) = d.strip_prefix('[') {
+            let ct_out = if let Some(inner) = d.strip_prefix('[') {
                 class_obj(vm, inner.to_string())
             } else {
                 V::Ref(0)
-            }))
+            };
+            if crate::dbg_flag("OVELO_REFDBG") {
+                eprintln!("[refdbg] getComponentType({d}) -> nonnull={}", matches!(ct_out, V::Ref(h) if h != 0));
+            }
+            Some(Some(ct_out))
         }
         // Identity-stable singleton: the JVM returns the SAME ClassLoader
         // object per class, and kotlin-reflect's moduleByClassLoader map
@@ -6897,6 +6901,9 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             // inherited-interface hierarchy. A dex class that merely has
             // an unrelated overload must throw rather than hand back a
             // mirror whose reflective properties describe nothing.
+            if crate::dbg_flag("OVELO_REFDBG") {
+                eprintln!("[refdbg] getMethod owner={owner} name={mname}");
+            }
             let params: Vec<String> = match args.get(2) {
                 Some(V::Ref(a)) => match vm.heap.get(*a) {
                     Some(Obj::Array { data, .. }) => data
@@ -6943,6 +6950,28 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 pseudo_set(vm, h, P_COMPONENT, cv);
                 if let Some(m) = exact {
                     pseudo_set(vm, h, P_METH, V::I64(m as i64));
+                } else if owner == "Ljava/lang/Class;" {
+                    // kotlin-reflect's Java16SealedRecordLoader probes these
+                    // Java-16 Class methods reflectively and then walks
+                    // `getReturnType().getComponentType()` on the minted
+                    // mirror. They are real JDK methods with fixed
+                    // signatures, but java.lang.Class has no dex metadata
+                    // here, so the mirror carries no method index and the
+                    // return-type lookup fell back to Object — making
+                    // getComponentType answer null and the dex chain die
+                    // with an NPE on the null receiver (opencalculator).
+                    // Seed the true JDK return types.
+                    let rt = match mname.as_str() {
+                        "isSealed" | "isRecord" | "isHidden" => Some("Z"),
+                        "getPermittedSubclasses" | "getRecordComponents" => {
+                            Some("[Ljava/lang/Class;")
+                        }
+                        _ => None,
+                    };
+                    if let Some(rt) = rt {
+                        let rtv = jstr(vm, rt);
+                        pseudo_set(vm, h, P_RETDESC, rtv);
+                    }
                 }
             }
             Some(Some(hv))
@@ -7418,11 +7447,15 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 V::Ref(h) => class_desc_of(vm, h).unwrap_or_default(),
                 _ => String::new(),
             };
-            Some(Some(if let Some(inner) = d.strip_prefix('[') {
+            let ct_out = if let Some(inner) = d.strip_prefix('[') {
                 class_obj(vm, inner.to_string())
             } else {
                 V::Ref(0)
-            }))
+            };
+            if crate::dbg_flag("OVELO_REFDBG") {
+                eprintln!("[refdbg] getComponentType({d}) -> nonnull={}", matches!(ct_out, V::Ref(h) if h != 0));
+            }
+            Some(Some(ct_out))
         }
         // arrayType() mints the array-of-this class object.
         "arrayType" => {
@@ -9214,12 +9247,17 @@ fn reflect_call(
         "getType" | "getReturnType" | "getGenericType" => {
             // Method mirror → declared return type; Field mirror (P_DATA
             // carries the field index) → declared field type.
+            let seeded = match pseudo_get(vm, h, P_RETDESC) {
+                Some(V::Ref(s)) => sv(vm, V::Ref(s)),
+                _ => None,
+            };
             let d = meth_idx(vm, h)
                 .and_then(|m| vm.method_return_desc(m))
                 .or_else(|| match pseudo_get(vm, h, P_DATA) {
                     Some(V::I64(f)) => vm.field_type_desc(f as crate::GIdx),
                     _ => None,
-                });
+                })
+                .or(seeded);
             Some(Some(class_obj(vm, d.unwrap_or_else(|| OBJ.into()))))
         }
         "getGenericReturnType" => {
@@ -10442,6 +10480,68 @@ mod reflection_resolution_tests {
         assert!(class_name_resolvable(&vm, "Ljava/lang/Object;"));
         assert!(class_name_resolvable(&vm, "Landroid/view/View;"));
         assert!(class_name_resolvable(&vm, "[I"));
+    }
+
+    #[test]
+    fn record_probe_mirror_chains_to_array_component_type() {
+        // kotlin-reflect's Java16SealedRecordLoader (obfuscated h1/b in
+        // opencalculator) walks `Class.getMethod("getRecordComponents")
+        //   .getReturnType().getComponentType()` — java.lang.Class has no
+        // dex metadata, so the mirror carries no method index and the
+        // return-type lookup must use the seeded JDK signature
+        // `[Ljava/lang/Class;`. Before the seed, the lookup fell back to
+        // Object, getComponentType answered null, and the dex chain died
+        // with an NPE on the null receiver in onResume.
+        let mut vm = one_class_vm();
+        let receiver = class_obj(&mut vm, "Ljava/lang/Class;".into());
+        let mname = jstr(&mut vm, "getRecordComponents");
+        let r = call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getMethod",
+            "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+            &[receiver, mname, V::Ref(0)],
+        )
+        .ok()
+        .flatten()
+        .flatten();
+        let mirror = match r {
+            Some(V::Ref(h)) => h,
+            other => panic!("getMethod returned {other:?}"),
+        };
+        let rt = call(
+            &mut vm,
+            "Ljava/lang/reflect/Method;",
+            "getReturnType",
+            "()Ljava/lang/Class;",
+            &[V::Ref(mirror)],
+        )
+        .ok()
+        .flatten()
+        .flatten();
+        let rtclass = match rt {
+            Some(V::Ref(h)) => h,
+            other => panic!("getReturnType returned {other:?}"),
+        };
+        assert_eq!(
+            class_desc_of(&vm, rtclass).as_deref(),
+            Some("[Ljava/lang/Class;"),
+            "record-probe mirror must carry the array return type"
+        );
+        let ct = call(
+            &mut vm,
+            "Ljava/lang/Class;",
+            "getComponentType",
+            "()Ljava/lang/Class;",
+            &[V::Ref(rtclass)],
+        )
+        .ok()
+        .flatten()
+        .flatten();
+        assert!(
+            matches!(ct, Some(V::Ref(h)) if h != 0),
+            "component type of Class[] must be non-null, got {ct:?}"
+        );
     }
 
     #[test]

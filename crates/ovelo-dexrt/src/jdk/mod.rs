@@ -66,6 +66,7 @@ pub const P_COMPONENT: u32 = u32::MAX - 5000;
 pub(crate) const P_CTOR: u32 = u32::MAX - 5017;
 /// Resolved `GIdx` of the method a `Method` mirror stands for.
 pub(crate) const P_METH: u32 = u32::MAX - 44;
+pub(crate) const P_RETDESC: u32 = u32::MAX - 5152;
 /// A `Drawable`'s cached `Paint` host (ShapeDrawable.getPaint).
 pub(crate) const P_PAINT: u32 = u32::MAX - 37;
 /// The `P_TARGET` pseudo key (ResolveInfo's `*Info` member, ...).
