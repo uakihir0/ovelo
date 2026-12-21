@@ -67508,3 +67508,41 @@ failure would be in our coroutine resume mechanics after all — the
 q=0 queue evidence supports this: nothing even dispatches). If they
 DO appear → snapshot observation propagation is the wedge. This one
 trace settles the fork.
+
+cont.9947 — BREAKTHROUGH EVIDENCE: long-press WORKS, tap DIES — the
+wedge is coroutine RESUMPTION in pointer-input processing. Hold probe
+on nexnote (continuous pulses): long-press at the card position fired
+the card's long-click handler — the app entered SELECTION MODE ('1
+selected' top bar, delete icon, card checkmarks) — a completely new UI
+state composed and rendered. This single capture exonerates: in-content
+gesture detection, click/lambda execution, state writes, snapshot
+propagation, recomposition, rendering — the ENTIRE downstream chain.
+What differs for tap: tap detection must process the DOWN event, then
+the pointer-input coroutine SUSPENDS awaiting the next event, and the
+click completes only when the UP event RESUMES it. Long-press needs no
+such resumption — it fires on the press-timeout path while still down.
+CONCLUSION: pointer-input coroutines never resume after their first
+suspension (or resume so late the gesture is dead). Also explains:
+bottom-nav taps 'working' early in boot (system still busy — resumes
+happen to land), checkbox/expansion clicks in voclet — hmm, those
+need up-processing too — UNLESS those fired through the same first-
+event synchronous path (their handlers may trigger on down/press).
+THE MECHANICAL QUESTION is now singular: why does a pointer-input
+coroutine suspended in awaitPointerEvent never resume when the next
+input event arrives? Input events DO enter dispatchTouchEvent (proven)
+— compose's input router must resume the awaiting continuation; that
+resumption is either never triggered (the router doesn't find/notify
+the waiter) or triggered but lost in the runtime's coroutine machinery.
+Given everything else is exonerated, the prime suspect is now the
+RUNTIME's suspend/resume implementation itself: specifically whether a
+dex coroutine that suspends inside a NON-dispatch context (the input
+dispatch is a direct dex invocation on the main pump stack, not a
+queued runnable!) can suspend AT ALL — the cont.6132 suspend-context
+violation note said the guard REFUSES suspension from foreign/native
+stacks! If the pointer-input coroutine's suspension attempt inside the
+input dispatch is REFUSED (or degraded), the await is broken exactly as
+observed. NEXT: find the suspend guard (suspend-context violation,
+cont.6132) and check what happens when a dex coroutine suspends during
+a direct dispatchTouchEvent invocation — the fix is likely to make
+input dispatch itself a proper suspendable activation or to defer
+input delivery into a queued main runnable so suspension is legal.
