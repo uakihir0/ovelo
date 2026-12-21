@@ -67037,3 +67037,27 @@ don't, with TRACE_THROW on both, and DIFF the throw inventories — the
 causal exception is the one present only in failing boots. Without
 that diff the throw inventory is noise. The A0/a instrumentation
 stays in-tree (gated to that one class) as a permanent probe asset.
+
+cont.9927 — DIFF PROTOCOL FIRST RESULT (discriminators identified):
+a WORKING boot (9 digits landed, ASCII-verified multi-digit display)
+shows ZERO A0/a constructor exceptions and zero kotlin-reflect CNFEs —
+only 5 benign throws. The failing boot had both. So the exceptions DO
+discriminate, but direction of causality unresolved: they may be the
+fallback chain firing AFTER the real failure (symptom), not the cause.
+Also established: the apk does NOT ship kotlin-reflect's implementation
+(ReflectionFactoryImpl appears once as a probe string only, no type
+descriptor) — so the CNFE is expected on real Android too and likely
+benign; its absence in working boots is probably clinit-ordering
+variance, thin evidence. The nondeterministic display-update wedge
+itself remains the open target: input chain proven fully working in
+failing boots too, so the failure is inside the app's expression-flow
+pipeline — next window should diff INSTRUMENTED boots: enable METHDBG
+filtered to the display-binding methods (the x() chain) in both a
+working and failing boot (rerun rel9 until each outcome is caught) and
+find where the chain diverges. The nondeterminism itself is the
+strongest clue remaining — suspect coroutine dispatch ordering at
+startup: the calculation pipeline may subscribe to the expression
+flow on a dispatcher whose worker sometimes hasn't started when the
+first digit events arrive — events then land in a pipeline with no
+collector. If so this is the SAME dispatcher-timing family as the
+F-Droid lane and the fix may be shared.
