@@ -184,6 +184,7 @@ corpus or requiring redesign.
 | Deine Rechte im Kanton Bern | 🟢 | 591 | [strafverfahren](docs/app-screenshots/app-deinerechte-strafverfahren-805a3f981.png) drawer chapter list → Strafverfahren chapter full legal text |
 | Voyager (vger) | 🟢 | 592 | [post](docs/app-screenshots/app-voyager-post-595b7491a.png) live Lemmy feed with images/votes, tapping post opens detail view with comment count |
 | Plunge Tracker | 🟢 | 593 | [countdown](docs/app-screenshots/app-plungetracker-countdown-6b77cce20.png) health-warning accept → pixel-art timer setup → START counts down with progress bar and GET IN THE WATER phase (webview timer alive here) |
+| Datum (freemaps) | 🟢 | 594 | [berlin](docs/app-screenshots/app-datum-berlin-88fa9ea36.png) live topo/trail map tiles + compass ribbon calibration sheet + geocode search Berlin→street-level map navigation |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |
