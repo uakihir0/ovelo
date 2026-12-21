@@ -177,6 +177,7 @@ corpus or requiring redesign.
 | OpenEar | 🟡 | 584 | [scaledeg](docs/app-screenshots/app-openear-scaledeg-b6e10d298.png) menu→exercise instructions navigation works; Got It entry button dead (webview click lane) |
 | Backlog Tracker | 🟢 | 585 | [zelda](docs/app-screenshots/app-backlogtracker-zelda-2a0ca271c.png) 3-step coach tour advances, custom list editor, item creation (Zelda) with tracker name auto-derive |
 | LocalCrop | 🟡 | 586 | [filters](docs/app-screenshots/app-localcrop-filters-2f9ecbb0d.png) live map tiles render, welcome sheet dismisses, FILTERS panel full UI; listings data flow unverified (search/geolocation dead-end) |
+| Rosary | 🟢 | 587 | [annunciation](docs/app-screenshots/app-rosary-annunciation-264040054.png) cordova app boots past loadUrl timeout — mystery meditation text over artwork, mystery/decade/language selectors |
 | Fossify Keyboard | `org.fossify.keyboard` | 🟢 | Settings/onboarding UI renders. The Android IME itself is not usable as a host keyboard. |
 | Fossify Phone | `org.fossify.phone` | 🟢 | Real initial UI renders: toolbar actions, empty contacts state, permission dialogs, and bottom tabs. |
 | Mod DH Keyboard | `io.github.colemakmods.mod_dh` | 🟡 | Lifecycle and some instruction UI render, but layout is partly obscured; IME use is outside the current host integration. |

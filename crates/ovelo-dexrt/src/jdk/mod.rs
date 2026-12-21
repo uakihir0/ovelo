@@ -5397,11 +5397,6 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
                     Some(V::I32(m)) => (m as i64).max(0),
                     _ => 0,
                 };
-                let slice = if timeout_ms == 0 {
-                    10
-                } else {
-                    timeout_ms.clamp(1, 10)
-                };
                 let target = match args[0] {
                     V::Ref(h) => h,
                     _ => 0,
@@ -5422,34 +5417,76 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
                 } else {
                     0
                 };
-                // A stackful worker can keep its Java frame intact and
-                // re-check the monitor after a short cooperative sleep.
-                // Spurious wakeups are legal for Object.wait; periodic
-                // ones also let the host frame loop render and notify
-                // render/condition locks instead of deadlocking the VM.
-                if vm.cur_thread != vm.main_thread_h
-                    && crate::jdk::suspend_worker_until(vm, now_ms().saturating_add(slice) as u64)
-                {
-                    if released > 0 {
-                        monitor_reacquire_after_wait(vm, target, released)?;
-                    }
-                    return Ok(Some(None));
-                }
-                let deadline = now_ms().saturating_add(slice) as u64;
-                while (now_ms() as u64) < deadline {
+                // Java semantics: a bounded wait must not return before
+                // its timeout unless the monitor is notified. Slicing
+                // the wait into 10ms wake-and-return units is legal
+                // (spurious wakeups) but breaks single-shot watchdogs
+                // that wait the full timeout once and then check — the
+                // cordova loadUrl TIMEOUT ERROR fired ~10ms after
+                // loadUrl because wait(20000) returned after one slice
+                // with the page still loading (org.example.rosary and
+                // the whole cordova file:///android_asset family).
+                // Loop slices inside the wait until the monitor
+                // generation moves or the FULL timeout expires. Infinite
+                // waits keep the legacy single-slice return so callers
+                // that re-check untracked conditions still interleave.
+                let full_deadline = if timeout_ms == 0 {
+                    0
+                } else {
+                    now_ms().saturating_add(timeout_ms) as u64
+                };
+                loop {
                     if target != 0
                         && i64v(pseudo_get(vm, target, P_MONITOR_GEN).unwrap_or(V::I64(0)))
                             != start_gen
                     {
                         break;
                     }
-                    let remain = deadline.saturating_sub(now_ms() as u64);
-                    match vm.park_drain_within(remain.min(5)) {
-                        Ok(()) => {}
-                        Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
-                            std::thread::sleep(std::time::Duration::from_millis(1));
+                    if full_deadline != 0 && (now_ms() as u64) >= full_deadline {
+                        break;
+                    }
+                    let slice: i64 = if timeout_ms == 0 {
+                        10
+                    } else {
+                        let remain = full_deadline.saturating_sub(now_ms() as u64);
+                        remain.min(10) as i64
+                    };
+                    if slice <= 0 {
+                        break;
+                    }
+                    // A stackful worker can keep its Java frame intact
+                    // and re-check the monitor after a short cooperative
+                    // sleep.
+                    if vm.cur_thread != vm.main_thread_h
+                        && crate::jdk::suspend_worker_until(
+                            vm,
+                            now_ms().saturating_add(slice) as u64,
+                        )
+                    {
+                        if timeout_ms == 0 {
+                            break;
                         }
-                        Err(e) => return Err(e),
+                        continue;
+                    }
+                    let deadline = now_ms().saturating_add(slice) as u64;
+                    while (now_ms() as u64) < deadline {
+                        if target != 0
+                            && i64v(pseudo_get(vm, target, P_MONITOR_GEN).unwrap_or(V::I64(0)))
+                                != start_gen
+                        {
+                            break;
+                        }
+                        let remain = deadline.saturating_sub(now_ms() as u64);
+                        match vm.park_drain_within(remain.min(5)) {
+                            Ok(()) => {}
+                            Err(crate::E::Vm(e)) if e.cause().starts_with("ovelo.park") => {
+                                std::thread::sleep(std::time::Duration::from_millis(1));
+                            }
+                            Err(e) => return Err(e),
+                        }
+                    }
+                    if timeout_ms == 0 {
+                        break;
                     }
                 }
                 if released > 0 {
