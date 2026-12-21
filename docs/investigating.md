@@ -66978,3 +66978,19 @@ controller's current-backstack lookup fail after the dialog destination
 pops?), and diff against the leftovers recomposition path that works.
 Affected surface: every Navigation-component app — nexnote counted as
 the wedge exemplar; scorehub/aisleron likely share it.
+
+cont.9924 — voclet corroborates the shared compose-navigation lane:
+with correct delta timing BOTH taps resolve and land (Sample Wordlist
+at (87,185) — checkbox checks, practice section expands; Flashcard
+flip card at (252,521) — dead center on the card) yet no navigation to
+the practice session occurs. Same shape as nexnote's template tap:
+compose click delivery works, the visual state responds, but the
+nav-component navigation never fires. TWO apps now confirmed with
+correct scripts — the shared lane is genuine and high-value (every
+Navigation-component compose app). NOTE the contrast evidence holds:
+leftovers onboarding advances are recomposition-in-place, not
+navigation. NEXT: find how nav-component navigate() is implemented in
+dex — the NavController navigate call chain — and instrument whether
+the call fires at all vs fires-and-is-dropped. A cheap first probe:
+TRACE_THROW during the voclet card tap filtered to the window right
+after the up event.
