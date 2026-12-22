@@ -2375,3 +2375,8 @@ org.studip.unofficial_app negative minimal-content university-login-dependent
 jwtc.android.chess COUNTED-506 full-chess-pipeline e4-engine-replies-h5
 net.stuckless.wishday partial quick-add-bottomsheet-opens compose-form-input-unverified
 com.xenris.liquidwarsos COUNTED-507-yellow engine-completes-matches mid-game-render-unverified
+nl.marcel.peakping negative renders-beautifully gps-dependent structural
+com.samarthdesai.repeatme negative blank
+com.sidhant.dailycrossword negative blank
+net.moonbaseone.kinetic.link negative blank kinetic-scroll-physics-demo
+de.markusfisch.android.pielauncher negative no-window launcher-dependent structural
