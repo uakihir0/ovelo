@@ -69389,3 +69389,21 @@ legacy direct EditText (billthefarmer family). The failure is specific
 to action-view search expansion and some FAB-creation nav lanes
 (tasks.org FAB hit-test confirmed at logical 152,724,208,780 — taps at
 the exact center do not open creation; separate nav/fragment lane).
+
+## cont.10039 — expansion stub pass-through landed (f25110375); SearchView still absent
+
+Committed: expand/collapseActionView stub now passes through to dex
+implementations (3689+1 tests green). Verified alone insufficient:
+klingonassistant still shows zero SearchView nodes after the tap. Open
+hypotheses, cheapest first: (1) the menu item's actionViewClass lookup
+fails silently (namespace or inflation-arm miss) so no SearchView is
+ever minted — verify by tracing menu_attr/try_construct_view for the
+search item; (2) R8-renamed MenuItemImpl means has_dex_virtual misses
+even when expansion logic exists; (3) expansion runs but the expanded
+action-view attach into the host-rendered actionbar never happens
+(host actionbar lane owns layout, dex expansion expects appcompat's
+own ActionMenuView relayout). Next: dump the app's menu xml and check
+which SearchView class it names + whether try_construct_view succeeds
+for it. Also open: tasks.org FAB hit-test nav lane, compose LazyColumn
+content rasterization lane, NetworkCallback lane, and the remaining
+~30 structural-heavy unprobed pool items.
