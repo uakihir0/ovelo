@@ -669,6 +669,7 @@ much new work they imply.
 | FitTrack | 🟡 | 507 | Capacitor/Ionic workout tracker — WebView SPA renders pixel-accurately (welcome screen, cards, bottom nav); tap input forwards into the web page and navigated Home→Workouts (Templates/History cards rendered). First counted app on the fixed WebView-input lane. Caveat: fine coordinate precision unverified. Evidence: docs/app-screenshots/app-fittrack-webviewinput.png |
 | Thud | 🟡 | 508 | RSS reader (Capacitor) — pixel-clean home screen (illustration, typography, bottom nav), tap on Explore feeds navigates to Discover screen with search bar and Trending skeleton loaders (async fetch pipeline live). Caveats: feed content population not confirmed, input coordinates inside page approximate. Evidence: docs/app-screenshots/app-thud-9b03f442a.png |
 | BookStash | 🟢 | 509 | AO3 fanfic tracker (Capacitor) — pixel-clean dark UI: Library tabs with counts, bottom-nav tap navigates to Discover (Later card, TRACKED/AO3 tabs, Track-a-tag CTA, followed-languages section) with correct tab highlight. Evidence: docs/app-screenshots/app-bookstash-ad80f7b08.png |
+| Count For Me | 🟢 | 510 | Interval timer (Capacitor) — pixel-clean phase config (presets/mode/time fields) with correctly computed summary (10:00 · 10 cycles · 1 round), webclick START fires the real timer: READY prepare countdown, TOTAL display, STOP/PAUSE controls materialize. Evidence: docs/app-screenshots/app-countforme-af6791767.png |
 
 ## Methodology
 
