@@ -664,6 +664,7 @@ much new work they imply.
 | Godot | 🟡 | Lifecycle can complete, but engine `.so`/GL integration is incomplete. |
 | Unity | 🔴 | Requires substantial native engine `.so` JNI plus real GL surface behavior. |
 | Bodhi Timer | 🟢 | 504 | meditation timer full loop: pause/play state machine responds to taps, countdown ticks real-time (2:00 → 1:54 → 1:50 verified across probe deltas) — owner-drawn digits and play triangle render correctly. Caveat: top-right action icons render as tofu boxes (icon-font glyph gap). Evidence: docs/app-screenshots/app-bodhitimer-b39bb5d0f.png |
+| Dart Checker | 🟡 | 505 | setup screen (dartboard art, toggles, dropdowns) → START → X01 scoring fully verified: dart inputs produce correct arithmetic (301−75=226 remaining, Ø 75 average, 3-dart count), large round-total display. Caveats: keypad columns horizontally clipped (right TRIPLE column cut off, some numbers unreachable), setup-screen toggle labels overlap. Evidence: docs/app-screenshots/app-dartchecker-16d3ddfb2.png |
 
 ## Methodology
 
