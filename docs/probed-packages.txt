@@ -2351,3 +2351,12 @@ io.github.wandomium.viewcarousel negative library-demo-layout-broken
 com.julij.arsovreme COUNTED-504 live-weather-ljubljana-fresh-each-boot webview-tab-tap-unresponsive
 com.stealthcotper.networktools partial renders-ip-prefilled ping-no-output icmp-unsupported
 info.altimeter.variometer negative no-window sensor-dependent
+com.streamplayer.app partial play-to-connecting-state-machine stream-never-connects network-or-dead-url
+org.eehouse.android.xw4 partial game-creation-works building-game-summary-stuck board-never-opens
+dev.pocketfoundry negative xz-decoder-fails wraps-linux-factorio-binary structural
+com.astrostrike.game negative godot-engine-init-fails native-gl-lane
+com.librespan negative matrix-client-no-content needs-account-login structural
+com.sidhant.mistycube negative blank-white-window rubiks-game-gl-lane
+org.glucosio.android negative no-window
+com.skj.money.swield.expense.tracker.foss negative blank-or-no-window
+cat.mvmike.minimalcalendarwidget negative widget-only structural
