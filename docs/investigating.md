@@ -69086,3 +69086,27 @@ P_ATTRS handle class and whether attrset_value(attrset,"layout_height")
 returns anything — one probe settles (a) vs (b). If (a): find the row
 materialization path and route it through build_tree. If (b): fix the
 attrs object lookup fidelity.
+
+## cont.10027 — hypothesis (a) CONFIRMED: adapter rows never pass through inflate_call/build_tree at all
+
+VIEWDBG evidence: the entire boot shows only 8 inflate_call invocations
+— one framework layout 0x1090008 ("no layout" — android.R system res),
+two app layouts inflated with Ref(0) parent — and ZERO repetitive
+inflation of any row layout. If dex fill drove createViewHolder→
+onCreateViewHolder→LayoutInflater.inflate for rows, ~2000 inflate_calls
+of the row layout would appear. They are absent: rows materialize
+through a HOST shortcut path (the adapter-row materialization logic —
+the PR #161 family that partially landed in main), bypassing build_tree,
+so no P_ATTRS stamping, no attrs-aware lp synthesis, zero dims.
+
+THE FIX is now concrete: the host adapter-row materialization path must
+route row creation through the same inflate machinery (or minimally
+stamp P_ATTRS + synthesize lp from the row XML root attrs). FIND IT:
+grep for the materialization entry — likely where adapter itemCount /
+getView/onCreateViewHolder is invoked host-side for ListView/RecyclerView
+bridging (view.rs attach paths or the adapter arms). Once rows inflate
+through build_tree with the real parent passed, the dex attrs-variant
+fires, RecyclerView$q ctor chain reaches lp_ctor, width/height parse,
+specs nonzero, fill terminates — the entire lane family should light up.
+Verification loop after fix: unicodepad rows nonzero frames in dumpview;
+smartpack package list populates; keepass recents list materializes.
