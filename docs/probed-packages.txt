@@ -2266,3 +2266,7 @@ me.lucky.duress unchecked
 com.srkovnar.legacyphotoframe unchecked
 dev.cosmoslab.boxbreathing COUNTED-494 start-statemachine-live-countdown
 space.subread.dictionary saf-import-dependent help-renders
+io.github.xtratter.appshelf COUNTED-495 enumeration-2156-panel-navigation
+de.dosse.clock31 no-window
+de.sorunome.unifiednlp.trains no-window
+com.igormaznitsa.piratedice spinner-renders unchecked
