@@ -696,6 +696,7 @@ much new work they imply.
 | yatoo | 🟢 | 534 | Todo app — persisted task with tag survives reboot, checkbox tap completes exactly (strikethrough + check). Evidence: docs/app-screenshots/app-yatoo-9812613b4.png |
 | RadioScout | 🟢 | 535 | Internet radio browser — live radio-browser data (70.1K stations), station detail sheet exact: votes/clicks/trend, genres, Checked-online dated today, mini-player present. Evidence: docs/app-screenshots/app-radioscout-862f92c96.png |
 | Chogan | 🟢 | 536 | 109-game collection — Sudoku verified end-to-end: tutorial modal dismisses, live timer ticks, difficulty tabs, digit pad with exact remaining counts, Notes/Undo/Hint actions. Evidence: docs/app-screenshots/app-chogan-e3c00b0b7.png |
+| PlungeTracker | 🟢 | 537 | Cold-plunge timer — START fires exactly: countdown ticks (03:00→02:59), START swaps to STOP, total counter appears, pixel-art UI clean. Evidence: docs/app-screenshots/app-plungetracker-565bc753b.png |
 
 ## Methodology
 
