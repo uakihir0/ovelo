@@ -674,6 +674,7 @@ much new work they imply.
 | StudyDesk | 🟢 | 512 | Study planner (hybrid) — pixel-clean serif UI with correct current date; Physics progress counter increments exactly +1 per tap (3→6 pages across three clicks), bottom nav Study/Plan/Grades/Timer. Evidence: docs/app-screenshots/app-studydesk-811315fba.png |
 | Blackbox | 🟢 | 513 | AES-256 secrets vault (hybrid) — numpad PIN entry (4 digits) completes and unlocks the vault: home renders with feature cards (Secrets/Journal/Auth/Privacy), working toggles (Clipboard ON), 6-tab bottom nav. Evidence: docs/app-screenshots/app-blackbox-325b700f1.png |
 | Open Secret Santa | 🟢 | 514 | Gift-exchange organizer (hybrid) — onboarding → Create form navigation; crypto random seed auto-generates per boot; Generate click fires real HTML5 constraint validation (native "Fill out this field" bubble on the empty textarea). webfill filled the 4-participant textarea, validation passed, and generation produced per-participant assignment links (Alice/Bob visible) plus admin link — core feature verified end-to-end. Evidence: docs/app-screenshots/app-secretsanta-generated.png |
+| Calyx | 🟡 | 515 | Garden/environment tracker (hybrid) — pixel-perfect dark dashboard (correct today highlight), tab navigation, Add Plant modal with backdrop; webfill drives React controlled inputs correctly (prototype-setter fix) — name filled, validation chain advances correctly to next required field. Caveat: full create flow unverified (needs environment created first). Evidence: docs/app-screenshots/app-calyx-80750ea92.png |
 
 ## Methodology
 

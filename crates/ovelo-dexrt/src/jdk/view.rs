@@ -3473,7 +3473,7 @@ pub(crate) fn web_fill_text(vm: &mut Vm, needle: &str, text: &str) -> bool {
     js.push_str(&n);
     js.push_str("',val='");
     js.push_str(&t);
-    js.push_str("';var inputs=document.querySelectorAll('input,textarea');var best=null;for(var i=0;i<inputs.length;i++){var el=inputs[i];var cand=[el.placeholder||'',el.getAttribute('aria-label')||'',el.name||'',el.id||''];if(el.labels&&el.labels.length){for(var j=0;j<el.labels.length;j++)cand.push(el.labels[j].innerText||'')}for(var k=0;k<cand.length;k++){if(cand[k].toLowerCase().indexOf(needle)>=0&&needle.length>0){best=el;break}}if(best)break}if(!best&&inputs.length>0)best=inputs[0];if(best){best.focus();best.value=val;best.dispatchEvent(new Event('input',{bubbles:true}));best.dispatchEvent(new Event('change',{bubbles:true}))}void 0})()");
+    js.push_str("';var inputs=document.querySelectorAll('input,textarea');var best=null;for(var i=0;i<inputs.length;i++){var el=inputs[i];var cand=[el.placeholder||'',el.getAttribute('aria-label')||'',el.name||'',el.id||''];if(el.labels&&el.labels.length){for(var j=0;j<el.labels.length;j++)cand.push(el.labels[j].innerText||'')}for(var k=0;k<cand.length;k++){if(cand[k].toLowerCase().indexOf(needle)>=0&&needle.length>0){best=el;break}}if(best)break}if(!best&&inputs.length>0)best=inputs[0];if(best){best.focus();var proto=best instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;var setter=Object.getOwnPropertyDescriptor(proto,'value').set;setter.call(best,val);best.dispatchEvent(new Event('input',{bubbles:true}));best.dispatchEvent(new Event('change',{bubbles:true}))}void 0})()");
     for wv in wvs {
         vm.webview_requests.push((wv, js.clone(), None));
     }
