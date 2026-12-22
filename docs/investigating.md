@@ -69612,3 +69612,24 @@ Decisive evidence chain:
    execute (toolbar relayouts, items hide, back arrow appears) when
    items are correctly tapped — no evidence of a general expansion
    defect remains.
+
+## cont.10050 — FOCUS-RETARGET LANE RESOLVED: it was a probe coordinate artifact
+
+Decisive EP Mobile experiment: computed absolute positions of the two
+BMI TextInputEditText fields by composing the viewdump parent-relative
+frames (field1 center logical (122,132), field2 (123,248)), tapped each
+and typed distinct values — field1 correctly holds "70", field2 "180".
+FOCUS RETARGETING WORKS. The cont.10040 lane never existed: earlier
+taps used capture-derived coordinates that missed the fields entirely.
+CRITICAL COROLLARY: every prior "input dead / tap unresponsive" verdict
+derived from capture-coordinate taps is suspect — input-negative apps
+must be re-probed with frames composed from dumpview (frames are
+RELATIVE TO PARENT in the dump — compose down the ancestor chain).
+EP Mobile full verification: typing both fields then CALCULATE rendered
+"BMI = 1.5 kg/m²" + "Underweight (Severe)" — CORRECT for the default
+imperial units (703*70/180^2 = 1.52): the calculation pipeline including
+unit-aware logic is exact. NOTE compat.md row 533 duplicates row 143
+(EP Mobile was already counted 🟢 for QTc) — ledger hygiene: a name
+scan shows ~19 duplicated rows (re-verifications double-counted) and
+514 parsed rows vs headline count 538; the count is inflated by
+duplicates/misformat and needs an audit pass.
