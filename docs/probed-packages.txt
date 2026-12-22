@@ -2732,3 +2732,7 @@ app.vger.voyager positive counted-521 post-detail-comments-live
 com.in.my.district negative structural-server-unreachable
 com.github.samotari.paynoway negative splash-only
 com.tunefriend.app negative server-dependent subsonic-credentials-needed
+com.mooneva.app negative input-delivered-but-page-unresponsive app-specific
+io.cardijey.schulrechner negative boot-blank-light
+com.foxdebug.acode negative boot-dark-blank
+de.codecivil.habsgleich boot-splash-only unverified
