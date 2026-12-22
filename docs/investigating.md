@@ -68112,3 +68112,18 @@ in-content wedge lane instead. com.daemon.ssh: the app's sshd reports "Server ac
 172.16.255.2" and 172.16.255.2 exists as a host-side point-to-point interface address, but no
 listener is reachable on either 127.0.0.1:8022 or 172.16.255.2:8022 — same server-socket lane as
 lightweight webserver (bind/connect accepted at kernel level, accept path never runs).
+
+cont.9987 — text-input per-app failure narrowed with OVELO_KEYDBG evidence.
+uhabits Create-habit Name field and exercisereminders Create-Exercise name field both fail to
+accept typed text, but keydbg shows the delivery chain is HEALTHY deep into the runtime:
+host keys arrive (`host a0 code29 u97`), the scan finds a focused edit every time
+(`focused_edit=Some(h)`) and the scan roots DO contain edit views (uhabits root edits=5,
+exercisereminders dialog root edits=2), keys are dispatched into roots and even reach
+`dispatch h… NestedScrollView`. Yet no visible text appears. This rules out focus-chain and
+key-routing explanations and narrows the defect to one of: (a) insertion lands in the wrong
+edit of several in the tree (focus pinned to a hidden/shadow edit), (b) insertion into P_TEXT
+happens but the appcompat/material subclass renders text through a dex-side path that never
+observes pseudo P_TEXT writes, or (c) the view never invalidates/re-renders after the pseudo
+write. Next step when this lane is picked up: log P_TEXT before/after insertion in the
+action==0 branch and dump which edit of the tree h<focused> actually is (bounds/visibility/
+hint) to discriminate (a) from (b/c).
