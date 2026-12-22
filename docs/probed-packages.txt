@@ -2591,3 +2591,10 @@ info.zamojski.soft.towercollector negative gps-structural renders-empty-state
 com.stoutner.privacycell negative content-collapse black-boxes
 de.grobox.appbundlereporter negative trivial correct-empty-state-only
 com.sdcardstoryteller negative black-dead
+me.blog.korn123.easydiary counted-526-yellow autosave-persistence-verified content-field-frame-collapsed
+io.github.pastthepixels.freepaint negative no-window
+name.boyle.chris.sgtpuzzles negative no-window-visible
+io.github.dergenaue.brownianparticles negative livewallpaper-structural
+jl.musicalnotes negative blank
+io.github.jtrv.quickword negative dictionary-download-dependent
+io.github.mgdx.potable partial onboarding-renders network-data-dependent
