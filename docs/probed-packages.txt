@@ -2272,7 +2272,7 @@ de.sorunome.unifiednlp.trains no-window
 com.igormaznitsa.piratedice spinner-renders unchecked
 io.gitlab.pycpim.marxist blank
 com.orpheusdroid.sqliteviewer blank-empty
-com.oneimpossiblethingatatime.minimalprimitives webview-menu-renders navigation-works akari-content-dead
+com.oneimpossiblethingatatime.minimalprimitives COUNTED-508-yellow menu-to-slant-board-renders cell-interaction-unverified
 org.gateshipone.odyssey unchecked
 de.toshsoft.tsvnc vnc-server-dependent
 eu.opencloud.android account-dependent
