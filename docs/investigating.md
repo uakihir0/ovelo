@@ -68481,3 +68481,45 @@ trace: cur=1 ts=1), collapsing wrap_content rows app-wide. LunaTracker's
 rows now measure real heights (68/140/238px) and render. Lesson
 recorded: decode-table changes must be anchored against real arsc data
 words BEFORE commit — the dimscan example now exists for exactly this.
+
+cont.10001 — sqlite foreign-key default inversion; funktrainer import lane; adapter-row lane sharpens
+
+- **FK lane FIXED**: libsqlite3-sys compiles the bundled sqlite with
+  `-DSQLITE_DEFAULT_FOREIGN_KEYS=1`, so every fresh runtime connection
+  enforced foreign keys — the exact opposite of Android, where FK
+  enforcement is OFF until the app opts in via
+  setForeignKeyConstraintsEnabled. Apps that bulk-import reference data
+  in arbitrary order rely on the Android default: funktrainer's
+  defensive `PRAGMA foreign_keys=OFF` executes INSIDE the already-open
+  import transaction (log order: beginTransaction → pragma → BEGIN
+  TRANSACTION raw), where sqlite silently ignores pragma changes, so
+  the 32001-row question-catalog import died on constraint violations
+  real Android never raises. Fix: `PRAGMA foreign_keys = OFF` at
+  connection open (the one point guaranteed outside any transaction) +
+  setForeignKeyConstraintsEnabled implemented for real. 3689 tests pass.
+  Lesson: compile-time defaults of the bundled engine are part of the
+  Android emulation surface — check them when a lane smells like
+  "works on Android, impossible here".
+- After the fix funktrainer's import COMPLETES (32001 INSERTs, chapter
+  query `SELECT _id, name from topic WHERE version=?` returns rows=7 at
+  boot) yet the chapter ListView (frame=0,103,360,724, full size)
+  materializes nc=0 — adapter rows never generate despite the cursor
+  having data. No exceptions anywhere. This is the sharpest instance of
+  the adapter-row lane: a plain legacy ListView+CursorAdapter (TabHost
+  app) with proven data and zero row materialization, no crash. Same
+  family as trevin.todo invisible rows. Unlike RecyclerView apps (which
+  count fine), this path silently no-ops.
+- tapview-stall mechanism confirmed with inputdbg: `tapview "JUTRI" ->
+  None` re-arms forever and blocks every later script event including
+  dumpview. Additionally confirmed cause flavor: in WEBVIEW apps the
+  dex viewtree contains only the WebView node (verified for arsovreme —
+  zero native text nodes), so tapview can NEVER resolve in-webview
+  text. Raw coordinate taps DO forward into webviews (minimal
+  primitives: menu tap opened the Slant puzzle board — countable
+  navigation) — the webview tap lane is alive post-keyforwarding work,
+  but tapview is structurally blind there. Probe rule: webview apps
+  need coordinate taps, never tapview.
+- Chess (jwtc) proof detail worth remembering: board logical frame
+  comes straight from dumpview (`ChessBoardView frame=31,48,321,338`),
+  square = width/8 — coordinate taps for custom game views are fully
+  computable from dumpview without any capture-pixel conversion.
