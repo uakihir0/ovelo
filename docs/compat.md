@@ -560,6 +560,7 @@ order, not chronological order.
 | VibeCheck | 🟡 | 435 | mood picker opens w/ 5 emoji bubbles, selection ring moves on tap (FEELING FAB highlighted) — [evidence](docs/app-screenshots/app-vibecheck-419a7c9c5.png) mood entry does not persist to Timeline (compose save wedge) |
 | Min Time | 🟡 | 436 | presentation-timer setup — +/- steppers increment per-section minutes on colored bars (Introduction/Closing confirmed 0->1 min) — [evidence](docs/app-screenshots/app-mintime-b0bf0225b.png) countdown screen renders blank after play (content-collapse) |
 | sNotz | 🟢 | 437 | full note lifecycle — onboarding SKIP, FAB opens editor, typed text correct order, save icon appears, note persisted to list — [evidence](docs/app-screenshots/app-snotz-$82d9bf5e3.png) list card text renders near-invisible white-on-white (color defect) |
+| Easy Diary | 🟡 | 438 | New Entry opens diary creation form (Diary Symbol spinner, All-day checkbox, live date-time 2026-12-21 18:38:31), title text input works (ovdiary visible) — [evidence](docs/app-screenshots/app-easydiary-d5e73f056.png) form body renders black (dark rendering defect); real clicks dead, tapview required |
 ## Degraded host paths
 
 | Path | Status | Current note |
