@@ -2762,3 +2762,7 @@ io.krmanik.ankiimageocclusion negative media-import-dependent editor-renders
 org.darknetcrawler.mobile negative tor-daemon-dependent
 fr.ign.geoportail negative map-tiles-blank webgl-heavy-suspect
 com.concealnetwork.concealmobile negative page-load-fails shell-app
+ch.gassenarbeit.bern.your.rights unverified renders-perfectly menu-unresponsive
+net.vantulder.tessel negative boot-splash-stuck
+com.limecore.nexus negative loading-stuck
+luke.launcher negative boot-blank-light launcher-needs-system
