@@ -2520,7 +2520,7 @@ com.phyrexianarena.app blank-minimal
 com.pleaseinconvenienceme.pim needs-interaction-probe
 com.bald.uriah.baldphone negative pm-crosspackage-component-lane home-renders-live-clock input-fires-onclick-ok but Apps-activity-never-opens NameNotFoundExceptions-in-bg-scan
 com.roguetemple.hyperroid negative blank
-com.android.keepass negative saf-write-lane create-dialog-works text-input-accurate db-creation-phantom recents-persist-in-prefs but kdbx-bytes-never-written
+com.android.keepass counted-519-yellow creation-pipeline-verified valid-kdbx-written recents-listview-rows-never-materialize adapter-lane
 com.artifex.mupdf.mini.app negative blank
 com.rogeriodocarmo.morse negative minimal-render
 com.aefyr.sai.fdroid negative minimal-render
