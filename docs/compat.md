@@ -553,6 +553,7 @@ order, not chronological order.
 | AstroClock | 🟢 | 428 | astronomical clock — 24h star-chart dial with constellation lines, labeled planets (Mars/Jupiter), compass markers, correct date (22.12.2026) and realtime tick animation — [evidence](docs/app-screenshots/app-astroclock-9f9f17551.png) |
 | Chibe | 🟢 | 429 | onboarding skip + full preference-tree render + settings row toggles persist state (Dark theme OFF->ON) — [evidence](docs/app-screenshots/app-chibe-a76c052cc.png) |
 | Wasgeht | 🟢 | 430 | live Berlin event radar — city cloud navigates to real event listings with dates/venues/genres/thumbnails (25-31 Dez 2026), cookie consent dismissed — [evidence](docs/app-screenshots/app-wasgeht-c628b19c1.png) |
+| Clockwork | 🟢 | 431 | RFC 6238 TOTP — test key inserts, HMAC-SHA1 codes generate and rotate correctly (196619 -> 994989 matching next-code preview, 30s countdown ticks) — [evidence](docs/app-screenshots/app-clockwork-cf2f22bbe.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
