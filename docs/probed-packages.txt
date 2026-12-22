@@ -2758,3 +2758,6 @@ de.moroway.oc negative boot-window-failed
 ee.malt.diadem negative remote-server-unreachable shell-app
 site.aroy.phosphor negative camera-dependent
 app.subster negative server-dependent subsonic
+io.krmanik.ankiimageocclusion negative media-import-dependent editor-renders
+org.darknetcrawler.mobile negative tor-daemon-dependent
+fr.ign.geoportail negative map-tiles-blank webgl-heavy-suspect
