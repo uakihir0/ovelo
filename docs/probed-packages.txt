@@ -2686,3 +2686,7 @@ ir.remote.edifier.rc10e marginal remote-ui-renders ir-hardware-structural
 top.stevezmt.calsync marginal ui-renders notification-listener-structural
 com.nextcloud.client marginal unchecked sync-structural
 org.sosalerter.app marginal permissions-ui-renders emergency-sms-location-structural
+com.marktka.calculatorYou negative input-chain-ok-state-disconnect keypad-renders
+org.yuttadhammo.BodhiTimer negative boot-renders-timer-ui tofu-glyphs unverified
+de.niendo.ImapNotes3 negative boot-renders-appbar-fab imap-structural unverified
+com.vishnuraghav.EnRecipes negative boot-unverified

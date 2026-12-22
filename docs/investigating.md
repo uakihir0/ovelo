@@ -69859,3 +69859,30 @@ Next assault: dump lp dims of the active indicator view vs the item XML
 inflation lp generation drops fixed dp dims for these children.
 
 Next free: cont.10060
+
+## cont.10060 calculatorYou input-mutation disconnect — full input chain works, listeners run ok, state never reaches display
+
+New clean repro (com.marktka.calculatorYou, never before probed):
+boot renders a correct calculator keypad. Verified with TOUCHDBG:
+- ViewPager2 hit-testing correctly skips the offscreen adjacent page
+  (frame x=360..720 skipped as outside) and descends into the visible
+  page's keypad buttons — hit machinery healthy.
+- Every tap hits a button and `performClick` fires with a listener;
+  `onclick invoke result=ok` for ALL six taps — listeners execute
+  without exception.
+- YET the expression display never changes: the view tree still carries
+  the persisted/initial `32×√(987` after AC + digit taps. AC alone
+  should have cleared it — so the mutation genuinely never lands.
+
+Since the listener invocation itself completes, the prime suspect is
+instance identity: the kotlin lambdas mutate a state/viewmodel object
+that is not the instance the display observes (singleton duplication
+family) — or an upstream initialization silently no-ops. This is the
+cleanest known repro of input-works-but-state-disconnects, distinct
+from every input lane before (where taps or listeners failed).
+
+Also verified this window: BodhiTimer renders its timer UI (2:00 digits,
+icon-font glyphs tofu — honest caveat), ImapNotes3 renders appbar+FAB.
+Neither interaction-verified yet.
+
+Next free: cont.10061
