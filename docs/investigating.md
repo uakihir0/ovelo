@@ -68962,3 +68962,23 @@ Chain of proof now complete:
    R8-renamed RecyclerView$LayoutParams actually declares (it may extend
    a dex-copy of MarginLayoutParams-like class rather than the framework
    one — merged/shrunk hierarchy!).
+
+## cont.10023b — hierarchy intact: RecyclerView$q IS the renamed LayoutParams, extends the real framework MarginLayoutParams
+
+clsdbg settles the discriminator's first half: R8 renamed
+RecyclerView$LayoutParams to `Landroidx/recyclerview/widget/RecyclerView$q;`
+but it still `extends Landroid/view/ViewGroup$MarginLayoutParams;` — the
+genuine framework class, no merged copy. So the super-chain exists in
+dex and the '<init>' interception SHOULD fire when rows construct lp —
+yet LPDBG proves it never does. Remaining possibilities narrow to:
+(a) row lp objects are never constructed through the dex ctor at all —
+the host inflater fabricates/skips lp when materializing adapter rows
+(check how rows get their LayoutParams during host-driven inflation with
+attachToRoot=false — grep the inflation implementation for lp creation
+and whether it invokes dex generateLayoutParams); (b) R8 constructor
+merging reroutes the super call through a non-attrs overload
+((I)V/(II)V) which lp_ctor handles by a different branch that ignores
+attrs — the (II)V branch writes width/height only from constructor ARGS,
+so a merged chain passing literal zeros would produce exactly this
+defect — check RecyclerView$q.<init> disassembly for which super sig it
+invokes.
