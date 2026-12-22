@@ -69288,3 +69288,35 @@ virtual invoke bridge for this specific signature would produce exactly
 the all-zero pattern with everything else working — cheap to rule out:
 print raw args[1..5] for one row layout and compare to the dex-side
 computation trace).
+
+## cont.10035 — zero-frame lane ROOT FIXED: attrs-null lp synthesis (b404ceaa6)
+
+Decisive evidence chain closed. The copy-ctor instrumentation (lpdbg
+copyctor-src) showed 2004/2006 lp copy conversions reading sources with
+`nkeys=0` — the row placeholder lps were completely EMPTY objects, not
+merely zero-dim. Birth site: `layout_params()` in view.rs fed null attrs
+into the dex `generateLayoutParams(AttributeSet)` chain for
+programmatically-constructed rows. The dex RecyclerView$q ctor chain
+tolerates the null attrs (AOSP ViewGroup$LayoutParams ctor guards it),
+producing a fully-constructed but dimensionless lp object that the copy
+conversion then faithfully replicates — every row measured with zero
+specs and laid out at 0,0,0,0.
+
+AOSP truth: `ViewGroup.addViewInner` uses `generateDefaultLayoutParams`
+for lp-less programmatic children; `generateLayoutParams(AttributeSet)`
+is the INFLATION path only. Fix: when P_ATTRS is null, skip the attrs
+variant entirely (both the virtual call and the hierarchy-walk
+instantiate_with) and go straight to generateDefaultLayoutParams. Not an
+approximation — this is exactly what AOSP addView does.
+
+Verification: unicodepad now renders — action bar (Paste/Detail/Copy/
+Share), Recent/List tabs, "U+0000 Basic Latin" block header, scroll
+indicator at U+10DD. smartpack Installed Apps RV now materializes rows
+(h25302 frame 2,2,260,60 nc=3, previously nothing) though its own
+measurement is still degenerate (60px tall) — separate per-parent
+measure lane. Tests 3689+1 green. Residual unicodepad fidelity issues:
+toolbar text overlap, dark-row content not fully visible — honest
+caveats, not counted yet.
+
+Ledger note: the experimental default_lp substitution from cont.10030
+was subsumed by this proper fix; working tree committed clean.
