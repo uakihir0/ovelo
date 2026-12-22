@@ -68078,3 +68078,24 @@ cont.9984 — count audit + opencalculator compose-input wedge empirical confirm
   with a single tap — ideal trace target for the method-trace diff.
 - diaspora_android: pod list renders with scrolling, license overlay; not
   verified further.
+
+## cont.9985 — woheller69 vein blocked by VolleyError; audiometry/omweather probes
+
+- omweather: drawer navigation + Manage locations + add-location dialog + text
+  input (Tokyo) all work; tapping Add produces toast `com.android.volley.VolleyError`.
+  The whole woheller69 family (omweather/lavatories/spritpreise/solxpect/gpscockpit
+  share the codebase) uses Volley for network — the Volley lane is the single
+  blocker for ~10 apps in this vein. Native HTTP itself works elsewhere
+  (Network Tester 652 passes web/10K/100K; ECB-rate apps fetch live data), so
+  the failure is Volley-specific: prime suspect is worker-thread starvation
+  (Volley dispatches requests on a pool — if workers starve, requests time out
+  into VolleyError) rather than the HTTP implementation itself. Cross-reference
+  the server-socket accept lane and AI-worker lane — all three smell like the
+  same scheduler defect.
+- audiometry (hEARtest): main screen renders, CALIBRATION/INSTRUCTIONS buttons;
+  audio-output verification impossible visually — skipped.
+- Counted this window: 431 Clockwork TOTP, 432 Arity, 433 Photo Editor,
+  434 Can I Drive (BAC pipeline), 435 VibeCheck, 436 Min Time, 437 sNotz,
+  438 Easy Diary, 439 OpenSyncedLists. Random-batch hit rate declining;
+  counted.txt pkg-fragment dedupe imperfect (name mismatch: "easy diary"
+  vs pkg fragment "easydiary") — manual grep still required.
