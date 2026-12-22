@@ -69758,3 +69758,44 @@ retrofit-based apps — all perform exactly this annotation scan. Re-probes of
 known crashers queued.
 
 Next free: cont.10057
+
+## cont.10057 shiftcal rendering-blankness decoded — measure-spec corruption cycle inside CoordinatorLayout/LinearLayout weight chain
+
+**Symptom**: after START EXPLORING, view tree fully correct (106 views,
+all texts, root resolution correct — h8019 FitWindowsLinearLayout subtree)
+but pixels blank except lavender strip.
+
+**Decoded evidence chain** (measdbg + treedbg + viewdump):
+1. `ViewPager2 frame=(0,64,360,16777152)` — bottom is `0xFFFFC0`, the
+   24-bit mask echo of a NEGATIVE measurement (-64 & 0xFFFFFF).
+2. measdbg shows ViewPager2 receives height spec `0x7fffff80` — decode:
+   EXACTLY mode with size `0x3fffff80` = 2^30 - 128. This is EXACTLY the
+   AOSP MeasureSpec.makeMeasureSpec wrap of a NEGATIVE size: -128 as int
+   = `0xffffff80`, masked `& ~MODE_MASK` = `0x3fffff80`, | EXACTLY =
+   `0x7fffff80`. Bit-exact match — the dex is computing child sizes that
+   go negative.
+3. The negative originates because CoordinatorLayout itself receives
+   height spec `0x40000000` = **EXACTLY 0** — its parent LinearLayout
+   (correct full frame 0,0,360,780) measures it zero. Then dex math:
+   child height = 0 - appbar(~64) - insets = negative → wrapped.
+4. LinearLayout measuring a weight-child EXACTLY 0 means its weight-pass
+   remainder computed as zero — either the weight pass misreads lp
+   weights/totalLength, or a sibling/cyclic measurement already
+   poisoned the first pass (self-sustaining corruption cycle possible:
+   balloon -> remainder 0 -> negative specs -> balloon).
+5. Bottom-row calendar cells measure zero-width (`MaterialTextView
+   frame=(0,0,0,7)` family) — inside the blast radius, likely
+   downstream not cause.
+
+**NOT root-caused yet** — the first spark is unproven. Next assault:
+trace LinearLayout's dex weight pass inputs — lp weight values on the
+CoordinatorLayout child, mTotalLength arithmetic — verifying whether
+weight distribution or first-pass measurement corrupts first. The
+lavender strip views (`bg=0xffe8def8 a=0.00` MaterialShapeDrawable)
+are alpha-zero decoration, unrelated.
+
+**Family value**: CoordinatorLayout+AppBarLayout+ViewPager2 is THE
+standard modern Android shell — this lane likely covers a large share
+of material-apps that boot to blank/broken content.
+
+Next free: cont.10058
