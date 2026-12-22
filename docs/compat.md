@@ -543,6 +543,7 @@ order, not chronological order.
 | Libre Ipsum | 🟢 | 418 | lorem-ipsum generation with mode switching — Words tap regenerates paragraph text into single word — [evidence](docs/app-screenshots/app-libreipsum-e2593e1a9.png) |
 | 4PDA (forpdaplus) | 🟢 | 419 | live Russian forum client — network content loads with pagination (65/455), images render, multi-dialog chain (donation/city-picker/cookie) navigates — [evidence](docs/app-screenshots/app-forpda-52c1e2a83.png) some glyphs render as boxes (font coverage) |
 | TrovePass | 🟢 | 420 | full password derivation pipeline — site/login/master input clean, identicon visual hash renders, derived password reaches HOST clipboard via Copy (16 chars, pbpaste-verified), auto-clear countdown ticks — [evidence](docs/app-screenshots/app-trovepass-6db7f865f.png) |
+| Loop Habit Tracker | 🟡 | 421 | onboarding swipe navigation + habit-type picker + full create-form render + SAVE accepted (navigates back) — [evidence](docs/app-screenshots/app-uhabits-dd84380a3.png) habit rows never render in list (content-collapse); minor format-substitution concatenation |
 ## Degraded host paths
 
 | Path | Status | Current note |
