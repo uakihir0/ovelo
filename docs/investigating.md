@@ -69110,3 +69110,23 @@ fires, RecyclerView$q ctor chain reaches lp_ctor, width/height parse,
 specs nonzero, fill terminates — the entire lane family should light up.
 Verification loop after fix: unicodepad rows nonzero frames in dumpview;
 smartpack package list populates; keepass recents list materializes.
+
+## cont.10028 — no host holder-materialization exists; suspect the parser-taking inflate overloads or non-inflate row construction
+
+grep evidence: the runtime has NO onCreateViewHolder host materialization
+anywhere — rows cannot come from a host shortcut after all. Reconsider:
+rows DO carry correct bound content (emoji/category strings), so dex
+binding runs on structurally-real row views. Reconciling all evidence:
+rows must inflate through a path that IS build_tree-backed (hence real
+structure) yet somehow loses the attrs→lp chain — OR through one of the
+OTHER inflate overloads: the comment in inflate_call says "the
+parser-taking overloads aren't modeled yet and degrade to a bare view"
+— but bare views contradict the real structure, so more likely the rows
+DO inflate via inflate_call yet the boot-time viewdbg capture missed the
+repetitive row inflation because it happens LATE (after the 22s probe
+window? the load coroutine is slow — 3000+ hex parses — and viewdbg
+capture ended before the fill ran!). CHECK FIRST next window: re-probe
+with a longer window (40s+) and count inflate_calls again — if they
+appear, hypothesis (a) is dead and the attrs-null chain is inside
+build_tree after all (attrset_of lookup fidelity — hypothesis (b)).
+This ordering inversion is the cheapest decisive experiment available.
