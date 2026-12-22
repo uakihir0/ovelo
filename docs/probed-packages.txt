@@ -2709,3 +2709,4 @@ org.woheller69.PeakOrama negative dialog-dismisses-but-map-dependent
 com.iTrack.app positive counted-507 webview-input-lane-FIXED spa-navigation-verified
 com.rohitsuratekar.NCBSinfo negative renders-shuttle-schedule tap-no-navigation
 com.aerotoad.thud positive counted-508 webview-input spa-navigation-verified
+com.bookstash.app positive counted-509 webview-input navigation-verified
