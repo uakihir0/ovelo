@@ -2628,3 +2628,4 @@ moe.dic1911.autodnd negative blank dnd-system-structural
 godau.fynn.usagedirect marginal live-usage-data-renders single-app-only accuracy-unverifiable
 org.birthdayadapter positive tab-navigation+preferences-render counted-529 layout-overlap-caveat
 de.baumann.browser positive live-web-render+chrome counted-530 webview-tap-unverified
+de.monocles.browser positive live-web-render+chrome counted-531 webview-tap-unverified
