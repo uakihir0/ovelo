@@ -69716,3 +69716,45 @@ connection cannot otherwise reproduce real-Android behavior. This is
 the largest single family-level runtime target (Room/requery apps:
 sumatora, many modern apps). Diagnostics committed: error paths in
 execSQL/stmt.execute now print autocommit state under OVELO_TXDBG.
+
+## cont.10056 reflection-annotation lane FIXED — annotation mirrors tagged, shiftcal crash gone, rendering blank remains
+
+**Lane**: shiftcal (de.nulide.shiftcal) privacy-consent SAVE click handler
+crashed inside jackson-databind `AnnotatedMethodCollector$MethodBuilder.build`
+with `ClassCastException: check-cast Ldalvik/annotation/MethodParameters; ->
+Ljava/lang/annotation/Annotation;`.
+
+**Root cause**: `annotation_mirror` (lib.rs) mints annotation instances as
+plain host objects (`HostState::Map`) keyed by the annotation type descriptor.
+For dex-resident annotation types assignability to Annotation could be traced
+through the dex interface graph, but VM-internal system annotations
+(`dalvik.annotation.MethodParameters` etc.) have no class_def anywhere — the
+superchain walk dies immediately, so check-cast threw even though the object
+IS definitionally an annotation instance: a type occupying an annotation-set
+slot in the dex is an annotation interface by construction (dex spec).
+
+**Fix**: annotation mirrors are now tagged with pseudo key `P_IS_ANNOTATION`
+(u32::MAX - 38, collision-checked — MAX-16 was already P_DECOR) at mint time,
+and `is_instance`'s Host arm consults the tag for target
+`Ljava/lang/annotation/Annotation;`. Not an approximation: the tag is only
+set by annotation_mirror itself, whose inputs come exclusively from dex
+annotation sets.
+
+**Verification**: shiftcal probe — consent SAVE tap now completes the click
+handler with ZERO ClassCastException (was: immediate crash), the app advances
+to the main calendar view: viewdump materializes `January\t\t\t2026` month
+header plus bottom-nav Calendar/Stats/Settings rows, Note/Shift Block/Shift
+menu entries.
+
+**Honest caveat — NOT counted**: the window pixels stay essentially blank
+(lavender panel fragment left ~40%, rest empty) even though the view tree is
+fully materialized with correct text — a rendering-blankness lane distinct
+from the crash lane. View tree vs pixels diverge; fidelity standard unmet.
+The `January 2026` month is also suspicious against a Dec-22 host clock
+(possibly correct next-month default, unverified). Rendering lane deferred.
+
+**Family impact**: jackson-databind reflection users, ORM apps (uhabits),
+retrofit-based apps — all perform exactly this annotation scan. Re-probes of
+known crashers queued.
+
+Next free: cont.10057

@@ -781,6 +781,12 @@ type MethodSigRc = std::rc::Rc<(String, String, String)>;
 pub(crate) type FieldsByName = HashMap<(String, String), std::rc::Rc<Vec<(String, GIdx)>>>;
 /// `class_idx`/`type_idx` sentinel for descriptors absent from every dex.
 pub(crate) const GX_NONE: GIdx = u64::MAX;
+/// Pseudo key marking host objects minted as annotation mirrors — the
+/// dex position they were read from guarantees the type is an
+/// annotation interface (see annotation_mirror), so check-cast to
+/// java.lang.annotation.Annotation must succeed even when the type
+/// itself is an unresolvable system class (dalvik.annotation.*).
+pub(crate) const P_IS_ANNOTATION: u32 = u32::MAX - 38;
 pub(crate) fn gx(di: usize, i: u32) -> GIdx {
     ((di as u64) << 32) | i as u64
 }
@@ -14213,6 +14219,7 @@ impl Vm {
                     || self.assignable_desc(desc, &sup)
                     || (sup == "Landroid/view/View;" && marked(jdk::view::P_IS_VIEW))
                     || (sup == "Landroid/view/ViewGroup;" && marked(jdk::view::P_IS_GROUP))
+                    || (sup == "Ljava/lang/annotation/Annotation;" && marked(P_IS_ANNOTATION))
             }
             Some(Obj::Throwable { descriptor, .. }) => {
                 if descriptor == &sup {
@@ -20626,7 +20633,20 @@ impl Vm {
             let v = self.encoded_to_v(cg, ev).unwrap_or(V::Ref(0));
             pairs.push((jdk::jstr(self, &n), v));
         }
-        Some(jdk::host(self, &tdesc, HostState::Map(pairs)))
+        let v = jdk::host(self, &tdesc, HostState::Map(pairs));
+        // Every type occupying an annotation-set slot in the dex is
+        // definitionally an annotation interface — it extends
+        // java.lang.annotation.Annotation whether or not the class is
+        // resolvable (dalvik system annotations like MethodParameters
+        // have no class_def anywhere). Tag the mirror so is_instance
+        // can answer the check-cast jackson performs when scanning
+        // method annotations instead of throwing ClassCastException.
+        if let V::Ref(h) = v {
+            if h != 0 {
+                jdk::pseudo_set(self, h, P_IS_ANNOTATION, V::I32(1));
+            }
+        }
+        Some(v)
     }
 
     /// The annotation set declared on a method — items are local to
