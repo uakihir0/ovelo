@@ -570,6 +570,7 @@ order, not chronological order.
 | UsageDirectPlus | 🟡 | 445 | usage-stats lane — screen-on total accumulates correctly across separate boots (19:14:27 -> 19:16:35 matching wall-clock elapsed), day header correct — [evidence](docs/app-screenshots/app-usagedirectplus-00a2dd04f.png) no live refresh within a session, day tab does not switch |
 | Noter | 🟡 | 446 | New-note editor opens, title input correct, live change-tracking ('Not saved' + 'Changed Dec 21, 2026 at 7:24PM' exact wall-clock) — [evidence](docs/app-screenshots/app-noter-20995df89.png) body field never gains focus (taps keep typing into title) |
 | OpenKeychain | 🟡 | 447 | key-creation wizard deep — name/email steps advance, identity recap correct, CREATE KEY reaches crypto — [evidence](docs/app-screenshots/app-openkeychain-4e14c8c22.png) key generation fails with 'Internal OpenPGP error!' (BouncyCastle crypto lane defect) |
+| URLCheck | 🟢 | 448 | full URL-analysis pipeline — test link opens checker dialog, tracker detection ('- referral found'), HTTP security warning, APPLY strips exactly the ref=referrer param (URL re-renders .../?foo=bar#tag) and module flips green '- Cleared' — [evidence](docs/app-screenshots/app-urlcheck-0bd78d78e.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
