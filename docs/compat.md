@@ -580,6 +580,7 @@ order, not chronological order.
 | SMS Forward | 🟡 | 455 | redirection creation form renders with correct labels, both phone-number fields accept input accurately — [evidence](docs/app-screenshots/app-smsforward-7d9c8ad6c.png) ADD commit dead (likely SMS-permission lane) |
 | Board Game Clock | 🟡 | 456 | NEW GAME setup form (auto-incremented game name), CONFIRM triggers real validation dialog (round-time-vs-game-time constraint), navigation to player management — [evidence](docs/app-screenshots/app-boardgameclock-a15676a2f.png) Add-a-player expander dead |
 | Ship Captain and Crew | 🟡 | 457 | tap-to-enter, dice-face player-count selection, game screen with thematic ship/captain/crew/cargo icons, ROLL decrements roll counter 3->2 and surfaces RESET GAME — [evidence](docs/app-screenshots/app-shipcaptain-5c1c8492d.png) rolled dice fail to re-render after roll |
+| Open Pros & Cons | 🟢 | 458 | full CRUD flow — split pros/cons columns render with counters, + opens Reason detail editor, SAVE persists entry (traffic added to Cons, counter 0->1) — [evidence](docs/app-screenshots/app-openproscons-e89f0c235.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
