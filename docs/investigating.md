@@ -69518,3 +69518,19 @@ SAVEPOINT/RELEASE is the correct fix but needs care with the tracker.
 Deferred: family-level (Room/requery apps) but deep; revisiting after
 cheaper lanes. ATTACH-fix beneficiaries retest: mundraub ("Loading all
 plants" wedge, large-transfer shape) retested below.
+
+## cont.10046 — mining phase exhausted; verification queue state
+
+The unprobed pool is empty: all remaining unprobed packages are
+structural (root/nfc/widget/vpn/wallpaper/IME/server). Count growth is
+now exclusively a lane-fix game. Verified-this-window: kakugo 535 (ATTACH
+lane fix), usageDirect 536, boQwI 537 (Random nav — search still dead),
+OpenKeychain 538 (wizard multiscreen + input; stalls at email step —
+worth one re-probe with longer NEXT spacing). Lane priority by family
+value: (1) nested-transaction savepoint/serialization — Room/requery
+family, mechanism understood, interleaving-on-one-connection is the hard
+part; (2) SearchView materialization — cont.10039 hypotheses, blocks
+search-input apps incl. boQwI search; (3) compose LazyColumn content —
+unicodepad/materialistic; (4) focus-retarget — cont.10040, blocks
+multi-field forms; (5) bottom-sheet input — cont.10015. tallybook: FAB
+opens the transaction form but the custom amount widget blocks entry.
