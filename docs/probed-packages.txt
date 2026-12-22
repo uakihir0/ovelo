@@ -2315,3 +2315,14 @@ net.diffengine.romandigitalclock negative blank-screen
 com.jeffliu.balancetheball negative accelerometer-dependent
 com.mkulesh.onpc partial renders-well receiver-hardware-dependent
 com.jvillalba.apod.md partial actionbar-only body-empty-network
+com.craigd.lmsmaterial.app partial settings-render server-dependent-lyrion
+com.dosse.clock31 negative exit-after-oncreate-no-window
+com.martinmimigames.tinymusicplayer negative exit-after-oncreate-no-window
+com.indieweb.indigenous partial correct-onboarding-ux account-dependent
+io.gresse.hugo.anecdote negative boot-stall-after-onpostcreate-fragment-never-completes
+io.github.ebraminio.bouncy inconclusive solid-color-canvas-only
+com.stypox.mastercom_workbook partial login-form-renders account-dependent-school
+io.bmaupin.pitchpipe partial instrument-icons-clipped-left-edge layout-corruption-lane
+dev.sjaramillo.nemi partial beautiful-render healthconnect-dependent correct-first-run
+io.github.xtratter.cathunt partial landscape-game-renders-animates custom-view-input-unverified
+com.tunerly partial play-tap-icon-state-change audio-unverifiable
