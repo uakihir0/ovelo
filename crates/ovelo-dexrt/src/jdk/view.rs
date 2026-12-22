@@ -24426,7 +24426,15 @@ fn dispatch_touch_inner(
         // claim the gesture — no focus, no input connection, keys lost.
         // AOSP editable text views are clickable: consume the gesture and
         // take focus on ACTION_DOWN.
-        if class_of(vm, V::Ref(v)).contains("EditText") {
+        if {
+            let vc = class_of(vm, V::Ref(v));
+            // Substring matching misses EditText subclasses whose simple
+            // names lack the suffix verbatim — MaterialAutoCompleteTextView
+            // (browser url bars) chains to EditText through
+            // AutoCompleteTextView without ever containing it, so the
+            // field never claimed the gesture: no focus, keys lost.
+            vc.contains("EditText") || vm.extends_named(&vc, "EditText")
+        } {
             // A NumberPicker ancestor intercepts wheel gestures ahead of
             // its internal input field (AOSP onInterceptTouchEvent) —
             // the field's greedy claim must yield or the picker is dead.
@@ -32679,10 +32687,31 @@ pub(crate) fn dialog_dismiss(vm: &mut Vm, dialog: u32) {
     let root = match pseudo_get(vm, dialog, P_POPUP_ROOT) {
         Some(V::Ref(r)) if r != 0 => r,
         _ => {
-            if crate::hotflags().touchdbg {
-                eprintln!("[touchdbg] dialog_dismiss h{dialog} root-miss — no teardown");
+            // The two-way tagging in dialog_show can end up asymmetric
+            // when the overlay root is (re)attached by the sweep's
+            // pending-attach retry rather than the original show: the
+            // root carries P_POPUP_ROOT -> dialog while the dialog never
+            // gets the back-reference. Without the reverse scan the
+            // overlay is unkillable — it invisibly consumes every touch
+            // for the rest of the session (woheller browser url input).
+            let mut found = 0u32;
+            for r in vm.view_roots.clone() {
+                if matches!(pseudo_get(vm, r, P_POPUP_ROOT), Some(V::Ref(d)) if d == dialog) {
+                    found = r;
+                    break;
+                }
             }
-            return;
+            if found != 0 {
+                if crate::hotflags().touchdbg {
+                    eprintln!("[touchdbg] dialog_dismiss h{dialog} root recovered by reverse scan h{found}");
+                }
+                found
+            } else {
+                if crate::hotflags().touchdbg {
+                    eprintln!("[touchdbg] dialog_dismiss h{dialog} root-miss — no teardown");
+                }
+                return;
+            }
         }
     };
     if crate::hotflags().touchdbg {
