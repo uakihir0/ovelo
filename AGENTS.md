@@ -27,6 +27,13 @@
   capture coordinates lands below it. Prefer `tapview <text>` which
   resolves visible text at fire time; use raw coordinates only for
   elements with no text.
+- CLICLICK FOCUS FAILURE (cont.9989): host-side cliclick taps often fail to
+  FOCUS EditText fields when layout is compressed — the visible box is not
+  the view's real hit frame. Buttons with correct layout work fine, so the
+  failure masquerades as an app-specific text-input defect. The guest input
+  pipeline is healthy: OVELO_INPUT_SCRIPT taps/types (real MotionEvents)
+  focus and enter text correctly. NEVER record a text-input-negative verdict
+  from cliclick evidence alone — re-probe with an input script first.
 - INPUT INJECTION IS GLOBAL: OVELO_INPUT_SCRIPT taps/types go to whatever
   window is focused, so NEVER run a scripted app probe concurrently with
   the gate suite — the gates boot their own apps and steal focus, both
