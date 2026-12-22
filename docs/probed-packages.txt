@@ -2629,3 +2629,13 @@ godau.fynn.usagedirect marginal live-usage-data-renders single-app-only accuracy
 org.birthdayadapter positive tab-navigation+preferences-render counted-529 layout-overlap-caveat
 de.baumann.browser positive live-web-render+chrome counted-530 webview-tap-unverified
 de.monocles.browser positive live-web-render+chrome counted-531 webview-tap-unverified
+com.growse.android.io.github.hidroh.materialistic negative appbar-renders-but-story-list-empty network-or-adapter-lane-post-lpfix
+acr.browser.lightning negative searchbar-only-no-content-render
+net.diffengine.romandigitalclock negative blank-black-persists-post-lpfix custom-render-lane
+com.samarthdesai.repeatme negative blank-persists-post-lpfix
+org.bitbatzen.wlanscanner negative blank-persists structural-wifi
+im.vector.app negative blank-white heavy-matrix-sdk
+com.developerfromjokela.motioneyeclient marginal correct-empty-state-no-devices server-dependent
+cz.vitskalicky.lepsirozvrh negative blank-persists-post-lpfix
+com.xvzan.simplemoneytracker marginal appbar-renders-empty-list new-transaction-nav-incomplete
+io.github.jtrv.quickword negative banner-renders-but-content-collapse
