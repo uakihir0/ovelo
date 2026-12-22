@@ -2345,3 +2345,6 @@ v4lpt.vpt.i018.vpc duplicate-of-count-466-volume-percent-calculator
 m.co.rh.id.a_news_provider negative stuck-on-splash
 eu.quelltext.mundraub negative stuck-loading-all-plants large-transfer-or-worker-lane
 io.github.mouse233.localsendkotlin partial ui-bind-address-correct no-actual-host-listener server-bind-lane-followup
+ru.natsuru.websdr COUNTED-503-yellow usb-mode-passband-recompute-exact audio-streaming-unverified
+org.gnosco.share2archivetoday negative no-window share-target-structural
+io.github.wandomium.viewcarousel negative library-demo-layout-broken
