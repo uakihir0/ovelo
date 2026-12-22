@@ -68855,3 +68855,26 @@ length/extraction for 0x7f030009 in the runtime; (d) re-probe: if holes
 are the cause, fixing resolution should unblock the entire zero-frame
 lane — and possibly the SAME null-hole mechanism hits other apps whose
 adapters die in onCreate (smartpack uses tab+list setup too — retest it).
+
+## cont.10021 — null-hole hypothesis REFUTED for unicodepad arrays; x1 NPE has a different cause
+
+arraydump evidence (now chasing type-0x01 references): array/codes
+(0x7f030000) resolves all 350/350 items cleanly ("0 Basic Latin",
+"80 Latin-1 Supplement"…), guide_contents/guide_titles 5/5 each. NO
+holes. Also confirmed: the codes array entries are exactly the
+`<hex-start> <name>` strings x1 parses with valueOf radix 16 — the
+valueOf fix unblocked THAT step, yet the x1 NPE persists post-fix
+(TRACE_THROW still fires in the same onCreate chain). The failing null
+check at x1+78 follows `k1/K.nextInt` and precedes
+`Landroidx/core/content/res/k;.b` + Integer.valueOf + Collection.add —
+so the null is either the obtainTypedArray(0x7f030009=guide_targets,
+whose items are TYPE-0x01 references to VIEW IDs 0x7f0a… not strings!)
+or the k.b result. KEY LEAD: guide_targets references are view-id
+references, and the host TypedArray extraction of id-references may
+return zero/null entries. Next: (a) disassemble androidx core k.b to
+name what it wraps; (b) MSRDBG/VIEWDBG trace of obtainTypedArray length
+and per-index extraction for 0x7f030009; (c) verify whether x1's NPE is
+even fatal to the list setup — the guide (onboarding) and the list
+adapter may be independent, and the true layout killer may still be
+elsewhere. Do NOT collapse these: the layout-pass-never-runs evidence
+(measure 0/10,081) remains the primary unexplained fact.
