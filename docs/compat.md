@@ -678,6 +678,7 @@ much new work they imply.
 | PaperPhonePlus | 🟡 | 516 | E2E-encrypted messenger (hybrid) — full i18n pipeline verified: tapping English re-renders the entire login UI (feature badges, form labels, terms) with correct pill highlight; 9 language options render. Caveat: core messaging is server-dependent, untestable. Evidence: docs/app-screenshots/app-paperphone-a8b9d5253.png |
 | Hexodus | 🟡 | 517 | Spherical hexagonal minesweeper (hybrid, canvas) — full 3D-shaded globe with mine-count numbers, mine counter (170), live game timer advancing in real time (37→67s across probes). Caveat: hex-tap interaction unverified (canvas coordinate precision). Evidence: docs/app-screenshots/app-hexodus-2c50687cb.png |
 | Le Radar | 🟡 | 518 | Quebec student-media app (hybrid) — dense LIVE network content: correct current date banner, radio player with live track metadata (CHYZ 94,3), live weather (Montreal -1/0/-2), upcoming sports events, news feed with real article rendering. Caveat: article-detail navigation unverified (delegated-handler pattern suspected). Evidence: docs/app-screenshots/app-leradar-457955497.png |
+| how2vote | 🟢 | 519 | Australian parliamentary voting-record comparison (hybrid) — 29-question flow: Continue navigates to real parliament-voted questions with 5-position scale, answering Agree advances state machine exactly (Q2→Q3), progress bar and footer links render. Evidence: docs/app-screenshots/app-how2vote-64e6cb7c0.png |
 
 ## Methodology
 

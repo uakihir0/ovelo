@@ -2726,3 +2726,4 @@ com.degeder.yam negative renders-metronome icon-only-play-unverifiable
 app.hexodus.ios positive counted-517 canvas-game-live-timer input-unverified
 ca.leradar.app positive counted-518 live-network-content navigation-unverified
 com.flasskamp.subz negative renders-subscriptions card-click-no-navigation
+au.how2vote.app positive counted-519 question-flow-state-machine-verified
