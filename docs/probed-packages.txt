@@ -2614,3 +2614,9 @@ io.github.melastore.shelf partial onboarding-step5 storage-permission-flow
 nz.diaswarm.ayni negative blank
 com.ubergeek42.WeechatAndroid negative blank weechat-relay-dependent
 io.github.artcraftandroid.pdfcraft negative dev-scaffold-tapme-noop
+de.rampro.activitydiary partial drawer-opens add-activity-navigation-dead
+org.totschnig.myexpenses negative blank-white
+fr.smarquis.sleeptimer negative scaffold-tapme
+com.runnerup negative no-window
+com.ceph3us.mentalmath negative no-window
+com.tacticmaster partial renders-ratings chessboard-custom-view-never-draws
