@@ -2673,7 +2673,7 @@ org.haziffe.dropsauce marginal renders-empty-state share-based-structural-input
 io.github.escapedcanadian.prepper marginal nav-works+renders no-data-creation-verified
 org.helllabs.android.xmp marginal file-browser-renders native-libxmp
 com.shifenmiao.app marginal onebox-ui-renders ai-network-dependent tiles-blank
-org.kaqui marginal menu-renders db-open-lane cont.10041
+org.kaqui positive quiz-loop db-attach-fix counted-535
 org.justquran.app marginal menu-renders tap-no-nav compose-lane
 org.petero.droidfish marginal menu-renders native-stockfish
 org.mattvchandler.a2050 marginal sim-renders custom-canvas

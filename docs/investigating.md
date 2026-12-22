@@ -69483,3 +69483,21 @@ opened fine — only the resource→file copy pipeline is broken. Next step:
 add write-side filedbg (fos write sizes per path) and read-side tracing
 for ByteArrayInputStream reads, then reprobe: determines whether bytes
 flow at all and where they stop.
+
+## cont.10044 — kakugo SOLVED: ATTACH DATABASE guest-path translation
+
+Root cause chain, fully evidence-backed: (1) the 11.9MB resource copy
+always worked (write tracing showed valid "SQLite format 3" bytes
+flowing in 8192-byte chunks); (2) the failure was `ATTACH DATABASE ? AS
+dict` — sqlite resolves attach filenames on the HOST filesystem, so the
+guest path never resolved, AND the authorizer denied path-based attaches
+outright. Fix: execSQL intercepts ATTACH statements (parameterized and
+literal forms) and rewrites the database path through fspath — which
+clamps resolution inside the guest sandbox — while the authorizer now
+permits exactly the host paths under guest_root/external_root. Result:
+database initializes, the merge completes, hiragana quiz renders
+db-driven questions. Family value: EVERY app that merges bundled
+databases via ATTACH (sqlcipher-free migrations, db-splitting apps).
+Also in this lane: transferFrom/transferTo loop-until-count fix — not
+the kakugo root cause but a genuine JDK-semantics defect of the same
+copy family.

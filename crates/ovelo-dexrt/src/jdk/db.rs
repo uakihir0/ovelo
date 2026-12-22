@@ -156,18 +156,26 @@ fn open_raw(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
     // that real Android never raises. Restore Android semantics at the
     // one point guaranteed to be outside any transaction.
     let _ = conn.execute_batch("PRAGMA foreign_keys = OFF");
-    // Guest SQL reaches the host engine as text — ATTACH DATABASE with
-    // an absolute path would escape the sandbox, so deny it (and
-    // DETACH) at the SQLite authorizer.
-    conn.authorizer(Some(|ctx: AuthContext| match ctx.action {
+    // Guest SQL reaches the host engine as text — ATTACH DATABASE paths
+    // are rewritten onto their in-sandbox host translations before
+    // execution (the execSQL lane), so the only filenames sqlite ever
+    // resolves are host paths already clamped inside the sandbox by
+    // fspath. The authorizer still denies anything outside those roots:
+    // a dex-crafted statement that reaches sqlite without translation
+    // must not escape.
+    let attach_root = vm.guest_root.clone();
+    let attach_ext = vm.external_root.clone();
+    conn.authorizer(Some(move |ctx: AuthContext| match ctx.action {
         // `:memory:` attaches carry no filesystem surface — apps use them
         // for scratch/merge databases (foxydroid attaches a memory db for
         // temp tables in onOpen, and denying it killed the whole app in
-        // Application.onCreate). Path-based attaches would escape the
-        // sandbox and stay denied.
+        // Application.onCreate).
         AuthAction::Attach { filename } => {
             let f = filename;
-            if f == ":memory:" || f.is_empty() {
+            let inside = std::path::Path::new(f)
+                .starts_with(&attach_root)
+                || std::path::Path::new(f).starts_with(&attach_ext);
+            if f == ":memory:" || f.is_empty() || inside {
                 Authorization::Allow
             } else {
                 Authorization::Deny
@@ -217,6 +225,28 @@ fn open_raw(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
         tx_failed: false,
     }));
     Ok(rc)
+}
+
+/// Rewrite the quoted filename of a literal `ATTACH DATABASE '<path>'`
+/// statement onto its sandboxed host translation. sqlite resolves the
+/// filename on the host filesystem, so an untranslated guest path either
+/// misses the file entirely or — worse — escapes the sandbox; fspath
+/// clamps every resolution inside it. Only single-quoted filenames are
+/// rewritten; anything unrecognized passes through unchanged.
+fn rewrite_attach_literal(vm: &mut Vm, sql: &str) -> String {
+    let Some(qstart) = sql.find('\'') else {
+        return sql.to_string();
+    };
+    let rest = &sql[qstart + 1..];
+    let Some(qend) = rest.find('\'') else {
+        return sql.to_string();
+    };
+    let guest = &rest[..qend];
+    if !guest.starts_with('/') || guest == ":memory:" {
+        return sql.to_string();
+    }
+    let host = fspath(vm, guest).to_string_lossy().to_string();
+    format!("{}'{}'{}", &sql[..qstart], host, &rest[qend..])
 }
 
 /// Records which logical databases have an in-memory ATTACH alias, so
@@ -2377,12 +2407,34 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     eprintln!("[sqldbg-exec] nested tx verb suppressed");
                 }
             } else if let Some(&binds) = args.get(2).filter(|b| !is_null(**b)) {
-                let params = binds_of(vm, binds);
+                let mut params = binds_of(vm, binds);
+                // ATTACH DATABASE with a bound path: sqlite resolves the
+                // filename on the HOST filesystem, so the guest path must
+                // be rewritten onto its sandboxed host translation or the
+                // attach fails to open (kakugo merges its dictionary this
+                // way — the copy completed, the attach died, cont.10044).
+                // fspath clamps every resolution inside the sandbox.
+                if sql.trim_start().len() >= 6 && sql.trim_start()[..6].eq_ignore_ascii_case("ATTACH") {
+                    for p in params.iter_mut() {
+                        if let SV::Text(text) = p {
+                            if text.starts_with('/') && text != ":memory:" {
+                                *text = fspath(vm, text).to_string_lossy().to_string();
+                            }
+                        }
+                    }
+                }
                 db.borrow()
                     .conn
                     .execute(&sql, params_from_iter(params))
                     .map_err(|e| sql_err(vm, e))?;
             } else {
+                // Literal ATTACH DATABASE '<path>' — same translation as
+                // the parameterized lane, applied to the quoted filename.
+                let sql = if sql.trim_start().len() >= 6 && sql.trim_start()[..6].eq_ignore_ascii_case("ATTACH") {
+                    rewrite_attach_literal(vm, &sql)
+                } else {
+                    sql.clone()
+                };
                 db.borrow()
                     .conn
                     .execute_batch(&sql)
