@@ -122,3 +122,10 @@ com.github.samotari.paynoway splash-only crypto-hardware
 com.binaryunit.aodled aod-hardware-dependent
 de.storchp.fdroidbuildstatus COUNTED-489
 askanimus.arbeitszeiterfassung2 blank
+com.ghisguth.sun no-window
+om.sstvencoder sparse-broken
+com.github.sourzo.a_rithist COUNTED-490
+com.rama.tui unchecked
+com.mikifus.padland unchecked
+opencontacts.open.com.opencontacts contacts-dependent
+io.gitlab.danielrparks.vibrato dnd-system-dependent
