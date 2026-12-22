@@ -69465,3 +69465,21 @@ loop gap; if create never fires, the app never gets that far (upstream
 exception in the copy harness itself, possibly kotlin.io copyTo).
 Family value: any app bundling large reference data copied at boot
 (sumatora's "Reading database…" wedge is the same shape).
+
+## cont.10043 — kakugo: transferFrom fix insufficient, db file is ZERO bytes
+
+After fixing transferFrom/transferTo (loop-until-count + memory-backed
+sources — a genuine JDK-semantics fix committed regardless), kakugo still
+fails identically. New decisive evidence: the app's real database file
+`…/databases/kanjis` exists at **zero bytes**, and the backup
+`kanjis.v0.bak` is also zero bytes. fos-open for the cache temp copy
+fires OK but no dict file persists (deleted on failure). Refined
+hypothesis: the copy DOES open the temp file but the write side never
+receives bytes — either the copy loop reads via a path that yields 0
+(single-byte virtual reads of 11.9MB would also be glacial), or the
+stream read(byte[],off,len) path for Bytes-backed streams misbehaves for
+this shape. The "Backed up database version 0" log proves the main db
+opened fine — only the resource→file copy pipeline is broken. Next step:
+add write-side filedbg (fos write sizes per path) and read-side tracing
+for ByteArrayInputStream reads, then reprobe: determines whether bytes
+flow at all and where they stop.

@@ -1935,29 +1935,43 @@ pub(crate) fn call(
                 let pos = i64v(args.get(1).copied().unwrap_or(V::I64(0))).max(0) as u64;
                 let count = i64v(args.get(2).copied().unwrap_or(V::I64(0))).max(0) as usize;
                 use std::io::{Read as _, Seek as _};
-                let mut buf = vec![0u8; count.min(8 * 1024 * 1024)];
-                let n = match vm.heap.get_mut(this) {
-                    Some(Obj::Host {
-                        state: HostState::File(f),
-                        ..
-                    }) => {
-                        let cur = f.stream_position().unwrap_or(0);
-                        let _ = f.seek(std::io::SeekFrom::Start(pos));
-                        let got = f.read(&mut buf).unwrap_or(0);
-                        let _ = f.seek(std::io::SeekFrom::Start(cur));
-                        got
+                // Loop until count is satisfied or EOF — a single-shot
+                // read caps the transfer at one chunk even though a
+                // blocking file channel is expected to move the full
+                // count while data remains (same family as the
+                // transferFrom starvation, cont.10042).
+                let mut moved = 0i64;
+                let mut remaining = count;
+                while remaining > 0 {
+                    let mut buf = vec![0u8; remaining.min(1 << 20)];
+                    let n = match vm.heap.get_mut(this) {
+                        Some(Obj::Host {
+                            state: HostState::File(f),
+                            ..
+                        }) => {
+                            let cur = f.stream_position().unwrap_or(0);
+                            let _ = f.seek(std::io::SeekFrom::Start(pos + moved as u64));
+                            let got = f.read(&mut buf).unwrap_or(0);
+                            let _ = f.seek(std::io::SeekFrom::Start(cur));
+                            got
+                        }
+                        _ => 0,
+                    };
+                    if n == 0 {
+                        break;
                     }
-                    _ => 0,
-                };
-                buf.truncate(n);
-                // deliver into the target through the write machinery —
-                // channel-shaped targets carry HostState::File; stream
-                // targets go through the stream lane.
-                if let Some(V::Ref(dst)) = args.get(3).copied() {
-                    let bb = host(vm, "Ljava/nio/ByteBuffer;", HostState::Bytes(std::rc::Rc::new(buf.clone()), 0));
-                    let _ = crate::jdk::call(vm, "Ljava/nio/channels/WritableByteChannel;", "write", "", &[V::Ref(dst), bb]);
+                    buf.truncate(n);
+                    // deliver into the target through the write machinery —
+                    // channel-shaped targets carry HostState::File; stream
+                    // targets go through the stream lane.
+                    if let Some(V::Ref(dst)) = args.get(3).copied() {
+                        let bb = host(vm, "Ljava/nio/ByteBuffer;", HostState::Bytes(std::rc::Rc::new(buf.clone()), 0));
+                        let _ = crate::jdk::call(vm, "Ljava/nio/channels/WritableByteChannel;", "write", "", &[V::Ref(dst), bb]);
+                    }
+                    moved += n as i64;
+                    remaining -= n;
                 }
-                Some(Some(V::I64(n as i64)))
+                Some(Some(V::I64(moved)))
             }
             "transferFrom" => {
                 let this = match args.first() {
@@ -1978,52 +1992,96 @@ pub(crate) fn call(
                 }
                 let pos = raw_pos as u64;
                 let count = raw_count as usize;
-                let src_file = match args.get(1) {
-                    Some(V::Ref(sh)) => match vm.heap.get(*sh) {
-                        Some(Obj::Host {
-                            state: HostState::File(_),
-                            ..
-                        }) => Some(*sh),
-                        // newChannel wrapper: unwrap the recorded stream —
-                        // itself a host file-backed input stream.
-                        _ => pseudo_get(vm, *sh, P_DATA).and_then(|v| match v {
-                            V::Ref(inner) => match vm.heap.get(inner) {
-                                Some(Obj::Host {
-                                    state: HostState::File(_),
-                                    ..
-                                }) => Some(inner),
+                // Classify the source: a direct file-backed channel, or a
+                // newChannel wrapper whose recorded stream is file- OR
+                // memory-backed. The JDK contract permits partial
+                // transfers, but a blocking file channel is expected to
+                // move the full count while data remains — and returning
+                // 0 for a non-EOF memory-backed source makes correct
+                // callers spin forever (kakugo's 11.9MB dictionary copy
+                // produced an empty db, cont.10042).
+                let src_handle = match args.get(1) {
+                    Some(V::Ref(sh)) => {
+                        let direct = matches!(
+                            vm.heap.get(*sh),
+                            Some(Obj::Host {
+                                state: HostState::File(_) | HostState::Bytes(_, _),
+                                ..
+                            })
+                        );
+                        if direct {
+                            Some(*sh)
+                        } else {
+                            pseudo_get(vm, *sh, P_DATA).and_then(|v| match v {
+                                V::Ref(inner) => match vm.heap.get(inner) {
+                                    Some(Obj::Host {
+                                        state: HostState::File(_) | HostState::Bytes(_, _),
+                                        ..
+                                    }) => Some(inner),
+                                    _ => None,
+                                },
                                 _ => None,
-                            },
-                            _ => None,
-                        }),
-                    },
+                            })
+                        }
+                    }
                     _ => None,
                 };
                 let mut moved = 0i64;
-                if let Some(sf) = src_file {
-                    let mut buf = vec![0u8; count.min(1 << 20)];
+                if let Some(sf) = src_handle {
+                    use std::io::Read as _;
+                    use std::os::unix::fs::FileExt as _;
                     // transferFrom pulls from the source at ITS current
                     // position (advancing it); `position` is only where
-                    // the bytes land in this channel.
-                    let n = {
-                        use std::io::Read as _;
-                        match vm.heap.get_mut(sf) {
+                    // the bytes land in this channel. Loop until count is
+                    // satisfied or the source hits EOF — a single-shot
+                    // read caps transfers at one chunk and starves any
+                    // caller that does not loop itself.
+                    let mut remaining = count;
+                    while remaining > 0 {
+                        let mut chunk = vec![0u8; remaining.min(1 << 20)];
+                        let n = match vm.heap.get_mut(sf) {
                             Some(Obj::Host {
                                 state: HostState::File(f),
                                 ..
-                            }) => f.read(&mut buf).unwrap_or(0),
+                            }) => f.read(&mut chunk).unwrap_or(0),
+                            Some(Obj::Host {
+                                state: HostState::Bytes(b, pos),
+                                ..
+                            }) => {
+                                let avail = b.len().saturating_sub(*pos);
+                                let take = avail.min(chunk.len());
+                                chunk[..take].copy_from_slice(&b[*pos..*pos + take]);
+                                *pos += take;
+                                take
+                            }
                             _ => 0,
+                        };
+                        if n == 0 {
+                            break;
                         }
-                    };
-                    if n > 0 {
-                        use std::os::unix::fs::FileExt as _;
+                        let mut written = 0usize;
                         if let Some(Obj::Host {
                             state: HostState::File(f),
                             ..
                         }) = vm.heap.get_mut(this)
                         {
-                            let w = f.write_at(&buf[..n], pos).unwrap_or(0);
-                            moved = w as i64;
+                            while written < n {
+                                match f.write_at(
+                                    &chunk[written..n],
+                                    pos + moved as u64 + written as u64,
+                                ) {
+                                    Ok(0) | Err(_) => break,
+                                    Ok(w) => written += w,
+                                }
+                            }
+                        }
+                        if written == 0 {
+                            break;
+                        }
+                        moved += written as i64;
+                        remaining -= written;
+                        if written < n {
+                            break;
                         }
                     }
                 }
