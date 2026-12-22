@@ -587,6 +587,7 @@ order, not chronological order.
 | Interval Timer (secuso) | 🟢 | 462 | HIIT timer full cycle — workout/rest/sets config, play starts START IN countdown, phase machine transitions to WORKOUT with correct 60s countdown (matches 01:00 config) and Set 1/6 tracking — [evidence](docs/app-screenshots/app-intervaltimer-0b6d0f3ec.png) |
 | teyin | 🟢 | 463 | file manager deep navigation — root storage enumeration, Android/ folder drill-down, data/ lists real per-app directories (app.pachli, app.soundtree, barilyuk.*) with sizes — [evidence](docs/app-screenshots/app-teyin-273efec86.png) |
 | Pill Time | 🟡 | 464 | med creation full flow — name input, dosage pickers, color picker applies to avatar, save persists with correct initial state (0 taken/never) — [evidence](docs/app-screenshots/app-pilltime-0ef663132.png) dose-record SAVE does not register |
+| Battery Indicator | 🟢 | 465 | live host battery telemetry fully bridged — 100% Charging (AC), 30.0°C, 5.0V, Good Health, since-full-charge duration — [evidence](docs/app-screenshots/app-batteryindicator-391b19f23.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
