@@ -2536,3 +2536,12 @@ com.vectorlogic.blackjackcounter counted-520-green count-pad-pipeline-exact owne
 com.sidhant.sikka counted-521-green amount-accumulation-exact qr-live-update
 com.southerntemp.thermocouples counted-522-yellow tab-navigation-accurate conversions-ui-layering-jank
 com.sleeptimer negative numberpicker-input-lane renders-completely swipes-no-effect
+com.smartpack.packagemanager negative start-navigates-to-installed-apps but list-never-materializes adapter-population-lane-cf-keepass
+com.smartfind.app negative sms-contacts-structural setup-wizard-renders
+com.secuso.privacyFriendlyCodeScanner negative camera-structural tutorial-renders
+com.lpw.graypause negative accessibility-service-structural ui-renders
+com.slate.launcher negative blank
+com.tss.android negative minimal-render
+com.shezik.drawanywhere negative overlay-permission-structural minimal-render
+com.soberdigital.screentimetracker negative usage-access-permission-structural minimal-render
+com.tempestian.mewori negative compose-no-interaction-verified calendar-renders

@@ -68627,3 +68627,18 @@ WAL fixes — "null receiver calling f$a.a" type-confusion lane (dex
 execution, deep). coordinatejoker: VIEW button still no-transition
 post-radix. wraithodysseus server-dependent, torchclient needs Mojang
 asset download.
+
+## cont.10013 — adapter-population lane recurrence + counting batch
+
+smartpack PackageManager: START navigates to the Installed Apps screen
+(All/System/User tabs render) but the package list never materializes —
+same shape as the KeePassDroid recents ListView (cont.10012). Two
+independent apps with lists that never populate while App List (#501)
+and PermissionChecker (#461) enumerate the same package set fine — the
+difference is the population path (async coroutine/loader vs direct
+query). Family-lane candidate: adapter-population via background
+loaders. HIGH LEVERAGE: hits list-driven apps broadly.
+Batch wins: blackjackcounter 🟢520 (owner-drawn canvas where input
+WORKS — the custom-canvas-input-lane is NOT universal, tangram/inkorb
+death is a different factor), sikka 🟢521, thermocouples 🟡522.
+sleeptimer: NumberPicker swipe lane dead (values stay 0).
