@@ -558,6 +558,7 @@ order, not chronological order.
 | Photo Editor | 🟡 | 433 | photo loads full-screen, bottom tool row navigates — Filter opens live filter strip w/ thumbnails (NONE/AUTO FIX/BRIGHTNESS/CONTRAST) — [evidence](docs/app-screenshots/app-photoeditor-00e8b11a5.png) filter application not confirmed (strip taps no visible change) |
 | Can I Drive | 🟢 | 434 | full BAC pipeline — sex radio select, drink preset sheet (7 drinks w/ volume+ABV), add Triple beer 330ml/9% -> BAC 0.53 g/L computed, drive verdict flips red car+prohibition, alcohol-elimination sober-time projected (18:13 drink -> 23:34 sober matches ~0.1 g/L/h decay) — [evidence](docs/app-screenshots/app-canidrive-208b39ac7.png) some label/icon overlap defects |
 | VibeCheck | 🟡 | 435 | mood picker opens w/ 5 emoji bubbles, selection ring moves on tap (FEELING FAB highlighted) — [evidence](docs/app-screenshots/app-vibecheck-419a7c9c5.png) mood entry does not persist to Timeline (compose save wedge) |
+| Min Time | 🟡 | 436 | presentation-timer setup — +/- steppers increment per-section minutes on colored bars (Introduction/Closing confirmed 0->1 min) — [evidence](docs/app-screenshots/app-mintime-b0bf0225b.png) countdown screen renders blank after play (content-collapse) |
 ## Degraded host paths
 
 | Path | Status | Current note |
