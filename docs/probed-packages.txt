@@ -90,3 +90,5 @@ com.autismprime.fall	settings-ui-complete-accelerometer-dependent	2026-12-22
 ch.logixisland.anuto	tutorial-skip-works-wedge-at-tower-menu-page	2026-12-22
 com.serwylo.babyphone	fake-call-ui-live-timer-core-mic-dependent	2026-12-22
 org.secuso.privacyfriendlysudoku	menu-carousel-generation-service-runs-persistence-suspect	2026-12-22
+v4lpt.vpt.pwg	duplicate-of-count-164-password-generator	2026-12-22
+com.afollestad.nocknock	grey-blank	2026-12-22
