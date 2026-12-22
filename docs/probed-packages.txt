@@ -914,7 +914,7 @@ com.kaeruct.gotosleep	probed-evidence-marker-backfill
 com.kaeruct.raumballer	probed-evidence-marker-backfill
 com.kanedias.vanilla.audiotag	probed-evidence-marker-backfill
 com.kanedias.vanilla.lyrics	probed-evidence-marker-backfill
-com.kasette.app	probed-evidence-marker-backfill
+com.kasette.app positive counted-523 navigation-verified media-dependent
 com.katsuyamaki.DroidOSFOSSKeyboardTrackpad	probed-evidence-marker-backfill
 com.katsuyamaki.DroidOSFOSSLauncher	probed-evidence-marker-backfill
 com.kaz.midnight	probed-evidence-marker-backfill
