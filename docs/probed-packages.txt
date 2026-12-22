@@ -2334,3 +2334,4 @@ me.testcase.ognarviewer partial ar-render gps-camera-dependent
 xyz.apiote.bimba.czwek negative black-screen-pink-strip
 org.sensorkraken partial navigation-works sensor-enumeration-empty-no-host-sensors
 net.stargw.applist COUNTED-501 live-packagemanager-enumeration menu-mode-switch-verified
+net.oblivion.wipe COUNTED-502-yellow keygen-dropdown-selection-verified wipe-path-structural
