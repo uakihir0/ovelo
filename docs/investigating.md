@@ -68701,3 +68701,15 @@ crashes are plausibly one family: dex-side coroutine list-load dies
 partway, rows attach empty and unmeasured. Next probe: Character.digit
 uppercase and Integer.toString(radix) fidelity checks, plus a dump of
 the exact guest string bytes via cursor-content tracing.
+
+## cont.10017 — unicodepad scroll does not rescue zero-frame rows; beanbook worker stall
+
+unicodepad: three full swipes change nothing — the List tab content area
+stays black, rows remain zero-frame. The lane is not scroll-gated
+layout; the rows never enter the measure pass at all. Font spinner
+renders the raw object reference (its getView NPEs on a null receiver
+upstream). beanbook.expert: the big centered Set-it-up button DOES
+accept raw-coordinate taps (main-window compose input fine — more
+counter-evidence against a universal compose input lane), but ledger
+creation then stalls at 'Starting' indefinitely — the creation worker
+never runs or never reports back, matching the wedged-worker family.

@@ -2620,3 +2620,4 @@ fr.smarquis.sleeptimer negative scaffold-tapme
 com.runnerup negative no-window
 com.ceph3us.mentalmath negative no-window
 com.tacticmaster partial renders-ratings chessboard-custom-view-never-draws
+io.github.pintofi.beanbook.expert partial ledger-creation-stalls-at-starting worker-lane big-button-input-works
