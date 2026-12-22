@@ -2645,3 +2645,7 @@ io.davidar.fabularium marginal tabs-render correct-empty-state interactive-ficti
 io.github.herrerad85.tallybook marginal appbar+tabs-render correct-empty-state
 org.gc.networktester negative test-execution-lane start-tests-no-effect raw-template-is-correct-aosp network-info-type-lane
 io.github.rajnishkmehta.dhwanicontrol marginal feature-cards-render structural-overlay+volume-control
+name.boyle.chris.sgtpuzzles negative exits-immediately native-engine-structural
+de.nulide.shiftcal negative privacy-dialog-renders-but-save-input-dead compose-input-lane layout-offcenter
+com.wordhunter.pocket negative blank-persists
+dev.vulcanlauncher negative no-window-or-mispositioned
