@@ -578,6 +578,7 @@ order, not chronological order.
 | Cheese BTC Widget | 🟢 | 453 | live BTC price fetch at boot — USD \$45,776 + EUR conversion €42,836 displayed — [evidence](docs/app-screenshots/app-btcwidget-149a587d4.png) widget-host functionality N/A on macOS but price pipeline verified |
 | Memento | 🟢 | 454 | full note pipeline — category creation (color picker applies chosen color avatar), category navigation, FAB speed-dial, rich-text note editor (B/I/U toolbar), note saved with correct date and listed — [evidence](docs/app-screenshots/app-memento-63d8f98ab.png) |
 | SMS Forward | 🟡 | 455 | redirection creation form renders with correct labels, both phone-number fields accept input accurately — [evidence](docs/app-screenshots/app-smsforward-7d9c8ad6c.png) ADD commit dead (likely SMS-permission lane) |
+| Board Game Clock | 🟡 | 456 | NEW GAME setup form (auto-incremented game name), CONFIRM triggers real validation dialog (round-time-vs-game-time constraint), navigation to player management — [evidence](docs/app-screenshots/app-boardgameclock-a15676a2f.png) Add-a-player expander dead |
 ## Degraded host paths
 
 | Path | Status | Current note |
