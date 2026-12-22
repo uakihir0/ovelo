@@ -556,6 +556,7 @@ order, not chronological order.
 | Clockwork | 🟢 | 431 | RFC 6238 TOTP — test key inserts, HMAC-SHA1 codes generate and rotate correctly (196619 -> 994989 matching next-code preview, 30s countdown ticks) — [evidence](docs/app-screenshots/app-clockwork-cf2f22bbe.png) |
 | Arity | 🟡 | 432 | math engine proven — demo expressions evaluated correctly incl. Euler identity e^(i*pi)=-1, ln(e^100)=100, sqrt(pi)/0.5!=2 (non-integer factorial/Gamma) — [evidence](docs/app-screenshots/app-arity-f5b837a10.png) input field does not accept typed text |
 | Photo Editor | 🟡 | 433 | photo loads full-screen, bottom tool row navigates — Filter opens live filter strip w/ thumbnails (NONE/AUTO FIX/BRIGHTNESS/CONTRAST) — [evidence](docs/app-screenshots/app-photoeditor-00e8b11a5.png) filter application not confirmed (strip taps no visible change) |
+| Can I Drive | 🟢 | 434 | full BAC pipeline — sex radio select, drink preset sheet (7 drinks w/ volume+ABV), add Triple beer 330ml/9% -> BAC 0.53 g/L computed, drive verdict flips red car+prohibition, alcohol-elimination sober-time projected (18:13 drink -> 23:34 sober matches ~0.1 g/L/h decay) — [evidence](docs/app-screenshots/app-canidrive-208b39ac7.png) some label/icon overlap defects |
 ## Degraded host paths
 
 | Path | Status | Current note |
