@@ -591,6 +591,7 @@ order, not chronological order.
 | Volume % Calculator | 🟢 | 466 | alcohol mass calculation exact — 5005ml at 5% v/v computes 197.4g pure alcohol (5005x0.05x0.789=197.45 correct) — [evidence](docs/app-screenshots/app-vpc-517a68d3a.png) |
 | Ease The Waiting | 🟡 | 467 | event form renders, title input correct, date validation fires accurately (Invalid date format toast) — [evidence](docs/app-screenshots/app-easethewaiting-7fb80db18.png) cursor-insertion defect mangles typed date digits (2027-01-15 becomes 20270-11-5), blocking completion |
 | Arkitekturo | 🟢 | 468 | webview 3D wireframe engine — gothic cathedral model renders in full detail, drag rotates the model perspective correctly (facade orientation changes) — [evidence](docs/app-screenshots/app-arkitekturo-07193c787.png) |
+| SkyTube Legacy | 🟡 | 469 | live YouTube trending feed — real thumbnails, channel names, view counts load; video page navigation with tutorial overlay — [evidence](docs/app-screenshots/app-skytube-26a4123d3.png) video stream never decodes (player stays black) |
 ## Degraded host paths
 
 | Path | Status | Current note |
