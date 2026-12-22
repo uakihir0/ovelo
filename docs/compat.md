@@ -577,6 +577,7 @@ order, not chronological order.
 | Enchanted Fortress | 🟢 | 452 | full turn-based strategy loop — NEW GAME setup (name/difficulty), END TURN advances simulation exactly as predicted (Turn 2: Population 100->102 = growth +2, Strength 100->102, Research 46->47) — [evidence](docs/app-screenshots/app-enchantedfortress-0ea45a853.png) |
 | Cheese BTC Widget | 🟢 | 453 | live BTC price fetch at boot — USD \$45,776 + EUR conversion €42,836 displayed — [evidence](docs/app-screenshots/app-btcwidget-149a587d4.png) widget-host functionality N/A on macOS but price pipeline verified |
 | Memento | 🟢 | 454 | full note pipeline — category creation (color picker applies chosen color avatar), category navigation, FAB speed-dial, rich-text note editor (B/I/U toolbar), note saved with correct date and listed — [evidence](docs/app-screenshots/app-memento-63d8f98ab.png) |
+| SMS Forward | 🟡 | 455 | redirection creation form renders with correct labels, both phone-number fields accept input accurately — [evidence](docs/app-screenshots/app-smsforward-7d9c8ad6c.png) ADD commit dead (likely SMS-permission lane) |
 ## Degraded host paths
 
 | Path | Status | Current note |
