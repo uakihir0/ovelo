@@ -6877,6 +6877,24 @@ pub(crate) fn call(
                 ))
             } else if name == "convertToString" {
                 Some(Some(jstr(vm, "")))
+            } else if name == "swapCursor" || name == "changeCursor" {
+                // AOSP contract: swapCursor installs the new cursor and
+                // returns the OLD one; changeCursor installs and closes
+                // the old. Both notify the dataset change — without this,
+                // CursorLoader-driven lists (funktrainer's chapters) keep
+                // the null/empty construction cursor forever: the async
+                // load completes, swapCursor fires, and the fresh rows
+                // are silently swallowed, leaving the ListView at nc=0.
+                let old = pseudo_get(vm, this, P_CURSORADAPTER_CURSOR).unwrap_or(V::Ref(0));
+                let new = args.get(1).copied().unwrap_or(V::Ref(0));
+                pseudo_set(vm, this, P_CURSORADAPTER_CURSOR, new);
+                adapter_notify_views(vm, this);
+                gen_bump(vm, 5);
+                if name == "swapCursor" {
+                    Some(Some(old))
+                } else {
+                    Some(None)
+                }
             } else {
                 Some(Some(V::Ref(0)))
             }
