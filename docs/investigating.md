@@ -68774,3 +68774,44 @@ onMeasure for rows at fill time vs skipping via cache/memo hits).
 Also: disk-full root cause found — target/debug/deps accumulated 16,787
 stale ovelo_dexrt-*.o codegen objects (7.1GB) never collected after
 killed compiles; deleted. df recovered 0.1→6.4GB.
+
+## cont.10019 — zero-frame lane: measure never invoked on rows; zero-spec / lp-field-split hypothesis is prime
+
+Decisive measurements on unicodepad post-valueOf-fix:
+
+1. METHDBG 'View;.measure' filter: 10,081 measure invocations in one
+   boot, ZERO of them on Li1/m row views. The rows are never measured
+   through View.measure at all — the 10x20/33x20 sizes seen in dumps
+   come from some host fallback path, not from dex-driven measurement.
+2. layoutdbg: dex LinearLayoutManager DOES reach layoutChunk's
+   layoutDecoratedWithMargins — 14,060 layout() calls on Li1/m rows,
+   every one exactly 0,0,0,0.
+3. In AOSP layoutChunk, measureChildWithMargins(child) runs BEFORE the
+   layout call in the same method — so the androidx
+   LayoutManager.measureChildWithMargins either skips child.measure via
+   shouldMeasureChild (returns false only when !isLayoutRequested AND
+   cached measured dims already match the specs) or the specs themselves
+   are exactly zero.
+4. Unified hypothesis: the row LayoutParams width/height fields read as
+   ZERO in dex (neither -1/-2 nor a real dimen) — getChildMeasureSpec
+   with childDimension=0 produces EXACTLY-0 specs for both axes
+   (independent of parent size!), measured dims 0 match specs 0,
+   shouldMeasureChild false, measure skipped, layout coords all zero,
+   fill consumes zero so every adapter item attaches (nc=2003).
+   Prime suspect mechanism: host inflation stores lp dims in pseudo
+   channels while dex iget reads the instance fields (field split), or
+   the lp object handed to the row is of the wrong class/shape.
+5. Next decisive probes, in order: (a) METHDBG filter
+   'getChildMeasureSpec,shouldMeasureChild' counting invocations — if
+   zero, the androidx measureChildWithMargins itself diverges earlier
+   (lp cast/getLayoutParams); (b) TRACE_FIELD with correct owner format
+   — try both 'Landroid/view/ViewGroup$LayoutParams;.width' and the
+   RecyclerView$LayoutParams owner; (c) dump what lp object the row
+   carries: pseudo P_LP and its class via a small probe addition;
+   (d) inspect how host inflation of androidx-recyclerview row XML
+   constructs MarginLayoutParams — grep view.rs inflation for where
+   width/height instance fields (not pseudo) get written.
+6. smartpack retest post-valueOf-fix: unchanged — reaches Installed Apps
+   (All/System/User tabs) but list still empty; its lane does NOT
+   involve hex parsing, confirming zero-frame is an independent defect
+   family shared across apps.
