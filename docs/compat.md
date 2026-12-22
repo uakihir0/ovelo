@@ -437,6 +437,7 @@ order, not chronological order.
 | Crossword (billthefarmer) | 🟢 | 314 | Toolbar, letter count, and anagram rows render correctly. |
 | Tuner (billthefarmer) | 🟢 | 315 | Tuner chrome and scope grids render; audio input is unavailable. Startup race no longer reproduces in the recorded 14/14 sample. |
 | Editor (billthefarmer) | 🟢 | 316 | First contact is zero-crash/zero-stub; toolbar, overflow menu, and plain-text editing surface render. |
+| Shopping List (Secuso) | 🟡 | 487 | FAB opens New-List dialog; typed name "Groceries" lands forward-correct with accurate 9/40 char counter; OKAY commits the list and navigates into its detail screen (empty-state + search toolbar correct) — honest caveat: list-detail body views get zero-width frames and render invisibly (frame-collapse defect) — [evidence](docs/app-screenshots/app-shoplist-HASH.png) |
 | Privacy Friendly Dicer (secuso) | 🟢 | 317 | Welcome onboarding renders completely. |
 | Currency (billthefarmer) | 🟢 | 318 | Currency list, flags, rates, names, toolbar, and timestamp render; network refresh is unverified. |
 | Clock (fossify) | 🟢 | 319 | Live clock/date, FAB, and bottom tabs render; timer-driven updates work. |
