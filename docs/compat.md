@@ -679,6 +679,7 @@ much new work they imply.
 | Hexodus | 🟡 | 517 | Spherical hexagonal minesweeper (hybrid, canvas) — full 3D-shaded globe with mine-count numbers, mine counter (170), live game timer advancing in real time (37→67s across probes). Caveat: hex-tap interaction unverified (canvas coordinate precision). Evidence: docs/app-screenshots/app-hexodus-2c50687cb.png |
 | Le Radar | 🟡 | 518 | Quebec student-media app (hybrid) — dense LIVE network content: correct current date banner, radio player with live track metadata (CHYZ 94,3), live weather (Montreal -1/0/-2), upcoming sports events, news feed with real article rendering. Caveat: article-detail navigation unverified (delegated-handler pattern suspected). Evidence: docs/app-screenshots/app-leradar-457955497.png |
 | how2vote | 🟢 | 519 | Australian parliamentary voting-record comparison (hybrid) — 29-question flow: Continue navigates to real parliament-voted questions with 5-position scale, answering Agree advances state machine exactly (Q2→Q3), progress bar and footer links render. Evidence: docs/app-screenshots/app-how2vote-64e6cb7c0.png |
+| vibecheck | 🟡 | 520 | Mood tracker (hybrid) — How-are-you card opens the mood picker (5 emoji bubbles); selecting FEELING FAB moves the selection ring precisely. Caveat: final save/log confirmation unverified. Evidence: docs/app-screenshots/app-vibecheck-b38bcb63f.png |
 
 ## Methodology
 
