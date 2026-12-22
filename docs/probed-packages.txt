@@ -2252,3 +2252,9 @@ org.bitbucket.watashi564.combapp unchecked
 io.github.martinschneider.juvavum COUNTED-492 full-game-loop-ai-opponent
 com.razeeman.util.simpletimetracker blank
 yetzio.yetcalc half-render-broken
+com.swap.app COUNTED-493 server-start-qr-render
+com.gelakinetic.mtgfam blank
+negativedensity.techahashi blank
+de.wuapps.moredays blank
+org.hwyl.sexytopo bluetooth-dependent
+org.bitbucket.watashi564.combapp blank
