@@ -68380,3 +68380,54 @@ Verification-harness lesson: coordinate taps into a 360x780 content
 surface need `screencapture -o` (shadowless) plus the titlebar
 subtraction; measuring from the default shadowed full-screen capture
 misplaces taps by tens of px and fabricates input-dead negatives.
+
+## cont.9997 — webview input lanes: keyboard forwarding RESOLVED, tap-focus assist, and residual non-uniformity
+
+Three webview input lanes resolved in one runtime change (naqbu 🟢 496,
+datranslator 🟢 497, jiten 🟢 498):
+
+1. **Keyboard forwarding did not exist at all.** Keys reached the dex
+   WebView dispatchKeyEvent and were consumed/dropped vacuously. Fix:
+   when key dispatch reaches a webview node in the tree walk, synthesize
+   DOM KeyboardEvents (keydown/keypress/keyup, key/code/keyCode mapped
+   from Android keycodes) at the page's activeElement. Untrusted events
+   DO reach window/document listeners through normal propagation, which
+   is where keyboard-driven HTML5 games attach. naqbu went from
+   dead-at-title to a full playthrough: title prompt, 4-page character
+   creation, multi-page narrative, live ASCII dungeon with HUD.
+2. **Text insertion**: untrusted KeyboardEvents never trigger the
+   browser's default text insertion, so even with forwarding no text
+   enters form fields. Emulated the default action: direct caret writes
+   (selectionStart/End + input event) for input/textarea,
+   document.execCommand('insertText') for contenteditable editors.
+   datranslator (DeepL contenteditable) and jiten (plain input) both
+   produce live network results from typed queries.
+3. **Focus assist on tap-forward**: untrusted click events never move
+   DOM focus, so activeElement stayed body and insertions had nowhere to
+   go. The tap-forward up-event now closest()-searches
+   input/textarea/[contenteditable] from the hit element and calls
+   focus().
+
+Harness trap discovered debugging jiten: tapview's miss-rearm loop is
+INFINITE within its budget — when a first-run dialog stops appearing
+(persisted server preference), `tapview OK` re-arms forever and every
+subsequent script event starves silently. Script steps that depend on
+first-run state must use raw taps or tolerate the dialog's absence.
+
+Residual non-uniformity (still open): minimalprimitives navigates
+menu→game via tap-forward but the Akari puzzle content never renders
+(canvas generation lane, not input). kreuungching taps arrive but the
+app gates all buttons on an async audio-setup promise that never
+resolves. org.wikipedia onboarding renders perfectly but ViewPager
+swipes don't advance (compose/custom gesture lane).
+
+## cont.9998 — decision-app render collapse lane (yxn anatomy)
+
+v4lpt.vpt.f006.yxn (Yes XOR No): input pipeline is perfect — taps hit
+the MaterialButton, performClick fires the dex listener, the random
+decision logic RUNS (the answer TextView content flips YES.↔NO. across
+taps). But the answer presentation is an overlay root whose frame stays
+2x1 pixels and the whole window goes black after the click. Suspected:
+the circular-reveal/scale animation that expands the answer overlay
+never progresses — animation-driven layout lane, same family as other
+transition-collapses. Countable-blocking, not input-blocking.
