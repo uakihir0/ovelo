@@ -575,6 +575,7 @@ order, not chronological order.
 | API Flow | 🟢 | 450 | full HTTP-client pipeline — URL input, Send request fetches live: HTTP 200 / 32ms / 577B with real response headers (cloudflare, correct GMT date) — [evidence](docs/app-screenshots/app-apiflow-bcc4c6673.png) |
 | Öffi | 🟡 | 451 | region picker w/ transport-network logos, Deutsche Bahn selection persists, drawer navigation to Directions screen, correct no-location error path — [evidence](docs/app-screenshots/app-oeffi-ea7e5aab5.png) from/to input fields invisible (layout defect) |
 | Enchanted Fortress | 🟢 | 452 | full turn-based strategy loop — NEW GAME setup (name/difficulty), END TURN advances simulation exactly as predicted (Turn 2: Population 100->102 = growth +2, Strength 100->102, Research 46->47) — [evidence](docs/app-screenshots/app-enchantedfortress-0ea45a853.png) |
+| Cheese BTC Widget | 🟢 | 453 | live BTC price fetch at boot — USD \$45,776 + EUR conversion €42,836 displayed — [evidence](docs/app-screenshots/app-btcwidget-149a587d4.png) widget-host functionality N/A on macOS but price pipeline verified |
 ## Degraded host paths
 
 | Path | Status | Current note |
