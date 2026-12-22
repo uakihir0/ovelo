@@ -68584,3 +68584,22 @@ answer highlights green, CONTINUE advances questions. Counted 🟢518.
 This lane likely unblocks other Room/import-heavy apps that mix raw
 and API transaction control — retest candidates: any app ledgered
 with transaction/import lanes. Tests 3689 pass.
+
+## cont.10011 — pm-crosspackage-component lane (baldphone)
+
+BaldPhone's background app-scan throws NameNotFoundException with the
+ACTIVITY CLASS name as the message ("ua.bossly.tools.translit.MainActivity")
+for every installed app, then rethrows its own "cannot happen! new app
+is not found" RuntimeException (caught internally, non-fatal — home
+screen renders with live clock, rich tiles). Input pipeline fully
+verified working: touchdbg shows correct hit (FirstPageAppIcon),
+performClick listener present, `onclick invoke result=ok` — yet the
+Apps activity never opens. Suspected mechanism: cross-package
+component data corruption — getActivityInfo stamps the GUEST package
+rather than the target component's package (android.rs:20393), and
+queryIntentActivities-minted ResolveInfo/ActivityInfo objects likely
+carry mismatched name/package pairs, so the app's downstream lookups
+use wrong keys. Lane affects launcher/app-manager family. Deferred:
+needs honest cross-package manifest modeling (per-package activity
+name+package pairs from each installed manifest). getActivityInfo also
+exists as TWO duplicate arms (20386, 23925) — shadowing risk when fixing.

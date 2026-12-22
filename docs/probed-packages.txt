@@ -2518,3 +2518,9 @@ com.practicalapps.hamtrainer counted-518-green transaction-fixed
 com.qspapps.remindermate blank-minimal
 com.phyrexianarena.app blank-minimal
 com.pleaseinconvenienceme.pim needs-interaction-probe
+com.bald.uriah.baldphone negative pm-crosspackage-component-lane home-renders-live-clock input-fires-onclick-ok but Apps-activity-never-opens NameNotFoundExceptions-in-bg-scan
+com.roguetemple.hyperroid negative blank
+com.android.keepass negative minimal-render
+com.artifex.mupdf.mini.app negative blank
+com.rogeriodocarmo.morse negative minimal-render
+com.aefyr.sai.fdroid negative minimal-render
