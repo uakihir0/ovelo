@@ -68431,3 +68431,35 @@ taps). But the answer presentation is an overlay root whose frame stays
 the circular-reveal/scale animation that expands the answer overlay
 never progresses — animation-driven layout lane, same family as other
 transition-collapses. Countable-blocking, not input-blocking.
+
+## cont.9999 — vertical measurement-collapse lane anatomy + degenerate-height floor
+
+lunatracker anatomy: every wrap_content row in the main content collapses
+to exactly 1px height (frames 0,0,360,1 / 0,1,360,2 cascaded). Evidence
+gathered: the dex TextView.onMeasure RUNS and reports height 1 cleanly
+(onMeasure=true meas=358x1, no errors, no NO-SETDIM, no exceptions),
+while other textviews in the same app measure correctly (multiline
+80-84px). The host Layout.getHeight path is NEVER consulted (OVELO_TEXTMEAS
+silent) — dex measurement computes heights entirely dex-side. The dialog
+layer renders text at perfectly normal sizes, so the font pipeline
+itself is healthy. Unified-theory candidate: the textSize VALUE feeding
+dex measurement of those rows is degenerate-tiny (unit-conversion or
+complex-decode lane), making dex-computed line heights ~1px while
+theme-default text elsewhere is unaffected. Not yet root-caused.
+
+Shipped interim correction: text_height_floor now also fires for
+small-but-nonzero degenerate heights (cur < view text size) instead of
+zero-only, skipping EXACTLY-spec heights which are contractual. Tests
+3688+1 green. NOTE: the floor does NOT fire in lunatracker probes even
+though cur=1 and ts should be ~16 — meaning either the measured views
+never reach the post-success fixup site (measure-entry bypass lane) or
+the view-side textsize is itself tiny consistently (supporting the
+tiny-ts unified theory). Discriminating experiment not yet run: trace
+P_TSIZE on a collapsing row directly.
+
+yam (com.degeder.yam) confirmed as a second instance of the cont.9996
+webview audio-gate lane: Capacitor webview metronome renders perfectly
+(beats/BPM pickers, play button, dark-mode toggle) but taps on the play
+button produce zero DOM-visible effect — same async-audio-setup gate as
+kreuungching. The lane now has two independent instances and covers
+every Capacitor audio app.

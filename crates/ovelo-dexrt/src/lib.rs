@@ -31283,13 +31283,24 @@ fn text_height_floor_lifts_zero_measured_text_leaf() {
     let V::Ref(h) = v else { panic!("ref") };
     crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_IS_VIEW, V::I32(1));
     crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_H, V::I32(0));
-    crate::jdk::view::text_height_floor(&mut vm, h);
+    crate::jdk::view::text_height_floor(&mut vm, h, 0);
     let got = crate::jdk::view::pint(&vm, h, crate::jdk::view::P_MEAS_H) & 0x00FF_FFFF;
     assert!(got >= 12, "empty EditText must reserve one line, got {got}");
     // a view already measuring non-zero is untouched
     crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_H, V::I32(48));
-    crate::jdk::view::text_height_floor(&mut vm, h);
+    crate::jdk::view::text_height_floor(&mut vm, h, 0);
     assert_eq!(crate::jdk::view::pint(&vm, h, crate::jdk::view::P_MEAS_H) & 0x00FF_FFFF, 48);
+    // degenerate small-but-nonzero dex heights (1px rows) floor to one line
+    crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_H, V::I32(1));
+    crate::jdk::view::text_height_floor(&mut vm, h, 0);
+    assert!(
+        crate::jdk::view::pint(&vm, h, crate::jdk::view::P_MEAS_H) & 0x00FF_FFFF >= 12,
+        "1px dex-measured text leaf must floor to one line"
+    );
+    // EXACTLY-spec heights are contractual and never inflate
+    crate::jdk::pseudo_set(&mut vm, h, crate::jdk::view::P_MEAS_H, V::I32(2));
+    crate::jdk::view::text_height_floor(&mut vm, h, 0x4000_0002u32 as i32);
+    assert_eq!(crate::jdk::view::pint(&vm, h, crate::jdk::view::P_MEAS_H) & 0x00FF_FFFF, 2);
 }
 
 #[test]

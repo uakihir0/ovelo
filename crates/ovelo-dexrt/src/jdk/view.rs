@@ -12434,7 +12434,7 @@ pub(crate) fn call(
                 // TIL chain collapses. Apply the text-leaf floor on the
                 // error path too before propagating.
                 if r.is_err() && !crate::hotflags().no_meas_fixup {
-                    text_height_floor(vm, this);
+                    text_height_floor(vm, this, i32v(args.get(2).copied().unwrap_or(V::I32(0))));
                 }
                 if r.is_err() && crate::hotflags().measdbg {
                     static MER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -12510,7 +12510,7 @@ pub(crate) fn call(
                 // 33-51px, hiding the password field). Floor the height
                 // at one line when the dex result came back zero.
                 if !crate::hotflags().no_meas_fixup {
-                    text_height_floor(vm, this);
+                    text_height_floor(vm, this, i32v(args.get(2).copied().unwrap_or(V::I32(0))));
                     text_multiline_upfloor(vm, this);
                     // Container floor: a dex measure collapsing far below the
                     // content estimate is bind-timing noise (rows oscillate
@@ -19482,7 +19482,7 @@ pub(crate) fn text_multiline_upfloor(vm: &mut Vm, this: u32) {
 /// TextView subclasses can store a zero height when their layout text is
 /// empty (TextInputEditText evidence: height 0 collapsed the whole TIL
 /// chain and hid the password field). Floor at one line.
-pub(crate) fn text_height_floor(vm: &mut Vm, this: u32) {
+pub(crate) fn text_height_floor(vm: &mut Vm, this: u32, hspec: i32) {
     let desc = class_of(vm, V::Ref(this));
     if !(desc.contains("TextView") || desc.contains("EditText") || vm.extends_named(&desc, "TextView")) {
         return;
@@ -19490,14 +19490,30 @@ pub(crate) fn text_height_floor(vm: &mut Vm, this: u32) {
     if !children(vm, this).is_empty() {
         return;
     }
-    if pint(vm, this, P_MEAS_H) & 0x00FF_FFFF != 0 {
+    // EXACTLY heights are contractual — a legitimately tiny fixed-height
+    // text view must not inflate.
+    if hspec as u32 & 0xC000_0000 == 0x4000_0000 {
         return;
     }
     let ts = view_text_size(vm, this);
+    let cur = pint(vm, this, P_MEAS_H) & 0x00FF_FFFF;
+    // Zero means the dex measure never produced a height. Small-but-nonzero
+    // below the em size is equally degenerate: a real single line measures
+    // ascent+descent ≥ ~1.05×ts, so anything under one em cannot be a real
+    // line height (lunatracker rows dex-measured exactly 1px and the
+    // zero-only floor never engaged, collapsing every wrap_content row in
+    // the app to a 1px strip). Values at or above one em are plausibly
+    // real measurements and pass through untouched.
+    if cur != 0 && cur as f32 >= ts {
+        return;
+    }
     let floor = (ts * 1.3).ceil().max(1.0) as i32;
+    if cur >= floor {
+        return;
+    }
     pseudo_set(vm, this, P_MEAS_H, V::I32(floor));
     if crate::hotflags().measdbg {
-        eprintln!("[measdbg] text-height-floor h{this} {ts} -> {floor}");
+        eprintln!("[measdbg] text-height-floor h{this} {cur} -> {floor} (ts {ts})");
     }
 }
 

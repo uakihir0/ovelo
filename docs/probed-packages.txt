@@ -2283,3 +2283,29 @@ de.jkliemann.parkendd no-window
 org.baitmooth.snow icongrid-partial-render
 com.sakusaku3939.datranslator COUNTED-497 live-translation-hello-hallo-webview-text-insertion
 org.wikipedia onboarding-renders-perfectly swipe-dead-viewpager
+com.cookiegames.smartcookie blank
+com.wian.kidorb tutorial-renders custom-canvas-input-lane
+com.oF2pks.classyshark3xodus no-window
+app.fedilab.openmaps no-window
+io.github.dorumrr.de1984 unchecked
+com.cosmos.candle blank-white
+com.xmission.trevin.android.todo form-input-works persistence-confirmed-in-viewtree rows-invisible-layout-lane
+org.tengel.planisphere starchart-renders-beautifully custom-canvas-input-lane
+com.akylas.aard2 black-window
+nl.tjoeke.android unchecked
+com.securescreen.app system-dependent
+mobi.omegacentauri.SendReduced share-intent-dependent
+com.simonslater.guitarfretboardtrainer partial-purple-buttons-no-labels
+de.herrmann_engel.rbv splash-stuck
+io.github.digvijaylp.OpenTeleScopeVR unchecked
+fr.xgouchet.packageexplorer black-window
+ru.ra66it.updaterforspotify spotify-dependent
+me.lucky.clipeus clipboard-system-dependent
+io.github.pic38.veilleuse full-render light-control-unverifiable-flash-hardware-mode
+it.danieleverducci.lunatracker vertical-measurement-collapse-1px-rows lane-cont9999
+com.degeder.yam full-render-metronome webview-audio-gate-lane-cont9996-family
+com.deva.knot blank-gray
+com.git.amarradi.palatschinkencounter renders-beautifully count-increment-input-unreachable persistence-confirmed
+ch.bailu.aat menu-renders-fully gps-sensor-dependent
+app.matrixrain rain-animation-renders red-channel-fidelity-caveat
+com.faltenreich.diaguard partial-render dark-on-dark-text
