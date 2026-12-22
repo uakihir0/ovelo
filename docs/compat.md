@@ -550,6 +550,7 @@ order, not chronological order.
 | DON (HS Aalen optics) | 🟢 | 425 | paraxial ray-tracing wizard — menu navigates, surface-count input accepted, multi-step per-surface parameter form (s1/n1/n2/r1/d1) renders — [evidence](docs/app-screenshots/app-don-1113a07b6.png) |
 | Survival Manual | 🟡 | 426 | offline FM 3-05.70 manual renders + hamburger drawer opens showing full TOC (Introduction..Appendix) — [evidence](docs/app-screenshots/app-survivalmanual-e30be48b1.png) drawer items don't navigate; drawer/content overlap rendering defect |
 | Space Trader Classic | 🟢 | 427 | full trading economy — generated system info (gov-type bans enforced: Narcotics not sold), buy dialog computes min(cash/price, bays) correctly, ALL purchases 15 water: stock 32->17, cash 1000->355cr exact — [evidence](docs/app-screenshots/app-spacetrader-1992ca1e7.png) |
+| AstroClock | 🟢 | 428 | astronomical clock — 24h star-chart dial with constellation lines, labeled planets (Mars/Jupiter), compass markers, correct date (22.12.2026) and realtime tick animation — [evidence](docs/app-screenshots/app-astroclock-9f9f17551.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
