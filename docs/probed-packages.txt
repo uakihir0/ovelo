@@ -34,3 +34,16 @@ org.secuso.privacyfriendlycircuittraining	counted-previously	2026-12-22
 org.secuso.privacyfriendlydicer	counted-previously	2026-12-22
 org.secuso.privacyfriendlyludo	counted-previously	2026-12-22
 org.secuso.privacyfriendlymemory	counted-previously	2026-12-22
+com.meshkachoutility	bluetooth-dependent	2026-12-22
+org.esupportail.esupnfctagdroid	webview-nullref-lane	2026-12-22
+com.fairytrick.fairymahjong	no-window	2026-12-22
+com.sadellie.unitto	nav-death-calculator-input-works	2026-12-22
+com.njerahouse.tafsiri	blank	2026-12-22
+io.github.barqallayl.burkan	blank	2026-12-22
+de.saschahlusiak.freebloks	gl-blank	2026-12-22
+kaba.yucata.envoy	account-required	2026-12-22
+de.hampager.dapnetmobile	account-required	2026-12-22
+com.tserumula.dbcleanerforwhatsapp	negative-state-only	2026-12-22
+uk.co.busydoingnothing.anagrams	blank	2026-12-22
+net.asceai.meritous	blank	2026-12-22
+de.phrogg.bg2banglejs	blank	2026-12-22
