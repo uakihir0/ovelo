@@ -545,6 +545,7 @@ order, not chronological order.
 | TrovePass | 🟢 | 420 | full password derivation pipeline — site/login/master input clean, identicon visual hash renders, derived password reaches HOST clipboard via Copy (16 chars, pbpaste-verified), auto-clear countdown ticks — [evidence](docs/app-screenshots/app-trovepass-6db7f865f.png) |
 | Loop Habit Tracker | 🟡 | 421 | onboarding swipe navigation + habit-type picker + full create-form render + SAVE accepted (navigates back) — [evidence](docs/app-screenshots/app-uhabits-dd84380a3.png) habit rows never render in list (content-collapse); minor format-substitution concatenation |
 | Thermocouples | 🟢 | 422 | thermocouple reference with per-type tab switching — Type E shows correct metals (Nickel-Chromium/Constantan), range (-200..900C), and IEC/BS/ANSI/NFE/DIN color-code vector diagrams — [evidence](docs/app-screenshots/app-thermocouples-b7ced80b6.png) high visual fidelity |
+| Bhagavad Gita | 🟢 | 423 | chapter list to verse drill-down — Devanagari renders correctly (correct Gita opening verse), bilingual Hindi/English descriptions, translation toggle — [evidence](docs/app-screenshots/app-bhagavadgita-c9992fb38.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
