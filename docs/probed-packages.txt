@@ -2380,3 +2380,12 @@ com.samarthdesai.repeatme negative blank
 com.sidhant.dailycrossword negative blank
 net.moonbaseone.kinetic.link negative blank kinetic-scroll-physics-demo
 de.markusfisch.android.pielauncher negative no-window launcher-dependent structural
+com.nima.socketchat negative blank-dark-window
+wseemann.media.romote negative blank
+com.jemcik.jemrec negative blank-minimal
+com.k1.pitcher negative coachmark-renders audio-file-saf-dependent structural
+de.hosenhasser.funktrainer partial menu-tabs-render question-catalog-empty content-load-lane
+com.sleistikow.roamingborders negative layout-overlap telephony-roaming-dependent structural
+com.jerameeldelosreyes.sushi negative blank-minimal
+rocks.mucke negative blank
+com.darshancomputing.BatteryIndicatorPro negative blank-minimal duplicate-family-of-count465
