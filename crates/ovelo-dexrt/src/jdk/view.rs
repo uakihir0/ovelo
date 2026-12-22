@@ -19505,6 +19505,13 @@ pub(crate) fn text_height_floor(vm: &mut Vm, this: u32, hspec: i32) {
     // the app to a 1px strip). Values at or above one em are plausibly
     // real measurements and pass through untouched.
     if cur != 0 && cur as f32 >= ts {
+        if crate::hotflags().measdbg {
+            static THF_SKIP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = THF_SKIP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n < 60 && cur <= 2 {
+                eprintln!("[measdbg] thf-skip h{this} cur={cur} ts={ts} — sub-em skip means view-side textsize is itself degenerate");
+            }
+        }
         return;
     }
     let floor = (ts * 1.3).ceil().max(1.0) as i32;

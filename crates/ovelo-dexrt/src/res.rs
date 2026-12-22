@@ -1147,7 +1147,7 @@ impl ApkResources {
 
 /// AOSP `Res_value::complexToFloat`.
 pub(crate) fn complex_to_float(data: u32) -> f32 {
-    const RADIX_MULTS: [f32; 4] = [1.192_093e-7, 3.051_758e-5, 0.00390625, 1.0];
+    const RADIX_MULTS: [f32; 4] = [0.00390625, 3.051_758e-5, 1.192_093e-7, 4.656_613e-10];
     (data & 0xffff_ff00) as i32 as f32 * RADIX_MULTS[((data >> 4) & 0x3) as usize]
 }
 
@@ -6849,5 +6849,20 @@ mod efab_probe12 {
                 eprintln!("    attr {k:#x} {:?} -> {:?}", res.entry_name(k).unwrap_or("?"), res.style_item(id, k).map(|e| (e.data_type, e.data)));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod radix_decode_pin {
+    //! Empirical anchors from real appcompat dimension entries
+    //! (lunatracker arsc): 16dp encodes as data=0x1001, 4dp as 0x401,
+    //! 56dp as 0x3801 — all radix-0, mantissa in 8.8 fixed point. AOSP
+    //! RADIX_MULTS is {1.0, 2^-7, 2^-15, 2^-23} scaled by MANTISSA_MULT
+    //! (2^-8), giving effective multipliers {2^-8, 2^-15, 2^-23, 2^-31}.
+    #[test]
+    fn complex_to_float_matches_aosp_anchors() {
+        assert_eq!(crate::res::complex_to_float(0x1001), 16.0);
+        assert_eq!(crate::res::complex_to_float(0x401), 4.0);
+        assert_eq!(crate::res::complex_to_float(0x3801), 56.0);
     }
 }

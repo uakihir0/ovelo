@@ -25608,7 +25608,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 .unwrap_or(0);
             let mantissa = (data & (0xffffffu32 as i32) << 8) as i64;
             let radix = ((data >> 4) & 3) as u32;
-            let mults = [1.0f32 / 8388608.0, 1.0 / 32768.0, 1.0 / 128.0, 1.0];
+            let mults = [1.0f32 / 256.0, 1.0 / 32768.0, 1.0 / 8388608.0, 1.0 / 2147483648.0];
             let f = mantissa as f32 * mults[radix as usize];
             Some(Some(V::F32(f)))
         }
