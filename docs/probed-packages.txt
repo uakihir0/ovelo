@@ -2258,3 +2258,11 @@ negativedensity.techahashi blank
 de.wuapps.moredays blank
 org.hwyl.sexytopo bluetooth-dependent
 org.bitbucket.watashi564.combapp blank
+com.jsearra.scramblednet canvas-menu-no-index custom-view-input-lane
+eu.bubu1.fdroidclassic tabs-render empty-body
+org.andresoviedo.dddmodel2 menu-renders saf-dependent
+org.webgpt.app unchecked
+me.lucky.duress unchecked
+com.srkovnar.legacyphotoframe unchecked
+dev.cosmoslab.boxbreathing COUNTED-494 start-statemachine-live-countdown
+space.subread.dictionary saf-import-dependent help-renders
