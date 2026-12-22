@@ -588,6 +588,7 @@ order, not chronological order.
 | teyin | 🟢 | 463 | file manager deep navigation — root storage enumeration, Android/ folder drill-down, data/ lists real per-app directories (app.pachli, app.soundtree, barilyuk.*) with sizes — [evidence](docs/app-screenshots/app-teyin-273efec86.png) |
 | Pill Time | 🟡 | 464 | med creation full flow — name input, dosage pickers, color picker applies to avatar, save persists with correct initial state (0 taken/never) — [evidence](docs/app-screenshots/app-pilltime-0ef663132.png) dose-record SAVE does not register |
 | Battery Indicator | 🟢 | 465 | live host battery telemetry fully bridged — 100% Charging (AC), 30.0°C, 5.0V, Good Health, since-full-charge duration — [evidence](docs/app-screenshots/app-batteryindicator-391b19f23.png) |
+| Volume % Calculator | 🟢 | 466 | alcohol mass calculation exact — 5005ml at 5% v/v computes 197.4g pure alcohol (5005x0.05x0.789=197.45 correct) — [evidence](docs/app-screenshots/app-vpc-517a68d3a.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
