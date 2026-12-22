@@ -8850,8 +8850,13 @@ pub(crate) fn call(
             }))
         }
         "isActionViewExpanded" | "expandActionView" | "collapseActionView"
-            if is_menuitem(vm, this) =>
+            if is_menuitem(vm, this) && !vm.has_dex_virtual(this, name, &[]) =>
         {
+            // Dex MenuItemImpl carries the real expansion chain (expand
+            // listener, action-bar relayout into the expanded action
+            // view) — shadowing it with a stub leaves SearchView items
+            // permanently collapsed: the magnifier tap repaints but no
+            // edit node ever enters the tree (cont.10038 klingonassistant).
             Some(Some(V::I32(0)))
         }
         "getAutoSizeStepGranularity" => {
