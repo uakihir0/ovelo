@@ -69534,3 +69534,17 @@ search-input apps incl. boQwI search; (3) compose LazyColumn content —
 unicodepad/materialistic; (4) focus-retarget — cont.10040, blocks
 multi-field forms; (5) bottom-sheet input — cont.10015. tallybook: FAB
 opens the transaction form but the custom amount widget blocks entry.
+
+## cont.10047 — SearchView lane: class name never appears in ANY trace
+
+Decisive negative evidence: probing boQwI' with OVELO_TRACE_THROW +
+touch tracing while tapping the magnifier produces ZERO occurrences of
+"SearchView" in the entire log — not in construction, not in inflation,
+not in exceptions. Only 4 throws total, all control-flow (ViewUtils
+reflection, kotlin-reflect partial clinit, emoji2 loader — all caught).
+Conclusion: the failure is upstream of any SearchView construction —
+either the menu item's expansion never fires (the tap never reaches the
+item's expansion logic) or actionViewClass resolution fails silently at
+menu-inflation time. Next step: instrument the actionViewClass minting
+site (view.rs ~30013) with an eprintln and reprobe — a single print
+decides which half of the pipeline is dead.
