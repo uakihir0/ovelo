@@ -606,7 +606,6 @@ order, not chronological order.
 | Unit Converter Ultimate | 🟢 | 481 | radio unit switch recomputes exactly: 1.0 km² → 10000000000 cm² (10^10 correct) — [evidence](docs/app-screenshots/app-unitconverter-a5180f816.png) |
 | Random Name (hello) | 🟢 | 482 | generate produces valid Chinese surname+given-name pairs, regenerates fresh each tap (师:蔚浩 → 冉:彤绪) — [evidence](docs/app-screenshots/app-randomname-72beb31ef.png) |
 | Loop Habits | 🟢 | 483 | habit creation full flow (+ dialog Yes-or-No, typed name, SAVE) renders in list with weekday columns AND persists across cold reboot — unlocked by guest-collector collect() + field getAnnotations() reflection fixes (custom ORM reads columns via field annotations) — [evidence](docs/app-screenshots/app-uhabits-58c4c9b47.png) |
-| Notes (billthefarmer) | 🟡 | 484 | markdown note editor — new-note creation via toolbar, editor opens, typed text lands correctly, toolbar state machine + title update (Notes.md -> Untitled.md) all live; save-to-file not verified (FAB hit-testing broken by nested ViewSwitcher child-frame layout defect) — [evidence](docs/app-screenshots/app-bfnotes-99ff7ddb1.png) |
 | Editor (billthefarmer) | 🟢 | 485 | text editor — typing lands in editable buffer, autosaves, and content (persisttest42) survives a cold reboot — full edit-persist-reload cycle — [evidence](docs/app-screenshots/app-bfeditor-33bea3fed.png) |
 ## Degraded host paths
 
