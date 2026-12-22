@@ -69021,3 +69021,47 @@ METHDBG generateLayoutParams trace (2,009 invokes in one boot):
    parsing. Getting even one of (a)/(b) right should light up the whole
    lane family (unicodepad, smartpack, keepass recents — all adapter-row
    apps whose XML rows declare layout_width/height).
+
+## cont.10025 — zero-frame lane: failure cascade reconstructed end-to-end
+
+Reading layout_params()/try_construct_view() together with the methdbg
+evidence, the full cascade is:
+
+1. Row root construction: try_construct_view DOES stamp P_ATTRS when the
+   ctor chain carries attrs — but ctor_arg fills AttributeSet slots with
+   whatever `attrs` value the INFLATER passed in. If the host inflation
+   of adapter rows passes V::Ref(0) as attrs (or the attrs object is a
+   type the dex ctor chain rejects, making instantiate_ctor fail and the
+   fallback fire), the stamping never happens — consistent with the
+   ViewPager evidence (a1=Ref(0) on its attrs-variant calls).
+2. lp synthesis: layout_params() first tries dex
+   parent.generateLayoutParams(attrs) — with null/garbage attrs the dex
+   RecyclerView ctor chain throws internally (null AttributeSet into
+   obtainStyledAttributes) — then generateDefaultLayoutParams — which
+   for RecyclerView SHOULD yield MATCH_PARENT/WRAP_CONTENT nonzero dims,
+   yet rows end up zero — so this ALSO fails or never runs (check why:
+   zero-arg dex method resolution on the renamed androidx class — the
+   method is a framework override so the name survives; more likely it
+   throws too or the host's call_virtual_sig arity mismatches).
+3. Last resort: gen_lp mints a plain host ViewGroup$LayoutParams with
+   null attrs → lp_ctor parses nothing → width/height = 0 — the observed
+   placeholder.
+4. Dex addView conversion: checkLayoutParams rejects the foreign lp →
+   generateLayoutParams(LayoutParams) copy ctor — the 2,003 observed
+   calls — faithfully preserving the zeros.
+
+FIX ORDER for next window: (i) trace WHY attrs is null at row inflation
+— the inflate() entry for adapter rows: does the app call
+LayoutInflater.inflate(resId, parent, false) and does the runtime's
+inflate implementation thread the parsed XML AttributeSet through to
+try_construct_view? Look for the attrs object construction in the
+inflate path (P_ATTRS stores at 22631/34051/36319 are candidates —
+verify the same object reaches ctor_arg). (ii) verify
+generateDefaultLayoutParams zero-arg resolution on RecyclerView as a
+fallback correctness net — even with null attrs, rows should get
+MATCH_PARENT width/WRAP height rather than zero. (iii) as a defensive
+exactness net: when attrs ARE present but lp width/height still read 0
+after the whole cascade, the host lp should parse layout_width/height
+from the attrs object itself before minting — lp_ctor already does this,
+so the gap is purely the null attrs reaching it. Whichever of (i)-(iii)
+lands first should light up unicodepad/smartpack/keepass-recents rows.
