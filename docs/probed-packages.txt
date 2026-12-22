@@ -2545,3 +2545,7 @@ com.tss.android negative minimal-render
 com.shezik.drawanywhere negative overlay-permission-structural minimal-render
 com.soberdigital.screentimetracker negative usage-access-permission-structural minimal-render
 com.tempestian.mewori negative compose-no-interaction-verified calendar-renders
+com.kanedias.vanilla.coverfetch negative minimal-render music-dependent
+com.plhery.peekdeliverytracker negative minimal-render server-dependent
+com.twig.app negative minimal-render
+com.socks5 negative minimal-render vpn-structural
