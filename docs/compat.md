@@ -546,6 +546,7 @@ order, not chronological order.
 | Loop Habit Tracker | 🟡 | 421 | onboarding swipe navigation + habit-type picker + full create-form render + SAVE accepted (navigates back) — [evidence](docs/app-screenshots/app-uhabits-dd84380a3.png) habit rows never render in list (content-collapse); minor format-substitution concatenation |
 | Thermocouples | 🟢 | 422 | thermocouple reference with per-type tab switching — Type E shows correct metals (Nickel-Chromium/Constantan), range (-200..900C), and IEC/BS/ANSI/NFE/DIN color-code vector diagrams — [evidence](docs/app-screenshots/app-thermocouples-b7ced80b6.png) high visual fidelity |
 | Bhagavad Gita | 🟢 | 423 | chapter list to verse drill-down — Devanagari renders correctly (correct Gita opening verse), bilingual Hindi/English descriptions, translation toggle — [evidence](docs/app-screenshots/app-bhagavadgita-c9992fb38.png) |
+| Ease The Waiting | 🟡 | 424 | navigation + title input clean + date validation fires correctly (Invalid date format toast on malformed input) — [evidence](docs/app-screenshots/app-esw-b41008962.png) date field hits cursor-insertion defect (2027-01-01 becomes 20270-10-1) blocking save |
 ## Degraded host paths
 
 | Path | Status | Current note |
