@@ -69266,3 +69266,25 @@ probe: TRACE_THROW + METHDBG 'getMeasuredHeight,layoutDecorated' in one
 run, then diff the ordering: does ANY throw land between the fill start
 and the first row layout call. The throw that skips the measure half of
 layoutChunk should be visible.
+
+## cont.10034 — throw-ordering probe inconclusive at this resolution; pre-layout noise dominated by coroutine control-flow throws
+
+68 throws precede the first row layout — dominated by kotlin coroutine
+cancellation control-flow (Child of the scoped flow was cancelled), a
+savedstate IllegalArgumentException, and compose-platform throws — none
+localizable to layoutChunk without per-instruction resolution. The cheap
+throw-net is exhausted; the next step needs targeted instrumentation
+inside the measure/decorated-measurement readback rather than wider
+nets. CONCRETE NEXT PATCH (small): in the host getMeasuredHeight/
+getMeasuredWidth arms, when the receiver is a view whose parent chain
+reaches a RecyclerView and the value read is zero while P_MEAS_SETDIM
+was never 1, eprintln once per class — this directly detects whether
+the dex pass reads unmeasured rows (would confirm the measure step
+never runs for rows in the dex pass, vs running but misreading).
+Second candidate patch: layoutDecoratedWithMargins caller-arg dump at
+the dex invoke level — verify the l,t,r,b slots arriving at the HOST
+layout() arm against what dex computes (an arg-slot mismatch in the
+virtual invoke bridge for this specific signature would produce exactly
+the all-zero pattern with everything else working — cheap to rule out:
+print raw args[1..5] for one row layout and compare to the dex-side
+computation trace).
