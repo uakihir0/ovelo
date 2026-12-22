@@ -2582,3 +2582,12 @@ cz.vitskalicky.lepsirozvrh negative window-never-opens sentry-init-stall
 fr.ibdjournal.app counted-524-yellow pin-unlock-verified bottomsheet-input-dead-lane
 cz.vitskalicky.lepsirozvrh negative window-never-opens
 in.caffeinelabs.cassettecat partial onboarding-renders media-library-dependent
+com.safekey.authenticator partial lockscreen-stuck first-run-credential-setup-unreachable biometric-structural
+com.darshancomputing.BatteryIndicator counted-525-green live-timer-ticks-verified emulated-battery-values
+de.szalkowski.activitylauncher negative blank-window
+dev.vulcanlauncher negative no-window
+godau.fynn.moodledirect negative moodle-server-dependent
+info.zamojski.soft.towercollector negative gps-structural renders-empty-state
+com.stoutner.privacycell negative content-collapse black-boxes
+de.grobox.appbundlereporter negative trivial correct-empty-state-only
+com.sdcardstoryteller negative black-dead
