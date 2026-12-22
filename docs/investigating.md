@@ -68136,3 +68136,35 @@ broken but dies after the first successful event, consistent with a pointer-inpu
 snapshot application that suspends/misfires after first use rather than a hit-testing failure.
 Compare opencalculator where even the first tap only ripples. Fingerprint preserved for the
 coroutine-wedge root-cause work.
+
+
+## cont.9989 input-script harness correction + guest-collector collect() fix
+
+Two corrections to earlier lane conclusions. First: the "text-input per-app failure"
+lane of cont.9987 was substantially a harness artifact. keydbg evidence showed keys
+reaching focused edits, yet nothing visible — the missing piece is that cliclick-based
+host taps frequently fail to FOCUS the edit at all when layout is compressed (the
+visible box is not the view's real hit frame), while the runtime's own input-script
+path (tapview/coordinate taps injected as proper MotionEvents) focuses and types
+correctly. Verified on cbtandroid ("abc" into the thought-record title) and uhabits
+(full create-habit flow: + tap, dialog, "Meditate" typed, SAVE) and bakerspercentage
+(compose "Bread" into Recipe Name). The guest input pipeline is healthy; any future
+input-negative verdict must be re-probed with OVELO_INPUT_SCRIPT before being trusted.
+cliclick remains fine for buttons whose layout is correct.
+
+Second: a real runtime defect found underneath — uhabits crashed in
+Application.onCreate because commons-lang3 StringUtils.join uses java.util.stream
+internally (Streams.of(array).skip().limit().collect(LangCollectors.joining(...))),
+and Stream.collect() only reduced host-minted collectors, answering the stream
+itself for guest-implemented Collector objects; the guest's check-cast to String
+then threw. Fixed: collect() now runs the generic supplier/accumulator/finisher
+chain through virtual dispatch when no host collector kind is recorded (committed
+d1b5e55f4, 3687 tests pass). With the fix the crash chain ADVANCED past the cast —
+but into a further lane: uhabits' column names come back empty because its custom
+ORM reads them via java.lang.reflect.Field + runtime annotation instances
+(Column.name()/Table.name()); the empty select-list (`select  from habits`) is the
+reflection-annotation lane, not streams. Modern ORM/annotation-driven apps share
+this dependency. simplemoneytracker re-probed as a different structural lane:
+Realm native database stubs + NavController crash, not input. bakerspercentage's
+real blocker is compose layout collapse (overlapping compressed fields), input
+works fine there.
