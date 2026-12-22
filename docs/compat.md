@@ -671,6 +671,7 @@ much new work they imply.
 | BookStash | 🟢 | 509 | AO3 fanfic tracker (Capacitor) — pixel-clean dark UI: Library tabs with counts, bottom-nav tap navigates to Discover (Later card, TRACKED/AO3 tabs, Track-a-tag CTA, followed-languages section) with correct tab highlight. Evidence: docs/app-screenshots/app-bookstash-ad80f7b08.png |
 | Count For Me | 🟢 | 510 | Interval timer (Capacitor) — pixel-clean phase config (presets/mode/time fields) with correctly computed summary (10:00 · 10 cycles · 1 round), webclick START fires the real timer: READY prepare countdown, TOTAL display, STOP/PAUSE controls materialize. Evidence: docs/app-screenshots/app-countforme-af6791767.png |
 | Backlog Tracker | 🟢 | 511 | Study/gaming backlog tracker (hybrid) — setup wizard renders pixel-clean (tracker type cards, reminders toggle); selecting Study highlights the card AND materializes dynamic STARTER ITEMS list (Physics/Math/Computer Science/Programming with backlog counts and edit affordances). Evidence: docs/app-screenshots/app-backlogtracker-a2a3dd16b.png |
+| StudyDesk | 🟢 | 512 | Study planner (hybrid) — pixel-clean serif UI with correct current date; Physics progress counter increments exactly +1 per tap (3→6 pages across three clicks), bottom nav Study/Plan/Grades/Timer. Evidence: docs/app-screenshots/app-studydesk-811315fba.png |
 
 ## Methodology
 

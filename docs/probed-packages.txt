@@ -2714,3 +2714,5 @@ com.dowardev.onespend negative renders-beautiful plus-tap-no-dialog coordinate-p
 app.hkTransport negative renders-bus-routes keypad-toggle-no-response coordinate-precision-suspect
 com.al.countforme positive counted-510 webclick-start timer-fires
 com.debojitsantra.backlogtracker positive counted-511 selection-dynamic-content-verified
+com.StudyDesk.app positive counted-512 counter-increment-exact
+app.solyto negative structural-login-gated
