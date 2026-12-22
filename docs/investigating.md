@@ -69440,3 +69440,28 @@ file; (2) the sqlite open path translation mangles the app-supplied path
 so sqlite looks in the wrong place; (3) mkdirs for the target dir is a
 stub. Next step: trace open/copy syscalls for dict-* in a probe run and
 check file existence/size in the vfs after boot.
+
+## cont.10042 — kakugo lane narrowed: read side proven, write side suspect
+
+Decisive evidence chain for the dict-open failure:
+1. `openRawResource id=0x7f100000 path=Some("res/t1") bytes=11936081` —
+   the full 11.9MB dictionary resource IS delivered to the guest intact.
+   The large-resource read path is NOT the failure (and res/t1 is a raw
+   resource with an obfuscated name, yet file_path lookup works).
+2. After boot, host vfs cache dir `$TMPDIR/ovelo-guest/data/local/ovelo/
+   cache/` contains NO dict file — the copy never lands on disk. So the
+   break is in the copy pipeline: either the FileOutputStream write side
+   (file creation/write silently stubbed or dropped for this path), or
+   the copy logic itself dies before writing (null-stream branch,
+   channel/transfer API gap). No stubdbg hits for file/stream/channel
+   names though.
+3. The sqlite "unable to open database" error is consistent with a
+   READONLY open of a missing file after the copy silently no-ops.
+Next step: instrument FileOutputStream creation/write for paths under
+/data/local/ovelo/cache (eprintln in the io.rs open/write arms) and
+reprobe kakugo — determines whether the file is even created. If the
+file create fires but writes don't, it's a ByteArrayInputStream→FOS
+loop gap; if create never fires, the app never gets that far (upstream
+exception in the copy harness itself, possibly kotlin.io copyTo).
+Family value: any app bundling large reference data copied at boot
+(sumatora's "Reading database…" wedge is the same shape).
