@@ -690,6 +690,7 @@ much new work they imply.
 | Solar Orrery | 🟢 | 528 | WebGL solar-system explorer — textured 3D planets (Earth day/night terminator, Moon), orbit lines, Tour mode flies the camera and swaps the button state to Stop exactly. Evidence: docs/app-screenshots/app-orrery-7bf5b4723.png |
 | Blorp | 🟢 | 529 | Lemmy client — live federated feed (comic posts with inline images, vote/comment counts), post detail navigation verified with comment box and source links. Evidence: docs/app-screenshots/app-blorpblorp-778ec44a1.png |
 | LocalCrop | 🟡 | 530 | Local-food map — live tile pipeline renders detailed geography, text input verified in search box. Caveat: geocoding autocomplete/results unverified (debounced keyup lane). Evidence: docs/app-screenshots/app-localcrop-d7c03ad00.png |
+| Vario | 🟢 | 531 | Paragliding variometer — tap powers on exactly: needles live, digital readouts 0 FT / 0 FT/M correct for a stationary sensor-less device, analog gauges pixel-clean. Evidence: docs/app-screenshots/app-vario-fc71549e9.png |
 
 ## Methodology
 

@@ -2749,3 +2749,5 @@ trailence.org negative import-dependent renders-perfectly
 wtf.chihuahua.huallet negative boot-splash-only
 dev.alexjyong.babbypaint unverified renders-perfectly canvas-draw-unresponsive custom-canvas-lane
 io.github.jens_3.socialdeductiongame negative boot-dark-blank
+io.gitlab.listentogether negative media-dependent renders-perfectly
+it.livetempo.app negative account-dependent
