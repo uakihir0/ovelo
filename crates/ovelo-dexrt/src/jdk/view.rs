@@ -24133,6 +24133,24 @@ fn dispatch_touch_inner(
                 Some(V::Ref(owner)) if owner != 0 => Some((owner, *r)),
                 _ => None,
             })
+            .filter(|(_, proot)| {
+                // Android input hit-testing is geometric: a zero-extent
+                // overlay window intersects no touch point, and treating
+                // every tap as outside-it means input is modally consumed
+                // everywhere while nothing is ever visible — permanent
+                // input death for the whole session (woheller browser:
+                // zero-frame snackbar-like overlays h13222/h15769 ate
+                // every url-bar tap). Real windows are never zero-size
+                // because dialogs measure their content; a zero-extent
+                // popup root is always a layout failure, and the correct
+                // emulation is that no pixel is covered by it.
+                match raw_frame_of(vm, *proot) {
+                    Some((l, t, r, b)) => r - l > 0 && b - t > 0,
+                    // No frame yet at all: not laid out — same geometric
+                    // argument, it covers nothing.
+                    None => false,
+                }
+            })
             .collect();
         let mut consumed = false;
         // Notifications are non-interactive overlays on real Android —
