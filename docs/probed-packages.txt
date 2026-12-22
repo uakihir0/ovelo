@@ -2751,3 +2751,8 @@ dev.alexjyong.babbypaint unverified renders-perfectly canvas-draw-unresponsive c
 io.github.jens_3.socialdeductiongame negative boot-dark-blank
 io.gitlab.listentogether negative media-dependent renders-perfectly
 it.livetempo.app negative account-dependent
+com.jakubhlavacek.gtfsrealtimemap unverified onboarding-renders realtime-feed-dependent
+com.jellodog.chat negative account-dependent
+com.openear.www unverified direct-tap-navigates exercise-page-blank webclick-ineffective
+de.moroway.oc negative boot-window-failed
+ee.malt.diadem negative remote-server-unreachable shell-app
