@@ -557,6 +557,7 @@ order, not chronological order.
 | Arity | 🟡 | 432 | math engine proven — demo expressions evaluated correctly incl. Euler identity e^(i*pi)=-1, ln(e^100)=100, sqrt(pi)/0.5!=2 (non-integer factorial/Gamma) — [evidence](docs/app-screenshots/app-arity-f5b837a10.png) input field does not accept typed text |
 | Photo Editor | 🟡 | 433 | photo loads full-screen, bottom tool row navigates — Filter opens live filter strip w/ thumbnails (NONE/AUTO FIX/BRIGHTNESS/CONTRAST) — [evidence](docs/app-screenshots/app-photoeditor-00e8b11a5.png) filter application not confirmed (strip taps no visible change) |
 | Can I Drive | 🟢 | 434 | full BAC pipeline — sex radio select, drink preset sheet (7 drinks w/ volume+ABV), add Triple beer 330ml/9% -> BAC 0.53 g/L computed, drive verdict flips red car+prohibition, alcohol-elimination sober-time projected (18:13 drink -> 23:34 sober matches ~0.1 g/L/h decay) — [evidence](docs/app-screenshots/app-canidrive-208b39ac7.png) some label/icon overlap defects |
+| VibeCheck | 🟡 | 435 | mood picker opens w/ 5 emoji bubbles, selection ring moves on tap (FEELING FAB highlighted) — [evidence](docs/app-screenshots/app-vibecheck-419a7c9c5.png) mood entry does not persist to Timeline (compose save wedge) |
 ## Degraded host paths
 
 | Path | Status | Current note |
