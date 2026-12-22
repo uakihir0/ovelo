@@ -2428,3 +2428,9 @@ com.churan.shizako structural shizuku-device-owner-family welcome-renders
 com.davidshewitt.admincontrol structural device-admin-family
 com.documentsui.shortcut structural documentsui-shortcut
 com.drodin.tuxrider negative blank-minimal gl-game-family
+com.eden.alarmplus partial create-sheet-opens live-current-time weekday-toggle-unverified
+com.decred.decredaddressscanner structural camera-qr-scanner
+com.emberspark.wallet negative blank-minimal
+com.emilioaugust.copypus negative blank-minimal
+com.emmanuelmess.deadlinesapp.free negative blank-minimal
+com.emmanuelmess.tictactoe negative blank-minimal
