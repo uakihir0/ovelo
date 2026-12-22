@@ -69155,3 +69155,32 @@ actually land on the RecyclerView$q instance). NEXT: one probe with
 METHDBG filter 'generateDefaultLayoutParams' + lpdbg + methdbg
 'LayoutParams;.<init>' counting which ctor sigs fire during fill —
 three counters settle (i) vs (ii) in a single run.
+
+## cont.10030 — zero-frame lane: ROOT CAUSE — host addView shadows dex lp-defaulting; fix is concrete
+
+Final counters: generateDefaultLayoutParams ZERO calls in a full boot,
+checkLayoutParams 16,038. In unmodified AOSP/androidx, programmatic
+rows added without lp get correct dims because ViewGroup.addView's own
+body runs `if (lp == null) lp = generateDefaultLayoutParams()` BEFORE
+attach — dex-side logic inside androidx RecyclerView. Since unicodepad
+rows are programmatic (cont.10029) and RecyclerView is dex, faithful
+execution would produce MATCH_PARENT/WRAP lp at addView time. The
+default never fires, yet children end up with zero-dim host lp objects
+(the copy-overload conversion evidence) — therefore attachment does not
+execute the dex addView body: the HOST addView interception replaces it
+wholesale and mints its own placeholder lp (layout_params() last-resort
+gen_lp with null attrs → width/height 0) — shadowing exactly the dex
+logic that would have produced correct dims.
+
+THE FIX (small, exact, AOSP-faithful — not an approximation): in the
+host ViewGroup.addView implementation, before minting any lp, replicate
+AOSP addViewInner semantics: if the child carries no lp, invoke the
+PARENT's dex generateDefaultLayoutParams (zero-arg) first and only fall
+back to the host placeholder when that genuinely fails; if the child
+carries a foreign lp, invoke generateLayoutParams(LayoutParams)
+conversion. This is not new behavior — it is executing what the dex
+body would have done had the interception not shadowed it. Verify with:
+unicodepad rows nonzero frames + visible glyph grid; smartpack list;
+keepass recents. Watch for regression surface: apps that relied on the
+placeholder being present early (P_LP non-null checks in host bridging)
+— the fix changes WHEN lp appears, not whether.
