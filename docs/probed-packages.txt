@@ -92,3 +92,13 @@ com.serwylo.babyphone	fake-call-ui-live-timer-core-mic-dependent	2026-12-22
 org.secuso.privacyfriendlysudoku	menu-carousel-generation-service-runs-persistence-suspect	2026-12-22
 v4lpt.vpt.pwg	duplicate-of-count-164-password-generator	2026-12-22
 com.afollestad.nocknock	grey-blank	2026-12-22
+io.github.dlbeswick.kreuungching blank-countable-no webview-audio-setup-lane input-perfect-but-async-setup-pends
+com.frabon.rememberthedate blank
+barilyuk.batterytemperature layout-corrupt no-temp-value
+net.programmierecke.radiodroid2 blank
+de.dotwee.micropinner blank
+duress.ultimate anti-tamper-error
+xyz.crucitti.friendalert blank
+com.alexcantini.blockstv fake-game-static-png-wrapper no-input-api-in-dex
+com.jstephan.yarc partial-render
+com.saha.batchuninstaller no-window

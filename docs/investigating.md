@@ -68343,3 +68343,40 @@ next suspect: the data field of the TypedValue instance the app passes
 to instance-getDimension is never populated, making the denominator 0.0);
 (2) ActivityHelper.reloadAll NPEs on ContentProviderClient.
 getLocalContentProvider — the content-provider client lane, structural.
+
+## cont.9996 — webview-audio-setup lane: input dead because async setup pends (kreuungching dissection)
+
+kreuungching (io.github.dlbeswick.kreuungching, Cordova Thai-drum
+metronome) renders its full Thai-script UI end-to-end (volume slider,
+BPM spinners, percent-button grid) but no tap has any effect. Layer-by-
+layer elimination proved input is NOT the defect:
+
+- touchdbg: the tap hit-tests down to the SystemWebView and the runtime
+  forwards `webview tap forward rel=172,440` at correct content-relative
+  coordinates (conversion calibrated shadowless: capture x = logical x,
+  content y = capture y − 32 titlebar on a 360x812 window).
+- WVDBG: BOTH synthesized javascript-eval forwards (down+up) report
+  `eval ok=true` — the elementFromPoint + TouchEvent/PointerEvent/
+  MouseEvent synthesis executes in the real WKWebView without throwing.
+- tapview/clickview can't target the page at all: webview-rendered text
+  never enters the frame text index (lane note: tapview is blind inside
+  web content).
+
+The true blocker is application-side: ching.js gates EVERY button behind
+a one-time async `appChing.setup()` (the first click on any button runs
+setup, then re-triggers the click via `e.target.click()` once the
+promise resolves; on rejection it re-arms and shows an error). No error
+element ever appears and no click ever takes effect across many taps —
+the setup promise neither resolves nor rejects. Setup almost certainly
+creates the AudioContext and fetches the drum-sample assets; inside the
+host WKWebView that chain pends forever (audio-context lane or asset
+fetch lane — unverified which). Consequence family: any webview app that
+gates interactivity behind async audio/media initialization is dead to
+input even when the input pipeline is perfect. Positive control
+remember: WebTube/Duck.ai webview taps DO work (their handlers are
+synchronous), so the webview click synthesis itself is proven.
+
+Verification-harness lesson: coordinate taps into a 360x780 content
+surface need `screencapture -o` (shadowless) plus the titlebar
+subtraction; measuring from the default shadowed full-screen capture
+misplaces taps by tens of px and fabricates input-dead negatives.
