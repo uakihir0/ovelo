@@ -2398,3 +2398,11 @@ com.tacticmaster partial db-count-correct-229475 chessboard-not-rendering custom
 gal.sli.digalnet partial low-uniq-boot needs-retest
 net.foucry.pilldroid partial shell-renders no-text-content
 com.helddertierwelt.mentalmath partial settings-render start-tap-no-transition
+at.techbee.jtx partial journal-list-renders entries-persist compose-wedge-drilldown-dead
+app.brix negative blank-minimal
+app.justyo.android.floss negative blank-minimal
+ardash.doodledudette negative blank-minimal
+be.chvp.nanoledger negative blank-minimal
+com.apps.adrcotfas.goodtime partial low-uniq-147 pomodoro-timer-family
+com.blockbasti.justanotherworkouttimer negative blank-minimal
+com.bookorbit partial uniq-177 needs-interaction-check
