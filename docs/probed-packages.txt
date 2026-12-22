@@ -2717,3 +2717,5 @@ com.debojitsantra.backlogtracker positive counted-511 selection-dynamic-content-
 com.StudyDesk.app positive counted-512 counter-increment-exact
 app.solyto negative structural-login-gated
 com.blackbox.app positive counted-513 pin-unlock-end-to-end
+com.bombfork.opensecretsanta positive counted-514 html5-validation-verified web-text-input-lane-noted
+com.geauxweather.app negative structural-location-dependent layout-renders
