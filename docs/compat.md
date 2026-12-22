@@ -593,6 +593,7 @@ order, not chronological order.
 | Arkitekturo | 🟢 | 468 | webview 3D wireframe engine — gothic cathedral model renders in full detail, drag rotates the model perspective correctly (facade orientation changes) — [evidence](docs/app-screenshots/app-arkitekturo-07193c787.png) |
 | SkyTube Legacy | 🟡 | 469 | live YouTube trending feed — real thumbnails, channel names, view counts load; video page navigation with tutorial overlay — [evidence](docs/app-screenshots/app-skytube-26a4123d3.png) video stream never decodes (player stays black) |
 | SoulCalc | 🟢 | 470 | multi-line calculator — in-app keypad input 7+8 evaluates to 15, committed line 1 with result right-aligned, line 2 ready — [evidence](docs/app-screenshots/app-soulcalc-fd173a27e.png) |
+| Dicer | 🟢 | 471 | ROLL THE DICE re-rolls with correct pip rendering per face and exact sum recomputation (5+1+4+4+6=20 verified) — [evidence](docs/app-screenshots/app-dicer-c858b45f6.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
