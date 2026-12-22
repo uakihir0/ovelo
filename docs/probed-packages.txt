@@ -2621,3 +2621,7 @@ com.runnerup negative no-window
 com.ceph3us.mentalmath negative no-window
 com.tacticmaster partial renders-ratings chessboard-custom-view-never-draws
 io.github.pintofi.beanbook.expert partial ledger-creation-stalls-at-starting worker-lane big-button-input-works
+nl.privacydragon.bookwyrm negative server-login-structural
+io.oversec.one negative accessibility-overlay-structural renders-tabs
+github.paroj.dsub2000 negative music-server-dependent player-ui-renders
+moe.dic1911.autodnd negative blank dnd-system-structural
