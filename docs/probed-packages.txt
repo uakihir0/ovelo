@@ -2245,7 +2245,7 @@ org.codeberg.genericpers0n.soundrecorderplus mic-dependent sparse
 phone.vishnu.dialogmusicplayer media-dependent
 org.ecos.logic.flip_a_coin renders-flip-button tap-dead-compose-wedge
 net.xzos.upgradeall sparse-blank
-com.naqbu.app webview-roguelike key-forwarding-missing
+com.naqbu.app COUNTED-496 full-keyboard-playthrough-webview-keys
 org.hwyl.sexytopo unchecked
 com.swap.app unchecked
 org.bitbucket.watashi564.combapp unchecked
@@ -2281,4 +2281,4 @@ com.etb.filemanager recent-images-empty-header-only
 v4lpt.vpt.f006.yxn decision-logic-works render-collapse-black-after-click
 de.jkliemann.parkendd no-window
 org.baitmooth.snow icongrid-partial-render
-com.sakusaku3939.datranslator webview-translator renders-fully input-needs-webview-keys
+com.sakusaku3939.datranslator COUNTED-497 live-translation-hello-hallo-webview-text-insertion

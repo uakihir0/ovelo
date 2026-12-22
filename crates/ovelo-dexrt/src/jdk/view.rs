@@ -24693,7 +24693,7 @@ fn dispatch_touch_inner(
                 js.push_str("touch('touchstart');tgt.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mousedown',{clientX:x,clientY:y,bubbles:true}));");
             }
             if up {
-                js.push_str("touch('touchend');tgt.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mouseup',{clientX:x,clientY:y,bubbles:true}));tgt.dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true}));");
+                js.push_str("touch('touchend');tgt.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mouseup',{clientX:x,clientY:y,bubbles:true}));tgt.dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true}));try{var inp=tgt.closest?tgt.closest('input,textarea,[contenteditable]'):null;if(inp&&inp.focus)inp.focus()}catch(_){}");
             }
             js.push_str("}");
             if dbg {
@@ -25822,6 +25822,21 @@ fn dispatch_key_inner(
                 }
             }
         }
+        // WebView key forwarding at the dispatch point: Android's real
+        // WebView routes key events into the page DOM (keyboard games
+        // like naqbu's roguelike depend on it). The dex framework
+        // WebView skeleton here consumes or drops them vacuously, so
+        // synthesize the matching DOM KeyboardEvent whenever dispatch
+        // reaches a webview node — regardless of what the dex side
+        // returns.
+        let (ka, kc, ku) = (
+            pint(vm, evt, P_KE_ACTION),
+            pint(vm, evt, P_KE_CODE),
+            pint(vm, evt, P_KE_UNICODE),
+        );
+        if (ka == 0 || ka == 1) && is_webview_desc(vm, &class_of(vm, V::Ref(h))) {
+            forward_key_to_webview(vm, h, ka, kc, ku);
+        }
         if !vm.has_dex_virtual(h, "dispatchKeyEvent", &["Landroid/view/KeyEvent;"]) {
             return Ok(false);
         }
@@ -26561,7 +26576,7 @@ fn dispatch_key_inner(
             return Ok(true);
         }
     }
-    Ok(vm.cur_activity != 0
+    if vm.cur_activity != 0
         && vm
             .call_virtual_sig(
                 vm.cur_activity,
@@ -26570,7 +26585,94 @@ fn dispatch_key_inner(
                 &[V::Ref(evt)],
             )?
             .map(|v| i32v(v) != 0)
-            .unwrap_or(false))
+            .unwrap_or(false)
+    {
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+/// Queue the DOM KeyboardEvent synthesis for one webview handle.
+fn forward_key_to_webview(vm: &mut Vm, target: u32, action: i32, keycode: i32, unicode: i32) {
+    // Android keycode -> DOM key/code/keyCode. keyCode is the legacy
+    // property keyboard games overwhelmingly test.
+    let (key, code, dom_code): (String, String, i32) = match keycode {
+        7..=16 => {
+            let d = (keycode - 7) as u32;
+            (
+                char::from_digit(d, 10).unwrap().to_string(),
+                format!("Digit{d}"),
+                48 + keycode - 7,
+            )
+        }
+        29..=54 => {
+            let c = (b'a' + (keycode - 29) as u8) as char;
+            (
+                c.to_string(),
+                format!("Key{}", c.to_ascii_uppercase()),
+                65 + keycode - 29,
+            )
+        }
+        19 => ("ArrowUp".into(), "ArrowUp".into(), 38),
+        20 => ("ArrowDown".into(), "ArrowDown".into(), 40),
+        21 => ("ArrowLeft".into(), "ArrowLeft".into(), 37),
+        22 => ("ArrowRight".into(), "ArrowRight".into(), 39),
+        61 => ("Tab".into(), "Tab".into(), 9),
+        62 => (" ".into(), "Space".into(), 32),
+        66 => ("Enter".into(), "Enter".into(), 13),
+        67 => ("Backspace".into(), "Backspace".into(), 8),
+        111 => ("Escape".into(), "Escape".into(), 27),
+        _ => {
+            if unicode > 0 {
+                if let Some(c) = char::from_u32(unicode as u32) {
+                    (c.to_string(), String::new(), unicode)
+                } else {
+                    ("Unidentified".into(), String::new(), 0)
+                }
+            } else {
+                ("Unidentified".into(), String::new(), 0)
+            }
+        }
+    };
+    let key_json = serde_json_like_escape(&key);
+    let mut js = format!(
+        "javascript-eval:(function(){{var keyCode={dom_code};function mk(type){{var ev=new KeyboardEvent(type,{{key:'{key_json}',code:'{code}',bubbles:true,cancelable:true}});try{{Object.defineProperty(ev,'keyCode',{{get:function(){{return keyCode}}}});Object.defineProperty(ev,'which',{{get:function(){{return keyCode}}}});if(type==='keypress')Object.defineProperty(ev,'charCode',{{get:function(){{return keyCode}}}})}}catch(_){{}}return ev}}var tgt=document.activeElement||document.body||document.documentElement;"
+    );
+    if action == 0 {
+        js.push_str("tgt.dispatchEvent(mk('keydown'));if(keyCode>=32)tgt.dispatchEvent(mk('keypress'));");
+        // Printable text insertion: hardware-keyboard text entry in a real
+        // WebView inserts into the focused field, but untrusted
+        // KeyboardEvents never trigger the browser's default insertion.
+        // Emulate the default action directly — write the character at the
+        // caret of a focused input/textarea and fire the input event the
+        // page's own change detection listens for. Without this, webview
+        // form fields (datranslator, jiten) can never receive text.
+        if unicode > 0 && !matches!(keycode, 19..=22 | 61 | 66 | 67 | 111) {
+            let ch = char::from_u32(unicode as u32)
+                .map(|c| serde_json_like_escape(&c.to_string()))
+                .unwrap_or_default();
+            js.push_str(&format!(
+                "if(tgt&&(tgt.tagName==='INPUT'||tgt.tagName==='TEXTAREA')){{var s=tgt.selectionStart||0,e=tgt.selectionEnd||0;tgt.value=tgt.value.slice(0,s)+'{ch}'+tgt.value.slice(e);tgt.selectionStart=tgt.selectionEnd=s+1;tgt.dispatchEvent(new Event('input',{{bubbles:true}}))}}else if(tgt&&(tgt.isContentEditable||(tgt.closest&&tgt.closest('[contenteditable]')))){{try{{document.execCommand('insertText',false,'{ch}')}}catch(_){{}}}}"
+            ));
+        }
+        if keycode == 67 {
+            js.push_str("if(tgt&&(tgt.tagName==='INPUT'||tgt.tagName==='TEXTAREA')){var s=tgt.selectionStart||0,e=tgt.selectionEnd||0;if(s===e&&s>0){tgt.value=tgt.value.slice(0,s-1)+tgt.value.slice(e);tgt.selectionStart=tgt.selectionEnd=s-1}else{tgt.value=tgt.value.slice(0,s)+tgt.value.slice(e);tgt.selectionStart=tgt.selectionEnd=s}tgt.dispatchEvent(new Event('input',{bubbles:true}))}");
+        }
+    } else {
+        js.push_str("tgt.dispatchEvent(mk('keyup'));");
+    }
+    js.push_str("})()");
+    if crate::hotflags().keydbg {
+        eprintln!("[keydbg] webview key forward h{target} a{action} code{keycode}");
+    }
+    vm.webview_requests.push((target, js, None));
+}
+
+/// Minimal JSON string escaping for embedding a key value into a JS
+/// single-quoted literal context (the key strings here never contain a
+/// single quote in practice, but be safe).
+fn serde_json_like_escape(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
 /// Host-side `Activity.dispatchKeyEvent` super implementation. The
