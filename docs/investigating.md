@@ -69205,3 +69205,36 @@ one-line lpdbg print in the host generateLayoutParams arm with receiver
 class + arg type + resulting width/height — one boot shows exactly which
 path produces the zero-dim row lp; (3) then implement the cont.10030
 fix at the correct one of the three candidate sites.
+
+## cont.10032 — lp-default fix PROBED AND REJECTED as lane root; zero-spec theory itself contradicted by measured sizes
+
+Experimental fix (uncommitted in working tree — view.rs layout_params
+last-resort: null attrs → default_lp instead of gen_lp): probed — rows
+STILL lay out at 0,0,0,0 in 7,732 consecutive layout calls, zero
+exceptions. Not the root. MORE IMPORTANT — a contradiction that was
+visible all along: row content views measure NONZERO (233x20 category
+headers, 10x20 glyphs) — if measure specs were truly EXACTLY-0 the
+measured dims would be zero. They are not. Therefore the zero-layout
+coordinates do NOT come from zero measured dims — the fill loop's
+POSITION ADVANCEMENT itself is broken: in LinearLayoutManager,
+layoutChunk positions come from mLayoutState.mOffset and the orientation
+helper's decorated measurements/start-after-padding — the per-child
+advance is `offset += getDecoratedMeasurement(child)` for the NEXT
+child, and each child's top/bottom derive from the CURRENT offset. All
+zeros means either (a) every child is laid out in the SAME fill pass
+iteration coordinates because the offset never advances — decorated
+measurement readback zero even though the child's own measured dims are
+nonzero — i.e. getMeasuredHeight readback inside dex returns 0 for a
+host-stored measurement (HOST/DEX MEASURED-DIM FIELD SPLIT — the prime
+new suspect: host measure stores P_MEAS_W/H pseudos and
+getMeasuredHeight host method reads them fine, BUT if androidx reads
+mMeasuredHeight directly via iget field access — fields never written
+by the host measure path — it sees 0); or (b) the orientation helper's
+total-space/end calculations are broken making fill terminate instantly
+with a degenerate single pass. NEXT: check exactly how the host measure
+stores results vs what View.getMeasuredHeight/iget mMeasuredHeight read
+— grep for mMeasuredHeight field writes in the measure implementation.
+If split: write through to the instance fields at setMeasuredDimension.
+THIS IS NOW THE SINGLE SHARPEST LEAD — it also explains why MHW/other
+RecyclerViews work: they may read positions via the host method path
+while unicodepad's androidx version field-reads.
