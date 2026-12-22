@@ -82,4 +82,11 @@ org.sufficientlysecure.ical calendar-provider-dependent 2026-12-22
 org.dyndns.warenix.web2pdf form-renders-input-fields-missing-from-viewtree 2026-12-22
 com.brentpanther.ethereumwidget widget-dependent-homescreen 2026-12-22
 org.woheller69.omweather drawer-navigation-flow-incomplete 2026-12-22
-io.github.tablechips server-create-fails-closeable-null-coroutine-lane 2026-12-22
+io.github.tablechips server-create-fails-closeable-null-coroutine-lane 2026-12-22open.com.permissionsmanager	boots-sections-expandable-but-empty-scan	2026-12-22
+eu.jonahbauer.qed.fdroid	blank-content-titlebar-only	2026-12-22
+swimminsparrow.ricordamelo	boots-green-split-ui-no-clear-interaction	2026-12-22
+ooo.akito.webmon	boots-list-ui-partial-layout-corruption	2026-12-22
+com.autismprime.fall	settings-ui-complete-accelerometer-dependent	2026-12-22
+ch.logixisland.anuto	tutorial-skip-works-wedge-at-tower-menu-page	2026-12-22
+com.serwylo.babyphone	fake-call-ui-live-timer-core-mic-dependent	2026-12-22
+org.secuso.privacyfriendlysudoku	menu-carousel-generation-service-runs-persistence-suspect	2026-12-22
