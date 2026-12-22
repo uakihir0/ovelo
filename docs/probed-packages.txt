@@ -2389,3 +2389,12 @@ com.sleistikow.roamingborders negative layout-overlap telephony-roaming-dependen
 com.jerameeldelosreyes.sushi negative blank-minimal
 rocks.mucke negative blank
 com.darshancomputing.BatteryIndicatorPro negative blank-minimal duplicate-family-of-count465
+com.orpheusdroid.sqliteviewer negative blank-still post-wal-fix saf-core-structural
+ca.rmen.android.poetassistant partial shell-renders searchbar-expansion-dead material-searchview-lane
+com.abezb.thirukuraldaily partial low-uniq-boot needs-retest
+com.easwareapps.quoter partial low-uniq-boot needs-retest
+com.esperantajvortaroj.app negative loading-stuck-sargante 44mb-copy-never-completes
+com.tacticmaster partial db-count-correct-229475 chessboard-not-rendering custom-board-lane
+gal.sli.digalnet partial low-uniq-boot needs-retest
+net.foucry.pilldroid partial shell-renders no-text-content
+com.helddertierwelt.mentalmath partial settings-render start-tap-no-transition
