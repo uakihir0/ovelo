@@ -554,6 +554,7 @@ order, not chronological order.
 | Chibe | 🟢 | 429 | onboarding skip + full preference-tree render + settings row toggles persist state (Dark theme OFF->ON) — [evidence](docs/app-screenshots/app-chibe-a76c052cc.png) |
 | Wasgeht | 🟢 | 430 | live Berlin event radar — city cloud navigates to real event listings with dates/venues/genres/thumbnails (25-31 Dez 2026), cookie consent dismissed — [evidence](docs/app-screenshots/app-wasgeht-c628b19c1.png) |
 | Clockwork | 🟢 | 431 | RFC 6238 TOTP — test key inserts, HMAC-SHA1 codes generate and rotate correctly (196619 -> 994989 matching next-code preview, 30s countdown ticks) — [evidence](docs/app-screenshots/app-clockwork-cf2f22bbe.png) |
+| Arity | 🟡 | 432 | math engine proven — demo expressions evaluated correctly incl. Euler identity e^(i*pi)=-1, ln(e^100)=100, sqrt(pi)/0.5!=2 (non-integer factorial/Gamma) — [evidence](docs/app-screenshots/app-arity-f5b837a10.png) input field does not accept typed text |
 ## Degraded host paths
 
 | Path | Status | Current note |
