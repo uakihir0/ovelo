@@ -540,6 +540,7 @@ order, not chronological order.
 | Broker | 🟢 | 415 | Full chain verified — menu -> KEYCODE_MENU options -> New Game -> player-enable checkboxes -> Done; stock board renders live (A-D company columns, price ladders 10-250, player markers at start positions). Board taller than window (authored for legacy screens). |
 | AquaDroid | 🟡 | 416 | onboarding navigation + numeric input clean (weight 70/workout 30) + weight-based daily-target calculation correct (2368 ml) — [evidence](docs/app-screenshots/app-aquadroid-000c91d32.png) core drink-addition sheet wedged |
 | Birthday Countdown | 🟡 | 417 | multi-dialog chain navigates — date picker opens, OK fires validation dialog echoing selected year correctly — [evidence](docs/app-screenshots/app-birthdaycountdown-3ba1bcb8b.png) countdown computation itself unverified (dialog loop) |
+| Libre Ipsum | 🟢 | 418 | lorem-ipsum generation with mode switching — Words tap regenerates paragraph text into single word — [evidence](docs/app-screenshots/app-libreipsum-e2593e1a9.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
