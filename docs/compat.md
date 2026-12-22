@@ -592,6 +592,7 @@ order, not chronological order.
 | Ease The Waiting | 🟡 | 467 | event form renders, title input correct, date validation fires accurately (Invalid date format toast) — [evidence](docs/app-screenshots/app-easethewaiting-7fb80db18.png) cursor-insertion defect mangles typed date digits (2027-01-15 becomes 20270-11-5), blocking completion |
 | Arkitekturo | 🟢 | 468 | webview 3D wireframe engine — gothic cathedral model renders in full detail, drag rotates the model perspective correctly (facade orientation changes) — [evidence](docs/app-screenshots/app-arkitekturo-07193c787.png) |
 | SkyTube Legacy | 🟡 | 469 | live YouTube trending feed — real thumbnails, channel names, view counts load; video page navigation with tutorial overlay — [evidence](docs/app-screenshots/app-skytube-26a4123d3.png) video stream never decodes (player stays black) |
+| SoulCalc | 🟢 | 470 | multi-line calculator — in-app keypad input 7+8 evaluates to 15, committed line 1 with result right-aligned, line 2 ready — [evidence](docs/app-screenshots/app-soulcalc-fd173a27e.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
