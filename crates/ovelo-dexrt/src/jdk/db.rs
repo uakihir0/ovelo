@@ -2441,10 +2441,16 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 } else {
                     sql.clone()
                 };
-                db.borrow()
-                    .conn
-                    .execute_batch(&sql)
-                    .map_err(|e| sql_err(vm, e))?;
+                {
+                    let d = db.borrow();
+                    let r = d.conn.execute_batch(&sql);
+                    if let Err(e) = r {
+                        if crate::dbg_flag("OVELO_TXDBG") {
+                            eprintln!("[txdbg] execSQL-batch ERR {e} autocommit={} sql={}", d.conn.is_autocommit(), &sql[..sql.len().min(60)]);
+                        }
+                        return Err(sql_err(vm, e));
+                    }
+                }
                 let upper = sql.trim().to_uppercase();
                 if upper.starts_with("ATTACH") && upper.contains(":MEMORY:") {
                     if let Some(alias) = upper.split(" AS ").nth(1).and_then(|t| {
@@ -2914,10 +2920,14 @@ fn stmt_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             // Room's TransactionSQLiteStatement funnels BEGIN/COMMIT
             // through here — nest them like the execSQL path.
             if !tx_gate_skip(&db.borrow(), &sql) {
-                db.borrow()
-                    .conn
-                    .execute(&sql, params_from_iter(params))
-                    .map_err(|e| sql_err(vm, e))?;
+                let d = db.borrow();
+                let r = d.conn.execute(&sql, params_from_iter(params));
+                if let Err(e) = r {
+                    if crate::dbg_flag("OVELO_TXDBG") {
+                        eprintln!("[txdbg] stmt.execute ERR {e} autocommit={} sql={}", d.conn.is_autocommit(), &sql[..sql.len().min(60)]);
+                    }
+                    return Err(sql_err(vm, e));
+                }
             }
             track_tx_sql(&mut db.borrow_mut(), &sql, Rc::as_ptr(&db) as usize);
             Some(None)

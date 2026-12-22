@@ -69697,3 +69697,22 @@ both). Key structural facts established:
   correctness + close semantics. NEXT STEP before surgery: instrument
   run_query's prepare with a tx-verb detector — one print decides
   whether the bypass theory holds (cheap, do this first).
+
+## cont.10055 — nested-tx: error bypasses ALL gated paths
+
+Definitive negative: instrumented execSQL-batch and stmt.execute with
+error-time autocommit prints (uncommitted-then-committed diagnostics)
+and reprobed sumatora — the error occurs 5x but ZERO diagnostic lines
+fire. Combined with the earlier run_query exclusion, the failing
+BEGIN IMMEDIATE passes through NONE of the gated/instrumented sqlite
+execution paths. Remaining candidates: (a) the parameterized execSQL
+branch executing after a gate-pass in a genuinely interleaved
+multi-threaded race (java threads are real threads — gate-check and
+execution are not atomic); (b) a transaction opened on the connection
+outside all tracked paths making later legitimately-gated BEGINs fail.
+The correct structural fix remains AOSP-style thread-confined
+connection pooling (db,thread)-keyed; interleaving on one shared
+connection cannot otherwise reproduce real-Android behavior. This is
+the largest single family-level runtime target (Room/requery apps:
+sumatora, many modern apps). Diagnostics committed: error paths in
+execSQL/stmt.execute now print autocommit state under OVELO_TXDBG.
