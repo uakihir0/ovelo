@@ -567,6 +567,7 @@ order, not chronological order.
 | Simple Stopwatch | 🟢 | 442 | START flips buttons to STOP/LAP and giant digits tick real-time (02.9s -> 05.0s over 2.1s wall) — [evidence](docs/app-screenshots/app-simplestopwatch-b8c248da9.png) |
 | Clipboard Editor | 🟢 | 443 | content input correct + live statistics exact ('hello world' -> lines:1 words:2 chars:11) — [evidence](docs/app-screenshots/app-clipboardeditor-132a71566.png) |
 | Fate Sheets | 🟢 | 444 | character creation — sheet-type dialog (Fate Core/Accelerated), sheet opens w/ tabs (About/Aspect/Skill/Stunt/Stress), Fate Points stepper increments 3 -> 4 — [evidence](docs/app-screenshots/app-fatesheets-629e23fa0.png) |
+| UsageDirectPlus | 🟡 | 445 | usage-stats lane — screen-on total accumulates correctly across separate boots (19:14:27 -> 19:16:35 matching wall-clock elapsed), day header correct — [evidence](docs/app-screenshots/app-usagedirectplus-00a2dd04f.png) no live refresh within a session, day tab does not switch |
 ## Degraded host paths
 
 | Path | Status | Current note |
