@@ -2625,7 +2625,7 @@ nl.privacydragon.bookwyrm negative server-login-structural
 io.oversec.one negative accessibility-overlay-structural renders-tabs
 github.paroj.dsub2000 negative music-server-dependent player-ui-renders
 moe.dic1911.autodnd negative blank dnd-system-structural
-godau.fynn.usagedirect marginal live-usage-data-renders single-app-only accuracy-unverifiable
+godau.fynn.usagedirect positive usage-data-pipeline counted-536 no-live-tick single-app-only accuracy-unverifiable
 org.birthdayadapter positive tab-navigation+preferences-render counted-529 layout-overlap-caveat
 de.baumann.browser positive live-web-render+chrome counted-530 webview-tap-unverified
 de.monocles.browser positive live-web-render+chrome counted-531 webview-tap-unverified
