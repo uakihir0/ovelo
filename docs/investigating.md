@@ -68815,3 +68815,43 @@ Decisive measurements on unicodepad post-valueOf-fix:
    (All/System/User tabs) but list still empty; its lane does NOT
    involve hex parsing, confirming zero-frame is an independent defect
    family shared across apps.
+
+## cont.10020 — zero-frame lane: R8 renaming invalidates earlier zero-counts; NEW prime suspect — resource-array null holes killing adapter setup in onCreate
+
+Correction to cont.10019: unicodepad's androidx IS R8-full-mode renamed
+(RecyclerView methods are single letters A/B/C…; onLayout/dispatchLayout
+survive as framework overrides). Zero methdbg counts for
+onLayoutChildren/layoutChunk/measureChildWithMargins are therefore
+MEANINGLESS — those methods are renamed, not absent. Solid evidence that
+survives: View.measure (final framework, unrenamable) is genuinely never
+invoked on any row (0/10,081), and 14,060 layout(0,0,0,0) row calls are
+real. Renaming does not break dex-internal execution, so the layout pass
+should still run — something else kills it upstream.
+
+NEW decisive evidence (TRACE_THROW post-valueOf-fix): a host-created NPE
+(kotlin Intrinsics null-check, Ly1/t;.k = throwNpe) fires INSIDE
+UnicodeActivity.x1(I)V during the onCreate lifecycle chain, and
+propagates through multiple coroutine/compose frames (Lp/u, Lp/E0…).
+x1 disassembly: loads two getStringArray resources (0x7f030008/0a),
+obtainTypedArray(0x7f030009), iterates with random indices — the null
+check at +78 sits in that resource-processing loop. Since getStringArray
+in android.rs NEVER returns null but fills UNRESOLVED ITEMS WITH NULL
+HOLES (V::Ref(0) for any item whose data_type is neither 0x03 nor 0x01,
+or whose string reference misses), kotlin's checkNotNull on an element
+throws exactly this NPE. Hypothesis: the arrays contain reference types
+the host resolver doesn't chase (e.g. TYPE_REFERENCE to styled/attr
+strings, or typed-array entries inside obtainTypedArray), punching holes
+→ NPE → x1 dies → the adapter/list setup never completes → RecyclerView
+layout pass never configured. This also explains why nc=2003 rows attach
+(host fallback materialization) yet no measure/layout pass ever runs.
+
+Next steps: (a) dump the actual array contents for 0x7f030008/9/a from
+the arsc — arraydump example exists but ApkResources::open rejects the
+bare resources.arsc blob (panicked unwrap) — either fix the example to
+open the APK zip or check what open expects; (b) enumerate which
+data_types those arrays actually carry and extend the getStringArray
+resolver to chase them instead of null-holing; (c) verify obtainTypedArray
+length/extraction for 0x7f030009 in the runtime; (d) re-probe: if holes
+are the cause, fixing resolution should unblock the entire zero-frame
+lane — and possibly the SAME null-hole mechanism hits other apps whose
+adapters die in onCreate (smartpack uses tab+list setup too — retest it).
