@@ -2234,3 +2234,21 @@ top.donmor.tiddloid license-dialog-renders layout-overlap core-needs-wiki-files
 org.codeberg.genericpers0n.soundrecorderplus unchecked
 com.example.regis_cat unchecked
 phone.vishnu.dialogmusicplayer unchecked
+com.wbpxre150.unjumbleapp blank-dark
+by.yauhenl.gardine system-overlay-dependent settings-render
+com.harr1424.listmaker blank
+hans.b.skewy1_0 audio-dependent renders
+eu.halaser.beamctrl blank
+net.seqular.network blank
+com.example.regis_cat osm-403-blocked live-network-works
+org.codeberg.genericpers0n.soundrecorderplus mic-dependent sparse
+phone.vishnu.dialogmusicplayer media-dependent
+org.ecos.logic.flip_a_coin renders-flip-button tap-dead-compose-wedge
+net.xzos.upgradeall sparse-blank
+com.naqbu.app webview-roguelike key-forwarding-missing
+org.hwyl.sexytopo unchecked
+com.swap.app unchecked
+org.bitbucket.watashi564.combapp unchecked
+io.github.martinschneider.juvavum COUNTED-492 full-game-loop-ai-opponent
+com.razeeman.util.simpletimetracker blank
+yetzio.yetcalc half-render-broken
