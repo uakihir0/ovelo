@@ -2608,3 +2608,9 @@ me.phie.tawc negative linux-distro-installer-structural
 open.com.permissionsmanager negative blank
 org.codeberg.patkek.ascomplete negative blank
 io.github.usernamealreadytakensht.masterclock.app.complete counted-528-green chess-clock-loop-verified
+io.github.kotchwane.arkitekturo partial gorgeous-cathedral-render tab-input-dead compose-element-lane
+io.github.omegadestroyer.pairfree negative bluetooth-earbuds-structural
+io.github.melastore.shelf partial onboarding-step5 storage-permission-flow
+nz.diaswarm.ayni negative blank
+com.ubergeek42.WeechatAndroid negative blank weechat-relay-dependent
+io.github.artcraftandroid.pdfcraft negative dev-scaffold-tapme-noop
