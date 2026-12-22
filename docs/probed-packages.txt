@@ -2310,3 +2310,8 @@ ch.bailu.aat menu-renders-fully gps-sensor-dependent
 app.matrixrain rain-animation-renders red-channel-fidelity-caveat
 com.faltenreich.diaguard partial-render dark-on-dark-text
 com.simonimal.minimalcurconv COUNTED-499 live-conversion-usd100-eur25 radix-revert-restoration
+com.lembra.app partial new-card-form-input-works save-unreachable-below-fold swipe-no-scroll-nested-form
+net.diffengine.romandigitalclock negative blank-screen
+com.jeffliu.balancetheball negative accelerometer-dependent
+com.mkulesh.onpc partial renders-well receiver-hardware-dependent
+com.jvillalba.apod.md partial actionbar-only body-empty-network
