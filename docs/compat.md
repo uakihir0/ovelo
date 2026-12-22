@@ -683,6 +683,7 @@ much new work they imply.
 | Voyager | 🟢 | 521 | Lemmy federated client (hybrid) — live feed (votes/comments/communities), post tap opens detail with full image, 300-comments header, vote/save/reply/share action bar, live comment thread with timestamps. Evidence: docs/app-screenshots/app-voyager-e19a119d9.png |
 | SuperProductivity | 🟢 | 522 | Full task manager (hybrid) — persisted task survives reboot (buy milk from previous days), Add-to-Today moves the task into the Today list exactly, clean Material UI with FAB and bottom nav. Evidence: docs/app-screenshots/app-superproductivity-824b74f86.png |
 | Kasette | 🟡 | 523 | Music player (hybrid) — correct time-of-day greeting, bottom-nav navigation to Library verified (Your library/Add songs, tab highlight). Caveat: playback is media-import-dependent. Evidence: docs/app-screenshots/app-kasette-050c588fd.png |
+| Wortmühle | 🟢 | 524 | German word-grid game — letter taps build words, Enter validates against the real dictionary: ein accepted, score 0/293→3/293 exact, found-word chip appears, board reshuffles. Evidence: docs/app-screenshots/app-wortmuehle-30cdfd935.png |
 
 ## Methodology
 

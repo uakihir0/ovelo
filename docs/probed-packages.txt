@@ -1328,7 +1328,7 @@ de.goraran.astroclock	probed-evidence-marker-backfill
 de.grobox.blitzmail	probed-evidence-marker-backfill
 de.hirtenstrasse.michael.lnkshortener	probed-evidence-marker-backfill
 de.hohnepeople.keepadb	probed-evidence-marker-backfill
-de.huepping.wortmuehle	probed-evidence-marker-backfill
+de.huepping.wortmuehle positive counted-524 word-validation-verified
 de.huttersoft.mightyalarmclock	probed-evidence-marker-backfill
 de.indie42.guessiron	probed-evidence-marker-backfill
 de.j4velin.wifiAutoOff	probed-evidence-marker-backfill
