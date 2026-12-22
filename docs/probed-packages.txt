@@ -57,3 +57,12 @@ com.louissimonmcnicoll.simpleframe	needs-seeded-files	2026-12-22
 com.prhlt.aemus.Read4SpeechExperiments	speech-dependent-layout-overlap	2026-12-22
 io.github.r0x4nk.nexnote	compose-nav-wedge-confirmed	2026-12-22
 org.joinmastodon.android.moshinda	blank-compose	2026-12-22
+privacyfriendlyshoppinglist.secuso.org.privacyfriendlyshoppinglist	counted-487-yellow	2026-12-22
+org.secuso.privacyfriendlytapemeasure	camera-dependent	2026-12-22
+org.secuso.privacyfriendlyrecknoningskills	duplicate-of-215	2026-12-22
+org.darknetcrawler.mobile	tor-dependent	2026-12-22
+app.fedilab.nitterizemelite	switch-inconclusive	2026-12-22
+com.plum0.jabralibre	bt-dependent	2026-12-22
+xyz.iridiumion.plucklockex	deviceadmin-sensor	2026-12-22
+org.woheller69.audio_analyzer_for_android	mic-dependent	2026-12-22
+org.purple.smokestack	mesh-network	2026-12-22
