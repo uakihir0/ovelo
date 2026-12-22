@@ -2504,8 +2504,9 @@ com.log28 needs-interaction-probe
 com.mcsnowflake.worktimer blank-minimal
 com.phonegolf.app needs-frameaccurate-probe compose renders-scorecard-perfectly
 com.miss.ga needs-interaction-probe
-com.ndev.moodyroutine needs-interaction-probe
+
 com.nsheremet.filmlab needs-interaction-probe
 com.monostr.app blank-minimal
 com.neddy.nnotes blank-minimal
 com.nooto.app blank-minimal
+com.ndev.moodyroutine count517 legacy mode-activation-verified
