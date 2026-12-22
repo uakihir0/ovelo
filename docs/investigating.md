@@ -68168,3 +68168,25 @@ this dependency. simplemoneytracker re-probed as a different structural lane:
 Realm native database stubs + NavController crash, not input. bakerspercentage's
 real blocker is compose layout collapse (overlapping compressed fields), input
 works fine there.
+
+cont.9990 — opencalculator compose-input breakthrough, partial: scripted
+input-script taps DO register on compose keypad keys reliably — "1+1"
+expression building verified end-to-end across multiple boots (input →
+compose state update → display re-render all live). Harness lessons: (1)
+the logical→capture coordinate mapping is approximately x-12, y+108 at
+the keypad region, NOT the naive y-28 titlebar-only model — empirical
+calibration per-key is required, and keypad rows are ~90 capture px tall
+so small y errors stay within the same row; (2) the window clips the
+bottom keypad row (layout overflow — keypad taller than the 780px
+logical content), so "=" is only partially visible. OPEN: pressing "="
+resets the display to "0" instead of evaluating — the evaluation path
+never completes. OVELO_TRACE_THROW shows only control-flow exceptions
+(LA0/a.<init> NoSuchMethodException is EXPECTED — the dex genuinely has
+no no-arg constructor, it's a caught registry fallback; kotlin-reflect
+ClassNotFoundException likewise normal). The one host-thrown exception
+is our EmojiCompat font-provider stub (RuntimeException "not available
+on this device") inside LZ/l.run during onResume — possibly unrelated,
+possibly starving a coroutine the evaluator depends on. The compose
+wedge is therefore substantially BROKEN for input (re-probe of
+previously input-dead compose apps is now warranted) but app-logic
+coroutine lanes remain. opencalculator NOT counted.
