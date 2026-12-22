@@ -2668,3 +2668,5 @@ org.epstudios.epmobile marginal calculators-list+validation-pipeline counted-533
 io.github.fseixaspt.psyjournal positive fab-nav+substance-db-list counted-534
 io.github.glaside.zahlenschatzjagd marginal menu-renders tap-no-nav black-icon-boxes
 org.happypeng.sumatora.android.sumatoradictionary marginal reading-database-stuck db-lane
+me.shirobyte42.glosso negative blank-window
+org.haziffe.dropsauce marginal renders-empty-state share-based-structural-input
