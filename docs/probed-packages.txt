@@ -87,7 +87,7 @@ eu.jonahbauer.qed.fdroid	blank-content-titlebar-only	2026-12-22
 swimminsparrow.ricordamelo	boots-green-split-ui-no-clear-interaction	2026-12-22
 ooo.akito.webmon	boots-list-ui-partial-layout-corruption	2026-12-22
 com.autismprime.fall	settings-ui-complete-accelerometer-dependent	2026-12-22
-ch.logixisland.anuto	tutorial-skip-works-wedge-at-tower-menu-page	2026-12-22
+ch.logixisland.anuto	marginal map+appbar-render tower-menu-opens-with-actions wave-start-unverified
 com.serwylo.babyphone	fake-call-ui-live-timer-core-mic-dependent	2026-12-22
 org.secuso.privacyfriendlysudoku	menu-carousel-generation-service-runs-persistence-suspect	2026-12-22
 v4lpt.vpt.pwg	duplicate-of-count-164-password-generator	2026-12-22
