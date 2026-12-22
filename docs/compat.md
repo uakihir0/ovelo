@@ -583,6 +583,7 @@ order, not chronological order.
 | Open Pros & Cons | 🟢 | 458 | full CRUD flow — split pros/cons columns render with counters, + opens Reason detail editor, SAVE persists entry (traffic added to Cons, counter 0->1) — [evidence](docs/app-screenshots/app-openproscons-e89f0c235.png) |
 | 2026 Football Fixtures | 🟢 | 459 | live openfootball data fetch (Updated today 2026-12-21 20:35:58, real match results with venues), tab filtering verified — Today correctly empty (cup not started), Results lists finished matches — [evidence](docs/app-screenshots/app-worldcup2026-f6c58efd7.png) |
 | DAVx5 | 🟡 | 460 | flagship CalDAV/CardDAV client — 4-page onboarding pager, correct missing-provider detection (calendar/contacts), Add account method selection, URL login form renders with accurate input (fastmail.com) — [evidence](docs/app-screenshots/app-davx5-bae89957f.png) actual server sync untestable without credentials |
+| Permission Checker | 🟢 | 461 | permission analysis over real PackageManager enumeration — MISC group counts 2091 apps, drill-down renders full app grid with decoded icons+names — [evidence](docs/app-screenshots/app-permissionchecker-b76d759be.png) per-app detail tap unverified |
 ## Degraded host paths
 
 | Path | Status | Current note |
