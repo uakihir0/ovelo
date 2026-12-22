@@ -1444,7 +1444,7 @@ dev.melonpan.kotori	probed-evidence-marker-backfill
 dev.midnightbeam	probed-evidence-marker-backfill
 dev.mlzzen.androidnga	probed-evidence-marker-backfill
 dev.n4n5.sms2call	probed-evidence-marker-backfill
-dev.obfusk.jiten_webview	probed-evidence-marker-backfill
+dev.obfusk.jiten_webview COUNTED-498 live-jmdict-search-cat-neko
 dev.patri9ck.a2ln	probed-evidence-marker-backfill
 dev.randombits.intervaltimer	probed-evidence-marker-backfill
 dev.scarf.gc	probed-evidence-marker-backfill
