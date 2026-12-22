@@ -4005,7 +4005,67 @@ pub(crate) fn call(
                                         }
                                         Some(Some(map))
                                     }
-                                    _ => Some(Some(args[0])),
+                                    _ => {
+                                        // Guest-implemented Collector (no
+                                        // host kind recorded): run the
+                                        // standard supplier/accumulator/
+                                        // finisher chain through virtual
+                                        // dispatch instead of answering
+                                        // the stream itself — guest
+                                        // collectors (commons-lang3's
+                                        // LangCollectors et al) otherwise
+                                        // surfaced as the raw stream and
+                                        // the guest's check-cast to the
+                                        // result type threw.
+                                        let mut out = Some(Some(args[0]));
+                                        if let Some(V::Ref(ch)) = coll {
+                                            if ch != 0 {
+                                                let supplier = vm
+                                                    .call_virtual_rt(ch, "supplier", &[])?
+                                                    .unwrap_or(V::Ref(0));
+                                                if let V::Ref(s) = supplier {
+                                                    if s != 0 {
+                                                        if let Some(acc) =
+                                                            vm.call_virtual_rt(s, "get", &[])?
+                                                        {
+                                                            let accumulator = vm
+                                                                .call_virtual_rt(ch, "accumulator", &[])?
+                                                                .unwrap_or(V::Ref(0));
+                                                            if let V::Ref(bi) = accumulator {
+                                                                if bi != 0 {
+                                                                    for it in items.iter().copied() {
+                                                                        vm.call_virtual_rt(
+                                                                            bi,
+                                                                            "accept",
+                                                                            &[acc, it],
+                                                                        )?;
+                                                                    }
+                                                                }
+                                                            }
+                                                            let finisher = vm
+                                                                .call_virtual_rt(ch, "finisher", &[])?
+                                                                .unwrap_or(V::Ref(0));
+                                                            let mut finished = false;
+                                                            if let V::Ref(f) = finisher {
+                                                                if f != 0 {
+                                                                    if let Some(r) = vm
+                                                                        .call_virtual_rt(f, "apply", &[acc])?
+                                                                    {
+                                                                        out = Some(Some(r));
+                                                                        finished = true;
+                                                                    }
+                                                                }
+                                                            }
+                                                            if !finished {
+                                                                out = Some(Some(acc));
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        out
+                                    }
                                 }
                             } else if name == "collect" && args.len() >= 4 {
                                 // Mutable reduction collect(supplier,
