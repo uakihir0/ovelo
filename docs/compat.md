@@ -688,6 +688,7 @@ much new work they imply.
 | Ghest | 🟢 | 526 | Loan tracker — persisted loan survives reboot, detail view exact: payment grid 1/24 filled, next payment exactly one month after last (21 Dec 2026→21 Jan 2027), totals coherent (£250×23=£5,750). Evidence: docs/app-screenshots/app-ghest-7ab8a9707.png |
 | Pulse | 🟢 | 527 | Workout planner — correct date/week strip, exercise library navigation verified: 72 bundled exercises with muscle groups and equipment tags, search bar, edit actions. Evidence: docs/app-screenshots/app-pulse-d5cd326f5.png |
 | Solar Orrery | 🟢 | 528 | WebGL solar-system explorer — textured 3D planets (Earth day/night terminator, Moon), orbit lines, Tour mode flies the camera and swaps the button state to Stop exactly. Evidence: docs/app-screenshots/app-orrery-7bf5b4723.png |
+| Blorp | 🟢 | 529 | Lemmy client — live federated feed (comic posts with inline images, vote/comment counts), post detail navigation verified with comment box and source links. Evidence: docs/app-screenshots/app-blorpblorp-778ec44a1.png |
 
 ## Methodology
 
