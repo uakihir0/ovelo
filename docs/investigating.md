@@ -69548,3 +69548,40 @@ item's expansion logic) or actionViewClass resolution fails silently at
 menu-inflation time. Next step: instrument the actionViewClass minting
 site (view.rs ~30013) with an eprintln and reprobe — a single print
 decides which half of the pipeline is dead.
+
+## cont.10048 — SearchView lane substantially narrowed (boQwI')
+
+Evidence chain established this window:
+1. The menu XML (res/DA.xml) declares NO action view at all — byte-scan
+   of the apk shows neither the string `actionViewClass` anywhere nor
+   the framework attr ids 0x01010266/0x010102fb in the menu resource.
+   The SearchView must therefore be created programmatically in
+   onCreateOptionsMenu. (res/dO.xml is just appcompat's bundled
+   abc_search_view internal layout — SearchAutoComplete — not evidence
+   of use.)
+2. EARLIER PROBES WERE AIMED WRONG: taps at capture-derived coords
+   (320,97)/(235,75) MISSED the magnifier entirely. The correct logical
+   hit is (241,28) — dumpview frames: ActionMenuView at x=143 items
+   span x 210-272 y 14-42. INPUT COORDINATES ARE LOGICAL.
+3. With the correct tap the EXPANSION CHAIN RUNS: the toolbar relayouts
+   exactly as androidx collapse behavior — hamburger becomes a back
+   arrow, other items hide, logo/title frames shift. Screenshot proof
+   in /tmp/sv7.png (not retained — recapture if needed).
+4. But NO SearchView/SearchAutoComplete node ever enters the tree and
+   Toolbar gains no expanded child — meaning MenuItemImpl.mActionView
+   is null at expansion time: the programmatic setActionView either
+   never executes (SearchView dex constructor failing silently upstream
+   in onCreateOptionsMenu) or the item instance it lands on differs
+   from the expanded one (the classic menu-item identity split).
+5. Instrumentation added: actionViewClass minting now prints under
+   OVELO_TRACE_MENU (view.rs ~30019) — fires ZERO times for this app,
+   consistent with the XML carrying no actionViewClass.
+
+NEXT DECISIVE STEP: trace SearchView construction — androidx names are
+NOT obfuscated in this app (viewdump shows real androidx class names),
+so a methdbg/instrumented `<init>` counter on
+Landroidx/appcompat/widget/SearchView; plus a print in the host
+setActionView arm (8730) resolves which side is dead. If the dex
+constructor dies, TRACE_THROW at boot will show it — earlier boot throw
+trace showed only control-flow throws, so re-probe with correct tap and
+watch for throws AFTER the tap, not at boot.

@@ -30016,6 +30016,9 @@ fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize,
                     _ => None,
                 })
             {
+                if crate::hotflags().trace_menu {
+                    eprintln!("[menudbg] actionViewClass={action_class}");
+                }
                 let ctx = vm
                     .get_object_field(
                         menu_h,
