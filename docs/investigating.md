@@ -68127,3 +68127,12 @@ observes pseudo P_TEXT writes, or (c) the view never invalidates/re-renders afte
 write. Next step when this lane is picked up: log P_TEXT before/after insertion in the
 action==0 branch and dump which edit of the tree h<focused> actually is (bounds/visibility/
 hint) to discriminate (a) from (b/c).
+
+cont.9988 — unitto (compose calculator) first-tap-only input fingerprint.
+com.sadellie.unitto: the FIRST keypad tap registers and updates the display (blank → "4"),
+proving compose pointer input and recomposition CAN both fire. Every subsequent tap — same key
+or others, fast or slow — is dead. This refines the compose-wedge lane: input is not statically
+broken but dies after the first successful event, consistent with a pointer-input coroutine or
+snapshot application that suspends/misfires after first use rather than a hit-testing failure.
+Compare opencalculator where even the first tap only ripples. Fingerprint preserved for the
+coroutine-wedge root-cause work.
