@@ -2658,3 +2658,8 @@ org.softeg.slartus.forpdaplus probed-window-captured
 org.fdroid.nearby negative blank-window
 org.fitchfamily.android.dejavu negative no-window structural-location-provider
 io.github.austriancanvassociety.firehoseremote negative minimal-content structural-remote
+org.jimvixx.smsecure probed-content-renders
+org.sosalerter.app marginal welcome+feature-list-render sms-emergency-structural-core
+rocks.tbog.tblauncher negative launcher-structural empty-with-searchbar
+systems.sieber.droid_scep marginal full-form-renders scep-server-dependent
+superfreeze.tool.android marginal onboarding-renders root-freeze-structural
