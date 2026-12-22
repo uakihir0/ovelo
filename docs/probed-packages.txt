@@ -2549,3 +2549,11 @@ com.kanedias.vanilla.coverfetch negative minimal-render music-dependent
 com.plhery.peekdeliverytracker negative minimal-render server-dependent
 com.twig.app negative minimal-render
 com.socks5 negative minimal-render vpn-structural
+dev.obfusk.sokobang negative blank
+fr.counted.app negative blank
+de.ktran.anno1404warenrechner negative title+fab-render body-empty
+dev.cremin.mergejo negative server-login-structural form-renders
+fish.proto.slashfacts negative blank
+de.behla.daylight negative blank
+com.yinmik.waterquality negative blank
+fr.ibdjournal.app negative pin-lock-gated keypad-renders
