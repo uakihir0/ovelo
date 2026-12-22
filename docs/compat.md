@@ -565,6 +565,7 @@ order, not chronological order.
 | Circuit Trainer | 🟢 | 440 | HIIT timer — +/- steppers adjust workout interval (01:00 -> 01:10 in 10s steps), START enters start-in countdown ticking real-time (8 -> 6 over 2s), Set 1/6 tracking — [evidence](docs/app-screenshots/app-circuittraining-fb9a8bac3.png) |
 | Port Knocker | 🟡 | 441 | profile form — label+hostname input correct, save validation fires accurately ('Please enter at least one port') — [evidence](docs/app-screenshots/app-portknocker-e520e922c.png) Host/Ports tabs overlap-render, tab switch dead |
 | Simple Stopwatch | 🟢 | 442 | START flips buttons to STOP/LAP and giant digits tick real-time (02.9s -> 05.0s over 2.1s wall) — [evidence](docs/app-screenshots/app-simplestopwatch-b8c248da9.png) |
+| Clipboard Editor | 🟢 | 443 | content input correct + live statistics exact ('hello world' -> lines:1 words:2 chars:11) — [evidence](docs/app-screenshots/app-clipboardeditor-132a71566.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
