@@ -145,6 +145,17 @@ fn open_raw(vm: &mut Vm, name: &str) -> Result<Rc<RefCell<Db>>, E> {
             &format!("open {name}: {e}"),
         )
     })?;
+    // The bundled SQLite is compiled with SQLITE_DEFAULT_FOREIGN_KEYS=1,
+    // so every fresh connection enforces foreign keys — the OPPOSITE of
+    // Android, where foreign keys are off until the app opts in through
+    // setForeignKeyConstraintsEnabled. Apps that bulk-import reference
+    // data in arbitrary order (funktrainer's SQL catalog import) rely on
+    // the Android default: their defensive `PRAGMA foreign_keys=OFF`
+    // executes inside the already-open import transaction, where SQLite
+    // silently ignores it, and the import dies on a constraint violation
+    // that real Android never raises. Restore Android semantics at the
+    // one point guaranteed to be outside any transaction.
+    let _ = conn.execute_batch("PRAGMA foreign_keys = OFF");
     // Guest SQL reaches the host engine as text — ATTACH DATABASE with
     // an absolute path would escape the sandbox, so deny it (and
     // DETACH) at the SQLite authorizer.
@@ -2658,8 +2669,19 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             Some(Some(pseudo_get(vm, this, P_DB_WAL).unwrap_or(V::I32(0))))
         }
         "isDatabaseIntegrityOk" | "yieldIfContendedSafely" => Some(Some(V::I32(1))),
-        "setForeignKeyConstraintsEnabled"
-        | "setIdleConnectionTimeout"
+        "setForeignKeyConstraintsEnabled" => {
+            let on = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            if this != 0 {
+                if let Ok(db) = conn_of(vm, this) {
+                    let _ = db
+                        .borrow()
+                        .conn
+                        .pragma_update(None, "foreign_keys", if on != 0 { 1 } else { 0 });
+                }
+            }
+            Some(None)
+        }
+        "setIdleConnectionTimeout"
         | "setLocale"
         | "setLockingEnabled"
         | "acquireReference"
