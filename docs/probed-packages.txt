@@ -2756,3 +2756,5 @@ com.jellodog.chat negative account-dependent
 com.openear.www unverified direct-tap-navigates exercise-page-blank webclick-ineffective
 de.moroway.oc negative boot-window-failed
 ee.malt.diadem negative remote-server-unreachable shell-app
+site.aroy.phosphor negative camera-dependent
+app.subster negative server-dependent subsonic

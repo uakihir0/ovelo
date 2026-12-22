@@ -694,6 +694,7 @@ much new work they imply.
 | Datum | 🟡 | 532 | Public-land map — live satellite tiles plus data overlays render (Leaflet/BLM/OSM attributions), GPS readout UI. Caveat: drag-pan unverified (nested-scroll lane). Evidence: docs/app-screenshots/app-datum-1233a5eda.png |
 | Kfz Kennzeichen | 🟢 | 533 | German license-plate lookup — typing B lists the exact offline database (B Berlin, BA Bamberg/Bayern, BAD Baden-Baden…) with correct federal states. Evidence: docs/app-screenshots/app-kfz-753e05d8b.png |
 | yatoo | 🟢 | 534 | Todo app — persisted task with tag survives reboot, checkbox tap completes exactly (strikethrough + check). Evidence: docs/app-screenshots/app-yatoo-9812613b4.png |
+| RadioScout | 🟢 | 535 | Internet radio browser — live radio-browser data (70.1K stations), station detail sheet exact: votes/clicks/trend, genres, Checked-online dated today, mini-player present. Evidence: docs/app-screenshots/app-radioscout-862f92c96.png |
 
 ## Methodology
 
