@@ -601,6 +601,7 @@ order, not chronological order.
 | PasswordGenerator (weil) | 🟢 | 476 | regenerate produces fresh 40-char password with correct charset mix; charset validation toast fires accurately — [evidence](docs/app-screenshots/app-passwordgenerator-4c8ae0f1b.png) |
 | Diceware Password Generator | 🟢 | 477 | NEW PASSWORD regenerates fresh 6-word REINHOLD diceware passphrase — [evidence](docs/app-screenshots/app-diceware-214d5f569.png) |
 | Simple File Explorer (martinmimi) | 🟢 | 478 | real shared-storage enumeration (app folders incl. CustomRiddle) + drill-in navigation + accurate statfs capacity line (647.22MB avail / 131.54GB) — [evidence](docs/app-screenshots/app-simplefileexplorer-6ac6e45d7.png) |
+| Password Generator (vectura) | 🟢 | 479 | GENERATE regenerates correct-charset password; caveats: overlapping labels, %s(~%d bits) format-substitution defect — [evidence](docs/app-screenshots/app-vecturapwgen-7e289ffd1.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
