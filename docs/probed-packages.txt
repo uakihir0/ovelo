@@ -2330,3 +2330,6 @@ org.schabi.kiba COUNTED-500 led-matrix-color-mixing slider-tap-state-change
 org.andstatus.app partial onboarding-renders exits-after-get-started-transition
 org.amoradi.syncopoli partial first-run-renders rsync-server-dependent
 uk.org.boddie.android.weatherforecast negative blank-window
+me.testcase.ognarviewer partial ar-render gps-camera-dependent
+xyz.apiote.bimba.czwek negative black-screen-pink-strip
+org.sensorkraken partial navigation-works sensor-enumeration-empty-no-host-sensors
