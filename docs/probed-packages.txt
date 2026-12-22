@@ -2680,3 +2680,8 @@ org.mattvchandler.a2050 marginal sim-renders custom-canvas
 rocks.poopjournal.vacationdays negative blank-window
 org.opensgolf.game marginal unchecked
 org.opensgolf.game negative black-window landscape-gl
+com.termux negative black-window terminal-structural
+at.bitfire.davdroid marginal onboarding-renders caldav-sync-structural
+ir.remote.edifier.rc10e marginal remote-ui-renders ir-hardware-structural
+top.stevezmt.calsync marginal ui-renders notification-listener-structural
+com.nextcloud.client marginal unchecked sync-structural
