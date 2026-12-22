@@ -596,6 +596,7 @@ order, not chronological order.
 | Dicer | 🟢 | 471 | ROLL THE DICE re-rolls with correct pip rendering per face and exact sum recomputation (5+1+4+4+6=20 verified) — [evidence](docs/app-screenshots/app-dicer-c858b45f6.png) |
 | Raum Baller | 🟢 | 472 | space shooter fully playable — tap starts game, player ship moves, auto-fire destroys enemy wave with explosion particles, Score 0→2000 — [evidence](docs/app-screenshots/app-raumballer-39290a991.png) |
 | ConsoleFlow | 🟢 | 473 | dev browser — GitHub bookmark tap navigates to live github.com (hero text + cookie consent banner render) — [evidence](docs/app-screenshots/app-consoleflow-d55a99fe6.png) |
+| Doda The Exploda | 🟢 | 474 | toddler letter game — difficulty menu, tap target letter: progress 7/7→6/7, score 0→100, next target prompt updates — [evidence](docs/app-screenshots/app-doda-4da2c4f80.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
