@@ -2702,3 +2702,6 @@ com.mattmaniak.queueToDo negative boot-blank
 com.vishnuraghav.EnRecipes negative boot-blank
 uscartools.USTravelConverter negative rows-render-with-photos row-tap-hits-viewpager-not-row unverified
 com.DartChecker positive counted-505 scoring-arithmetic-verified clipped-keypad-caveat
+de.HS_Aalen.don positive counted-506 menu-navigation-verified input-unverified
+io.github.muntashirakon.Music negative bottomnav-renders content-blank-empty-library
+com.firebirdberlin.nightdream.noGms negative boot-blank
