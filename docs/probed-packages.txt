@@ -2372,3 +2372,4 @@ org.ebur.debitum partial bottom-bar-renders plus-tap-no-dialog
 com.starapps.tools.tnefextractor negative no-window
 org.gnu.itsmoroto.cifrasoletras negative minimal-content low-uniq
 org.studip.unofficial_app negative minimal-content university-login-dependent
+jwtc.android.chess COUNTED-506 full-chess-pipeline e4-engine-replies-h5
