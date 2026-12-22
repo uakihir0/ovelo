@@ -599,6 +599,7 @@ order, not chronological order.
 | Doda The Exploda | 🟢 | 474 | toddler letter game — difficulty menu, tap target letter: progress 7/7→6/7, score 0→100, next target prompt updates — [evidence](docs/app-screenshots/app-doda-4da2c4f80.png) |
 | Numeric Riddle Generator | 🟢 | 475 | escape-room riddle engine — digit spinners cycled to correct series answer 2673 (11,33,99,297,891,×3), correct code loads next clue incl. image-based clue rendering — [evidence](docs/app-screenshots/app-numericriddle-e3ead59c4.png) |
 | PasswordGenerator (weil) | 🟢 | 476 | regenerate produces fresh 40-char password with correct charset mix; charset validation toast fires accurately — [evidence](docs/app-screenshots/app-passwordgenerator-4c8ae0f1b.png) |
+| Diceware Password Generator | 🟢 | 477 | NEW PASSWORD regenerates fresh 6-word REINHOLD diceware passphrase — [evidence](docs/app-screenshots/app-diceware-214d5f569.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
