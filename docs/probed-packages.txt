@@ -2745,3 +2745,7 @@ io.github.lufte.lona unverified puzzle-menu-renders interaction-unclear
 io.jozo.prayerbook negative boot-blank-light
 team.swing.pendulums negative boot-dark-blank
 org.example.rosary unverified renders-perfectly interaction-unverified
+trailence.org negative import-dependent renders-perfectly
+wtf.chihuahua.huallet negative boot-splash-only
+dev.alexjyong.babbypaint unverified renders-perfectly canvas-draw-unresponsive custom-canvas-lane
+io.github.jens_3.socialdeductiongame negative boot-dark-blank
