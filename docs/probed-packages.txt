@@ -2535,3 +2535,4 @@ com.xmission.trevin.android.notes negative blank-title-only
 com.vectorlogic.blackjackcounter counted-520-green count-pad-pipeline-exact owner-drawn-canvas-input-works
 com.sidhant.sikka counted-521-green amount-accumulation-exact qr-live-update
 com.southerntemp.thermocouples counted-522-yellow tab-navigation-accurate conversions-ui-layering-jank
+com.sleeptimer negative numberpicker-input-lane renders-completely swipes-no-effect
