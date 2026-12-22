@@ -1,0 +1,14 @@
+# probed packages ledger (pkg<TAB>verdict<TAB>date) — append every probe here for dedupe
+com.darkempire78.opencalculator	partial-input-eval-dead	2026-12-22
+com.razielo.boutscoring	blank	2026-12-22
+de.deftk.openww.android	loading-stuck	2026-12-22
+org.runnerup.free	torn-render	2026-12-22
+com.arcom.life_rpg	blank	2026-12-22
+itkach.aard2	fallback-activity	2026-12-22
+org.ddosolitary.okcagent	no-window	2026-12-22
+org.billthefarmer.notes	counted-484-partial	2026-12-22
+org.billthefarmer.accordion	native-oboe-lane	2026-12-22
+org.billthefarmer.melodeon	native-oboe-lane	2026-12-22
+org.billthefarmer.tuner	mic-input-untestable	2026-12-22
+org.billthefarmer.gridle	ambiguous-drag-test	2026-12-22
+org.billthefarmer.solver	deferred	2026-12-22

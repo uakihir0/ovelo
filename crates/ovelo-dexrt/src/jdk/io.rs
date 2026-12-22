@@ -24090,7 +24090,13 @@ pub(crate) fn locale_components(tag: &str) -> (String, String, String, String) {
             p.to_ascii_uppercase()
         })
         .unwrap_or_default();
-    let variant = parts[idx..].join("_");
+    // Degenerate tags ("", "-", "_") filter down to an empty parts vec
+    // and idx then lies past the end — slicing directly panicked the
+    // guest dispatch (aard2 cont.9990).
+    let variant = parts
+        .get(idx..)
+        .map(|rest| rest.join("_"))
+        .unwrap_or_default();
     (language, script, region, variant)
 }
 
