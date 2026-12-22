@@ -2716,3 +2716,4 @@ com.al.countforme positive counted-510 webclick-start timer-fires
 com.debojitsantra.backlogtracker positive counted-511 selection-dynamic-content-verified
 com.StudyDesk.app positive counted-512 counter-increment-exact
 app.solyto negative structural-login-gated
+com.blackbox.app positive counted-513 pin-unlock-end-to-end

@@ -672,6 +672,7 @@ much new work they imply.
 | Count For Me | 🟢 | 510 | Interval timer (Capacitor) — pixel-clean phase config (presets/mode/time fields) with correctly computed summary (10:00 · 10 cycles · 1 round), webclick START fires the real timer: READY prepare countdown, TOTAL display, STOP/PAUSE controls materialize. Evidence: docs/app-screenshots/app-countforme-af6791767.png |
 | Backlog Tracker | 🟢 | 511 | Study/gaming backlog tracker (hybrid) — setup wizard renders pixel-clean (tracker type cards, reminders toggle); selecting Study highlights the card AND materializes dynamic STARTER ITEMS list (Physics/Math/Computer Science/Programming with backlog counts and edit affordances). Evidence: docs/app-screenshots/app-backlogtracker-a2a3dd16b.png |
 | StudyDesk | 🟢 | 512 | Study planner (hybrid) — pixel-clean serif UI with correct current date; Physics progress counter increments exactly +1 per tap (3→6 pages across three clicks), bottom nav Study/Plan/Grades/Timer. Evidence: docs/app-screenshots/app-studydesk-811315fba.png |
+| Blackbox | 🟢 | 513 | AES-256 secrets vault (hybrid) — numpad PIN entry (4 digits) completes and unlocks the vault: home renders with feature cards (Secrets/Journal/Auth/Privacy), working toggles (Clipboard ON), 6-tab bottom nav. Evidence: docs/app-screenshots/app-blackbox-325b700f1.png |
 
 ## Methodology
 
