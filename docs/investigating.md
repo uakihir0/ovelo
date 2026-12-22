@@ -68660,3 +68660,19 @@ version-specific dex. methdump reference resolution is unreliable on
 this obfuscated multi-dex APK (field/method names scrambled). Deferred:
 needs a minimal RecyclerView-app repro comparison or corrected multi-dex
 index resolution in the disassembler.
+
+## cont.10015 — compose bottom-sheet input-dead lane (ibdjournal)
+
+fr.ibdjournal.app: main-window compose interaction fully works — PIN pad
+digits 1/2/3/4 register in order, Unlock verifies and navigates, Stool
+card tap opens the New stool bottom sheet. Inside the sheet NOTHING
+registers: tapview Type 6 does not move the preselection highlight off
+Type 4, tapview Save never fires, raw-coordinate taps at the Save
+button's measured position also miss. Working hypothesis: compose modal
+bottom sheets are either a separate popup window whose input routing
+never reaches the runtime hit-test, or their semantics nodes are absent
+from the extraction the main window gets. This is plausibly the same
+family as the appbar-hittest lane (commit buttons dead across compose
+apps) — both are small layered compose surfaces on top of a working
+main composition. High leverage: commit actions of most compose apps
+live in sheets/dialogs/appbars.

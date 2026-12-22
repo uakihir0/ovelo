@@ -2572,3 +2572,13 @@ gift.dhamma.noapp.droid negative blank
 ink.papercraft.app negative blank
 io.coinos.fdroid negative server-login-structural welcome-renders
 de.dbauer.expensetracker negative blank
+com.wordhunter.pocket negative black-screen-dead
+dev.kicker.hometiles negative structural-homescreen-widget onboarding-steps-1to4-navigate-verified
+dev.melodify.uranophilelab partial skeleton-renders content-never-populates see-all-tap-dead server-dependent
+dev.engender.app negative native-libsqlcipher-structural
+fr.ubordeaux.math.paridroid negative native-pari-segv-structural
+de.nulide.shiftcal negative content-collapse-lane decline-dismisses consent-main-renders-as-bare-color-blocks-no-text
+cz.vitskalicky.lepsirozvrh negative window-never-opens sentry-init-stall
+fr.ibdjournal.app counted-524-yellow pin-unlock-verified bottomsheet-input-dead-lane
+cz.vitskalicky.lepsirozvrh negative window-never-opens
+in.caffeinelabs.cassettecat partial onboarding-renders media-library-dependent
