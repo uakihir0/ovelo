@@ -68463,3 +68463,21 @@ webview audio-gate lane: Capacitor webview metronome renders perfectly
 button produce zero DOM-visible effect — same async-audio-setup gate as
 kreuungching. The lane now has two independent instances and covers
 every Capacitor audio app.
+
+## cont.10000 — radix table inversion regression discovered and reverted
+
+The cont.9995 "radix fix" (7c971f476) inverted the complex-decode table
+based on a backwards reading of the evidence. Authoritative verification
+against the AOSP TypedValue.java source (fetched from
+android.googlesource.com): RADIX_MULTS = {1.0, 2^-7, 2^-15, 2^-23}
+scaled by MANTISSA_MULT (2^-8) — effective {2^-8, 2^-15, 2^-23, 2^-31},
+exactly the pre-regression table. Empirical anchors from lunatracker's
+own arsc (dimscan): abc_action_bar_content_inset_material 16dp encodes
+as data=0x1001 radix-0 (mantissa 4096 x 2^-8 = 16.0), elevation 4dp as
+0x401, actionbar height 56dp as 0x3801. The inversion underscored every
+radix-0 dimension — the dominant encoding — by 32768x for the hours the
+regression was live: text sizes degenerated to the 1px clamp (thf-skip
+trace: cur=1 ts=1), collapsing wrap_content rows app-wide. LunaTracker's
+rows now measure real heights (68/140/238px) and render. Lesson
+recorded: decode-table changes must be anchored against real arsc data
+words BEFORE commit — the dimscan example now exists for exactly this.

@@ -2309,3 +2309,4 @@ com.git.amarradi.palatschinkencounter renders-beautifully count-increment-input-
 ch.bailu.aat menu-renders-fully gps-sensor-dependent
 app.matrixrain rain-animation-renders red-channel-fidelity-caveat
 com.faltenreich.diaguard partial-render dark-on-dark-text
+com.simonimal.minimalcurconv COUNTED-499 live-conversion-usd100-eur25 radix-revert-restoration
