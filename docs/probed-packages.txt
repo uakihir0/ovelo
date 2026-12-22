@@ -2492,3 +2492,7 @@ com.ichi2.anki negative crash-aioobe-oncreate
 com.heykay.snapkeymap negative structural-shizuku-adb
 com.igisw.openmoneybox blank-minimal
 com.hatsyrei.maidnative blank-minimal
+com.jackbarkerapps.openkeep dup-count236
+com.javimetallab.deadmanshot partial-count515 validation-fires
+com.jefftharris.passwdsafe needs-interaction-probe
+com.keycardpal.offline blank-minimal
