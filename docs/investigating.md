@@ -68922,3 +68922,43 @@ attach at all, attachment was host-driven, confirming (b) and focusing
 the lane on why dex fill never starts (LayoutManager attachment:
 setLayoutManager chain — check mLayout non-null inside dispatchLayout,
 i.e. whether setLayoutManager host/dex interop dropped the manager).
+
+## cont.10023 — zero-frame lane: LOCALIZED — RecyclerView$LayoutParams ctor never fires host lp_ctor; row lp width/height never written
+
+Chain of proof now complete:
+
+1. layout() on rows IS dex-driven (theory b dead): caller frames are
+   `RecyclerView$p;.D0(View,IIII)` = LayoutManager.layoutDecoratedWithMargins
+   — the dex LinearLayoutManager fill/layoutChunk loop runs and lays out
+   rows — always at 0,0,0,0 because the measured dims it reads are zero.
+2. Missing `View;.measure` invoke-sites are explained by R8 inlining of
+   the final method into layoutChunk — not evidence of a missing measure
+   step. The measure step runs but produces zeros because the SPECS are
+   zero: getChildMeasureSpec(lp.width=0) → EXACTLY 0.
+3. LPDBG decisive negative: lp_ctor attrsig fires ONLY for framework
+   LayoutParams classes (LinearLayout/FrameLayout/ViewGroup, 10 total) —
+   NEVER for RecyclerView$LayoutParams. The row lp objects therefore
+   carry width/height = 0 (dex default), producing exact-zero measure
+   specs, zero measured dims, zero layout coordinates, and the
+   non-terminating fill (nc=2003).
+4. Open sub-question (next window's entry point): WHY doesn't the
+   RecyclerView$LayoutParams constructor chain reach the host MarginLayoutParams
+   interception? Two candidates: (a) row inflation inside the runtime never
+   routes through dex generateLayoutParams/lp construction at all — the
+   host LayoutInflater fabricates a generic lp when materializing rows
+   (check the inflation path used by adapters: does the host inflater
+   invoke dex parent.generateLayoutParams(attrs) when attachToRoot=false,
+   and does the dex RecyclerView.generateLayoutParams run — it should,
+   being dex); (b) the constructor interception misses androidx-class
+   super-chains for some structural reason (the class filter is
+   ends_with("LayoutParams;") — RecyclerView$LayoutParams DOES end with
+   it, so the interception would fire IF the invoke-direct reached the
+   builtin layer — meaning for (b) the ctor must be resolving to a dex
+   definition or getting intercepted elsewhere first). Discriminator:
+   METHDBG filter 'LayoutParams;.<init>' — count invoke-sites for
+   MarginLayoutParams.<init> during row loads; if nonzero yet lpdbg
+   silent, the builtin arm is bypassed (shadowing!); if zero, the dex
+   never calls the framework super ctor — inspect what super class the
+   R8-renamed RecyclerView$LayoutParams actually declares (it may extend
+   a dex-copy of MarginLayoutParams-like class rather than the framework
+   one — merged/shrunk hierarchy!).

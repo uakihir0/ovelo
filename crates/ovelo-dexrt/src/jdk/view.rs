@@ -12705,7 +12705,12 @@ pub(crate) fn call(
                 vint(args.get(4)),
             );
             if crate::hotflags().layoutdbg {
-                eprintln!("[layoutdbg] layout h{this} {} {l},{t},{r},{b}", vm.dbg_class_of(this));
+                let caller = vm
+                    .stack
+                    .last()
+                    .map(|m| vm.describe_method(*m).to_string())
+                    .unwrap_or_else(|| "host".into());
+                eprintln!("[layoutdbg] layout h{this} {} {l},{t},{r},{b} <- {caller}", vm.dbg_class_of(this));
             }
             // Keep the request flag through guest onLayout: an exception
             // here leaves the tree unlaid-out, and clearing first makes the
