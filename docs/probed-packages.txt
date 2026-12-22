@@ -76,3 +76,10 @@ com.nicolasbrailo.vlcfreemote	server-dependent	2026-12-22
 ro.ciubex.dscautorename	settings-only-filewatcher	2026-12-22
 io.keepalive.lite.android	telephony-dependent	2026-12-22
 net.basov.lws.fdroid counted-118-green-upgrade server-socket-lane-solved cont.9993
+com.juliansparber.captiveportallogin blank-screen 2026-12-22
+de.kaffeemitkoffein.feinstaubwidget fetch-starts-large-download-lane 2026-12-22
+org.sufficientlysecure.ical calendar-provider-dependent 2026-12-22
+org.dyndns.warenix.web2pdf form-renders-input-fields-missing-from-viewtree 2026-12-22
+com.brentpanther.ethereumwidget widget-dependent-homescreen 2026-12-22
+org.woheller69.omweather drawer-navigation-flow-incomplete 2026-12-22
+io.github.tablechips server-create-fails-closeable-null-coroutine-lane 2026-12-22
