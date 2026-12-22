@@ -69673,3 +69673,27 @@ hide() on one of them during init; the other is the first-run/welcome
 flow that never renders visibly (dialog content layout lane? — the
 dialog exists but nothing of it is in the visible raster, which is
 itself a defect: it should either render or never modalize input).
+
+## cont.10054 — nested-tx lane: precise current shape of sumatora failure
+
+Reprobed with tx/sql tracing: BEGIN IMMEDIATE/BEGIN EXCLUSIVE still
+reach sqlite raw and die, plus a second distinct error surfaces:
+"Cannot execute this statement because it might modify the database
+but the connection is read-only" (E/ROOM invalidation tracker dies on
+both). Key structural facts established:
+- No BEGIN IMMEDIATE literal exists anywhere in db.rs — the string is
+  guest-authored (requery). Both gated paths (execSQL ~2410,
+  SQLiteStatement.execute ~2916) already suppress nested begins, so
+  the statement must either reach sqlite through a third ungated path
+  (run_query's prepare at db.rs:556 is a candidate — prepare/step of a
+  BEGIN executes it outside the gate) or the interleaving ordering
+  genuinely produces it on one shared connection.
+- The correct structural fix per AOSP: connection acquisition is
+  thread-confined — each thread gets its OWN sqlite connection to the
+  same file (WAL allows concurrent readers, single writer). Our pool
+  shares one connection across all threads/coroutines, so interleavings
+  that are impossible on real Android corrupt the tx state here.
+  Estimated multi-hour surgery: keyed (db,thread) pooling + migration
+  correctness + close semantics. NEXT STEP before surgery: instrument
+  run_query's prepare with a tx-verb detector — one print decides
+  whether the bypass theory holds (cheap, do this first).
