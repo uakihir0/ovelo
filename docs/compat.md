@@ -697,6 +697,7 @@ much new work they imply.
 | RadioScout | 🟢 | 535 | Internet radio browser — live radio-browser data (70.1K stations), station detail sheet exact: votes/clicks/trend, genres, Checked-online dated today, mini-player present. Evidence: docs/app-screenshots/app-radioscout-862f92c96.png |
 | Chogan | 🟢 | 536 | 109-game collection — Sudoku verified end-to-end: tutorial modal dismisses, live timer ticks, difficulty tabs, digit pad with exact remaining counts, Notes/Undo/Hint actions. Evidence: docs/app-screenshots/app-chogan-e3c00b0b7.png |
 | PlungeTracker | 🟢 | 537 | Cold-plunge timer — START fires exactly: countdown ticks (03:00→02:59), START swaps to STOP, total counter appears, pixel-art UI clean. Evidence: docs/app-screenshots/app-plungetracker-565bc753b.png |
+| Mooneva | 🟡 | 538 | Cycle tracker — onboarding state machine verified through 6 pages: correct date picker (Dec 19-22), interactive focus cards toggle, camouflage-mode demo. Caveat: main tracker screen is tutorial-gated, not yet reached. Evidence: docs/app-screenshots/app-mooneva-b241e42a4.png |
 
 ## Methodology
 

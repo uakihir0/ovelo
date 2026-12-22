@@ -987,7 +987,7 @@ com.mobile.bummerzaehler	probed-evidence-marker-backfill
 com.mohasi.glucoglance	probed-evidence-marker-backfill
 com.moimob.drinkable	probed-evidence-marker-backfill
 com.mookie.circo	probed-evidence-marker-backfill
-com.mooneva.app	probed-evidence-marker-backfill
+com.mooneva.app positive counted-538 onboarding-deep-verified webclick-fixed
 com.mrbimc.selinux	probed-evidence-marker-backfill
 com.mrmannwood.hexlauncher	probed-evidence-marker-backfill
 com.mrsep.ttlchanger	probed-evidence-marker-backfill
@@ -2732,7 +2732,7 @@ app.vger.voyager positive counted-521 post-detail-comments-live
 com.in.my.district negative structural-server-unreachable
 com.github.samotari.paynoway negative splash-only
 com.tunefriend.app negative server-dependent subsonic-credentials-needed
-com.mooneva.app negative input-delivered-but-page-unresponsive app-specific
+com.mooneva.app positive counted-538 onboarding-deep-verified webclick-fixed
 io.cardijey.schulrechner negative boot-blank-light
 com.foxdebug.acode negative boot-dark-blank
 de.codecivil.habsgleich boot-splash-only unverified
