@@ -69633,3 +69633,23 @@ unit-aware logic is exact. NOTE compat.md row 533 duplicates row 143
 scan shows ~19 duplicated rows (re-verifications double-counted) and
 514 parsed rows vs headline count 538; the count is inflated by
 duplicates/misformat and needs an audit pass.
+
+## cont.10052 — re-verification sweep with correct coordinates: mixed results
+
+Re-probed input-negative apps using correct logical coordinates/tapview:
+- Coordinate Joker: tapview View RESOLVES and fires, but no navigation
+  and no result content — MainActivity only, form unchanged. Genuine
+  defect (computation or result-view lane), NOT a coordinate artifact.
+  Remains uncounted.
+- org.woheller69.browser: the URL field is a material TextInputEditText
+  with frame=8,0,0,0 — ZERO WIDTH. Not a coordinate artifact: the
+  material TextInputLayout measure chain never gives the child extent.
+  EP Mobile's TextInputEditTexts measure fine (nonzero extent), so the
+  defect is conditional — compare the two apps' TextInputLayout versions
+  / layout width specs. NEW LANE: material TextInputLayout zero-measure.
+  Affects browser url input (high value — several browser apps).
+- mentalmath: tree is 6 empty views — compose content-never-starts lane,
+  input was never the issue.
+Probe note: dumpview frames are RELATIVE TO PARENT; composition across
+apps is unreliable when some frames are absolute (coordinatejoker
+composes beyond the window). Prefer tapview which uses runtime geometry.
