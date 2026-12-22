@@ -3396,6 +3396,35 @@ fn is_webview_desc(vm: &Vm, class: &str) -> bool {
         || vm.assignable_desc(class, "Landroid/webkit/WebView;")
 }
 
+
+/// Depth-first search for a WebView descendant of `root` whose absolute
+/// frame contains the dispatch point. Capacitor/Cordova shells hit-test to
+/// the CoordinatorLayout wrapping the WebView, so a tap never lands on the
+/// WebView itself even though the page fills the window (cont.10061).
+fn webview_descendant_at(vm: &Vm, root: u32, x: i32, y: i32, depth: u32) -> Option<u32> {
+    if depth > 24 {
+        return None;
+    }
+    for c in children(vm, root) {
+        if let V::Ref(ch) = c {
+            if ch == 0 {
+                continue;
+            }
+            if is_webview_desc(vm, &class_of(vm, V::Ref(ch))) {
+                if let Some((l, t, r, b)) = vm.view_abs_frame(ch) {
+                    if x >= l && x < r && y >= t && y < b {
+                        return Some(ch);
+                    }
+                }
+            }
+            if let Some(found) = webview_descendant_at(vm, ch, x, y, depth + 1) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
 /// Very small HTML-to-visible-text conversion for the runtime's WebView
 /// compatibility surface. It preserves block boundaries and drops markup,
 /// scripts and styles; enough for RSS shownotes and simple data: pages.
@@ -24778,6 +24807,14 @@ fn dispatch_touch_inner(
     // mouse/pointer events at the page-relative coordinates — full-window
     // HTML5 apps (kingpong, tally onboarding) otherwise ignore scripted
     // input entirely even though their real input path is the page.
+    let target = if target != 0 && !is_webview_desc(vm, &class_of(vm, V::Ref(target))) {
+        match webview_descendant_at(vm, target, x, y, 0) {
+            Some(wv) => wv,
+            None => target,
+        }
+    } else {
+        target
+    };
     if target != 0 && is_webview_desc(vm, &class_of(vm, V::Ref(target))) {
         let (ox, oy) = abs_origin_for_dispatch(vm, target);
         let rx = x - ox;

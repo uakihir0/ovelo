@@ -2706,5 +2706,5 @@ de.HS_Aalen.don positive counted-506 menu-navigation-verified input-unverified
 io.github.muntashirakon.Music negative bottomnav-renders content-blank-empty-library
 com.firebirdberlin.nightdream.noGms negative boot-blank
 org.woheller69.PeakOrama negative dialog-dismisses-but-map-dependent
-com.iTrack.app negative capacitor-webview-input-lane renders-perfect touch-not-consumed cont.10061
+com.iTrack.app positive counted-507 webview-input-lane-FIXED spa-navigation-verified
 com.rohitsuratekar.NCBSinfo negative renders-shuttle-schedule tap-no-navigation
