@@ -69799,3 +69799,37 @@ standard modern Android shell — this lane likely covers a large share
 of material-apps that boot to blank/broken content.
 
 Next free: cont.10058
+
+## cont.10058 shiftcal blankness root-caused to BottomNavigationItemView measure never completing — 780 preseed survival
+
+Full chain proven with measdbg/wdist/speccomp:
+1. LinearLayout h5857 (correct EXACTLY 360x780 input) weight pass:
+   `axis_total=780 axis_size=780 base_total=780 distributable=0` —
+   the non-weighted sibling BottomNavigationView consumed the ENTIRE
+   height, so the weighted CoordinatorLayout receives EXACTLY 0.
+2. BottomNavigationView measured `setMeasured h6885 0x168x0x30c` — 780,
+   the full AT_MOST offer — because its BottomNavigationItemView children
+   each measure 780 high: `getMeasuredHeight h7418 -> 780` equals the
+   AT_MOST preseed EXACTLY, and `setMeasured h7418` NEVER fires — the
+   item view's dex measurement never completes; the measure() prologue
+   preseed (spec_size of the AT_MOST offer) survives as the answer.
+3. Inside the poisoned tree the calendar collapses: CoordinatorLayout
+   height 0 → dex math computes child heights negative
+   (0 - appbar - insets) → MeasureSpec int-wrap produces `0x7fffff80`
+   (bit-exact AOSP wrap of -128) → ViewPager2 frames balloon to
+   16777152 → nothing visible renders.
+
+**Unproven final link**: WHY the material NavigationBarItemView measure
+never completes (no exception in TRACE_THROW evidence). milelog's bottom
+nav measures correctly, so the lane is specific to the newer material
+item internals (item contains an extra LinearLayout + BaselineLayout
+label pair in this version). Hypotheses: (a) the item does not override
+onMeasure in this material version and measurement depends on menu-view
+math that miscomputes; (b) a host measure helper the dex path depends on
+silently no-ops. Next assault: METHDBG trace of the item measure chain
+comparing against milelog's working item measure.
+
+**Family value if solved**: every material3 bottom-nav app with this
+library version — the modern standard shell.
+
+Next free: cont.10059
