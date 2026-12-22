@@ -2339,3 +2339,7 @@ org.gateshipone.malp negative no-window-boot-failure
 me.lucky.sentry negative blank-white-hamburger-only
 org.bitbatzen.wlanscanner negative blank-window wifi-host-dependent
 me.yardenac.comaphone negative no-window-boot-failure
+news.androidtv.launchonboot partial toggles-render state-flip-unverified boot-behavior-structural
+sh.unlimi.x2vx partial full-settings-ui share-target-core-needs-intent-injection
+v4lpt.vpt.i018.vpc duplicate-of-count-466-volume-percent-calculator
+m.co.rh.id.a_news_provider negative stuck-on-splash
