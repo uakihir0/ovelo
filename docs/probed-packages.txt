@@ -102,3 +102,9 @@ xyz.crucitti.friendalert blank
 com.alexcantini.blockstv fake-game-static-png-wrapper no-input-api-in-dex
 com.jstephan.yarc partial-render
 com.saha.batchuninstaller no-window
+com.saiga.find.messagefinder sms-provider-dependent
+io.github.smailzhu.ibeacontasker bluetooth-dependent
+eu.ryuu.screeps account-dependent-login-form-renders
+info.schnatterer.nusic blank
+com.webmini.app webview-wrapper welcome-overlap
+de.k3b.android.calef COUNTED-488
