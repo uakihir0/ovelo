@@ -69238,3 +69238,31 @@ If split: write through to the instance fields at setMeasuredDimension.
 THIS IS NOW THE SINGLE SHARPEST LEAD — it also explains why MHW/other
 RecyclerViews work: they may read positions via the host method path
 while unicodepad's androidx version field-reads.
+
+## cont.10033 — getMeasuredHeight never read on rows (0 vs 25k on LinearLayouts); plus structural kill of the field-split theory
+
+Two final evidence pieces: (1) the mMeasuredHeight direct-field-read
+theory is structurally dead — the field is package-private in
+android.view.View, androidx cannot iget it, LayoutManager must use the
+getMeasuredHeight() method, which the host implements correctly from
+P_MEAS_H. (2) BUT methdbg shows getMeasuredHeight is NEVER invoked on
+Li1/m row receivers (0 times) while LinearLayouts are read 25,091 times
+— the dex layout pass lays out rows (14k layout calls from dex
+layoutDecoratedWithMargins) without EVER reading their measured
+dimensions. In unmodified androidx, layoutChunk reads
+mOrientationHelper.getDecoratedMeasurement(view) which calls
+getMeasuredHeight on the child. Zero reads + zero coordinates + layout
+calls happening anyway ⇒ the coordinate computation inside the dex pass
+is not merely getting zeros — the measurement-read portion of the fill
+loop does not execute at all. Consistent unifying theory: the androidx
+fill loop iteration terminates/short-circuits BEFORE the measure step
+but AFTER the layout step is somehow still reached — impossible in
+unmodified code — UNLESS the loop body diverges through a runtime
+interop defect INSIDE layoutChunk: e.g. the lp-margins read
+(lp.topMargin iget — PUBLIC field, dex CAN read) throws or the
+measureChild call faults silently and the runtime's exception handling
+skips forward in a way AOSP would not. NEXT WINDOW — single decisive
+probe: TRACE_THROW + METHDBG 'getMeasuredHeight,layoutDecorated' in one
+run, then diff the ordering: does ANY throw land between the fill start
+and the first row layout call. The throw that skips the measure half of
+layoutChunk should be visible.
