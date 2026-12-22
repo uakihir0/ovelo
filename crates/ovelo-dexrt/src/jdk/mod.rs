@@ -321,6 +321,12 @@ pub(crate) const P_MSG_ARG1: u64 = 0xFFFD_FEEA;
 pub(crate) const P_MSG_ARG2: u64 = 0xFFFD_FEEB;
 /// `Message` asynchronous flag — setAsynchronous/isAsynchronous pair.
 pub(crate) const P_MSG_ASYNC: u64 = 0xFFFD_FF44;
+/// `Message` data `Bundle` — setData stores, getData lazy-creates
+/// per the AOSP contract (never null through getData).
+pub(crate) const P_MSG_DATA: u64 = 0xFFFD_FF90;
+/// `InputStreamReader` lazy socket decode: pending low surrogate of a
+/// supplementary-plane char split across two `read()` calls.
+pub(crate) const P_ISR_LOW: u64 = 0xFFFD_FF91;
 /// Marks a `TreeMap` view created by `descendingMap()` — key navigation
 /// (`firstKey`, `ceilingKey`, `subMap` bounds, …) inverts.
 pub(crate) const P_NAV_DESC: u64 = 0xFFFD_FF43;

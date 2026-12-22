@@ -9618,9 +9618,56 @@ pub(crate) fn call(
                     None
                 })
             }
-            "getData" | "peekData" | "getMessenger" => Some(Some(V::Ref(0))),
+            // AOSP contract: getData lazy-creates the backing Bundle and
+            // never returns null; peekData may. Servers/handlers passing
+            // typed payloads through Messages died on the constant null
+            // (net.basov.lws response path, cont.9993).
+            "getData" => {
+                let mh = match args.first() {
+                    Some(V::Ref(h)) => *h,
+                    _ => 0,
+                };
+                let existing = pseudo_get(vm, mh, P_MSG_DATA).unwrap_or(V::Ref(0));
+                if matches!(existing, V::Ref(h) if h != 0) {
+                    Some(Some(existing))
+                } else {
+                    let b = host(vm, "Landroid/os/Bundle;", HostState::Map(vec![]));
+                    if let V::Ref(bh) = b {
+                        pseudo_set(vm, mh, P_MSG_DATA, V::Ref(bh));
+                    }
+                    Some(Some(b))
+                }
+            }
+            "peekData" => Some(Some(match args.first() {
+                Some(V::Ref(mh)) => pseudo_get(vm, *mh, P_MSG_DATA).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "getMessenger" => Some(Some(V::Ref(0))),
             "getWhen" | "getSendingUid" => Some(Some(V::I64(0))),
-            "setData" | "copyFrom" => Some(None),
+            "setData" => {
+                if let (Some(V::Ref(mh)), Some(b)) = (args.first().copied(), args.get(1).copied()) {
+                    pseudo_set(vm, mh, P_MSG_DATA, b);
+                }
+                Some(None)
+            }
+            "copyFrom" => {
+                if let (Some(V::Ref(mh)), Some(V::Ref(orig))) = (args.first().copied(), args.get(1).copied()) {
+                    for k in [
+                        P_MSG_TARGET,
+                        P_MSG_OBJ,
+                        P_MSG_CALLBACK,
+                        P_MSG_WHAT,
+                        P_MSG_ARG1,
+                        P_MSG_ARG2,
+                        P_MSG_DATA,
+                    ] {
+                        if let Some(v) = pseudo_get(vm, orig, k) {
+                            pseudo_set(vm, mh, k, v);
+                        }
+                    }
+                }
+                Some(None)
+            }
             _ => None,
         }
     } else if class == "Landroid/widget/Scroller;" || class == "Landroid/widget/OverScroller;" {
@@ -19597,6 +19644,12 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
             Some(Some(V::I32(0)))
         }
         ("Landroid/net/wifi/WifiManager;", "isWifiEnabled") => Some(Some(V::I32(1))),
+        // Hidden hotspot query — apps reach it only reflectively
+        // (`getDeclaredMethod("isWifiApEnabled")`, net.basov.lws cont.9993).
+        // The mirror mints fine but the invoke must actually resolve or the
+        // unboxing caller NPEs on the null result. Modern devices answer
+        // false for a Mac-hosted runtime with no soft-AP.
+        ("Landroid/net/wifi/WifiManager;", "isWifiApEnabled") => Some(Some(V::I32(0))),
         ("Landroid/net/wifi/WifiManager;", "getScanResults") => Some(Some(host(
             vm,
             "Ljava/util/ArrayList;",

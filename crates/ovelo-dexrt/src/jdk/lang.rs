@@ -9457,6 +9457,24 @@ fn reflect_call(
                         (Some(m), raw) if !matches!(raw, V::Ref(_)) => {
                             box_reflected_field(vm, vm.method_return_desc(m), raw)
                         }
+                        // Host-dispatched methods carry no dex metadata, so
+                        // their primitives escaped unboxed — reflective
+                        // callers then unbox a raw int as a Boolean object
+                        // and die (net.basov.lws `isWifiApEnabled`,
+                        // cont.9993). The dominant reflective primitives
+                        // are the is/has/can/should boolean family; box
+                        // those, pass everything else through.
+                        (None, raw) if !matches!(raw, V::Ref(_)) => {
+                            let pred = member.starts_with("is")
+                                || member.starts_with("has")
+                                || member.starts_with("can")
+                                || member.starts_with("should");
+                            if pred {
+                                boxed_boolean(vm, matches!(raw, V::I32(v) if v != 0))
+                            } else {
+                                raw
+                            }
+                        }
                         (_, v) => v,
                     };
                     Some(Some(v))

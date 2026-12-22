@@ -68250,3 +68250,49 @@ empty-state text exists — empty-state/visibility toggle lane (adapter
 emptiness propagation), affecting recycler-backed detail screens.
 Std Atmosphere upgraded to green: legacy digit input confirmed
 correct-order and ISA recomputation exact (288.1467K at 0.5m).
+
+## cont.9993 — server-socket lane solved end-to-end (lws serves real HTTP)
+
+`net.basov.lws` now answers external curl with HTTP 200 + full HTML over
+multiple sequential connections. The lane was FIVE independent defects
+stacked; every one was necessary, none sufficient:
+
+1. `Socket.getRemoteSocketAddress`/`getLocalSocketAddress` unresolved stubs
+   returning null — implemented by reading both endpoints straight off the
+   kernel stream (accepted sockets never carry P_SOCKET_PEER; io.rs
+   socket_call).
+2. `Message.getData()` returned constant null where the AOSP contract
+   lazy-creates the Bundle — the server's Handler-dispatched response
+   generation NPE'd on `Bundle.containsKey` before ever writing. Now
+   getData lazy-creates + stores (P_MSG_DATA), setData stores instead of
+   discarding, copyFrom copies the full pseudo set (android.rs).
+3. Hidden-API reflection: the app reflectively invokes
+   `WifiManager.isWifiApEnabled` — the mirror minted fine but the invoke
+   resolved nowhere, the null result killing the unboxing caller. Added
+   the host arm (false — no soft-AP on a Mac) AND fixed reflective boxing:
+   host-dispatched methods have no dex metadata so primitives escaped
+   UNBOXED through Method.invoke — the is/has/can/should family now boxes
+   to Boolean (lang.rs invoke).
+4. `BufferedOutputStream` write forwarding swallowed every byte when the
+   sink was a socket — the host_sink match only knew Bytes/File states.
+   Added HostState::Socket (io.rs) — the response bytes then reached the
+   socket layer at all.
+5. THE structural one: `InputStreamReader` was implemented as eager
+   materialization — construction drained the source stream UNTIL EOF.
+   Over a socket the peer holds the connection open, so the reader
+   swallowed the entire request and parked forever; the server only ever
+   answered after the client gave up and closed (read-until-EOF artifact
+   evidence). Now socket-backed sources skip the drain at construction
+   and decode UTF-8 incrementally off the wire (proper multibyte assembly
+   plus surrogate splitting, io.rs lazy read arm).
+
+Trap worth remembering: the lazy pull must NOT use `call_virtual_rt` —
+readLine reaches it inside a host-fallback boundary, and the nested
+virtual call's own fallback is depth-blocked (`hostfb_depth`), resolving
+to a silent null indistinguishable from EOF. Dispatch through stream_call
+directly instead. `[resmiss] .read unresolved` with an EMPTY desc is the
+signature of this depth-blocked nested fallback.
+
+Verification: normal (non-half-closing) curl gets `curl=200 size=680`
+twice in a row; tests 3688+1 green (pseudo-slot renumber to FF90/FF91 —
+the uniqueness test caught collisions with P_RX_SPANS/P_RX_LO).

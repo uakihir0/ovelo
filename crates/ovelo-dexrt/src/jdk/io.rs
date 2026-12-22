@@ -2509,6 +2509,19 @@ pub(crate) fn call(
                             }
                             Some(units)
                         }
+                        // Socket-backed sources must NEVER be drained
+                        // eagerly: the drain blocks until EOF, but a
+                        // server/client protocol peer holds the connection
+                        // open — so the reader swallowed the entire request
+                        // and then parked forever, answering nothing until
+                        // the peer gave up and closed (net.basov.lws
+                        // server lane, cont.9993). Fall to the None path
+                        // instead: the constructor records the delegate in
+                        // P_DATA and reads decode incrementally.
+                        Some(Obj::Host {
+                            state: HostState::Socket(_),
+                            ..
+                        }) => None,
                         // Dex-custom stream classes (HSQLDB's
                         // InputStreamInterface wrappers et al) carry no
                         // host bytes — drain them eagerly through virtual
@@ -8994,10 +9007,14 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     if name == "write" {
         if let Some(V::Ref(inner)) = pseudo_get(vm, this, P_DATA) {
             if inner != 0 && inner != this {
+                // Socket sinks must forward too — a server writing its
+                // response through the BufferedOutputStream wrapper had
+                // every byte silently swallowed, the accepted connection
+                // never answering (net.basov.lws server lane, cont.9993).
                 let host_sink = matches!(
                     vm.heap.get(inner),
                     Some(Obj::Host {
-                        state: HostState::Bytes(..) | HostState::File(_),
+                        state: HostState::Bytes(..) | HostState::File(_) | HostState::Socket(_),
                         ..
                     })
                 );
@@ -9771,6 +9788,142 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     }
     if name == "ready" && pushback_pending(vm, this).is_some() {
         return Ok(Some(Some(V::I32(1))));
+    }
+    // Lazy socket-backed InputStreamReader: the constructor refused to
+    // drain the socket eagerly (cont.9993), so reads must decode UTF-8
+    // incrementally straight off the wire instead of delegating raw
+    // zero-extended bytes. Proper multibyte assembly — byte->char
+    // zero-extension would corrupt every non-ASCII protocol payload.
+    if name == "read" {
+        // The receiver is usually an Obj::Instance (the constructor only
+        // converts materialized readers to host objects), so discriminate
+        // by class-of rather than the host desc.
+        let lazy_inner = if crate::jdk::class_of(vm, V::Ref(this)) == "Ljava/io/InputStreamReader;" {
+            match pseudo_get(vm, this, P_DATA) {
+                Some(V::Ref(h)) if h != 0 && h != this => match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Socket(_),
+                        ..
+                    }) => Some(h),
+                    _ => None,
+                },
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if let Some(inner) = lazy_inner {
+            // One UTF-16 unit per single read, supplementary planes via a
+            // pending low surrogate.
+            let read_unit = |vm: &mut Vm| -> i64 {
+                if let Some(V::I32(low)) = pseudo_get(vm, this, P_ISR_LOW) {
+                    if low >= 0 {
+                        pseudo_set(vm, this, P_ISR_LOW, V::I32(-1));
+                        return low as i64;
+                    }
+                }
+                // Dispatch the socket read DIRECTLY through stream_call
+                // rather than virtual dispatch: this pull runs inside a
+                // host-fallback boundary (readLine reached the lazy arm
+                // through hostfb), and the nested call_virtual_rt's own
+                // fallback is depth-blocked — resolving to a silent null
+                // that looked exactly like EOF and killed the line
+                // assembly (cont.9993).
+                let pull = |vm: &mut Vm| -> i32 {
+                    match stream_call(vm, "read", &[V::Ref(inner)]) {
+                        Ok(Some(Some(V::I32(c)))) => c,
+                        _ => -1,
+                    }
+                };
+                let b0 = pull(vm);
+                if b0 < 0 {
+                    return -1;
+                }
+                if b0 < 0x80 {
+                    return b0 as i64;
+                }
+                let cont = if (0xC0..0xE0).contains(&b0) {
+                    1
+                } else if (0xE0..0xF0).contains(&b0) {
+                    2
+                } else if (0xF0..0xF8).contains(&b0) {
+                    3
+                } else {
+                    // Stray continuation/invalid lead byte — U+FFFD.
+                    return 0xFFFD;
+                };
+                let mut cp: u32 = match cont {
+                    1 => (b0 as u32) & 0x1F,
+                    2 => (b0 as u32) & 0x0F,
+                    _ => (b0 as u32) & 0x07,
+                };
+                for _ in 0..cont {
+                    let cb = pull(vm);
+                    if cb < 0 {
+                        return 0xFFFD;
+                    }
+                    cp = (cp << 6) | ((cb as u32) & 0x3F);
+                }
+                if cp < 0x10000 {
+                    cp as i64
+                } else {
+                    let v = cp - 0x10000;
+                    let high = 0xD800 + ((v >> 10) as i64);
+                    let low = 0xDC00 + ((v & 0x3FF) as i32);
+                    pseudo_set(vm, this, P_ISR_LOW, V::I32(low));
+                    high
+                }
+            };
+            if args.len() == 1 {
+                let c = read_unit(vm);
+                return Ok(Some(Some(V::I32(c as i32))));
+            }
+            // Array forms: fill one unit at a time; EOF before the first
+            // unit answers -1, a partial fill its count (java contract).
+            let (arr, off, len) = match args.get(1).copied() {
+                Some(V::Ref(bh)) => {
+                    let alen = match vm.heap.get(bh) {
+                        Some(Obj::Array { data, .. }) => data.len() as i64,
+                        _ => 0,
+                    };
+                    let off = args.get(2).map(|v| i64v(*v)).unwrap_or(0);
+                    let len = args.get(3).map(|v| i64v(*v)).unwrap_or(alen - off);
+                    (bh, off, len)
+                }
+                _ => (0, 0, 0),
+            };
+            if arr == 0 || len <= 0 {
+                return Ok(Some(Some(V::I32(0))));
+            }
+            let mut n = 0i64;
+            let mut first_eof = false;
+            while n < len {
+                let c = read_unit(vm);
+                if c < 0 {
+                    if n == 0 {
+                        first_eof = true;
+                    }
+                    break;
+                }
+                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                    let idx = (off + n) as usize;
+                    if idx < data.len() {
+                        data[idx] = V::I32(c as i32);
+                    }
+                }
+                n += 1;
+                // A single unit per call is enough for correctness; the
+                // blocking contract only requires nonzero progress. More
+                // importantly we must not block for additional units once
+                // one is available — the peer may hold the connection
+                // open mid-line.
+                break;
+            }
+            if first_eof {
+                return Ok(Some(Some(V::I32(-1))));
+            }
+            return Ok(Some(Some(V::I32(n.max(1) as i32))));
+        }
     }
     if matches!(
         name,
@@ -36896,6 +37049,54 @@ fn socket_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Op
                 .and_then(|p| p.parse::<i32>().ok())
                 .unwrap_or(0);
             Some(Some(V::I32(port)))
+        }
+        "getRemoteSocketAddress" | "getLocalSocketAddress" => {
+            // The real endpoint of the connected transport. Accepted
+            // sockets never carry P_SOCKET_PEER (that pseudo is a
+            // client-connect artifact), but the kernel stream knows both
+            // endpoints either way — servers ask this for access logs and
+            // per-client bookkeeping, and a null answer killed the
+            // connection handler before it ever wrote a response
+            // (net.basov.lws server-socket lane, cont.9993).
+            let remote = name == "getRemoteSocketAddress";
+            let this = h_of(args.first().copied().unwrap_or(V::Ref(0)));
+            let addr = match vm.heap.get(this) {
+                Some(Obj::Host {
+                    state: HostState::Socket(shared),
+                    ..
+                }) => {
+                    let st = shared.borrow();
+                    if let Some(tls) = st.tls.as_ref() {
+                        if remote {
+                            tls.sock.peer_addr().ok()
+                        } else {
+                            tls.sock.local_addr().ok()
+                        }
+                    } else if let Some(plain) = st.plain.as_ref() {
+                        if remote {
+                            plain.peer_addr().ok()
+                        } else {
+                            plain.local_addr().ok()
+                        }
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            match addr {
+                Some(sa) => {
+                    let out = host(vm, "Ljava/net/InetSocketAddress;", HostState::Empty);
+                    if let V::Ref(ah) = out {
+                        let hj = jstr(vm, &sa.ip().to_string());
+                        pseudo_set(vm, ah, P_INET_HOST, hj);
+                        pseudo_set(vm, ah, P_INET_PORT, V::I32(sa.port() as i32));
+                    }
+                    Some(Some(out))
+                }
+                // java contract: null when the socket is not connected.
+                None => Some(Some(V::Ref(0))),
+            }
         }
         "getSoTimeout" => {
             // Round-trips the timeout set through setSoTimeout — the
