@@ -2639,3 +2639,6 @@ com.developerfromjokela.motioneyeclient marginal correct-empty-state-no-devices 
 cz.vitskalicky.lepsirozvrh negative blank-persists-post-lpfix
 com.xvzan.simplemoneytracker marginal appbar-renders-empty-list new-transaction-nav-incomplete
 io.github.jtrv.quickword negative banner-renders-but-content-collapse
+de.dbauer.expensetracker negative blank-persists-post-lpfix
+in.caffeinelabs.cassettecat marginal onboarding-renders+compose-input-advances-pages media-library-dependent
+io.davidar.fabularium marginal tabs-render correct-empty-state interactive-fiction-needs-games
