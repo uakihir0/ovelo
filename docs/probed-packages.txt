@@ -2434,3 +2434,9 @@ com.emberspark.wallet negative blank-minimal
 com.emilioaugust.copypus negative blank-minimal
 com.emmanuelmess.deadlinesapp.free negative blank-minimal
 com.emmanuelmess.tictactoe negative runtime-segv-null-host-crash LANE
+com.example.notificationalerter partial live-pm-enumeration checkbox-toggle-dead notification-core-structural
+com.enjoyingfoss.feeel negative blank-minimal
+com.evb.folderplayer negative blank-minimal
+com.ferrarid.converterpro negative blank-minimal
+com.gitea.theoden8.sudaku negative blank-minimal
+com.github.msx80.retrodrawing negative blank-minimal
