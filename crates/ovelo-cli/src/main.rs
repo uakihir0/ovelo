@@ -3093,6 +3093,20 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t, 8, key, 0, 0, 0));
                         t += 120;
                     }
+                    "webfill" if parts.len() >= 4 => {
+                        // webfill <field-needle> = <text...> — fill a web
+                        // input matched by placeholder/label and fire
+                        // input+change events (web text-input lane).
+                        let joined = parts[2..].join(" ");
+                        let (needle, text) = match joined.split_once('=') {
+                            Some((a, b)) => (a.trim().to_string(), b.trim().replace("\\n", "\n")),
+                            None => (parts[2].to_string(), parts[3..].join(" ")),
+                        };
+                        let key = tapview_targets.len() as i32;
+                        tapview_targets.push(format!("{needle}\u{0}{text}"));
+                        script_events.push((t, 9, key, 0, 0, 0));
+                        t += 120;
+                    }
                     "clickview" if parts.len() >= 3 => {
                         // Hit-test-bypassing click: resolves the clickable
                         // view by text and invokes performClick directly —
@@ -3362,6 +3376,20 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                             eprintln!("[inputdbg] lifecycle {} fired on h{act}", if kind == 5 { "pause" } else { "resume" });
                         }
                     }
+                } else if kind == 9 {
+                    let stored = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();
+                    let (needle, text) = match stored.split_once('\u{0}') {
+                        Some((a, b)) => (a.to_string(), b.to_string()),
+                        None => (stored.clone(), String::new()),
+                    };
+                    let r = sup.supervise("webfill", move || -> ovelo_error::Result<bool> {
+                        Ok(vm.web_fill_text(&needle, &text))
+                    });
+                    let hit = matches!(r, worker::Outcome::Ok(Ok(true)));
+                    if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                        eprintln!("[inputdbg] webfill fired hit={hit}");
+                    }
+                    drop(r);
                 } else if kind == 8 {
                     let needle = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();
                     let n2 = needle.clone();

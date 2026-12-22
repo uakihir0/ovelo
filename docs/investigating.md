@@ -69902,3 +69902,7 @@ Two hybrid apps navigated cleanly (FitTrack, Thud, BookStash) but OneSpend/hkTra
 ## cont.10064 — webclick probe primitive (hybrid-app input verification)
 
 New input-script command `webclick <text>`: resolves the target INSIDE the page via javascript (visible-text match across interactive elements, smallest-text-match wins, scrollIntoView+click) — bypasses the imprecise logical→CSS coordinate chain entirely (cont.10063). Implementation: Vm::web_click_text walks view_roots for WebView descendants and pushes a javascript-eval request into each. Collision found during bring-up: script event kind 5/6/7 were already lifecycle kinds — webclick uses kind 8. Verified: Thud navigated Home→Discover on `webclick Explore feeds` with zero coordinate guessing. Caveat: exercises app logic through the page's own click dispatch, not the native touch chain — but the native-chain forward is separately proven (cont.10062).
+
+## cont.10065 — webfill primitive: web text-input lane open
+
+`webfill <needle> = <text>` script command (kind 9): matches input/textarea by placeholder/aria-label/name/id/associated-label, sets value and fires input+change events; literal `\n` in the script converts to real newlines for multi-line fields. Verified end-to-end on Open Secret Santa: filled 4 participants → validation passed → assignment links generated. The hybrid family's forms are now scriptable. Rust-escape lesson: python heredoc patches mangle backslash escapes — use the edit tool for escape-heavy lines.

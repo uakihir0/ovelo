@@ -3436,6 +3436,50 @@ pub(crate) fn web_click_text(vm: &mut Vm, needle: &str) -> bool {
     true
 }
 
+/// Fill a web input/textarea matched by placeholder, aria-label, associated
+/// label text or name with `text` and fire input/change events — the web
+/// text-input lane for scripted verification (cont.10064 follow-up).
+pub(crate) fn web_fill_text(vm: &mut Vm, needle: &str, text: &str) -> bool {
+    fn collect(vm: &Vm, h: u32, depth: u32, out: &mut Vec<u32>) {
+        if depth > 24 {
+            return;
+        }
+        if is_webview_desc(vm, &class_of(vm, V::Ref(h))) {
+            out.push(h);
+            return;
+        }
+        for c in children(vm, h) {
+            if let V::Ref(ch) = c {
+                if ch != 0 && ch != h {
+                    collect(vm, ch, depth + 1, out);
+                }
+            }
+        }
+    }
+    let mut wvs = Vec::new();
+    for r in vm.view_roots.clone() {
+        collect(vm, r, 0, &mut wvs);
+    }
+    if wvs.is_empty() {
+        return false;
+    }
+    let esc = |s: &str| s.replace('\'', "").replace('\n', " ").to_ascii_lowercase();
+    let n = esc(needle);
+    let t = text
+        .replace('\\', "\\\\")
+        .replace('\'', "\\'")
+        .replace('\n', "\\n");
+    let mut js = String::from("javascript-eval:(function(){var needle='");
+    js.push_str(&n);
+    js.push_str("',val='");
+    js.push_str(&t);
+    js.push_str("';var inputs=document.querySelectorAll('input,textarea');var best=null;for(var i=0;i<inputs.length;i++){var el=inputs[i];var cand=[el.placeholder||'',el.getAttribute('aria-label')||'',el.name||'',el.id||''];if(el.labels&&el.labels.length){for(var j=0;j<el.labels.length;j++)cand.push(el.labels[j].innerText||'')}for(var k=0;k<cand.length;k++){if(cand[k].toLowerCase().indexOf(needle)>=0&&needle.length>0){best=el;break}}if(best)break}if(!best&&inputs.length>0)best=inputs[0];if(best){best.focus();best.value=val;best.dispatchEvent(new Event('input',{bubbles:true}));best.dispatchEvent(new Event('change',{bubbles:true}))}void 0})()");
+    for wv in wvs {
+        vm.webview_requests.push((wv, js.clone(), None));
+    }
+    true
+}
+
 /// Depth-first search for a WebView descendant of `root` whose absolute
 /// frame contains the dispatch point. Capacitor/Cordova shells hit-test to
 /// the CoordinatorLayout wrapping the WebView, so a tap never lands on the

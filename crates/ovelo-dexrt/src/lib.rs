@@ -8378,6 +8378,11 @@ impl Vm {
         jdk::view::web_click_text(self, needle)
     }
 
+    /// Fill a web input by label/placeholder text (web text-input lane).
+    pub fn web_fill_text(&mut self, needle: &str, text: &str) -> bool {
+        jdk::view::web_fill_text(self, needle, text)
+    }
+
     /// Dispatch a host scroll-wheel delta to the innermost scrollable dex
     /// container, returning its handle and resulting scroll offsets.
     pub fn dispatch_scroll(
