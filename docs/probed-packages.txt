@@ -81,7 +81,7 @@ de.kaffeemitkoffein.feinstaubwidget fetch-starts-large-download-lane 2026-12-22
 org.sufficientlysecure.ical calendar-provider-dependent 2026-12-22
 org.dyndns.warenix.web2pdf form-renders-input-fields-missing-from-viewtree 2026-12-22
 com.brentpanther.ethereumwidget widget-dependent-homescreen 2026-12-22
-org.woheller69.omweather drawer-navigation-flow-incomplete 2026-12-22
+org.woheller69.omweather firstrun-text-renders-correctly drawer-incomplete no-appbar
 io.github.tablechips server-create-fails-closeable-null-coroutine-lane 2026-12-22open.com.permissionsmanager	boots-sections-expandable-but-empty-scan	2026-12-22
 eu.jonahbauer.qed.fdroid	blank-content-titlebar-only	2026-12-22
 swimminsparrow.ricordamelo	boots-green-split-ui-no-clear-interaction	2026-12-22
@@ -2219,3 +2219,18 @@ xyz.yeikoff.librebible	probed-evidence-marker-backfill
 xyz.zedler.patrick.doodle	probed-evidence-marker-backfill
 za.co.lukestonehm.logicaldefence	probed-evidence-marker-backfill
 zatrit.skinbread	probed-evidence-marker-backfill
+io.github.fvasco.pinpoi form-input-works-50to507 core-needs-poi-import-saf
+org.rubenpgrady.dpcopycat sparse-broken
+com.soumikshah.investmenttracker blank
+com.simplemobiletools.flashlight camera-flash-dependent dark-render
+net.stargw.fok empty-list appkiller
+it.danieleverducci.lunatracker compose-text-input-works ok-click-dead-compose-wedge
+hu.vmiklos.plees_tracker sparse-broken titlebar-only
+com.absinthe.libchecker no-window-coldboot
+org.isoron.uhabits orm-unblocked mainscreen-sparse-layout-broken tap-dead
+org.girino.frac.android.foss COUNTED-491 mandelbrot-compute-renders custom-view-input-lane-zoom-dead
+io.gitlab.meckez.concertdiary blank
+top.donmor.tiddloid license-dialog-renders layout-overlap core-needs-wiki-files
+org.codeberg.genericpers0n.soundrecorderplus unchecked
+com.example.regis_cat unchecked
+phone.vishnu.dialogmusicplayer unchecked
