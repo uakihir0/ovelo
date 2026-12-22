@@ -600,6 +600,7 @@ order, not chronological order.
 | Numeric Riddle Generator | 🟢 | 475 | escape-room riddle engine — digit spinners cycled to correct series answer 2673 (11,33,99,297,891,×3), correct code loads next clue incl. image-based clue rendering — [evidence](docs/app-screenshots/app-numericriddle-e3ead59c4.png) |
 | PasswordGenerator (weil) | 🟢 | 476 | regenerate produces fresh 40-char password with correct charset mix; charset validation toast fires accurately — [evidence](docs/app-screenshots/app-passwordgenerator-4c8ae0f1b.png) |
 | Diceware Password Generator | 🟢 | 477 | NEW PASSWORD regenerates fresh 6-word REINHOLD diceware passphrase — [evidence](docs/app-screenshots/app-diceware-214d5f569.png) |
+| Simple File Explorer (martinmimi) | 🟢 | 478 | real shared-storage enumeration (app folders incl. CustomRiddle) + drill-in navigation + accurate statfs capacity line (647.22MB avail / 131.54GB) — [evidence](docs/app-screenshots/app-simplefileexplorer-6ac6e45d7.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
