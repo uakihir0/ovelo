@@ -68713,3 +68713,26 @@ accept raw-coordinate taps (main-window compose input fine — more
 counter-evidence against a universal compose input lane), but ledger
 creation then stalls at 'Starting' indefinitely — the creation worker
 never runs or never reports back, matching the wedged-worker family.
+
+## cont.10018 — zero-frame lane: next-step dissection plan (for continuation)
+
+State: unicodepad RecyclerView is itself measured (frame 0,36,360,660)
+yet all 237 adapter rows keep frame 0,0,0,0 even after swipes; queries
+return correct data; the load coroutine dies on a guest-side
+NumberFormatException whose input prints as clean ASCII "2B0" but is
+NOT raised by host parseInt (diagnostic message patch never fired —
+verify again whether the raise is kotlin-stdlib guest code by tracing
+athrow origins in dex). Working theories ranked: (1) the load dies
+before LinearLayoutManager's first full layout pass completes, leaving
+attached shells unmeasured — test by fixing/bypassing the NFE and
+watching frames; (2) host View.measure bridge drops the dex-initiated
+measure for these rows — test with METHDBG filter 'measure' counting
+row-view measure invocations; (3) the int-to-string conversion upstream
+of the parse corrupts (e.g. String.format %X or toHexString producing
+deviating text) — test by tracing what produces the parsed string:
+METHDBG on 'toHexString', 'format' and substring inputs. Also open:
+why do parseInt calls succeed hundreds of times with radix 16 yet this
+one input fails — sample the SUCCESSFUL inputs (they are invisible in
+current methdbg which prints handles not content; extend methdbg to
+print string contents for java/lang/String args — small high-value
+harness patch).
