@@ -69320,3 +69320,34 @@ caveats, not counted yet.
 
 Ledger note: the experimental default_lp substitution from cont.10030
 was subsumed by this proper fix; working tree committed clean.
+
+## cont.10036 — post-lpfix retest campaign: 3 counts, browser family confirmed
+
+Mass-retest of adapter/db-lane negatives after the attrs-null lp fix
+(b404ceaa6). Counted: Birthday Adapter 529 (tab nav + preferences with
+live example expansions; caveat: some preference rows overlap),
+FOSS Browser 530 and monocles browser 531 (both render live web pages
+over the network with correct app chrome; caveat: in-page taps are the
+webview overlay lane, unverified). Privacy Browser already held 94.
+
+unicodepad post-fix state: rows materialize (scroll indicator live at
+U+10DD, "U+0000 Basic Latin" block header renders) but it is a COMPOSE
+app (AndroidComposeView in viewdump) — LazyColumn row content still not
+painting; the header that shows is a compose section header. The lp fix
+helped even here because compose views attach lp-less too. Next compose
+lane question: why LazyColumn item content doesn't rasterize when the
+row frame itself is nonzero.
+
+cassettecat: compose onboarding renders fully and INPUT WORKS — taps
+advance the 5-page onboarding (verified page 1→2 progress with correct
+state). Main function is media-library dependent (no music on device),
+so marginal. fabularium: PLAY/EXPLORE/CREATE tabs render, correct empty
+state, needs game files. Still-blank post-lpfix (different lanes):
+romandigitalclock/repeatme/lepsirozvrh/expensetracker/im.vector.app —
+none are lp-lane. materialistic: purple Top Stories appbar renders but
+the HN story list stays empty — next candidate for the compose/network
+list lane.
+
+Pool state: 42 unprobed remain, nearly all structural (shizuku/root/
+nfc/widget/ble/server). Count growth now comes primarily from runtime
+lane fixes, not fresh mining.
