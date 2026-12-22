@@ -597,6 +597,7 @@ order, not chronological order.
 | Raum Baller | 🟢 | 472 | space shooter fully playable — tap starts game, player ship moves, auto-fire destroys enemy wave with explosion particles, Score 0→2000 — [evidence](docs/app-screenshots/app-raumballer-39290a991.png) |
 | ConsoleFlow | 🟢 | 473 | dev browser — GitHub bookmark tap navigates to live github.com (hero text + cookie consent banner render) — [evidence](docs/app-screenshots/app-consoleflow-d55a99fe6.png) |
 | Doda The Exploda | 🟢 | 474 | toddler letter game — difficulty menu, tap target letter: progress 7/7→6/7, score 0→100, next target prompt updates — [evidence](docs/app-screenshots/app-doda-4da2c4f80.png) |
+| Numeric Riddle Generator | 🟢 | 475 | escape-room riddle engine — digit spinners cycled to correct series answer 2673 (11,33,99,297,891,×3), correct code loads next clue incl. image-based clue rendering — [evidence](docs/app-screenshots/app-numericriddle-e3ead59c4.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
