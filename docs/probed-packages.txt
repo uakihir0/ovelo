@@ -2510,3 +2510,5 @@ com.monostr.app blank-minimal
 com.neddy.nnotes blank-minimal
 com.nooto.app blank-minimal
 com.ndev.moodyroutine count517 legacy mode-activation-verified
+com.miss.ga negative structural-sms-provider
+com.nsheremet.filmlab negative structural-saf-photo-picker
