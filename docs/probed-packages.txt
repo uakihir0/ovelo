@@ -15,3 +15,4 @@ org.billthefarmer.solver	deferred	2026-12-22
 org.billthefarmer.editor	counted-485-green	2026-12-22
 org.billthefarmer.shorty	form-fill-create-unverified	2026-12-22
 org.billthefarmer.print	help-render-only	2026-12-22
+org.billthefarmer.diary	body-not-editable	2026-12-22

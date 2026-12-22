@@ -34,6 +34,18 @@
   pipeline is healthy: OVELO_INPUT_SCRIPT taps/types (real MotionEvents)
   focus and enter text correctly. NEVER record a text-input-negative verdict
   from cliclick evidence alone — re-probe with an input script first.
+- INPUT COORDINATES ARE THE LOGICAL VIEW-TREE SPACE DIRECTLY: the
+  `dumpview` script command prints every view's logical frame, and raw
+  `tap x y` hits exactly those coordinates (verified on billthefarmer
+  Notes/Editor toolbar buttons, cont.9990). X is 1:1 with capture pixels;
+  capture_y = logical_y + ~28 titlebar ONLY for the toolbar region —
+  deeper in the window the rendered raster can disagree with logical
+  frames entirely (nested ViewSwitcher children get broken frames like
+  `0,0,24,24` at the parent origin and render tens of pixels away —
+  hit-testing follows the logical frame, so the FAB is both visually
+  misplaced AND untappable; runtime layout defect, affects FAB-heavy
+  apps). Never guess coordinates from the capture: run `dumpview` first
+  and tap the printed frame centers.
 - INPUT INJECTION IS GLOBAL: OVELO_INPUT_SCRIPT taps/types go to whatever
   window is focused, so NEVER run a scripted app probe concurrently with
   the gate suite — the gates boot their own apps and steal focus, both
