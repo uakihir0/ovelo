@@ -2433,4 +2433,4 @@ com.decred.decredaddressscanner structural camera-qr-scanner
 com.emberspark.wallet negative blank-minimal
 com.emilioaugust.copypus negative blank-minimal
 com.emmanuelmess.deadlinesapp.free negative blank-minimal
-com.emmanuelmess.tictactoe negative blank-minimal
+com.emmanuelmess.tictactoe negative runtime-segv-null-host-crash LANE
