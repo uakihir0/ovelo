@@ -2326,3 +2326,7 @@ io.bmaupin.pitchpipe partial instrument-icons-clipped-left-edge layout-corruptio
 dev.sjaramillo.nemi partial beautiful-render healthconnect-dependent correct-first-run
 io.github.xtratter.cathunt partial landscape-game-renders-animates custom-view-input-unverified
 com.tunerly partial play-tap-icon-state-change audio-unverifiable
+org.schabi.kiba COUNTED-500 led-matrix-color-mixing slider-tap-state-change
+org.andstatus.app partial onboarding-renders exits-after-get-started-transition
+org.amoradi.syncopoli partial first-run-renders rsync-server-dependent
+uk.org.boddie.android.weatherforecast negative blank-window
