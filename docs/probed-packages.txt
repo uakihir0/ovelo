@@ -1223,7 +1223,7 @@ com.voyagerfiles	probed-evidence-marker-backfill
 com.vrem.wifianalyzer	probed-evidence-marker-backfill
 com.vsmartcard.acardemulator	probed-evidence-marker-backfill
 com.vsmartcard.remotesmartcardreader.app	probed-evidence-marker-backfill
-com.vulnerabbity.geoperion	probed-evidence-marker-backfill
+com.vulnerabbity.geoperion positive counted-525 answer-validation-verified
 com.wa2c.android.cifsdocumentsprovider	probed-evidence-marker-backfill
 com.wagebit.app	probed-evidence-marker-backfill
 com.waist.line	probed-evidence-marker-backfill
