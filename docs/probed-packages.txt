@@ -2653,7 +2653,7 @@ org.tasks marginal renders-empty-state-correctly fab-tap-does-not-open-creation 
 org.sufficientlysecure.keychain marginal setup-wizard-renders-with-mascot key-creation-unverified
 org.woheller69.browser marginal chrome-renders url-input-does-not-land
 xyz.hisname.fireflyiii negative signin-screen-renders-but-demo-tap-no-nav input-or-nav-lane
-org.tlhInganHol.android.klingonassistant marginal real-dictionary-content-renders searchbox-opens-but-typing-not-reaches input-focus-lane
+org.tlhInganHol.android.klingonassistant positive random-nav+db-entries counted-537 searchview-lane-remains searchbox-opens-but-typing-not-reaches input-focus-lane
 org.softeg.slartus.forpdaplus probed-window-captured
 org.fdroid.nearby negative blank-window
 org.fitchfamily.android.dejavu negative no-window structural-location-provider
