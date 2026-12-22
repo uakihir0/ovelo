@@ -68218,3 +68218,35 @@ secuso 2048 and billthefarmer Notes and voclet were all re-counted as
 new before detection — docs/probed-packages.txt ledger + probed.sh
 (package + display-name heuristics) now exist; two duplicate compat
 rows removed this window (true count adjusted).
+
+cont.9992 — COMPOSE KEYPAD INPUT REVERSAL crisply characterized (calculatorYou):
+tapping digit keys 1,2,3 in order renders "321" — deterministic prepend.
+Controlled eliminations: (1) NOT input-event ordering — same reversal
+with 3-second tap spacing; (2) NOT x-coordinate mirroring — single tap
+on the leftmost digit produces exactly that digit; (3) NOT restartInput
+reentrancy — OVELO_RESTART_NOOP=1 unchanged; (4) NOT fixed by
+OVELO_REOFFER_INPUT_CONN=1; (5) NOT harness persistence — reproduced on
+wiped app data across four boots. Legacy (View) input is correct-ordered
+in the same build (bmicalc "100", shoppinglist "Groceries",
+stdatmosphere "0.5000"), so the defect is compose-lane only. The
+backspace/operator keys on the compose keypad do not register at all
+(taps on AC/backspace produce no visible change) — same family as
+cont.9979's operator-key lane. Rendering-reversed vs content-reversed
+cannot be discriminated visually (both predict identical pixels); the
+discriminating test needs working delete or evaluation, both of which
+are dead keys here. offlinecurrencyconverter readback evidence (typed
+1,0 -> getTextBeforeCursor "00") fits NEITHER pure-prepend ("01") NOR
+correct append ("10"), so the readback/connection buffer path has its
+own inconsistency. Positive control in the same lane: compose text
+content that arrives whole (app-generated strings) renders correct-order
+everywhere, and compose keypad input DID register digits in order in
+opencalc… — note all prior opencalculator evidence ("11", "1+1") is
+palindromic and cannot actually discriminate order! Treat all compose
+input-order evidence prior to this entry as suspect unless non-palindromic.
+Shopping List (secuso) counted 487 yellow — full create-list flow works
+(dialog input correct-order with accurate char counter) but detail-view
+body LinearLayouts stay vis=8 GONE with zero-size frames though their
+empty-state text exists — empty-state/visibility toggle lane (adapter
+emptiness propagation), affecting recycler-backed detail screens.
+Std Atmosphere upgraded to green: legacy digit input confirmed
+correct-order and ISA recomputation exact (288.1467K at 0.5m).
