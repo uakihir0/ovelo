@@ -539,6 +539,7 @@ order, not chronological order.
 | Politrics | 🟢 (398) | 414 | Board-game piece selection verified — splash auto-redirects into the 9x9 board (red/pink/blue cells, dark/light lineups render faithful to authored margins), tapping the dark president switches it to the lavender selected variant (before/after capture pair). Lineup pieces and field cells are click-listener ImageViews with exact XML frame geometry. Cramped fixed-dp authoring caveat. Evidence: `docs/app-screenshots/app-politrics-selection-verified-3736d2873.png` |
 | Broker | 🟢 | 415 | Full chain verified — menu -> KEYCODE_MENU options -> New Game -> player-enable checkboxes -> Done; stock board renders live (A-D company columns, price ladders 10-250, player markers at start positions). Board taller than window (authored for legacy screens). |
 | AquaDroid | 🟡 | 416 | onboarding navigation + numeric input clean (weight 70/workout 30) + weight-based daily-target calculation correct (2368 ml) — [evidence](docs/app-screenshots/app-aquadroid-000c91d32.png) core drink-addition sheet wedged |
+| Birthday Countdown | 🟡 | 417 | multi-dialog chain navigates — date picker opens, OK fires validation dialog echoing selected year correctly — [evidence](docs/app-screenshots/app-birthdaycountdown-3ba1bcb8b.png) countdown computation itself unverified (dialog loop) |
 ## Degraded host paths
 
 | Path | Status | Current note |
