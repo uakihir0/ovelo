@@ -2565,3 +2565,5 @@ cz.vitskalicky.lepsirozvrh negative blank
 fr.ubordeaux.math.paridroid negative blank
 in.caffeinelabs.cassettecat negative music-library-dependent onboarding-renders
 de.nulide.shiftcal negative consent-dialog-renders unverified-deep
+com.xvzan.simplemoneytracker negative realm-structural all-transactions-empty form-never-opens
+dev.barakah.app counted-523-yellow navigation-verified arabic-shaping-correct surah-list-never-materializes
