@@ -2406,3 +2406,13 @@ be.chvp.nanoledger negative blank-minimal
 com.apps.adrcotfas.goodtime partial low-uniq-147 pomodoro-timer-family
 com.blockbasti.justanotherworkouttimer negative blank-minimal
 com.bookorbit partial uniq-177 needs-interaction-check
+S.N.A.K.E negative blank-minimal
+ace.software.pocketsense negative blank-minimal
+app.palimpsest negative blank-minimal
+app.rufin.rufin negative blank-minimal
+chat.psstpsst.app negative blank-minimal
+cn.yooss.moodiary negative blank-minimal
+com.LAPARCELA.nihonoari negative blank-minimal
+com.bosun.app negative blank-minimal
+com.bookorbit structural selfhosted-server-client renders-connect-form
+com.apps.adrcotfas.goodtime partial timer-face-renders compose-wedge-start-dead
