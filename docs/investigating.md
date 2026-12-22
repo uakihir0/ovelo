@@ -68642,3 +68642,21 @@ Batch wins: blackjackcounter 🟢520 (owner-drawn canvas where input
 WORKS — the custom-canvas-input-lane is NOT universal, tangram/inkorb
 death is a different factor), sikka 🟢521, thermocouples 🟡522.
 sleeptimer: NumberPicker swipe lane dead (values stay 0).
+
+## cont.10014 — smartpack RecyclerView NPE evidence (lane re-scoped)
+
+TRACE_THROW probe of smartpack: zero PM queries ever issued; instead
+RecyclerView.onMeasure/LinearLayoutManager.K0/d0/viewpager2/fragment
+paths all throw "null receiver calling Ljava/lang/Integer;.intValue()
+arg=Ref(0)". Separate tail: host IOException "Created process has
+terminated" in Ls20;.call (the app spawns a root/sh process at startup
+— process-exec lane). ALSO in the same log: keepass recents is a plain
+ListView, NOT RecyclerView — the cont.10013 "one family" hypothesis is
+retracted; the two apps are different lanes. Since MHW database (#510)
+and other counted apps DO materialize lists, androidx RecyclerView
+measure is not universally broken — the null-Integer-receiver pattern
+here may stem from the aborted process-spawn init chain or
+version-specific dex. methdump reference resolution is unreliable on
+this obfuscated multi-dex APK (field/method names scrambled). Deferred:
+needs a minimal RecyclerView-app repro comparison or corrected multi-dex
+index resolution in the disassembler.
