@@ -108,3 +108,17 @@ eu.ryuu.screeps account-dependent-login-form-renders
 info.schnatterer.nusic blank
 com.webmini.app webview-wrapper welcome-overlap
 de.k3b.android.calef COUNTED-488
+eu.imouto.hupl upload-service-dependent renders-list
+com.github.siggel.coordinatejoker layout-corrupt
+io.github.marietetbc.littlepainter broken-render
+agrigolo.chubbyclick blank
+de.spahr.ausgaben content-collapse new-booking-tap-dead
+io.github.domi04151309.home device-dependent
+br.com.gualandi.dailypill blank
+com.kolloware.hypezigapp broken-sparse
+nl.eventinfra.wifisetup wifi-hardware-dependent
+com.srkovnar.mediadatefixlegacy blank
+com.github.samotari.paynoway splash-only crypto-hardware
+com.binaryunit.aodled aod-hardware-dependent
+de.storchp.fdroidbuildstatus COUNTED-489
+askanimus.arbeitszeiterfassung2 blank
