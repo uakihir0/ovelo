@@ -2690,3 +2690,9 @@ com.marktka.calculatorYou negative input-chain-ok-state-disconnect keypad-render
 org.yuttadhammo.BodhiTimer negative boot-renders-timer-ui tofu-glyphs unverified
 de.niendo.ImapNotes3 negative boot-renders-appbar-fab imap-structural unverified
 com.vishnuraghav.EnRecipes negative boot-unverified
+org.yuttadhammo.BodhiTimer positive counted-504 countdown-ticks-realtime tofu-icons-caveat
+com.hobbyone.HashDroid negative boot-blank
+com.nathanatos.Cuppa negative boot-blank
+com.tjEnterprises.phase10Counter negative boot-blank
+net.kaltner.LoanPro negative boot-blank
+fr.gaulupeau.apps.InThePoche negative chrome-renders server-structural
