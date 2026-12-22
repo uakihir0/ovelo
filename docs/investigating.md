@@ -68296,3 +68296,23 @@ signature of this depth-blocked nested fallback.
 Verification: normal (non-half-closing) curl gets `curl=200 size=680`
 twice in a row; tests 3688+1 green (pseudo-slot renumber to FF90/FF91 —
 the uniqueness test caught collisions with P_RX_SPANS/P_RX_LO).
+
+## cont.9994 — counterfactual: deadline-retirement is not the calculator wedge
+
+Hypothesis tested and FALSIFIED: the calculator-display wedge
+(opencalculator: key taps fire — input-script completes, button
+pressed-state artifacts visible — yet the expression display never
+leaves "0") is NOT caused by the deadline-retirement path retiring
+legitimate continuations. Counterfactual build with the retirement
+threshold disabled (`deadline_park_cycles` cap raised from 2 to
+effectively infinite) reproduced the identical failure: display stays
+"0" after the full tap sequence. The hack was reverted; no tree change.
+
+Correction to earlier framing: opencalculator is a LEGACY-view app
+(MaterialButton rows over ConstraintLayout, per viewdump), not compose —
+so its onclick path is plain legacy view dispatch, yet digits still do
+not reach the display. This contradicts the earlier session evidence
+that "1+1" built reliably across multiple boots; cold-boot flakiness or
+tapview substring mismatch on single-char texts cannot be excluded.
+The lane needs a deterministic tap-by-frame-coordinate experiment with
+per-tap viewdump verification before further theorizing.
