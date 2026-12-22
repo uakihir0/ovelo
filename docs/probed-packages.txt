@@ -2649,3 +2649,12 @@ name.boyle.chris.sgtpuzzles negative exits-immediately native-engine-structural
 de.nulide.shiftcal negative privacy-dialog-renders-but-save-input-dead compose-input-lane layout-offcenter
 com.wordhunter.pocket negative blank-persists
 dev.vulcanlauncher negative no-window-or-mispositioned
+org.tasks marginal renders-empty-state-correctly fab-tap-does-not-open-creation input-or-nav-lane major-app
+org.sufficientlysecure.keychain marginal setup-wizard-renders-with-mascot key-creation-unverified
+org.woheller69.browser marginal chrome-renders url-input-does-not-land
+xyz.hisname.fireflyiii probed-window-captured needs-login-server structural-ish
+org.tlhInganHol.android.klingonassistant marginal real-dictionary-content-renders searchbox-opens-but-typing-not-reaches input-focus-lane
+org.softeg.slartus.forpdaplus probed-window-captured
+org.fdroid.nearby negative blank-window
+org.fitchfamily.android.dejavu negative no-window structural-location-provider
+io.github.austriancanvassociety.firehoseremote negative minimal-content structural-remote
