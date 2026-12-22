@@ -695,6 +695,7 @@ much new work they imply.
 | Kfz Kennzeichen | 🟢 | 533 | German license-plate lookup — typing B lists the exact offline database (B Berlin, BA Bamberg/Bayern, BAD Baden-Baden…) with correct federal states. Evidence: docs/app-screenshots/app-kfz-753e05d8b.png |
 | yatoo | 🟢 | 534 | Todo app — persisted task with tag survives reboot, checkbox tap completes exactly (strikethrough + check). Evidence: docs/app-screenshots/app-yatoo-9812613b4.png |
 | RadioScout | 🟢 | 535 | Internet radio browser — live radio-browser data (70.1K stations), station detail sheet exact: votes/clicks/trend, genres, Checked-online dated today, mini-player present. Evidence: docs/app-screenshots/app-radioscout-862f92c96.png |
+| Chogan | 🟢 | 536 | 109-game collection — Sudoku verified end-to-end: tutorial modal dismisses, live timer ticks, difficulty tabs, digit pad with exact remaining counts, Notes/Undo/Hint actions. Evidence: docs/app-screenshots/app-chogan-e3c00b0b7.png |
 
 ## Methodology
 
