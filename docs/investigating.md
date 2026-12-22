@@ -69585,3 +69585,30 @@ setActionView arm (8730) resolves which side is dead. If the dex
 constructor dies, TRACE_THROW at boot will show it — earlier boot throw
 trace showed only control-flow throws, so re-probe with correct tap and
 watch for throws AFTER the tap, not at boot.
+
+## cont.10049 — SearchView lane RE-SCOPED: boQwI' uses legacy search, not SearchView
+
+Decisive evidence chain:
+1. Menu item ids/frames from viewdump: item1 x143-210 = text "Search"
+   (id 0x7f090049), item2 x210-272 = text "Speak" — earlier taps at
+   (241,28) hit SPEAK (hence the launchExternal ActivityNotFound throw),
+   taps at (320,97)/(235,75) missed everything. INPUT COORDS ARE LOGICAL;
+   always read item frames from dumpview before tapping.
+2. The upstream source (De7vID/klingon-assistant-android,
+   BaseActivity.java:603-608) shows action_search is handled by
+   onOptionsItemSelected -> onSearchRequested() — the LEGACY search
+   dialog path. The menu XML deliberately declares no actionViewClass
+   (source comment explains why). The SearchView lane cont.10039 was
+   mis-scoped for this app: there is no SearchView anywhere in the flow.
+3. Runtime state: onSearchRequested is not implemented AT ALL (no arm —
+   silent fall-through), and startSearch is a no-op stub. Correct minimal
+   implementation path: onSearchRequested resolves SearchManager and
+   calls startSearch; startSearch should mint the system search dialog
+   (EditText) whose submission fires ACTION_SEARCH at the searchable
+   activity declared in the manifest. Estimated cost high, family width
+   UNKNOWN (modern apps use SearchView directly — boQwI' was never a
+   SearchView instance). Deferred in favor of wider lanes.
+4. Side discovery worth remembering: androidx menu expansion chain DOES
+   execute (toolbar relayouts, items hide, back arrow appears) when
+   items are correctly tapped — no evidence of a general expansion
+   defect remains.
