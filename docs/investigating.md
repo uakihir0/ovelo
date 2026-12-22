@@ -69833,3 +69833,29 @@ comparing against milelog's working item measure.
 library version — the modern standard shell.
 
 Next free: cont.10059
+
+## cont.10059 shiftcal nav-measure final link — dex onMeasure RUNS and chooses 780; active-indicator lp fidelity is the suspect
+
+Correction to cont.10058's unproven link: BottomNavigationMenuView DOES
+override onMeasure (372 code units in classes3.dex — the earlier probe
+looked at NavigationBarItemView which genuinely has none) and it RUNS:
+`setMeasured h6921 0x168x0x30c` — dex completes and CHOOSES 780 because
+its algorithm is max(childMeasuredHeights, suggestedMin). The children
+really do measure 780. Recursing down: inside each item the inner
+LinearLayout wraps its icon-container FrameLayout, which takes max child
+height — and the plain `android.view.View` active indicator
+(baseview-default 120x770) fills the entire AT_MOST offer.
+
+The AOSP-correct per-view behavior (plain View getDefaultSize fills
+AT_MOST) only becomes catastrophic because the indicator should never
+RECEIVE an unconstrained AT_MOST: in the material item layout its fixed
+dp dimensions (the pill is ~64x32dp) should yield EXACTLY specs via
+child_measure_spec. Measuring 120x770 means its lp dims read as
+match_parent/unconstrained — **lp fidelity for inflated material item
+content is the root suspect** (same family as the cont.10018 lp lane).
+
+Next assault: dump lp dims of the active indicator view vs the item XML
+(design_bottom_navigation_item.xml / m3 variant) — verify whether
+inflation lp generation drops fixed dp dims for these children.
+
+Next free: cont.10060
