@@ -541,6 +541,7 @@ order, not chronological order.
 | AquaDroid | 🟡 | 416 | onboarding navigation + numeric input clean (weight 70/workout 30) + weight-based daily-target calculation correct (2368 ml) — [evidence](docs/app-screenshots/app-aquadroid-000c91d32.png) core drink-addition sheet wedged |
 | Birthday Countdown | 🟡 | 417 | multi-dialog chain navigates — date picker opens, OK fires validation dialog echoing selected year correctly — [evidence](docs/app-screenshots/app-birthdaycountdown-3ba1bcb8b.png) countdown computation itself unverified (dialog loop) |
 | Libre Ipsum | 🟢 | 418 | lorem-ipsum generation with mode switching — Words tap regenerates paragraph text into single word — [evidence](docs/app-screenshots/app-libreipsum-e2593e1a9.png) |
+| 4PDA (forpdaplus) | 🟢 | 419 | live Russian forum client — network content loads with pagination (65/455), images render, multi-dialog chain (donation/city-picker/cookie) navigates — [evidence](docs/app-screenshots/app-forpda-52c1e2a83.png) some glyphs render as boxes (font coverage) |
 ## Degraded host paths
 
 | Path | Status | Current note |
