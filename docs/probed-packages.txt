@@ -47,6 +47,6 @@ com.tserumula.dbcleanerforwhatsapp	negative-state-only	2026-12-22
 uk.co.busydoingnothing.anagrams	blank	2026-12-22
 net.asceai.meritous	blank	2026-12-22
 de.phrogg.bg2banglejs	blank	2026-12-22
-com.github.mwiest.voclet	counted-484-partial	2026-12-22
+com.github.mwiest.voclet	DUPLICATE-of-397	2026-12-22
 io.github.r0x4nk.nexnote	compose-nav-dead	2026-12-22
 io.github.acidefluorhydrique.carrot	untested-batch	2026-12-22
