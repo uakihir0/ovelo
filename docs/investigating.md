@@ -68316,3 +68316,30 @@ that "1+1" built reliably across multiple boots; cold-boot flakiness or
 tapview substring mismatch on single-char texts cannot be excluded.
 The lane needs a deterministic tap-by-frame-coordinate experiment with
 per-tap viewdump verification before further theorizing.
+
+## cont.9995 — complex-radix decode fixed; activitydiary lane dissected
+
+ROOT CAUSE FIXED (pushed): `complex_to_float` in res.rs used radix
+multipliers [2^-8, 2^-15, 2^-23, 2^-31] — indices 0/2 swapped and index
+3 wrong (2^-31 vs correct 1.0). AOSP RADIX_MULTS is
+[1/(1<<23), 1/(1<<15), 1/(1<<8), 1.0]. Empirical: 684 of 708 dp/sp
+dimension entries in activitydiary's arsc use radix 0 (COMPLEX_RADIX_23p0)
+and overscaled 32768x — a dimension-family defect plausibly behind part
+of the layout breakage class. The correct table already existed in the
+getFraction implementation (android.rs). Tests 3688+1 green; bmicalc
+before/after comparison against committed evidence shows no regression
+(its overlapping-header layout predates the fix).
+
+activitydiary dissection (methodology reference): clickview navigation
+works end-to-end (drawer → Edit Activities → Add Activity form → typing
+lands correctly); the Save click resolves hit=true on the correct
+ActionMenuItemView yet the save chain crashes with TWO independent
+defects: (1) StaggeredGridLayoutManager.<init> dies with a fake
+OutOfMemoryError because the app's dynamic span count computation
+floor(displayWidth / columnDimen) saturates to Integer.MAX_VALUE — the
+float division yields infinity because the TypedValue denominator is
+zero/uncorrupted-but-zero (NOT the radix bug — persists after the fix;
+next suspect: the data field of the TypedValue instance the app passes
+to instance-getDimension is never populated, making the denominator 0.0);
+(2) ActivityHelper.reloadAll NPEs on ContentProviderClient.
+getLocalContentProvider — the content-provider client lane, structural.
