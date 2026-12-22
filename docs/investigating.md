@@ -69886,3 +69886,7 @@ icon-font glyphs tofu — honest caveat), ImapNotes3 renders appbar+FAB.
 Neither interaction-verified yet.
 
 Next free: cont.10061
+
+## cont.10061 — Capacitor WebView input lane (com.iTrack.app/FitTrack)
+
+FitTrack renders its Capacitor/Ionic UI pixel-accurately (Welcome headline, Start Workout button, bottom nav — all WebView content). Touch diagnosis with OVELO_TOUCHDBG: tap at 250,415 hit-tests THROUGH the tree correctly — `try h728 CapacitorWebView 0,0,360,780` fires, the webview IS in bounds — but the final consumer is the CoordinatorLayout, i.e. **the WebView does not consume touch events** and nothing forwards them into the web engine. Every Capacitor/Cordova hybrid app is blocked by this lane: rendering perfect, input dead. tapview additionally cannot resolve web-rendered text (not in the view tree). Fix direction: WebView touch forwarding into whatever web-content input model the runtime has (check whether web content hit-testing exists at all — if the WebView render is a static raster, input needs a DOM-hit-model bridge). Family impact: all Ionic/Cordova/Capacitor apps.
