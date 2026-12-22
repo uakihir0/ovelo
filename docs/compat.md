@@ -603,6 +603,7 @@ order, not chronological order.
 | Simple File Explorer (martinmimi) | 🟢 | 478 | real shared-storage enumeration (app folders incl. CustomRiddle) + drill-in navigation + accurate statfs capacity line (647.22MB avail / 131.54GB) — [evidence](docs/app-screenshots/app-simplefileexplorer-6ac6e45d7.png) |
 | Password Generator (vectura) | 🟢 | 479 | GENERATE regenerates correct-charset password; caveats: overlapping labels, %s(~%d bits) format-substitution defect — [evidence](docs/app-screenshots/app-vecturapwgen-7e289ffd1.png) |
 | Survival Manual | 🟡 | 480 | offline survival chapters render with proper typography + drawer chapter navigation switches content; caveat: drawer overlay renders transparent (text bleeds through illegibly) — [evidence](docs/app-screenshots/app-survivalmanual-45fa8749e.png) |
+| Unit Converter Ultimate | 🟢 | 481 | radio unit switch recomputes exactly: 1.0 km² → 10000000000 cm² (10^10 correct) — [evidence](docs/app-screenshots/app-unitconverter-a5180f816.png) |
 ## Degraded host paths
 
 | Path | Status | Current note |
