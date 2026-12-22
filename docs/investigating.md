@@ -69130,3 +69130,28 @@ with a longer window (40s+) and count inflate_calls again — if they
 appear, hypothesis (a) is dead and the attrs-null chain is inside
 build_tree after all (attrset_of lookup fidelity — hypothesis (b)).
 This ordering inversion is the cheapest decisive experiment available.
+
+## cont.10029 — 40s window confirms: rows NEVER inflate via XML (hypothesis a definitive); rows are likely programmatic — the lp failure lives in the default-lp path instead
+
+Extended-window (42s) probe: still only 4 inflate_calls total, zero
+repetitive row inflation. Rows are therefore PROGRAMMATICALLY
+CONSTRUCTED (unicodepad builds its list rows in code — Li1/m is itself
+the custom row view class), not XML-inflated. This reframes everything:
+there are no XML attrs to lose — the width/height must come from the
+lp-default chain: programmatic rows get lp at addView time inside dex
+RecyclerView — checkLayoutParams/generateDefaultLayoutParams —
+RecyclerView.generateDefaultLayoutParams returns LayoutParams with
+MATCH_PARENT/WRAP_CONTENT — nonzero dims that would yield nonzero specs
+and correct layout. Since rows still measure zero, the failure is in
+THAT chain: either (i) dex generateDefaultLayoutParams never runs or
+returns wrong values through the runtime's virtual dispatch (zero-arg
+call_virtual_sig on the renamed androidx class), or (ii) it runs but
+the (II)V lp_ctor branch writes dims only where dex can't read them
+(field-split — the constructor writes go to instance fields keyed by
+framework owner names while the dex object hierarchy declares its own
+field copies — the lp_ctor lp_keys filter requires the owner to be in
+the object's ancestor set or end with LayoutParams; — verify the keys
+actually land on the RecyclerView$q instance). NEXT: one probe with
+METHDBG filter 'generateDefaultLayoutParams' + lpdbg + methdbg
+'LayoutParams;.<init>' counting which ctor sigs fire during fill —
+three counters settle (i) vs (ii) in a single run.
