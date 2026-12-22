@@ -69407,3 +69407,20 @@ which SearchView class it names + whether try_construct_view succeeds
 for it. Also open: tasks.org FAB hit-test nav lane, compose LazyColumn
 content rasterization lane, NetworkCallback lane, and the remaining
 ~30 structural-heavy unprobed pool items.
+
+## cont.10040 — focus-retargeting lane confirmed (epmobile)
+
+EP Mobile BMI form probe: typed 180 into Weight, tapped the Height field
+at its visible location, typed 70 — all input landed in Weight ("18070"),
+so tapping a second EditText does NOT move input focus. CALCULATE then
+fired the app's real validation and correctly printed "Invalid!" — the
+input→logic→output pipeline works, but multi-field forms are blocked by
+the focus lane. This is a family-level defect: it plausibly contributes
+to tasks.org/simpletask form dead-ends and the klingonassistant search
+typing failure. Hypotheses: (1) touch dispatch on the second field never
+reaches dex onTouchEvent because hit-testing uses the wrong frame;
+(2) dex EditText focus change happens but the host keeps the stale
+focused_edit_text scan result cached; (3) focus IS retargeted but the
+type synthesizer scans focused_edit_text from a stale root. Next step:
+instrument the dispatch_key scan + view focus flags with OVELO_KEYDBG
+while retargeting focus in epmobile.
