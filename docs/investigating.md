@@ -68099,3 +68099,16 @@ cont.9984 — count audit + opencalculator compose-input wedge empirical confirm
   438 Easy Diary, 439 OpenSyncedLists. Random-batch hit rate declining;
   counted.txt pkg-fragment dedupe imperfect (name mismatch: "easy diary"
   vs pkg fragment "easydiary") — manual grep still required.
+
+cont.9986 — landscape-input lane DEBUNKED (harness artifact); plus SSH-server interface detail.
+The long-standing "landscape input mapping" lane (carrot/fencing/fishberserker) was NOT a runtime
+defect: landscape windows open at x=480 y=204 (vs portrait x=620 y=99) because winit centers by
+window size, and cliclick taps calibrated to the portrait origin landed in dead zones. Using
+CGWindowListCopyWindowInfo geometry per-probe, fishberserker ARCADE menu tap fired correctly in
+landscape and gameplay canvas animated (Wave 1 banner, water, HUD). Harness rule: NEVER assume a
+fixed window origin — resolve bounds per boot. carrot (io.github.acidefluorhydrique.carrot) Play
+remains dead even with correct coordinates: it is a compose app, so it lands in the compose
+in-content wedge lane instead. com.daemon.ssh: the app's sshd reports "Server active on
+172.16.255.2" and 172.16.255.2 exists as a host-side point-to-point interface address, but no
+listener is reachable on either 127.0.0.1:8022 or 172.16.255.2:8022 — same server-socket lane as
+lightweight webserver (bind/connect accepted at kernel level, accept path never runs).
