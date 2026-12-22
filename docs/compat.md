@@ -563,6 +563,7 @@ order, not chronological order.
 | Easy Diary | 🟡 | 438 | New Entry opens diary creation form (Diary Symbol spinner, All-day checkbox, live date-time 2026-12-21 18:38:31), title text input works (ovdiary visible) — [evidence](docs/app-screenshots/app-easydiary-d5e73f056.png) form body renders black (dark rendering defect); real clicks dead, tapview required |
 | OpenSyncedLists | 🟡 | 439 | What's-New dialog dismiss, FAB opens Create-list dialog, name input correct, CREATE LIST accepted — [evidence](docs/app-screenshots/app-opensyncedlists-4c2a1fe65.png) created list row never renders in overview (content-collapse lane) |
 | Circuit Trainer | 🟢 | 440 | HIIT timer — +/- steppers adjust workout interval (01:00 -> 01:10 in 10s steps), START enters start-in countdown ticking real-time (8 -> 6 over 2s), Set 1/6 tracking — [evidence](docs/app-screenshots/app-circuittraining-fb9a8bac3.png) |
+| Port Knocker | 🟡 | 441 | profile form — label+hostname input correct, save validation fires accurately ('Please enter at least one port') — [evidence](docs/app-screenshots/app-portknocker-e520e922c.png) Host/Ports tabs overlap-render, tab switch dead |
 ## Degraded host paths
 
 | Path | Status | Current note |
