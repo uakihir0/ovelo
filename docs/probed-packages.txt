@@ -2685,3 +2685,4 @@ at.bitfire.davdroid marginal onboarding-renders caldav-sync-structural
 ir.remote.edifier.rc10e marginal remote-ui-renders ir-hardware-structural
 top.stevezmt.calsync marginal ui-renders notification-listener-structural
 com.nextcloud.client marginal unchecked sync-structural
+org.sosalerter.app marginal permissions-ui-renders emergency-sms-location-structural
