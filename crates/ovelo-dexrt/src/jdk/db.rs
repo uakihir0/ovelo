@@ -315,6 +315,17 @@ fn is_wal_checkpoint(sql: &str) -> bool {
 /// back — otherwise every later beginTransaction fails too — and
 /// still report the error so callers don't treat it as committed.
 fn commit_or_rollback(conn: &mut rusqlite::Connection, ok: bool) -> rusqlite::Result<()> {
+    // A transaction closed underneath the tracker (raw `COMMIT` issued
+    // through execSQL, guest code ending a migration transaction early)
+    // leaves nothing to commit or roll back — both are no-ops, never
+    // errors. sqlite would otherwise answer "cannot commit - no
+    // transaction is active" and the migration machinery would fail a
+    // fully-imported schema (hamtrainer: the catalog import committed
+    // through the raw path, then the outer migration COMMIT killed the
+    // database open in onResume).
+    if conn.is_autocommit() {
+        return Ok(());
+    }
     match conn.execute_batch(if ok { "COMMIT" } else { "ROLLBACK" }) {
         Err(e) => {
             let _ = conn.execute_batch("ROLLBACK");

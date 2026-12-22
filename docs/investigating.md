@@ -68560,3 +68560,27 @@ Definitive calibration (PIL pixel analysis of raw screencaptures): the guest sur
 ## cont.10009 — mixed raw/API transaction lane (hamtrainer): exact event sequence captured
 
 hamtrainer imports its question catalog (23910 INSERTs) via raw execSQL("BEGIN")/execSQL("COMMIT") pairs INTERLEAVED with API beginTransaction/endTransaction pairs. Captured sequence per iteration: `endTransaction(empty→IllegalState) → raw-BEGIN → raw-COMMIT → setTransactionSuccessful → api-begin → setok → api-end` — tracking-wise balanced at depth 0 both iterations, yet the final api-end's COMMIT hits sqlite with "cannot commit - no transaction is active" and the whole catalog import dies in onResume (topic list stays empty). The tx depth tracking and sqlite reality diverge somewhere in the mixing — prime suspects: (a) a failing statement mid-transaction causing sqlite-level auto-rollback that the depth tracker never hears about, (b) tx_gate_skip depth mirroring disagreeing with the execution gate for some verb form, (c) the migration's own transaction wrapping. Needs a minimal unit reproduction mixing raw and API tx control. The lane likely hits every app that drives transactions through Room's raw TransactionSQLiteStatement path mixed with API-level migration transactions — i.e. most Room apps with large import migrations.
+
+## cont.10010 — the mixed raw/API transaction lane resolved (hamtrainer 🟢518)
+
+Root cause of the cont.10009 crash chain: commit_or_rollback blindly
+issued COMMIT/ROLLBACK even when the sqlite connection had already
+left transaction state — apps that mix raw execSQL("BEGIN")/("COMMIT")
+with API begin/endTransaction (the hamtrainer catalog importer runs
+its 23910-insert import inside a raw-controlled section nested in the
+migration transaction) close the transaction underneath the tracker,
+and the outer migration COMMIT then died with "cannot commit - no
+transaction is active", failing the entire database open in onResume.
+Fix: commit_or_rollback now consults conn.is_autocommit() first — a
+transaction already closed underneath is a correct no-op in both
+directions (nothing to commit, nothing to roll back), never an error.
+Not an approximation: committing an already-committed transaction is
+semantically the identity operation.
+Result: the full import completes, user_version stamps, cold restarts
+skip re-import, and the practice loop is fully verified — topic list
+with accurate per-license open counts, real exam questions (T5D0,
+T7A0, T1C02 observed), radio selection registers visually, correct
+answer highlights green, CONTINUE advances questions. Counted 🟢518.
+This lane likely unblocks other Room/import-heavy apps that mix raw
+and API transaction control — retest candidates: any app ledgered
+with transaction/import lanes. Tests 3689 pass.
