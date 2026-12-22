@@ -586,6 +586,7 @@ order, not chronological order.
 | Permission Checker | 🟢 | 461 | permission analysis over real PackageManager enumeration — MISC group counts 2091 apps, drill-down renders full app grid with decoded icons+names — [evidence](docs/app-screenshots/app-permissionchecker-b76d759be.png) per-app detail tap unverified |
 | Interval Timer (secuso) | 🟢 | 462 | HIIT timer full cycle — workout/rest/sets config, play starts START IN countdown, phase machine transitions to WORKOUT with correct 60s countdown (matches 01:00 config) and Set 1/6 tracking — [evidence](docs/app-screenshots/app-intervaltimer-0b6d0f3ec.png) |
 | teyin | 🟢 | 463 | file manager deep navigation — root storage enumeration, Android/ folder drill-down, data/ lists real per-app directories (app.pachli, app.soundtree, barilyuk.*) with sizes — [evidence](docs/app-screenshots/app-teyin-273efec86.png) |
+| Pill Time | 🟡 | 464 | med creation full flow — name input, dosage pickers, color picker applies to avatar, save persists with correct initial state (0 taken/never) — [evidence](docs/app-screenshots/app-pilltime-0ef663132.png) dose-record SAVE does not register |
 ## Degraded host paths
 
 | Path | Status | Current note |
