@@ -69065,3 +69065,24 @@ after the whole cascade, the host lp should parse layout_width/height
 from the attrs object itself before minting — lp_ctor already does this,
 so the gap is purely the null attrs reaching it. Whichever of (i)-(iii)
 lands first should light up unicodepad/smartpack/keepass-recents rows.
+
+## cont.10026 — inflation threading looks correct on paper; focus narrows to WHERE rows diverge from build_tree
+
+build_tree (view.rs:22562) stamps `pseudo_set(vm, h, P_ATTRS, attrs)`
+with a per-element attrset_of(vm, el) for EVERY inflated node, and the
+row inflate path LayoutInflater.inflate→inflate_call→inflate_res→
+build_tree is unified. So P_ATTRS should be present and queryable at lp
+synthesis time — contradicting the null-attrs evidence UNLESS:
+(a) adapter row inflation bypasses build_tree entirely (some adapter
+rows materialize through a different host path — check where RecyclerView
+fill-driven creation enters: createViewHolder→onCreateViewHolder is dex,
+but if the runtime shortcut-materializes rows host-side, those rows
+never see build_tree); or (b) attrset_of produces an object that later
+reads empty (the attrs pseudo is a host AttributeSet keyed to the
+Element — if the lookup path queries by attribute NAME but the storage
+is indexed differently, every query misses silently). DISCRIMINATOR for
+next window: MSRDBG/VIEWDBG probe printing, for ONE row root, the
+P_ATTRS handle class and whether attrset_value(attrset,"layout_height")
+returns anything — one probe settles (a) vs (b). If (a): find the row
+materialization path and route it through build_tree. If (b): fix the
+attrs object lookup fidelity.
