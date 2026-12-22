@@ -69501,3 +69501,20 @@ databases via ATTACH (sqlcipher-free migrations, db-splitting apps).
 Also in this lane: transferFrom/transferTo loop-until-count fix — not
 the kakugo root cause but a genuine JDK-semantics defect of the same
 copy family.
+
+## cont.10045 — nested-transaction lane: partial hardening, shape understood
+
+sumatora (Room/requery) dies with "cannot start a transaction within a
+transaction" on `BEGIN IMMEDIATE;`. Evidence: the statement reaches
+rusqlite outside execSQL's tx_gate_skip — interleaving coroutines share
+one pooled connection, so transaction ownership across coroutine
+switches desynchronizes the tracker from sqlite ground truth. Shipped
+hardening: tx_gate_skip's BEGIN branch now also consults
+`conn.is_autocommit()` (sqlite ground truth) — correct but insufficient:
+the skip-then-commit mismatch just moves the failure to "cannot commit -
+no transaction is active". The real AOSP semantic is SAVEPOINT nesting
+for inner transactions — converting nested BEGIN/COMMIT pairs to
+SAVEPOINT/RELEASE is the correct fix but needs care with the tracker.
+Deferred: family-level (Room/requery apps) but deep; revisiting after
+cheaper lanes. ATTACH-fix beneficiaries retest: mundraub ("Loading all
+plants" wedge, large-transfer shape) retested below.

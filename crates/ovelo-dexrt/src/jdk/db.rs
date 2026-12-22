@@ -385,8 +385,14 @@ fn tx_gate_skip(d: &Db, sql: &str) -> bool {
     let verb = it.next().unwrap_or_default().trim_end_matches(';');
     if verb.eq_ignore_ascii_case("begin") {
         // A begin inside an open transaction owns nothing at the sqlite
-        // level — the outer BEGIN is the real one.
-        return !d.tx_stack.is_empty();
+        // level — the outer BEGIN is the real one. Consult sqlite's own
+        // autocommit state as well as the tracker: the tracker desyncs
+        // when a transaction is opened or closed through a path the
+        // tracker does not observe (bundled requery connections mixing
+        // API transactions with raw BEGIN — sumatora's import died with
+        // "cannot start a transaction within a transaction", cont.10045),
+        // and sqlite ground truth is the only correct answer.
+        return !d.tx_stack.is_empty() || !d.conn.is_autocommit();
     }
     if verb.eq_ignore_ascii_case("commit") || verb.eq_ignore_ascii_case("end") {
         // Only the outermost commit talks to sqlite; inner levels are
