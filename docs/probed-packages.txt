@@ -2533,3 +2533,4 @@ com.tjEnterprises.phase10Counter negative blank
 com.vishnuraghav.EnRecipes negative blank
 com.xmission.trevin.android.notes negative blank-title-only
 com.vectorlogic.blackjackcounter counted-520-green count-pad-pipeline-exact owner-drawn-canvas-input-works
+com.sidhant.sikka counted-521-green amount-accumulation-exact qr-live-update
