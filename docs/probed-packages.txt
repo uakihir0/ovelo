@@ -2567,3 +2567,8 @@ in.caffeinelabs.cassettecat negative music-library-dependent onboarding-renders
 de.nulide.shiftcal negative consent-dialog-renders unverified-deep
 com.xvzan.simplemoneytracker negative realm-structural all-transactions-empty form-never-opens
 dev.barakah.app counted-523-yellow navigation-verified arabic-shaping-correct surah-list-never-materializes
+dev.kyu.karasu negative blank
+gift.dhamma.noapp.droid negative blank
+ink.papercraft.app negative blank
+io.coinos.fdroid negative server-login-structural welcome-renders
+de.dbauer.expensetracker negative blank
