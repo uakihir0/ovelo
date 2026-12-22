@@ -69653,3 +69653,23 @@ Re-probed input-negative apps using correct logical coordinates/tapview:
 Probe note: dumpview frames are RELATIVE TO PARENT; composition across
 apps is unreliable when some frames are absolute (coordinatejoker
 composes beyond the window). Prefer tapview which uses runtime geometry.
+
+## cont.10053 — phantom-dialog lane: teardown fixed, woheller browser still blocked deeper
+
+Runtime fix landed (commit 6af02c3ac, tests 3689+1 green):
+dialog_dismiss reverse-scan recovery + EditText-subclass claim
+consistency. Verified the teardown now fires ("teardown root h14937"
+where root-miss used to be terminal).
+woheller browser url input STILL dead despite correct hits: the first
+tap both hits the field AND is consumed as an outside-tap popup
+dismissal (AOSP-correct consumption), and the second tap at the same
+coords never produces a hit line at all. Evidence of multiple phantom
+dialogs (h14927 AND h13307 both root-miss initially) — possibly layered
+overlays or re-shown dialogs. NEXT: probe with a dumpview immediately
+before the second tap to see if the overlay stack is really gone, and
+count how many popup roots exist. The dialogs are created in
+BrowserActivity.onCreate through o1/f helper — the app itself calls
+hide() on one of them during init; the other is the first-run/welcome
+flow that never renders visibly (dialog content layout lane? — the
+dialog exists but nothing of it is in the visible raster, which is
+itself a defect: it should either render or never modalize input).
