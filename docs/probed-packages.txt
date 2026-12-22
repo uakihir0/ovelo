@@ -1143,7 +1143,7 @@ com.stoptheballs	probed-evidence-marker-backfill
 com.stoutner.privacybrowser.standard	probed-evidence-marker-backfill
 com.streamatico.polymarketviewer	probed-evidence-marker-backfill
 com.sunilpaulmathew.snotz	probed-evidence-marker-backfill
-com.superproductivity.superproductivity	probed-evidence-marker-backfill
+com.superproductivity.superproductivity positive counted-522 task-move-verified persistence
 com.supershopaholic	probed-evidence-marker-backfill
 com.swatian.oceannex.free	probed-evidence-marker-backfill
 com.swim.abrechnung	probed-evidence-marker-backfill

@@ -681,6 +681,7 @@ much new work they imply.
 | how2vote | 🟢 | 519 | Australian parliamentary voting-record comparison (hybrid) — 29-question flow: Continue navigates to real parliament-voted questions with 5-position scale, answering Agree advances state machine exactly (Q2→Q3), progress bar and footer links render. Evidence: docs/app-screenshots/app-how2vote-64e6cb7c0.png |
 | vibecheck | 🟡 | 520 | Mood tracker (hybrid) — How-are-you card opens the mood picker (5 emoji bubbles); selecting FEELING FAB moves the selection ring precisely. Caveat: final save/log confirmation unverified. Evidence: docs/app-screenshots/app-vibecheck-b38bcb63f.png |
 | Voyager | 🟢 | 521 | Lemmy federated client (hybrid) — live feed (votes/comments/communities), post tap opens detail with full image, 300-comments header, vote/save/reply/share action bar, live comment thread with timestamps. Evidence: docs/app-screenshots/app-voyager-e19a119d9.png |
+| SuperProductivity | 🟢 | 522 | Full task manager (hybrid) — persisted task survives reboot (buy milk from previous days), Add-to-Today moves the task into the Today list exactly, clean Material UI with FAB and bottom nav. Evidence: docs/app-screenshots/app-superproductivity-824b74f86.png |
 
 ## Methodology
 
