@@ -69424,3 +69424,19 @@ focused_edit_text scan result cached; (3) focus IS retargeted but the
 type synthesizer scans focused_edit_text from a stale root. Next step:
 instrument the dispatch_key scan + view focus flags with OVELO_KEYDBG
 while retargeting focus in epmobile.
+
+## cont.10041 — kakugo sqlite-open lane (dict-<n>-0 in /data/local/ovelo/cache)
+
+Kakugo (org.kaqui) renders its menu (Japanese glyphs correct) but its
+dictionary load dies: SQLiteException "unable to open database:
+/data/local/ovelo/cache/dict-41229-0". The numeric suffix CHANGES per
+boot (41020 → 41229), so the file is a per-boot copied asset database.
+The visible path is inside ovelo's own cache translation root, meaning
+the sqlite-open path translation — not the app's own directory choice —
+puts the db there. Throw chain: d9/v.e(String) ← support-v4 a.i0(Context,
+String) — the copy-then-open helper. Open hypotheses: (1) the asset copy
+never completes (inputstream/channel gap) leaving a zero-byte or missing
+file; (2) the sqlite open path translation mangles the app-supplied path
+so sqlite looks in the wrong place; (3) mkdirs for the target dir is a
+stub. Next step: trace open/copy syscalls for dict-* in a probe run and
+check file existence/size in the vfs after boot.
