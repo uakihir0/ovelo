@@ -2598,3 +2598,4 @@ io.github.dergenaue.brownianparticles negative livewallpaper-structural
 jl.musicalnotes negative blank
 io.github.jtrv.quickword negative dictionary-download-dependent
 io.github.mgdx.potable partial onboarding-renders network-data-dependent
+name.boyle.chris.sgtpuzzles negative native-libpuzzles-structural activity-finishes-immediately

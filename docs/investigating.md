@@ -68676,3 +68676,28 @@ family as the appbar-hittest lane (commit buttons dead across compose
 apps) — both are small layered compose surfaces on top of a working
 main composition. High leverage: commit actions of most compose apps
 live in sheets/dialogs/appbars.
+
+## cont.10016 — adapter-population lane narrowed: rows exist with zero frames; guest-side NFE
+
+unicodepad probe (clean repro: legacy app, asset sqlite db fully
+extracted and valid): the RecyclerView IS populated — 237 row views
+materialize in the tree — but EVERY row carries frame=0,0,0,0: views
+attach yet are never measured/laid out. DB queries verifiably return
+correct rows (1905 emoji rows, correct first row content), so the data
+layer is innocent. throw-trace shows a load-coroutine dying with
+NumberFormatException 'For input string: "2B0"' raised inside the app's
+own parse call site — but crucially NOT from the host parseInt
+implementation (a diagnostic radix/bytes suffix patched into the host
+message never appears; reverted). methdbg confirms host parseInt is
+invoked with correct radix I32(16) many times. Working hypothesis: the
+NFE is raised by kotlin-stdlib guest bytecode (pure-dex parsing) or a
+long/short/decode sibling, and the input string is either corrupted
+upstream (int→string conversion producing wrong text) or contains
+invisible bytes. Also present: font-spinner adapter getView NPEs
+('null receiver calling CharSequence.length()I arg=Ref(0)') — genuine
+null returns upstream. The zero-frame row population matches smartpack
+exactly, so the RecyclerView layout pass failure and these load-time
+crashes are plausibly one family: dex-side coroutine list-load dies
+partway, rows attach empty and unmeasured. Next probe: Character.digit
+uppercase and Integer.toString(radix) fidelity checks, plus a dump of
+the exact guest string bytes via cursor-content tracing.
