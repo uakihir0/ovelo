@@ -2670,3 +2670,6 @@ io.github.glaside.zahlenschatzjagd marginal menu-renders tap-no-nav black-icon-b
 org.happypeng.sumatora.android.sumatoradictionary marginal reading-database-stuck db-lane
 me.shirobyte42.glosso negative blank-window
 org.haziffe.dropsauce marginal renders-empty-state share-based-structural-input
+io.github.escapedcanadian.prepper marginal nav-works+renders no-data-creation-verified
+org.helllabs.android.xmp marginal file-browser-renders native-libxmp
+com.shifenmiao.app marginal onebox-ui-renders ai-network-dependent tiles-blank
