@@ -2599,3 +2599,11 @@ jl.musicalnotes negative blank
 io.github.jtrv.quickword negative dictionary-download-dependent
 io.github.mgdx.potable partial onboarding-renders network-data-dependent
 name.boyle.chris.sgtpuzzles negative native-libpuzzles-structural activity-finishes-immediately
+io.github.anka1981.weckmich counted-527-green alarm-arm-verified weekday-select-live-date-math
+io.loopstring.readme negative blank
+org.cpimtn.marxist.android negative blank
+net.bible.android.activity negative splash-only-stall
+io.github.buerlino.gridload negative network-tariff-dependent
+me.phie.tawc negative linux-distro-installer-structural
+open.com.permissionsmanager negative blank
+org.codeberg.patkek.ascomplete negative blank
