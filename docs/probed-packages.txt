@@ -2360,3 +2360,7 @@ com.sidhant.mistycube negative blank-white-window rubiks-game-gl-lane
 org.glucosio.android negative no-window
 com.skj.money.swield.expense.tracker.foss negative blank-or-no-window
 cat.mvmike.minimalcalendarwidget negative widget-only structural
+com.github.siggel.coordinatejoker retest-post-radix layout-fixed-form-renders view-button-no-transition partial
+org.runnerup.free retest-post-radix torn-render-persists lane-confirmed
+de.spahr.ausgaben retest-post-radix content-collapse-persists new-booking-still-dead
+org.billthefarmer.print retest help-render-only unchanged print-core-unverifiable
