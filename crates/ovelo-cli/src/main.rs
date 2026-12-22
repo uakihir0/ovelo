@@ -3082,6 +3082,17 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t + 90, 3, key, 0, 1, 0));
                         t += 120;
                     }
+                    "webclick" if parts.len() >= 3 => {
+                        // Hybrid-app click: resolve the target INSIDE the
+                        // page by visible text and click it via javascript —
+                        // logical→CSS coordinate chains are too imprecise
+                        // for dense web UIs (cont.10063).
+                        let needle = parts[2..].join(" ");
+                        let key = tapview_targets.len() as i32;
+                        tapview_targets.push(needle);
+                        script_events.push((t, 8, key, 0, 0, 0));
+                        t += 120;
+                    }
                     "clickview" if parts.len() >= 3 => {
                         // Hit-test-bypassing click: resolves the clickable
                         // view by text and invokes performClick directly —
@@ -3351,6 +3362,26 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                             eprintln!("[inputdbg] lifecycle {} fired on h{act}", if kind == 5 { "pause" } else { "resume" });
                         }
                     }
+                } else if kind == 8 {
+                    let needle = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();
+                    let n2 = needle.clone();
+                    let r = sup.supervise("webclick", move || -> ovelo_error::Result<bool> { Ok(vm.web_click_text(&n2)) });
+                    let hit = matches!(r, worker::Outcome::Ok(Ok(true)));
+                    if std::env::var_os("OVELO_INPUTDBG").is_some() {
+                        eprintln!("[inputdbg] webclick {needle:?} fired hit={hit}");
+                    }
+                    if hit {
+                        clicked_needles.insert(needle.clone());
+                    }
+                    let stale = clicked_needles.contains(&needle);
+                    if !hit && !stale && meta < 60 {
+                        let ev_idx = script_pos - 1;
+                        script_events[ev_idx].0 = script_started.elapsed().as_millis() + 700;
+                        script_events[ev_idx].5 = meta + 1;
+                        script_pos -= 1;
+                        break;
+                    }
+                    drop(r);
                 } else if kind == 4 {
                     let needle = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();
                     let n2 = needle.clone();

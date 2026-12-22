@@ -3397,6 +3397,45 @@ fn is_webview_desc(vm: &Vm, class: &str) -> bool {
 }
 
 
+/// Push a javascript click for the first visible element whose text
+/// contains `needle` into every WebView in the tree (cont.10063): the
+/// logical→CSS coordinate chain is too imprecise for dense hybrid UIs,
+/// so scripted input resolves the target inside the page itself.
+pub(crate) fn web_click_text(vm: &mut Vm, needle: &str) -> bool {
+    fn collect(vm: &Vm, h: u32, depth: u32, out: &mut Vec<u32>) {
+        if depth > 24 {
+            return;
+        }
+        if is_webview_desc(vm, &class_of(vm, V::Ref(h))) {
+            out.push(h);
+            return;
+        }
+        for c in children(vm, h) {
+            if let V::Ref(ch) = c {
+                if ch != 0 && ch != h {
+                    collect(vm, ch, depth + 1, out);
+                }
+            }
+        }
+    }
+    let mut wvs = Vec::new();
+    for r in vm.view_roots.clone() {
+        collect(vm, r, 0, &mut wvs);
+    }
+    eprintln!("[webclick] roots={} webviews={}", vm.view_roots.len(), wvs.len());
+    if wvs.is_empty() {
+        return false;
+    }
+    let needle_lc = needle.to_ascii_lowercase().replace('\'', "").replace('\n', " ").replace('\r', " ");
+    let mut js = String::from("javascript-eval:(function(){var needle='");
+    js.push_str(&needle_lc);
+    js.push_str("';var all=document.querySelectorAll('a,button,[role=button],input,li,span,div,h1,h2,h3,h4,p,ion-button,ion-item,ion-label,ion-tab-button,ion-icon');var best=null;var bestlen=1e9;for(var i=0;i<all.length;i++){var el=all[i];var t=(el.innerText||el.textContent||'').trim().toLowerCase();if(t&&t.indexOf(needle)>=0){var r=el.getBoundingClientRect();if(r.width>0&&r.height>0&&t.length<bestlen){bestlen=t.length;best=el}}}if(best){best.scrollIntoView();best.click()}void 0})()");
+    for wv in wvs {
+        vm.webview_requests.push((wv, js.clone(), None));
+    }
+    true
+}
+
 /// Depth-first search for a WebView descendant of `root` whose absolute
 /// frame contains the dispatch point. Capacitor/Cordova shells hit-test to
 /// the CoordinatorLayout wrapping the WebView, so a tap never lands on the

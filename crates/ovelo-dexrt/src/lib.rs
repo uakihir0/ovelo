@@ -8372,6 +8372,12 @@ impl Vm {
         jdk::view::view_click_by_text(self, needle)
     }
 
+    /// Click a web element by visible text inside every WebView in the
+    /// tree — hybrid-app scripted input (cont.10063).
+    pub fn web_click_text(&mut self, needle: &str) -> bool {
+        jdk::view::web_click_text(self, needle)
+    }
+
     /// Dispatch a host scroll-wheel delta to the innermost scrollable dex
     /// container, returning its handle and resulting scroll offsets.
     pub fn dispatch_scroll(

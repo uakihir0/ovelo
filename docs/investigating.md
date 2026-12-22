@@ -69898,3 +69898,7 @@ Root cause: taps on Capacitor/Cordova shells hit-test to the wrapping Coordinato
 ## cont.10063 — WebView-lane collateral: in-page coordinate precision is now the blocker
 
 Two hybrid apps navigated cleanly (FitTrack, Thud, BookStash) but OneSpend/hkTransport taps at visually-estimated coordinates produced no reaction. The scaling chain logical→CSS (window.innerWidth/frame-width ratio heuristic) adds error on top of capture→logical estimation error. Next lever: a probe primitive that resolves element positions IN the page (javascript-eval getBoundingClientRect for a selector/text) instead of guessing from captures — tapview-for-web. Until then, web input verification is luck-of-coordinate for dense UIs.
+
+## cont.10064 — webclick probe primitive (hybrid-app input verification)
+
+New input-script command `webclick <text>`: resolves the target INSIDE the page via javascript (visible-text match across interactive elements, smallest-text-match wins, scrollIntoView+click) — bypasses the imprecise logical→CSS coordinate chain entirely (cont.10063). Implementation: Vm::web_click_text walks view_roots for WebView descendants and pushes a javascript-eval request into each. Collision found during bring-up: script event kind 5/6/7 were already lifecycle kinds — webclick uses kind 8. Verified: Thud navigated Home→Discover on `webclick Explore feeds` with zero coordinate guessing. Caveat: exercises app logic through the page's own click dispatch, not the native touch chain — but the native-chain forward is separately proven (cont.10062).
