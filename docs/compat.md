@@ -548,6 +548,7 @@ order, not chronological order.
 | Bhagavad Gita | 🟢 | 423 | chapter list to verse drill-down — Devanagari renders correctly (correct Gita opening verse), bilingual Hindi/English descriptions, translation toggle — [evidence](docs/app-screenshots/app-bhagavadgita-c9992fb38.png) |
 | Ease The Waiting | 🟡 | 424 | navigation + title input clean + date validation fires correctly (Invalid date format toast on malformed input) — [evidence](docs/app-screenshots/app-esw-b41008962.png) date field hits cursor-insertion defect (2027-01-01 becomes 20270-10-1) blocking save |
 | DON (HS Aalen optics) | 🟢 | 425 | paraxial ray-tracing wizard — menu navigates, surface-count input accepted, multi-step per-surface parameter form (s1/n1/n2/r1/d1) renders — [evidence](docs/app-screenshots/app-don-1113a07b6.png) |
+| Survival Manual | 🟡 | 426 | offline FM 3-05.70 manual renders + hamburger drawer opens showing full TOC (Introduction..Appendix) — [evidence](docs/app-screenshots/app-survivalmanual-e30be48b1.png) drawer items don't navigate; drawer/content overlap rendering defect |
 ## Degraded host paths
 
 | Path | Status | Current note |
