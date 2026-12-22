@@ -69184,3 +69184,24 @@ unicodepad rows nonzero frames + visible glyph grid; smartpack list;
 keepass recents. Watch for regression surface: apps that relied on the
 placeholder being present early (P_LP non-null checks in host bridging)
 — the fix changes WHEN lp appears, not whether.
+
+## cont.10031 — host generateLayoutParams arm itself is a suspect: it fabricates lp for ANY receiver, potentially shadowing dex overrides
+
+view.rs:9101 — the host "generateLayoutParams" builtin mints a host lp
+(lp_class_for + lp_ctor copy/attrs) whenever hit. Its intent is
+framework-stub groups only, but if the dispatch order lets it fire for
+dex-defined overrides (or the dex resolution of the R8-renamed androidx
+override fails for another reason), it silently replaces
+RecyclerView.generateLayoutParams with a fabrication whose lp_ctor sees
+null/zero attrs. Same for generateDefaultLayoutParams → default_lp.
+Zero generateDefaultLayoutParams methdbg counts despite children
+arriving lp-less is consistent with host minting happening EAGERLY at
+attach/bridge time before dex logic ever needs defaults. NEXT WINDOW
+STARTS HERE: (1) read default_lp() and lp_class_for() — what dims does
+default_lp actually write, and does lp_class_for resolve RecyclerView$q
+or fall back to the framework name (a class that doesn't exist in dex —
+alloc_host of a MISSING class would mint a malformed object); (2) add a
+one-line lpdbg print in the host generateLayoutParams arm with receiver
+class + arg type + resulting width/height — one boot shows exactly which
+path produces the zero-dim row lp; (3) then implement the cont.10030
+fix at the correct one of the three candidate sites.
