@@ -2512,3 +2512,5 @@ com.nooto.app blank-minimal
 com.ndev.moodyroutine count517 legacy mode-activation-verified
 com.miss.ga negative structural-sms-provider
 com.nsheremet.filmlab negative structural-saf-photo-picker
+com.picross.nonocross negative custom-view-input-lane renders-navigates-timer-runs
+com.rinwave.sakuro negative exoplayer-codec-lane media-enumeration-works
