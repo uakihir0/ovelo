@@ -2643,5 +2643,5 @@ de.dbauer.expensetracker negative blank-persists-post-lpfix
 in.caffeinelabs.cassettecat marginal onboarding-renders+compose-input-advances-pages media-library-dependent
 io.davidar.fabularium marginal tabs-render correct-empty-state interactive-fiction-needs-games
 io.github.herrerad85.tallybook marginal appbar+tabs-render correct-empty-state
-org.gc.networktester negative test-execution-lane start-tests-no-effect string-format-defect-pct1s
+org.gc.networktester negative test-execution-lane start-tests-no-effect raw-template-is-correct-aosp network-info-type-lane
 io.github.rajnishkmehta.dhwanicontrol marginal feature-cards-render structural-overlay+volume-control

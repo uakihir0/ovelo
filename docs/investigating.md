@@ -69351,3 +69351,14 @@ list lane.
 Pool state: 42 unprobed remain, nearly all structural (shizuku/root/
 nfc/widget/ble/server). Count growth now comes primarily from runtime
 lane fixes, not fresh mining.
+
+## cont.10037 — %1$s is NOT a format defect; positional formatting verified correct
+
+networktester's visible "Network type: %1$s" looked like a string-format
+lane defect. Dissection: io::simple_format already implements `%<index>$`
+positional specifiers correctly (io.rs positional-stripping with tests at
+`%2$s %1$s`). The raw template reaches the screen because the app reads
+the string WITHOUT format args initially — correct AOSP behavior — and
+never re-formats because the ConnectivityManager network-type query
+produces nothing. The real lane is network-info type reporting, not
+formatting. Ledger corrected.
