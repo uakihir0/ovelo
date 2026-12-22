@@ -2724,3 +2724,5 @@ com.fm619.paperphoneplus positive counted-516 i18n-switch-verified server-depend
 ca.vaults.randomlydie negative tap-to-roll-no-response delegated-handler-suspect
 com.degeder.yam negative renders-metronome icon-only-play-unverifiable
 app.hexodus.ios positive counted-517 canvas-game-live-timer input-unverified
+ca.leradar.app positive counted-518 live-network-content navigation-unverified
+com.flasskamp.subz negative renders-subscriptions card-click-no-navigation
