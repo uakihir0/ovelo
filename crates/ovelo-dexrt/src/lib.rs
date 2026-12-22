@@ -20778,6 +20778,19 @@ impl Vm {
             .collect()
     }
 
+    /// All declared annotations on a field as minted mirrors —
+    /// `AccessibleObject.getAnnotations()` on a Field mirror reads these
+    /// (uhabits' ORM column scan uses the plural form, unlike ormlite's
+    /// singular getAnnotation).
+    pub(crate) fn field_annotations(&mut self, fidx: GIdx) -> Vec<V> {
+        let (cg, items) = self.field_annotation_items(fidx);
+        items
+            .iter()
+            .filter(|it| it.visibility == 1) // VISIBILITY_RUNTIME
+            .filter_map(|it| self.annotation_mirror(cg, it.type_idx, &it.elements))
+            .collect()
+    }
+
     /// `Method.getParameterAnnotations` rows as minted annotation arrays.
     /// Each row is itself a `[Ljava/lang/annotation/Annotation;` object.
     pub(crate) fn method_parameter_annotations(&mut self, midx: GIdx) -> Vec<V> {

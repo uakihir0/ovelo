@@ -9313,9 +9313,18 @@ fn reflect_call(
             Some(Some(arr(vm, "[Ljava/lang/annotation/Annotation;", rows)))
         }
         "getAnnotations" | "getDeclaredAnnotations" => {
-            let items = meth_idx(vm, h)
-                .map(|m| vm.method_annotations(m))
-                .unwrap_or_default();
+            // Method mirrors carry P_METH, field mirrors P_DATA — the
+            // plural form must read field annotations too or ORM scans
+            // iterating `field.getAnnotations()` see zero annotations on
+            // every field (uhabits' Repository collected zero columns and
+            // built `select  from habits`).
+            let items = match meth_idx(vm, h) {
+                Some(m) => vm.method_annotations(m),
+                _ => match pseudo_get(vm, h, P_DATA) {
+                    Some(V::I64(x)) => vm.field_annotations(x as crate::GIdx),
+                    _ => Vec::new(),
+                },
+            };
             Some(Some(arr(vm, "Ljava/lang/annotation/Annotation;", items)))
         }
         "getAnnotation" | "getDeclaredAnnotation" => {
