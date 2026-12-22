@@ -17357,7 +17357,15 @@ impl Vm {
                             if MDNSD.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 200000 {
                                 let fmtv = |v: &V| match v {
                                     V::Ref(h) if *h != 0 => {
-                                        format!("h{h}:{}", self.dbg_class_of(*h))
+                                        let cls = self.dbg_class_of(*h);
+                                        if cls.contains("lang/String") {
+                                            if let Some(sv) = crate::jdk::sv(self, *v) {
+                                                let trunc: String =
+                                                    sv.chars().take(60).collect();
+                                                return format!("h{h}:Str\"{trunc}\"");
+                                            }
+                                        }
+                                        format!("h{h}:{cls}")
                                     }
                                     _ => format!("{v:?}"),
                                 };

@@ -4349,15 +4349,20 @@ fn boxed_call(
                 // accept input the contract rejects. The floating types
                 // do trim per their parse contract, and Boolean is
                 // case-insensitive.
+                // valueOf(String, radix) is a distinct overload: the
+                // radix argument must be honored exactly like parse*.
+                let radix = args.get(1).map(|v| i32v(*v)).unwrap_or(10) as u32;
                 let parsed: Result<V, ()> = match class {
-                    "Ljava/lang/Integer;" => t.parse::<i32>().map(V::I32).map_err(|_| ()),
-                    "Ljava/lang/Long;" => t.parse::<i64>().map(V::I64).map_err(|_| ()),
-                    "Ljava/lang/Short;" => t
-                        .parse::<i16>()
+                    "Ljava/lang/Integer;" => {
+                        i32::from_str_radix(&t, radix).map(V::I32).map_err(|_| ())
+                    }
+                    "Ljava/lang/Long;" => {
+                        i64::from_str_radix(&t, radix).map(V::I64).map_err(|_| ())
+                    }
+                    "Ljava/lang/Short;" => i16::from_str_radix(&t, radix)
                         .map(|i| V::I32(i as i32))
                         .map_err(|_| ()),
-                    "Ljava/lang/Byte;" => t
-                        .parse::<i8>()
+                    "Ljava/lang/Byte;" => i8::from_str_radix(&t, radix)
                         .map(|i| V::I32(i as i32))
                         .map_err(|_| ()),
                     "Ljava/lang/Double;" => java_f64(&t).map(V::F64),

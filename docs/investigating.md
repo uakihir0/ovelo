@@ -68736,3 +68736,41 @@ one input fails — sample the SUCCESSFUL inputs (they are invisible in
 current methdbg which prints handles not content; extend methdbg to
 print string contents for java/lang/String args — small high-value
 harness patch).
+
+## cont.10018 — Integer.valueOf(String,radix) radix-ignorance fixed; unicodepad data pipeline unblocked; zero-frame lane re-narrowed to zero measured height
+
+Root cause of the unicodepad guest-side NumberFormatException chain
+(cont.10016 mystery) fully identified and fixed: the app parses unicode
+codepoint strings with `Integer.valueOf(String, int)` — the TWO-ARG
+overload with explicit radix 16. The host implementation matched any
+valueOf whose first param is a String and ALWAYS parsed decimal
+(`t.parse::<i32>()`), silently discarding args[1]. Inputs "0".."250"
+survived because they are decimal-looking; "2B0" (U+2B00 block start)
+threw NFE, killing the list-load coroutine before the first layout pass
+— which is why rows materialized but never measured. Evidence chain:
+TRACE_THROW localized the athrow to guest o.m+0130; methdump showed
+substring+Integer.valueOf pairs; the new METHDBG string-content patch
+(staticdirect fmtv now prints up to 60 chars of java/lang/String args)
+captured `valueOf("2B0", I32(16))` live. Fix: valueOf integral types now
+use from_str_radix with the optional radix exactly like parseInt/parseLong.
+Tests 3689+1 green (one earlier run showed 1 flaky failure under parallel
+probe CPU contention — rerun clean). Post-fix verification: NFE count
+zero across boot; the emoji category rows now carry real content
+("Smileys & Emotion / face-smiling" headers, glyph text), scroll bubble
+"U+10DD…" live, List tab selectable.
+
+Remaining zero-frame lane, re-narrowed: rows DO measure now (sizes like
+10x20/33x20 visible in dump) and dex LinearLayoutManager DOES call
+layout() on every row — but always with all-zero coordinates
+(14,060 `Li1/m; 0,0,0,0` layout calls in one boot). nc=2003 children
+attached = fill loop never terminates because consumed space stays zero.
+Unified hypothesis: the decorated measurement the LayoutManager reads
+back is zero at fill time (even though a later pass measures nonzero) —
+next step: trace measure-spec inputs and getMeasuredHeight readbacks on
+Li1/m rows during the FIRST fill pass (MSRDBG exists; check whether
+RecyclerView.measureChildWithMargins host path actually runs dex
+onMeasure for rows at fill time vs skipping via cache/memo hits).
+
+Also: disk-full root cause found — target/debug/deps accumulated 16,787
+stale ovelo_dexrt-*.o codegen objects (7.1GB) never collected after
+killed compiles; deleted. df recovered 0.1→6.4GB.
