@@ -68190,3 +68190,31 @@ possibly starving a coroutine the evaluator depends on. The compose
 wedge is therefore substantially BROKEN for input (re-probe of
 previously input-dead compose apps is now warranted) but app-logic
 coroutine lanes remain. opencalculator NOT counted.
+
+cont.9991 — navigation-library wedge theory DEAD by dex evidence.
+Direct blob scan: psyjournal (navigates flawlessly, cont.9953) ships
+androidx.navigation.compose strings — it IS a navigation-compose app,
+same library as nexnote/voclet whose in-content navigation dies.
+Therefore the nav-component backstack-recomposition hypothesis
+(cont.9953's strongest) cannot be the differentiator: the wedge is
+intra-compose input/gesture machinery specific to how certain content
+is composed (modifier implementations — combinedClickable/pointerInput
+constructs — remain the prime suspect), not the navigation library.
+Also from the same scan: unitto is partially unobfuscated
+(Landroidx/navigation strings survive) — its drawer-navigation death
+is the same wedge family; opencalculator ships zero nav strings (its
+"=" evaluation death is probably a different lane — coroutine effect
+dispatch rather than navigation). Separately this window: (1) aard2's
+guest-killing host panic fixed — locale_components parts[idx..] sliced
+past end on degenerate tags ("", "-", "_") — one-line safe-slice fix in
+io.rs; (2) input harness advanced decisively: dumpview frames ARE the
+logical tap coordinates directly (billthefarmer toolbar buttons hit
+first-try) — documented in AGENTS.md; (3) nested ViewSwitcher children
+get broken frames (0,0,24,24 at parent origin) and render tens of px
+away — FAB hit-testing follows the broken logical frame so FABs are
+both visually misplaced AND untappable (Notes billthefarmer) — runtime
+layout defect affecting FAB-heavy apps, UNFIXED; (4) dedupe crisis:
+secuso 2048 and billthefarmer Notes and voclet were all re-counted as
+new before detection — docs/probed-packages.txt ledger + probed.sh
+(package + display-name heuristics) now exist; two duplicate compat
+rows removed this window (true count adjusted).
