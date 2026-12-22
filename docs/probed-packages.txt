@@ -2270,3 +2270,15 @@ io.github.xtratter.appshelf COUNTED-495 enumeration-2156-panel-navigation
 de.dosse.clock31 no-window
 de.sorunome.unifiednlp.trains no-window
 com.igormaznitsa.piratedice spinner-renders unchecked
+io.gitlab.pycpim.marxist blank
+com.orpheusdroid.sqliteviewer blank-empty
+com.oneimpossiblethingatatime.minimalprimitives webview-menu-renders navigation-works akari-content-dead
+org.gateshipone.odyssey unchecked
+de.toshsoft.tsvnc vnc-server-dependent
+eu.opencloud.android account-dependent
+com.beatbridge blank
+com.etb.filemanager recent-images-empty-header-only
+v4lpt.vpt.f006.yxn decision-logic-works render-collapse-black-after-click
+de.jkliemann.parkendd no-window
+org.baitmooth.snow icongrid-partial-render
+com.sakusaku3939.datranslator webview-translator renders-fully input-needs-webview-keys
