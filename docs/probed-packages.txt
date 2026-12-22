@@ -2741,3 +2741,7 @@ com.robertmengual.open_pros_cons negative click-unresponsive delegated-handler-s
 com.theforeveriris.simplevoicetool negative mic-dependent renders-perfectly
 ar.kevinroberts.nicotind negative server-dependent pairing
 com.waist.line negative boot-blank-light
+io.github.lufte.lona unverified puzzle-menu-renders interaction-unclear
+io.jozo.prayerbook negative boot-blank-light
+team.swing.pendulums negative boot-dark-blank
+org.example.rosary unverified renders-perfectly interaction-unverified
