@@ -17870,12 +17870,23 @@ fn layout_params(vm: &mut Vm, this: u32) -> V {
         // Signature-exact: `generateLayoutParams` overloads on attrs
         // and on LayoutParams share a slot count — arity lookup can
         // hit the copy-ctor with an AttributeSet and die mid-body.
-        let lp_v = vm.call_virtual_sig(
-            p,
-            "generateLayoutParams",
-            &["Landroid/util/AttributeSet;"],
-            &[attrs],
-        );
+        // AOSP: `generateLayoutParams(AttributeSet)` is the INFLATION
+        // path only — programmatic children carry no AttributeSet and
+        // addView goes straight to generateDefaultLayoutParams. Feeding
+        // a null attrs into the dex ctor chain produces an empty lp
+        // object whose width/height read 0 forever (unicodepad rows,
+        // cont.10035): mint nothing from thin air.
+        let attrs_null = matches!(attrs, V::Ref(0) | V::I32(0));
+        let lp_v = if attrs_null {
+            Err(crate::err("null attrs"))
+        } else {
+            vm.call_virtual_sig(
+                p,
+                "generateLayoutParams",
+                &["Landroid/util/AttributeSet;"],
+                &[attrs],
+            )
+        };
         if crate::hotflags().viewdbg {
             match &lp_v {
                 Err(e) => eprintln!("[viewdbg] generateLayoutParams h{this} -> {e}"),
@@ -17911,7 +17922,7 @@ fn layout_params(vm: &mut Vm, this: u32) -> V {
             let mut desc = class_of(vm, V::Ref(p));
             for _ in 0..16 {
                 let lp = format!("{}$LayoutParams;", desc.trim_end_matches(';'));
-                if vm.type_index_of(&lp).is_some() {
+                if vm.type_index_of(&lp).is_some() && !attrs_null {
                     match vm.instantiate_with(&lp, &[ctx, attrs]) {
                         Ok(h) => {
                             pseudo_set(vm, this, P_LP, V::Ref(h));
@@ -17933,8 +17944,21 @@ fn layout_params(vm: &mut Vm, this: u32) -> V {
     }
     // Last resort: a host LP, but populated from the child's attrs via
     // lp_ctor — an empty placeholder leaves `iget lp.width` reading 0.
+    // With NO attrs at all (programmatic children), AOSP never consults
+    // attrs in the first place: ViewGroup.addView uses
+    // generateDefaultLayoutParams — MATCH_PARENT/WRAP_CONTENT for
+    // RecyclerView rows. gen_lp with a null attrs writes nothing and
+    // the zero dims then poison the measure specs of every programmatic
+    // adapter row (unicodepad cont.10030 chain).
+    let attrs_null = matches!(attrs, V::Ref(0) | V::I32(0));
     let v = match pseudo_get(vm, this, P_PARENT) {
-        Some(V::Ref(p)) if p != 0 => gen_lp(vm, p, attrs),
+        Some(V::Ref(p)) if p != 0 => {
+            if attrs_null {
+                default_lp(vm, p)
+            } else {
+                gen_lp(vm, p, attrs)
+            }
+        }
         _ => host(
             vm,
             "Landroid/view/ViewGroup$LayoutParams;",
@@ -22267,6 +22291,19 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             }
             _ => None,
         };
+        if std::env::var_os("OVELO_LPDBG").is_some() {
+            let sw = src_fields
+                .as_ref()
+                .and_then(|f| f.get(&(P_LP_WIDTH as u64)).copied())
+                .map(i32v);
+            let sh = src_fields
+                .as_ref()
+                .and_then(|f| f.get(&(P_LP_HEIGHT as u64)).copied())
+                .map(i32v);
+            let sclass = if src != 0 { class_of(vm, V::Ref(src)) } else { "null".into() };
+            let nkeys = src_fields.as_ref().map(|f| f.len()).unwrap_or(0);
+            eprintln!("[lpdbg] copyctor-src h{this}<-h{src} srcclass={sclass} nkeys={nkeys} sw={sw:?} sh={sh:?}");
+        }
         if let Some(src_fields) = src_fields {
             for (_, fields) in LP_ATTRS {
                 for f in *fields {
@@ -22328,6 +22365,11 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
                 fields.insert(g, v);
             }
         }
+    }
+    if std::env::var_os("OVELO_LPDBG").is_some() {
+        let w = pseudo_get(vm, this, P_LP_WIDTH).map(i32v);
+        let h = pseudo_get(vm, this, P_LP_HEIGHT).map(i32v);
+        eprintln!("[lpdbg] lp_ctor-done h{this} class={class} sig={sig} w={w:?} h={h:?}");
     }
 }
 
