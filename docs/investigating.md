@@ -68878,3 +68878,47 @@ even fatal to the list setup — the guide (onboarding) and the list
 adapter may be independent, and the true layout killer may still be
 elsewhere. Do NOT collapse these: the layout-pass-never-runs evidence
 (measure 0/10,081) remains the primary unexplained fact.
+
+## cont.10022 — zero-frame lane: the core contradiction, precisely stated
+
+VIEWDBG evidence (upv5.log) reshapes everything:
+
+1. RecyclerView dex onLayout RUNS to completion: `hdv …RecyclerView;
+   onLayout -> Ok(Some(22394))` on all three RV instances — dispatchLayout
+   executes without throwing.
+2. Li1/m rows receive 241 dex onMeasure calls (Ok(Some(…))) and 235
+   onLayout calls (Ok) — yet METHDBG 'View;.measure' shows ZERO dex
+   invoke-sites calling measure() on rows. Resolution: the virtual
+   methdbg tracer fires at the invoke site for ALL targets (verified —
+   it prints before resolution), so the absence is real: no dex bytecode
+   ever invokes measure on a row. Therefore the onMeasure executions are
+   driven by the HOST measure/layout fallback driver, not by the dex
+   LinearLayoutManager fill.
+3. ODD: row onMeasure returns Ok(Some(28965)) although onMeasure is void
+   — either Li1/m is not a plain row class, or the return-value plumbing
+   of the host-driven virtual call mints a spurious value (check what
+   Some(28965) is — a handle? constant across all 241 calls).
+
+The contradiction to resolve next: RecyclerView.onLayout completes, so
+dispatchLayout → onLayoutChildren (renamed, invisible to methdbg) should
+run fill/layoutChunk — which in unmodified androidx ALWAYS calls
+child.measure() before layoutDecoratedWithMargins. Zero measure invokes
+means one of: (a) this androidx version's measurement path is inlined by
+R8 INTO layoutChunk so no separate invoke exists — but the
+child.measure() invoke itself is a framework final method, NOT inlinable
+across the dex/framework boundary, so its absence is still real;
+(b) fill() never iterates — layoutState.next() returns null immediately
+because the Recycler/Scrap state is broken, meaning the 2003 attached
+rows came from the HOST adapter-materialization fallback, NOT dex fill —
+and the layout(0,0,0,0) sweep is also the host fallback. (b) is now the
+prime theory: everything attributed to "dex layout" may be host fallback.
+DECISIVE NEXT PROBE: trace layoutState.next / RecyclerView$Recycler
+methods (renamed — so instead count invokes whose receiver class is the
+Recycler class; or use MSRDBG to see whether the RV's host measure pass
+even runs dex onMeasure for the RV itself). Alternative decisive probe:
+disable the host adapter-materialization/ fallback layout sweep for one
+run (env flag if exists, or measure pass trace) — if rows then never
+attach at all, attachment was host-driven, confirming (b) and focusing
+the lane on why dex fill never starts (LayoutManager attachment:
+setLayoutManager chain — check mLayout non-null inside dispatchLayout,
+i.e. whether setLayoutManager host/dex interop dropped the manager).
