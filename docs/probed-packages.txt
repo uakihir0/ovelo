@@ -2679,3 +2679,4 @@ org.petero.droidfish marginal menu-renders native-stockfish
 org.mattvchandler.a2050 marginal sim-renders custom-canvas
 rocks.poopjournal.vacationdays negative blank-window
 org.opensgolf.game marginal unchecked
+org.opensgolf.game negative black-window landscape-gl
