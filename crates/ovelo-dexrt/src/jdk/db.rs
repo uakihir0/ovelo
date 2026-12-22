@@ -2097,6 +2097,13 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "getWritableDatabase" | "getReadableDatabase" => {
             let n = db_name_of(vm, this).unwrap_or_else(|| "ovelo".into());
             let out = db_obj(vm, &n)?;
+            // AOSP applies the helper's write-ahead-logging configuration
+            // at open time — the helper method only stores the flag.
+            if pseudo_get(vm, this, P_DB_WAL).map(i32v).unwrap_or(0) != 0 {
+                if let Ok(db) = conn_of(vm, this) {
+                    let _ = db.borrow().conn.pragma_update(None, "journal_mode", "wal");
+                }
+            }
             // AOSP open sequence: onConfigure runs first on a fresh
             // open (Room's SupportOpenHelperCallback enables foreign
             // keys there), then the version check below, then onOpen.
@@ -2696,14 +2703,21 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             };
             if this != 0 {
                 pseudo_set(vm, this, P_DB_WAL, V::I32((on != 0) as i32));
-                // Apply the journal mode for real (cont.806): the pseudo
-                // flag alone left the underlying database in delete mode
-                // while androidx transacted with WAL semantics in mind —
-                // a fidelity break implicated in the workdb corruption
-                // investigation. Failure (mid-transaction) is non-fatal:
-                // the pragma simply applies at the next quiet point on
-                // Android too, so defer silently.
-                if on != 0 {
+                // Apply the journal mode for real (cont.806) — but ONLY
+                // when the receiver is a live SQLiteDatabase. The same
+                // name is a SQLiteOpenHelper configuration method, and
+                // helper receivers reach this arm too (the match is not
+                // class-gated): conn_of on a helper EAGERLY opens the
+                // database file, so a helper that had not opened yet
+                // (SQLiteAssetHelper's copy-decision window) suddenly
+                // "existed" — the asset copy was skipped wholesale and
+                // every query hit a schema-less empty file
+                // (mhworlddatabase's "no such table: language"). The
+                // helper flag is honored at open time instead (see the
+                // getWritableDatabase open path).
+                let is_db_obj = crate::jdk::class_of(vm, V::Ref(this))
+                    == "Landroid/database/sqlite/SQLiteDatabase;";
+                if on != 0 && is_db_obj {
                     if let Ok(db) = conn_of(vm, this) {
                         let _ = db.borrow().conn.pragma_update(None, "journal_mode", "wal");
                     }
@@ -2714,8 +2728,12 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "disableWriteAheadLogging" => {
             if this != 0 {
                 pseudo_set(vm, this, P_DB_WAL, V::I32(0));
-                if let Ok(db) = conn_of(vm, this) {
-                    let _ = db.borrow().conn.pragma_update(None, "journal_mode", "delete");
+                let is_db_obj = crate::jdk::class_of(vm, V::Ref(this))
+                    == "Landroid/database/sqlite/SQLiteDatabase;";
+                if is_db_obj {
+                    if let Ok(db) = conn_of(vm, this) {
+                        let _ = db.borrow().conn.pragma_update(None, "journal_mode", "delete");
+                    }
                 }
             }
             Some(None)

@@ -793,7 +793,7 @@ com.gaika.bilketa	probed-evidence-marker-backfill
 com.games.boardgames.aeonsend	probed-evidence-marker-backfill
 com.garyodernichts.downgrader	probed-evidence-marker-backfill
 com.gasperpintar.smokingtracker	probed-evidence-marker-backfill
-com.gatheringhallstudios.mhworlddatabase	probed-evidence-marker-backfill
+com.gatheringhallstudios.mhworlddatabase COUNTED-510 asset-db-copy-fixed wal-helper-eager-open-lane
 com.gbeatty.arxiv	probed-evidence-marker-backfill
 com.geauxweather.app	probed-evidence-marker-backfill
 com.geekorum.ttrss.free	probed-evidence-marker-backfill
@@ -801,7 +801,7 @@ com.georgernstgraf.polishedrecognition	probed-evidence-marker-backfill
 com.geovnn.vapetools	probed-evidence-marker-backfill
 com.germainz.identiconizer	probed-evidence-marker-backfill
 com.ghostsq.commander	probed-evidence-marker-backfill
-com.ghstudios.android.mhgendatabase	probed-evidence-marker-backfill
+com.ghstudios.android.mhgendatabase negative application-oncreate-npe null-receiver-f$a-post-fk-swapcursor-fixes
 com.giacomomensio.ricevapp	probed-evidence-marker-backfill
 com.gianlu.dnshero	probed-evidence-marker-backfill
 com.gimranov.zandy.app	probed-evidence-marker-backfill
