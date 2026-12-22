@@ -68982,3 +68982,42 @@ attrs — the (II)V branch writes width/height only from constructor ARGS,
 so a merged chain passing literal zeros would produce exactly this
 defect — check RecyclerView$q.<init> disassembly for which super sig it
 invokes.
+
+## cont.10024 — zero-frame lane: ROOT CAUSE LOCALIZED — row lp is a host-placeholder ViewGroup$LayoutParams with zero dims; attrs never reach lp creation
+
+METHDBG generateLayoutParams trace (2,009 invokes in one boot):
+
+1. RecyclerView.generateLayoutParams fires exactly 2,003 times (once per
+   row) — but ALWAYS the `generateLayoutParams(LayoutParams)` COPY
+   overload, receiving an already-built plain `Landroid/view/ViewGroup$LayoutParams`
+   host object. The copy ctor faithfully copies the source's width/height
+   — which are ZERO because the placeholder never parsed attrs. Hence
+   exact-zero specs → zero measured dims → 0,0,0,0 layouts → nc=2003.
+2. The attrs variant `generateLayoutParams(AttributeSet)` NEVER fires
+   for rows — so the host inflation path at view.rs:14978 never reaches
+   its dex call: the inflated row root must already carry P_LP (a
+   placeholder) when the check `P_LP.is_none()` runs, OR the row
+   inflation doesn't pass through that path at all.
+3. Adjacent evidence: the ViewPager's attrs-variant calls (2 per page)
+   all pass `a1=Ref(0)` — NULL AttributeSet — P_ATTRS is empty even when
+   the attrs variant does fire. Two sub-defects to fix, in order:
+   (a) row root views lose their XML AttributeSet before lp creation —
+   trace where P_ATTRS should be stored during host-driven inflation of
+   adapter rows (the view ctor arm at 8342 stores args[2] only when
+   non-null — check whether host inflation even constructs row views
+   through the attrs-carrying constructor, and whether the XML-pull
+   attrs object is what P_ATTRS should hold); (b) whatever assigns the
+   placeholder ViewGroup$LayoutParams to the row root before/during
+   inflation must either parse layout_width/height itself or defer to
+   the dex attrs-variant. Search the inflation/attach code for where a
+   plain LayoutParams gets constructed for an inflated root — the
+   placeholder probably comes from the generic child-attach lp synthesis
+   (grep for `new_instance.*LayoutParams` or host lp minting in the
+   attach/inflate paths). REAL AOSP FLOW for reference: inflate(parent,
+   false) calls `parent.generateLayoutParams(attrs)` with the ROW ROOT's
+   OWN XML attrs (non-null!) and setLayoutParams on the root BEFORE
+   returning — RecyclerView's override then constructs RecyclerView$q
+   via the ATTRS ctor chain, reaching framework MarginLayoutParams attr
+   parsing. Getting even one of (a)/(b) right should light up the whole
+   lane family (unicodepad, smartpack, keepass recents — all adapter-row
+   apps whose XML rows declare layout_width/height).
