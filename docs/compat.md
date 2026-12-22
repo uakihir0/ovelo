@@ -579,6 +579,7 @@ order, not chronological order.
 | Memento | 🟢 | 454 | full note pipeline — category creation (color picker applies chosen color avatar), category navigation, FAB speed-dial, rich-text note editor (B/I/U toolbar), note saved with correct date and listed — [evidence](docs/app-screenshots/app-memento-63d8f98ab.png) |
 | SMS Forward | 🟡 | 455 | redirection creation form renders with correct labels, both phone-number fields accept input accurately — [evidence](docs/app-screenshots/app-smsforward-7d9c8ad6c.png) ADD commit dead (likely SMS-permission lane) |
 | Board Game Clock | 🟡 | 456 | NEW GAME setup form (auto-incremented game name), CONFIRM triggers real validation dialog (round-time-vs-game-time constraint), navigation to player management — [evidence](docs/app-screenshots/app-boardgameclock-a15676a2f.png) Add-a-player expander dead |
+| Ship Captain and Crew | 🟡 | 457 | tap-to-enter, dice-face player-count selection, game screen with thematic ship/captain/crew/cargo icons, ROLL decrements roll counter 3->2 and surfaces RESET GAME — [evidence](docs/app-screenshots/app-shipcaptain-5c1c8492d.png) rolled dice fail to re-render after roll |
 ## Degraded host paths
 
 | Path | Status | Current note |
