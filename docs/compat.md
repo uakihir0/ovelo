@@ -573,6 +573,7 @@ order, not chronological order.
 | URLCheck | 🟢 | 448 | full URL-analysis pipeline — test link opens checker dialog, tracker detection ('- referral found'), HTTP security warning, APPLY strips exactly the ref=referrer param (URL re-renders .../?foo=bar#tag) and module flips green '- Cleared' — [evidence](docs/app-screenshots/app-urlcheck-0bd78d78e.png) |
 | Website Monitor | 🟢 | 449 | live HTTP monitoring — GitHub/blog 200-Success and error-site correctly distinguished 503-Service-Unavailable with today's Last Update; add-site form (name+URL) persists new entry to list — [evidence](docs/app-screenshots/app-websitemonitor-81d014015.png) |
 | API Flow | 🟢 | 450 | full HTTP-client pipeline — URL input, Send request fetches live: HTTP 200 / 32ms / 577B with real response headers (cloudflare, correct GMT date) — [evidence](docs/app-screenshots/app-apiflow-bcc4c6673.png) |
+| Öffi | 🟡 | 451 | region picker w/ transport-network logos, Deutsche Bahn selection persists, drawer navigation to Directions screen, correct no-location error path — [evidence](docs/app-screenshots/app-oeffi-ea7e5aab5.png) from/to input fields invisible (layout defect) |
 ## Degraded host paths
 
 | Path | Status | Current note |
