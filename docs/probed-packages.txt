@@ -2416,3 +2416,9 @@ com.LAPARCELA.nihonoari negative blank-minimal
 com.bosun.app negative blank-minimal
 com.bookorbit structural selfhosted-server-client renders-connect-form
 com.apps.adrcotfas.goodtime partial timer-face-renders compose-wedge-start-dead
+com.d4vram.pillmate COUNTED-511 compose-input-works dose-log-411to412
+app.local1st.files partial uniq-331 needs-check
+com.breakthebarriers.unbar partial uniq-362 needs-check
+com.catalin.css_px_converter negative blank-minimal
+com.chethan616.clearpdf negative blank-minimal
+com.cunibongames.recipath negative blank-minimal
