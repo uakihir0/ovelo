@@ -2496,3 +2496,9 @@ com.jackbarkerapps.openkeep dup-count236
 com.javimetallab.deadmanshot partial-count515 validation-fires
 com.jefftharris.passwdsafe needs-interaction-probe
 com.keycardpal.offline blank-minimal
+com.milelog partial-count516 compose mainwindow-input-works popup-sheet-input-lane
+com.kim.oraclemarie needs-interaction-probe splash-renders
+com.leftovers.app blank-minimal
+com.legbehindneck.wudict blank-minimal
+com.log28 needs-interaction-probe
+com.mcsnowflake.worktimer blank-minimal
