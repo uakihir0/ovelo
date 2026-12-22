@@ -69362,3 +69362,30 @@ the string WITHOUT format args initially — correct AOSP behavior — and
 never re-formats because the ConnectivityManager network-type query
 produces nothing. The real lane is network-info type reporting, not
 formatting. Ledger corrected.
+
+## cont.10038 — input-focus lane dissected to the SearchView-materialization defect
+
+The "typing doesn't reach the field" symptom across major apps
+(klingonassistant search, woheller69 url bar, tasks.org creation) has a
+concrete root for the appcompat-SearchView family at least: keydbg shows
+`scanroot edits=0 invis_edits=0` — the view tree contains ZERO edit
+nodes of any kind, and `grep SearchView` over the entire dump is 0 even
+AFTER the magnifier tap visually opens the search box. The appcompat
+action-view expansion never materializes the SearchView node into the
+tree — what renders is the collapsed menu-item presentation. So the
+defect is not in key dispatch (focused/first-edit fallback logic is
+correct) but upstream: action-view expansion inflation.
+
+Next step: trace the menu item tap → expandActionView path in the dex
+appcompat MenuItemImpl — the host menu lane probably lacks action-view
+inflation entirely (check what happens for actionViewClass items in the
+menu-builder lane). Apps affected: every legacy appcompat app whose
+primary input is a SearchView (klingonassistant, most F-Droid-era
+browsers/readers).
+
+Separately confirmed working input paths this window: compose text
+fields (cassettecat onboarding advance), webview fields (datranslator),
+legacy direct EditText (billthefarmer family). The failure is specific
+to action-view search expansion and some FAB-creation nav lanes
+(tasks.org FAB hit-test confirmed at logical 152,724,208,780 — taps at
+the exact center do not open creation; separate nav/fragment lane).
