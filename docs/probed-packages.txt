@@ -2486,3 +2486,9 @@ se.tube42.drum.android structural native-engine-gdx-freetype
 se.tube42.kidsmem.android structural native-engine-gdx-freetype
 studio.coldstream.artificial_koi structural native-engine-flutter
 xyz.deepdaikon.zoysii structural native-engine-flutter
+com.health.openscale partial-count514 compose measurement-input-works appbar-hittest-lane
+com.gpl.rpg.AndorsTrail negative custom-canvas-menu-not-rendering
+com.ichi2.anki negative crash-aioobe-oncreate
+com.heykay.snapkeymap negative structural-shizuku-adb
+com.igisw.openmoneybox blank-minimal
+com.hatsyrei.maidnative blank-minimal
