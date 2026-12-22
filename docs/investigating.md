@@ -68603,3 +68603,27 @@ use wrong keys. Lane affects launcher/app-manager family. Deferred:
 needs honest cross-package manifest modeling (per-package activity
 name+package pairs from each installed manifest). getActivityInfo also
 exists as TWO duplicate arms (20386, 23925) — shadowing risk when fixing.
+
+## cont.10012 — custom-canvas input lane expansion + KeePassDroid creation pipeline
+
+Custom-canvas game input lane confirmed in two more apps: tangram
+(menu+puzzle render perfectly — goal silhouette, 7-tan tray with count
+badges — but piece drags AND tap-select-tap-place both dead) and inkorb
+(tutorial overlay renders, advance arrow dead). Same family as
+Andor's Trail/nonocross: dex canvas views whose touch handling never
+fires despite correct coordinates. Family-level leverage: most
+remaining uncounted games share it.
+KeePassDroid counted 🟡519: creation pipeline verified end-to-end —
+valid 1235-byte KDBX written through the SAF document lane into shared
+storage (magic 03d9a29a correct), accurate prefs persistence. BUT the
+recents ListView never materializes rows (frame present 0,76,360,712,
+zero children) — the open/unlock cycle stays unverifiable. ListView
+adapter-row materialization lane: hamtrainer/legacy apps with working
+lists use other containers; plain ListView+adapter rows dropped
+silently is a candidate family lane (cf. PR#161 closed-unmerged
+"materialize adapter rows in bridged groups").
+mhgen database: Application.onCreate NPE persists post-FK/swapCursor/
+WAL fixes — "null receiver calling f$a.a" type-confusion lane (dex
+execution, deep). coordinatejoker: VIEW button still no-transition
+post-radix. wraithodysseus server-dependent, torchclient needs Mojang
+asset download.
