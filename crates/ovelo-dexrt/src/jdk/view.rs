@@ -115,6 +115,12 @@ const P_ACTIONMODE_STRIP: u32 = u32::MAX - 5092;
 /// computation — host-composed chrome (the floating toolbar strip) has
 /// no style chain but must still render stadium-shaped like truth.
 const P_CORNER_RADIUS: u32 = u32::MAX - 5093;
+/// Runtime-set GradientDrawable geometry: material FABs build an OVAL
+/// shape drawable in dex — without recording `setShape`/`setCornerRadius`
+/// the drawable paints with host-default geometry (the square-FAB defect,
+/// cont.10172). Values are the drawable's, not the view's.
+pub(crate) const P_DRAW_SHAPE: u32 = u32::MAX - 5496;
+pub(crate) const P_DRAW_CORNER: u32 = u32::MAX - 5497;
 /// Marker: fragment whose lifecycle the host already drove — the
 /// periodic dynamic-fragment scan must not re-fire it.
 const P_FRAG_HOST_DRIVEN: u32 = u32::MAX - 5014;
@@ -902,7 +908,17 @@ fn view_corner_radius(vm: &Vm, h: u32, desc: &str) -> i32 {
         return 0;
     }
     let fabdbg = crate::hotflags().fabdbg && desc.contains("FloatingActionButton");
-    let out = view_corner_radius_inner(vm, h, desc);
+    let mut out = view_corner_radius_inner(vm, h, desc);
+    // Newer material FABs compute their disc as a dex-side
+    // ShapeAppearanceModel on a MaterialShapeDrawable — no XML shape
+    // item and no setShape call reach the host, so every chain above
+    // comes back empty. The platform default for the FAB family IS the
+    // circle (cornerSize=50% in Widget.MaterialComponents.FAB): an
+    // unresolved chain means the default applies, not a rect
+    // (simpleaccounting rounded-square defect, cont.10172).
+    if out == 0 && desc.contains("FloatingActionButton") {
+        out = -1;
+    }
     if fabdbg {
         eprintln!("[fabdbg] h{h} {desc} corner_radius={out}");
     }
@@ -4661,6 +4677,23 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 }
                 if kind == Some(1) {
                     corner_rad = -1;
+                }
+            }
+        }
+        // Runtime-built shape drawables: material's FAB constructor
+        // creates a GradientDrawable and calls setShape(OVAL) in dex —
+        // no res id exists for the chain above. Read the recorded
+        // geometry off the drawable object itself.
+        if corner_rad == 0 {
+            if let Some(V::Ref(dh)) = pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
+                if dh != 0 {
+                    if let Some(V::I32(1)) = pseudo_get(vm, dh, P_DRAW_SHAPE) {
+                        corner_rad = -1;
+                    } else if let Some(V::I32(px)) = pseudo_get(vm, dh, P_DRAW_CORNER) {
+                        if px > 0 {
+                            corner_rad = px;
+                        }
+                    }
                 }
             }
         }

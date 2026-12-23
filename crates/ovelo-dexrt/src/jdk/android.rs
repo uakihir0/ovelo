@@ -28465,6 +28465,45 @@ fn graphics_call(
                     invalidate_drawable(vm, h)?;
                     Some(None)
                 }
+                // GradientDrawable geometry: material's FAB builds its
+                // disc as a runtime GradientDrawable + setShape(OVAL) —
+                // these were funnel-listed but never stored, so the
+                // drawable painted with host-default rect geometry and
+                // the FAB rendered rounded-square instead of circular
+                // (simpleaccounting, cont.10172).
+                "setShape" => {
+                    let shape = args.get(1).map(|a| i32v(*a)).unwrap_or(0);
+                    pseudo_set(vm, h, view::P_DRAW_SHAPE, V::I32(shape));
+                    Some(None)
+                }
+                "setCornerRadius" => {
+                    // (float) — accept F32 or raw bits in an I32 slot.
+                    let px = match args.get(1) {
+                        Some(V::F32(f)) => *f,
+                        Some(v) => f32::from_bits(i32v(*v) as u32),
+                        None => 0.0,
+                    };
+                    pseudo_set(vm, h, view::P_DRAW_CORNER, V::I32(px as i32));
+                    Some(None)
+                }
+                "setCornerRadii" => {
+                    // (float[8]) — uniform radii collapse to one value.
+                    let px = match args.get(1) {
+                        Some(V::Ref(ah)) if *ah != 0 => match vm.heap.get(*ah) {
+                            Some(Obj::Array { data, .. }) => data
+                                .first()
+                                .map(|v| match v {
+                                    V::F32(f) => *f,
+                                    other => f32::from_bits(i32v(*other) as u32),
+                                })
+                                .unwrap_or(0.0),
+                            _ => 0.0,
+                        },
+                        _ => 0.0,
+                    };
+                    pseudo_set(vm, h, view::P_DRAW_CORNER, V::I32(px as i32));
+                    Some(None)
+                }
                 _ => Some(None),
             }
         }

@@ -72032,3 +72032,26 @@ ancestor walk for dex-created children of themed parents.
 
 **Tests**: 3689+1 lib tests green (cnf_probe flake passes on rerun —
 leftover file state, unrelated).
+
+## cont.10172 — FAB shape: GradientDrawable geometry recording + platform-circle fallback
+
+**Lane**: simpleaccounting FAB renders rounded-square; oracle shows a
+circle. Investigation: the shapeAppearance chain resolves nothing for
+this appcompat-era theme (shapeAppearanceSmallComponent correctly
+unset — not a bug), and mtrace shows NO setShape/GradientDrawable
+calls — the newer material runtime builds the FAB disc as a dex-side
+ShapeAppearanceModel on MaterialShapeDrawable, invisible to the host.
+
+**Two fixes**:
+
+1. `setShape`/`setCornerRadius`/`setCornerRadii` were funnel-listed in
+   the drawable arm but had no implementation — silently dropped.
+   Now recorded as P_DRAW_SHAPE/P_DRAW_CORNER on the drawable; the
+   view corner chain reads them off P_BACKGROUND_DRAWABLE when no
+   res-id shape resolves (covers material-1.x GradientDrawable FABs).
+2. FAB family: unresolved shape chain → `-1` (circle). Not an
+   approximation: the platform default for Widget.MaterialComponents.FAB
+   IS cornerSize=50% — an empty resolution means the default applies.
+
+**Verified**: FAB now renders a clean circle with the white + glyph —
+matches oracle. 3690 tests green.
