@@ -17072,7 +17072,7 @@ impl Vm {
                                 // become visible in the trace.
                                 let argstr = if crate::hotflags().mtracea {
                                     let mut s = String::new();
-                                    for a in args.iter().skip(1).take(4) {
+                                    for a in args.iter().skip(1).take(8) {
                                         match a {
                                             V::I32(i) => s.push_str(&format!(" i{i}")),
                                             V::I64(i) => s.push_str(&format!(" j{i}")),

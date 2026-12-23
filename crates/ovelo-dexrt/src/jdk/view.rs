@@ -20860,7 +20860,16 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     // frame and Glide's SizeDeterminer waits on getWidth()>0.
     const EXACTLY: i32 = 1 << 30;
     const MODE_MASK: i32 = 0x3 << 30;
-    if (pw & MODE_MASK) != EXACTLY || (ph & MODE_MASK) != EXACTLY {
+    // AOSP truth: only FrameLayout (and subclasses like ScrollView)
+    // re-measures match_parent children after wrap resolution —
+    // LinearLayout re-measures only the cross axis (forceUniformWidth),
+    // RelativeLayout does neither. Applying the match re-measure to
+    // RelativeLayout inflated simpleaccounting's match-height December
+    // label circularly: measured huge → rect huge → parent wraps huge.
+    let match_remeasure_ok = vm.extends_named(&class_of(vm, V::Ref(this)), "FrameLayout")
+        || linear_v
+        || linear_h;
+    if match_remeasure_ok && ((pw & MODE_MASK) != EXACTLY || (ph & MODE_MASK) != EXACTLY) {
         let cw_in = self_w - pad_w;
         let ch_in = self_h - pad_h;
         if cw_in > 0 || ch_in > 0 {
@@ -20966,28 +20975,38 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                 let mv = marg("topMargin") + marg("bottomMargin");
                 let ws = if linear_h && weight > 0.0 {
                     EXACTLY | (pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF)
+                } else if lpw == -1 && linear_h {
+                    // Same AOSP truth on the horizontal main axis:
+                    // measureHorizontal never re-measures match-width
+                    // children against the accumulated parent width.
+                    EXACTLY | (pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF)
                 } else if lpw == -1 {
-                    EXACTLY
-                        | if linear_h {
-                            match_w
-                        } else {
-                            (cw_in - mh).max(0)
-                        }
+                    EXACTLY | (cw_in - mh).max(0)
                 } else {
                     child_measure_spec(pw, pad_w + mh, lpw)
                 };
                 let hs = if linear_v && weight > 0.0 {
                     EXACTLY | (pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF)
+                } else if lph == -1 && linear_v {
+                    // AOSP measureVertical has NO match-height re-measure
+                    // pass: match children keep their first-pass
+                    // measurement. Re-measuring each against the parent's
+                    // accumulated extent hands every row the full parent
+                    // height — the simpleaccounting ledger 800px-row
+                    // inflation (cont.10166). Only the cross axis (width)
+                    // is re-uniformed in AOSP (forceUniformWidth), so the
+                    // height spec preserves the first-pass measurement.
+                    EXACTLY | (pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF)
                 } else if lph == -1 {
-                    EXACTLY
-                        | if linear_v {
-                            match_h
-                        } else {
-                            (ch_in - mv).max(0)
-                        }
+                    EXACTLY | (ch_in - mv).max(0)
                 } else {
                     child_measure_spec(ph, pad_h + mv, lph)
                 };
+                if crate::hotflags().measdbg {
+                    let lpc = if lp_obj != 0 { class_of(vm, V::Ref(lp_obj)) } else { "none".to_string() };
+                    let rawh = lp_field(vm, lp_obj, "height");
+                    eprintln!("[measdbg] matchpass h{ch} {} spec={ws:#x},{hs:#x} lpw={lpw} lph={lph} weight={weight} match_h={match_h} match_w={match_w} ch_in={ch_in} nonmatch_h={nonmatch_h} lpc={lpc} rawh={rawh:?}", class_of(vm, c));
+                }
                 let _ = vm.call_virtual(ch, "measure", &[V::I32(ws), V::I32(hs)]);
             }
         }
@@ -22063,31 +22082,32 @@ fn relative_positions(vm: &mut Vm, this: u32, w: i32, h: i32) -> Vec<RelKid> {
             match (lead, trail) {
                 (Some(l), Some(t)) => Some((l, t)),
                 (Some(l), None) => {
-                    // match_parent anchored only on the leading edge fills
-                    // the rest of the parent's content box.
-                    if mp && extent >= 0 {
-                        Some((l, extent - ptrailing - mtrail))
+                    // AOSP layout uses MEASURED dimensions — a match_parent
+                    // child only fills the parent through the measure spec
+                    // (EXACTLY when the parent is exact), never by stretching
+                    // its frame at layout time (the removed mp-stretch
+                    // inflated simpleaccounting's match-height December label
+                    // to the whole parent and pushed layout_below siblings
+                    // past the parent's bottom edge, cont.10166).
+                    // AOSP measures the child under a width constraint
+                    // that already subtracts the leading-edge offset
+                    // (measureChildHorizontal caps at myWidth minus the
+                    // anchor position), so a wrap-measured child never
+                    // extends past the parent's trailing content edge.
+                    // The host's first pass measures wrap children
+                    // against the full parent width; clamping the
+                    // resolved edge reproduces the constraint — the
+                    // re-measure in relative_layout_fallback then lays
+                    // the text out within the squeezed bounds
+                    // (applicationsinfo rows: packageName measured at
+                    // the full 116 offer, positioned toRightOf the
+                    // 50px icon and overflowing 45px into the version
+                    // column).
+                    let t = l + size;
+                    if extent >= 0 {
+                        Some((l, t.min(extent - ptrailing - mtrail)))
                     } else {
-                        // AOSP measures the child under a width constraint
-                        // that already subtracts the leading-edge offset
-                        // (measureChildHorizontal caps at myWidth minus the
-                        // anchor position), so a wrap-measured child never
-                        // extends past the parent's trailing content edge.
-                        // The host's first pass measures wrap children
-                        // against the full parent width; clamping the
-                        // resolved edge reproduces the constraint — the
-                        // re-measure in relative_layout_fallback then lays
-                        // the text out within the squeezed bounds
-                        // (applicationsinfo rows: packageName measured at
-                        // the full 116 offer, positioned toRightOf the
-                        // 50px icon and overflowing 45px into the version
-                        // column).
-                        let t = l + size;
-                        if extent >= 0 {
-                            Some((l, t.min(extent - ptrailing - mtrail)))
-                        } else {
-                            Some((l, t))
-                        }
+                        Some((l, t))
                     }
                 }
                 (None, Some(t)) => {
@@ -22186,7 +22206,11 @@ fn relative_layout_fallback(vm: &mut Vm, this: u32, w: i32, h: i32) {
         // own `onLayout`/descendants see the squeezed bounds instead
         // of the unconstrained measurement.
         let (rw, rh) = (cr - cl, cb - ct);
-        if rw != k.w || rh != k.h {
+        // OVELO_NORELREMEASURE: diagnostic — the re-measure against
+        // rule-resolved rects is a host invention (AOSP measures only
+        // against the parent spec) and can collapse wrap subtrees into
+        // a zero fixed-point when the rect height resolves to 0.
+        if crate::dbg_value("OVELO_NORELREMEASURE").is_none() && (rw != k.w || rh != k.h) {
             const EXACTLY: i32 = 1 << 30;
             // Read the LIVE LayoutParams dims — `setLayoutParams`
             // mutations beat the XML attrs. Spec per axis: a changed

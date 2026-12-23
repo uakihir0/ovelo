@@ -71856,3 +71856,41 @@ totalScrollRange vs measured height), (3) pass-ordering — the AT_MOST-0
 result is simply the LAST write before layout reads frames. Next:
 register/instruction-level trace of the behavior method execution via
 mtracedump tooling, comparing input reads against outputs.
+
+## cont.10166 — adapter-row lane ROOTED: three AOSP truths, one circular collapse
+
+The simpleaccounting ledger zero-height collapse is fully root-caused —
+NOT the dex behavior, NOT invoke-range, NOT arithmetic. Three host-side
+deviations, each verified against AOSP source and the apksim oracle:
+
+1. **The behavior was never broken.** ScrollingViewBehavior measures the
+   scrolling content h953 with EXACTLY-724 (780-56) — correct inputs,
+   correct dex execution (mtrace arg capture: parentWidth EXACTLY-360,
+   parentHeight EXACTLY-780, used 0/0). invoke-virtual/range pin test
+   passes (receiver+3 ints at nonzero base). All dex-side hypotheses
+   exonerated.
+
+2. **LinearLayout match re-measure inflation.** Rows (TableLayout lp
+   height genuinely -1 match) were re-measured EXACTLY-800 each —
+   ovelo's generic match pass handed every row the parent's accumulated
+   height. AOSP measureVertical has NO match-height re-measure pass
+   (verified against android.googlesource LinearLayout.java: only
+   forceUniformWidth for the cross axis). Fixed: match children on a
+   linear's main axis preserve their first-pass measurement.
+
+3. **RelativeLayout match re-measure + mp-stretch positioning.** The
+   December label (match-height per the XML!) circularly inflated:
+   measured huge → rect huge → parent wraps huge. AOSP RelativeLayout
+   NEVER calls measureMatchParentChildren (grep count 0 in AOSP source;
+   FrameLayout has it, LinearLayout does not, RelativeLayout does not).
+   Gated the host re-measure pass to FrameLayout-family + linears. And
+   resolve_edges stretched match children into the parent's content box
+   at LAYOUT time — AOSP layout uses measured dimensions only; match
+   fills through the measure spec, never through frame stretching.
+   Removed. Oracle confirms: December sits at the top at content height
+   in real Android.
+
+Result: December at y=0 h=19, LedgerView at y=19 height ~980 visible,
+rows stack at 40px each, boot render matches the oracle structure
+closely. Diagnostic flags added: OVELO_NORELREMEASURE, matchpass
+measdbg logging. Tests 3690 green.
