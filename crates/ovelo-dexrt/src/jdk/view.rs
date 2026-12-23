@@ -5225,6 +5225,17 @@ fn dex_object_tint(vm: &Vm, v: V) -> Option<u32> {
                 || fc.contains("View") || fc.contains("Widget") {
                 continue;
             }
+            // Name matching misses widget classes whose names carry
+            // neither "View" nor "Widget" (FloatingActionButton,
+            // AppCompatImageButton, …): the vector drawable's callback
+            // references its owning FAB, the walk crossed in, and the
+            // FAB's background-tint ColorStateList won the scan — the
+            // white ic_add glyph was tinted to the FAB's own yellow and
+            // vanished (simpleaccounting, cont.10168). The type
+            // hierarchy is the truth here.
+            if vm.extends_named(&cd, "View") {
+                continue;
+            }
         }
         match vm.heap.get(h) {
             Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {

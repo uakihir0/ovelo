@@ -71919,3 +71919,20 @@ and whether the scroll happens in ovelo but not the oracle.
 ludo verification: menu+board preview perfect, NEW GAME navigates,
 player-setup screen renders (add-player row + Start Game). add-player
 tap produced no visible dialog/row — the dialog lane (separate).
+
+## cont.10168 — FAB tint lane rooted: dex-tint graph scan crossed into the owning view
+
+simpleaccounting FAB + invisible: the vector rendered fine (opaq 52/576)
+but tint_image applied ffffd740 — the FAB's own background yellow —
+making the white glyph yellow-on-yellow. Truth (apksim oracle): white +
+on yellow circle. Root cause: dex_object_tint BFS follows the vector
+drawable's callback reference back into the FloatingActionButton view
+and adopts the view's background-tint ColorStateList. The existing
+View-crossing guard was NAME-based ("View"/"Widget" substring) and
+FloatingActionButton contains neither. Fixed with the type hierarchy
+(vm.extends_named "View"). Verified: white + now renders (52 white px
+in fab region vs 0 before). Residual: FAB still rounded-square not
+circle — shapeAppearance chain misses because the app theme (appcompat-
+era, pre-shapeAppearance material) never binds shapeAppearanceSmall-
+Component; in old material versions the circle is not shape-appearance
+driven at all — separate lane. Tests 3690 green.
