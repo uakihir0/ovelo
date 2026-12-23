@@ -749,7 +749,7 @@ com.example.TTime	probed-evidence-marker-backfill
 com.example.barcodescanner	probed-evidence-marker-backfill
 com.example.booklistingapk	probed-evidence-marker-backfill
 com.example.dozenalclock	probed-evidence-marker-backfill
-com.example.dozencalc	probed-evidence-marker-backfill
+com.example.dozencalc counted-580
 com.example.forgottenumbrella.cardboardmuseum	probed-evidence-marker-backfill
 com.example.harisont.librery	probed-evidence-marker-backfill
 com.example.hochi.nextcompanion	probed-evidence-marker-backfill
