@@ -163,7 +163,7 @@ app.crescentcash.src	probed-evidence-marker-backfill
 app.fedilab.mobilizon	probed-evidence-marker-backfill
 app.fedilab.nitterizeme	probed-evidence-marker-backfill
 app.hexodus.ios partial counted-check-pending
-app.hkTransport negative keypad-toggle-still-dead reprobe-2026-12-23
+app.hkTransport partial renders-full keypad-toggle-no-open network-dep
 app.mcevoy.syncrecordapp	probed-evidence-marker-backfill
 app.motionui.android	probed-evidence-marker-backfill
 app.murinelauncher	probed-evidence-marker-backfill
@@ -2711,7 +2711,7 @@ com.rohitsuratekar.NCBSinfo negative renders-shuttle-schedule tap-no-navigation
 com.aerotoad.thud positive counted-508 webview-input spa-navigation-verified
 com.bookstash.app positive counted-509 webview-input navigation-verified
 com.dowardev.onespend positive counted-546 menu-entry-form-navigation-verified
-app.hkTransport negative renders-bus-routes keypad-toggle-no-response coordinate-precision-suspect
+app.hkTransport partial renders-full keypad-toggle-no-open network-dep
 com.al.countforme positive counted-510 webclick-start timer-fires
 com.debojitsantra.backlogtracker positive counted-511 selection-dynamic-content-verified
 com.StudyDesk.app positive counted-512 counter-increment-exact
