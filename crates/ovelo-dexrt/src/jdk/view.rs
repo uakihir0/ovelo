@@ -24594,7 +24594,7 @@ fn dispatch_touch_inner(
             // visibly clickable widgets such as FABs swallow the gesture.
         }
         if dbg {
-            eprintln!("[touchdbg] h{v} touchL-check pseudo={:?}", pseudo_get(vm, v, P_TOUCH_L));
+            eprintln!("[touchdbg] h{v} touchL-check pseudo={:?} clickL={:?}", pseudo_get(vm, v, P_TOUCH_L), pseudo_get(vm, v, P_LISTENER));
         }
         if let Some(V::Ref(l)) = pseudo_get(vm, v, P_TOUCH_L) {
             if l != 0 {

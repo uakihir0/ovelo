@@ -71034,3 +71034,21 @@ at all or pure-dex, and whether the dex-side ListenerInfo field write
 is visible to the hit-test's field read (dense-layout lane again? —
 the write may land in dense slots the pseudo-check never consults).
 This is a top-breadth interaction lane.
+
+## cont.10126 — listener registration INNOCENT; failure is in click dispatch
+
+Correction to cont.10125: instrumented touchL-check shows
+clickL=Some(Ref(1539)) on the simpleaccounting FAB — the click-listener
+pseudo mirror IS populated correctly. Registration is innocent. The
+failure is downstream: no performClick/onclick invoke ever fires. Two
+candidate paths: (a) in real Android View.onTouchEvent (dex) consumes
+the UP and calls performClick internally — if the dex onTouchEvent runs
+but its clickable check or performClick call misbehaves, the listener
+never fires and no host logging appears; (b) the host-side dispatch
+pipeline never reaches its own performClick fallback because the dex
+dispatchTouchEvent returns consumed=true. Next: trace performClick /
+onTouchEvent execution on h1109 during the tap (mtrace filter
+'performClick,onTouchEvent'). Also verify the debitum difference — its
+FAB click fired with host-visible performClick logging, meaning the
+host path CAN drive it; the divergence point discriminates the lanes.
+Instrumentation committed: touchL-check now logs clickL alongside.
