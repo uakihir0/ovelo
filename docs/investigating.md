@@ -72486,3 +72486,15 @@ left field tap (91,517), digits 4,2; right field tap (256,517), digits
 55/2/45 + new row). CAUTION: store persistence carries round state
 across probes — clear fields with ⌫ taps first if non-empty, and note
 the left field currently persists "12" from the tc6 probe.
+
+## cont.10191 — tichu keypad x-coords corrected; commit still unverified
+
+The keypad column x-centers are 53/128/203/310 for cols 1-4 — my tc7
+probe mistapped '8' as '9' (x=203 is NINE; eight is x=128) and the
+left-field digit taps missed entirely (field empty at commit time).
+Corrected reference for the next probe: to enter left=42 right=58 —
+left field (91,517), '4'=(53,647), '2'=(128,695); right field
+(256,517), '5'=(128,647), '8'=(128,572); OK=(330,695). Input mechanism
+itself is confirmed working (digits register and accumulate, OK
+grey→blue transitions with validity). Also observed: backspace x3 on
+the left field DID clear the persisted "12" — field-level editing works.
