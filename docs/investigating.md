@@ -70414,3 +70414,17 @@ empty state renders correctly underneath. Popup-window measure/layout
 lane: popup content never receives real frames. This is the same
 family as the earlier phantom-popup work but now with correct input
 semantics — the windows are real, their measurement is collapsed.
+
+## cont.10096 — popup rescue-measure never engages for debitum speed-dial roots
+
+Instrumentation: with OVELO_POPDBG=1 the rescue-measure sweep produces
+ZERO output for the debitum FAB speed-dial item roots — the rescue
+branch (lib.rs ~11560, gated on P_POPUP_ROOT nonzero + unframed/layout_req)
+is never entered even though the items appear in view_roots with 0x0
+frames. wm.addView roots ARE tagged self-referential P_POPUP_ROOT at
+view.rs:9385, so either (a) the sweep iteration root set does not
+include these late-added roots, (b) the tagging path differs for this
+library's add mechanism (leinardi-style speed-dial adds each action
+view as its own window), or (c) P_POPUP_OWNER_ACT is spuriously
+present marking them dialog roots. Next step: log the sweep's root
+iteration list vs view_roots to discriminate (a) from (b/c).
