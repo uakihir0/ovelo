@@ -109,7 +109,7 @@ info.schnatterer.nusic partial renders
 com.webmini.app webview-wrapper welcome-overlap
 de.k3b.android.calef COUNTED-488
 eu.imouto.hupl upload-service-dependent renders-list
-com.github.siggel.coordinatejoker partial form-renders view-tap-no-output
+com.github.siggel.coordinatejoker partial full-form-render view-tap-no-nav
 io.github.marietetbc.littlepainter broken-render
 agrigolo.chubbyclick partial tap-tempo-renders tap-hits-but-bpm-unchanged
 de.spahr.ausgaben content-collapse new-booking-tap-dead
@@ -2360,7 +2360,7 @@ com.sidhant.mistycube negative blank-white-window rubiks-game-gl-lane
 org.glucosio.android negative no-window
 com.skj.money.swield.expense.tracker.foss negative blank-or-no-window
 cat.mvmike.minimalcalendarwidget negative widget-only structural
-com.github.siggel.coordinatejoker retest-post-radix layout-fixed-form-renders view-button-no-transition partial
+com.github.siggel.coordinatejoker partial full-form-render view-tap-no-nav
 org.runnerup.free retest-post-radix torn-render-persists lane-confirmed
 de.spahr.ausgaben retest-post-radix content-collapse-persists new-booking-still-dead
 org.billthefarmer.print retest help-render-only unchanged print-core-unverifiable
@@ -2528,7 +2528,7 @@ com.thomaspeoples.wraithodysseus negative server-dependent demo-link-tap-dead
 com.torchclient.game negative mojang-asset-download-dependent menu-renders
 com.xmission.trevin.android.tangram partial pieces-render custom-canvas-input-lane
 com.wian.inkorb negative custom-canvas-input-lane tutorial-overlay-renders arrow-tap-dead
-com.spisoft.quicknote partial note-list-renders create-btn-no-nav
+com.spisoft.quicknote partial renders-full-empty-state create-note-tap-navigates-backarrow text-input-unverified
 com.tjEnterprises.phase10Counter negative blank
 com.vishnuraghav.EnRecipes blank
 com.xmission.trevin.android.notes negative blank-title-only
