@@ -2269,7 +2269,7 @@ space.subread.dictionary saf-import-dependent help-renders
 io.github.xtratter.appshelf COUNTED-495 enumeration-2156-panel-navigation
 de.dosse.clock31 no-window
 de.sorunome.unifiednlp.trains no-window
-com.igormaznitsa.piratedice spinner-renders unchecked
+com.igormaznitsa.piratedice partial compass-renders tap-no-needle-move custom-canvas-input-lane
 io.gitlab.pycpim.marxist blank
 com.orpheusdroid.sqliteviewer blank-empty
 com.oneimpossiblethingatatime.minimalprimitives partial maze-renders
@@ -2303,7 +2303,7 @@ ru.ra66it.updaterforspotify spotify-dependent
 me.lucky.clipeus clipboard-system-dependent
 io.github.pic38.veilleuse full-render light-control-unverifiable-flash-hardware-mode
 it.danieleverducci.lunatracker vertical-measurement-collapse-1px-rows lane-cont9999
-com.degeder.yam positive counted-550 metronome-running-beat-highlight-verified
+com.degeder.yam partial capacitor-renders webview-forward-but-no-state input-fidelity-lane
 com.deva.knot blank-gray
 com.git.amarradi.palatschinkencounter counted-558
 ch.bailu.aat menu-renders-fully gps-sensor-dependent
@@ -2497,7 +2497,7 @@ com.javimetallab.deadmanshot partial renders
 com.jefftharris.passwdsafe needs-interaction-probe
 com.keycardpal.offline blank-minimal
 com.milelog counted-516
-com.kim.oraclemarie needs-interaction-probe splash-renders
+com.kim.oraclemarie partial renders-beautiful interaction-unverified
 com.leftovers.app blank-minimal
 com.legbehindneck.wudict blank-minimal
 com.log28 needs-interaction-probe
@@ -2722,7 +2722,7 @@ com.geauxweather.app negative structural-location-dependent layout-renders
 com.gurkenwerfer.calyx positive counted-515 react-controlled-input-fill validation-chain
 com.fm619.paperphoneplus positive counted-516 i18n-switch-verified server-dependent-core
 ca.vaults.randomlydie positive counted-541 roll-verified math-exact
-com.degeder.yam negative renders-metronome icon-only-play-unverifiable
+com.degeder.yam partial capacitor-renders webview-forward-but-no-state input-fidelity-lane
 app.hexodus.ios positive counted-517 canvas-game-live-timer input-unverified
 ca.leradar.app positive counted-518 live-network-content navigation-unverified
 com.flasskamp.subz positive counted-548 e2e-add-subscription-aggregation-verified
