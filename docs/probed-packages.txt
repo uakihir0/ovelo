@@ -2721,7 +2721,7 @@ com.bombfork.opensecretsanta positive counted-514 html5-validation-verified web-
 com.geauxweather.app negative structural-location-dependent layout-renders
 com.gurkenwerfer.calyx positive counted-515 react-controlled-input-fill validation-chain
 com.fm619.paperphoneplus positive counted-516 i18n-switch-verified server-dependent-core
-ca.vaults.randomlydie negative tap-to-roll-no-response delegated-handler-suspect
+ca.vaults.randomlydie positive counted-541 roll-verified math-exact
 com.degeder.yam negative renders-metronome icon-only-play-unverifiable
 app.hexodus.ios positive counted-517 canvas-game-live-timer input-unverified
 ca.leradar.app positive counted-518 live-network-content navigation-unverified
