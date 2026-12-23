@@ -71382,3 +71382,28 @@ child measurements first — cheapest. ALSO: h773's OWN measured height —
 if IT is full-height (the old bug family), subtraction yields ~0 — that
 would tie this lane directly back to the appbar sizing. Verify what
 height h773 measures in the same pass.
+
+## cont.10143 — ORACLE CORRECTION: boot-state zero-height rows are CORRECT; insertion is the true lane
+
+apksim ground truth at boot: empty ledger — NO data rows — just appbar
+(title+3 icons), December header, static Day/Reference/Credit/Debit/
+Balance header row, FAB. ovelo's boot render now matches closely:
+appbar+title, header row, December, FAB all render. Row zero-height at
+boot is CORRECT AOSP behavior — the rows are empty templates. The days
+of zero-height investigation were chasing a non-bug for the boot state
+(though two REAL deviations fell out: the TableLayout-subclass
+orientation fix and the linear used-space fix — both landed, tests
+green). REMAINING visible boot defects vs oracle: (1) December sits
+mid-screen in ovelo vs directly under the appbar in truth; (2) FAB is
+rounded-square without the + vector icon (vector lane); (3) appbar
+title black vs white, chart/overflow icons overlapping; (4) row layout
+positions still suspect. TRUE LANE confirmed unchanged: insertion —
+post-FAB-tap screenshot byte-identical (9598) and NO LedgerRow
+constructors fire after the tap (sat5 evidence) — the insertion never
+constructs the row even though the click listener chain was proven to
+fire deep into app logic. NEXT: trace the insertion chain from the FAB
+listener — where does it die before `new LedgerRow`? Candidates: a
+field read returning null/wrong (month/table state), an exception
+swallowed in the chain, or the DB/write path failing silently. Use
+MTRACE on the app's insertion methods (obfuscated names from the
+listener chain in cont.10128) with receiver filtering.
