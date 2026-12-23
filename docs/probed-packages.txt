@@ -2565,7 +2565,7 @@ cz.vitskalicky.lepsirozvrh negative blank
 fr.ubordeaux.math.paridroid negative blank
 in.caffeinelabs.cassettecat negative music-library-dependent onboarding-renders
 de.nulide.shiftcal negative welcome-renders start-exploring-blank-calendar reprobe-2026-12-23
-com.xvzan.simplemoneytracker negative realm-structural all-transactions-empty form-never-opens
+com.xvzan.simplemoneytracker partial renders-empty newtransaction-tap-toolbar-changes-no-form
 dev.barakah.app counted-523-yellow navigation-verified arabic-shaping-correct surah-list-never-materializes
 dev.kyu.karasu negative blank
 gift.dhamma.noapp.droid negative blank
@@ -2637,7 +2637,7 @@ org.bitbatzen.wlanscanner negative blank-persists structural-wifi
 im.vector.app negative blank-white heavy-matrix-sdk
 com.developerfromjokela.motioneyeclient marginal correct-empty-state-no-devices server-dependent
 cz.vitskalicky.lepsirozvrh negative blank-persists-post-lpfix
-com.xvzan.simplemoneytracker marginal appbar-renders-empty-list new-transaction-nav-incomplete
+com.xvzan.simplemoneytracker partial renders-empty newtransaction-tap-toolbar-changes-no-form
 io.github.jtrv.quickword negative banner-renders-but-content-collapse
 de.dbauer.expensetracker negative blank-persists-post-lpfix
 in.caffeinelabs.cassettecat marginal onboarding-renders+compose-input-advances-pages media-library-dependent
