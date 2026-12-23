@@ -18605,17 +18605,20 @@ fn child_measure_spec(spec: i32, padding: i32, child_dim: i32) -> i32 {
     let size = if size < 0 { 0 } else { size };
     let (mode, out) = match spec & MODE_MASK {
         m if m == EXACTLY => match child_dim {
-            d if d > 0 => (EXACTLY, d),
-            // LinearLayout uses 0dp together with layout_weight. The
-            // generic child-spec rules must not measure that as a real
-            // zero-sized view before the weight distribution pass.
-            0 => (AT_MOST, size),
+            // AOSP: any non-negative child dimension (including 0dp —
+            // a literal zero unless the parent re-measures it, as
+            // LinearLayout's weight pass does in dex) is EXACTLY that
+            // dimension. Measuring 0dp as AT_MOST-full inflated
+            // zero-sized indicator views to the whole offer and
+            // cascaded up through wrap_content parents — the
+            // bottom-navigation full-height collapse family.
+            d if d >= 0 => (EXACTLY, d),
             -2 => (AT_MOST, size), // WRAP_CONTENT
             _ => (EXACTLY, size),  // MATCH_PARENT (-1) / unspecified
         },
         m if m == AT_MOST => match child_dim {
-            d if d > 0 => (EXACTLY, d),
-            0 | -2 => (AT_MOST, size),
+            d if d >= 0 => (EXACTLY, d),
+            -2 => (AT_MOST, size),
             // MATCH_PARENT under AT_MOST: AOSP answers AT_MOST and lets
             // the parent's second-pass re-measure exact the child at the
             // resolved size — LinearLayout/FrameLayout implement that

@@ -4713,7 +4713,7 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "moveTo" | "rMoveTo" => {
             if crate::hotflags().pathdbg {
-                eprintln!("[pathdbg] {name} h={h} cls={}", vm.dbg_class_of(h));
+                eprintln!("[pathdbg] {name} h={h} xy=({},{})", flt(arg(args, 1)), flt(arg(args, 2)));
             }
             with_path(vm, h, |cmds| {
                 let (x, y) = if name.starts_with('r') {
