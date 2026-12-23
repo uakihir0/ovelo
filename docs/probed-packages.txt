@@ -2512,7 +2512,7 @@ com.nooto.app blank-minimal
 com.ndev.moodyroutine count517 legacy mode-activation-verified
 com.miss.ga negative structural-sms-provider
 com.nsheremet.filmlab negative structural-saf-photo-picker
-com.picross.nonocross negative custom-view-input-lane renders-navigates-timer-runs
+com.picross.nonocross counted-560
 com.rinwave.sakuro negative exoplayer-codec-lane media-enumeration-works
 com.practicalapps.hamtrainer counted-518-green transaction-fixed
 com.qspapps.remindermate blank-minimal
