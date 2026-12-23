@@ -69950,3 +69950,14 @@ bottom nav but route-keypad toggle does not open (network-dep, ledgered).
 shiftcal re-probe: welcome screen renders, START EXPLORING navigates but lands
 blank (the known measurement/rendering lane — BottomNav eats full height).
 unicodepad re-probe: boot-blank, compose LazyColumn content lane.
+
+cont.10077 (2026-12-23): count push 565-579 via partial re-probe mining.
+Hupl 565, Simple TextPad 566, Wishday 567, Lembra 568, x2vx 569, LocalSend
+Kotlin 570, WebSDR 571, RegEventos 572, CrossWords xw4 573, Currency 574,
+Shelf 575, My Notes 576, Diceware 577, Compass 578, Bahn-Vorhersage 579.
+Key insight: the unprobed pool is structurally exhausted (only 2 non-structural
+unprobed remain) but re-probing "renders" partials with current input-script
+primitives yields steady counts — many were lane-tagged from older weaker
+probes. Store scan (normalized tab/space) confirms 2390 store / 2624 probed /
+only 20 unprobed. Remaining growth: interaction-verifying the ~39 lane-free
+partials + runtime lane fixes.
