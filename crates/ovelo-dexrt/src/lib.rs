@@ -11558,6 +11558,10 @@ impl Vm {
             // its own viewport. P_POPUP_OWNER_ACT is the dialog tag.
             let is_dialog_root =
                 jdk::pseudo_get(self, r, jdk::view::P_POPUP_OWNER_ACT).is_some();
+            if crate::dbg_flag("OVELO_POPDBG") {
+                let tag = jdk::pseudo_get(self, r, jdk::view::P_POPUP_ROOT);
+                eprintln!("[popdbg] sweep root h{r} popup_tag={tag:?} dialog={is_dialog_root}");
+            }
             if !is_dialog_root
                 && matches!(jdk::pseudo_get(self, r, jdk::view::P_POPUP_ROOT), Some(V::Ref(o)) if o != 0)
             {

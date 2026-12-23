@@ -9375,6 +9375,9 @@ pub(crate) fn call(
         // the view joins view_roots so the frame pump measures/draws it,
         // tagged with the manager's owner for popup bookkeeping.
         "addView" if class == "Landroid/view/WindowManager;" => {
+            if crate::hotflags().popdbg {
+                eprintln!("[popdbg] wm.addView arm fired");
+            }
             if let Some(&V::Ref(ch)) = args.get(1) {
                 if ch != 0 {
                     if !vm.view_roots.contains(&ch) {

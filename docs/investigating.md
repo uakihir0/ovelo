@@ -70428,3 +70428,23 @@ library's add mechanism (leinardi-style speed-dial adds each action
 view as its own window), or (c) P_POPUP_OWNER_ACT is spuriously
 present marking them dialog roots. Next step: log the sweep's root
 iteration list vs view_roots to discriminate (a) from (b/c).
+
+## cont.10097 — debitum "popup" roots are detached fragment MENU items, not windows
+
+Discriminating probe (instrumented build, cont.10096 hypotheses):
+wm.addView host arm NEVER fires for debitum (0 hits) and every sweep
+root carries popup_tag=None — the speed-dial-window theory is WRONG.
+The extra roots are ActionMenuItemView "Create Person" items (menu
+resource 0x7f0a0144) materialized as DETACHED roots when the FAB tap
+navigates into the EditTransaction destination — fragment-menu
+materialization produces menu item views outside any window tree, all
+0x0-framed. The actual open lane is therefore fragment-materialization:
+the EditTransaction dialog fragment's own content tree never attaches
+to the window (the what/how of fragment view attachment post-
+navigate), and menu items materialize as root debris. Reverts: the
+popdbg instrumentation added for this probe is debug-only (no behavior
+change) and can stay.
+
+State of the @null family fix: nav inflation complete, empty state
+correct, navigation responds (back arrows appear), dialog-fragment
+content rendering is the remaining blocker.
