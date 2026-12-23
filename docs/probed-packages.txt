@@ -1,9 +1,9 @@
 # probed packages ledger (pkg<TAB>verdict<TAB>date) — append every probe here for dedupe
 com.darkempire78.opencalculator positive counted-552 live-eval-correct input-pipeline-works
-com.razielo.boutscoring	blank	2026-12-22
+com.razielo.boutscoring partial renders
 de.deftk.openww.android	loading-stuck	2026-12-22
 org.runnerup.free	torn-render	2026-12-22
-com.arcom.life_rpg	blank	2026-12-22
+com.arcom.life_rpg blank flutter-surfaceview
 itkach.aard2	fallback-activity	2026-12-22
 org.ddosolitary.okcagent	no-window	2026-12-22
 org.billthefarmer.notes	counted-484-partial	2026-12-22
@@ -13,7 +13,7 @@ org.billthefarmer.tuner	mic-input-untestable	2026-12-22
 org.billthefarmer.gridle	ambiguous-drag-test	2026-12-22
 org.billthefarmer.solver	deferred	2026-12-22
 org.billthefarmer.editor	counted-485-green	2026-12-22
-org.billthefarmer.shorty	form-fill-create-unverified	2026-12-22
+org.billthefarmer.shorty blank nowindow
 org.billthefarmer.print	help-render-only	2026-12-22
 org.billthefarmer.diary	body-not-editable	2026-12-22
 org.secuso.privacyfriendly2048	DUPLICATE-of-185	2026-12-22
@@ -38,13 +38,13 @@ com.meshkachoutility	bluetooth-dependent	2026-12-22
 org.esupportail.esupnfctagdroid	webview-nullref-lane	2026-12-22
 com.fairytrick.fairymahjong	no-window	2026-12-22
 com.sadellie.unitto	nav-death-calculator-input-works	2026-12-22
-com.njerahouse.tafsiri	blank	2026-12-22
+com.njerahouse.tafsiri blank flutter-surfaceview
 io.github.barqallayl.burkan	blank	2026-12-22
 de.saschahlusiak.freebloks	gl-blank	2026-12-22
 kaba.yucata.envoy	account-required	2026-12-22
 de.hampager.dapnetmobile	account-required	2026-12-22
 com.tserumula.dbcleanerforwhatsapp negative-state-only-correct reprobe-2026-12-23
-uk.co.busydoingnothing.anagrams	blank	2026-12-22
+uk.co.busydoingnothing.anagrams partial gamelayout-renders custom-canvas
 net.asceai.meritous	blank	2026-12-22
 de.phrogg.bg2banglejs	blank	2026-12-22
 com.github.mwiest.voclet	DUPLICATE-of-397	2026-12-22
@@ -70,7 +70,7 @@ com.marktka.calculatorYou	compose-keypad-reversal	2026-12-22
 com.vecturagames.android.app.passwordmaster	empty-dark	2026-12-22
 com.mmazzarolo.breathly	blank-reactnative	2026-12-22
 com.prayer_times	blank	2026-12-22
-org.nhcham.hamfisted	blank	2026-12-22
+org.nhcham.hamfisted partial renders
 com.omiyawaki.osrswiki	home-fetch-fails	2026-12-22
 com.nicolasbrailo.vlcfreemote	server-dependent	2026-12-22
 ro.ciubex.dscautorename	settings-only-filewatcher	2026-12-22
@@ -87,37 +87,37 @@ eu.jonahbauer.qed.fdroid	blank-content-titlebar-only	2026-12-22
 swimminsparrow.ricordamelo	boots-green-split-ui-no-clear-interaction	2026-12-22
 ooo.akito.webmon	boots-list-ui-partial-layout-corruption	2026-12-22
 com.autismprime.fall	settings-ui-complete-accelerometer-dependent	2026-12-22
-ch.logixisland.anuto	marginal map+appbar-render tower-menu-opens-with-actions wave-start-unverified
+ch.logixisland.anuto partial map-renders tutorial-overlay tap-dead
 com.serwylo.babyphone	fake-call-ui-live-timer-core-mic-dependent	2026-12-22
 org.secuso.privacyfriendlysudoku	menu-carousel-generation-service-runs-persistence-suspect	2026-12-22
 v4lpt.vpt.pwg	duplicate-of-count-164-password-generator	2026-12-22
 com.afollestad.nocknock	grey-blank	2026-12-22
-io.github.dlbeswick.kreuungching blank-countable-no webview-audio-setup-lane input-perfect-but-async-setup-pends
-com.frabon.rememberthedate blank
+io.github.dlbeswick.kreuungching partial renders
+com.frabon.rememberthedate partial list-renders
 barilyuk.batterytemperature layout-corrupt no-temp-value
-net.programmierecke.radiodroid2 blank
-de.dotwee.micropinner blank
+net.programmierecke.radiodroid2 partial tabs-render station-list-empty
+de.dotwee.micropinner partial renders
 duress.ultimate anti-tamper-error
-xyz.crucitti.friendalert blank
+xyz.crucitti.friendalert partial renders
 com.alexcantini.blockstv fake-game-static-png-wrapper no-input-api-in-dex
-com.jstephan.yarc partial calculator-renders input-unverified reprobe-2026-12-23
+com.jstephan.yarc partial calculator-renders keypad-hit-display-unchanged
 com.saha.batchuninstaller no-window
 com.saiga.find.messagefinder sms-provider-dependent
 io.github.smailzhu.ibeacontasker bluetooth-dependent
 eu.ryuu.screeps account-dependent-login-form-renders
-info.schnatterer.nusic blank
+info.schnatterer.nusic partial renders
 com.webmini.app webview-wrapper welcome-overlap
 de.k3b.android.calef COUNTED-488
 eu.imouto.hupl upload-service-dependent renders-list
-com.github.siggel.coordinatejoker layout-corrupt
+com.github.siggel.coordinatejoker partial form-renders view-tap-no-output
 io.github.marietetbc.littlepainter broken-render
-agrigolo.chubbyclick blank
+agrigolo.chubbyclick partial tap-tempo-renders tap-hits-but-bpm-unchanged
 de.spahr.ausgaben content-collapse new-booking-tap-dead
 io.github.domi04151309.home device-dependent
 br.com.gualandi.dailypill counted-554
 com.kolloware.hypezigapp broken-sparse
 nl.eventinfra.wifisetup wifi-hardware-dependent
-com.srkovnar.mediadatefixlegacy blank
+com.srkovnar.mediadatefixlegacy partial list-renders
 com.github.samotari.paynoway splash-only crypto-hardware
 com.binaryunit.aodled aod-hardware-dependent
 de.storchp.fdroidbuildstatus COUNTED-489
@@ -129,7 +129,7 @@ com.rama.tui unchecked
 com.mikifus.padland unchecked
 opencontacts.open.com.opencontacts contacts-dependent
 io.gitlab.danielrparks.vibrato dnd-system-dependent
-com.wordtracer.app unverified forward-pipeline-fires-full-gesture page-ignores-synthesized-touch inside-page-fidelity-lane
+com.wordtracer.app negative istrusted-gated hard-boundary
 com.wordgame.nian blank
 com.nbossard.packlist renders-empty-state fab-missing
 de.westnordost.luftlinie unchecked
@@ -235,7 +235,7 @@ ca.mudar.fairphone.peaceofmind	probed-evidence-marker-backfill
 ca.ramzan.delist	probed-evidence-marker-backfill
 ca.ramzan.virtuosity	probed-evidence-marker-backfill
 ca.rmen.android.frenchcalendar	probed-evidence-marker-backfill
-ca.rmen.android.poetassistant	probed-evidence-marker-backfill
+ca.rmen.android.poetassistant partial main-ui-renders-tabs search-field-no-results
 ca.rmen.android.scrumchatter	probed-evidence-marker-backfill
 ca.rmen.nounours	probed-evidence-marker-backfill
 ca.toadlybroodle.minimalist	probed-evidence-marker-backfill
@@ -728,7 +728,7 @@ com.dtsykunov.pause	probed-evidence-marker-backfill
 com.dumberkit.calculator	probed-evidence-marker-backfill
 com.easwareapps.baria	probed-evidence-marker-backfill
 com.easwareapps.g2l	probed-evidence-marker-backfill
-com.easwareapps.quoter	probed-evidence-marker-backfill
+com.easwareapps.quoter blank
 com.easwareapps.transparentwidget	probed-evidence-marker-backfill
 com.easyfitness	probed-evidence-marker-backfill
 com.ebaschiera.triplecamel	probed-evidence-marker-backfill
@@ -873,7 +873,7 @@ com.harshalbhatia.whatsopen	probed-evidence-marker-backfill
 com.headi.app	probed-evidence-marker-backfill
 com.hebrewcal	probed-evidence-marker-backfill
 com.heimdall.app	probed-evidence-marker-backfill
-com.helddertierwelt.mentalmath	probed-evidence-marker-backfill
+com.helddertierwelt.mentalmath partial setup-screen-renders start-tap-no-nav
 com.hello.randomname	probed-evidence-marker-backfill
 com.helloworld3003.livewallpaperdinogame	probed-evidence-marker-backfill
 com.hifnawy.caffeinate	probed-evidence-marker-backfill
@@ -1150,7 +1150,7 @@ com.swim.abrechnung	probed-evidence-marker-backfill
 com.synsound.app	probed-evidence-marker-backfill
 com.szchoiceway.aios.bridge	probed-evidence-marker-backfill
 com.tachibana.downloader	probed-evidence-marker-backfill
-com.tacticmaster	probed-evidence-marker-backfill
+com.tacticmaster partial chess-shell-renders board-not-drawn
 com.tananaev.calculator	probed-evidence-marker-backfill
 com.tananaev.logcat	probed-evidence-marker-backfill
 com.tananaev.passportreader	probed-evidence-marker-backfill
@@ -1563,7 +1563,7 @@ free.rm.skytube.legacy.oss	probed-evidence-marker-backfill
 free.rm.skytube.oss	probed-evidence-marker-backfill
 freemap.hikar	probed-evidence-marker-backfill
 friimaind.piholedroid	probed-evidence-marker-backfill
-gal.sli.digalnet	probed-evidence-marker-backfill
+gal.sli.digalnet partial dict-ui-renders search-blank
 gal.sli.singal	probed-evidence-marker-backfill
 gallery.memories	probed-evidence-marker-backfill
 git.gay.gloocannon.forgetmenot	probed-evidence-marker-backfill
@@ -1636,7 +1636,7 @@ io.github.jqssun.maceditor	probed-evidence-marker-backfill
 io.github.keco216.clockwork	probed-evidence-marker-backfill
 io.github.kennethchoinfosec.haven	probed-evidence-marker-backfill
 io.github.leonidius20.recorder.lite	probed-evidence-marker-backfill
-io.github.lufte.lona unverified puzzle-renders tap-no-effect reprobe-2026-12-23
+io.github.lufte.lona partial memory-game-renders tile-tap-no-flip
 io.github.lunchwine.spacetraderclassic	probed-evidence-marker-backfill
 io.github.lydavid.musicsearch	probed-evidence-marker-backfill
 io.github.muntashirakon.Music	probed-evidence-marker-backfill
@@ -1881,7 +1881,7 @@ org.elijaxapps.androidxmrigminer	probed-evidence-marker-backfill
 org.epstudios.morbidmeter	probed-evidence-marker-backfill
 org.equeim.tremotesf	probed-evidence-marker-backfill
 org.eukalyptus.liquidrechner	probed-evidence-marker-backfill
-org.example.rosary unverified renders-perfectly beads-present tap-no-effect reprobe-2026-12-23
+org.example.rosary partial scripture-renders tap-ambiguous
 org.exarhteam.iitc_mobile	probed-evidence-marker-backfill
 org.fairscan.app	probed-evidence-marker-backfill
 org.fcitx.fcitx5.android.plugin.clipboard_filter	probed-evidence-marker-backfill
@@ -2227,7 +2227,7 @@ net.stargw.fok empty-list appkiller
 it.danieleverducci.lunatracker compose-text-input-works ok-click-dead-compose-wedge
 hu.vmiklos.plees_tracker sparse-broken titlebar-only
 com.absinthe.libchecker no-window-coldboot
-org.isoron.uhabits orm-unblocked mainscreen-sparse-layout-broken tap-dead
+org.isoron.uhabits partial list-renders-rows-missing compose
 org.girino.frac.android.foss COUNTED-491 mandelbrot-compute-renders custom-view-input-lane-zoom-dead
 io.gitlab.meckez.concertdiary blank
 top.donmor.tiddloid license-dialog-renders layout-overlap core-needs-wiki-files
@@ -2272,7 +2272,7 @@ de.sorunome.unifiednlp.trains no-window
 com.igormaznitsa.piratedice spinner-renders unchecked
 io.gitlab.pycpim.marxist blank
 com.orpheusdroid.sqliteviewer blank-empty
-com.oneimpossiblethingatatime.minimalprimitives COUNTED-508-yellow menu-to-slant-board-renders cell-interaction-unverified
+com.oneimpossiblethingatatime.minimalprimitives partial maze-renders
 org.gateshipone.odyssey unchecked
 de.toshsoft.tsvnc vnc-server-dependent
 eu.opencloud.android account-dependent
@@ -2308,29 +2308,29 @@ com.deva.knot blank-gray
 com.git.amarradi.palatschinkencounter renders-beautifully count-increment-input-unreachable persistence-confirmed
 ch.bailu.aat menu-renders-fully gps-sensor-dependent
 app.matrixrain rain-animation-renders red-channel-fidelity-caveat
-com.faltenreich.diaguard partial statistics-render dark-on-dark reprobe-2026-12-23
+com.faltenreich.diaguard partial stats-screen-renders fab-navigates-newentry-form-broken
 com.simonimal.minimalcurconv COUNTED-499 live-conversion-usd100-eur25 radix-revert-restoration
-com.lembra.app partial fab-navigates-newcard text-input-works layout-overlap save-below-fold
+com.lembra.app partial fab-navigates-newcard text-input-works layout-overlap
 net.diffengine.romandigitalclock negative blank-screen
 com.jeffliu.balancetheball negative accelerometer-dependent
-com.mkulesh.onpc partial renders-well receiver-hardware-dependent
-com.jvillalba.apod.md partial actionbar-only body-empty-network
-com.craigd.lmsmaterial.app partial settings-render server-dependent-lyrion
+com.mkulesh.onpc partial renders server-dep
+com.jvillalba.apod.md partial apod-fetch-renders
+com.craigd.lmsmaterial.app partial splash-renders server-dep
 com.dosse.clock31 negative exit-after-oncreate-no-window
 com.martinmimigames.tinymusicplayer negative exit-after-oncreate-no-window
-com.indieweb.indigenous partial correct-onboarding-ux account-dependent
+com.indieweb.indigenous negative account-required server-dep
 io.gresse.hugo.anecdote negative boot-stall-after-onpostcreate-fragment-never-completes
 io.github.ebraminio.bouncy inconclusive solid-color-canvas-only
-com.stypox.mastercom_workbook partial login-form-renders account-dependent-school
+com.stypox.mastercom_workbook partial renders
 io.bmaupin.pitchpipe partial instrument-icons-clipped-left-edge layout-corruption-lane
 dev.sjaramillo.nemi partial beautiful-render healthconnect-dependent correct-first-run
-io.github.xtratter.cathunt partial landscape-game-renders-animates custom-view-input-unverified
+io.github.xtratter.cathunt partial landscape-game-renders-animates custom-canvas-input-dead
 com.tunerly partial play-tap-icon-state-change audio-unverifiable
 org.schabi.kiba COUNTED-500 led-matrix-color-mixing slider-tap-state-change
-org.andstatus.app partial onboarding-renders exits-after-get-started-transition
+org.andstatus.app blank nowindow
 org.amoradi.syncopoli partial first-run-renders rsync-server-dependent
 uk.org.boddie.android.weatherforecast negative blank-window
-me.testcase.ognarviewer partial ar-render gps-camera-dependent
+me.testcase.ognarviewer negative gps-dependent structural
 xyz.apiote.bimba.czwek negative black-screen-pink-strip
 org.sensorkraken partial navigation-works sensor-enumeration-empty-no-host-sensors
 net.stargw.applist COUNTED-501 live-packagemanager-enumeration menu-mode-switch-verified
@@ -2345,14 +2345,14 @@ v4lpt.vpt.i018.vpc duplicate-of-count-466-volume-percent-calculator
 m.co.rh.id.a_news_provider negative stuck-on-splash
 eu.quelltext.mundraub negative stuck-loading-all-plants-persists reprobe-2026-12-23
 io.github.mouse233.localsendkotlin partial ui-bind-address-correct no-actual-host-listener server-bind-lane-followup
-ru.natsuru.websdr COUNTED-503-yellow usb-mode-passband-recompute-exact audio-streaming-unverified
+ru.natsuru.websdr partial tuner-ui-renders settings-tap-wrong-target
 org.gnosco.share2archivetoday negative no-window share-target-structural
 io.github.wandomium.viewcarousel negative library-demo-layout-broken
 com.julij.arsovreme positive counted-543 live-data-tab-verified
 com.stealthcotper.networktools partial renders-ip-prefilled ping-no-output icmp-unsupported
 info.altimeter.variometer negative no-window sensor-dependent
-com.streamplayer.app partial play-to-connecting-state-machine stream-never-connects network-or-dead-url
-org.eehouse.android.xw4 partial game-creation-works building-game-summary-stuck board-never-opens
+com.streamplayer.app partial main-ui-renders stream-server-dep
+org.eehouse.android.xw4 partial game-list-renders epoch-date-bug tap-no-nav
 dev.pocketfoundry negative xz-decoder-fails wraps-linux-factorio-binary structural
 com.astrostrike.game negative godot-engine-init-fails native-gl-lane
 com.librespan negative matrix-client-no-content needs-account-login structural
@@ -2365,15 +2365,15 @@ org.runnerup.free retest-post-radix torn-render-persists lane-confirmed
 de.spahr.ausgaben retest-post-radix content-collapse-persists new-booking-still-dead
 org.billthefarmer.print retest help-render-only unchanged print-core-unverifiable
 io.github.gsantner.memetastic COUNTED-505 meme-editor-full-pipeline caption-renders-live
-net.pejici.easydice partial renders-reset-roll-buttons dice-selection-ui-missing
+net.pejici.easydice partial dice-ui-renders viewpager-tap-dead
 com.subtitlescreen negative renders-help-ui overlay-service-dependent structural
 me.lucky.vibe negative checkbox-layout-overlap telephony-dependent structural
-org.ebur.debitum partial bottom-bar-renders plus-tap-no-dialog
+org.ebur.debitum partial bottomnav-renders content-blank
 com.starapps.tools.tnefextractor negative no-window
 org.gnu.itsmoroto.cifrasoletras negative minimal-content low-uniq
 org.studip.unofficial_app negative minimal-content university-login-dependent
 jwtc.android.chess COUNTED-506 full-chess-pipeline e4-engine-replies-h5
-net.stuckless.wishday partial quick-add-bottomsheet-opens compose-form-input-unverified
+net.stuckless.wishday partial onboarding-form-renders
 com.xenris.liquidwarsos COUNTED-507-yellow engine-completes-matches mid-game-render-unverified
 nl.marcel.peakping negative renders-beautifully gps-dependent structural
 com.samarthdesai.repeatme negative blank
@@ -2398,14 +2398,14 @@ com.tacticmaster partial db-count-correct-229475 chessboard-not-rendering custom
 gal.sli.digalnet partial low-uniq-boot needs-retest
 net.foucry.pilldroid partial shell-renders no-text-content
 com.helddertierwelt.mentalmath partial settings-render start-tap-no-transition
-at.techbee.jtx partial journal-list-renders entries-persist compose-wedge-drilldown-dead
+at.techbee.jtx partial journals-list-renders compose-tap-dead
 app.brix negative blank-minimal
 app.justyo.android.floss negative blank-minimal
 ardash.doodledudette negative blank-minimal
 be.chvp.nanoledger negative blank-minimal
 com.apps.adrcotfas.goodtime counted-556
 com.blockbasti.justanotherworkouttimer negative blank-minimal
-com.bookorbit partial uniq-177 needs-interaction-check
+com.bookorbit negative server-url-required structural
 S.N.A.K.E negative blank-minimal
 ace.software.pocketsense negative blank-minimal
 app.palimpsest negative blank-minimal
@@ -2423,7 +2423,7 @@ com.catalin.css_px_converter negative blank-minimal
 com.chethan616.clearpdf negative blank-minimal
 com.cunibongames.recipath negative blank-minimal
 com.dailybeat.app COUNTED-513 compose-onboarding-completes main-dashboard-renders
-com.denser.june partial changelog-sheet-renders done-tap-dead compose-sheet-lane
+com.denser.june partial changelog-sheet done-tap-dead
 com.churan.shizako structural shizuku-device-owner-family welcome-renders
 com.davidshewitt.admincontrol structural device-admin-family
 com.documentsui.shortcut structural documentsui-shortcut
@@ -2486,17 +2486,17 @@ se.tube42.drum.android structural native-engine-gdx-freetype
 se.tube42.kidsmem.android structural native-engine-gdx-freetype
 studio.coldstream.artificial_koi structural native-engine-flutter
 xyz.deepdaikon.zoysii structural native-engine-flutter
-com.health.openscale partial-count514 compose measurement-input-works appbar-hittest-lane
+com.health.openscale partial overview-renders-correct-date compose-tap-dead
 com.gpl.rpg.AndorsTrail partial splash+menu-render-perfectly newgame-tap-no-effect reprobe-2026-12-23
 com.ichi2.anki partial mainscreen-renders collection-empty-state error-report-banner add-tap-no-effect reprobe-2026-12-23
 com.heykay.snapkeymap negative structural-shizuku-adb
 com.igisw.openmoneybox blank-minimal
 com.hatsyrei.maidnative blank-minimal
 com.jackbarkerapps.openkeep negative boot-blank reprobe-2026-12-23
-com.javimetallab.deadmanshot partial-count515 validation-fires
+com.javimetallab.deadmanshot partial main-ui-renders tap-dead
 com.jefftharris.passwdsafe needs-interaction-probe
 com.keycardpal.offline blank-minimal
-com.milelog partial-count516 compose mainwindow-input-works popup-sheet-input-lane
+com.milelog counted-516
 com.kim.oraclemarie needs-interaction-probe splash-renders
 com.leftovers.app blank-minimal
 com.legbehindneck.wudict blank-minimal
@@ -2526,11 +2526,11 @@ com.rogeriodocarmo.morse negative minimal-render
 com.aefyr.sai.fdroid negative minimal-render
 com.thomaspeoples.wraithodysseus negative server-dependent demo-link-tap-dead
 com.torchclient.game negative mojang-asset-download-dependent menu-renders
-com.xmission.trevin.android.tangram unverified menu-to-puzzle-renders pieces-visible drag-dead reprobe-2026-12-23
+com.xmission.trevin.android.tangram partial pieces-render custom-canvas-input-lane
 com.wian.inkorb negative custom-canvas-input-lane tutorial-overlay-renders arrow-tap-dead
-com.spisoft.quicknote partial empty-state-renders create-note-tap-no-effect reprobe-2026-12-23
+com.spisoft.quicknote partial note-list-renders create-btn-no-nav
 com.tjEnterprises.phase10Counter negative blank
-com.vishnuraghav.EnRecipes negative blank
+com.vishnuraghav.EnRecipes blank
 com.xmission.trevin.android.notes negative blank-title-only
 com.vectorlogic.blackjackcounter counted-520-green count-pad-pipeline-exact owner-drawn-canvas-input-works
 com.sidhant.sikka counted-521-green amount-accumulation-exact qr-live-update
@@ -2558,7 +2558,7 @@ de.behla.daylight negative blank
 com.yinmik.waterquality negative blank
 fr.ibdjournal.app partial pinpad-renders pin-entry-partial reprobe-2026-12-23
 dev.safi.largetext positive counted-553 full-e2e-type-display-verified
-es.aropero.regeventos partial renders-form-empty-state reprobe-2026-12-23
+es.aropero.regeventos partial date-correct empty-list
 de.uni_potsdam.hpi.openmensa negative network-spinner-never-completes
 io.davidar.fabularium negative game-file-dependent tabs-render-empty
 cz.vitskalicky.lepsirozvrh negative blank
@@ -2574,7 +2574,7 @@ io.coinos.fdroid negative server-login-structural welcome-renders
 de.dbauer.expensetracker negative blank
 com.wordhunter.pocket negative black-screen-dead
 dev.kicker.hometiles negative structural-homescreen-widget onboarding-steps-1to4-navigate-verified
-dev.melodify.uranophilelab partial skeleton-renders content-never-populates see-all-tap-dead server-dependent
+dev.melodify.uranophilelab partial skeleton-renders server-dependent
 dev.engender.app negative native-libsqlcipher-structural
 fr.ubordeaux.math.paridroid negative native-pari-segv-structural
 de.nulide.shiftcal negative content-collapse-lane decline-dismisses consent-main-renders-as-bare-color-blocks-no-text
@@ -2597,7 +2597,7 @@ name.boyle.chris.sgtpuzzles negative no-window-visible
 io.github.dergenaue.brownianparticles negative livewallpaper-structural
 jl.musicalnotes negative blank
 io.github.jtrv.quickword negative dictionary-download-dependent
-io.github.mgdx.potable partial onboarding-renders network-data-dependent
+io.github.mgdx.potable partial onboarding-renders
 name.boyle.chris.sgtpuzzles negative native-libpuzzles-structural activity-finishes-immediately
 io.github.anka1981.weckmich counted-527-green alarm-arm-verified weekday-select-live-date-math
 io.loopstring.readme negative blank
@@ -2614,7 +2614,7 @@ io.github.melastore.shelf partial onboarding-step5 storage-permission-flow
 nz.diaswarm.ayni negative blank
 com.ubergeek42.WeechatAndroid negative blank weechat-relay-dependent
 io.github.artcraftandroid.pdfcraft negative dev-scaffold-tapme-noop
-de.rampro.activitydiary partial drawer-opens add-activity-navigation-dead
+de.rampro.activitydiary partial main-ui-renders menu-overlay-dup-artifact
 org.totschnig.myexpenses negative blank-white
 fr.smarquis.sleeptimer negative scaffold-tapme
 com.runnerup negative no-window
