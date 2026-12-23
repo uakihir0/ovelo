@@ -2614,7 +2614,7 @@ io.github.melastore.shelf partial onboarding-renders
 nz.diaswarm.ayni negative blank
 com.ubergeek42.WeechatAndroid negative blank weechat-relay-dependent
 io.github.artcraftandroid.pdfcraft negative dev-scaffold-tapme-noop
-de.rampro.activitydiary partial main-ui-renders menu-overlay-dup-artifact
+de.rampro.activitydiary partial renders-full pencil-tap-navigates-form-broken layout-overlap
 org.totschnig.myexpenses negative blank-white
 fr.smarquis.sleeptimer negative scaffold-tapme
 com.runnerup negative no-window
