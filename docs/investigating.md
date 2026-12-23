@@ -71473,3 +71473,22 @@ small patch to the mtrace facility).
 Status: insertion pipeline proven working end-to-end (cont.10144);
 boot render near-oracle; two runtime fixes landed this window
 (orientation c661c01a7, linear used-space 4ceb8862b); count 586.
+
+## cont.10147 — hypothesis (a) dead too: no huge child measurements
+
+Widened msrdbg filter (TextView/ImageButton/ImageView added — committed
+as diagnostic): probe shows NO measurements over 56px height among any
+logged views — the appbar children all measure small. totalScrollRange
+being huge from mismeasured children is DEAD. Remaining candidates for
+the behavior's AT_MOST-0: (b) heightUsed argument accumulation in the
+coordinator behavior loop; (c) totalScrollRange computed from correct
+heights but the APPBAR ITSELF being counted wrongly (e.g. dex reads
+measured height before/after the small measurement, or reads a stale
+huge value from an early pass — the AT_MOST-0 measurement happens in an
+EARLY pass before the appbar's correct measurement lands, and the bad
+result is what the final layout uses because PASS ORDERING puts the
+behavior measure last); (d) the measurement cache keying — the correct
+UNSPECIFIED measurement exists but the layout uses the AT_MOST-0 one.
+NEXT probe needs ARGUMENT/RETURN logging in mtrace (small patch: log
+int args for traced methods) — trace getTotalScrollRange's return and
+the heightUsed arg directly. That ends the guessing.

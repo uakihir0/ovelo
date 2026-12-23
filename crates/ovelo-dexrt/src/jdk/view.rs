@@ -12490,6 +12490,7 @@ pub(crate) fn call(
                     || c.contains("BottomNavigation")
                     || c.contains("RelativeLayout") || c.contains("ScrollView") || c.contains("TableLayout")
                     || c.contains("TableRow") || c.contains("LedgerView") || c.contains("LedgerRow")
+                    || c.contains("TextView") || c.contains("ImageButton") || c.contains("ImageView")
             };
             if msr_cls {
                 let caller = vm
