@@ -312,6 +312,7 @@ order, not chronological order.
 | OpenKeychain | 🟡 | 189 | The intermittent fastadapter startup crash is closed by correct SparseArray key ordering and bitwise-complement `indexOfKey` semantics (0/6 crashes in verification). No dependable key-management UI/data-flow milestone is recorded yet. |
 | Simple File Explorer | 🟢 | 190 | Browses the real virtual filesystem: root listing (AnkiDroid/DCIM/Documents...), tapping Documents navigates in (path bar updates, real files listed: keepass.kdbx/notes.txt/PDFs), statfs footer "Available 2.37GB / Capacity 131.54GB". Filesystem lane fully verified. Evidence: docs/app-screenshots/app-simplefileexplorer-docs-7805d0b46.png |
 | Simple TextPad | 🟡 | 191 | Editor opens and typed text replaces the placeholder ("hellofile") — core editing input verified. Back-navigation never leaves the editor and no save dialog appears — persistence unverified. Evidence: docs/app-screenshots/app-textpad-edit-2b9e5f076.png |
+| Wishday | 🟡 | 567 | Renders accurate date header + empty state; Quick add opens bottom-sheet form with text input working; honest caveat: focus does not retarget across fields (all keystrokes land in first field). Evidence: docs/app-screenshots/app-wishday-f2dfcb048.png |
 | Palatschinkencounter | 🟢 | 192 | + button increments the pancake count live (4 -> 6 over two taps) and the count persists across cold boots with last-counted date stamp. Evidence: docs/app-screenshots/app-palatschinken-increment-d91a1d4ca.png |
 | Meine Gleitzeit | 🟢 | 193 | Full work-time calculation: 6 fields typed (start 08:00, end 17:00, pause 30min, target 08:00), validation fires correctly for missing fields ("Bitte fehlende Zeiten eingeben"), then Berechnen computes "Erzielte Zeit: 8std 30min" — arithmetic exactly correct (9h - 30min). Evidence: docs/app-screenshots/app-gleitzeit-calc-4617cfe91.png |
 | VocableTrainer | 🟡 | 194 | Beta info dialog dismisses via GET ME OUTTA HERE, main menu renders (RESUME/START/EDIT/EXPORT/IMPORT), START NEW SESSION navigates to Lists/Settings screen. No vocab lists exist on fresh boot so the practice loop is unreachable without deeper setup. Evidence: docs/app-screenshots/app-vocabletrainer-menu-e88f7a827.png |
@@ -726,6 +727,7 @@ much new work they imply.
 | Padland | 🟡 | 564 | Document list renders + Create pad form (document type field, paste-from-clipboard); navigation works; pad sync is server-dependent. Evidence: docs/app-screenshots/app-padland-5c190d858.png |
 | Hupl | 🟡 | 565 | Uploader list renders with persisted data (x0.at, last-used timestamp); ADD UPLOADER navigates to New Uploader form. Evidence: docs/app-screenshots/app-hupl-ba0f7014b.png |
 | Simple TextPad | 🟢 | 566 | Editor renders and text input works end-to-end (typed text lands in document). Evidence: docs/app-screenshots/app-textpad-642edcd4b.png |
+| Wishday | 🟡 | 567 | Renders accurate date header + empty state; Quick add opens bottom-sheet form with text input working; honest caveat: focus does not retarget across fields (all keystrokes land in first field). Evidence: docs/app-screenshots/app-wishday-f2dfcb048.png |
 
 ## Methodology
 
