@@ -70696,3 +70696,31 @@ NavArgument instances carry isDefaultValuePresent by reading the dex
 field after inflation. Also unexplained: the flaky onCreate NPE
 sometimes absent pre-fix — there is a real ordering race in static
 fragment inflation vs lifecycle worth nailing separately.
+
+## cont.10108 — nav-args chain: remaining hypotheses ranked; regression sanity green
+
+Regression sanity after the bundle-boxing core change: kanaquiz and
+dicewarepasswordgenerator surfaces unchanged (non-blank, content-
+rich). drinkable/micropinner NOT rescued by the fragment fix — their
+lanes are different (micropinner content-collapse, drinkable separate).
+
+The isDefaultValuePresent paradox, evidence summary:
+- getValue resolution VERIFIED working (tadbg: raw+hit resolve)
+- parse logic should yield defaultValue + IntType (fields must read
+  correctly — a type-0 misread would throw "unsupported argument type"
+  during inflation and no arguments would exist, contradicting the
+  verify error that names presetType)
+- yet ZERO putInt host calls at navigate time (unconditional logging)
+Ranked remaining hypotheses:
+1. The generic-bridge dispatch of NavType.put(Bundle,String,Object)
+   mis-handles the unboxing bridge in dex — the put never reaches
+   putInt (silent misdispatch or absorbed exception). TEST: log
+   exceptions absorbed inside call_virtual during navigate.
+2. NavArgument.Builder.build() copying loses isDefaultValuePresent/
+   defaultValue — dex-internal, would indicate instance-field copy
+   semantic gaps in ovelo's object initialization (Kotlin data-class-
+   style copying is field writes — should work).
+3. The arguments surviving into _arguments are from a DIFFERENT
+   inflation pass (graph inflated twice — once successfully for
+   structure, once with defaults lost) — the destination's argument
+   map may hold first-pass objects.
