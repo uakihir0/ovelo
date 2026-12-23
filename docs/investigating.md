@@ -70202,3 +70202,36 @@ fully renders+navigates, sensorkraken/lunatracker/debitum structured.
 - Vector icons still missing everywhere (cont.10085 lane).
 - boot-blank family (cuppa/phase10/micropinner) is NOT measurement —
   still blank after the fix; z-order/rendering lane stands as diagnosed.
+
+## cont.10088 — post-0dp-fix Wikipedia anatomy: ConstraintLayout lane isolated
+
+With the 0dp fix in, Wikipedia's main-window structure (dumpview):
+- ConstraintLayout root 360x780 correct
+- BottomNavigationMenuView now measures CORRECTLY (360x70, items 72x70 —
+  matches truth ~160px@density2 scaled) — the 0dp fix works through the
+  material item chain even inside Wikipedia
+- BUT main_nav_tab_container FrameLayout = full-height 780 (should be a
+  bottom strip ~104px) and NavTabLayout fills it, so the nav row renders
+  at the TOP of the window (y~115 capture) instead of bottom-anchored
+- CoordinatorLayout fragment_main_coordinator still 0x0, ViewPager2 360x0
+
+**Hypothesis fork** (next investigation entry point):
+(a) androidx ConstraintLayout's dex onMeasure constraint-solving never
+    executes (measure dispatch falls through to generic host measure),
+    so children keep raw lp behavior — match_parent-ish fills — and
+    constraint positioning never happens; or
+(b) the solver runs but produces wrong specs because inputs it reads
+    (lp constraint fields, dimensions) are broken.
+
+Cheap discriminator: trace whether ConstraintLayout.onMeasure /
+ConstraintLayout$Measurer runs in dex during a Wikipedia measure pass,
+or instrument the measure dispatch for class androidx/constraintlayout.
+Note ConstraintLayout positions children in onLayout from solver output —
+nav-at-top is consistent with solver never running (default top-left
+layout). This lane gates every modern ConstraintLayout app.
+
+**HashDroid visibility anomaly** (separate small lane): window content
+renders inside a floating-panel-sized region (36,225-324,555) instead of
+full-screen, and a ScrollView host sits vis=8 with zeroed children while
+a second copy of the form renders — tab/multi-pane visibility confusion.
+Input pipeline confirmed alive (typed text lands in EditText).
