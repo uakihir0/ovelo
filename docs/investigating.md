@@ -71821,3 +71821,23 @@ separate real defect in text_height_floor or multiline estimation
 content-floor — one may misfire at UNSPECIFIED). THIS is now the most
 concrete defect lead: trace one EditText child's measurement inputs
 under the UNSPECIFIED pass and find which heuristic inflates it.
+
+## cont.10164 — synthesis: everything converges back on the behavior AT_MOST-0 origin
+
+Full-circle synthesis: clipping explains why zero-height containers
+hide children; the zero height originates from the circular collapse
+(parent accumulates zero-height children because they were measured
+under AT_MOST-0); AT_MOST-0 originates ONLY from the behavior pass;
+behavior inputs are all verified correct; therefore the divergence is
+in the dex computation or argument passing of that one method. The
+invoke-virtual/range unit test is THE decisive experiment — it was
+demoted on structural reading but never empirically verified, and the
+structural reading can't rule out register-indexing edge cases (e.g.
+the range base register when count includes receiver+3 ints in high
+registers v4+ as in the actual bytecode — the existing pin test uses
+base v5 with static only, and the real call uses invoke-virtual/range
+at base v4 with the receiver). AUTHOR THE TEST FIRST next window:
+receiver+3 int args at base v4 through invoke-virtual/range, mirroring
+invoke_static_range_passes_contiguous_args. If it passes, the fall
+-back is the register-level execution trace of b.a (cont.10153).
+Window state: all pushed through 1632682c5 + this; tests green.
