@@ -12484,6 +12484,7 @@ pub(crate) fn call(
                 c.contains("TabLayout") || c.contains("CoordinatorLayout") || c.contains("AppBarLayout")
                     || c.contains("Toolbar") || c.contains("ActionMenu") || c.contains("OverflowMenu")
                     || c.contains("ConstraintLayout") || c.contains("TextInput") || c.contains("NestedScroll")
+                    || c.contains("BottomNavigation")
             };
             if msr_cls {
                 eprintln!(
@@ -12962,7 +12963,23 @@ pub(crate) fn call(
             if crate::hotflags().superdbg {
                 eprintln!("[superdbg] view-arm-reached class={class} this=h{this}");
             }
-            if class == VIEW {
+            // The leaf-vs-group choice must key on the RECEIVER, not the
+            // invoke-super method-ref owner: ART resolves invoke-super by
+            // walking the caller's superclass chain, so for any
+            // ViewGroup-derived receiver the first implementation above a
+            // chain-escaping caller is a group-measuring one (FrameLayout
+            // et al) — View's leaf default is never the correct target.
+            // dex2jar/R8 emit the ref owner as whatever the compile-time
+            // android.jar resolved (often View itself even for
+            // FrameLayout subclasses); keying on that owner skips child
+            // measurement entirely and the container adopts the full
+            // AT_MOST offer — the Wikipedia bottom-nav full-height
+            // collapse (cont.10091).
+            let receiver_is_group = {
+                let rc = class_of(vm, V::Ref(this));
+                vm.assignable_desc(&rc, "Landroid/view/ViewGroup;")
+            };
+            if class == VIEW && !receiver_is_group {
                 // AOSP View.onMeasure is a leaf default: it calls
                 // setMeasuredDimension(getDefaultSize(...)). In
                 // particular AT_MOST fills the offered size, unlike

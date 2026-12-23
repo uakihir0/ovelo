@@ -70322,3 +70322,34 @@ Entry point: capture what spec the BottomNavigationMenuView receives
 inside NavTabLayout in Wikipedia vs shiftcal (msrdbg class filter
 needs BottomNavigation adding), and check whether NavTabLayout's dex
 FrameLayout.onMeasure resolveSize path differs between the two apps.
+
+## cont.10092 — invoke-super chain-escape onMeasure keyed on ref-owner — ROOT CAUSE FIXED
+
+The ConstraintLayout-cascade wrap-adoption failure decoded fully.
+BottomNavigationView.onMeasure (material dex) opens with
+`invoke-super -> Landroid/view/View;.onMeasure` in Wikipedia's material
+version — dex2jar-compile-time resolution emits View as the ref owner
+even though the receiver is a FrameLayout descendant. On real ART,
+invoke-super resolution walks the CALLER's superclass chain and lands
+on FrameLayout.onMeasure (measures children); the ref owner is
+irrelevant. ovelo's chain-escape fallback in the host `onMeasure` arm
+keyed the leaf-vs-group choice on the ref-owner NAME: class==View took
+the leaf default (setMeasuredDimension of the raw spec, no child
+measurement), so every material-version whose nav compiled to a
+View-targeted super ref measured its container at the full AT_MOST
+offer — 716px balloon, content crushed to zero. shiftcal's material
+version compiled the same call with NavigationBarView as ref owner,
+accidentally landing in group_measure_fallback — which is why the same
+chain measured correctly there.
+
+Fix: the leaf-vs-group choice now keys on the RECEIVER — any
+ViewGroup-derived receiver takes the group measure path regardless of
+ref owner; only genuine View-leaf receivers get the leaf default.
+Verified: Wikipedia NavTabLayout now measures 360x80 (was 360x716);
+shiftcal bottom nav renders correctly positioned at bottom with labels
+and indicator. Tests 3689+1 green.
+
+REMAINING in this family: ConstraintLayout solver POSITIONING output
+still degenerate in Wikipedia (nav measures right but frames at 0,0;
+CoordinatorLayout 0,0,0,0; ViewPager2 height 0) — the layout-pass
+readback lane from cont.10090 hypothesis (b) is next.
