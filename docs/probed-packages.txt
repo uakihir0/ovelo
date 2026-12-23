@@ -2596,7 +2596,7 @@ io.github.pastthepixels.freepaint negative no-window
 name.boyle.chris.sgtpuzzles negative no-window-visible
 io.github.dergenaue.brownianparticles negative livewallpaper-structural
 jl.musicalnotes negative blank
-io.github.jtrv.quickword negative dictionary-download-dependent
+io.github.jtrv.quickword counted-562
 io.github.mgdx.potable partial onboarding-renders
 name.boyle.chris.sgtpuzzles negative native-libpuzzles-structural activity-finishes-immediately
 io.github.anka1981.weckmich counted-527-green alarm-arm-verified weekday-select-live-date-math
@@ -2638,7 +2638,7 @@ im.vector.app negative blank-white heavy-matrix-sdk
 com.developerfromjokela.motioneyeclient marginal correct-empty-state-no-devices server-dependent
 cz.vitskalicky.lepsirozvrh negative blank-persists-post-lpfix
 com.xvzan.simplemoneytracker partial renders-empty newtransaction-tap-toolbar-changes-no-form
-io.github.jtrv.quickword negative banner-renders-but-content-collapse
+io.github.jtrv.quickword counted-562
 de.dbauer.expensetracker negative blank-persists-post-lpfix
 in.caffeinelabs.cassettecat partial onboarding-navigates-2pages compose-input-works media-dep-main
 io.davidar.fabularium marginal tabs-render correct-empty-state interactive-fiction-needs-games

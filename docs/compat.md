@@ -721,6 +721,7 @@ much new work they imply.
 | Chubby Click | 🟢 | 559 | Metronome BPM counter increments exactly: +10/+10/+1 taps raise BPM 0 -> 21 (correct arithmetic). Full render: BPM display, beats-per-bar control, tap-tempo pad, START button, bottom nav. Caveat: audio beat playback not verified. Evidence: docs/app-screenshots/app-chubbyclick-3eb4228fb.png |
 | Nonocross | 🟢 | 560 | Nonogram game loop end-to-end: menu -> DEFAULT LEVELS -> level grid (Easy/Level with correct sizes) -> PLAY opens a live puzzle board with column/row clues, a running timer (0:00:03), undo/redo/clear controls. Caveat: cell-fill interaction not verified. Evidence: docs/app-screenshots/app-nonocross-f8eb6c2de.png |
 | Prepper | 🟢 | 561 | Inventory manager: bottom-nav Dashboard -> Inventory switches screens with correct highlight, and the unit toggle moves selection As Entered -> Metric exactly (compose state round-trip). Dashboard stat cards and filters render. Caveat: data-entry flow unverified. Evidence: docs/app-screenshots/app-prepper-a6a1d5aa1.png |
+| QuickWord | 🟡 | 562 | Dictionary search round-trips: typed queries (happy, cat) land in the search field and the app responds correctly with data-driven "No entry for X" per word. Caveat: the bundled starter dictionary is empty (full dictionary is a 120MB download), so no positive lookup is verifiable offline. Evidence: docs/app-screenshots/app-quickword-4cb3f84b6.png |
 
 ## Methodology
 
