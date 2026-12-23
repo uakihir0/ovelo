@@ -70040,3 +70040,27 @@ Android capture of the same screen. Cheap next probe when resumed: compare a
 WORKING app's tree — if working apps place their full-window bg view at child
 index 0 while minesweeper places it last, the child-ordering inflation is the
 bug; check how FrameLayout XML child order maps to ovelo's children vector.
+
+cont.10082 (2026-12-23): rendering-lane — decisive color evidence + two hypotheses ruled out.
+WINBGDBG: window background resolves to cream #F7F5EF (a=255,247,245,239) but
+the screen shows lavender #EFEFF7 (239,239,247). DIFFERENT colors — so the
+lavender is NOT the window background; it is a VIEW (h4084) painting opaque
+lavender over both the cream window bg and all content. Cover hypothesis
+CONFIRMED. Two hypotheses RULED OUT by experiment: (1) clipping — NO_CLIP=1
+still blank; (2) positive-only background write — built a diagnostic
+(OVELO_BG_CLEARABLE, since reverted) that allows None-extraction to clear a
+stale background: still blank lavender, so clearing does not reveal content.
+The clear test is only weakly conclusive (extraction may never report None
+for h4084), but combined with the static-dump evidence the surviving
+explanations are: (a) z-order/elevation — ovelo implements NO elevation-aware
+child ordering at all (grep: elevation appears only in res_attrs recognition,
+never in draw/ordering). AOSP draws higher-elevation children above later
+siblings regardless of index; if the board/content is elevated and h4084 is
+not, real Android shows the board on top while ovelo (index-order-only) lets
+the later h4084 cover it. This is a family-level defect for Material apps.
+(b) h4084 should be transparent/GONE and extraction mis-captures it. Without
+the APK's board layout XML or an Android capture we cannot pick between them.
+The decisive cheap next step is reading the joeld-minesweeper layout source
+(open-source app) for view 0x7f090072's background/elevation/z-position.
+Implementing elevation-aware child ordering is a principled AOSP fix worth
+doing regardless once extraction can read per-view elevation.
