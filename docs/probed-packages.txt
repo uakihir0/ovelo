@@ -2423,7 +2423,7 @@ com.catalin.css_px_converter negative blank-minimal
 com.chethan616.clearpdf negative blank-minimal
 com.cunibongames.recipath negative blank-minimal
 com.dailybeat.app COUNTED-513 compose-onboarding-completes main-dashboard-renders
-com.denser.june partial changelog-sheet done-tap-dead
+com.denser.june partial whatsnew-sheet-renders-perfect done-tap-no-dismiss input-lane
 com.churan.shizako structural shizuku-device-owner-family welcome-renders
 com.davidshewitt.admincontrol structural device-admin-family
 com.documentsui.shortcut structural documentsui-shortcut
