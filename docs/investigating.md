@@ -71777,3 +71777,24 @@ pass reads frames. If the bad pass is last, the fix is ordering or
 memo-invalidation, not arithmetic. This also explains why ZEROH_UNSPEC
 didn't heal it — the rewrite happens at measure time but the layout
 uses frames positioned by cascading layout passes with stale data.
+
+## cont.10162 — memo-disable experiment: memoization is load-bearing, not the culprit
+
+OVELO_NO_MEAS_MEMO=1 probe: render got WORSE — header row and menu
+icons vanish entirely. Memoization is load-bearing for correct output;
+the defect is not memo staleness. Informative negative: measurement
+correctness depends on the memoized values propagating. Synthesis after
+10+ hypotheses: the measurement pipeline produces correct values in
+correct passes (proven — the UNSPECIFIED pass yields large nonzero
+heights), and the final visible outcome depends on subtle ordering of
+repeated interleaved measure/layout passes. The cleanest remaining
+theory tying EVERYTHING together: the behavior's AT_MOST-0 measurement
+is the LAST measurement of the content views before each layout pass,
+because the dex behavior re-measure is triggered by layout passes
+themselves (measure-layout-measure cycles), while the good UNSPECIFIED
+measurements only happen in the initial inflate/attach cascade. Verify
+by correlating timestamps: does ANY good measurement of h1030 happen
+after the LAST behavior measurement? If never — the fix is to make the
+behavior pass correct (back to arithmetic) or to order passes like
+AOSP choreographer (measure once per frame, not interleaved). Window
+state: all pushed; tests green; count 586.
