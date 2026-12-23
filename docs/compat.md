@@ -718,6 +718,7 @@ much new work they imply.
 | Goodtime | 🟡 | 556 | Pomodoro timer — the 25-minute work session counts down in real time (24:57 → 24:21 matching wall-clock progression across probes), rendered in the correct minimal dark layout with session counter. Caveat: countdown already runs without a verified start tap, so gesture interaction is untested; menu navigation untested. | Evidence: docs/app-screenshots/app-goodtime-37b2108c2.png |
 | Syncopoli | 🟡 | 557 | rsync-based file-sync client — FAB opens the "Remote to local" profile editor, all labeled fields render (Profile name/Origins/Destination/rsync options), and typed text lands in fields ("testprofile" entered via real key events). Caveat: actual sync requires an rsync server (structural); profile save persistence untested; typed text landed in the Origins field rather than Profile name (focus behavior caveat). | Evidence: docs/app-screenshots/app-syncopoli-0e973703e.png |
 | Palatschinkencounter | 🟢 | 558 | Pancake counter increments end-to-end: + tap raises count 6 -> 7 -> 8 and the last-counted date updates 21.12 -> 22.12 (real state persistence). Full render: counter, pancake illustration, share button. Evidence: docs/app-screenshots/app-palatschinken-601fbb1fa.png |
+| Chubby Click | 🟢 | 559 | Metronome BPM counter increments exactly: +10/+10/+1 taps raise BPM 0 -> 21 (correct arithmetic). Full render: BPM display, beats-per-bar control, tap-tempo pad, START button, bottom nav. Caveat: audio beat playback not verified. Evidence: docs/app-screenshots/app-chubbyclick-3eb4228fb.png |
 
 ## Methodology
 

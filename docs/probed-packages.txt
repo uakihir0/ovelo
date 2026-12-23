@@ -111,7 +111,7 @@ de.k3b.android.calef COUNTED-488
 eu.imouto.hupl upload-service-dependent renders-list
 com.github.siggel.coordinatejoker partial full-form-render view-tap-no-nav
 io.github.marietetbc.littlepainter broken-render
-agrigolo.chubbyclick partial tap-tempo-renders tap-hits-but-bpm-unchanged
+agrigolo.chubbyclick counted-559
 de.spahr.ausgaben content-collapse new-booking-tap-dead
 io.github.domi04151309.home device-dependent
 br.com.gualandi.dailypill counted-554
