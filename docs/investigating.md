@@ -70448,3 +70448,20 @@ change) and can stay.
 State of the @null family fix: nav inflation complete, empty state
 correct, navigation responds (back arrows appear), dialog-fragment
 content rendering is the remaining blocker.
+
+## cont.10098 — debitum debris roots refined: bottom-nav item copies; no EditTransaction content exists
+
+Full viewdump after the FAB interaction: the detached ViewGroup roots
+(h5602 etc, 0x0-framed) contain bottom-NAV-item subtrees (material
+ids 0x7f0a017c/017d/017b, BaselineLayout, label MaterialTextViews) —
+they are detached copies of BottomNavigationItemView internals from
+material bottom-nav item materialization, not speed-dial menu items.
+More decisive: NO EditText/ScrollView/EditTransaction content exists
+anywhere in the tree — the dialog-fragment content was never created,
+so the tap flow itself likely never reached the destination (the tap
+at (180,716) lands on the FAB itself at frame 152,688..208,744 — the
+second tap probably re-toggled the speed-dial closed instead of
+choosing an item). Next probe must pick coordinates from an actual
+screenshot of the open speed-dial rather than guessing. Lane
+re-scoped: fragment-materialization is unproven; first establish the
+correct interaction path.
