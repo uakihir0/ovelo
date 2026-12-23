@@ -2195,7 +2195,7 @@ us.spotco.extirpater	probed-evidence-marker-backfill
 us.spotco.ir_remote	probed-evidence-marker-backfill
 us.spotco.malwarescanner	probed-evidence-marker-backfill
 us.spotco.maps	probed-evidence-marker-backfill
-uscartools.USTravelConverter partial converter-renders text-input-lands layout-overlap
+uscartools.USTravelConverter partial converter-cards-render input-no-effect text-input-lane
 v4lpt.vpt.c016.TPC	probed-evidence-marker-backfill
 v4lpt.vpt.f003.gdp	probed-evidence-marker-backfill
 v4lpt.vpt.f005.rsd	probed-evidence-marker-backfill
@@ -2700,7 +2700,7 @@ com.example.TTime negative boot-probed
 com.gitlab.mudlej.MjPdfReader negative no-window
 com.mattmaniak.queueToDo negative boot-blank
 com.vishnuraghav.EnRecipes negative boot-blank
-uscartools.USTravelConverter negative rows-render-with-photos row-tap-hits-viewpager-not-row unverified
+uscartools.USTravelConverter partial converter-cards-render input-no-effect text-input-lane
 com.DartChecker positive counted-505 scoring-arithmetic-verified clipped-keypad-caveat
 de.HS_Aalen.don positive counted-506 menu-navigation-verified input-unverified
 io.github.muntashirakon.Music negative bottomnav-renders content-blank-empty-library
