@@ -71207,3 +71207,22 @@ is setdim never called in the stock TableLayout/TableRow measure path;
 (b) who offers AT_MOST-0 height — the ScrollView/RelativeLayout chain.
 Banked: logging filters can falsify absence-of-evidence — always check
 the filter before concluding "never happens" (lesson, cf. cont.10120).
+
+## cont.10135 — arm-result absence also artifact; suspect shifts to LAYOUT
+
+Reading the arm flow (view.rs:12511+): both the dex onMeasure invocation
+AND the arm-result log sit inside `if !measuring && !cache && !memo &&
+has_dex_virtual` — for stock host-backed views (has_virtual=false) the
+result log can NEVER print. Second logging artifact. So measurement of
+the content chain is probably fine; the consistent hard evidence across
+all probes is `frame_after=None` — FRAMES never materialize. Frames are
+assigned by LAYOUT (layout(l,t,r,b)/onLayout), not measure. Refined
+hypothesis: the layout pass never reaches the content subtree (or the
+stock container layout for RelativeLayout/ScrollView/TableLayout doesn't
+cascade to children). NEXT probe: instrument the layout arm the same
+way (class-filtered logging on layout entry + frame assignment) and
+compare which handles get frames. Check first: is there an existing
+layout debug flag (grep hotflags layout). Also open: who offered
+AT_MOST-0 height in early passes — could be benign first-pass ordering.
+Lesson reinforcement: log-absence is not evidence — TWO artifacts in a
+row. All prior cont.10132-10134 conclusions re-scoped accordingly.
