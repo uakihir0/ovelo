@@ -492,7 +492,7 @@ ch.abertschi.adfree	probed-evidence-marker-backfill
 ch.blinkenlights.android.vanilla	probed-evidence-marker-backfill
 ch.bubendorf.locusaddon.gsakdatabase	probed-evidence-marker-backfill
 ch.cryptobit.letterbox	probed-evidence-marker-backfill
-ch.gassenarbeit.bern.your.rights	probed-evidence-marker-backfill
+ch.gassenarbeit.bern.your.rights positive counted-551 drawer-nav-article-render-verified
 ch.hgdev.toposuite	probed-evidence-marker-backfill
 ch.ihdg.calendarcolor	probed-evidence-marker-backfill
 ch.joshuah.bibleverseapp	probed-evidence-marker-backfill
