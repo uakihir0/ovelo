@@ -2349,7 +2349,7 @@ ru.natsuru.websdr partial tuner-ui-renders settings-tap-wrong-target
 org.gnosco.share2archivetoday negative no-window share-target-structural
 io.github.wandomium.viewcarousel negative library-demo-layout-broken
 com.julij.arsovreme positive counted-543 live-data-tab-verified
-com.stealthcotper.networktools partial renders-ip-prefilled ping-no-output icmp-unsupported
+com.stealthcotper.networktools partial renders
 info.altimeter.variometer negative no-window sensor-dependent
 com.streamplayer.app partial main-ui-renders stream-server-dep
 org.eehouse.android.xw4 partial game-list-renders epoch-date-bug tap-no-nav
@@ -2428,7 +2428,7 @@ com.churan.shizako structural shizuku-device-owner-family welcome-renders
 com.davidshewitt.admincontrol structural device-admin-family
 com.documentsui.shortcut structural documentsui-shortcut
 com.drodin.tuxrider negative blank-minimal gl-game-family
-com.eden.alarmplus partial routines-empty-state renders reprobe-2026-12-23
+com.eden.alarmplus partial compose-renders routines-empty tap-no-nav compose-lane
 com.decred.decredaddressscanner structural camera-qr-scanner
 com.emberspark.wallet negative blank-minimal
 com.emilioaugust.copypus negative blank-minimal
@@ -2493,7 +2493,7 @@ com.heykay.snapkeymap negative structural-shizuku-adb
 com.igisw.openmoneybox blank-minimal
 com.hatsyrei.maidnative blank-minimal
 com.jackbarkerapps.openkeep negative boot-blank reprobe-2026-12-23
-com.javimetallab.deadmanshot partial main-ui-renders tap-dead
+com.javimetallab.deadmanshot partial renders
 com.jefftharris.passwdsafe needs-interaction-probe
 com.keycardpal.offline blank-minimal
 com.milelog counted-516
