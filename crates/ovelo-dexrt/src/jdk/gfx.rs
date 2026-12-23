@@ -2105,7 +2105,13 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             if let V::Ref(ph) = arg(args, 1) {
                 if crate::hotflags().pathdbg {
                     let n = path_clone(vm, ph).map(|(c, _)| c.len()).unwrap_or(999);
-                    eprintln!("[pathdbg] drawPath ph={ph} cmds={n}");
+                    let cls = vm.dbg_class_of(ph);
+                    let ch = match this {
+                        V::Ref(c) => c,
+                        _ => 0,
+                    };
+                    let tgt = pseudo_get(vm, ch, PK_TARGET).is_some();
+                    eprintln!("[pathdbg] drawPath ph={ph} cmds={n} pcls={cls} canvas={ch} ccls={} tgt={tgt}", vm.dbg_class_of(ch));
                 }
                 if let Some((cmds, fill_type)) = path_clone(vm, ph) {
                     let paint = ps(vm, args);
@@ -4707,7 +4713,7 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         }
         "moveTo" | "rMoveTo" => {
             if crate::hotflags().pathdbg {
-                eprintln!("[pathdbg] {name} h={h}");
+                eprintln!("[pathdbg] {name} h={h} cls={}", vm.dbg_class_of(h));
             }
             with_path(vm, h, |cmds| {
                 let (x, y) = if name.starts_with('r') {

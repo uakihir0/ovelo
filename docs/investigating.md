@@ -70108,3 +70108,34 @@ the overlay-root registry + correct z-order hit priority; NOT a measurement
 or pointer-input problem. Verified the tapview-negative here was NOT a probe
 artifact: tapview finds nothing because compose nodes aren't classic views,
 and the coordinate tap independently confirms the window-level miss.
+
+cont.10085 (2026-12-23): APKSIM GROUND-TRUTH ORACLE established + compose
+vector-icon lane narrowed. aglose/apksim (brew-installed 0.103.0 on this
+machine) runs the same APKs through the real AOSP framework on a JVM — its
+rendering is effectively ground truth for ovelo fidelity work. Drive it
+headless: `apksim --headless --control PORT app.apk` then
+`scripts/drive.py PORT 'settle 4000' 'shot out.png'`; `tap-text X`, `nodes`
+(compose semantics!), `viewtree` all work. Comparison findings: (1)
+mentalmath — ovelo's layout/sliders/text are remarkably close to truth but
+every compose ImageVector is missing (circles empty, no menu/leaderboard/
+play icons); apksim `nodes` proves they are Icon composables with
+desc="Mode"/"Play"/"menu", not text. (2) Wikipedia feed — apksim renders
+fully (tabs, EN selector, featured article, normal-height bottom nav) while
+ovelo's ViewPager2 is height-0 (measurement lane visually confirmed). (3)
+kanaquiz — 🟡 rating validated: structure correct, but kana glyph
+left-aligned vs centered, answer buttons lowercase/cramped vs
+uppercase/spaced. NOTE apksim has its own compat failure mode: it crashes
+on june (NoSuchMethodError from DEX→JVM translation of R8-obfuscated koin) —
+ovelo's interpreter does not have this class of failure.
+Vector-icon lane narrowing (mentalmath, OVELO_PATHDBG): ~25 distinct
+android.graphics.Path objects ARE built (moveTo/lineTo/rLineTo — no curves,
+no close) but drawPath is only EVER called with a single different object
+(ph never among the built handles, constant cmds=10, canvas =
+Landroid/graphics/RecordingCanvas tgt=false). The full bridge pipeline is
+verified correct end-to-end (backing_path_h/path_clone/with_path consistent,
+flatten_path handles all cmd types, window playback fill_polys exists). The
+defect is upstream in compose's vector rendering: the built icon paths never
+reach Canvas.drawPath. Open question: whether the built paths are icons
+never drawn (VectorRenderer draw-loop broken upstream) or non-icon geometry
+(slider ticks) while icon path-data parsing never runs at all. Either way
+this gates ALL compose-material apps' iconography.
