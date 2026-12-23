@@ -70810,3 +70810,25 @@ fragment subclasses). Next step: log the class of each entry in the
 non-empty lists to discriminate. This lane — dynamic fragment
 transaction view attachment — is THE blocker for virtually every
 single-activity modern app's core navigation interaction.
+
+## cont.10113 — fragment lane: dynscan watches the wrong manager; initial-fragment lifecycle evidence
+
+Evidence chain on debitum (fragdbg entry-class instrumentation, this
+commit): the entries scanned by drive_dynamic_fragments contain ONLY
+the NavHostFragment (h1018, assignable=true) plus non-fragment noise
+(callbacks/cancellables). No destination fragment EVER appears in the
+scanned lists — because the scan uses the ACTIVITY's FragmentManager
+(h227) while navigation destinations live in the NavHostFragment's
+CHILD fragment manager. Separately: a second fragment h1749 receives
+performAttach/performCreate (driven somehow — dex-side or host), and
+later performPause/performStop/performDestroyView. Open questions for
+next window: (1) is h1749 the initial destination, and does it ever
+reach performCreateView/RESUMED — grep the log for the full lifecycle
+sequence; (2) does the visible empty-state content come from h1749's
+view or from somewhere else; (3) does the dex-side FragmentManager
+transaction execution (FragmentNavigator replace/commit posted to the
+main Handler) actually run — the initial destination rendering suggests
+the dex path CAN work, so the failure may be in handler-posted
+execution timing rather than fragment machinery per se. The child
+manager scan gap in drive_dynamic_fragments is a real defect
+regardless: host-driven lifting never reaches navigation destinations.

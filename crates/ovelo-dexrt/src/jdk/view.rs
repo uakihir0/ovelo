@@ -16544,6 +16544,13 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
         }
         for entry in entries {
             let V::Ref(frag) = entry else { continue };
+            if crate::hotflags().fragdbg {
+                eprintln!(
+                    "[fragdbg] entry h{frag} class={} assignable={}",
+                    if frag != 0 { vm.dbg_class_of(frag) } else { "null".into() },
+                    frag != 0 && vm.assignable_desc(&class_of(vm, V::Ref(frag)), fdesc)
+                );
+            }
             if frag == 0 || !vm.assignable_desc(&class_of(vm, V::Ref(frag)), fdesc) {
                 continue;
             }
