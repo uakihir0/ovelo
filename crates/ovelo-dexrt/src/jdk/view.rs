@@ -15589,6 +15589,26 @@ fn find_named_object(vm: &Vm, root: u32, needle: &str) -> Option<u32> {
     None
 }
 
+fn get_named_field_any(vm: &Vm, h: u32, name: &str, ty: &str) -> Option<V> {
+    // Owner-agnostic read across every field carrying this name/type:
+    // androidx internals sit on exact classes but obfuscation and
+    // version drift move them, so accept the first non-null hit.
+    let keys: Vec<u64> = vm
+        .field_keys_named(name, ty)
+        .iter()
+        .map(|(_, g)| *g)
+        .collect();
+    for g in keys {
+        if let Some(v) = vm.get_object_field_gidx(h, g) {
+            match v {
+                V::Ref(0) | V::I32(0) => continue,
+                _ => return Some(v),
+            }
+        }
+    }
+    None
+}
+
 fn set_named_field_all(vm: &mut Vm, h: u32, name: &str, ty: &str, v: V) {
     let keys: Vec<u64> = vm
         .field_keys_named(name, ty)
@@ -15713,18 +15733,27 @@ fn register_static_fragment(vm: &mut Vm, manager: u32, frag: u32) -> bool {
             return true;
         }
     }
-    if let Some(V::Ref(store)) = vm.get_object_field(
-        manager,
-        "Landroidx/fragment/app/FragmentManagerImpl;",
-        "mFragmentStore",
-    ) {
-        if let Some(V::Ref(list)) = vm.get_object_field(
-            store,
-            "Landroidx/emoji2/text/MetadataRepo;",
-            "mMetadataList",
-        ) {
-            if push_fragment_unique(vm, list, frag) {
-                return true;
+    // Modern androidx (fragment 1.3+): the manager's fragment list
+    // lives on the dex FragmentStore as `mAdded`, and the dex
+    // findFragmentById iterates exactly that list first. The previous
+    // read of MetadataRepo.mMetadataList could never hit — fragments
+    // registered here fell through to the heuristic below, which can
+    // land in a list instance the dex lookup never iterates: the
+    // debitum NavHostFragment lookup NPE chain (cont.10102/10103).
+    let store_v = vm
+        .get_object_field(manager, "Landroidx/fragment/app/FragmentManagerImpl;", "mFragmentStore")
+        .or_else(|| get_named_field_any(vm, manager, "mFragmentStore", "Landroidx/fragment/app/FragmentStore;"));
+    if let Some(V::Ref(store)) = store_v {
+        if store != 0 {
+            if let Some(V::Ref(list)) =
+                get_named_field_any(vm, store, "mAdded", "Ljava/util/ArrayList;")
+            {
+                if list != 0 && push_fragment_unique(vm, list, frag) {
+                    if crate::hotflags().fragdbg {
+                        eprintln!("[fragdbg] register static: pushed into store mAdded h{list}");
+                    }
+                    return true;
+                }
             }
         }
     }

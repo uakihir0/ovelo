@@ -70596,3 +70596,25 @@ super-walk misses, or the fragment library's attachController proto
 changed (fragment 1.4+ uses different wiring). (3) alternatively wire
 the push into the SAME list instance the dex lookup iterates —
 identity-check by reading the manager field the dex code reads.
+
+## cont.10104 — FragmentStore.mAdded registration FIXED: NavHostFragment lookup resolves, FAB listener registers
+
+Root cause of the lookup null: register_static_fragment's modern-
+androidx branch read `MetadataRepo.mMetadataList` on the FragmentStore
+— a field that cannot exist — so registration fell through to the
+heuristic walk, which lands in list instances the dex lookup never
+iterates. Fixed: the store branch now reads `mAdded` (owner-agnostic
+via the new get_named_field_any) on the manager's mFragmentStore —
+exactly what androidx FragmentStore.findFragmentById iterates first
+(verified in fragment-1.6.2 sources: mAdded scanned before mActive).
+
+Verified on debitum (2 runs each): onCreate NPE GONE (was flaky-fatal),
+store push logged, and the FAB now carries a real click listener ([L]
+in touchdbg — previously weak-i) — the whole onCreate→fragment chain
+completes. Tests 3689 green.
+
+REMAINING sub-lane: the FAB tap dispatches down/up correctly
+(base-ote action=1 within=true listener present) but performClick
+never fires — the press-state/click-clicking logic inside base-ote is
+the next investigation point (AOSP requires prepressed/pressed state
+transitions from the down event; examine why the up does not click).
