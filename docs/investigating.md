@@ -71558,3 +71558,23 @@ for one method). This is now a DEX-INTERPRETER correctness bug, not a
 measurement-semantics bug — potentially the same class behind other
 inexplicable dex-computation defects. Instrumentation committed:
 getHeight logging (msrdbg-gated).
+
+## cont.10151 — timing analysis: inputs correct at the EXACT moment; insets suspect
+
+Chronological log analysis: THREE consecutive getHeight(coordinator)->
+780 reads IMMEDIATELY precede each AT_MOST-0 measurement (lines 89-91→92,
+221-223→224 — same pattern twice). The inputs are correct at the exact
+moment of computation. Why THREE getHeight reads — the material behavior
+reads height for: spec fallback + inset handling + translation math.
+NEW SUSPECT: window insets — the behavior subtracts systemWindowInsets
+(bottom/top) via androidx core t.s calls (visible in the bytecode). If
+the host reports bogus-huge insets, availableHeight collapses toward
+zero even with correct frame/spec heights. THE NEXT PROBE: instrument
+host WindowInsets/getLastWindowInsets/systemWindowInset* returns for one
+run — check for absurd values (hundreds of px). Cheap: grep host insets
+implementation first — if it returns hardcoded nonzero bottom insets
+where real android returns 0 for this configuration, that's the bug.
+Alternatively the arithmetic really is correct and the measure OUTPUT
+is fine but something ELSE zeroes the frames downstream — sanity-check
+by comparing the measured height P_MEAS_H of h1030 right after the
+behavior measure vs what layout later uses.
