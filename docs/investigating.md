@@ -69961,3 +69961,32 @@ primitives yields steady counts — many were lane-tagged from older weaker
 probes. Store scan (normalized tab/space) confirms 2390 store / 2624 probed /
 only 20 unprobed. Remaining growth: interaction-verifying the ~39 lane-free
 partials + runtime lane fixes.
+
+cont.10078 (2026-12-23): count push 580-583 + rendering-lane narrowing.
+DozenCalc 580, BmiCalc 581, Kana Quiz 582 (answer tap registers, Score
+materializes), Password Generator 583 yellow (GENERATE regenerates distinct
+passwords end-to-end; caveat '%s (~%d bits)' raw template = positional-format
+lane). Re-probe mining continues but diminishing: most remaining lane-free
+partials are server/contacts/notification-dep or content-collapse
+(mastercom_workbook server-dep, friendalert contacts-dep, micropinner
+content-collapse, pilldroid text-rendering lane — FAB navigates to add-drug
+dialog but field labels/hints do not rasterize).
+
+RENDERING-LANE NARROWED (minesweeper exemplar, also shiftcal/aat/RUTMath/
+yarc): symptom is "menu/list renders, tap navigates, destination is blank".
+Dumpview proves the post-navigation view tree is FULLY CORRECT — BoardView
+frame=0,0,360,780 vis=0, MaterialTextViews ("8","0s") and ImageButtons all
+non-zero frames. TRAVDBG census: 1200 traversal calls, 1189 no-dirty skips,
+11 real draws all completing measure+layout+draw (ms=3-11). So traversal AND
+draw both execute — this is NOT an invalidation/dirty-flag lane. IMGDRAW
+shows every draw op IS emitted: full-window lavender bg (239,239,247),
+bottom-bar leaf-draws (tan 199,174,124), toolbar icon tvblits. Yet none reach
+the screen while the plain lavender DOES. Since the menu renders through the
+same pipeline, presentation is healthy. Leading hypothesis: an opaque
+full-window view (h4084 plain View frame=0,0,360,780 in the dump, plus the
+239,239,247 leaf) is being composited ON TOP of the content instead of behind
+it — a z-order/paint-order defect, OR the children draw into a buffer region
+that is then overwritten by the root background fill. Next probe: dump
+per-view draw ORDER + clip rects for one frame and check whether the
+full-window bg leaf is emitted before or after the content children; check
+whether draw_color(self.bg) at traversal start is being re-applied per-child.
