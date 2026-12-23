@@ -71001,3 +71001,16 @@ the click lane for this FAB is inert. ausgaben/recordtimedroid mostly
 blank. Next window priorities: (1) appbar action lane, (2) adapter-row
 measurement, (3) dialog sizing, (4) custom-view positioning — all
 documented with evidence in cont.10120-10122.
+
+## cont.10124 — FAB listener-never-registers lane (simpleaccounting)
+
+simpleaccounting FAB: hit-test resolves correctly to the
+FloatingActionButton but touchL-check pseudo=None — NO click listener
+is registered on it, and no exception appears anywhere in startup.
+Either the activity's onCreate setOnClickListener call silently
+misdispatches (resolution miss on the host-side listener registration
+path) or onCreate never reaches that statement. Since debitum's FAB
+listener DOES register (post fragment-registration fix), this is a
+different failure shape — listener-registration lane. Next: trace
+setOnClickListener invocations during simpleaccounting startup —
+whether the call happens at all, and what the receiver/args are.
