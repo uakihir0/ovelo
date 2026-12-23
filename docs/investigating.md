@@ -70353,3 +70353,26 @@ REMAINING in this family: ConstraintLayout solver POSITIONING output
 still degenerate in Wikipedia (nav measures right but frames at 0,0;
 CoordinatorLayout 0,0,0,0; ViewPager2 height 0) — the layout-pass
 readback lane from cont.10090 hypothesis (b) is next.
+
+## cont.10093 — post-superfix state: solver emits EXACTLY-0 for match-constraint content
+
+After the invoke-super fix, Wikipedia's nav measures and positions
+correctly (visual confirmation: Home/Saved/Search/Activity/More at the
+bottom). The remaining content collapse is now precisely isolated: the
+dex constraint solver re-measures CoordinatorLayout with height spec
+0x40000000 = EXACTLY 0 — the solver itself computes zero height for
+the 0dp match-constraint content child (anchored top-to-parent,
+bottom-to-navTop). ConstraintLayout frame is correct full-screen
+(0,0,360,780); nav correct; only the solver's vertical chain
+resolution degenerates. Not a measurement-spec bug — the solver's own
+arithmetic/connection state. Since simpler ConstraintLayouts solve
+correctly across many counted apps, the divergence is specific to this
+chain shape (match-constraint vertical chain with wrap-content nav).
+Deep androidx LinearSystem lane — parked here.
+
+ALSO this window: debitum content-blank root-caused to a fragment-timing
+crash — MainActivity.onCreate calls getCurrentNavigationFragment()
+which does List.get(0) on the fragment manager's fragment list, empty
+in ovelo because nav-host fragment attachment is not synchronous at
+that point — the uncaught IndexOutOfBounds kills onCreate and no
+content ever attaches. Fragment-attachment-timing lane.
