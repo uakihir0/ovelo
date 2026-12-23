@@ -71074,3 +71074,21 @@ Matches the long-observed double-drawn FAB artifacts (debitum cont.
 parent chain, who minted each (creation trace), and whether h1109 is
 host-minted debris vs h1108 the dex-real FAB. This is possibly THE
 interaction lane behind many inert buttons.
+
+## cont.10128 — CORRECTION: click chain fully healthy in simpleaccounting; failure is inside the listener body
+
+cont.10127's divergence theory was an artifact of comparing object
+numbers ACROSS RUNS (sat2 vs sat3 — numbering differs per process).
+Same-run touchdbg evidence: hit h1109, dex onTouchEvent h1109,
+base-ote action=1 within=true listener=1539, and crucially
+`onClick result: Ok(Some(Ref(0)))` — the MainActivity lambda listener
+INVOKES SUCCESSFULLY. Input pipeline is completely healthy end-to-end.
+Yet the screen never changes and no startActivity intent evidence
+appears — the failure is INSIDE the listener body: either the
+startActivity resolution silently misses (the known silent-no-op
+shape) or the body dies in an absorbed nested call. Next: mtrace
+filter 'startActivity,MainActivity,AddAccount' during the tap and read
+what the lambda actually invokes; check for the activity class in the
+APK (probably AddEntry/AddAccount activity) and whether it's in the
+launcher/activity table. Lesson recorded: NEVER compare object handles
+across probe runs.
