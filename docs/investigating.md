@@ -71270,3 +71270,23 @@ originates top-down; check whether wrap-content measurement of the
 row's edit-text children produces nonzero height under UNSPECIFIED and
 what squashes it. The width spec instability (EXACTLY 200 vs 360 across
 passes) is also unexplained.
+
+## cont.10138 — zero-height origin isolated to h986→h1030 measurement
+
+ZEROH tracer (measure_child logs any child offered AT_MOST-0 height):
+rows+TableLayout all receive AT_MOST-0 with parent ph=0x80000000 — the
+LedgerView h1030 ITSELF was measured with AT_MOST-0 height, propagating
+down to every wrap child. But NO ZEROH line exists for h1030 — its
+measurement does NOT go through measure_child; the RelativeLayout h986
+measures it through a different path (direct measure call or the
+two-pass dependency logic at view.rs:19295/20428/20520). KEY OPEN
+FACTS: (1) h986 is inside ScrollView h978 which correctly sets hs=0
+(UNSPECIFIED) for direct children — but is h986 a direct child and does
+the fixup apply? (2) under a truly-UNSPECIFIED parent the RelativeLayout
+override can't produce AT_MOST-0 — so either h986 receives a zero-size
+non-UNSPECIFIED spec, or the RelativeLayout measure path computes child
+specs itself (not via measure_child) and produces AT_MOST-0 for the
+LedgerView. NEXT: instrument the RelativeLayout measure implementation
+directly (find it near view.rs:20428) — log the spec it computes for
+each child + h986's own incoming hs. That pinpoints the exact line.
+Tracer is committed in-tree (msrdbg-gated).

@@ -19398,6 +19398,9 @@ fn measure_child(
         }
         return;
     }
+    if crate::hotflags().msrdbg && (hs as u32 & 0xC000_0000) == 0x8000_0000 && (hs & 0x3FFF_FFFF) == 0 {
+        eprintln!("[msrdbg] ZEROH h{child} {} parent h{parent} {} ph={ph:#x} lp_h={lp_h}", class_of(vm, V::Ref(child)), class_of(vm, V::Ref(parent)));
+    }
     vm.measure_active.push(child);
     if crate::hotflags().measdbg && (ws as u32 & 0xC000_0000) == 0x4000_0000 {
         eprintln!("[measdbg] MC-EXACT h{child} spec={ws:#x},{hs:#x} lpw={lp_w} lph={lp_h}");
