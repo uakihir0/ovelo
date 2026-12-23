@@ -71578,3 +71578,21 @@ Alternatively the arithmetic really is correct and the measure OUTPUT
 is fine but something ELSE zeroes the frames downstream — sanity-check
 by comparing the measured height P_MEAS_H of h1030 right after the
 behavior measure vs what layout later uses.
+
+## cont.10152 — insets DEAD (all zero); invoke-range is the prime suspect
+
+Host insets verified: getSystemWindowInset*/stable all return 0 — cannot
+inflate the subtraction. Inputs correct, insets zero, output still
+AT_MOST-0 — the corruption must happen IN the measure invocation itself.
+PRIME SUSPECT: the behavior invokes the child measure with
+`invoke-virtual/range` (bytecode line 96 — note the /range form) —
+range invokes pack args in consecutive registers; a register-mapping
+bug would corrupt exactly the spec int while leaving the chain otherwise
+intact — matching every observation: correct inputs, correct dex logic,
+corrupted output. NEXT: (1) read the interpreter's invoke-range path and
+compare against invoke-virtual for correctness, especially wide args and
+the receiver+3int shape; (2) write a minimal unit test replicating
+measure-spec propagation through an invoke-range call chain; (3) if the
+interpreter is fine, fall back to register-level execution tracing of
+b.a. The test suite is green so if invoke-range is broken it's in an
+untested shape — likely many-register or range-start-offset cases.
