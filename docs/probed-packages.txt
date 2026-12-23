@@ -2771,3 +2771,7 @@ com.uli.bokyfivavahana2 positive counted-549 offline-index-to-psalm-content-navi
 me.hackerchick.raisetoanswer no-window sensor-dep-probable
 org.crazydan.studio.app.ime.kuaizi partial ime-dep structural
 shortcut.healthconnect no-window healthconnect-dep
+jp.ddo.hotmist.unicodepad partial boot-blank compose-lazycolumn-content-lane
+net.osmand.plus no-window
+net.cygnus.colorcalc no-window
+com.wouter.desmedt.permesso no-window
