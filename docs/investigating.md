@@ -72455,3 +72455,19 @@ compose ImageVector/canvas lane plus possibly circle clipping. That
 lane is now the top visual-fidelity target: it also covers the FAB '+'
 icons, mentalmath/kanaquiz overflow icons and other vector content.
 Counted 🟢 588 with the caveat documented in the row.
+
+## cont.10189 — Tichu Counter keypad blocker RESOLVED; commit flow unverified
+
+ch.tichu.counter re-probe after the boxed-primitive toString fix: the
+documented yellow-row blocker "keypad digit taps never register" no
+longer reproduces — digits now enter the score fields and accumulate
+across taps ("5" then "58"), the OK button transitions grey→blue
+(enabled). Whether this came from the char-render fix or the earlier
+measurement lanes is unattributed. OPEN: committing the round score
+via OK not yet verified — probes are confounded by store persistence
+(round state survives across probes: right field showed "95" carried
+from an earlier probe, then accumulated to "958"), and the OK tap may
+additionally require both fields valid (tichu rounds sum to 100).
+Next verification must fill both fields with a valid summing pair in
+one probe and confirm the round appends to the history rows. Evidence:
+app-tichu-round3-keypad-*.png.
