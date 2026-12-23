@@ -70260,3 +70260,36 @@ topToTop/bottomToBottom etc.) carry nonzero values. If zero: trace
 obtainStyledAttributes resolution for the library styleable.
 Gates every modern ConstraintLayout app (Wikipedia position lane,
 most post-2019 apps).
+
+## cont.10090 — LP materialization REFUTED as the ConstraintLayout defect: inputs are fine
+
+viewdbg trace evidence on Wikipedia (correcting cont.10089's hypothesis):
+constraint attributes resolve correctly end-to-end at the TypedArray
+layer — `ta_hit-map layout_constraintBottom_toTopOf = I32(2131363184)`
+(a valid view-id reference), `layout_constraintEnd_toEndOf = I32(0)`
+(0 = parent, correct), 50 hits total. The misses are all for attrs the
+view genuinely does not declare (correct absent behavior — each view
+only declares a few constraints). attr_name resolution works for
+library attrs; map-backed AttributeSet keys carry the constraint names.
+
+So: the solver runs (cont.10089) AND its LP inputs materialize. The
+degenerate output (children top-left, nav container full height,
+coordinator zero) must come from one of:
+(a) the androidx ConstraintWidget/LinearSystem solver internals
+    miscomputing in dex — it reads view metrics, dimensions, or
+    system-dependent values that are wrong in ovelo;
+(b) the solver output never applying — ConstraintLayout.onLayout reads
+    widget x/y/w/h from dex objects and something in that readback
+    chain fails, leaving default 0 positions;
+(c) constraint VALUES that reference dims/ids resolving to wrong
+    targets (e.g. 0dp match-constraint dimension fields inside the LP —
+    width/height lp fields ARE involved: the nav container height is
+    probably 0dp match-constraint, and child_measure_spec now treats
+    literal 0 as EXACTLY 0 — if the solver relies on measuring children
+    with its own computed specs this should be fine, but if the host
+    measure path bypasses solver specs for 0dp children, they collapse).
+
+Entry point: diff a single constraint child's measure spec inputs
+(msrdbg arms show spec per child) against what the androidx solver
+would compute — or trace ConstraintLayout.onLayout frame outputs for
+the nav container vs its solver-computed values.
