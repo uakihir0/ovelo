@@ -21790,9 +21790,20 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
                 cur_t + mt,
             )
         } else {
+            // FrameLayout-family containers (ScrollView included): AOSP
+            // positions children by the CHILD's LayoutParams.gravity,
+            // defaulting to TOP|START — the parent's own android:gravity
+            // attr is never read for children. Substituting it here
+            // vertically centered short scroll content that the device
+            // anchors top (simpleaccounting ledger, cont.10174).
+            let g = if child_gravity >= 0 {
+                gravity
+            } else {
+                0x8000_0033u32 as i32
+            };
             (
-                gravity_x(gravity, pad_l, pad_r, width, cw, ml, mr),
-                gravity_y(gravity, pad_t, pad_b, height, chh, mt, mb),
+                gravity_x(g, pad_l, pad_r, width, cw, ml, mr),
+                gravity_y(g, pad_t, pad_b, height, chh, mt, mb),
             )
         };
         if crate::hotflags().viewdbg {

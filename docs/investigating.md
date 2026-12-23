@@ -72078,3 +72078,21 @@ action icon is missing (vector lane), the title TextView frame is 0x0
 yet verified.
 
 **Tests**: 3690 green.
+
+## cont.10174 — FrameLayout child positioning must not substitute the parent's android:gravity
+
+**Lane**: simpleaccounting content vertically centered; oracle anchors top.
+
+**Root cause**: group_layout's non-linear (FrameLayout-family) branch
+fell back to the PARENT's android:gravity when the child had no
+layout_gravity — ScrollView XML gravity=0x11 (center) then centered
+its short content. AOSP FrameLayout positions children by the CHILD's
+LayoutParams.gravity only, defaulting to TOP|START when unset; the
+parent's android:gravity attr is never read for children (FrameLayout
+has no gravity semantics — only LinearLayout/TextView consume it).
+Fix: non-linear branch uses child gravity when present, else
+START|TOP, never the parent's.
+
+**Verified**: simpleaccounting boots with December/header top-anchored
+matching oracle. Regression sweep minesweeper/HIIT healthy. 3690 tests
+green.
