@@ -25443,6 +25443,44 @@ fn fill_typed_value(vm: &mut Vm, tv: V, v: V) {
     }
 }
 
+/// Fill a TypedValue from a raw binary-XML attr value, preserving the
+/// axml data type exactly: `@null` compiles to a reference with data 0,
+/// which type-erasure through `V::I32` flattens into TYPE_INT 0 —
+/// androidx NavInflater then throws "Type is X but found integer: 0"
+/// inflating nav-graph arguments whose reference-typed defaultValue is
+/// written as `@null` in the XML (debitum family). Booleans, floats,
+/// dimensions and references all keep their true TYPE_* here.
+fn fill_typed_value_axml(vm: &mut Vm, tv: V, value: &ovelo_apk::manifest::Value) {
+    use ovelo_apk::manifest::Value as XV;
+    let V::Ref(h) = tv else {
+        return;
+    };
+    let (ty, string, data, res_id) = match value {
+        XV::Reference(r) => (0x01, V::Ref(0), *r as i32, *r as i32),
+        XV::Str(st) => (0x03, jstr(vm, st), 0, 0),
+        XV::Int(i) => (0x10, V::Ref(0), *i as i32, 0),
+        XV::Bool(b) => (0x12, V::Ref(0), *b as i32, 0),
+        XV::Float(f) => (0x04, V::Ref(0), f.to_bits() as i32, 0),
+        XV::Null => (0x00, V::Ref(0), 0, 0),
+        XV::Other { data_type, data } => (*data_type as i32, V::Ref(0), *data as i32, 0),
+    };
+    for (name, val) in [
+        ("type", V::I32(ty)),
+        ("string", string),
+        ("data", V::I32(data)),
+        ("resourceId", V::I32(res_id)),
+    ] {
+        if let Some(f) = vm
+            .field_index_of("Landroid/util/TypedValue;", name)
+            .map(|g| vm.canon_field(g))
+        {
+            if let Some(m) = fields_mut(vm, h) {
+                m.insert(f, val);
+            }
+        }
+    }
+}
+
 /// Like `fill_typed_value` but from a raw arsc entry — the arsc
 /// `data_type` numbering IS `android.util.TypedValue.TYPE_*`, so
 /// boolean/dimension/color attrs keep their exact type and a
@@ -26201,7 +26239,60 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         ("Landroid/content/res/TypedArray;", "getValue" | "peekValue") => {
             // getValue(index, TypedValue) fills the caller's TypedValue
             // in place and answers bool; peekValue answers a fresh one.
-            let found = ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i));
+            // A direct hit on an XML-backed AttributeSet carries its
+            // binary type — route it through the type-preserving fill so
+            // `@null` reference defaults stay TYPE_REFERENCE/0 instead of
+            // type-erasing into TYPE_INT (see fill_typed_value_axml).
+            // Resolution outcome: Hit keeps the value plus the raw
+            // binary-XML type when the backing set is XML; NullHit is an
+            // explicit `@null` — compiled as TYPE_REFERENCE data 0 or
+            // TYPE_NULL — which AOSP canonically treats as a null entry,
+            // and TypedArray.getValue answers FALSE for null entries:
+            // androidx NavInflater depends on that to skip the
+            // defaultValue of nullable object-typed arguments written as
+            // `@null` (debitum nav-graph inflation — oracle-verified
+            // against real AOSP behavior in apksim, not an approximation).
+            enum RawHit {
+                Miss,
+                NullHit,
+                Hit(V, ovelo_apk::manifest::Value),
+            }
+            let raw_hit = ta_index(vm, args)
+                .and_then(|(h, i)| {
+                    let attr_id = *view::ta_attrs(vm, h).get(i)? as u32;
+                    let name = vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|res| res.attr_name(attr_id))
+                        .map(|s| s.to_string())?;
+                    let set_h = match pseudo_get(vm, h, view::P_TA_SET) {
+                        Some(V::Ref(x)) if x != 0 => x,
+                        _ => return None,
+                    };
+                    let raw = crate::jdk::xml::cur_attr_raw(vm, set_h, &name)?;
+                    let hit = crate::jdk::xml::cur_attr_value(vm, set_h, &name)?;
+                    Some((hit, raw))
+                })
+                .map(|(hit, raw)| {
+                    if matches!(
+                        raw,
+                        ovelo_apk::manifest::Value::Null
+                            | ovelo_apk::manifest::Value::Reference(0)
+                    ) {
+                        RawHit::NullHit
+                    } else {
+                        RawHit::Hit(hit, raw)
+                    }
+                })
+                .unwrap_or(RawHit::Miss);
+            let (found, raw) = match raw_hit {
+                RawHit::NullHit => return Ok(Some(Some(V::I32(0)))),
+                RawHit::Hit(hit, raw) => (Some(hit), Some(raw)),
+                RawHit::Miss => (
+                    ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i)),
+                    None,
+                ),
+            };
             let Some(v) = found else {
                 return Ok(Some(Some(V::I32(0))));
             };
@@ -26217,7 +26308,9 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 _ => None,
             };
             let fill = |vm: &mut Vm, tv: V| {
-                if let Some((rid, ev)) = resolved.clone() {
+                if let Some(raw) = raw.as_ref() {
+                    fill_typed_value_axml(vm, tv, raw);
+                } else if let Some((rid, ev)) = resolved.clone() {
                     fill_typed_value_ev(vm, tv, &ev, rid);
                 } else {
                     fill_typed_value(vm, tv, v);

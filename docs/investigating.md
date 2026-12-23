@@ -70376,3 +70376,31 @@ which does List.get(0) on the fragment manager's fragment list, empty
 in ovelo because nav-host fragment attachment is not synchronous at
 that point — the uncaught IndexOutOfBounds kills onCreate and no
 content ever attaches. Fragment-attachment-timing lane.
+
+## cont.10094 — TypedValue @null-reference semantics: TYPE_REFERENCE/0 is TYPE_NULL (oracle-verified)
+
+debitum root cause chain, fully decoded and oracle-verified:
+nav_graph arguments with `argType=<custom-class> nullable=true
+defaultValue=@null` compile the default as TYPE_REFERENCE with data 0.
+Real AOSP treats reference-to-zero as a null entry, and
+TypedArray.getValue answers FALSE for it — so androidx NavInflater
+skips defaultValue processing entirely. ovelo type-erased the axml
+value through V::I32 into TYPE_INT 0, reaching checkNavType's
+"Type is X but found integer: 0" throw, killing NavHostFragment
+inflation — no fragments, then MainActivity.onCreate's
+getCurrentNavigationFragment() List.get(0) crashed and no content ever
+attached. Verification of the correct semantics: debitum launches
+cleanly in apksim (real AOSP framework) with no inflation exception,
+so the crash was ovelo-divergent, not app-real.
+
+Fix (android.rs TypedArray.getValue/peekValue): direct XML-attrset
+hits now read the raw binary-XML typed value — references keep
+TYPE_REFERENCE with their resource id (also fixing reference-typed
+defaultValue handling generally), and explicit `@null`
+(Value::Null or Value::Reference(0)) answers getValue=false.
+Result: debitum inflates the nav graph, attaches fragments, renders
+the correct empty state (Total 0.00, "Nothing recorded yet", bottom
+nav, FAB) and responds to navigation. Remaining debitum lanes:
+dialog-fragment rendering (EditTransaction dialog does not draw).
+The @null semantics lane affects every androidx-navigation app with
+nullable object arguments — a large modern family.
