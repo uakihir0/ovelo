@@ -96,16 +96,16 @@ io.github.dlbeswick.kreuungching partial full-render cordova-systemwebview-hit-b
 com.frabon.rememberthedate partial shell-renders fab-tap-navigates create-oncreate-npe-crash tofu-icons
 barilyuk.batterytemperature layout-corrupt no-temp-value
 net.programmierecke.radiodroid2 partial tabs-render station-list-empty
-de.dotwee.micropinner partial renders
+de.dotwee.micropinner partial title+toggle-only content-collapse rendering-lane
 duress.ultimate anti-tamper-error
-xyz.crucitti.friendalert partial renders
+xyz.crucitti.friendalert partial renders searchcontacts+fab contacts-dep layout-overlap
 com.alexcantini.blockstv fake-game-static-png-wrapper no-input-api-in-dex
 com.jstephan.yarc partial calculator-renders keypad-hit-display-unchanged
 com.saha.batchuninstaller no-window
 com.saiga.find.messagefinder sms-provider-dependent
 io.github.smailzhu.ibeacontasker bluetooth-dependent
 eu.ryuu.screeps account-dependent-login-form-renders
-info.schnatterer.nusic partial renders
+info.schnatterer.nusic partial dark-screen music-dep
 com.webmini.app webview-wrapper welcome-overlap
 de.k3b.android.calef COUNTED-488
 eu.imouto.hupl counted-565
@@ -2321,7 +2321,7 @@ com.martinmimigames.tinymusicplayer negative exit-after-oncreate-no-window
 com.indieweb.indigenous negative account-required server-dep
 io.gresse.hugo.anecdote negative boot-stall-after-onpostcreate-fragment-never-completes
 io.github.ebraminio.bouncy inconclusive solid-color-canvas-only
-com.stypox.mastercom_workbook partial renders
+com.stypox.mastercom_workbook partial login-form-renders server-dep
 io.bmaupin.pitchpipe partial instrument-icons-clipped-left-edge layout-corruption-lane
 dev.sjaramillo.nemi partial renders-healthconnect-status structural-healthconnect-dep
 io.github.xtratter.cathunt partial landscape-game-renders-animates custom-canvas-input-dead
