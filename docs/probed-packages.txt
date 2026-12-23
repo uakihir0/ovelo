@@ -2526,7 +2526,7 @@ com.rogeriodocarmo.morse negative minimal-render
 com.aefyr.sai.fdroid negative minimal-render
 com.thomaspeoples.wraithodysseus negative server-dependent demo-link-tap-dead
 com.torchclient.game negative mojang-asset-download-dependent menu-renders
-com.xmission.trevin.android.tangram negative custom-canvas-input-lane menu+puzzle-render-perfectly piece-drag+tap-dead
+com.xmission.trevin.android.tangram unverified menu-navigation-works piece-drag-unresponsive native-canvas-move-lane
 com.wian.inkorb negative custom-canvas-input-lane tutorial-overlay-renders arrow-tap-dead
 com.spisoft.quicknote negative create-note-input-lane main-renders editor-never-opens
 com.tjEnterprises.phase10Counter negative blank
