@@ -71186,3 +71186,24 @@ FAB anomaly: the FAB renders visually despite this — check whether the
 FAB is a sibling of h953 cascaded separately or drawn unmeasured.
 Evidence: sam2.log cascade lines (8 total, only h773 cascaded under
 h734), sav.log attach lines.
+
+## cont.10134 — correction: content IS measured; zero-height specs + no frames
+
+The msrdbg logging was class-filtered (Toolbar/Coordinator/etc only) —
+cont.10132's "never measured" was partly a logging ARTIFACT. After
+widening the filter (RelativeLayout/ScrollView/Table*/Ledger*): the
+whole content chain DOES measure — LedgerView h1030, TableLayout h1037,
+TableRow h1041 all enter the arm and cascade. REAL defects now visible:
+(1) the TableLayout/rows receive height spec 0x80000000 = AT_MOST ZERO
+in some passes — zero-height constraint — and 0x0 in others;
+(2) NO arm-result lines print for any of these views (setdim never
+Some?) and `cascade ok frame_after=None` — frames NEVER materialize
+even when measured. Also has_virtual=false for TableLayout/TableRow —
+the stock framework measurement path runs (they're host-backed) but
+produces no dimensions/frames. Width spec 0x400000c8 = EXACTLY 200 in
+early passes vs 0x168=360 later — width also unstable. NEXT: (a) trace
+why arm-result never fires for these handles — is the arm erroring or
+is setdim never called in the stock TableLayout/TableRow measure path;
+(b) who offers AT_MOST-0 height — the ScrollView/RelativeLayout chain.
+Banked: logging filters can falsify absence-of-evidence — always check
+the filter before concluding "never happens" (lesson, cf. cont.10120).

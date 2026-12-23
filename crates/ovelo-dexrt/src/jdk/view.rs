@@ -12488,6 +12488,8 @@ pub(crate) fn call(
                     || c.contains("Toolbar") || c.contains("ActionMenu") || c.contains("OverflowMenu")
                     || c.contains("ConstraintLayout") || c.contains("TextInput") || c.contains("NestedScroll")
                     || c.contains("BottomNavigation")
+                    || c.contains("RelativeLayout") || c.contains("ScrollView") || c.contains("TableLayout")
+                    || c.contains("TableRow") || c.contains("LedgerView") || c.contains("LedgerRow")
             };
             if msr_cls {
                 eprintln!(
@@ -19398,6 +19400,11 @@ fn measure_child(
             || c.contains("AppBarLayout")
             || c.contains("NestedScrollView")
             || c.contains("CollapsingToolbarLayout")
+            || c.contains("RelativeLayout")
+            || c.contains("ScrollView")
+            || c.contains("TableLayout")
+            || c.contains("TableRow")
+            || c.contains("Ledger")
     };
     if msr {
         eprintln!("[msrdbg] cascade h{child} {} lp=({lp_w:?},{lp_h:?}) spec=({ws:#x},{hs:#x})", class_of(vm, V::Ref(child)));
