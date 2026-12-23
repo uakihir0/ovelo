@@ -1150,7 +1150,7 @@ com.swim.abrechnung	probed-evidence-marker-backfill
 com.synsound.app	probed-evidence-marker-backfill
 com.szchoiceway.aios.bridge	probed-evidence-marker-backfill
 com.tachibana.downloader	probed-evidence-marker-backfill
-com.tacticmaster partial chess-shell-renders board-not-drawn
+com.tacticmaster partial dark-screen chess custom-canvas
 com.tananaev.calculator	probed-evidence-marker-backfill
 com.tananaev.logcat	probed-evidence-marker-backfill
 com.tananaev.passportreader	probed-evidence-marker-backfill
@@ -1299,7 +1299,7 @@ de.ccc.events.badge.card10	probed-evidence-marker-backfill
 de.chadenas.cpudefense	probed-evidence-marker-backfill
 de.chagemann.regexcrossword	probed-evidence-marker-backfill
 de.chaosdorf.meteroid	probed-evidence-marker-backfill
-de.codecivil.habsgleich partial splash-only
+de.codecivil.habsgleich partial dark-screen
 de.com.quaap.primary	probed-evidence-marker-backfill
 de.cryptobitch.muelli.barcodegen	probed-evidence-marker-backfill
 de.cryptobitch.muelli.vouchercalc	probed-evidence-marker-backfill
@@ -2322,7 +2322,7 @@ com.indieweb.indigenous negative account-required server-dep
 io.gresse.hugo.anecdote negative boot-stall-after-onpostcreate-fragment-never-completes
 io.github.ebraminio.bouncy inconclusive solid-color-canvas-only
 com.stypox.mastercom_workbook partial login-form-renders server-dep
-io.bmaupin.pitchpipe partial instrument-icons-clipped-left-edge layout-corruption-lane
+io.bmaupin.pitchpipe partial instrument-icons-clipped-left-edge layout-corruption rendering-lane
 dev.sjaramillo.nemi partial renders-healthconnect-status structural-healthconnect-dep
 io.github.xtratter.cathunt partial landscape-game-renders-animates custom-canvas-input-dead
 com.tunerly partial play-tap-icon-state-change audio-unverifiable
@@ -2365,7 +2365,7 @@ org.runnerup.free retest-post-radix torn-render-persists lane-confirmed
 de.spahr.ausgaben retest-post-radix content-collapse-persists new-booking-still-dead
 org.billthefarmer.print retest help-render-only unchanged print-core-unverifiable
 io.github.gsantner.memetastic COUNTED-505 meme-editor-full-pipeline caption-renders-live
-net.pejici.easydice partial dice-ui-renders viewpager-tap-dead
+net.pejici.easydice partial dark-boot-flaky viewpager-tap-dead input-lane
 com.subtitlescreen negative renders-help-ui overlay-service-dependent structural
 me.lucky.vibe negative checkbox-layout-overlap telephony-dependent structural
 org.ebur.debitum partial bottomnav-renders content-blank
@@ -2394,7 +2394,7 @@ ca.rmen.android.poetassistant partial tabs-render lookup-tap-no-response text-in
 com.abezb.thirukuraldaily partial blank
 com.easwareapps.quoter partial low-uniq-boot needs-retest
 com.esperantajvortaroj.app negative loading-stuck-sargante 44mb-copy-never-completes
-com.tacticmaster partial db-count-correct-229475 chessboard-not-rendering custom-board-lane
+com.tacticmaster partial dark-screen chess custom-canvas
 gal.sli.digalnet partial low-uniq-boot needs-retest
 net.foucry.pilldroid partial fab-navigates-adddrug text-labels-not-rendering text-rendering-lane
 com.helddertierwelt.mentalmath partial setup-renders-clean selector-and-start-tap-no-state input-lane
@@ -2619,7 +2619,7 @@ org.totschnig.myexpenses negative blank-white
 fr.smarquis.sleeptimer negative scaffold-tapme
 com.runnerup negative no-window
 com.ceph3us.mentalmath negative no-window
-com.tacticmaster partial full-chrome-render chessboard-empty custom-canvas-lane-ratings chessboard-custom-view-never-draws
+com.tacticmaster partial dark-screen chess custom-canvas
 io.github.pintofi.beanbook.expert partial making-ledger-stuck-starting
 nl.privacydragon.bookwyrm negative server-login-structural
 io.oversec.one negative accessibility-overlay-structural renders-tabs
@@ -2735,7 +2735,7 @@ com.tunefriend.app negative server-dependent subsonic-credentials-needed
 com.mooneva.app positive counted-538 onboarding-deep-verified webclick-fixed
 io.cardijey.schulrechner negative boot-blank-light
 com.foxdebug.acode negative boot-dark-blank
-de.codecivil.habsgleich boot-splash-only unverified
+de.codecivil.habsgleich partial dark-screen
 com.robertmengual.toberquizz negative navigation-works-content-network-dependent empty-challenge-list
 com.robertmengual.open_pros_cons positive counted-545 e2e-input-save-verified
 com.theforeveriris.simplevoicetool negative mic-dependent renders-perfectly
