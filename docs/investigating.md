@@ -72254,3 +72254,30 @@ exists), so re-layout fires — but the RV re-measure does not expand the
 wrap_content height. Rows stack at wrong offsets inside. Suspect the
 dex-side LinearLayoutManager measure chain reading stale child/spec
 state — same family as the ScrollingViewBehavior dex-divergence lane.
+
+## cont.10178 — GridLayout programmatic axis counts: ROOT-CAUSE FIXED
+
+ludo's board is a `android.widget.GridLayout` subclass (BoardView).
+`createBoard` sets row/column counts PROGRAMMATICALLY via
+setRowCount/setColumnCount — but the host had no arms for those methods,
+and grid_placements read only the inflation-time attr map. count fell to
+0, the placement cursor never wrapped, and all 121 FieldViews laid out in
+a single horizontal row at y=0 — the board rendered as a compressed
+strip ~50px tall. This is a generic framework gap: any app setting grid
+counts in code (rather than XML) hit it.
+
+Fix: host arms for setColumnCount/setRowCount (store to pseudo keys
+u32::MAX-993/994 + requestLayout) and getColumnCount/getRowCount (the
+latter matters because BoardView.onLayout dex itself divides by them);
+grid_placements/grid_column_count prefer the programmatic counts over
+XML attrs (matching AOSP, where the setter overwrites). After the fix
+the ludo board lays out as a proper 11-column grid with correct row
+structure. tests 3689 green.
+
+Remaining ludo fidelity defects (open): (a) nearly every field renders
+a piece glyph — the field/occupancy state readout in FieldView drawing
+diverges (should be mostly empty circles with colored corner pieces);
+(b) board slightly overflows the right edge — cell-width computation;
+(c) dice renders solid blue without pips after the fix (was correct
+before — possible interaction, unverified); (d) RecyclerView height
+still does not grow on insertion (cont.10177).

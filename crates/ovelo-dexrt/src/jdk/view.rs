@@ -11318,6 +11318,35 @@ pub(crate) fn call(
         // GridLayout.spec factories — the spec object carries the
         // cell index/weight pair; layoutcode reads them back via the
         // pseudo slots. `undefined` specs (no-arg) mark flexible cells.
+        // Programmatic GridLayout axis counts — app code like ludo's
+        // BoardView.createBoard sets these after inflation; without the
+        // host arms the counts vanish (the attr map only carries XML)
+        // and every grid child lands in a single row (cont.10177).
+        "setColumnCount" | "setRowCount"
+            if class.contains("GridLayout")
+                || (this != 0 && vm.extends_named(&class_of(vm, V::Ref(this)), "GridLayout")) =>
+        {
+            let key = if name == "setColumnCount" {
+                P_GRID_COLS
+            } else {
+                P_GRID_ROWS
+            };
+            pseudo_set(vm, this, key, V::I32(vint(args.get(1))));
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
+        "getColumnCount" | "getRowCount"
+            if class.contains("GridLayout")
+                || (this != 0 && vm.extends_named(&class_of(vm, V::Ref(this)), "GridLayout")) =>
+        {
+            let column = name == "getColumnCount";
+            let n = grid_prog_count(vm, this, column)
+                .or_else(|| {
+                    attr_positive_int(vm, this, if column { "columnCount" } else { "rowCount" })
+                })
+                .unwrap_or(1);
+            Some(Some(V::I32(n)))
+        }
         "spec" if class == "Landroid/widget/GridLayout;" => {
             let spec = host(vm, "Landroid/widget/GridLayout$Spec;", HostState::Empty);
             if let V::Ref(h) = spec {
@@ -21248,8 +21277,20 @@ struct GridPlacement {
     col_weight: f32,
 }
 
+/// Programmatic GridLayout axis counts (setColumnCount/setRowCount) —
+/// pseudo keys, since the attr map only carries inflated XML values.
+const P_GRID_COLS: u32 = u32::MAX - 993;
+const P_GRID_ROWS: u32 = u32::MAX - 994;
+
+fn grid_prog_count(vm: &Vm, this: u32, column: bool) -> Option<i32> {
+    pseudo_get(vm, this, if column { P_GRID_COLS } else { P_GRID_ROWS })
+        .map(i32v)
+        .filter(|n| *n > 0)
+}
+
 fn grid_column_count(vm: &Vm, this: u32) -> usize {
-    attr_positive_int(vm, this, "columnCount")
+    grid_prog_count(vm, this, true)
+        .or_else(|| attr_positive_int(vm, this, "columnCount"))
         .unwrap_or(1)
         .max(1) as usize
 }
@@ -21282,9 +21323,11 @@ fn grid_child_margins(vm: &Vm, ch: u32) -> (i32, i32, i32, i32) {
 fn grid_placements(vm: &mut Vm, this: u32, kids: &[V]) -> Vec<GridPlacement> {
     let horizontal = attr_int(vm, this, "orientation").unwrap_or(0) == 0;
     let count = (if horizontal {
-        attr_positive_int(vm, this, "columnCount")
+        grid_prog_count(vm, this, true)
+            .or_else(|| attr_positive_int(vm, this, "columnCount"))
     } else {
-        attr_positive_int(vm, this, "rowCount")
+        grid_prog_count(vm, this, false)
+            .or_else(|| attr_positive_int(vm, this, "rowCount"))
     })
     .filter(|n| *n > 0)
     .unwrap_or(0) as usize;
