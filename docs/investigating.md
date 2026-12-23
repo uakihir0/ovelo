@@ -71510,3 +71510,28 @@ appbar/b.b and ScrollingViewBehavior.onMeasureChild-equivalent —
 methdump.rs example exists (crates/ovelo-cli/examples/methdump.rs) —
 read the actual arithmetic instead of tracing it. Probably faster than
 more tracing iterations.
+
+## cont.10149 — MeasureSpec host math verified CORRECT; the getHeight fallback is the suspect
+
+Read the actual behavior bytecode (methdump — the decode reference
+resolution is garbled but structure is clear): `appbar/b.a` (the measure
+method, proto 3703) does: MeasureSpec.getSize(parentHeightSpec) →
+CoordinatorLayout.getHeight() → dependency measured height → subtraction
+→ makeMeasureSpec → child measure. This matches material source:
+availableHeight = spec size, IF ZERO fall back to parent.getHeight().
+Host MeasureSpec math (android.rs:12975) verified correct bit-for-bit.
+THE SHARPEST REMAINING THEORY: the behavior invocation happens in a
+pass where the coordinator's height spec is UNSPECIFIED (size 0) — the
+coordinator IS measured in multiple passes with varying specs — so the
+fallback fires, and host View.getHeight() returns the frame height,
+which mid-measure is 0 or stale. Then height = getHeight - appbarHeight
+= -56 or 0-56... note EXACT zero arises if getHeight() returns exactly
+the appbar height 56 (56-56=0) or if negative sizes clamp somewhere.
+NEXT STEP (small patch, high value): instrument host View.getHeight/
+getMeasuredHeight to log receiver class + return value when msrdbg on,
+then re-probe — one run shows exactly what the behavior reads. Also
+worth checking: does the coordinator measure pass in ovelo even USE the
+behavior's result, or does the host cascade measurement race/override
+the dex behavior measurement — the double measurement of h1030
+(UNSPECIFIED from coordinator AND AT_MOST-0 from behavior) suggests both
+paths run and the bad one lands last.
