@@ -72373,3 +72373,19 @@ recorded as near-miss, not counted.
 
 chordprogressionhelper renders structure (sections, media controls) —
 unverified. rowmate requires rowing-machine hardware (deferred).
+
+## cont.10184 — cpudefense: full menu renders; game screen blank (custom canvas lane)
+
+de.chadenas.cpudefense boot renders a complete game menu (CHIP DEFENSE
+logo, LED-style score digits, all five menu buttons with correct frames
+and listeners, chip artwork). Tapping Play level 1 navigates, but the
+game screen renders blank white — the in-game view is custom
+canvas/SurfaceView drawing that never paints (game-loop/custom-draw
+lane, same family as other canvas games). Not countable; menu chrome
+is healthy though, so the blocker is isolated to the game surface.
+
+Also this window: easyfitness onboarding buttons measure offscreen/
+zero-width (NEXT at x=360 zero-width, SKIP invisible) — the
+material-intro family positions buttons outside the visible page;
+bookwyrm/kore network-deferred; bluetoothlespam hardware-deferred;
+tawc distro-download-deferred; opendrummer blank.
