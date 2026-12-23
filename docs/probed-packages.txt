@@ -2328,7 +2328,7 @@ io.github.xtratter.cathunt partial landscape-game-renders-animates custom-canvas
 com.tunerly partial play-tap-icon-state-change audio-unverifiable
 org.schabi.kiba COUNTED-500 led-matrix-color-mixing slider-tap-state-change
 org.andstatus.app blank nowindow
-org.amoradi.syncopoli partial first-run-renders rsync-server-dependent
+org.amoradi.syncopoli counted-557
 uk.org.boddie.android.weatherforecast negative blank-window
 me.testcase.ognarviewer negative gps-dependent structural
 xyz.apiote.bimba.czwek negative black-screen-pink-strip
