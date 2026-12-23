@@ -713,6 +713,7 @@ much new work they imply.
 | Your Rights (Kanton Bern) | 🟢 | 551 | Civil-rights brochure (Quasar hybrid) — full German text renders pixel-clean, hamburger opens the section drawer, STRAFVERFAHREN navigates to the full article. Offline content, typography exact. Evidence: docs/app-screenshots/app-yourrights-0e615faac.png |
 | OpenCalculator | 🟢 | 552 | Scientific calculator — button taps enter digits/operators, the display shows live evaluation with correct math (π·2+2 → 8.2831853072). Material3 keypad renders pixel-accurate with ripple states. Evidence: docs/app-screenshots/app-opencalculator-3a70a9074.png |
 | Large Text | 🟢 | 553 | Accessibility large-text display — end-to-end: tap field, type "Hello World" via real key events, tap Display, full-screen giant text renders exactly. Entire app function verified. Evidence: docs/app-screenshots/app-largetext-4aa230f51.png |
+| Daily Pill | 🟢 | 554 | Medicine-taken tracker — end-to-end: tap "YES, I HAVE" and the prompt flips to "(Tuesday) Medicine taken before 6:41 PM" with the correct weekday and wall-clock time, plus a disabled-reminders snackbar with ENABLE action. Caveat: toolbar icons render as placeholder glyphs. | Evidence: docs/app-screenshots/app-dailypill-70a3cbaaa.png |
 
 ## Methodology
 
