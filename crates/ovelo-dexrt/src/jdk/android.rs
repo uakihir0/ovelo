@@ -4251,6 +4251,9 @@ pub(crate) fn call(
             V::Ref(h) => h,
             _ => 0,
         };
+        if crate::dbg_flag("OVELO_BUNDLEDBG") && name != "<init>" {
+            eprintln!("[bundledbg] bundle-call {name} nargs={}", args.len());
+        }
         if name == "<init>" {
             // Copy constructor — ContentValues(cv) / Bundle(b) clone the
             // source entries; databases and parcel round-trips rely on it.
@@ -25499,9 +25502,7 @@ fn fill_typed_value(vm: &mut Vm, tv: V, v: V) {
             .field_index_of("Landroid/util/TypedValue;", name)
             .map(|g| vm.canon_field(g))
         {
-            if let Some(m) = fields_mut(vm, h) {
-                m.insert(f, val);
-            }
+            vm.write_instance_field(h, f, val);
         }
     }
 }
@@ -25527,19 +25528,26 @@ fn fill_typed_value_axml(vm: &mut Vm, tv: V, value: &ovelo_apk::manifest::Value)
         XV::Null => (0x00, V::Ref(0), 0, 0),
         XV::Other { data_type, data } => (*data_type as i32, V::Ref(0), *data as i32, 0),
     };
+    let tdb = crate::dbg_flag("OVELO_TADBG");
     for (name, val) in [
         ("type", V::I32(ty)),
         ("string", string),
         ("data", V::I32(data)),
         ("resourceId", V::I32(res_id)),
     ] {
-        if let Some(f) = vm
+        let fk = vm
             .field_index_of("Landroid/util/TypedValue;", name)
-            .map(|g| vm.canon_field(g))
-        {
-            if let Some(m) = fields_mut(vm, h) {
-                m.insert(f, val);
-            }
+            .map(|g| vm.canon_field(g));
+        if tdb {
+            eprintln!("[tadbg] fill axml h{h} {name} ty={ty:#x} data={data} key_exists={}", fk.is_some());
+        }
+        // Centralized writer (cont.10109): dense-laid-out dex instances
+        // read iget through slot storage, and writes that bypass
+        // write_instance_field never reach the slots — the dex then
+        // reads type/data as zero no matter what was filled (the
+        // nav-argument defaultValue parse broken chain).
+        if let Some(f) = fk {
+            vm.write_instance_field(h, f, val);
         }
     }
 }
@@ -25591,9 +25599,7 @@ fn fill_typed_value_ev(vm: &mut Vm, tv: V, ev: &ovelo_apk::arsc::EntryValue, res
             .field_index_of("Landroid/util/TypedValue;", name)
             .map(|g| vm.canon_field(g))
         {
-            if let Some(m) = fields_mut(vm, h) {
-                m.insert(f, val);
-            }
+            vm.write_instance_field(h, f, val);
         }
     }
 }

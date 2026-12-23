@@ -70724,3 +70724,24 @@ Ranked remaining hypotheses:
    inflation pass (graph inflated twice — once successfully for
    structure, once with defaults lost) — the destination's argument
    map may hold first-pass objects.
+
+## cont.10109 — TypedValue fills routed through write_instance_field (dense-layout correctness)
+
+Found while hunting the nav-args chain: the three TypedValue fill
+functions wrote straight into the instance fields map, bypassing
+write_instance_field — for dense-laid-out dex instances the iget read
+path consults slot storage, so map-only writes never reach the dex
+read. All fills now use the centralized writer. Tests 3689 green.
+NOTE: this did NOT resolve the debitum verify failure — zero bundle
+host calls of ANY kind are observed even across startup (unconditional
+entry logging in the Bundle dispatch arm), which means bundle method
+invocations in the navigation chain never reach the host dispatch arm
+at all. Open theories: (a) the Bundle objects/methods in the nav chain
+resolve as dex-implemented members somewhere (the method-resolution
+path finds a dex body and never falls back), (b) the iteration of
+_arguments yields entries whose NavArgument objects carry
+isDefaultValuePresent=false — the put loop runs but writes nothing
+while verify still fails on the absent-key cast. Next: log the
+method-resolution outcome for putInt — is it resolved to a dex body or
+the host fallback; and inspect what class the runtime Bundle instance
+actually is.
