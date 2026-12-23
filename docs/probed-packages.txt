@@ -217,7 +217,7 @@ biz.binarysolutions.healthybatterycharging	probed-evidence-marker-backfill
 biz.binarysolutions.mindfulnessmeditation	probed-evidence-marker-backfill
 biz.binarysolutions.mindfulscale	probed-evidence-marker-backfill
 biz.binarysolutions.stress	probed-evidence-marker-backfill
-biz.binarysolutions.vatcalculator	probed-evidence-marker-backfill
+biz.binarysolutions.vatcalculator partial renders-vatform input-no-effect text-input-lane
 biz.binarysolutions.weatherusa	probed-evidence-marker-backfill
 bluepie.ad_silence	probed-evidence-marker-backfill
 bombvault.halleluja.design	probed-evidence-marker-backfill
