@@ -2725,7 +2725,7 @@ ca.vaults.randomlydie positive counted-541 roll-verified math-exact
 com.degeder.yam negative renders-metronome icon-only-play-unverifiable
 app.hexodus.ios positive counted-517 canvas-game-live-timer input-unverified
 ca.leradar.app positive counted-518 live-network-content navigation-unverified
-com.flasskamp.subz negative renders-subscriptions card-click-no-navigation
+com.flasskamp.subz unverified persistence-renders interaction-unverified
 au.how2vote.app positive counted-519 question-flow-state-machine-verified
 com.aradar.vibecheck positive counted-520 mood-selection-ring-verified
 app.vger.voyager positive counted-521 post-detail-comments-live
