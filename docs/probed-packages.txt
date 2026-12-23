@@ -2649,7 +2649,7 @@ name.boyle.chris.sgtpuzzles negative exits-immediately native-engine-structural
 de.nulide.shiftcal negative privacy-dialog-renders-but-save-input-dead compose-input-lane layout-offcenter
 com.wordhunter.pocket negative blank-persists
 dev.vulcanlauncher negative no-window-or-mispositioned
-org.tasks marginal renders-empty-state-correctly fab-tap-does-not-open-creation input-or-nav-lane major-app
+org.tasks counted renders-mainscreen fab-opens-taskcreation-form input-works
 org.sufficientlysecure.keychain positive wizard-multiscreen+input counted-538 generation-unverified key-creation-unverified
 org.woheller69.browser marginal chrome-renders url-input-does-not-land
 xyz.hisname.fireflyiii negative signin-screen-renders-but-demo-tap-no-nav input-or-nav-lane
