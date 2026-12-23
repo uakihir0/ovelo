@@ -70404,3 +70404,13 @@ nav, FAB) and responds to navigation. Remaining debitum lanes:
 dialog-fragment rendering (EditTransaction dialog does not draw).
 The @null semantics lane affects every androidx-navigation app with
 nullable object arguments — a large modern family.
+
+## cont.10095 — debitum FAB speed-dial: popup windows inflate but frames collapse 0x0
+
+Post-nulltype debitum: FAB tap works — three new view roots appear,
+each an ActionMenuItemView "Create Person/..." (the speed-dial popup
+menu entries) — but every popup root frame is 0,0,0,0. The main-screen
+empty state renders correctly underneath. Popup-window measure/layout
+lane: popup content never receives real frames. This is the same
+family as the earlier phantom-popup work but now with correct input
+semantics — the windows are real, their measurement is collapsed.
