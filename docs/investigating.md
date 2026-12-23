@@ -70745,3 +70745,23 @@ while verify still fails on the absent-key cast. Next: log the
 method-resolution outcome for putInt — is it resolved to a dex body or
 the host fallback; and inspect what class the runtime Bundle instance
 actually is.
+
+## cont.10110 — zero-bundle-calls mystery SOLVED: collect.rs intercepts Bundle
+
+The "zero bundle host calls" mystery resolved: collect.rs's keyed-map
+arm lists Landroid/os/Bundle; (and BaseBundle/PersistableBundle/
+ContentValues) in its class table, so every Bundle method dispatches
+into collect BEFORE the android.rs arm — the android.rs Bundle arm is
+dead code for these classes. The boxing fix (cont.10106) therefore
+never executed. Re-applied boxing in the REAL arm: typed puts store
+boxed references (Integer/Boolean/Character/Long per AOSP), primitive
+getters unbox. Result on debitum: the FAB click navigate chain now
+completes — onClick result Ok, no exception — and the Create
+Transaction dialog renders: title bar, person selector, RECEIVED
+radio selected, Amount/Description fields with validation hints,
+bottom nav intact. Remaining fidelity issues (honest): dialog width
+overflows the screen edge, a raw class-path string leaks into the
+person field label, double-drawn FAB artifact, field label overlap.
+Tests 3689 green. Lesson recorded: coverage-scan discipline — when a
+framework class is handled, grep ALL jdk/*.rs for the class before
+instrumenting, per AGENTS.md; this cost a full day of probing.

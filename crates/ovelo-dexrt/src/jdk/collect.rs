@@ -5863,7 +5863,23 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 .unwrap_or_else(|| format!("{:?}", args[1]));
                 eprintln!("[map] typed-put h={h} {name} key={ks}");
             }
-            map_put(vm, h, args[1], args[2]);
+            // AOSP Bundle/ContentValues semantics: primitive putters
+            // store BOXED references — androidx's untyped access is a
+            // literal `bundle[key] as Int` dex cast, which only passes
+            // when the stored object is a java.lang.Integer. Typed
+            // getters below unbox back. (cont.10110 — the same fix the
+            // android.rs arm carries, applied to the arm that actually
+            // runs: collect intercepts these classes first.)
+            let boxed = match name {
+                "putInt" | "putShort" | "putByte" => {
+                    crate::jdk::boxed_integer(vm, crate::jdk::i32v(args[2]))
+                }
+                "putBoolean" => crate::jdk::boxed_boolean(vm, crate::jdk::i32v(args[2]) != 0),
+                "putChar" => crate::jdk::boxed_character(vm, crate::jdk::i32v(args[2])),
+                "putLong" => crate::jdk::boxed_long(vm, crate::jdk::i64v(args[2])),
+                _ => args[2],
+            };
+            map_put(vm, h, args[1], boxed);
             Some(None)
         }
         "get" | "getOrDefault" | "remove" | "removeObject" => {
@@ -5949,6 +5965,13 @@ fn map_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             let v = map_get(vm, h, args[1]);
             let def = args.get(2).copied().unwrap_or(V::I32(0));
             let v = v.unwrap_or(def);
+            // Stored values are boxed per AOSP (see the typed-put arm);
+            // primitive getters must unbox before converting.
+            let v = if let V::Ref(_) = v {
+                crate::jdk::unbox_slot(vm, v).unwrap_or(v)
+            } else {
+                v
+            };
             Some(Some(match name {
                 "getLong" => V::I64(i64v(v)),
                 "getFloat" => V::F32(f64v(v) as f32),
