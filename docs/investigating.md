@@ -71894,3 +71894,28 @@ Result: December at y=0 h=19, LedgerView at y=19 height ~980 visible,
 rows stack at 40px each, boot render matches the oracle structure
 closely. Diagnostic flags added: OVELO_NORELREMEASURE, matchpass
 measdbg logging. Tests 3690 green.
+
+## cont.10167 — post-fix verification: regression sweep green, insertion renders residual narrowed
+
+Regression sweep after the match-measure fixes (all boot shots):
+minesweeper menu full, shiftcal onboarding+bottom-nav icons/labels
+(improved), debitum empty-state+red FAB (improved), HIIT settings
+correct — NO regressions, several improvements.
+
+simpleaccounting post-FAB-tap residual narrowed: the inserted row
+materializes correctly in the tree (nc grows, rows stack 40px, cell
+frames correct) but (a) rows append at bottom y~1060 while the oracle
+shows the new row at top — actually consistent: oracle boot has NO
+pre-existing rows so its first row is naturally at top; (b) post-tap
+the visible render blanks — December+header present in tree at correct
+frames but not painted — suspect scroll-to-bottom on insertion (app
+behavior) combined with empty template rows rendering nothing, OR the
+new row's field content (hints/day-prefill) not populating in dex.
+The oracle post-FAB truth: row with day "23" prefilled, field hints
+visible, DONE in appbar, background dimmed. Next adapter-lane step:
+trace whether setBalance/setModel populate the field hint/text values
+and whether the scroll happens in ovelo but not the oracle.
+
+ludo verification: menu+board preview perfect, NEW GAME navigates,
+player-setup screen renders (add-player row + Start Game). add-player
+tap produced no visible dialog/row — the dialog lane (separate).
