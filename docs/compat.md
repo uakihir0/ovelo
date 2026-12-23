@@ -715,6 +715,7 @@ much new work they imply.
 | Large Text | 🟢 | 553 | Accessibility large-text display — end-to-end: tap field, type "Hello World" via real key events, tap Display, full-screen giant text renders exactly. Entire app function verified. Evidence: docs/app-screenshots/app-largetext-4aa230f51.png |
 | Daily Pill | 🟢 | 554 | Medicine-taken tracker — end-to-end: tap "YES, I HAVE" and the prompt flips to "(Tuesday) Medicine taken before 6:41 PM" with the correct weekday and wall-clock time, plus a disabled-reminders snackbar with ENABLE action. Caveat: toolbar icons render as placeholder glyphs. | Evidence: docs/app-screenshots/app-dailypill-70a3cbaaa.png |
 | Snow | 🟡 | 555 | Monotone icon-pack browser — home renders the preview grid and 1923-icon count accurately; tapping a grid icon opens its detail dialog (Sendreducedfree) and CLOSE dismisses it, so the browse-inspect chain works end-to-end. Caveat: applying the pack needs a launcher (structural); nav drawer untested. | Evidence: docs/app-screenshots/app-snow-c17933bfa.png |
+| Goodtime | 🟡 | 556 | Pomodoro timer — the 25-minute work session counts down in real time (24:57 → 24:21 matching wall-clock progression across probes), rendered in the correct minimal dark layout with session counter. Caveat: countdown already runs without a verified start tap, so gesture interaction is untested; menu navigation untested. | Evidence: docs/app-screenshots/app-goodtime-37b2108c2.png |
 
 ## Methodology
 

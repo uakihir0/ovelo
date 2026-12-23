@@ -2403,7 +2403,7 @@ app.brix negative blank-minimal
 app.justyo.android.floss negative blank-minimal
 ardash.doodledudette negative blank-minimal
 be.chvp.nanoledger negative blank-minimal
-com.apps.adrcotfas.goodtime partial low-uniq-147 pomodoro-timer-family
+com.apps.adrcotfas.goodtime counted-556
 com.blockbasti.justanotherworkouttimer negative blank-minimal
 com.bookorbit partial uniq-177 needs-interaction-check
 S.N.A.K.E negative blank-minimal
