@@ -71965,3 +71965,21 @@ Fresh-state (data wiped) probes establish the truth comparison:
   is collapsing the content instead of filling — the Space element
   layout_alignParentBottom should stretch the inner RelativeLayout
   to the viewport height).
+
+## cont.10170 — HashDroid oracle comparison: close but blocked by appbar + fragment duplication
+
+Oracle truth (apksim): dark appbar "Hash Droid" + tabs below (caps,
+selected underline), MD5 spinner with dropdown arrow, separate
+CALCULATE/CLEAR buttons.
+ovelo: input typing works ("hello" entered), button FRAMES correct
+(Clear 262-350, Calculate 168-262 side by side — visual adjacency is
+not overlap), checkbox toggles. Gaps:
+1. appbar missing entirely (tabs render at top where appbar should
+   be — old-style actionbar tabs lane)
+2. after type+tap interaction the fragment content DUPLICATES — the
+   whole form renders twice, second copy overlapping at y~220 —
+   fragment re-inflation/re-creation lane (CHECK whether regression
+   or pre-existing)
+3. MD5 spinner dropdown arrow missing (spinner arrow lane)
+4. hash result never verified — tapview Calculate didn't reach the
+   handler before duplication appeared
