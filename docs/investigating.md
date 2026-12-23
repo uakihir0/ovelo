@@ -71936,3 +71936,32 @@ circle — shapeAppearance chain misses because the app theme (appcompat-
 era, pre-shapeAppearance material) never binds shapeAppearanceSmall-
 Component; in old material versions the circle is not shape-appearance
 driven at all — separate lane. Tests 3690 green.
+
+## cont.10169 — simpleaccounting insertion chain fully mapped; remaining gap is row content population
+
+Fresh-state (data wiped) probes establish the truth comparison:
+- rows materialize AND position correctly post-insertion (y=19,59
+  stacking at top, matching oracle structure). The multi-row phantom
+  buildup in earlier probes was PERSISTED probe insertions in the app
+  sqlite db, not a dex divergence — fresh state matches oracle.
+- The post-tap "blank content" was scroll-to-bottom over the tall
+  phantom-row content — correct app behavior given the db state.
+- Remaining gap: row CONTENT does not populate — day prefill ("23"),
+  field hints, balance "$0" all absent in ovelo (tree text="" on all
+  row children) while the oracle row shows them. The dim overlay +
+  DONE action of edit mode also missing. This is a dex execution
+  divergence in the edit-mode/row-population logic (setBalance/
+  setModel chain), not a measurement or materialization defect.
+- ScrollView gravity=center vertical-centers the short content in
+  ovelo; oracle shows top-anchored — CHECK: gravity handling in
+  scrollview layout may diverge (0x11=center horizontal+vertical in
+  the xml, but real android ScrollView gravity applies to content
+  smaller than viewport — VERIFY against oracle: oracle truth-sa-boot
+  shows December directly below appbar = TOP, so ovelo's vertical
+  centering is WRONG here — actually in real android the content
+  height fills because the Space is alignParentBottom making the
+  relative layout fill the scrollview — the h986 height 118 vs 724
+  viewport means the match-height/bottom-anchored layout resolution
+  is collapsing the content instead of filling — the Space element
+  layout_alignParentBottom should stretch the inner RelativeLayout
+  to the viewport height).
