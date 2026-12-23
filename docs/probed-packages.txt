@@ -2295,7 +2295,7 @@ com.akylas.aard2 black-window
 nl.tjoeke.android unchecked
 com.securescreen.app system-dependent
 mobi.omegacentauri.SendReduced share-intent-dependent
-com.simonslater.guitarfretboardtrainer partial menu-renders
+com.simonslater.guitarfretboardtrainer counted-222
 de.herrmann_engel.rbv splash-stuck
 io.github.digvijaylp.OpenTeleScopeVR unchecked
 fr.xgouchet.packageexplorer black-window
