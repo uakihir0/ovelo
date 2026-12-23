@@ -71435,3 +71435,22 @@ Also verify host View.getHeight during measure — if it returns frame
 height 0 mid-pass that's correct AOSP, but the spec path must carry the
 real offer. Files: measure cascade view.rs:19269-19295 (the
 parent_measure_h logic), behavior chain proof in sab.log.
+
+## cont.10145 — coordinator spec is FINE; defect is inside behavior arithmetic
+
+Key elimination: CoordinatorLayout h734 receives EXACTLY-780 height
+(spec 0x4000030c) and measures 360x780 correctly. The behavior's input
+spec is therefore nonzero — the availableHeight fallback hypothesis
+(cont.10144) is DEAD. The AT_MOST-0 output must arise inside the dex
+behavior arithmetic: availableHeight(780) - X = ~0 means X ≈ 780 — the
+subtracted quantity is huge. Candidates: (a) appbar getTotalScrollRange
+— computed by dex iterating appbar CHILDREN summing heights — the
+appbar itself measures 56 but its totalScrollRange sums child views,
+which may mismeasure huge (this would make X huge — STRONGEST candidate);
+(b) heightUsed parameter accumulating wrongly in the coordinator's
+behavior-child loop; (c) an inverted sign in host int math the dex uses.
+NEXT probe: measure the appbar's CHILDREN heights (toolbar/menu items
+inside h773) — if any measure ~700+, hypothesis (a) confirmed and the
+fix belongs to whatever mismeasures that child. Do it with the existing
+msrdbg arm-result lines for handles whose parent chain sits under h773.
+No rebuild needed — sam3.log already has them.
