@@ -2556,14 +2556,14 @@ dev.cremin.mergejo negative server-login-structural form-renders
 fish.proto.slashfacts negative blank
 de.behla.daylight negative blank
 com.yinmik.waterquality negative blank
-fr.ibdjournal.app partial pinpad-renders pin-entry-partial reprobe-2026-12-23
+fr.ibdjournal.app partial pin-lockscreen-renders digit-tap-no-fill input-lane
 dev.safi.largetext positive counted-553 full-e2e-type-display-verified
 es.aropero.regeventos partial date-correct empty-list
 de.uni_potsdam.hpi.openmensa negative network-spinner-never-completes
 io.davidar.fabularium negative game-file-dependent tabs-render-empty
 cz.vitskalicky.lepsirozvrh negative blank
 fr.ubordeaux.math.paridroid negative blank
-in.caffeinelabs.cassettecat negative music-library-dependent onboarding-renders
+in.caffeinelabs.cassettecat partial onboarding-navigates-2pages compose-input-works media-dep-main
 de.nulide.shiftcal negative welcome-renders start-exploring-blank-calendar reprobe-2026-12-23
 com.xvzan.simplemoneytracker partial renders-empty newtransaction-tap-toolbar-changes-no-form
 dev.barakah.app counted-523-yellow navigation-verified arabic-shaping-correct surah-list-never-materializes
@@ -2579,9 +2579,9 @@ dev.engender.app negative native-libsqlcipher-structural
 fr.ubordeaux.math.paridroid negative native-pari-segv-structural
 de.nulide.shiftcal negative content-collapse-lane decline-dismisses consent-main-renders-as-bare-color-blocks-no-text
 cz.vitskalicky.lepsirozvrh negative window-never-opens sentry-init-stall
-fr.ibdjournal.app counted-524-yellow pin-unlock-verified bottomsheet-input-dead-lane
+fr.ibdjournal.app partial pin-lockscreen-renders digit-tap-no-fill input-lane
 cz.vitskalicky.lepsirozvrh negative window-never-opens
-in.caffeinelabs.cassettecat partial onboarding-renders media-library-dependent
+in.caffeinelabs.cassettecat partial onboarding-navigates-2pages compose-input-works media-dep-main
 com.safekey.authenticator partial unofficial-build-dialog-continue lockscreen-renders pin-gated
 com.darshancomputing.BatteryIndicator counted-525-green live-timer-ticks-verified emulated-battery-values
 de.szalkowski.activitylauncher negative blank-window
@@ -2640,7 +2640,7 @@ cz.vitskalicky.lepsirozvrh negative blank-persists-post-lpfix
 com.xvzan.simplemoneytracker partial renders-empty newtransaction-tap-toolbar-changes-no-form
 io.github.jtrv.quickword negative banner-renders-but-content-collapse
 de.dbauer.expensetracker negative blank-persists-post-lpfix
-in.caffeinelabs.cassettecat marginal onboarding-renders+compose-input-advances-pages media-library-dependent
+in.caffeinelabs.cassettecat partial onboarding-navigates-2pages compose-input-works media-dep-main
 io.davidar.fabularium marginal tabs-render correct-empty-state interactive-fiction-needs-games
 io.github.herrerad85.tallybook marginal appbar+tabs-render correct-empty-state
 org.gc.networktester negative test-execution-lane start-tests-no-effect raw-template-is-correct-aosp network-info-type-lane
