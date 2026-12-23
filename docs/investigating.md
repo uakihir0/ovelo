@@ -69939,3 +69939,14 @@ yarc is the cleanest exemplar: taps hit `KeyPadTextView` precisely, `performClic
 ## cont.10075 — yarc reattributed: display is an unmaterialized RecyclerView, not an input lane
 
 Correcting cont.10074: yarc's calculator display is `RecyclerView h1535 frame=0,0,360,362 nc=0` — zero children attached. The keypad input is fully healthy (onclick invoke ok) and likely IS mutating state correctly, but the history/result display is a RecyclerView whose adapter rows never materialize. So yarc belongs to the adapter-row materialization lane (unicodepad family), NOT the input-healthy-state-not-displayed lane. Lesson: before attributing "input healthy but state not displayed", check whether the display surface is itself an empty adapter container. The genuine input-healthy-state-not-displayed lane (calculatorYou, kreuungching-cordova) still needs a non-adapter exemplar.
+
+cont.10076 (2026-12-23): count push 558-564 — mining pool fully exhausted.
+Palatschinkencounter 558 green, Chubby Click 559 green, Nonocross 560 green,
+Prepper 561 green, QuickWord 562 yellow, Osmium/SafeKey 563 yellow, Padland 564
+yellow. Store scan confirms all remaining unprobed packages are structural-only
+(widgets/VPN/NFC/root/IME/launcher/healthconnect/live-wallpaper). Count growth
+is now exclusively lane-fix-driven. hkTransport re-probe: renders Bus Routes +
+bottom nav but route-keypad toggle does not open (network-dep, ledgered).
+shiftcal re-probe: welcome screen renders, START EXPLORING navigates but lands
+blank (the known measurement/rendering lane — BottomNav eats full height).
+unicodepad re-probe: boot-blank, compose LazyColumn content lane.
