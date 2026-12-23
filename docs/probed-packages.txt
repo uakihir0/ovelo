@@ -2666,7 +2666,7 @@ superfreeze.tool.android marginal onboarding-renders root-freeze-structural
 org.softeg.slartus.forpdaplus positive live-forum-list+images counted-532 glyph-boxes-caveat
 org.epstudios.epmobile marginal calculators-list+validation-pipeline counted-533 focus-retarget-defect
 io.github.fseixaspt.psyjournal positive fab-nav+substance-db-list counted-534
-io.github.glaside.zahlenschatzjagd marginal menu-renders tap-no-nav black-icon-boxes
+io.github.glaside.zahlenschatzjagd partial treasuremap-renders buttons-black-boxes tap-no-nav image-lane
 org.happypeng.sumatora.android.sumatoradictionary marginal reading-database-stuck db-lane
 me.shirobyte42.glosso negative blank-window
 org.haziffe.dropsauce marginal renders-empty-state share-based-structural-input
