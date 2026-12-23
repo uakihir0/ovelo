@@ -72148,3 +72148,49 @@ superclass chain is the only obfuscation-proof truth. Probe after the
 fix: zero setColorFilter NPEs (was 11), the ShowcaseView overlay now
 constructs and renders. Test-count drop 3690->3689 is a pre-existing
 duplicate `#[test]` attribute dedup, not a lost test.
+
+## cont.10176 — appbar action-item attach lane: addView invokes never reach the host interception
+
+**Lane**: simpleaccounting oracle shows two action icons (web_asset +
+show_chart) + overflow; ovelo renders one. Not a vector-drawing
+defect — all three ActionMenuItemViews are created and setIcon IS
+invoked on each (mtrace-verified, handles h1637/h1667/h1724).
+
+**Evidence chain**:
+- dumpview: Toolbar nc=2 (title + one item); the other item views
+  exist detached at 0,0,0,0.
+- mtrace: `ViewGroup.addView` IS invoked on the ActionMenuView
+  receiver 5+ times from the appcompat presenter chain
+  (`menu/b.a(View,I)` / `menu/o.a(Z)`) — dex executes the calls.
+- OVELO_VIEWDBG instrumentation inside the host addView interception
+  prints for exactly ONE addView all run (the FAB into the
+  CoordinatorLayout) — NONE of the ActionMenuView invokes reach the
+  host arm. No exception, no stub scream: the children silently never
+  attach.
+- Counter-evidence against a systemic drop: debitum/HashDroid
+  ActionMenuItemViews DO attach elsewhere (the "Create Person" debris
+  lane) — so the drop is flow/class-shape specific, not universal.
+
+**Ranked hypotheses**:
+1. Dex method resolution for `ViewGroup.addView` on the androidx
+   ActionMenuView receiver finds a bodiless skeleton-method entry and
+   "succeeds" without falling to the jdk::call host fan-out — the
+   invoke executes nothing (same suspected mechanism class as the
+   getBackground lane before that one was disproven). Verify by
+   instrumenting the resolution-hit path for skeleton-bodied invokes
+   and checking whether addView resolves to a def.
+2. The presenter re-adds items conditionally (measure-fit loop) and a
+   dex-side width computation evicts all but one — the detached
+   h1637-at-origin state is consistent with presenter recycling. The
+   ActionMenuItemView width measured 113px (text "Show months" still
+   set — AOSP nulls the text when the icon shows), so measure
+   inflation is real; whether it causes the eviction is unproven.
+3. The host addView interception runs but drops dex-instance children
+   in this overload shape (least likely — no interception print at
+   all).
+
+**Next step**: instrument the invoke resolution result for
+`ViewGroup.addView` — print whether a dex/skeleton def is found and
+whether it has a body; if resolution truly succeeds on a skeleton,
+the systemic fix belongs in the resolution fallback (treat bodiless
+framework defs as unresolved).
