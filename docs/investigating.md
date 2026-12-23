@@ -71250,3 +71250,23 @@ it; (c) does simpleaccounting's LedgerView even override onMeasure —
 has_virtual=false may be CORRECT if it relies on stock LinearLayout
 behavior. Probe: layoutdbg lines for h953/h978/h986 — compare their
 frames to find where height first collapses.
+
+## cont.10137 — ROOT CAUSE FIX: TableLayout-subclass vertical orientation (landed)
+
+Root cause of the horizontal row cascade: linear_vertical's final
+fallback was `desc.contains("TableLayout")` — true only when the view's
+OWN class name contains TableLayout. App subclasses (simpleaccounting's
+LedgerView extends TableLayout) fell through to horizontal; rows were
+laid out side-by-side at increasing x (208/424 — off-screen) with zero
+height. Fix: walk the superclass chain with extends_named("TableLayout")
+— a subclass whose dex constructor never runs host-side still gets the
+AOSP-mandated VERTICAL default. Verified by layoutdbg: rows now both at
+x=8 width to 368 (full-width, stacked) instead of x=208/424 off-screen.
+Tests 3689 green. REMAINING: heights still collapse (rows 8,0,368,0 —
+zero height). The collapse is circular: LedgerView gets zero-height
+frame inside h986 (110px) — the AT_MOST-0 height spec offered to rows
+in early passes. NEXT: trace where the first zero-height measure
+originates top-down; check whether wrap-content measurement of the
+row's edit-text children produces nonzero height under UNSPECIFIED and
+what squashes it. The width spec instability (EXACTLY 200 vs 360 across
+passes) is also unexplained.

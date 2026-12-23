@@ -18248,7 +18248,16 @@ fn linear_vertical(vm: &Vm, this: u32) -> bool {
             return o != 0;
         }
     }
-    desc.contains("TableLayout")
+    // AOSP: TableLayout forces VERTICAL in its constructor — and crucially
+    // this must hold for app SUBCLASSES too (simpleaccounting's LedgerView),
+    // whose dex constructors may never run host-side. A plain
+    // desc.contains("TableLayout") misses subclasses and the container is
+    // laid out horizontally: rows cascade sideways off-screen with zero
+    // height (cont.10136).
+    if vm.extends_named(&desc, "TableLayout") || desc.contains("TableLayout") {
+        return true;
+    }
+    false
 }
 
 /// `getMinimum*`/`getSuggestedMinimum*`: explicit `setMinimum*` wins,
