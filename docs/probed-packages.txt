@@ -2310,7 +2310,7 @@ ch.bailu.aat menu-renders-fully gps-sensor-dependent
 app.matrixrain rain-animation-renders red-channel-fidelity-caveat
 com.faltenreich.diaguard partial stats-screen-renders fab-navigates-newentry-form-broken
 com.simonimal.minimalcurconv COUNTED-499 live-conversion-usd100-eur25 radix-revert-restoration
-com.lembra.app partial fab-navigates-newcard text-input-works layout-overlap
+com.lembra.app partial settings-render categories-icons-ok color-swatch-broken-black-blobs
 net.diffengine.romandigitalclock negative blank-screen
 com.jeffliu.balancetheball negative accelerometer-dependent
 com.mkulesh.onpc partial renders server-dep
