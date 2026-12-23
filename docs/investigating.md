@@ -71226,3 +71226,27 @@ layout debug flag (grep hotflags layout). Also open: who offered
 AT_MOST-0 height in early passes — could be benign first-pass ordering.
 Lesson reinforcement: log-absence is not evidence — TWO artifacts in a
 row. All prior cont.10132-10134 conclusions re-scoped accordingly.
+
+## cont.10136 — layoutdbg hard numbers: zero-height frames, rows horizontal off-screen
+
+LAYOUTDBG probe (existing flag, no patch needed):
+`layout h1030 LedgerView 0,110,360,110` — HEIGHT ZERO (t=b=110);
+`h1037 TableLayout 0,0,360,0` zero height; rows `h2391 LedgerRow
+208,0,408,0` and `h2546 424,0,624,0` — rows laid out SIDE-BY-SIDE at
+increasing x, mostly OFF-SCREEN (screen 360 wide), all zero height.
+Caller attribution (material appbar behavior) is a stack artifact of
+host-side cascaded layout — ignore. TableLayout orientation special
+case EXISTS (linear_vertical ends desc.contains("TableLayout") — view.
+rs:18251) so simple horizontal-orientation is NOT the cause. Open
+questions, ranked: (a) are LedgerRows children of LedgerView h1030
+DIRECTLY (not the TableLayout)? — the host fallback layout for custom
+containers may cascade children horizontally/zero; check each row's
+parent in attach log; (b) is the zero height cause or effect — the
+LedgerView gets t=b=110 from ITS parent chain, so collapse originates
+UPSTREAM (ScrollView/RelativeLayout zero-height measure) — trace the
+first zero-height assignment top-down: which is the highest view whose
+height collapses, and did its measure produce zero or did layout clamp
+it; (c) does simpleaccounting's LedgerView even override onMeasure —
+has_virtual=false may be CORRECT if it relies on stock LinearLayout
+behavior. Probe: layoutdbg lines for h953/h978/h986 — compare their
+frames to find where height first collapses.
