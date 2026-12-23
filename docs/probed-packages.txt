@@ -2775,3 +2775,4 @@ jp.ddo.hotmist.unicodepad partial boot-blank compose-lazycolumn-content-lane
 net.osmand.plus no-window
 net.cygnus.colorcalc no-window
 com.wouter.desmedt.permesso no-window
+it.danieleverducci.lunatracker retest-post-superfix structure-restored input-e2e-works broken-images tofu-font not-counted
