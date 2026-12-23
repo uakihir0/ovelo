@@ -734,7 +734,7 @@ com.easyfitness	probed-evidence-marker-backfill
 com.ebaschiera.triplecamel	probed-evidence-marker-backfill
 com.edward.studytracker	probed-evidence-marker-backfill
 com.ehang.ehhelper	probed-evidence-marker-backfill
-com.ei.bmicalc	probed-evidence-marker-backfill
+com.ei.bmicalc counted-581
 com.eiyooooo.foldswitcher	probed-evidence-marker-backfill
 com.elsdoerfer.android.autostarts	probed-evidence-marker-backfill
 com.emacberry.uuid0xfd6fscan	probed-evidence-marker-backfill
