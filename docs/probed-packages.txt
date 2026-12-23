@@ -1636,7 +1636,7 @@ io.github.jqssun.maceditor	probed-evidence-marker-backfill
 io.github.keco216.clockwork	probed-evidence-marker-backfill
 io.github.kennethchoinfosec.haven	probed-evidence-marker-backfill
 io.github.leonidius20.recorder.lite	probed-evidence-marker-backfill
-io.github.lufte.lona partial memory-game-renders tile-tap-no-flip
+io.github.lufte.lona partial cordova-puzzle-renders webview-forward-no-state input-fidelity-lane
 io.github.lunchwine.spacetraderclassic	probed-evidence-marker-backfill
 io.github.lydavid.musicsearch	probed-evidence-marker-backfill
 io.github.muntashirakon.Music	probed-evidence-marker-backfill
@@ -2741,7 +2741,7 @@ com.robertmengual.open_pros_cons positive counted-545 e2e-input-save-verified
 com.theforeveriris.simplevoicetool negative mic-dependent renders-perfectly
 ar.kevinroberts.nicotind negative server-dependent pairing
 com.waist.line negative boot-blank-light
-io.github.lufte.lona unverified puzzle-menu-renders interaction-unclear
+io.github.lufte.lona partial cordova-puzzle-renders webview-forward-no-state input-fidelity-lane
 io.jozo.prayerbook negative boot-blank-light
 team.swing.pendulums negative boot-dark-blank
 org.example.rosary unverified renders-perfectly interaction-unverified
