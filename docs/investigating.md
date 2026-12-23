@@ -70832,3 +70832,29 @@ the dex path CAN work, so the failure may be in handler-posted
 execution timing rather than fragment machinery per se. The child
 manager scan gap in drive_dynamic_fragments is a real defect
 regardless: host-driven lifting never reaches navigation destinations.
+
+## cont.10114 — fragment lane narrowed: onCreateView resolution silent-miss hypothesis
+
+Reading the host-driven fragment path (view.rs ~16330): the driver
+calls performCreateView, falls back to direct onCreateView, and the
+probe evidence shows `onCreateView -> Some(Ref(0))` — literal null.
+Two candidate causes: (a) the container passed is h0 (null) — but
+inflate(layout, null, false) still returns a view in real Android, so
+null-container alone cannot explain a null return; (b) the KNOWN trap
+documented in the code itself: "resolution misses return Ok(None)
+from call_virtual — a silent no-op that looks exactly like success"
+(the aegis comment at 16308). A resolution miss on the fragment's
+onCreateView override yields exactly this signature — Ok(Some(Ref(0))).
+Also confirmed: zero performCreateView invocations in the entire log —
+the dex FragmentManager state machine never runs it either. Next
+steps, in order: (1) instrument the resolution of performCreateView /
+onCreateView for a debitum fragment — log whether resolve_call_args
+finds the method and with what signature; (2) if resolution misses,
+find why — the androidx Fragment.onCreateView signature in modern
+fragment libs is (LayoutInflater, ViewGroup, Bundle) non-null types;
+the runtime's resolution may reject null args against non-null
+parameter types, or the override lookup walks the wrong hierarchy;
+(3) the deeper lane remains making the dex FragmentManager state
+machine itself execute — host-driving is a scaffold over that defect.
+All evidence in /tmp/df2.log patterns; probe recipe in the journal
+cont.10112.
