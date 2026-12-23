@@ -72403,3 +72403,25 @@ incomplete initial measure pass. The input-space divergence itself is
 the defect lane here — same family as ludo's visual-vs-logical tap
 confusion. Whether the card grid is fixed remains unverified because
 the game cannot be started. Open.
+
+## cont.10186 — regexcrossword: full navigation + gameplay; cells render char-codes ("83" for letters)
+
+io.github.cuso4deposit.regexcrossword renders at HIGH fidelity end to
+end: menu (difficulty cards) → level select (tabs, 4-column level grid,
+continue banner) → game screen (regex clues with colored row/column
+chips, 5x5 grid with correct row/column/cell highlight colors, live
+timer counting, full A-Z circular keyboard, Hint/Givens/Notes/Clear).
+Interaction works: level taps navigate, cell taps move the selection
+highlight correctly, letter taps DO enter content into the selected
+cell. BUT the entered letter renders as ASCII-CODE DIGITS — tapping the
+S-row letter produced cell content "83" (S=0x53=83). String.valueOf(C),
+StringBuilder.append(C) and boxed Character rendering are all correct
+in the runtime (verified by reading the lanes), so the corruption is
+elsewhere in the char-to-text chain — suspects: Character.toString(C)
+static in boxed_call (renders I32 digits — CONFIRMED unimplemented for
+the char overload), or a compose-side char measurement/drawing path.
+Note the dex only references Character; twice, so weigh the compose
+path too. NOT countable on visual fidelity (cells must show letters),
+but this is the closest near-miss in the compose family — one correct
+char-render fix likely flips it green. Evidence shots: rx0/rx1/rx2 boot
+chain, rx3/rx4 letter-entry showing "83".
