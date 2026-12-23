@@ -70875,3 +70875,18 @@ adapter-row measurement family as MonthCal. (3) ttleditor: structural
 dialog debris. Compat table dedupe: 122 duplicate rows (union-merge
 artifacts compounding since the cont.10051 audit) removed; when adding
 rows, insert ONE copy — str.replace hits every duplicated instance.
+
+## cont.10116 — count 586 + sweep outcomes; input-script has NO noop command
+
+PowerTools Passwords counted 586 (oracle-compared). Sweep outcomes:
+audiometry/hEARtest renders + multi-screen navigation works
+(CALIBRATION/INSTRUCTIONS) but the core hearing-test verification
+needs tone-response measurement — deferred as promising; ahorcado
+crashes in onCreate with ConcurrentModificationException (collections
+lane); mobilosignal/ttleditor structural (telephony/root); como/
+geauxweather blank; aurdroid renders section structure but content
+areas are black rectangles. IMPORTANT TOOLING CORRECTION: the input
+script has no 'noop' command — it is ignored with a warning, so the
+trailing noop lines in past probe scripts were harmless no-ops, but
+timing reliance on them was wrong; valid commands are tap/hold/type/
+key/swipe/shot only.
