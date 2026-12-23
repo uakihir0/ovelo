@@ -71614,3 +71614,19 @@ whether simpleaccounting rows materialize. If yes — the behavior-output
 theory is confirmed end-to-end and the interpreter bug hunt is worth
 the cost; if no — the theory is wrong and something else zeroes the
 frames, saving days. CHEAPEST DECISIVE TEST FIRST.
+
+## cont.10154 — decisive test INCONCLUSIVE: diagnostic never engaged
+
+The OVELO_ZEROH_UNSPEC rewrite (AT_MOST-0 → UNSPECIFIED) produced a
+byte-identical screenshot — but the test is INVALID: the rewrite sits in
+measure_child, while the behavior measures through the dex dispatch
+(CoordinatorLayout.a → child measure interception arm) which BYPASSES
+measure_child entirely. The diagnostic never engaged. REDO: apply the
+rewrite inside the measure interception arm itself (view.rs:12157 —
+right after reading the spec args) so ALL measure paths hit it. If rows
+then materialize: behavior-output theory confirmed end-to-end and the
+interpreter/argument bug hunt is justified. If still nothing: the zero
+frames come from somewhere else entirely (perhaps frames are assigned
+correctly but drawing culls zero-height content, or the layout pass
+never re-runs after the good measurement). The diagnostic is committed
+in-tree (env-gated) — just needs moving.

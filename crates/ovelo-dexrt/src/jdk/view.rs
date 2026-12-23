@@ -19416,6 +19416,12 @@ fn measure_child(
         }
         return;
     }
+    // DIAGNOSTIC (cont.10153): rewrite AT_MOST-0 height to UNSPECIFIED for
+    // non-leaf content to test whether the behavior's zero-spec is the sole
+    // cause of the content collapse. Env-gated; NOT a semantic fix.
+    if std::env::var("OVELO_ZEROH_UNSPEC").is_ok() && (hs as u32 & 0xC000_0000) == 0x8000_0000 && (hs & 0x3FFF_FFFF) == 0 {
+        hs = 0;
+    }
     if crate::hotflags().msrdbg && (hs as u32 & 0xC000_0000) == 0x8000_0000 && (hs & 0x3FFF_FFFF) == 0 {
         eprintln!("[msrdbg] ZEROH h{child} {} parent h{parent} {} ph={ph:#x} lp_h={lp_h}", class_of(vm, V::Ref(child)), class_of(vm, V::Ref(parent)));
     }
