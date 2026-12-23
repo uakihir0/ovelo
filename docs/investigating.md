@@ -72221,3 +72221,36 @@ total replacements — any override of a method whose dex body has
 state side effects must invoke_no_host the body or reproduce every
 side effect. Audit candidates: every register_host on a widget
 mutator.
+
+## cont.10177 — ludo: measurement fixes unblock full game flow; board compressed (open)
+
+post-1afb8bf0c sweep verification of org.secuso.privacyfriendlyludo after
+the match-measure/FrameLayout-gravity/setIcon fixes:
+
+- main menu now renders the FULL board preview (player pieces in all four
+  corners, cross track, "4 players", NEW GAME / CONTINUE GAME) — previously
+  much of this was missing or collapsed.
+- NEW GAME navigates to the player-setup screen; the add-player row renders
+  with its person-add vector icon. Tapping the icon (visual coordinates —
+  hit-testing follows the raster position here, NOT the raw parent-relative
+  dumpview frames) inserts a player row that MATERIALIZES correctly: the
+  original add-player-row collapse blocker is resolved by the measurement
+  fixes.
+- two players can be added; tapping the start FAB launches the actual game:
+  dice renders (blue, correct pip count), turn indicator text
+  ("It's your turn computer") advances, piece glyphs draw. The game LOGIC
+  runs end to end.
+- OPEN fidelity defects (not countable yet): (a) the game board renders as
+  a compressed horizontal strip ~50px tall instead of a large square —
+  custom-view/board measurement lane (same family as BabyDots/MonthCal);
+  (b) the RecyclerView height does not grow on adapter insertion (stays
+  one row tall, 63px, with nc=2) so the add-player row is half-clipped —
+  inserted rows lay out at overlapping child offsets (44 vs 63 stride);
+  (c) second player row visually clipped though logically present.
+
+The RV-height-not-growing shape: notifyItemInserted IS intercepted and
+marks tracked views layout-requested (RecyclerView setAdapter tracking
+exists), so re-layout fires — but the RV re-measure does not expand the
+wrap_content height. Rows stack at wrong offsets inside. Suspect the
+dex-side LinearLayoutManager measure chain reading stale child/spec
+state — same family as the ScrollingViewBehavior dex-divergence lane.
