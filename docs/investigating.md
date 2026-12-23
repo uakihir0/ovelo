@@ -71454,3 +71454,22 @@ inside h773) — if any measure ~700+, hypothesis (a) confirmed and the
 fix belongs to whatever mismeasures that child. Do it with the existing
 msrdbg arm-result lines for handles whose parent chain sits under h773.
 No rebuild needed — sam3.log already has them.
+
+## cont.10146 — no host interception in behavior path; next probe defined
+
+getTotalScrollRange/behavior dependency logic have NO host interception
+— pure dex, so correct inputs must yield correct outputs. The wrong
+input must be a host-side measurement the dex reads. All logged arm-
+results are small (Toolbar 360x56, menu items small) BUT the filter
+excludes TextView/ImageButton — an unlogged appbar child measuring huge
+remains possible. THE NEXT PROBE (no rebuild needed — just widen the
+msrdbg filter to include TextView|ImageButton|ImageView, or remove the
+filter entirely behind the flag): rerun simpleaccounting, check every
+arm-result for height >100 among handles parented under h773 — that
+child is the culprit. If none, the alternative: the coordinator's
+heightUsed accumulation — verify by tracing the heightUsed argument
+values in the dex behavior invocation (needs mtrace arg logging —
+small patch to the mtrace facility).
+Status: insertion pipeline proven working end-to-end (cont.10144);
+boot render near-oracle; two runtime fixes landed this window
+(orientation c661c01a7, linear used-space 4ceb8862b); count 586.
