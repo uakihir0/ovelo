@@ -70991,3 +70991,13 @@ actions ovelo omits — every appcompat app), (2) adapter-row measurement
 collapse (ludo add-row, MonthCal family), (3) dialog layout sizing
 (debitum transaction dialog overflow), (4) custom-view positioning
 (babydots staircase).
+
+## cont.10123 — sweep batch 5: simpleaccounting renders ledger, FAB inert
+
+simpleaccounting: renders ledger structure (appbar + Day/Reference/
+Credit/Debit/Balance headers + month header + FAB) but the FAB tap
+produces no visible change — either the entry dialog doesn't open or
+the click lane for this FAB is inert. ausgaben/recordtimedroid mostly
+blank. Next window priorities: (1) appbar action lane, (2) adapter-row
+measurement, (3) dialog sizing, (4) custom-view positioning — all
+documented with evidence in cont.10120-10122.
