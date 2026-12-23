@@ -2710,7 +2710,7 @@ com.iTrack.app positive counted-507 webview-input-lane-FIXED spa-navigation-veri
 com.rohitsuratekar.NCBSinfo negative renders-shuttle-schedule tap-no-navigation
 com.aerotoad.thud positive counted-508 webview-input spa-navigation-verified
 com.bookstash.app positive counted-509 webview-input navigation-verified
-com.dowardev.onespend negative renders-beautiful plus-tap-no-dialog coordinate-precision-suspect
+com.dowardev.onespend positive counted-546 menu-entry-form-navigation-verified
 app.hkTransport negative renders-bus-routes keypad-toggle-no-response coordinate-precision-suspect
 com.al.countforme positive counted-510 webclick-start timer-fires
 com.debojitsantra.backlogtracker positive counted-511 selection-dynamic-content-verified
