@@ -652,7 +652,7 @@ com.blogspot.developersu.ns_usbloader	probed-evidence-marker-backfill
 com.blogspot.e_kanivets.moneytracker	probed-evidence-marker-backfill
 com.blueapps.egyptianwriter	probed-evidence-marker-backfill
 com.bmco.cratesiounofficial	probed-evidence-marker-backfill
-com.bobek.compass	probed-evidence-marker-backfill
+com.bobek.compass counted-578
 com.bombfork.opensecretsanta	probed-evidence-marker-backfill
 com.bookstash.app	probed-evidence-marker-backfill
 com.bote.app	probed-evidence-marker-backfill
