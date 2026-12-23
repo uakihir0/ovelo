@@ -2280,7 +2280,7 @@ com.beatbridge blank
 com.etb.filemanager recent-images-empty-header-only
 v4lpt.vpt.f006.yxn decision-logic-works render-collapse-black-after-click
 de.jkliemann.parkendd no-window
-org.baitmooth.snow icongrid-partial-render
+org.baitmooth.snow counted-555
 com.sakusaku3939.datranslator COUNTED-497 live-translation-hello-hallo-webview-text-insertion
 org.wikipedia onboarding-renders-perfectly swipe-dead-viewpager
 com.cookiegames.smartcookie blank
@@ -2310,7 +2310,7 @@ ch.bailu.aat menu-renders-fully gps-sensor-dependent
 app.matrixrain rain-animation-renders red-channel-fidelity-caveat
 com.faltenreich.diaguard partial statistics-render dark-on-dark reprobe-2026-12-23
 com.simonimal.minimalcurconv COUNTED-499 live-conversion-usd100-eur25 radix-revert-restoration
-com.lembra.app partial empty-state-renders fab-present reprobe-2026-12-23
+com.lembra.app partial fab-navigates-newcard text-input-works layout-overlap save-below-fold
 net.diffengine.romandigitalclock negative blank-screen
 com.jeffliu.balancetheball negative accelerometer-dependent
 com.mkulesh.onpc partial renders-well receiver-hardware-dependent
