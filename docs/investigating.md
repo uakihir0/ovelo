@@ -70139,3 +70139,29 @@ reach Canvas.drawPath. Open question: whether the built paths are icons
 never drawn (VectorRenderer draw-loop broken upstream) or non-icon geometry
 (slider ticks) while icon path-data parsing never runs at all. Either way
 this gates ALL compose-material apps' iconography.
+
+cont.10086 (2026-12-23): measurement lane — exact frame-level ground truth
+via apksim viewtree. apksim's `viewtree` control command dumps every view
+with screen position+size, giving precise correct frames to compare against
+ovelo's dumpview. Wikipedia main screen, truth (822x1782 device):
+ConstraintLayout 822x1782 → CoordinatorLayout#fragment_main_coordinator
+@0,0 822x1573 → ViewPager2 @0,0 822x1573; View#main_nav_tab_border @0,1573;
+FrameLayout#main_nav_tab_container @0,1574 822x208 → NavTabLayout @0,1574
+822x160 → BottomNavigationMenuView 822x160, items 165x160 each. The
+ConstraintLayout constraint chain sizes the coordinator as
+top=parent-top/bottom=navcontainer-top (match-constraint) and the nav
+container wrap-content at parent bottom.
+ovelo for the same tree: ConstraintLayout 360x780 correct, but
+CoordinatorLayout frame=0,0,0,0 (never sized), ViewPager2 360x0, and
+NavTabLayout frame=0,0,360,780 FULL HEIGHT with BottomNavigationMenuView
+716 and every BottomNavigationItemView height 716. Chain analysis: the
+bottom-nav item height in material3 comes from a dimension resource +
+EXACTLY spec in the menu's onMeasure; if the items fill the full AT_MOST
+spec instead (716), the menu wraps to full height, the nav container wraps
+to full height, and the constraint solver then gives the coordinator zero.
+So the plausible root fork: (a) the item-height dimension resource resolves
+wrong/missing in ovelo's resource pipeline, or (b) material's onMeasure
+fixed-height logic yields fill because of an input the dex never receives.
+Either way this single defect cascades to the whole bottom-nav+constraint
+family (Wikipedia, shiftcal, most modern tabbed apps). apksim comparison
+harness: `viewtree FILE` after `tap-text Skip` — reusable for any app.
