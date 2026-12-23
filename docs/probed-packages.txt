@@ -2434,7 +2434,7 @@ com.emberspark.wallet negative blank-minimal
 com.emilioaugust.copypus negative blank-minimal
 com.emmanuelmess.deadlinesapp.free negative blank-minimal
 com.emmanuelmess.tictactoe negative runtime-segv-null-host-crash LANE
-com.example.notificationalerter partial installed-app-list-renders checkbox-tap-no-state
+com.example.notificationalerter no-window
 com.enjoyingfoss.feeel negative blank-minimal
 com.evb.folderplayer negative blank-minimal
 com.ferrarid.converterpro negative blank-minimal
@@ -2518,7 +2518,7 @@ com.practicalapps.hamtrainer counted-518-green transaction-fixed
 com.qspapps.remindermate blank-minimal
 com.phyrexianarena.app blank-minimal
 com.pleaseinconvenienceme.pim needs-interaction-probe
-com.bald.uriah.baldphone partial launcher-grid-renders clock-ticks tile-tap-no-nav
+com.bald.uriah.baldphone partial launcher-grid-renders clock-ticks tile-tap-no-nav launcher-dep
 com.roguetemple.hyperroid negative blank
 com.android.keepass counted-519-yellow creation-pipeline-verified valid-kdbx-written recents-listview-rows-never-materialize adapter-lane
 com.artifex.mupdf.mini.app negative blank
