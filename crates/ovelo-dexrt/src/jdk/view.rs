@@ -12155,6 +12155,21 @@ pub(crate) fn call(
             Some(None)
         }
         "measure" => {
+            // DIAGNOSTIC (cont.10154): rewrite AT_MOST-0 height spec to
+            // UNSPECIFIED at the interception point so every measure path
+            // (including dex behavior dispatches) is covered. Env-gated.
+            let mut args_owned;
+            let args = if std::env::var("OVELO_ZEROH_UNSPEC").is_ok() {
+                args_owned = args.to_vec();
+                if let Some(V::I32(h)) = args_owned.get_mut(2) {
+                    if (*h as u32 & 0xC000_0000) == 0x8000_0000 && (*h & 0x3FFF_FFFF) == 0 {
+                        *h = 0;
+                    }
+                }
+                &args_owned[..]
+            } else {
+                args
+            };
             // A view queued for window attach must not be measured first:
             // compose's owner attaches its LayoutNode tree in
             // `onAttachedToWindow`, so measuring while the callback is

@@ -71630,3 +71630,23 @@ frames come from somewhere else entirely (perhaps frames are assigned
 correctly but drawing culls zero-height content, or the layout pass
 never re-runs after the good measurement). The diagnostic is committed
 in-tree (env-gated) — just needs moving.
+
+## cont.10155 — decisive test result: measurement NOT the sole blocker
+
+OVELO_ZEROH_UNSPEC at the measure arm DID engage — the header row
+snapped to correct position directly under the appbar (matching oracle)
+— proof the rewrite changes real layout outcomes. But inserted rows
+STILL do not materialize and December still floats mid-screen. So the
+AT_MOST-0 spec is NOT the sole blocker: even with correct measurement
+inputs, the content frames stay collapsed. Remaining explanations:
+(a) the LAYOUT pass assigns frames from stale/zero measured heights
+captured in an earlier bad pass — measurement is re-run but P_MEAS_*
+or the frame assignment path memoizes; (b) the layout cascade itself
+positions children using the wrong pass's data; (c) the rows draw but
+are clipped by a zero-height ancestor's clip bounds even when their own
+frames are nonzero. NEXT: with ZEROH_UNSPEC on, layoutdbg the rows —
+if frames become nonzero but nothing draws, it's clipping/drawing; if
+frames stay zero, it's the layout-pass data flow. ALSO the positioning
+defect (December mid-screen) shares the root — it's inside the same
+collapsing subtree. Diagnostic+instrumentation all committed.
+Session state: count 586, tests green, everything pushed through here.
