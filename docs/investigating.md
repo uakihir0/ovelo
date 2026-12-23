@@ -72389,3 +72389,17 @@ zero-width (NEXT at x=360 zero-width, SKIP invisible) — the
 material-intro family positions buttons outside the visible page;
 bookwyrm/kore network-deferred; bluetoothlespam hardware-deferred;
 tawc distro-download-deferred; opendrummer blank.
+
+## cont.10185 — privacyfriendlymemory re-probe: hit-test/raster mismatch blocks interaction
+
+Re-verified after the GridLayout fix hoping the single-column card grid
+was the count==0 symptom. The menu renders fully (player/difficulty/
+NEW GAME) but tapping NEW GAME never navigates: the button's logical
+frame (30,450,364,573 — inflated full-width) disagrees with its raster
+position (small, upper-left), and NEITHER the logical-frame center nor
+the visual center dispatches the click. Notably the layout visibly
+re-settles after the first tap (button grows/centers), suggesting an
+incomplete initial measure pass. The input-space divergence itself is
+the defect lane here — same family as ludo's visual-vs-logical tap
+confusion. Whether the card grid is fixed remains unverified because
+the game cannot be started. Open.
