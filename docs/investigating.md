@@ -70081,3 +70081,30 @@ whose content is NOT LazyColumn-dependent may already be countable, since
 input was never the blocker. The highest-value runtime target is now clearly
 the compose LazyColumn content-materialization lane: it gates Wikipedia's
 feed and the whole modern-compose family.
+
+cont.10084 (2026-12-23): bottomsheet-input lane narrowed — input delivery is
+fine; the modal-sheet WINDOW is invisible to hit-testing. Probed
+com.denser.june (renders its "What's New v2.3.0" modal bottom sheet at
+pixel-perfect fidelity — scrim dimming the appbar behind, rounded sheet,
+release notes, Open Weblate, Done). Neither tapview "Done" nor a coordinate
+tap at the Done button dismisses it. OVELO_TOUCHDBG is decisive: the tap IS
+delivered to the main activity's AndroidComposeView.dispatchTouchEvent at
+the correct coords (180,715, both DOWN a0 and UP a1) — so compose input
+delivery per se works (consistent with the cont.10083 reframe). BUT the hit
+test scans ONLY root h4171 (the main activity, frame 0,0,360,780): the modal
+bottom sheet is a SEPARATE Dialog window (compose material3 ModalBottomSheet
+uses a DialogWindowProvider), it is drawn on top, yet it is NOT in view_roots
+at scan time (the popup-priority sort surfaces zero popup roots). Input at
+the sheet therefore falls through to the full-window main compose view behind
+it, which has nothing clickable there. Root cause direction: classic dialogs
+are host-emulated through dialog_show (builds a host LinearLayout panel), but
+compose dialogs create a real dex window whose decor never reaches the
+bridged WindowManager.addView arm (view.rs:9377) that would push it into
+view_roots — so it renders (drawn through the dex compose pipeline) yet is
+never hit-tested. This is the concrete "compose bottomsheet input" lane and
+it gates a large modern-app family (every material3 ModalBottomSheet /
+compose Dialog). Fix requires bridging compose-dialog window creation into
+the overlay-root registry + correct z-order hit priority; NOT a measurement
+or pointer-input problem. Verified the tapview-negative here was NOT a probe
+artifact: tapview finds nothing because compose nodes aren't classic views,
+and the coordinate tap independently confirms the window-level miss.
