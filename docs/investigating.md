@@ -72440,3 +72440,18 @@ the grid cell — compose state holders box values as Any pervasively,
 so this repair reaches every compose app rendering boxed primitives
 through string conversion. Tests 3691 green incl. two new pin tests
 (static + instance paths).
+
+## cont.10188 — Regex Crossword 🟢 588
+
+The compat row's documented blocker was exactly the char-as-int defect
+fixed in cont.10187 — after the boxed-primitive toString root fix,
+letters render correctly in cells. Oracle comparison (apksim truth vs
+ovelo): menu/level-select/game screens match closely in layout,
+typography, colors and spacing. One honest deviation remains: the menu
+logo renders as a blank lavender square where the oracle shows a
+circular icon with a colorful vector asterisk — the logo is drawn in
+compose code (no raster/vector resources in the apk), so this is the
+compose ImageVector/canvas lane plus possibly circle clipping. That
+lane is now the top visual-fidelity target: it also covers the FAB '+'
+icons, mentalmath/kanaquiz overflow icons and other vector content.
+Counted 🟢 588 with the caveat documented in the row.
