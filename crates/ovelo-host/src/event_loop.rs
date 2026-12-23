@@ -145,6 +145,13 @@ pub struct HostWindow {
     exit_requested: bool,
     /// Launch in a landscape phone-sized logical viewport.
     landscape: bool,
+    /// Pending surface-capture paths: the next presented frame is written
+    /// to each as a window-chrome-free PNG (oracle-comparison harness).
+    shot_q: Vec<std::path::PathBuf>,
+    /// Newest presented frame (logical px, premul RGBA8) — the capture
+    /// source when a shot request arrives while the guest is idle and no
+    /// new frame presents.
+    last_frame: Option<(Vec<u8>, u32, u32)>,
 }
 
 impl HostWindow {
@@ -167,10 +174,19 @@ impl HostWindow {
             webview: crate::WebViewOverlay::new(),
             exit_requested: false,
             landscape,
+            shot_q: Vec::new(),
+            last_frame: None,
         }
     }
 
     /// The presenter (guest producer access for tests/drivers).
+    /// Queue a surface capture: the next presented frame is written to
+    /// `path` as a PNG of the bare guest surface (no window chrome), the
+    /// ovelo-side counterpart of apksim's control `shot` command.
+    pub fn request_shot(&mut self, path: std::path::PathBuf) {
+        self.shot_q.push(path);
+    }
+
     pub fn presenter(&mut self) -> &mut Presenter {
         &mut self.presenter
     }
@@ -458,6 +474,7 @@ impl ApplicationHandler for HostWindow {
             }
         }
         let Ok(Some(presented)) = presented else {
+            self.flush_shots_idle();
             return;
         };
         let (w, h) = presented.frame.size;
@@ -487,6 +504,66 @@ impl ApplicationHandler for HostWindow {
             );
         }
         buf.present().expect("present");
+        self.last_frame = Some((presented.frame.buffer.clone(), w, h));
+        if !self.shot_q.is_empty() {
+            let paths = std::mem::take(&mut self.shot_q);
+            for path in paths {
+                write_shot_png(&path, &presented.frame.buffer, w, h);
+            }
+        }
+    }
+}
+
+impl HostWindow {
+    /// Drain queued shot requests against the cached newest frame — used
+    /// on beats where no new frame presents (idle guest), so a capture
+    /// request never hangs waiting for raster work that will never come.
+    pub fn flush_shots_idle(&mut self) {
+        if self.shot_q.is_empty() {
+            return;
+        }
+        let Some((buf, w, h)) = self.last_frame.clone() else {
+            return;
+        };
+        let paths = std::mem::take(&mut self.shot_q);
+        for path in paths {
+            write_shot_png(&path, &buf, w, h);
+        }
+    }
+}
+
+/// Surface capture: unpremultiply the RGBA8 frame and write a PNG.
+/// Logical resolution (the view tree's coordinate space), so captures
+/// compare against oracle ground truth without window-chrome noise.
+fn write_shot_png(path: &std::path::Path, premul: &[u8], w: u32, h: u32) {
+    let mut rgba = vec![0u8; premul.len()];
+    for (d, s) in rgba.chunks_exact_mut(4).zip(premul.chunks_exact(4)) {
+        let (a, div) = (s[3] as u32, s[3] as u32);
+        if a == 0 || a == 255 {
+            d.copy_from_slice(s);
+            if a == 0 {
+                d[3] = 0;
+            }
+        } else {
+            d[0] = ((s[0] as u32 * 255 + div / 2) / div).min(255) as u8;
+            d[1] = ((s[1] as u32 * 255 + div / 2) / div).min(255) as u8;
+            d[2] = ((s[2] as u32 * 255 + div / 2) / div).min(255) as u8;
+            d[3] = s[3];
+        }
+    }
+    let r = (|| -> std::io::Result<()> {
+        let f = std::fs::File::create(path)?;
+        let wref = std::io::BufWriter::new(f);
+        let mut enc = png::Encoder::new(wref, w, h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut wr = enc.write_header()?;
+        wr.write_image_data(&rgba)?;
+        Ok(())
+    })();
+    match r {
+        Ok(()) => eprintln!("[shot] wrote {}", path.display()),
+        Err(e) => eprintln!("[shot] write {} failed: {e}", path.display()),
     }
 }
 

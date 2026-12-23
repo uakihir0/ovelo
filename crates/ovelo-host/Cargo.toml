@@ -13,6 +13,7 @@ ovelo-ui = { path = "../ovelo-ui" }
 # but nothing here is gated, so the crate compiles on Linux CI too.
 winit = "0.30"
 softbuffer = "0.4"
+png = "0.18"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

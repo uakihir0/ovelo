@@ -34,6 +34,11 @@
   pipeline is healthy: OVELO_INPUT_SCRIPT taps/types (real MotionEvents)
   focus and enter text correctly. NEVER record a text-input-negative verdict
   from cliclick evidence alone — re-probe with an input script first.
+- `shot FILE.png` input-script command writes the bare guest surface
+  (logical resolution, no window chrome) — the ovelo counterpart of
+  apksim's control `shot`. For any fidelity comparison use surface shots,
+  not screencapture: see docs/oracle-comparison.md for the whole
+  oracle workflow (apksim ground truth, viewtree vs dumpview diffing).
 - INPUT COORDINATES ARE THE LOGICAL VIEW-TREE SPACE DIRECTLY: the
   `dumpview` script command prints every view's logical frame, and raw
   `tap x y` hits exactly those coordinates (verified on billthefarmer

@@ -3213,6 +3213,16 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         // rendering. kind=7 marker.
                         script_events.push((t, 7, 0, 0, 0, 0));
                     }
+                    "shot" if parts.len() >= 3 => {
+                        // Chrome-free surface capture: the next presented
+                        // frame is written as a PNG at the logical surface
+                        // resolution — the ovelo counterpart of apksim's
+                        // control `shot`, for oracle pixel comparison.
+                        // kind=11 marker, path rides the tapview target list.
+                        let key = tapview_targets.len() as i32;
+                        tapview_targets.push(parts[2].to_string());
+                        script_events.push((t, 11, key, 0, 0, 0));
+                    }
                     "waitidle" if parts.len() >= 3 => {
                         // Pause the script until the frame generation has
                         // been stable for the given quiet milliseconds —
@@ -3385,6 +3395,11 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         if std::env::var_os("OVELO_INPUTDBG").is_some() {
                             eprintln!("[inputdbg] lifecycle {} fired on h{act}", if kind == 5 { "pause" } else { "resume" });
                         }
+                    }
+                } else if kind == 11 {
+                    let path = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();
+                    if !path.is_empty() {
+                        w.request_shot(std::path::PathBuf::from(path));
                     }
                 } else if kind == 9 {
                     let stored = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();

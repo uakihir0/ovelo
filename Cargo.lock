@@ -2304,6 +2304,7 @@ dependencies = [
  "objc2-web-kit",
  "ovelo-error",
  "ovelo-ui",
+ "png",
  "raw-window-handle",
  "serde_json",
  "softbuffer",
