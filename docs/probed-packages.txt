@@ -70,7 +70,7 @@ com.marktka.calculatorYou	compose-keypad-reversal	2026-12-22
 com.vecturagames.android.app.passwordmaster	empty-dark	2026-12-22
 com.mmazzarolo.breathly	blank-reactnative	2026-12-22
 com.prayer_times blank-noexception
-org.nhcham.hamfisted partial renders
+org.nhcham.hamfisted blank
 com.omiyawaki.osrswiki	home-fetch-fails	2026-12-22
 com.nicolasbrailo.vlcfreemote	server-dependent	2026-12-22
 ro.ciubex.dscautorename	settings-only-filewatcher	2026-12-22
@@ -893,7 +893,7 @@ com.iskrembilen.quasseldroid	probed-evidence-marker-backfill
 com.iyps	probed-evidence-marker-backfill
 com.jacquesb.planetario_a	probed-evidence-marker-backfill
 com.jairaj.janglegmail.motioneye	probed-evidence-marker-backfill
-com.jakubhlavacek.gtfsrealtimemap partial welcome-setup-renders
+com.jakubhlavacek.gtfsrealtimemap partial welcome-renders-perfect radio-tap-no-state input-lane network-dep
 com.jellodog.chat	probed-evidence-marker-backfill
 com.jens.automation2	probed-evidence-marker-backfill
 com.jim.sharetocomputer	probed-evidence-marker-backfill
@@ -2751,7 +2751,7 @@ dev.alexjyong.babbypaint positive counted-540 draw-verified move-forwarding-fixe
 io.github.jens_3.socialdeductiongame negative boot-dark-blank
 io.gitlab.listentogether negative media-dependent renders-perfectly
 it.livetempo.app negative account-dependent
-com.jakubhlavacek.gtfsrealtimemap unverified onboarding-renders realtime-feed-dependent
+com.jakubhlavacek.gtfsrealtimemap partial welcome-renders-perfect radio-tap-no-state input-lane network-dep
 com.jellodog.chat negative account-dependent
 com.openear.www unverified direct-tap-navigates exercise-page-blank webclick-ineffective
 de.moroway.oc negative boot-window-failed
