@@ -2582,7 +2582,7 @@ cz.vitskalicky.lepsirozvrh negative window-never-opens sentry-init-stall
 fr.ibdjournal.app partial pin-lockscreen-renders digit-tap-no-fill input-lane
 cz.vitskalicky.lepsirozvrh negative window-never-opens
 in.caffeinelabs.cassettecat partial onboarding-navigates-2pages compose-input-works media-dep-main
-com.safekey.authenticator partial unofficial-build-dialog-continue lockscreen-renders pin-gated
+com.safekey.authenticator counted-563
 com.darshancomputing.BatteryIndicator counted-525-green live-timer-ticks-verified emulated-battery-values
 de.szalkowski.activitylauncher negative blank-window
 dev.vulcanlauncher negative no-window
