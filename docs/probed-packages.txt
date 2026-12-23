@@ -2303,7 +2303,7 @@ ru.ra66it.updaterforspotify spotify-dependent
 me.lucky.clipeus clipboard-system-dependent
 io.github.pic38.veilleuse full-render light-control-unverifiable-flash-hardware-mode
 it.danieleverducci.lunatracker vertical-measurement-collapse-1px-rows lane-cont9999
-com.degeder.yam full-render-metronome webview-audio-gate-lane-cont9996-family
+com.degeder.yam positive counted-550 metronome-running-beat-highlight-verified
 com.deva.knot blank-gray
 com.git.amarradi.palatschinkencounter renders-beautifully count-increment-input-unreachable persistence-confirmed
 ch.bailu.aat menu-renders-fully gps-sensor-dependent

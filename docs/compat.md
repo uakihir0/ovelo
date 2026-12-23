@@ -709,6 +709,7 @@ much new work they imply.
 | Scrambled Net | 🟢 | 547 | Netwalk puzzle — difficulty menu navigates into the game, board renders with server/terminals/cabling, taps rotate tiles (Moves counter increments to 1) and the timer counts live. Evidence: docs/app-screenshots/app-scramblednet-bc4bb6286.png |
 | Subz | 🟢 | 548 | Subscription tracker — end-to-end: + opens the Add subscription form (correct live billing dates), Name/Costs filled and saved, the new entry appears in the overview list and the monthly total correctly aggregates 9.99→18.99 €/M. Caveat: field filling used probe-side value injection; navigation and save used the real touch pipeline. Evidence: docs/app-screenshots/app-subz-3ca11dde4.png |
 | Boky Fivavahana 2 | 🟢 | 549 | Malagasy hymn/psalm reader — offline index renders sectioned hymn list (MARAINA/HARIVA), tap navigates FIHIRANA→SALAMO section, second tap opens full psalm text with justified verses. Pixel-clean typography. Evidence: docs/app-screenshots/app-bokyfivavahana2-c2faf1638.png |
+| YAM (Yet Another Metronome) | 🟢 | 550 | Metronome — play tap starts the beat engine: play icon toggles to pause, first beat cell highlights cyan, Beats/BPM inputs correctly disable during playback. Full render, pixel-clean. Evidence: docs/app-screenshots/app-yam-022920b68.png |
 
 ## Methodology
 
