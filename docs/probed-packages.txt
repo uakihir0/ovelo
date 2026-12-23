@@ -81,7 +81,7 @@ de.kaffeemitkoffein.feinstaubwidget fetch-starts-large-download-lane 2026-12-22
 org.sufficientlysecure.ical calendar-provider-dependent 2026-12-22
 org.dyndns.warenix.web2pdf form-renders-input-fields-missing-from-viewtree 2026-12-22
 com.brentpanther.ethereumwidget widget-dependent-homescreen 2026-12-22
-org.woheller69.omweather firstrun-text-renders-correctly drawer-incomplete no-appbar
+org.woheller69.omweather partial firstrun-renders drawer-tap-no-open no-city network-dep
 io.github.tablechips server-create-fails-closeable-null-coroutine-lane 2026-12-22open.com.permissionsmanager	boots-sections-expandable-but-empty-scan	2026-12-22
 eu.jonahbauer.qed.fdroid	blank-content-titlebar-only	2026-12-22
 swimminsparrow.ricordamelo	boots-green-split-ui-no-clear-interaction	2026-12-22
