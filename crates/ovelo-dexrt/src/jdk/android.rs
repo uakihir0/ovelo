@@ -4315,11 +4315,9 @@ pub(crate) fn call(
                     ),
                     _ => v,
                 };
-                if crate::dbg_flag("OVELO_BUNDLEDBG") {
-                    let ks = crate::jdk::sv(vm, k).unwrap_or_default();
-                    if ks.contains("preset") || ks.contains("filter") || ks.contains("edited") {
-                        eprintln!("[bundledbg] {name} key={ks} v={v:?}");
-                    }
+                if crate::dbg_flag("OVELO_BUNDLEDBG") && name == "putInt" {
+                    let ks = crate::jdk::sv(vm, k).unwrap_or_else(|| "?".to_string());
+                    eprintln!("[bundledbg] {name} key={ks} v={v:?}");
                 }
                 map_put(vm, h, k, v);
                 Some(None)
@@ -26322,6 +26320,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 NullHit,
                 Hit(V, ovelo_apk::manifest::Value),
             }
+            let tdb = crate::dbg_flag("OVELO_TADBG");
             let raw_hit = ta_index(vm, args)
                 .and_then(|(h, i)| {
                     let attr_id = *view::ta_attrs(vm, h).get(i)? as u32;
@@ -26329,13 +26328,22 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         .apk_res
                         .as_ref()
                         .and_then(|res| res.attr_name(attr_id))
-                        .map(|s| s.to_string())?;
+                        .map(|s| s.to_string());
+                    if tdb {
+                        eprintln!("[tadbg] getValue idx={i} attr_id={attr_id:#x} name={name:?}");
+                    }
+                    let name = name?;
                     let set_h = match pseudo_get(vm, h, view::P_TA_SET) {
                         Some(V::Ref(x)) if x != 0 => x,
                         _ => return None,
                     };
-                    let raw = crate::jdk::xml::cur_attr_raw(vm, set_h, &name)?;
-                    let hit = crate::jdk::xml::cur_attr_value(vm, set_h, &name)?;
+                    let raw = crate::jdk::xml::cur_attr_raw(vm, set_h, &name);
+                    let hit = crate::jdk::xml::cur_attr_value(vm, set_h, &name);
+                    if tdb {
+                        eprintln!("[tadbg]   name={name} raw={:?} hit={:?}", raw.as_ref().map(|_| "some"), hit.as_ref().map(|_| "some"));
+                    }
+                    let raw = raw?;
+                    let hit = hit?;
                     Some((hit, raw))
                 })
                 .map(|(hit, raw)| {

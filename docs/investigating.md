@@ -70674,3 +70674,25 @@ when verify reads it.
    getValue works for SOME cases — decode which index the NavArgument
    styleable assigns defaultValue and whether ta_attrs carries the
    framework attr id at that index.
+
+## cont.10107 — probing notes: getValue/defaultValue resolution is HEALTHY; isDefaultValuePresent question open
+
+TADBG probe: `getValue idx=1 attr_id=0x10101ed name=defaultValue`
+resolves raw+hit correctly during inflation — the TypedArray lane is
+INNOCENT. So the parse should produce defaultValue=1/0 and
+setDefaultValue should run. Yet BUNDLEDBG (unconditional putInt
+logging) shows ZERO putInt calls even across runs — either (a)
+putDefaultValue never runs because isDefaultValuePresent is false
+despite successful parsing (the setDefaultValue dex write/readback of
+the isDefaultValuePresent flag or the defaultValue object identity
+across the builder pattern — NavArgument.Builder.setDefaultValue →
+build() copying), or (b) the verify failure has a different shape than
+theorized. PROBING TRAP: onClick-result logging is touchdbg-gated —
+runs without OVELO_TOUCHDBG can't confirm the click even fired; the
+flaky listener registration (fragment race?) makes single runs
+inconclusive. NEXT: log TypedValue fill results AND make the click
+confirmation independent of touchdbg; alternatively trace whether
+NavArgument instances carry isDefaultValuePresent by reading the dex
+field after inflation. Also unexplained: the flaky onCreate NPE
+sometimes absent pre-fix — there is a real ordering race in static
+fragment inflation vs lifecycle worth nailing separately.
