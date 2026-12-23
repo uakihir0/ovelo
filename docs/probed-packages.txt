@@ -129,7 +129,7 @@ com.rama.tui unchecked
 com.mikifus.padland unchecked
 opencontacts.open.com.opencontacts contacts-dependent
 io.gitlab.danielrparks.vibrato dnd-system-dependent
-com.wordtracer.app renders-fully custom-canvas-input-lane swipe-dead
+com.wordtracer.app unverified forward-pipeline-fires-full-gesture page-ignores-synthesized-touch inside-page-fidelity-lane
 com.wordgame.nian blank
 com.nbossard.packlist renders-empty-state fab-missing
 de.westnordost.luftlinie unchecked
