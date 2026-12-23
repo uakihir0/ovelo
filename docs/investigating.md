@@ -69990,3 +69990,20 @@ that is then overwritten by the root background fill. Next probe: dump
 per-view draw ORDER + clip rects for one frame and check whether the
 full-window bg leaf is emitted before or after the content children; check
 whether draw_color(self.bg) at traversal start is being re-applied per-child.
+
+cont.10079 (2026-12-23): rendering-lane clipping RULED OUT, z-order survives.
+Ran minesweeper with OVELO_NO_CLIP=1 (disables all child clipping): screen
+still blank lavender. So children are NOT being clipped away — the clip-rect
+logic is innocent. The surviving hypothesis: paint-order / overpainting. The
+full-window lavender leaf (239,239,247 = dumpview h4084, a plain View
+frame=0,0,360,780 that is the LAST child of the content FrameLayout) is drawn
+in correct forward z-order, which puts it ON TOP of BoardView + toolbar +
+bottom bar, covering them with an opaque fill. Disabling clip does not help
+because the mechanism is overpaint, not clipping. On real Android this view
+must either be transparent, GONE, or ordered behind the content. Open
+questions for the next probe: (a) what background does h4084 actually carry
+and should it be opaque; (b) is ovelo mis-assigning a theme/scrim background
+to a view that should be transparent; (c) is the dump child ORDER wrong
+(h4084 should be index 0/behind). Fastest next probe: OVELO_PAINTDBG for one
+frame to confirm the lavender leaf is emitted after the content ops, then
+inspect what inflate/attr sets h4084's background.
