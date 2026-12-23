@@ -70910,3 +70910,18 @@ some dex defect. Next: instrument Handler post/drain around the tap
 window, or log BackStackRecord executeOps invocation. Evidence lines:
 "[fragdbg] frag h1018 ... resolves performCreateView=true
 onCreateView=true container h1012".
+
+## cont.10118 — post-click fragment silence: navigate produces zero fragment activity
+
+Combined TOUCHDBG+FRAGDBG probe: after the bottom-nav onclick invoke
+completes (result=ok), the fragment subsystem shows ZERO new activity —
+dynscan entries identical pre/post click, no new fragment instances, no
+lifecycle invocations. Either NavigationUI's listener completes without
+actually calling navigate (menu-item selection logic consumed
+elsewhere), or navigate runs but the transaction commit never executes
+(deferred-post never drains). Discriminator for next window: log
+NavController.navigate entry or the FragmentNavigator makeTransaction
+call; check whether the debitum bottom nav is wired via
+setupWithNavController at all — the item click may be handled by
+material's selection listener alone. Probe recipe: FRAGDBG+TOUCHDBG,
+tap 97 750, evidence in df4.log line 772+.
