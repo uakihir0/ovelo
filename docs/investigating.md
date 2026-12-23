@@ -70064,3 +70064,20 @@ The decisive cheap next step is reading the joeld-minesweeper layout source
 (open-source app) for view 0x7f090072's background/elevation/z-position.
 Implementing elevation-aware child ordering is a principled AOSP fix worth
 doing regardless once extraction can read per-view elevation.
+
+cont.10083 (2026-12-23): REFRAME — compose INPUT works; the real lane is compose CONTENT.
+Probed org.wikipedia (a flagship Compose app): the onboarding renders at high
+fidelity (title, body, links, globe illustration) and — decisively — tapping
+the forward arrow ADVANCES through multiple onboarding pages (page1
+knowledge → page2 languages → page3 curiosity, page indicators updating).
+So compose pointer input reaches the compose layer and fires click handlers:
+the long-assumed "compose-input lane" DOES NOT EXIST for this path. The true
+blocker appears after onboarding completes: the main feed fails to render
+(left blue panel + blank white + tiny red squares, no feed cards). The feed
+is a compose LazyColumn — this is the known compose-content/LazyColumn
+materialization lane (same family as unicodepad, materialistic). Implication:
+re-examine every compose app previously tagged input-lane/compose — those
+whose content is NOT LazyColumn-dependent may already be countable, since
+input was never the blocker. The highest-value runtime target is now clearly
+the compose LazyColumn content-materialization lane: it gates Wikipedia's
+feed and the whole modern-compose family.

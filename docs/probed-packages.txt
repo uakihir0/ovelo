@@ -2053,7 +2053,7 @@ org.vpilo.babymonitor	probed-evidence-marker-backfill
 org.wbftw.weil.passwordgenerator	probed-evidence-marker-backfill
 org.wbftw.weil.sos_flashlight	probed-evidence-marker-backfill
 org.wentura.getflow	probed-evidence-marker-backfill
-org.wikipedia negative onboarding-renders arrow-tap-no-advance viewpager-input-lane reprobe-2026-12-23
+org.wikipedia partial onboarding-renders-perfect compose-input-WORKS-multipage-nav main-feed-blank compose-content-lane
 org.windvolt	probed-evidence-marker-backfill
 org.woheller69.PeakOrama	probed-evidence-marker-backfill
 org.woheller69.TimeLapseCam	probed-evidence-marker-backfill
@@ -2282,7 +2282,7 @@ v4lpt.vpt.f006.yxn decision-logic-works render-collapse-black-after-click
 de.jkliemann.parkendd no-window
 org.baitmooth.snow counted-555
 com.sakusaku3939.datranslator COUNTED-497 live-translation-hello-hallo-webview-text-insertion
-org.wikipedia onboarding-renders-perfectly swipe-dead-viewpager
+org.wikipedia partial onboarding-renders-perfect compose-input-WORKS-multipage-nav main-feed-blank compose-content-lane
 com.cookiegames.smartcookie blank
 com.wian.kidorb tutorial-renders custom-canvas-input-lane
 com.oF2pks.classyshark3xodus no-window
