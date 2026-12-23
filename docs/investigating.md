@@ -70977,3 +70977,17 @@ which ovelo does NOT render (appbar-action lane gap), correct FAB
 position center-bottom. Debitum core transaction flow not yet
 verified end-to-end — the dialog person-creation path needs the
 oracle-driven coordinate map; deferred.
+
+## cont.10122 — sweep batch 4: suntime live-clock partial; random-pool exhaustion confirmed
+
+suntime.fdroid: live clock ticking with correct current time and a
+sun-position dial — but layout broken (dial clipped at top edge, bulk
+of screen empty). Not countable. a1tox blank. The random-sweep hit
+rate confirms the pool assessment: remaining unprobed apps are nearly
+all lane-blocked (blank boot / layout collapse / structural deps).
+Count growth from here is lane-fix-dependent. Priority lanes by
+breadth: (1) appbar action-icon/title rendering (debitum oracle shows
+actions ovelo omits — every appcompat app), (2) adapter-row measurement
+collapse (ludo add-row, MonthCal family), (3) dialog layout sizing
+(debitum transaction dialog overflow), (4) custom-view positioning
+(babydots staircase).
