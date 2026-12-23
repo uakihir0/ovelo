@@ -2502,7 +2502,7 @@ com.leftovers.app blank-minimal
 com.legbehindneck.wudict blank-minimal
 com.log28 needs-interaction-probe
 com.mcsnowflake.worktimer blank-minimal
-com.phonegolf.app needs-frameaccurate-probe compose renders-scorecard-perfectly
+com.phonegolf.app partial scorecard-full-render score-tap-no-entry compose-input-lane
 com.miss.ga needs-interaction-probe
 
 com.nsheremet.filmlab needs-interaction-probe
