@@ -24,6 +24,8 @@ bisected instead of rediscovered.
 | `com.otpextractor.secureotp` | 2026-12-10 | `e2983fec` | rich 1752 colors — census zero was probe-collision artifact, re-probe confirms dense rendering (assets/secureotp-rich-e2983fec.png) |
 | `nya.kitsunyan.foxydroid` | 2026-12-10 | `f30af99d2` | **APP LIST RESTORED** — full F-Droid index chain works end-to-end: 18.6MB download, jar signature verification (verify_v1), jackson parse, sqlite merge, validation, commit (5116 products), list renders with icons/versions/descriptions (nya.kitsunyan.foxydroid/list-restored-f30af99d2.png) |
 | `com.thirtydegreesray.openhub` | 2026-12-11 | `pending-overload-fix` | login screen renders after reference-aware overload resolution fixed greenDAO schema creation (was: crash in onCreate, zero tables) (com.thirtydegreesray.openhub-login-overload-fix.png) |
+| `de.nulide.shiftcal` | 2026-12-23 | `fec55db24` | **0dp measurement fix** — bottom nav correct height (74px vs truth 70px), CoordinatorLayout 700px restored, toolbar+tab labels structured; MonthCal content still collapsed (separate lane), icons missing (vector lane) (de.nulide.shiftcal-2026-12-23-0dp-fix.png) |
+| `org.schabi.newpipe` | 2026-12-23 | `fec55db24` | live feed fully renders post-0dp-fix — thumbnails, titles, view counts, LIVE badges, red theme header (org.schabi.newpipe-2026-12-23-0dp-fix.png) |
 |---------|------|----------|-------|
 | sweep-2026-12-06 (87 apps) | 2026-12-06 | `b5dcac15` | full-store launch sweep: 58 PASS / 21 PARTIAL / 8 FAIL — see `sweep-2026-12-06/README.md` + `results.txt` + per-app JPEGs |
 | `org.schabi.kiba` | 2026-12-09 | `ea9b4bdb` | game board renders — green piece grid in cross formation + red capture markers; custom-drawn board correct |
