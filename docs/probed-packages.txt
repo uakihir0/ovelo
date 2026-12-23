@@ -2348,7 +2348,7 @@ io.github.mouse233.localsendkotlin partial ui-bind-address-correct no-actual-hos
 ru.natsuru.websdr COUNTED-503-yellow usb-mode-passband-recompute-exact audio-streaming-unverified
 org.gnosco.share2archivetoday negative no-window share-target-structural
 io.github.wandomium.viewcarousel negative library-demo-layout-broken
-com.julij.arsovreme COUNTED-504 live-weather-ljubljana-fresh-each-boot webview-tab-tap-unresponsive
+com.julij.arsovreme positive counted-543 live-data-tab-verified
 com.stealthcotper.networktools partial renders-ip-prefilled ping-no-output icmp-unsupported
 info.altimeter.variometer negative no-window sensor-dependent
 com.streamplayer.app partial play-to-connecting-state-machine stream-never-connects network-or-dead-url
