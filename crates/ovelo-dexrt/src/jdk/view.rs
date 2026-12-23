@@ -11932,12 +11932,28 @@ pub(crate) fn call(
                     // background on real Android — plain views genuinely
                     // return null there and guests null-check that.
                     let desc = class_of(vm, V::Ref(this));
+                    // Hierarchy test, not a name test: R8 full-mode
+                    // renames even the appcompat widget classes, so a
+                    // name-keyed check reads the obfuscated
+                    // `Landroidx/appcompat/widget/g;` as not-a-Button and
+                    // the getter answers null — the guest then NPEs its
+                    // setup chain on getBackground().setColorFilter
+                    // (simpleaccounting ShowcaseView, cont.10175). The
+                    // superclass chain is the only obfuscation-proof
+                    // truth (same lesson as the dex_object_tint guard,
+                    // cont.10168).
                     let themed = desc.contains("Button")
                         || desc.contains("EditText")
                         || desc.contains("Spinner")
                         || desc.contains("ImageView")
                         || desc.contains("ProgressBar")
-                        || desc.contains("SeekBar");
+                        || desc.contains("SeekBar")
+                        || vm.extends_named(&desc, "Button")
+                        || vm.extends_named(&desc, "EditText")
+                        || vm.extends_named(&desc, "Spinner")
+                        || vm.extends_named(&desc, "ImageView")
+                        || vm.extends_named(&desc, "ProgressBar")
+                        || vm.extends_named(&desc, "SeekBar");
                     if themed {
                         let d = host(vm, "Landroid/graphics/drawable/Drawable;", HostState::Empty);
                         pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, d);
@@ -36459,7 +36475,6 @@ mod tests {
         assert!(matches!(r, Ok(Some(Some(V::Ref(0))))), "null dispatcher");
     }
 
-    #[test]
     #[test]
     fn popup_dismiss_fully_removes_owner_backlink() {
         // Regression for the measurement-collapse family: dismissing a

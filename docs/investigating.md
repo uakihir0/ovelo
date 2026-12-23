@@ -72134,3 +72134,17 @@ in oracle) if menu setup sits downstream of the aborted chain.
 **Next step**: trace method resolution for the exact invoke — print
 whether a dex/skeleton method def is found for
 `Landroid/widget/Button;->getBackground` and whether its body exists.
+
+**RESOLVED (same day)**: the lane's premise shifted — three-point
+instrumentation proved the host interception DOES fire (the earlier
+"never fires" reading was a stale-binary artifact of a chained
+build+probe, the exact trap AGENTS.md warns about). The true root
+cause: the inflated receiver is `Landroidx/appcompat/widget/g;` —
+R8-obfuscated — and the themed-widget fallback keyed on
+`desc.contains("Button")`, so the obfuscated class read as
+not-a-Button and getBackground answered null. Fixed with the
+hierarchy test (`extends_named`), same lesson as cont.10168: the
+superclass chain is the only obfuscation-proof truth. Probe after the
+fix: zero setColorFilter NPEs (was 11), the ShowcaseView overlay now
+constructs and renders. Test-count drop 3690->3689 is a pre-existing
+duplicate `#[test]` attribute dedup, not a lost test.
