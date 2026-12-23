@@ -70293,3 +70293,32 @@ Entry point: diff a single constraint child's measure spec inputs
 (msrdbg arms show spec per child) against what the androidx solver
 would compute — or trace ConstraintLayout.onLayout frame outputs for
 the nav container vs its solver-computed values.
+
+## cont.10091 — ConstraintLayout cascade: wrap children adopt full AT_MOST (selective)
+
+msrdbg spec capture on Wikipedia: both NavTabLayout (lp=-1,-2 wrap
+height) and CoordinatorLayout receive IDENTICAL specs from the
+ConstraintLayout cascade: EXACTLY 360 x AT_MOST 716 — and NavTabLayout
+measures 360x716 then 360x780, adopting the full offer even though its
+content (BottomNavigationMenuView) is correctly 70px. The layout pass
+then frames it (0,0,360,716).
+
+**Critical contrast**: the same material nav chain measures CORRECTLY
+in shiftcal (74px vs truth 70px) where the parent is a plain
+LinearLayout. So FrameLayout-wrap measurement works in general — the
+failure is specific to the ConstraintLayout cascade context. Two
+suspects: (a) the dex solver measures children through a path that
+inflates wrap_content measurement (e.g. direct child.measure calls
+with solver specs bypass the wrap-resolution fixups), or (b) the
+solver depends on reading back measured dimensions mid-pass and the
+readback returns the offered spec rather than content height, feeding
+the balloon forward.
+
+Also noted: both children receiving identical AT_MOST-716 specs smells
+like the solver running constraintless after all — or the second pass
+re-measuring with degenerate specs. 716 = 780-64 (appbar offset?).
+
+Entry point: capture what spec the BottomNavigationMenuView receives
+inside NavTabLayout in Wikipedia vs shiftcal (msrdbg class filter
+needs BottomNavigation adding), and check whether NavTabLayout's dex
+FrameLayout.onMeasure resolveSize path differs between the two apps.
