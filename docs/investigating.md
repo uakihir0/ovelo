@@ -72425,3 +72425,18 @@ path too. NOT countable on visual fidelity (cells must show letters),
 but this is the closest near-miss in the compose family — one correct
 char-render fix likely flips it green. Evidence shots: rx0/rx1/rx2 boot
 chain, rx3/rx4 letter-entry showing "83".
+
+## cont.10187 — ROOT CAUSE: boxed-primitive instance toString rendered digits (regexcrossword FIXED)
+
+The "83"/"65" digit cells were the VIRTUAL toString() on boxed
+Character objects falling into boxed_call's one-arg arm, where
+prim(receiver) extracted the codepoint and the generic I32 branch
+stringified the digits. Empty-params sig (the instance method) now
+renders per boxed type: Character → the char, Boolean → true/false,
+Float/Double → the float formats, integrals → digits. Static
+Character.toString(C) fixed alongside. regexcrossword verification:
+after the fix a fresh letter entry renders the actual letter ("B") in
+the grid cell — compose state holders box values as Any pervasively,
+so this repair reaches every compose app rendering boxed primitives
+through string conversion. Tests 3691 green incl. two new pin tests
+(static + instance paths).

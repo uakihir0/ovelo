@@ -4752,6 +4752,58 @@ fn boxed_call(
                 // instance toString handled by universal — skip
                 return Ok(None);
             }
+            // Empty params means the VIRTUAL instance toString on the
+            // boxed object itself — render per the boxed type. The
+            // generic digit fallback printed a Character's codepoint
+            // ('A' → "65") for every erased-generic char (compose state
+            // holders box values as Any — regexcrossword grid cells).
+            if p.is_empty() {
+                let v = prim(vm, args[0]);
+                let t = match class {
+                    "Ljava/lang/Character;" => {
+                        let cp = match v {
+                            V::I32(i) => i as u32,
+                            V::I64(i) => i as u32,
+                            _ => 0,
+                        };
+                        char::from_u32(cp).map(|c| c.to_string()).unwrap_or_default()
+                    }
+                    "Ljava/lang/Boolean;" => {
+                        if matches!(v, V::I32(0)) {
+                            "false".to_string()
+                        } else {
+                            "true".to_string()
+                        }
+                    }
+                    "Ljava/lang/Float;" => fmt_f32(match v {
+                        V::F32(f) => f,
+                        V::F64(f) => f as f32,
+                        _ => 0.0,
+                    }),
+                    "Ljava/lang/Double;" => fmt_f64(match v {
+                        V::F64(f) => f,
+                        V::F32(f) => f as f64,
+                        _ => 0.0,
+                    }),
+                    _ => match v {
+                        V::I32(i) => i.to_string(),
+                        V::I64(i) => i.to_string(),
+                        _ => fmt_v(v),
+                    },
+                };
+                return Ok(Some(Some(jdynstr(vm, &t))));
+            }
+            // Character.toString(char) renders the character itself —
+            // chars arrive as bare I32 codepoints and the digit fallback
+            // printed the code ('S' → "83"), corrupting every Kotlin
+            // char-to-string conversion (regexcrossword grid cells).
+            if p.first() == Some(&"C") {
+                let cp = i32v(args[0]) as u32;
+                let t = char::from_u32(cp)
+                    .map(|c| c.to_string())
+                    .unwrap_or_default();
+                return Ok(Some(Some(jdynstr(vm, &t))));
+            }
             let v = prim(vm, args[0]);
             let t = match v {
                 V::I32(i) => i.to_string(),
@@ -34541,5 +34593,67 @@ mod string_census_probe_tests {
             }
         }
         assert!(unresolved.is_empty(), "unresolved String methods: {unresolved:?} — non-vacuous census");
+    }
+}
+
+#[cfg(test)]
+mod character_tostring_tests {
+    use crate::V;
+
+    fn avm() -> crate::Vm {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn character_static_tostring_renders_char_not_digits() {
+        let mut vm = avm();
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Character;",
+            "toString",
+            "(C)Ljava/lang/String;",
+            &[V::I32(83)],
+        ) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("Character.toString unresolved"),
+        };
+        let text = crate::jdk::sv(&vm, out).unwrap_or_default();
+        assert_eq!(text, "S", "Character.toString('S') — the char, not the codepoint digits");
+    }
+
+    #[test]
+    fn character_instance_tostring_renders_char_not_digits() {
+        let mut vm = avm();
+        let boxed = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Character;",
+            "valueOf",
+            "(C)Ljava/lang/Character;",
+            &[V::I32(65)],
+        ) {
+            Ok(Some(Some(x))) => x,
+            _ => panic!("Character.valueOf unresolved"),
+        };
+        let out = match crate::jdk::call(
+            &mut vm,
+            "Ljava/lang/Character;",
+            "toString",
+            "()Ljava/lang/String;",
+            &[boxed],
+        ) {
+            Ok(Some(Some(x))) => x,
+            other => panic!("instance toString unresolved: {}", matches!(other, Ok(Some(Some(_))))),
+        };
+        let text = crate::jdk::sv(&vm, out).unwrap_or_default();
+        assert_eq!(text, "A", "boxed Character instance toString — the char, not the codepoint digits");
     }
 }
