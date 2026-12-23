@@ -4251,8 +4251,8 @@ pub(crate) fn call(
             V::Ref(h) => h,
             _ => 0,
         };
-        if crate::dbg_flag("OVELO_BUNDLEDBG") && name != "<init>" {
-            eprintln!("[bundledbg] bundle-call {name} nargs={}", args.len());
+        if crate::dbg_flag("OVELO_BUNDLEDBG") {
+            eprintln!("[bundledbg] bundle-call {name} nargs={} class={class}", args.len());
         }
         if name == "<init>" {
             // Copy constructor — ContentValues(cv) / Bundle(b) clone the

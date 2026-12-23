@@ -70765,3 +70765,30 @@ person field label, double-drawn FAB artifact, field label overlap.
 Tests 3689 green. Lesson recorded: coverage-scan discipline — when a
 framework class is handled, grep ALL jdk/*.rs for the class before
 instrumenting, per AGENTS.md; this cost a full day of probing.
+
+## cont.10111 — post-navfix re-probe sweep: learndigits boots, babydots position lane
+
+Re-probed previously navigation-blocked apps after the collect.rs
+boxing fix (cont.10110):
+
+- learndigits (eu.mokrzycki.learndigits): previously crashed in
+  navigation; now boots to a correctly-rendered onboarding screen
+  (layered forest illustration, full text). But no interaction
+  advances past it — taps/swipes change nothing, zero click
+  dispatches. A full-width white strip at the illustration/text
+  boundary renders nothing — suspect the forward-control lane
+  (button content missing). Not countable.
+- cyclestreets: still crashes in onResume with a null-receiver NPE —
+  unrelated lane.
+- gymroutines: still blank.
+- babydots (com.serwylo.babydots): renders high-contrast shapes and
+  taps DO regenerate the pattern (interactivity proven). Oracle
+  comparison (apksim ground truth) shows: shape types/colors/strokes
+  correct, BUT positions wrong — ovelo arranges shapes in a uniform
+  diagonal staircase cascade while the oracle scatters them across the
+  full width. App bar title text missing in ovelo (icons render).
+  FAB color teal vs oracle purple (color resolution lane). The
+  staircase regularity strongly suggests positions derive from
+  accumulating offsets rather than random absolute coordinates —
+  new lane: custom-view random-position placement. NOT counted yet
+  per the fidelity bar.
