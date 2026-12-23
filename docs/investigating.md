@@ -71535,3 +71535,26 @@ behavior's result, or does the host cascade measurement race/override
 the dex behavior measurement — the double measurement of h1030
 (UNSPECIFIED from coordinator AND AT_MOST-0 from behavior) suggests both
 paths run and the bad one lands last.
+
+## cont.10150 — inputs CORRECT (780/56), output still zero: dex execution divergence
+
+Decisive instrumentation result: getHeight h734 CoordinatorLayout ->
+**780** (correct nonzero), getHeight h773 AppBarLayout -> 56 — both
+correct EVEN at the time the behavior reads them. Spec size is also
+nonzero (EXACTLY-780). appbar measured height 56. Every input to the
+behavior arithmetic is CORRECT — yet the output spec is AT_MOST-0.
+Conclusion: the defect is INSIDE the dex execution of `appbar/b.a` —
+ovelo's interpreter must diverge on something in this method: candidates
+(a) the if-eqz branch on spec size mis-branching; (b) move-result width
+or register typing; (c) sub-int/2addr operand order; (d) the b.b helper
+reads (two invocations — scroll-range/dependency resolution) returning
+inflated values through a host-bridged read (lp scroll flags! — if
+layout_scrollFlags don't materialize the dex may compute a bogus range);
+(e) iget-object/instance field reads in the chain. NEXT probe: register-
+level trace of this one method — log int values at each invoke/sub/
+branch inside b.a (needs an execution trace facility — check if
+OVELO_MTRACEDUMP gives per-insn logging, else add a targeted trace hook
+for one method). This is now a DEX-INTERPRETER correctness bug, not a
+measurement-semantics bug — potentially the same class behind other
+inexplicable dex-computation defects. Instrumentation committed:
+getHeight logging (msrdbg-gated).

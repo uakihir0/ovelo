@@ -13335,9 +13335,16 @@ pub(crate) fn call(
         "getWidth" => Some(Some(V::I32(
             pint(vm, this, P_RIGHT).saturating_sub(pint(vm, this, P_LEFT)),
         ))),
-        "getHeight" => Some(Some(V::I32(
-            pint(vm, this, P_BOTTOM).saturating_sub(pint(vm, this, P_TOP)),
-        ))),
+        "getHeight" => {
+            let hv = pint(vm, this, P_BOTTOM).saturating_sub(pint(vm, this, P_TOP));
+            if crate::hotflags().msrdbg {
+                let c = class_of(vm, V::Ref(this));
+                if c.contains("CoordinatorLayout") || c.contains("AppBarLayout") {
+                    eprintln!("[msrdbg] getHeight h{this} {c} -> {hv}");
+                }
+            }
+            Some(Some(V::I32(hv)))
+        }
         "getMeasuredWidth" => Some(Some(V::I32(pint(vm, this, P_MEAS_W) & 0x00FF_FFFF))),
         "getMeasuredHeight" => {
             if crate::hotflags().measdbg {
