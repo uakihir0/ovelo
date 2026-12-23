@@ -71165,3 +71165,24 @@ host-mirror children, the subtree is invisible to measure. THIS IS
 THE UNIFIED MEASUREMENT LANE ROOT — same shape explains MonthCal,
 ludo rows, and every custom-container content hole. All handles and
 evidence in sav.log/sam2.log.
+
+## cont.10133 — cascade skips a present child: the smoking gun
+
+Chain fully mapped (all STOCK framework classes): CoordinatorLayout
+h734 → RelativeLayout h953 → ScrollView h978 → RelativeLayout h986 →
+LedgerView h1030 → TableLayout h1037 → rows. h734 IS measured and its
+host-mirror child list contains BOTH children: [h773 h953]. Yet the
+measure cascade descends ONLY into h773 (AppBarLayout) — h953 (the
+entire content subtree) is never cascaded, never measured, frame None.
+The cascade loop (view.rs:19394 region) iterates SOME child source and
+skips h953. Distinguish: (a) cascade reads dex-side child order/count
+via getChildCount — if androidx CoordinatorLayout's dex onMeasure
+drives measuring through measureChild calls in dex and the dex child
+list diverges from host mirror, h953 missing there explains it; (b)
+the cascade skips children whose class resolution/GONE-state lookup
+errors; (c) the loop early-exits after the first child. Read the
+cascade loop's child enumeration source — THE fix is there. Note the
+FAB anomaly: the FAB renders visually despite this — check whether the
+FAB is a sibling of h953 cascaded separately or drawn unmeasured.
+Evidence: sam2.log cascade lines (8 total, only h773 cascaded under
+h734), sav.log attach lines.
