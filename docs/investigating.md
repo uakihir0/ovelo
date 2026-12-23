@@ -71492,3 +71492,21 @@ UNSPECIFIED measurement exists but the layout uses the AT_MOST-0 one.
 NEXT probe needs ARGUMENT/RETURN logging in mtrace (small patch: log
 int args for traced methods) — trace getTotalScrollRange's return and
 the heightUsed arg directly. That ends the guessing.
+
+## cont.10148 — appbar/b is a helper constructed inside ScrollingViewBehavior
+
+MTRACE with arg dump: `appbar/b` is instantiated inside
+ScrollingViewBehavior's constructor — a helper object (probably the
+header-scrolling offset/computation helper). Its `.a`/`.b` methods are
+called from CoordinatorLayout$b.a — the coordinator's behavior-measure
+dispatch — exactly where the child measurement happens. Arg dump printed
+no args — either the dumparg gate needs different flags or args are refs
+only. NEXT concrete step: read the mtrace arg-printing gate
+(lib.rs:17120 area — the argstr construction is conditional) and either
+fix the gate or log int args unconditionally for traced methods; then
+re-probe to capture the actual heightUsed/spec arithmetic inside b.b.
+ALTERNATIVE cheaper path not yet tried: dump the dex bytecode of
+appbar/b.b and ScrollingViewBehavior.onMeasureChild-equivalent —
+methdump.rs example exists (crates/ovelo-cli/examples/methdump.rs) —
+read the actual arithmetic instead of tracing it. Probably faster than
+more tracing iterations.
