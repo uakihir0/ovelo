@@ -70501,3 +70501,33 @@ instantiation), (2) is there ANY PopupWindow host support in ovelo
 (check Landroid/widget/PopupWindow; coverage), (3) does ListPopupWindow
 fall to the same unimplemented hole. Next probe: trace dex-side
 instantiation of PopupWindow/MenuPopupHelper after the FAB tap.
+
+## cont.10101 — PopupWindow display side implemented; debitum FAB never receives the tap (hit-test lane)
+
+Two threads landed together:
+
+1. RUNTIME CHANGE (verification pending): PopupWindow showAtLocation/
+   showAsDropDown now register the content view as a popup window root
+   (self-tagged P_POPUP_ROOT + P_POPUP_XY at the AOSP anchor position —
+   top edge at the anchor's bottom plus offsets for showAsDropDown;
+   gravity-aware x/y for showAtLocation) and dismiss removes the root
+   from view_roots. The popup-rescue sweep's existing measure/pin
+   machinery does the sizing. This is the generic appcompat menu/
+   dropdown unlock (cont.10100).
+
+2. But debitum's FAB tap never reaches any of this: OVELO_TOUCHDBG
+   shows the hit walk at (180,716) descending BottomAppBar →
+   BottomNavigationView → BottomNavigationItemView and performing a
+   nav-item click (onclick invoke ok) — the FAB (frame 152,688,208,744,
+   which CONTAINS the tap point, and renders on top visually) never
+   even appears as a hit-test candidate. The hit-test z-order/child-
+   ordering lane is the blocker: the FAB is drawn above the bottom bar
+   but the dispatch walker either never enters its subtree or orders
+   it behind the nav children. Separately, the stray back-arrow
+   drawables are present WITHOUT any tap — pre-existing fragment nav-
+   icon debris, not tap effects.
+
+Next step: trace why the hit walker skips the FAB — compare child
+ordering in the CoordinatorLayout/BottomAppBar hierarchy and check
+whether the walker's z-order matches draw order (draw lane uses one
+ordering, dispatch another).

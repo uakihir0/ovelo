@@ -29602,6 +29602,69 @@ pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<O
         "showAtLocation" | "showAsDropDown" => {
             if this != 0 {
                 pseudo_set(vm, this, P_POPUP_SHOWING, V::I32(1));
+                // Display side (cont.10101): register the content view
+                // as a window root tagged self-referential P_POPUP_ROOT
+                // with P_POPUP_XY carrying the anchored position — the
+                // popup-rescue sweep then measures it AT_MOST the window
+                // and pins the frame at the translated coordinates
+                // through the existing enforcement machinery. Without
+                // this, presentation never materialized anywhere and
+                // every appcompat menu/dropdown (MenuPopupHelper →
+                // ListPopupWindow → PopupWindow) silently never
+                // appeared (cont.10100).
+                if let Some(V::Ref(cv)) = pseudo_get(vm, this, P_POPUP_CV) {
+                    if cv != 0
+                        && vm.assignable_desc(&class_of(vm, V::Ref(cv)), "Landroid/view/View;")
+                    {
+                        let (ww, wh) = vm.window_size;
+                        let (mut px, mut py) = (0i32, 0i32);
+                        if name == "showAsDropDown" {
+                            // AOSP anchors the popup's top edge to the
+                            // anchor's bottom edge (default TOP|START)
+                            // plus the x/y offsets.
+                            if let Some(V::Ref(anchor)) = args.get(1).copied() {
+                                if anchor != 0 {
+                                    let (ax, ay) = abs_origin_for_dispatch(vm, anchor);
+                                    let (_, ah) = frame_size(vm, anchor);
+                                    let xoff = vint(args.get(2));
+                                    let yoff = vint(args.get(3));
+                                    px = ax + xoff;
+                                    py = ay + ah + yoff;
+                                }
+                            }
+                        } else {
+                            // showAtLocation(parent, gravity, x, y):
+                            // gravity-independent x/y from the window
+                            // origin; horizontal/vertical centering for
+                            // the common CENTER cases uses the window
+                            // size (exact sizing lands when the sweep
+                            // measures).
+                            let grav = vint(args.get(2));
+                            let x = vint(args.get(3));
+                            let y = vint(args.get(4));
+                            px = x;
+                            py = y;
+                            if grav & 0x11 == 0x11 || grav & 1 == 1 {
+                                px = ww / 2 + x;
+                            }
+                            if grav & 0x11 == 0x11 || grav & 0x10 == 0x10 {
+                                py = wh / 2 + y;
+                            }
+                        }
+                        px = px.clamp(0, ww.max(1) - 1);
+                        py = py.clamp(0, wh.max(1) - 1);
+                        if !vm.view_roots.contains(&cv) {
+                            vm.view_roots.push(cv);
+                        }
+                        pseudo_set(vm, cv, P_POPUP_ROOT, V::Ref(cv));
+                        let packed_xy = ((px as i64) << 32) | (py as i64 & 0xffff_ffff);
+                        pseudo_set(vm, cv, P_POPUP_XY, V::I64(packed_xy));
+                        if crate::hotflags().popdbg {
+                            eprintln!("[popdbg] popupwindow show h{this} cv=h{cv} at ({px},{py})");
+                        }
+                        mark_layout_requested(vm, cv);
+                    }
+                }
             }
             Some(None)
         }
@@ -29627,6 +29690,15 @@ pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<O
         "dismiss" => {
             if this != 0 {
                 pseudo_set(vm, this, P_POPUP_SHOWING, V::I32(0));
+                // The window leaves the screen: AOSP removes the
+                // popup's window on dismiss, so the content root must
+                // leave view_roots or it keeps drawing forever.
+                if let Some(V::Ref(cv)) = pseudo_get(vm, this, P_POPUP_CV) {
+                    if cv != 0 {
+                        vm.view_roots.retain(|r| *r != cv);
+                        pseudo_set(vm, cv, P_POPUP_ROOT, V::Ref(0));
+                    }
+                }
             }
             Some(None)
         }
