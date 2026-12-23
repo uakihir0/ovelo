@@ -16331,6 +16331,14 @@ fn inflate_static_fragment(
     }
     let inf = inflater(vm, Some(ctx));
     let create_args = [inf, V::Ref(container), V::Ref(0)];
+    if crate::hotflags().fragdbg {
+        // cont.10114: discriminate resolution-miss from real null return —
+        // log whether the methods resolve at all on this fragment class.
+        let ci = vm.heap.class_of(frag);
+        let pcv = ci.and_then(|c| vm.resolve_call_args(c, "performCreateView", &create_args).ok()).and_then(|(m, _)| m).is_some();
+        let ocv = ci.and_then(|c| vm.resolve_call_args(c, "onCreateView", &create_args).ok()).and_then(|(m, _)| m).is_some();
+        eprintln!("[fragdbg] frag h{frag} class={} resolves performCreateView={pcv} onCreateView={ocv} container h{container} inf={inf:?}", vm.dbg_class_of(frag));
+    }
     let performed = vm
         .call_virtual(frag, "performCreateView", &create_args)
         .is_ok();

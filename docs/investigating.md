@@ -70890,3 +70890,23 @@ script has no 'noop' command — it is ignored with a warning, so the
 trailing noop lines in past probe scripts were harmless no-ops, but
 timing reliance on them was wrong; valid commands are tap/hold/type/
 key/swipe/shot only.
+
+## cont.10117 — resolution hypothesis DEAD; dex-side execution timing is the suspect
+
+Instrumented the host-driven fragment path: for NavHostFragment h1018
+both performCreateView and onCreateView RESOLVE fine (container h1012
+valid, inflater valid) — the silent-resolution-miss hypothesis of
+cont.10114 is dead. Crucially only the NavHost itself EVER reaches the
+host-driven path — no destination fragment does (wrong-manager scan
+gap, cont.10113). Therefore the visible initial-destination content
+must be produced by the DEX-side fragment machinery, which means
+androidx FragmentManager transactions CAN execute in ovelo at least
+for the initial navigation. The failure is specific to
+tap-triggered replace transactions. Prime suspect: commit posts a
+runnable to the main Handler (execPendingActions is deferred in modern
+fragment libs) and either (a) the posted runnable never runs in the
+tap context, or (b) it runs but the BackStackRecord execution dies on
+some dex defect. Next: instrument Handler post/drain around the tap
+window, or log BackStackRecord executeOps invocation. Evidence lines:
+"[fragdbg] frag h1018 ... resolves performCreateView=true
+onCreateView=true container h1012".
