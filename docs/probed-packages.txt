@@ -2557,7 +2557,7 @@ fish.proto.slashfacts negative blank
 de.behla.daylight negative blank
 com.yinmik.waterquality negative blank
 fr.ibdjournal.app negative pin-lock-gated keypad-renders
-dev.safi.largetext negative input-field-never-receives-text clear-button-works display-mode-navigates
+dev.safi.largetext positive counted-553 full-e2e-type-display-verified
 es.aropero.regeventos negative empty-state-renders no-add-affordance-found compose
 de.uni_potsdam.hpi.openmensa negative network-spinner-never-completes
 io.davidar.fabularium negative game-file-dependent tabs-render-empty
