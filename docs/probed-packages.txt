@@ -2227,7 +2227,7 @@ net.stargw.fok empty-list appkiller
 it.danieleverducci.lunatracker compose-text-input-works ok-click-dead-compose-wedge
 hu.vmiklos.plees_tracker sparse-broken titlebar-only
 com.absinthe.libchecker no-window-coldboot
-org.isoron.uhabits partial list-renders-rows-missing compose
+org.isoron.uhabits counted-loop-habit-tracker
 org.girino.frac.android.foss COUNTED-491 mandelbrot-compute-renders custom-view-input-lane-zoom-dead
 io.gitlab.meckez.concertdiary blank
 top.donmor.tiddloid license-dialog-renders layout-overlap core-needs-wiki-files
