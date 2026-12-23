@@ -71715,3 +71715,22 @@ The invoke-virtual/range verification is once again the top suspect.
 NEXT WINDOW: verify invoke-virtual/range arg order with a unit test
 replicating the exact receiver+spec-int shape; if broken, one fix
 unblocks everything. All diagnostic infrastructure committed.
+
+## cont.10159 — invoke-range demoted: uniform arg path, receiver handling standard
+
+Read the full dispatch: range and non-range invokes share arg collection
+(F3rc pushes consecutive regs), this_arg=args.first() uniformly, and
+invoke() receives the same vector shape regardless of invoke form.
+Virtual dispatch through range is therefore structurally sound — and
+virtual invokes work app-wide (the entire androidx chain executes).
+invoke-range DEMOTED. The dex-divergence hunt now needs the register-
+level execution trace of b.a as documented (cont.10153) — OR a
+rethink: perhaps the arithmetic is fine and the real divergence is in
+what the b.b helper reads (lp scroll flags — remember the LP
+materialization lane from cont.10088 — layout_scrollFlags are library
+attrs; if they don't materialize the behavior's scroll-range math
+computes wrong values in pure dex with no interpreter fault). That is
+now the TOP suspect: check scroll-flag lp materialization first —
+grep how layout_scrollFlags attrs resolve, compare with a known-good
+attr. Window state: everything pushed through b2c689c1a + this entry;
+tests 3689 green; count 586.
