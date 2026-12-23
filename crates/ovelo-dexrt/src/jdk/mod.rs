@@ -873,6 +873,22 @@ pub(crate) fn boxed_long(vm: &mut Vm, value: i64) -> V {
     v
 }
 
+/// Extract the primitive slot of a boxed primitive host object
+/// (Integer/Boolean/Long/…). Returns None for anything else — callers
+/// treat that as "not a boxed value" and keep the original.
+pub(crate) fn unbox_slot(vm: &Vm, v: V) -> Option<V> {
+    if let V::Ref(h) = v {
+        if let Some(Obj::Host {
+            state: HostState::Slot(inner),
+            ..
+        }) = vm.heap.get(h)
+        {
+            return Some(*inner);
+        }
+    }
+    None
+}
+
 pub(crate) fn boxed_integer(vm: &mut Vm, value: i32) -> V {
     // Cache range extended past the JVM minimum (-128..=127) to 1024:
     // small-value boxing dominates UI dimension/index math, identity

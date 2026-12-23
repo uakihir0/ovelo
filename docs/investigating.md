@@ -70644,3 +70644,33 @@ fidelity for navigation argument passing — gates every nav-args app.
 Probe path: log what putDefaultValue writes for presetType (the
 NavArgument default value type at runtime) and what the bundle holds
 when verify reads it.
+
+## cont.10106 — bundle boxing implemented; verify failure root-caused to defaultValue attr-resolution miss
+
+1. RUNTIME CHANGE (in, tests pending final verification): Bundle
+   primitive puts now store BOXED objects (putInt→boxed_integer etc.)
+   and primitive getters unbox — the AOSP model. Motivation: androidx
+   NavType.IntType.get is literally `bundle[key] as Int` — the untyped
+   get must hand back a java.lang.Integer reference or the dex cast
+   throws. Typeless raw-I32 storage made every typed nav-argument
+   verification fail. unbox_slot helper added to jdk/mod.rs.
+
+2. But the debitum failure persists and is now precisely localized:
+   BUNDLEDBG instrumentation shows ZERO bundle operations for any
+   argument key (presetType/editedPerson/filterBy…) — even though
+   addInDefaultArgs runs putDefaultValue for every argument BEFORE
+   verify. Therefore isDefaultValuePresent is false for ALL arguments:
+   **NavInflater never parses ANY defaultValue** — the TypedArray
+   getValue(NavArgument_android_defaultValue) lookup misses for the
+   whole nav graph. Note argType DOES parse (the error names integer,
+   so NavType got set from the explicit argType string) — string-attr
+   resolution works while the typed-value resolution of
+   android:defaultValue misses. The axml provably carries the values
+   (decoded: presetType defaultValue TYPE_INT 0x10 data 1/0,
+   editedPerson TYPE_REFERENCE 0, etc). LANE: styleable index→attr
+   resolution for android:defaultValue inside androidx navigation's
+   NavArgument styleable — probably the library-attr indexing in the
+   raw_hit/ta_lookup path (cont.10094 machinery). The @null fix proved
+   getValue works for SOME cases — decode which index the NavArgument
+   styleable assigns defaultValue and whether ta_attrs carries the
+   framework attr id at that index.

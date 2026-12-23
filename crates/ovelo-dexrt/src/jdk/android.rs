@@ -4277,12 +4277,77 @@ pub(crate) fn call(
                     args.get(1).copied().unwrap_or(V::Ref(0)),
                     args.get(2).copied().unwrap_or(V::Ref(0)),
                 );
+                // AOSP fidelity (cont.10106): Bundle stores BOXED values
+                // — the untyped `get`/`bundle[key]` must hand back a
+                // java.lang.Integer/Boolean/… reference because callers
+                // cast it (androidx NavType.IntType.get is literally
+                // `bundle[key] as Int`). Storing the raw primitive
+                // type-erased the entry: the dex cast read the int as an
+                // object pointer, ClassCastException, and navigation
+                // argument verification failed with "integer expected"
+                // for every int-typed NavArgument default.
+                let v = match name {
+                    "putInt" | "putShort" | "putByte" => {
+                        crate::jdk::boxed_integer(vm, i32v(v))
+                    }
+                    "putBoolean" => crate::jdk::boxed_boolean(vm, i32v(v) != 0),
+                    "putChar" => crate::jdk::boxed_character(vm, i32v(v)),
+                    "putLong" => crate::jdk::boxed_long(vm, match v {
+                        V::I64(x) => x,
+                        V::I32(x) => x as i64,
+                        _ => 0,
+                    }),
+                    "putFloat" => host(
+                        vm,
+                        "Ljava/lang/Float;",
+                        HostState::Slot(match v {
+                            V::F32(x) => V::F32(x),
+                            _ => v,
+                        }),
+                    ),
+                    "putDouble" => host(
+                        vm,
+                        "Ljava/lang/Double;",
+                        HostState::Slot(match v {
+                            V::F64(x) => V::F64(x),
+                            _ => v,
+                        }),
+                    ),
+                    _ => v,
+                };
+                if crate::dbg_flag("OVELO_BUNDLEDBG") {
+                    let ks = crate::jdk::sv(vm, k).unwrap_or_default();
+                    if ks.contains("preset") || ks.contains("filter") || ks.contains("edited") {
+                        eprintln!("[bundledbg] {name} key={ks} v={v:?}");
+                    }
+                }
                 map_put(vm, h, k, v);
                 Some(None)
             }
         } else if name.starts_with("get") || name == "get" {
             let key = args.get(1).copied().unwrap_or(V::Ref(0));
             let found = map_get(vm, h, key);
+            // Typed getters unbox the boxed storage written by the put
+            // side (cont.10106): the untyped `get` keeps the reference
+            // (AOSP hands out the boxed object), the primitive getters
+            // extract the slot value.
+            let primitive_get = matches!(
+                name,
+                "getInt" | "getShort" | "getByte" | "getBoolean" | "getChar"
+                    | "getLong" | "getFloat" | "getDouble"
+            );
+            let found = match found {
+                Some(v @ V::Ref(_)) if primitive_get => {
+                    crate::jdk::unbox_slot(vm, v).or(Some(v))
+                }
+                other => other,
+            };
+            if crate::dbg_flag("OVELO_BUNDLEDBG") {
+                let ks = crate::jdk::sv(vm, key).unwrap_or_default();
+                if ks.contains("preset") || ks.contains("filter") || ks.contains("edited") {
+                    eprintln!("[bundledbg] {name} key={ks} found={found:?}");
+                }
+            }
             Some(Some(match found {
                 Some(v) => v,
                 None => {
