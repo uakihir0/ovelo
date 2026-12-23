@@ -72304,3 +72304,17 @@ Remaining ludo fidelity defects (open): (a) colored areas all render
 BLUE instead of the four player colors — setColorFilter tint lane;
 (b) board overflows the right edge ~30px; (c) corner pieces render
 white instead of player colors; (d) RV insertion height (cont.10177).
+
+## cont.10180 — layer compositing attempt: REVERTED (foreign bitmap contamination)
+
+Tried compositing LayerDrawable layers bottom-to-top with per-layer
+tints in image_pixels_at (replacing topmost-wins). Result on ludo:
+dice-pip bitmaps contaminated every field layer through the
+foreign-bitmap adoption lanes (deepscan/fields walk), painting dice
+textures across the whole board — strictly worse than topmost-wins.
+Reverted uncommitted. Lesson: layer compositing cannot land until the
+foreign-bitmap adoption lanes are tightened for nested drawable graphs;
+the correct order is (1) contamination guards, (2) compositing. The
+per-layer-tint half of the problem is real though: setColorFilter lands
+on child layers and the tint lanes only read the top-level image
+drawable — ludo's blue-everywhere fields are exactly this. Open lane.
