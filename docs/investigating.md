@@ -72096,3 +72096,41 @@ START|TOP, never the parent's.
 **Verified**: simpleaccounting boots with December/header top-anchored
 matching oracle. Regression sweep minesweeper/HIIT healthy. 3690 tests
 green.
+
+## cont.10175 — ShowcaseView NPE lane: framework getBackground dispatch never reaches the host interception
+
+**Lane**: simpleaccounting's ShowcaseView overlay constructor NPEs on
+`Button.getBackground().setColorFilter` (null drawable), aborting
+MainActivity post-init chains. May be implicated in the appbar action
+icon count divergence (only one ActionMenuItemView materializes vs two
+in oracle) if menu setup sits downstream of the aborted chain.
+
+**Evidence chain**:
+- The button is INFLATED from res/layout/showcase_button.xml with
+  `style="@style/ShowcaseButton"` — not programmatically constructed.
+- mtrace shows exactly one `Landroid/widget/Button;.getBackground`
+  invoke (receiver h3485) from `com/github/a/a/l.a(IZ)`.
+- Instrumented probe: the host `getBackground` arm in view::call NEVER
+  FIRES for it (zero gbdbg lines with flag verified active) — yet the
+  same arm works in the unit test with a host-allocated Button.
+- A speculative stored-null fallback patch changed NOTHING (throws
+  count identical) — reverted. The null is NOT a stored pseudo.
+- `is_viewish` gate pass verified for Button by reading; no earlier
+  module claims the class.
+
+**Ranked hypotheses**:
+1. (most likely) Dex method RESOLUTION finds a skeleton/bodiless
+   framework method entry for getBackground before the host-intercept
+   fallback — the invoke executes nothing and move-result-object reads
+   default null. The jdk::call chain at lib.rs:16204 is never consulted
+   because resolution "succeeded". Verify: instrument the resolution
+   hit path for skeleton-bodied invokes.
+2. The invoke for host-object receivers takes a different dispatch path
+   (registered host closures or fast path) that lacks the view::call
+   fan-out for this class shape.
+3. bgwrite-verified arm fires but returns a null through a path not yet
+   instrumented (least likely — contradicts the zero gbdbg lines).
+
+**Next step**: trace method resolution for the exact invoke — print
+whether a dex/skeleton method def is found for
+`Landroid/widget/Button;->getBackground` and whether its body exists.
