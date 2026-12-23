@@ -71596,3 +71596,21 @@ measure-spec propagation through an invoke-range call chain; (3) if the
 interpreter is fine, fall back to register-level execution tracing of
 b.a. The test suite is green so if invoke-range is broken it's in an
 untested shape — likely many-register or range-start-offset cases.
+
+## cont.10153 — invoke-range decode read; looks plausible, untested virtual+receiver shape
+
+lib.rs:24572-24595: range forms map correctly (0x74 virtual, 0x75 super,
+0x76 direct, 0x77 static); F3rc takes regs[first..first+n]. The pin test
+covers invoke-static/range only. UNTESTED SHAPE: invoke-virtual/range
+where regs[first] is the receiver — verify the dispatch treats args[0]
+as the receiver and passes the rest in order, especially for a
+receiver+3-or-more-int-args signature (exactly the behavior's measure
+call shape). If correct, next fallback: register-level execution trace.
+NOTE for the next window: consider stepping back — verify the core
+assumption with a direct experiment instead of more tracing: hack a
+temporary host override that measures scrolling-content children with
+UNSPECIFIED height when the parent is a CoordinatorLayout, and see
+whether simpleaccounting rows materialize. If yes — the behavior-output
+theory is confirmed end-to-end and the interpreter bug hunt is worth
+the cost; if no — the theory is wrong and something else zeroes the
+frames, saving days. CHEAPEST DECISIVE TEST FIRST.
