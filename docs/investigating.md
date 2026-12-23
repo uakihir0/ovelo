@@ -71338,3 +71338,25 @@ good one; the zero-height frame implies the bad spec is what the final
 layout pass uses.
 Rows still zero-height in probe after h_used fix — expected: origin
 upstream of the fix. Width stacking fix (cont.10137) confirmed holding.
+
+## cont.10141 — h_used fix refined and LANDED correctly; behavior lane next
+
+Refined per AOSP: measureChildWithMargins DOES subtract used space, but
+LinearLayout measures via measureChildBeforeLayout with used=0. Restored
+the subtraction in measure_child; fixed the LinearLayout caller
+(view.rs:~20520) to pass 0,0. Tests 3689 green (the coordinator-appbar
+test's intent preserved). Probe: ledger rows STILL zero-height —
+confirms the squeeze was a real deviation but NOT the ledger origin.
+The origin stands isolated: material ScrollingViewBehavior (dex
+`com/google/android/material/appbar/b.b()`) measures the LedgerView
+with AT_MOST-0 — the behavior's own inputs are wrong. Its computation
+(AOSP ScrollingViewBehavior.onMeasureChild): parentHeight minus
+appbar totalScrollRange (or the behavior's overlap logic). NEXT:
+instrument — (a) does the behavior dex read AppBarLayout height /
+scroll ranges through host methods, what values; (b) is the behavior's
+onMeasureChild depending on layoutDependsOn/dependency ordering the
+host coordinator measurement doesn't honor. NOTE: the same behavior
+measures EVERY CoordinatorLayout+AppBarLayout scrolling-content app —
+this is the unified blank-content lane for material apps (wikipedia
+feed, shiftcal grid, simpleaccounting, countless others). Highest-
+value target in the project right now.

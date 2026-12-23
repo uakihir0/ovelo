@@ -19311,16 +19311,13 @@ fn measure_child(
     let (pl, pt, pr, pb) = view_padding(vm, parent);
     let pad_w = pl + pr;
     let pad_h = pt + pb;
-    // AOSP LinearLayout.measureVertical/measureHorizontal: child specs are
-    // getChildMeasureSpec(parentSpec, padding+margins, lp.dim) — the space
-    // already consumed by siblings is NEVER subtracted. Subtracting it made
-    // every later sibling measure against the remaining rather than the full
-    // offer, so tall containers squeezed trailing children to AT_MOST-0 and
-    // wrap-content chains circularly collapsed to zero height
-    // (simpleaccounting ledger rows — cont.10138/10139). Weight/remaining
-    // distribution lives in the dedicated second pass, matching AOSP.
-    let mut ws = child_measure_spec(pw, pad_w + ml + mr, lp_w);
-    let mut hs = child_measure_spec(ph, pad_h + mt + mb, lp_h);
+    // AOSP: measureChildWithMargins subtracts widthUsed/heightUsed, but
+    // LinearLayout.measureVertical/Horizontal never passes them (it measures
+    // via measureChildBeforeLayout -> measureChild with used=0). The used
+    // subtraction is correct only for callers that actually pass it —
+    // LinearLayout callers must pass 0 (cont.10140).
+    let mut ws = child_measure_spec(pw, pad_w + ml + mr + w_used, lp_w);
+    let mut hs = child_measure_spec(ph, pad_h + mt + mb + h_used, lp_h);
     // AOSP MATCH_CONSTRAINT_SPREAD: a 0dp child of a ConstraintLayout is
     // measured at the constraint width — the parent's inner width —
     // regardless of the parent's own spec mode. Without this a
@@ -20533,7 +20530,11 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         } else {
             (0, 0)
         };
-        measure_child(vm, this, ch, pw, w_used, ph, h_used, true);
+        // AOSP LinearLayout measures children via measureChildBeforeLayout,
+        // which passes widthUsed/heightUsed = 0 — consumed sibling space is
+        // tracked only in mTotalLength for the parent's own size, never
+        // subtracted from later children's offers (cont.10140).
+        measure_child(vm, this, ch, pw, 0, ph, 0, true);
         let w = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
         let hh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
         // AOSP's mTotalLength / FrameLayout maxHeight fold in the
