@@ -87,7 +87,7 @@ eu.jonahbauer.qed.fdroid	blank-content-titlebar-only	2026-12-22
 swimminsparrow.ricordamelo	boots-green-split-ui-no-clear-interaction	2026-12-22
 ooo.akito.webmon	boots-list-ui-partial-layout-corruption	2026-12-22
 com.autismprime.fall	settings-ui-complete-accelerometer-dependent	2026-12-22
-ch.logixisland.anuto partial map-renders tutorial-overlay tap-dead
+ch.logixisland.anuto partial towerdefense-renders tutorial-overlay tap-no-dismiss custom-canvas-input-lane
 com.serwylo.babyphone	fake-call-ui-live-timer-core-mic-dependent	2026-12-22
 org.secuso.privacyfriendlysudoku	menu-carousel-generation-service-runs-persistence-suspect	2026-12-22
 v4lpt.vpt.pwg	duplicate-of-count-164-password-generator	2026-12-22
@@ -117,7 +117,7 @@ io.github.domi04151309.home device-dependent
 br.com.gualandi.dailypill counted-554
 com.kolloware.hypezigapp broken-sparse
 nl.eventinfra.wifisetup wifi-hardware-dependent
-com.srkovnar.mediadatefixlegacy partial list-renders
+com.srkovnar.mediadatefixlegacy partial renders-full media-dep layout-overlap
 com.github.samotari.paynoway splash-only crypto-hardware
 com.binaryunit.aodled aod-hardware-dependent
 de.storchp.fdroidbuildstatus COUNTED-489
