@@ -72471,3 +72471,18 @@ additionally require both fields valid (tichu rounds sum to 100).
 Next verification must fill both fields with a valid summing pair in
 one probe and confirm the round appends to the history rows. Evidence:
 app-tichu-round3-keypad-*.png.
+
+## cont.10190 — tichu keypad coordinate cheatsheet + OK-commit hypothesis
+
+Round-3 keypad full-screen logical coords (from tc6 probe): digits row1
+7/8/9/⌫ at y≈572 (x 53/128/203/310), row2 4/5/6/+/- at y≈647, row3
+1/2/3/OK at y≈695 (OK x≈310-340), 0 bottom y≈745. Score fields: left
+center (91,517), right center (256,517). Digit input is RELIABLE —
+multi-digit accumulation confirmed. OK stayed grey/disabled with only
+one field valid: working hypothesis — a tichu round must have BOTH
+fields and they must sum to 100 (standard tichu scoring). Next probe:
+left field tap (91,517), digits 4,2; right field tap (256,517), digits
+5,8; OK (330,695); verify round 3 appends to history rows (75/1/25,
+55/2/45 + new row). CAUTION: store persistence carries round state
+across probes — clear fields with ⌫ taps first if non-empty, and note
+the left field currently persists "12" from the tc6 probe.
