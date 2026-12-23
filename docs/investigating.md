@@ -71407,3 +71407,31 @@ field read returning null/wrong (month/table state), an exception
 swallowed in the chain, or the DB/write path failing silently. Use
 MTRACE on the app's insertion methods (obfuscated names from the
 listener chain in cont.10128) with receiver filtering.
+
+## cont.10144 — insertion CONFIRMED working end-to-end; single residual defect: zero height
+
+Decisive: post-click, a NEW LedgerRow constructs AND configures
+(setBalance/setModel h4924) AND attaches into LedgerView h1030 AND the
+app's onGlobalLayout chain fires. The insertion pipeline is FULLY
+WORKING — click → listener → app logic → row creation → attach. The
+ONLY remaining defect: the row (and all siblings) layout at 8,0,368,0 —
+zero height — because the LedgerView subtree inherits AT_MOST-0 from the
+material ScrollingViewBehavior pass (cont.10140). Rows stacking at the
+same y=0 is just a consequence. EVERYTHING now hinges on the behavior's
+AT_MOST-0 computation. Sharpened hypothesis (material source): behavior
+computes availableHeight = MeasureSpec.getSize(parentHeightSpec); if
+ZERO it falls back to parent.getHeight() — and ovelo's CoordinatorLayout
+measure pass passes UNSPECIFIED (size 0) height down (observed: arm
+h1030 spec (EXACTLY-360, UNSPEC-0) <- CoordinatorLayout) while
+parent.getHeight() at measure time is also 0 (frame not yet assigned) —
+so availableHeight=0, minus appbar height → negative → AT_MOST-0. In
+real Android the coordinator height spec is EXACTLY-nonzero so the
+fallback never fires. NEXT: determine why the coordinator propagates
+UNSPECIFIED instead of EXACTLY/AT_MOST-nonzero — check (a) what spec the
+CoordinatorLayout itself receives from ContentFrameLayout (should be
+EXACTLY-724-ish given the ScrollView evidence), (b) how the host
+coordinator measurement derives child specs when the behavior defers.
+Also verify host View.getHeight during measure — if it returns frame
+height 0 mid-pass that's correct AOSP, but the spec path must carry the
+real offer. Files: measure cascade view.rs:19269-19295 (the
+parent_measure_h logic), behavior chain proof in sab.log.
