@@ -2323,7 +2323,7 @@ io.gresse.hugo.anecdote negative boot-stall-after-onpostcreate-fragment-never-co
 io.github.ebraminio.bouncy inconclusive solid-color-canvas-only
 com.stypox.mastercom_workbook partial renders
 io.bmaupin.pitchpipe partial instrument-icons-clipped-left-edge layout-corruption-lane
-dev.sjaramillo.nemi partial healthconnect-status-renders
+dev.sjaramillo.nemi partial renders-healthconnect-status structural-healthconnect-dep
 io.github.xtratter.cathunt partial landscape-game-renders-animates custom-canvas-input-dead
 com.tunerly partial play-tap-icon-state-change audio-unverifiable
 org.schabi.kiba COUNTED-500 led-matrix-color-mixing slider-tap-state-change
