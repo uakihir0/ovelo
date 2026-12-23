@@ -704,6 +704,7 @@ much new work they imply.
 | Flip a Coin | 🟢 | 542 | Coin flipper — taps flip the coin and accumulate result-history icons, history persists across cold reboots exactly. Evidence: docs/app-screenshots/app-flipacoin-c43422247.png |
 | ARSOvreme | 🟢 | 543 | Slovenian weather — live data correct to the local date (SRE 23.12), JUTRI tab switches to tomorrow forecast exactly (ČET 24.12, high/low 4/0, different conditions). Evidence: docs/app-screenshots/app-arsovreme-becae17f5.png |
 | TransektCount | 🟡 | 544 | Butterfly transect counter — menu navigation into the counting flow verified, full-screen species imagery renders. Caveat: count increment flow not yet exercised. Evidence: docs/app-screenshots/app-transektcount-2557e8aea.png |
+| Open Pros & Cons | 🟢 | 545 | Decision-making list — full end-to-end verified: list navigation, reason editor input ("test reason" typed), SAVE adds the entry and the Pros counter increments 1→2; previously entered entries persist across restarts. Evidence: docs/app-screenshots/app-openproscons-e2b44f3f7.png |
 
 ## Methodology
 

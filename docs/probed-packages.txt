@@ -2737,7 +2737,7 @@ io.cardijey.schulrechner negative boot-blank-light
 com.foxdebug.acode negative boot-dark-blank
 de.codecivil.habsgleich boot-splash-only unverified
 com.robertmengual.toberquizz negative navigation-works-content-network-dependent empty-challenge-list
-com.robertmengual.open_pros_cons negative click-unresponsive delegated-handler-suspect
+com.robertmengual.open_pros_cons positive counted-545 e2e-input-save-verified
 com.theforeveriris.simplevoicetool negative mic-dependent renders-perfectly
 ar.kevinroberts.nicotind negative server-dependent pairing
 com.waist.line negative boot-blank-light
