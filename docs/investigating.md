@@ -71674,3 +71674,21 @@ amplification (each generation offers UNSPECIFIED and children with
 match_parent-ish lp inflate) — AOSP caps this because real specs are
 rarely UNSPECIFIED in practice — may self-resolve once parents measure
 correctly. THIS IS THE FIX TARGET. Everything pushed.
+
+## cont.10157 — accumulation exists in code; cache is spec-keyed; ordering suspect
+
+Two eliminations: (1) the linear measure implementation DOES accumulate
+(chh += hh + mv at ~view.rs:20565) — the logic exists; (2) the measure
+cache is spec-keyed (P_MEAS_WSPEC/HSPEC) — different specs don't
+collide. So the zero parent height means EITHER the accumulation path
+never runs for LedgerView (a different stock-measure branch handles it
+— check which branch a has_virtual=false LinearLayout-subclass takes —
+the arm has multiple bail-outs) OR the accumulation runs but the final
+P_MEAS_H gets overwritten by a later bad-pass measurement before layout
+reads it — ordering. NEXT probe: measdbg on h1030 only — capture every
+measurement's spec+result in order, then correlate with the layout pass
+— determines whether the final measured height is ever nonzero. If it
+is nonzero but frames zero — layout reads something else; if it never
+becomes nonzero even under UNSPECIFIED — the accumulation path truly
+doesn't run for this class shape, and the branch selection is the bug.
+Everything through cont.10156 pushed; count 586; tests green.
