@@ -1025,7 +1025,7 @@ com.noirgym.app	probed-evidence-marker-backfill
 com.nomadlabs.labcoat.deeplinks	probed-evidence-marker-backfill
 com.nononsenseapps.notepad	probed-evidence-marker-backfill
 com.nononsenseapps.wanidoku	probed-evidence-marker-backfill
-com.noprestige.kanaquiz	probed-evidence-marker-backfill
+com.noprestige.kanaquiz counted-582
 com.notecryptpro	probed-evidence-marker-backfill
 com.noto	probed-evidence-marker-backfill
 com.npes87184.s2tdroid.donate	probed-evidence-marker-backfill
