@@ -2308,7 +2308,7 @@ com.deva.knot blank-gray
 com.git.amarradi.palatschinkencounter renders-beautifully count-increment-input-unreachable persistence-confirmed
 ch.bailu.aat menu-renders-fully gps-sensor-dependent
 app.matrixrain rain-animation-renders red-channel-fidelity-caveat
-com.faltenreich.diaguard partial stats-screen-renders fab-navigates-newentry-form-broken
+com.faltenreich.diaguard partial dashboard-full-render fab-tap-no-nav input-lane
 com.simonimal.minimalcurconv COUNTED-499 live-conversion-usd100-eur25 radix-revert-restoration
 com.lembra.app partial settings-render categories-icons-ok color-swatch-broken-black-blobs
 net.diffengine.romandigitalclock negative blank-screen
