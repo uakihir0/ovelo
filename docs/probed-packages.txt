@@ -131,7 +131,7 @@ opencontacts.open.com.opencontacts contacts-dependent
 io.gitlab.danielrparks.vibrato dnd-system-dependent
 com.wordtracer.app negative istrusted-gated hard-boundary
 com.wordgame.nian blank
-com.nbossard.packlist renders-empty-state fab-missing
+com.nbossard.packlist partial empty-state-renders fab-hit-but-navigates-to-blank
 de.westnordost.luftlinie unchecked
 v4lpt.vpt.f012.ryp unchecked
 s1m.savertuner unchecked
@@ -235,7 +235,7 @@ ca.mudar.fairphone.peaceofmind	probed-evidence-marker-backfill
 ca.ramzan.delist	probed-evidence-marker-backfill
 ca.ramzan.virtuosity	probed-evidence-marker-backfill
 ca.rmen.android.frenchcalendar	probed-evidence-marker-backfill
-ca.rmen.android.poetassistant partial main-ui-renders-tabs search-field-no-results
+ca.rmen.android.poetassistant partial renders-search-tabs lookup-tap-no-response text-input-lane
 ca.rmen.android.scrumchatter	probed-evidence-marker-backfill
 ca.rmen.nounours	probed-evidence-marker-backfill
 ca.toadlybroodle.minimalist	probed-evidence-marker-backfill
@@ -2306,8 +2306,8 @@ it.danieleverducci.lunatracker vertical-measurement-collapse-1px-rows lane-cont9
 com.degeder.yam partial capacitor-renders webview-forward-but-no-state input-fidelity-lane
 com.deva.knot blank-gray
 com.git.amarradi.palatschinkencounter counted-558
-ch.bailu.aat menu-renders-fully gps-sensor-dependent
-app.matrixrain rain-animation-renders red-channel-fidelity-caveat
+ch.bailu.aat partial renders
+app.matrixrain partial renders
 com.faltenreich.diaguard partial dashboard-full-render fab-tap-no-nav input-lane
 com.simonimal.minimalcurconv COUNTED-499 live-conversion-usd100-eur25 radix-revert-restoration
 com.lembra.app partial settings-render categories-icons-ok color-swatch-broken-black-blobs
@@ -2315,7 +2315,7 @@ net.diffengine.romandigitalclock negative blank-screen
 com.jeffliu.balancetheball negative accelerometer-dependent
 com.mkulesh.onpc partial renders server-dep
 com.jvillalba.apod.md partial renders
-com.craigd.lmsmaterial.app partial splash-renders server-dep
+com.craigd.lmsmaterial.app partial settings-render-full server-dep
 com.dosse.clock31 negative exit-after-oncreate-no-window
 com.martinmimigames.tinymusicplayer negative exit-after-oncreate-no-window
 com.indieweb.indigenous negative account-required server-dep
