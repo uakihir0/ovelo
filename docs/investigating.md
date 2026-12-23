@@ -72498,3 +72498,19 @@ left field (91,517), '4'=(53,647), '2'=(128,695); right field
 itself is confirmed working (digits register and accumulate, OK
 grey→blue transitions with validity). Also observed: backspace x3 on
 the left field DID clear the persisted "12" — field-level editing works.
+
+## cont.10192 — tichu: field-focus tap misses — compose hit-testing lane blocks final verification
+
+Decisive negative knowledge: keypad digits reliably enter whichever
+score field is focused, but TAPPING the other field never moves focus
+to it — the tap at the field's visual center (92,508) does not focus
+it, so multi-field input sequences can't be driven and the OK commit
+remains unverified. This is the compose hit-testing divergence lane
+(the same family as memory-menu NEW GAME and the ludo raster-vs-logical
+confusion): pointer offsets in compose content don't dispatch to the
+correct nodes. THIS LANE IS NOW THE HIGHEST-VALUE INPUT TARGET —
+regexcrossword cell selection worked (compose hit-testing is not
+uniformly broken), so the divergence is specific: possibly nested
+scroll/transform offsets or focusable-node ordering. When it lands,
+tichu verification is one probe away (left=42, right=58, OK), and the
+memory/compose-menu interaction families open with it.
