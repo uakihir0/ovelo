@@ -2397,7 +2397,7 @@ com.esperantajvortaroj.app negative loading-stuck-sargante 44mb-copy-never-compl
 com.tacticmaster partial db-count-correct-229475 chessboard-not-rendering custom-board-lane
 gal.sli.digalnet partial low-uniq-boot needs-retest
 net.foucry.pilldroid partial shell-renders no-text-content
-com.helddertierwelt.mentalmath partial settings-render start-tap-no-transition
+com.helddertierwelt.mentalmath partial settings-render start-tap-no-nav radio-text-missing start-tap-no-transition
 at.techbee.jtx partial journals-list-renders compose-tap-dead
 app.brix negative blank-minimal
 app.justyo.android.floss negative blank-minimal
@@ -2619,7 +2619,7 @@ org.totschnig.myexpenses negative blank-white
 fr.smarquis.sleeptimer negative scaffold-tapme
 com.runnerup negative no-window
 com.ceph3us.mentalmath negative no-window
-com.tacticmaster partial renders-ratings chessboard-custom-view-never-draws
+com.tacticmaster partial full-chrome-render chessboard-empty custom-canvas-lane-ratings chessboard-custom-view-never-draws
 io.github.pintofi.beanbook.expert partial making-ledger-stuck-starting
 nl.privacydragon.bookwyrm negative server-login-structural
 io.oversec.one negative accessibility-overlay-structural renders-tabs
