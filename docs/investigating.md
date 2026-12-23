@@ -71798,3 +71798,26 @@ after the LAST behavior measurement? If never — the fix is to make the
 behavior pass correct (back to arithmetic) or to order passes like
 AOSP choreographer (measure once per frame, not interleaved). Window
 state: all pushed; tests green; count 586.
+
+## cont.10163 — REFRAME: rows may draw but be CLIPPED; measurement was partly a red herring
+
+Critical reframe: the header row renders DESPITE zero-height frame —
+ovelo's drawing is not gated on nonzero frames. So zero height alone
+doesn't explain inserted-row invisibility. Two sharper candidates:
+(a) CLIPPING — children clip to parent bounds; the LedgerView's zero-
+height bounds clip everything inside it (the header row escapes because
+it sits in the TableLayout h1037 or renders before clip application —
+verify which); (b) POSITION — with correct measurement the rows stack
+at y=8339+ (thousands of px down, off-screen) because the vertical
+stacking cursor starts at a bogus offset or accumulates inflated
+heights — the inflation itself (rows 640px each under UNSPECIFIED) is
+a measurement cascade bug: wrap chains amplifying. Test (a) cheaply:
+draw-order experiment — does disabling clip-to-bounds (if a flag
+exists) reveal the rows? Test (b): the inflation — why does an EditText
+measure 640px tall under UNSPECIFIED — AOSP EditText wrap is ~40-50px —
+if the host text measurement inflates under UNSPECIFIED that's a
+separate real defect in text_height_floor or multiline estimation
+(several heuristic floors exist — text_height_floor, multiline_upfloor,
+content-floor — one may misfire at UNSPECIFIED). THIS is now the most
+concrete defect lead: trace one EditText child's measurement inputs
+under the UNSPECIFIED pass and find which heuristic inflates it.
