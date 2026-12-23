@@ -85,7 +85,7 @@ org.woheller69.omweather partial firstrun-renders drawer-tap-no-open no-city net
 io.github.tablechips server-create-fails-closeable-null-coroutine-lane 2026-12-22open.com.permissionsmanager	boots-sections-expandable-but-empty-scan	2026-12-22
 eu.jonahbauer.qed.fdroid	blank-content-titlebar-only	2026-12-22
 swimminsparrow.ricordamelo	boots-green-split-ui-no-clear-interaction	2026-12-22
-ooo.akito.webmon	boots-list-ui-partial-layout-corruption	2026-12-22
+ooo.akito.webmon partial mixed-content network-dep
 com.autismprime.fall	settings-ui-complete-accelerometer-dependent	2026-12-22
 ch.logixisland.anuto partial towerdefense-renders tutorial-overlay tap-no-dismiss custom-canvas-input-lane
 com.serwylo.babyphone	fake-call-ui-live-timer-core-mic-dependent	2026-12-22
@@ -95,7 +95,7 @@ com.afollestad.nocknock	grey-blank	2026-12-22
 io.github.dlbeswick.kreuungching partial full-render cordova-systemwebview-hit-but-no-forward-state-not-displaying
 com.frabon.rememberthedate partial shell-renders fab-tap-navigates create-oncreate-npe-crash tofu-icons
 barilyuk.batterytemperature layout-corrupt no-temp-value
-net.programmierecke.radiodroid2 partial tabs-render station-list-empty
+net.programmierecke.radiodroid2 partial tabs+nav+network-ok station-list-empty adapter-materialization-lane
 de.dotwee.micropinner partial title+toggle-only content-collapse rendering-lane
 duress.ultimate anti-tamper-error
 xyz.crucitti.friendalert partial renders searchcontacts+fab contacts-dep layout-overlap
@@ -1563,7 +1563,7 @@ free.rm.skytube.legacy.oss	probed-evidence-marker-backfill
 free.rm.skytube.oss	probed-evidence-marker-backfill
 freemap.hikar	probed-evidence-marker-backfill
 friimaind.piholedroid	probed-evidence-marker-backfill
-gal.sli.digalnet partial dict-ui-renders search-blank
+gal.sli.digalnet partial washedout-lowcontrast empty-search rendering-lane
 gal.sli.singal	probed-evidence-marker-backfill
 gallery.memories	probed-evidence-marker-backfill
 git.gay.gloocannon.forgetmenot	probed-evidence-marker-backfill
@@ -2395,7 +2395,7 @@ com.abezb.thirukuraldaily partial blank
 com.easwareapps.quoter partial low-uniq-boot needs-retest
 com.esperantajvortaroj.app negative loading-stuck-sargante 44mb-copy-never-completes
 com.tacticmaster partial dark-screen chess custom-canvas
-gal.sli.digalnet partial low-uniq-boot needs-retest
+gal.sli.digalnet partial washedout-lowcontrast empty-search rendering-lane
 net.foucry.pilldroid partial fab-navigates-adddrug text-labels-not-rendering text-rendering-lane
 com.helddertierwelt.mentalmath partial setup-renders-clean selector-and-start-tap-no-state input-lane
 at.techbee.jtx partial compose-list-renders-full tap-no-nav compose-listitem-input-lane
@@ -2487,7 +2487,7 @@ se.tube42.kidsmem.android structural native-engine-gdx-freetype
 studio.coldstream.artificial_koi structural native-engine-flutter
 xyz.deepdaikon.zoysii structural native-engine-flutter
 com.health.openscale partial overview-renders-correct-date compose-tap-dead
-com.gpl.rpg.AndorsTrail partial splash+menu-render-perfectly newgame-tap-no-effect reprobe-2026-12-23
+com.gpl.rpg.AndorsTrail partial dark-screen game
 com.ichi2.anki partial mainscreen-renders-emptycollection add-tap-no-nav rsdroid-native-missing soloader-lane
 com.heykay.snapkeymap negative structural-shizuku-adb
 com.igisw.openmoneybox blank-minimal
