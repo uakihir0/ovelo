@@ -71692,3 +71692,26 @@ is nonzero but frames zero — layout reads something else; if it never
 becomes nonzero even under UNSPECIFIED — the accumulation path truly
 doesn't run for this class shape, and the branch selection is the bug.
 Everything through cont.10156 pushed; count 586; tests green.
+
+## cont.10158 — group measure fallback DOES run for non-dex groups; ordering/memo interaction is the remaining suspect
+
+Structural reading complete: the measure arm DOES call
+group_measure_fallback for non-dex groups (view.rs:~12696 else-branch:
+!cache_hit && !memo_hit && !measuring) and that fallback accumulates
+child heights correctly. The leaf-only branch at 12730 is a separate
+fallback. So the machinery exists end-to-end. The remaining suspect is
+the ORDERING+memo interaction: the first (bad AT_MOST-0) pass measures
+children zero → parent zero → memoized per-spec; later UNSPECIFIED
+passes measure children large and parent large — BUT the layout pass
+may run against frames/measured values captured in whatever pass ran
+last, and the behavior keeps re-measuring AT_MOST-0 AFTER the good
+passes (the timing log shows the bad measurement repeating at lines
+92/224 interleaved with good ones). If the behavior's AT_MOST-0 measure
+runs after the UNSPECIFIED measure in the final pass before layout,
+the zero is what layout sees. THE FIX DIRECTION is now clear regardless
+of which sub-mechanism binds: the behavior must stop emitting AT_MOST-0
+— which returns to the dex-execution divergence of cont.10150-10153.
+The invoke-virtual/range verification is once again the top suspect.
+NEXT WINDOW: verify invoke-virtual/range arg order with a unit test
+replicating the exact receiver+spec-int shape; if broken, one fix
+unblocks everything. All diagnostic infrastructure committed.
