@@ -70942,3 +70942,25 @@ check whether the menu's item-click listener registration survived
 (NavigationBarView.setOnItemSelectedListener writes into dex menu
 state). This is a top-breadth lane: it gates interaction in nearly
 every appcompat app.
+
+## cont.10120 — FRAGMENT NAVIGATION WORKS — the lane was an invalid-test artifact
+
+CRITICAL CORRECTION to cont.10112-10119: androidx fragment navigation
+works end-to-end in ovelo. Tapping the Settings bottom-nav item in
+debitum renders the COMPLETE settings screen (Date format, Invert
+owe/lent colors, Nr of decimals, Maintenance, Backup/Restore, FAQ,
+GitHub — real preference values visible). The full chain executes:
+menu forwarder → performItemAction → dispatchMenuItemSelected →
+NavigationUI → FragmentNavigator.navigate → BackStackRecord.commit →
+executeOps → FragmentStateManager → SpecialEffectsController view
+attachment — all dex, all working. The earlier "no fragment activity"
+observation was an INVALID TEST: the tap hit the People tab which IS
+the start destination — NavigationUI correctly no-ops when navigating
+to the already-active destination. Menu lane and fragment lanes both
+INNOCENT. Real remaining issues in debitum: settings value column
+truncated/misaligned, dialog layout overflow, class-path string leak
+in the transaction dialog person field. Lesson: when a navigation tap
+produces no change, FIRST check whether the tap target is the current
+destination before suspecting the machinery. Fragment-transaction
+machinery is proven working — this unblocks counting flows in
+single-activity apps broadly.
