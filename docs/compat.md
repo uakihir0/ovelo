@@ -724,6 +724,7 @@ much new work they imply.
 | QuickWord | 🟡 | 562 | Dictionary search round-trips: typed queries (happy, cat) land in the search field and the app responds correctly with data-driven "No entry for X" per word. Caveat: the bundled starter dictionary is empty (full dictionary is a 120MB download), so no positive lookup is verifiable offline. Evidence: docs/app-screenshots/app-quickword-4cb3f84b6.png |
 | Osmium (SafeKey) | 🟡 | 563 | TOTP authenticator: tapping "Continue anyway" on the unofficial-build dialog navigates to the main lock screen (shield icon, "Osmium is locked", Unlock / Use Osmium PIN / Use password all rendered correctly). Caveat: locked behind authentication, so the TOTP code list itself is not verifiable. Evidence: docs/app-screenshots/app-osmium-75fdf2bd6.png |
 | Padland | 🟡 | 564 | Document list renders + Create pad form (document type field, paste-from-clipboard); navigation works; pad sync is server-dependent. Evidence: docs/app-screenshots/app-padland-5c190d858.png |
+| Hupl | 🟡 | 565 | Uploader list renders with persisted data (x0.at, last-used timestamp); ADD UPLOADER navigates to New Uploader form. Evidence: docs/app-screenshots/app-hupl-ba0f7014b.png |
 
 ## Methodology
 
