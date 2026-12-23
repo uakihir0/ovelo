@@ -12492,8 +12492,13 @@ pub(crate) fn call(
                     || c.contains("TableRow") || c.contains("LedgerView") || c.contains("LedgerRow")
             };
             if msr_cls {
+                let caller = vm
+                    .stack
+                    .last()
+                    .map(|m| vm.describe_method(*m).to_string())
+                    .unwrap_or_else(|| "host".into());
                 eprintln!(
-                    "[msrdbg] arm h{this} {} has_virtual={} cache={} memo={} spec=({:#x},{:#x})",
+                    "[msrdbg] arm h{this} {} has_virtual={} cache={} memo={} spec=({:#x},{:#x}) <- {caller}",
                     class_of(vm, V::Ref(this)),
                     vm.has_dex_virtual(this, "onMeasure", &["I", "I"]),
                     cache_hit, memo_hit, ws_raw, hs_raw
@@ -19306,8 +19311,16 @@ fn measure_child(
     let (pl, pt, pr, pb) = view_padding(vm, parent);
     let pad_w = pl + pr;
     let pad_h = pt + pb;
-    let mut ws = child_measure_spec(pw, pad_w + ml + mr + w_used, lp_w);
-    let mut hs = child_measure_spec(ph, pad_h + mt + mb + h_used, lp_h);
+    // AOSP LinearLayout.measureVertical/measureHorizontal: child specs are
+    // getChildMeasureSpec(parentSpec, padding+margins, lp.dim) — the space
+    // already consumed by siblings is NEVER subtracted. Subtracting it made
+    // every later sibling measure against the remaining rather than the full
+    // offer, so tall containers squeezed trailing children to AT_MOST-0 and
+    // wrap-content chains circularly collapsed to zero height
+    // (simpleaccounting ledger rows — cont.10138/10139). Weight/remaining
+    // distribution lives in the dedicated second pass, matching AOSP.
+    let mut ws = child_measure_spec(pw, pad_w + ml + mr, lp_w);
+    let mut hs = child_measure_spec(ph, pad_h + mt + mb, lp_h);
     // AOSP MATCH_CONSTRAINT_SPREAD: a 0dp child of a ConstraintLayout is
     // measured at the constraint width — the parent's inner width —
     // regardless of the parent's own spec mode. Without this a

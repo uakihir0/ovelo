@@ -71310,3 +71310,31 @@ apply the same scroll-axis unbounding) — that is the probable FIX.
 Caution: 20948 is the LinearLayout weight/match second pass — in AOSP
 this pass exists but uses the parent's real specs; the fix must
 preserve weight semantics.
+
+## cont.10140 — h_used deviation FIXED; origin isolated to material ScrollingViewBehavior
+
+Two parallel fixes/findings this round:
+(1) LANDED in-tree (not yet verified end-to-end): measure_child no longer
+subtracts w_used/h_used from child specs — AOSP never subtracts consumed
+sibling space in getChildMeasureSpec; the squeeze produced AT_MOST-0 for
+trailing children everywhere (ZEROH count dropped 106 → 14). Needs test
+suite + push (UNPUSHED at this writing — check git status).
+(2) The ledger zero-height ORIGIN: msrdbg caller logging shows LedgerView
+h1030 measured TWICE — once correctly by CoordinatorLayout with
+spec (EXACTLY-360, UNSPECIFIED-0), once by `Lcom/google/android/material/
+appbar/b;.b(` — the material ScrollingViewBehavior — with AT_MOST-0
+height. The behavior is dex code computing the spec itself: in AOSP it
+measures scrolling content with parentHeight minus the appbar scroll
+range — zero means an INPUT is wrong: either the parent height it reads,
+or the AppBarLayout totalScrollRange it subtracts (if the appbar reports
+a bogus huge scroll range, remaining collapses to 0). NEXT: instrument
+what the behavior reads — trace AppBarLayout getTotalScrollRange /
+getUpNestedPreScrollRange calls and the CoordinatorLayout height value
+the behavior sees. ALSO the memoization question: with cache=true the bad
+measurement may stick over the good one depending on pass order — check
+whether measure caching keys on spec (should) — a correct UNSPECIFIED
+measure exists, so if the cache is spec-keyed the layout should use the
+good one; the zero-height frame implies the bad spec is what the final
+layout pass uses.
+Rows still zero-height in probe after h_used fix — expected: origin
+upstream of the fix. Width stacking fix (cont.10137) confirmed holding.
