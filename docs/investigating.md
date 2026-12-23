@@ -72514,3 +72514,15 @@ uniformly broken), so the divergence is specific: possibly nested
 scroll/transform offsets or focusable-node ordering. When it lands,
 tichu verification is one probe away (left=42, right=58, OK), and the
 memory/compose-menu interaction families open with it.
+
+## cont.10193 — chubbyclick: renders but layout fidelity poor (overflow/stretch lane)
+
+agrigolo.chubbyclick (metronome) boots to a readable screen — BPM,
+beats, tempo buttons, TAP TEMPO, START, bottom nav — but every element
+is stretched full-width with overflowing edges and stray overlapping
+arrow icons; buttons render as shapeless pills. Not countable on visual
+fidelity. The pattern (compose/material content stretching beyond
+bounds with duplicated nav-arrow artifacts, also seen as the double
+gear icons in tichu's app bar) suggests a compose slot/layout-fallback
+lane distinct from measurement proper — worth a dedicated look when the
+hit-testing lane lands.
