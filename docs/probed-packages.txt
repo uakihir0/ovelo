@@ -20,7 +20,7 @@ org.secuso.privacyfriendly2048	DUPLICATE-of-185	2026-12-22
 org.billthefarmer.accordion	counted-previously	2026-12-22
 org.billthefarmer.buses	counted-previously	2026-12-22
 org.billthefarmer.crossword	counted-previously	2026-12-22
-org.billthefarmer.currency	counted-previously	2026-12-22
+org.billthefarmer.currency counted-574
 org.billthefarmer.diary	counted-previously	2026-12-22
 org.billthefarmer.gridle	counted-previously	2026-12-22
 org.billthefarmer.gurgle	counted-previously	2026-12-22
