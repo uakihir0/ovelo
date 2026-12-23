@@ -900,7 +900,7 @@ com.jim.sharetocomputer	probed-evidence-marker-backfill
 com.jkcarino.ankieditor	probed-evidence-marker-backfill
 com.jkuester.unlauncher	probed-evidence-marker-backfill
 com.jmstudios.chibe	probed-evidence-marker-backfill
-com.joeld.minesweeper	probed-evidence-marker-backfill
+com.joeld.minesweeper partial menu-renders newgame-navigates-blank rendering-lane
 com.johanpy.drivesoberly	probed-evidence-marker-backfill
 com.jordanadema.nebula	probed-evidence-marker-backfill
 com.jovial.jrpn	probed-evidence-marker-backfill
@@ -1207,7 +1207,7 @@ com.vanaccess.bms	probed-evidence-marker-backfill
 com.vanillify.app	probed-evidence-marker-backfill
 com.vaudibert.canidrive	probed-evidence-marker-backfill
 com.vauth.salty	probed-evidence-marker-backfill
-com.vecturagames.android.app.passwordgenerator	probed-evidence-marker-backfill
+com.vecturagames.android.app.passwordgenerator counted-583
 com.vedroid.events	probed-evidence-marker-backfill
 com.vermont.possin	probed-evidence-marker-backfill
 com.veszelovszki.signboard	probed-evidence-marker-backfill
