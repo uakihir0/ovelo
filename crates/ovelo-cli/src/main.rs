@@ -3107,6 +3107,16 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t, 9, key, 0, 0, 0));
                         t += 120;
                     }
+                    "webeval" if parts.len() >= 3 => {
+                        // Diagnostic eval: run arbitrary JS in the primary
+                        // webview with result capture; the drain loop logs
+                        // orphan results as [webeval] lines.
+                        let js = parts[2..].join(" ");
+                        let key = tapview_targets.len() as i32;
+                        tapview_targets.push(js);
+                        script_events.push((t, 10, key, 0, 0, 0));
+                        t += 120;
+                    }
                     "clickview" if parts.len() >= 3 => {
                         // Hit-test-bypassing click: resolves the clickable
                         // view by text and invokes performClick directly —
@@ -3390,6 +3400,9 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         eprintln!("[inputdbg] webfill fired hit={hit}");
                     }
                     drop(r);
+                } else if kind == 10 {
+                    let js = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();
+vm.probe_eval_webview(&js);
                 } else if kind == 8 {
                     let needle = tapview_targets.get(a1 as usize).cloned().unwrap_or_default();
                     let n2 = needle.clone();
@@ -4004,6 +4017,11 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         source: script.to_string(),
                         capture_result,
                     });
+                } else if let Some(script) = url.strip_prefix("javascript-probe:") {
+                    requests.push(ovelo_host::WebViewRequest::Script {
+                        source: script.to_string(),
+                        capture_result: true,
+                    });
                 } else if let Some(script) = url.strip_prefix("javascript:") {
                     if script.starts_with("pauseGame") {
                         webview_script_visible = Some(false);
@@ -4086,7 +4104,10 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             }
             for result in w.drain_webview_script_results() {
                 let Some(cb) = webview_pending_callbacks.pop_front() else {
-                    break;
+                    if let Some(s) = &result {
+                        eprintln!("[webeval] {}", &s[..s.len().min(400)]);
+                    }
+                    continue;
                 };
                 let arg = result
                     .map(|s| ovelo_dexrt::V::Ref(vm.intern_str(&s)))

@@ -9474,6 +9474,19 @@ impl Vm {
         std::mem::take(&mut self.webview_requests)
     }
 
+    /// Probe-only diagnostic: queue a result-capturing eval in the primary
+    /// webview. The host logs the orphan result instead of routing it to a
+    /// dex callback.
+    pub fn probe_eval_webview(&mut self, js: &str) -> bool {
+        if let Some((h, _)) = self.primary_webview_document() {
+            self.webview_requests
+                .push((h, format!("javascript-probe:{js}"), None));
+            true
+        } else {
+            false
+        }
+    }
+
     /// Deliver a host navigation milestone (WKNavigationDelegate) to the
     /// dex WebViewClient of the primary webview. Android WebView fires
     /// onPageStarted/onPageFinished around every main-frame navigation;
