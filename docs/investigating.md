@@ -70618,3 +70618,29 @@ REMAINING sub-lane: the FAB tap dispatches down/up correctly
 never fires — the press-state/click-clicking logic inside base-ote is
 the next investigation point (AOSP requires prepressed/pressed state
 transitions from the down event; examine why the up does not click).
+
+## cont.10105 — FAB click fires, navigate chain dies in addInDefaultArgs verify (bundle fidelity lane)
+
+Post-fix debitum chain: FAB tap → onClick listener fires dex-side →
+NavController.navigate → NavDestination.addInDefaultArgs throws
+host-IllegalArgumentException "Wrong argument type for 'presetType':
+integer expected" — the verify() at NavDestination.kt:603 fails.
+
+Exact androidx semantics (navigation-common-2.7.7 sources, now in
+/tmp/navsrc2): verify = `type[bundle, name]` catching
+ClassCastException, PLUS the pre-check `!isNullable &&
+bundle.containsKey(name) && bundle[name] == null → false`. The value
+in the bundle comes from NavArgument.putDefaultValue →
+NavType.IntType.put → bundle.putInt. For verify to fail either (a)
+putInt never stored (the key is absent-but-containsKey — impossible in
+a correct bundle — OR stored null), or (b) the stored value reads back
+wrong-typed so getInt type-checks throw. debitum's nav graph string
+pool shows presetAmount/presetDescription/presetName/presetType with
+`reference` and `string` argTypes nearby — the exact argument xml
+needs decoding, but the failure is inside host Bundle type fidelity:
+how putInt/getInt/containsKey round-trip. LANE: host Bundle type
+fidelity for navigation argument passing — gates every nav-args app.
+
+Probe path: log what putDefaultValue writes for presetType (the
+NavArgument default value type at runtime) and what the bundle holds
+when verify reads it.
