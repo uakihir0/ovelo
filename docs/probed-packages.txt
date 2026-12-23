@@ -2564,7 +2564,7 @@ io.davidar.fabularium negative game-file-dependent tabs-render-empty
 cz.vitskalicky.lepsirozvrh negative blank
 fr.ubordeaux.math.paridroid negative blank
 in.caffeinelabs.cassettecat partial onboarding-navigates-2pages compose-input-works media-dep-main
-de.nulide.shiftcal negative welcome-renders start-exploring-blank-calendar reprobe-2026-12-23
+de.nulide.shiftcal partial welcome-renders startexploring-navigates-blank rendering-lane
 com.xvzan.simplemoneytracker partial renders-empty newtransaction-tap-toolbar-changes-no-form
 dev.barakah.app counted-523-yellow navigation-verified arabic-shaping-correct surah-list-never-materializes
 dev.kyu.karasu negative blank
@@ -2577,7 +2577,7 @@ dev.kicker.hometiles negative structural-homescreen-widget onboarding-steps-1to4
 dev.melodify.uranophilelab partial skeleton-renders server-dependent
 dev.engender.app negative native-libsqlcipher-structural
 fr.ubordeaux.math.paridroid negative native-pari-segv-structural
-de.nulide.shiftcal negative content-collapse-lane decline-dismisses consent-main-renders-as-bare-color-blocks-no-text
+de.nulide.shiftcal partial welcome-renders startexploring-navigates-blank rendering-lane
 cz.vitskalicky.lepsirozvrh negative window-never-opens sentry-init-stall
 fr.ibdjournal.app partial pin-lockscreen-renders digit-tap-no-fill input-lane
 cz.vitskalicky.lepsirozvrh negative window-never-opens
@@ -2646,7 +2646,7 @@ io.github.herrerad85.tallybook marginal appbar+tabs-render correct-empty-state
 org.gc.networktester negative test-execution-lane start-tests-no-effect raw-template-is-correct-aosp network-info-type-lane
 io.github.rajnishkmehta.dhwanicontrol marginal feature-cards-render structural-overlay+volume-control
 name.boyle.chris.sgtpuzzles negative exits-immediately native-engine-structural
-de.nulide.shiftcal negative privacy-dialog-renders-but-save-input-dead compose-input-lane layout-offcenter
+de.nulide.shiftcal partial welcome-renders startexploring-navigates-blank rendering-lane
 com.wordhunter.pocket negative blank-persists
 dev.vulcanlauncher negative no-window-or-mispositioned
 org.tasks counted renders-mainscreen fab-opens-taskcreation-form input-works
