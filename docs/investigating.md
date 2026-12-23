@@ -70792,3 +70792,21 @@ boxing fix (cont.10110):
   accumulating offsets rather than random absolute coordinates —
   new lane: custom-view random-position placement. NOT counted yet
   per the fidelity bar.
+
+## cont.10112 — bottom-nav click chain verified end-to-end; blocker is fragment-attachment
+
+debitum bottom-nav investigation: hit-test correctly resolves taps to
+the BottomNavigationItemView, the onclick listener invokes with
+result=ok — the click chain is healthy. Yet the destination never
+renders. Since the FAB navigate chain now completes (cont.10110),
+NavigationUI's nav-item navigate should complete equally; the blocker
+is downstream: the destination fragment's view never attaches. fragdbg
+evidence: drive_dynamic_fragments scans 13 lists on the manager, some
+non-empty (h235 entries=2, h166 entries=4) but ZERO `scan frag` lines
+ever print — the scan's assignable-to-Fragment check never passes for
+any entry, so either the scan reads the wrong lists or the entries are
+not fragments (or the assignable_desc check itself fails for dex-side
+fragment subclasses). Next step: log the class of each entry in the
+non-empty lists to discriminate. This lane — dynamic fragment
+transaction view attachment — is THE blocker for virtually every
+single-activity modern app's core navigation interaction.
