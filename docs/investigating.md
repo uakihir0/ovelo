@@ -70858,3 +70858,20 @@ parameter types, or the override lookup walks the wrong hierarchy;
 machine itself execute — host-driving is a scaffold over that defect.
 All evidence in /tmp/df2.log patterns; probe recipe in the journal
 cont.10112.
+
+## cont.10115 — count 585 HIIT + ludo near-miss (add-row measurement collapse)
+
+Sweep results: (1) com.atr.hiit COUNTED 585 — config→timer navigation,
+live ticking verified, oracle-compared. (2) privacyfriendlyludo: main
+menu renders beautifully (full board preview, 4 player colors), NEW
+GAME navigates to player setup, add-player adds a row, validation
+logic works ("Please select at least 2 players" snackbar) — but after
+the first player row is added, the add-player row COLLAPSES to a
+squashed dash-height row and further adds are impossible; core game
+loop unverifiable, not counted. Lane: list-row measurement collapse
+in the player-setup ListView/RecyclerView — possibly the same
+adapter-row measurement family as MonthCal. (3) ttleditor: structural
+(root-required) — correctly detects no root; also renders overlapping
+dialog debris. Compat table dedupe: 122 duplicate rows (union-merge
+artifacts compounding since the cont.10051 audit) removed; when adding
+rows, insert ONE copy — str.replace hits every duplicated instance.
