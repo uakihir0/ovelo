@@ -1901,7 +1901,7 @@ org.fossify.notes	probed-evidence-marker-backfill
 org.fossify.paint	probed-evidence-marker-backfill
 org.fossify.voicerecorder	probed-evidence-marker-backfill
 org.freedombox.freedombox	probed-evidence-marker-backfill
-org.freemaps.datum	probed-evidence-marker-backfill
+org.freemaps.datum positive counted-532 tiles-overlay-pan-verified
 org.fsociety.vernet	probed-evidence-marker-backfill
 org.gdroid.gdroid	probed-evidence-marker-backfill
 org.getdisconnected.libreipsum	probed-evidence-marker-backfill
