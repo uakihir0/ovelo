@@ -71110,3 +71110,18 @@ how adapter notifyDataSetChanged triggers row materialization, why the
 FIRST materialization works (initial rows render fine in many apps)
 but INSERTED rows do not — compare the measurement path of initial vs
 inserted rows.
+
+## cont.10130 — simpleaccounting oracle truth: FAB inserts a row + first-run tutorial overlay
+
+Oracle (apksim) ground truth captured — after the FAB tap the app
+shows: (1) a ledger row "23 | Supermarket | 100 | $ -100" (sample or
+inserted content), (2) a first-run tutorial overlay — spotlight circle
++ "Tap and hold to edit" hint + OK button. ovelo shows NEITHER after
+the identical interaction, despite the full click chain executing and
+app logic running (cont.10129). Two missing pieces: adapter-row
+rendering AND the tutorial overlay (a view added to the top-level
+hierarchy — overlay/addView lane). Truth image banked at
+docs/app-screenshots/truth-simpleaccounting-fab.png. Note the oracle
+main screen also shows title + actions in the appbar — reinforcing the
+appbar lane. The adapter-row lane remains the top count-growth target;
+the overlay lane is second.
