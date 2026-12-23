@@ -2525,7 +2525,7 @@ com.artifex.mupdf.mini.app negative blank
 com.rogeriodocarmo.morse negative minimal-render
 com.aefyr.sai.fdroid negative minimal-render
 com.thomaspeoples.wraithodysseus negative server-dependent demo-link-tap-dead
-com.torchclient.game negative mojang-asset-download-dependent menu-renders
+com.torchclient.game partial render-download-required-screen structural-asset-download
 com.xmission.trevin.android.tangram partial pieces-render custom-canvas-input-lane
 com.wian.inkorb partial drawing-toolbar-renders swipe-no-draw custom-canvas-input-lane
 com.spisoft.quicknote partial renders-full-empty-state create-note-tap-navigates-backarrow text-input-unverified
