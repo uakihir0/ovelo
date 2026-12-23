@@ -71290,3 +71290,23 @@ LedgerView. NEXT: instrument the RelativeLayout measure implementation
 directly (find it near view.rs:20428) — log the spec it computes for
 each child + h986's own incoming hs. That pinpoints the exact line.
 Tracer is committed in-tree (msrdbg-gated).
+
+## cont.10139 — direct-measure bypass candidates located
+
+LedgerView lp confirmed: width -1 (match), height -2 (wrap). Under any
+correct AOSP cascade inside a ScrollView it must see UNSPECIFIED height
+— yet observes AT_MOST-0. The bypass: container measure implementations
+that call child `measure` DIRECTLY instead of measure_child — view.rs:
+20715 and 20948 (LinearLayout second-pass/match-parent remeasure) —
+skip the ScrollView unbounded-height fixup (hs=0 at 19343) AND skip the
+ZEROH tracer. If the LedgerView (or h986) is measured through one of
+those direct-call paths, height specs derive from the parent's own
+(zero-height, still-collapsing) measurement instead of UNSPECIFIED —
+producing exactly the observed circular collapse: parent wraps to
+children, children clamped to parent's not-yet-computed zero. NEXT:
+instrument the two direct-call sites to log class+specs, confirm which
+one measures h986/h1030, then route them through measure_child (or
+apply the same scroll-axis unbounding) — that is the probable FIX.
+Caution: 20948 is the LinearLayout weight/match second pass — in AOSP
+this pass exists but uses the parent's real specs; the fix must
+preserve weight semantics.
