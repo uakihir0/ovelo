@@ -70925,3 +70925,20 @@ call; check whether the debitum bottom nav is wired via
 setupWithNavController at all — the item click may be handled by
 material's selection listener alone. Probe recipe: FRAGDBG+TOUCHDBG,
 tap 97 750, evidence in df4.log line 772+.
+
+## cont.10119 — nav-item clicks die inside material's menu-forwarding chain (menu lane)
+
+The clicked listener is NavigationBarMenuView$1 — material's internal
+forwarder. In real Android it forwards into MenuItemImpl/MenuBuilder
+machinery which routes to the item-click listener chain (eventually
+NavigationBarView's listener → NavigationUI → navigate). The invoke
+returning ok only proves the OUTER forwarder ran; the dex-side menu
+machinery inside is where the chain dies. This unifies several
+observations into ONE lane: bottom-nav item clicks inert (debitum),
+overflow menus not opening (kanaquiz), menu items generally rendering
+but not acting. Next steps: trace MenuItemImpl.invoke /
+MenuBuilder.dispatchMenuItemSelected execution in dex during the click;
+check whether the menu's item-click listener registration survived
+(NavigationBarView.setOnItemSelectedListener writes into dex menu
+state). This is a top-breadth lane: it gates interaction in nearly
+every appcompat app.
