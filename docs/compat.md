@@ -711,6 +711,7 @@ much new work they imply.
 | Boky Fivavahana 2 | 🟢 | 549 | Malagasy hymn/psalm reader — offline index renders sectioned hymn list (MARAINA/HARIVA), tap navigates FIHIRANA→SALAMO section, second tap opens full psalm text with justified verses. Pixel-clean typography. Evidence: docs/app-screenshots/app-bokyfivavahana2-c2faf1638.png |
 | YAM (Yet Another Metronome) | 🟢 | 550 | Metronome — play tap starts the beat engine: play icon toggles to pause, first beat cell highlights cyan, Beats/BPM inputs correctly disable during playback. Full render, pixel-clean. Evidence: docs/app-screenshots/app-yam-022920b68.png |
 | Your Rights (Kanton Bern) | 🟢 | 551 | Civil-rights brochure (Quasar hybrid) — full German text renders pixel-clean, hamburger opens the section drawer, STRAFVERFAHREN navigates to the full article. Offline content, typography exact. Evidence: docs/app-screenshots/app-yourrights-0e615faac.png |
+| OpenCalculator | 🟢 | 552 | Scientific calculator — button taps enter digits/operators, the display shows live evaluation with correct math (π·2+2 → 8.2831853072). Material3 keypad renders pixel-accurate with ripple states. Evidence: docs/app-screenshots/app-opencalculator-3a70a9074.png |
 
 ## Methodology
 

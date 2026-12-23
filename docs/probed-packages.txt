@@ -1,5 +1,5 @@
 # probed packages ledger (pkg<TAB>verdict<TAB>date) — append every probe here for dedupe
-com.darkempire78.opencalculator	partial-input-eval-dead	2026-12-22
+com.darkempire78.opencalculator positive counted-552 live-eval-correct input-pipeline-works
 com.razielo.boutscoring	blank	2026-12-22
 de.deftk.openww.android	loading-stuck	2026-12-22
 org.runnerup.free	torn-render	2026-12-22
