@@ -24935,15 +24935,29 @@ fn dispatch_touch_inner(
             let mut js = format!(
                 "javascript-eval:var x={rx}*(window.innerWidth/{fw}),y={ry}*(window.innerHeight/{fh});"
             );
-            js.push_str("var el=document.elementFromPoint(x,y)||document.body;if(el){var tgt=el;function touch(type){try{var t=new Touch({identifier:1,target:tgt,clientX:x,clientY:y});tgt.dispatchEvent(new TouchEvent(type,{touches:type=='touchend'?[]:[t],targetTouches:type=='touchend'?[]:[t],changedTouches:[t],bubbles:true,cancelable:true}))}catch(e){try{var ev=document.createEvent('Event');ev.initEvent(type,true,true);ev.touches=type=='touchend'?[]:[{clientX:x,clientY:y,target:tgt}];ev.changedTouches=[{clientX:x,clientY:y,target:tgt}];tgt.dispatchEvent(ev)}catch(_){}}}");
+            // Touch fidelity (cont.10069): WebKit's TouchEvent constructor
+            // accepts but IGNORES the touches/targetTouches/changedTouches
+            // init-dictionary arrays, leaving every list empty — pages that
+            // read event.touches[0] (virtually every touch-drag game)
+            // discarded the synthesized gesture entirely. defineProperty
+            // shadows the prototype accessors with the real arrays. The
+            // gesture target is likewise sticky in AOSP/WebKit: every move
+            // and the final up dispatch on the element the touch STARTED
+            // on, not whatever sits under the current point — re-resolving
+            // elementFromPoint mid-gesture breaks per-element drag trackers,
+            // so the start target is stashed on window and reused.
+            js.push_str("var el=document.elementFromPoint(x,y)||document.body;if(el){var tgt=el;function setp(o,k,v){try{Object.defineProperty(o,k,{value:v,configurable:true})}catch(_){try{o[k]=v}catch(__){}}}function touch(type){var t;try{t=new Touch({identifier:1,target:tgt,clientX:x,clientY:y})}catch(e){t={identifier:1,target:tgt,clientX:x,clientY:y}}var ev;try{ev=new TouchEvent(type,{bubbles:true,cancelable:true})}catch(e){ev=document.createEvent('Event');ev.initEvent(type,true,true)}var main=type=='touchend'?[]:[t];setp(ev,'touches',main);setp(ev,'targetTouches',main);setp(ev,'changedTouches',[t]);tgt.dispatchEvent(ev)}");
             if down {
-                js.push_str("touch('touchstart');tgt.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mousedown',{clientX:x,clientY:y,bubbles:true}));");
+                js.push_str("window.__oveloTgt=tgt;touch('touchstart');tgt.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mousedown',{clientX:x,clientY:y,bubbles:true}));");
+            }
+            if action == 2 {
+                js.push_str("tgt=window.__oveloTgt||tgt;");
             }
             if action == 2 {
                 js.push_str("touch('touchmove');tgt.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mousemove',{clientX:x,clientY:y,bubbles:true}));");
             }
             if up {
-                js.push_str("touch('touchend');tgt.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mouseup',{clientX:x,clientY:y,bubbles:true}));tgt.dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true}));try{var inp=tgt.closest?tgt.closest('input,textarea,[contenteditable]'):null;if(inp&&inp.focus)inp.focus()}catch(_){}");
+                js.push_str("tgt=window.__oveloTgt||tgt;touch('touchend');tgt.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mouseup',{clientX:x,clientY:y,bubbles:true}));tgt.dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true}));try{var inp=tgt.closest?tgt.closest('input,textarea,[contenteditable]'):null;if(inp&&inp.focus)inp.focus()}catch(_){}window.__oveloTgt=null;");
             }
             js.push_str("}");
             if dbg {

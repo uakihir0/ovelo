@@ -2258,7 +2258,7 @@ negativedensity.techahashi blank
 de.wuapps.moredays blank
 org.hwyl.sexytopo bluetooth-dependent
 org.bitbucket.watashi564.combapp blank
-com.jsearra.scramblednet canvas-menu-no-index custom-view-input-lane
+com.jsearra.scramblednet positive counted-547 tile-rotation-moves-counter-verified
 eu.bubu1.fdroidclassic tabs-render empty-body
 org.andresoviedo.dddmodel2 menu-renders saf-dependent
 org.webgpt.app unchecked

@@ -706,6 +706,7 @@ much new work they imply.
 | TransektCount | 🟡 | 544 | Butterfly transect counter — menu navigation into the counting flow verified, full-screen species imagery renders. Caveat: count increment flow not yet exercised. Evidence: docs/app-screenshots/app-transektcount-2557e8aea.png |
 | Open Pros & Cons | 🟢 | 545 | Decision-making list — full end-to-end verified: list navigation, reason editor input ("test reason" typed), SAVE adds the entry and the Pros counter increments 1→2; previously entered entries persist across restarts. Evidence: docs/app-screenshots/app-openproscons-e2b44f3f7.png |
 | OneSpend | 🟢 | 546 | Budget tracker — Registro + menu opens (Entry/Providers), Entry navigates to the full Nueva Entrada form with correct live date (22/12/26) and time; type selector and category rows render. Caveat: form save not yet exercised. Evidence: docs/app-screenshots/app-onespend-f21a32709.png |
+| Scrambled Net | 🟢 | 547 | Netwalk puzzle — difficulty menu navigates into the game, board renders with server/terminals/cabling, taps rotate tiles (Moves counter increments to 1) and the timer counts live. Evidence: docs/app-screenshots/app-scramblednet-bc4bb6286.png |
 
 ## Methodology
 
