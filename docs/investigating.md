@@ -72318,3 +72318,26 @@ the correct order is (1) contamination guards, (2) compositing. The
 per-layer-tint half of the problem is real though: setColorFilter lands
 on child layers and the tint lanes only read the top-level image
 drawable — ludo's blue-everywhere fields are exactly this. Open lane.
+
+## cont.10181 — post-GridLayout/alpha sweep: CountAway 587 counted; pilltime near-miss
+
+CountAway upgraded to green 587: full round-trip verified end-to-end
+(create with typed title → save → list with correct countdown math and
+UPCOMING/PAST grouping → row tap opens pre-populated edit form, data
+persists). The SAVE-wedged lane that held it at yellow since Dec 9 is
+resolved (compose classic-interop measurement fixes family).
+
+pilltime near-miss (NOT counted): navigation/detail/dose-form all work
+— dose entry form renders correct current date/time defaults, SAVE
+increments the "taken in the past hour" counter 0→1 correctly. Open
+defect: the dose history list shows the new entry with duplicated
+stale timestamps (both entries read "1d 13h/14h ago" though one was
+just recorded) — binding or relative-time lane; needs investigation
+before counting.
+
+Sweep negatives: kore renders a polished setup wizard but requires a
+real Kodi server (network-deferred); subtitlescreen is an overlay
+utility (core function unverifiable in harness); keepitup/swiftp
+content-empty; morbidmeter blank; regexcrossword renders chrome but
+the crossword grid itself missing; omninotes onboarding renders fully
+(arrow nav untested); easyfitness onboarding renders fully.
