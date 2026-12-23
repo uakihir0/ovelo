@@ -70563,3 +70563,36 @@ fragmentmanager host models added fragments (by id/container) and
 where the FragmentContainerView inflation path registers (or fails to
 register) the instance. This lane gates every androidx-navigation
 single-activity app — the largest modern family.
+
+## cont.10103 — fragment-registration lane narrowed: attachController shape-scan finds ZERO candidates
+
+debitum OVELO_FRAGDBG trace: NavHostFragment IS instantiated (h1018),
+register_static_fragment reports pushed=true, lifecycle attach/create/
+onViewCreated run ok — yet the dex findFragmentById still answers null
+(onCreate NPE chain, cont.10102). Decisive detail: `shape-scan
+mdesc=FragmentManagerImpl n=0` — the proto-shape scan for the dex
+attachController method (exactly 3 reference params, cont.1705/1707
+machinery) finds ZERO candidates on the manager, so the REAL dex
+attach chain never runs. That chain is what wires the fragment into
+the manager's genuine dex structures (FragmentStore.mActive map and
+the real mAdded identity). The heuristic push in
+register_static_fragment may land in a list the dex lookup does not
+iterate (or a different ArrayList instance), because modern androidx
+findFragmentById walks FragmentStore state — exact behavior depends on
+the fragment-library version in the APK.
+
+ALSO suspicious: the mFragmentStore fallback in
+register_static_fragment reads field `Landroidx/emoji2/text/
+MetadataRepo;`.mMetadataList — an emoji2 class name inside the
+fragment-store path; verify whether that is a deliberate obfuscation-
+resilient hack or a copy-paste artifact that can never hit.
+
+Next step: (1) read the exact androidx fragment version in debitum
+and its FragmentStore.findFragmentById implementation; (2) check why
+the shape scan misses — print ALL virtual method shapes of
+FragmentManagerImpl; the scan may be looking on the concrete class
+while attachController is package-private/inherited in a way the
+super-walk misses, or the fragment library's attachController proto
+changed (fragment 1.4+ uses different wiring). (3) alternatively wire
+the push into the SAME list instance the dex lookup iterates —
+identity-check by reading the manager field the dex code reads.
