@@ -2332,7 +2332,7 @@ org.amoradi.syncopoli counted-557
 uk.org.boddie.android.weatherforecast negative blank-window
 me.testcase.ognarviewer negative gps-dependent structural
 xyz.apiote.bimba.czwek negative black-screen-pink-strip
-org.sensorkraken partial navigation-works sensor-enumeration-empty-no-host-sensors
+org.sensorkraken partial home-renders bottomnav-tap-no-nav sensor-dep
 net.stargw.applist COUNTED-501 live-packagemanager-enumeration menu-mode-switch-verified
 net.oblivion.wipe COUNTED-502-yellow keygen-dropdown-selection-verified wipe-path-structural
 org.gateshipone.malp negative no-window-boot-failure
