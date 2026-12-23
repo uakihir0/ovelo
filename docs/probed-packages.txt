@@ -92,7 +92,7 @@ com.serwylo.babyphone	fake-call-ui-live-timer-core-mic-dependent	2026-12-22
 org.secuso.privacyfriendlysudoku	menu-carousel-generation-service-runs-persistence-suspect	2026-12-22
 v4lpt.vpt.pwg	duplicate-of-count-164-password-generator	2026-12-22
 com.afollestad.nocknock	grey-blank	2026-12-22
-io.github.dlbeswick.kreuungching partial full-render input-healthy-state-not-displaying
+io.github.dlbeswick.kreuungching partial full-render cordova-systemwebview-hit-but-no-forward-state-not-displaying
 com.frabon.rememberthedate partial shell-renders fab-tap-navigates create-oncreate-npe-crash tofu-icons
 barilyuk.batterytemperature layout-corrupt no-temp-value
 net.programmierecke.radiodroid2 partial tabs-render station-list-empty
