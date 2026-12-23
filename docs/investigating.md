@@ -70235,3 +70235,28 @@ renders inside a floating-panel-sized region (36,225-324,555) instead of
 full-screen, and a ScrollView host sits vis=8 with zeroed children while
 a second copy of the form renders — tab/multi-pane visibility confusion.
 Input pipeline confirmed alive (typed text lands in EditText).
+
+## cont.10089 — ConstraintLayout solver RUNS; inputs are the defect (LP materialization lane)
+
+msrdbg discriminator result on Wikipedia: hypothesis (a) REFUTED.
+`arm-result h7021 ok=true setdim=Some(1) meas=360x780 err=None` —
+androidx ConstraintLayout's dex onMeasure executes to completion with
+correct input specs (AT_MOST 360x780). No exceptions. Yet children come
+out positioned top-left default with the nav container full-height.
+
+Therefore the defect is in what cont.929 already suspected: the
+constraint LP fields (layout_constraintTop_toTopOf etc.) never
+materialize into ConstraintLayout.LayoutParams, so the solver sees a
+constraint-less graph and lays out degenerately. The LP is populated by
+the dex ctor reading obtainStyledAttributes(attrs,
+R.styleable.ConstraintLayout_Layout) — reference-type attrs whose
+values are "parent" or @id references. Note primitive attr resolution
+works broadly (theme colors, material dimens resolve correctly), so the
+failure is specific to whatever path these reference attrs take.
+
+Next entry point: instrument a ConstraintLayout.LayoutParams instance
+post-inflation — check whether constraint fields (P_LP or dex fields
+topToTop/bottomToBottom etc.) carry nonzero values. If zero: trace
+obtainStyledAttributes resolution for the library styleable.
+Gates every modern ConstraintLayout app (Wikipedia position lane,
+most post-2019 apps).
