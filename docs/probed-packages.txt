@@ -126,7 +126,7 @@ com.ghisguth.sun no-window
 om.sstvencoder sparse-broken
 com.github.sourzo.a_rithist COUNTED-490
 com.rama.tui unchecked
-com.mikifus.padland unchecked
+com.mikifus.padland counted-564
 opencontacts.open.com.opencontacts contacts-dependent
 io.gitlab.danielrparks.vibrato dnd-system-dependent
 com.wordtracer.app negative istrusted-gated hard-boundary
@@ -136,7 +136,7 @@ de.westnordost.luftlinie unchecked
 v4lpt.vpt.f012.ryp unchecked
 s1m.savertuner unchecked
 com.rama.tui media-dependent
-com.mikifus.padland etherpad-server-dependent onboarding-renders
+com.mikifus.padland counted-564
 de.westnordost.luftlinie blank
 v4lpt.vpt.f012.ryp renders-welcome saf-folder-picker-dependent
 s1m.savertuner blank
