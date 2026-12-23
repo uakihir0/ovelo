@@ -873,7 +873,7 @@ com.harshalbhatia.whatsopen	probed-evidence-marker-backfill
 com.headi.app	probed-evidence-marker-backfill
 com.hebrewcal	probed-evidence-marker-backfill
 com.heimdall.app	probed-evidence-marker-backfill
-com.helddertierwelt.mentalmath partial setup-screen-renders start-tap-no-nav
+com.helddertierwelt.mentalmath partial setup-renders-clean selector-and-start-tap-no-state input-lane
 com.hello.randomname	probed-evidence-marker-backfill
 com.helloworld3003.livewallpaperdinogame	probed-evidence-marker-backfill
 com.hifnawy.caffeinate	probed-evidence-marker-backfill
@@ -2397,7 +2397,7 @@ com.esperantajvortaroj.app negative loading-stuck-sargante 44mb-copy-never-compl
 com.tacticmaster partial db-count-correct-229475 chessboard-not-rendering custom-board-lane
 gal.sli.digalnet partial low-uniq-boot needs-retest
 net.foucry.pilldroid partial shell-renders no-text-content
-com.helddertierwelt.mentalmath partial settings-render start-tap-no-nav radio-text-missing start-tap-no-transition
+com.helddertierwelt.mentalmath partial setup-renders-clean selector-and-start-tap-no-state input-lane
 at.techbee.jtx partial compose-list-renders-full tap-no-nav compose-listitem-input-lane
 app.brix negative blank-minimal
 app.justyo.android.floss negative blank-minimal
