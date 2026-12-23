@@ -71756,3 +71756,24 @@ enums; (c) the index ordering in the styleable array. The ta_lookup/
 ta_miss logging already exists — find where ta_miss is emitted and why.
 This is a concrete, actionable runtime defect — no more interpreter
 spelunking needed until this is resolved.
+
+## cont.10161 — scrollFlags miss is likely a NOTHING-BURGER; correction logged
+
+Correction to cont.10160: the ta_miss is on Toolbar h899 — but
+simpleaccounting's toolbar may genuinely not declare layout_scrollFlags
+(absent attrs miss normally — not a defect). xml=false means the attr
+set is map-backed (style/theme resolution), also normal. AND missing
+scroll flags would REDUCE totalScrollRange, making content taller not
+zero — wrong direction regardless. The arithmetic-inputs hunt is
+exhausted: ALL verified inputs correct. Reframed prime suspect (covers
+everything): PASS ORDERING — real android likely also computes
+AT_MOST-0 in early passes but re-measures correctly in the final pass;
+ovelo's final layout uses whatever pass ran last, and the behavior's
+bad measurement repeats interleaved with good ones (proven in timing
+log). THE NEXT EXPERIMENT: force-disable the measure memoization
+(OVELO_NO_MEMO or no_meas_memo flag exists — check hotflags) and/or
+trace which measurement of h1030 is the LAST one before the layout
+pass reads frames. If the bad pass is last, the fix is ordering or
+memo-invalidation, not arithmetic. This also explains why ZEROH_UNSPEC
+didn't heal it — the rewrite happens at measure time but the layout
+uses frames positioned by cascading layout passes with stale data.
