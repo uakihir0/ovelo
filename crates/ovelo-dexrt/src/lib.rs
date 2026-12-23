@@ -40116,6 +40116,82 @@ fn invoke_static_range_passes_contiguous_args() {
     assert_eq!(r, Some(V::I32(7)), "invoke-range args must arrive in order at nonzero base");
 }
 
+// invoke-virtual/range pin (cont.10164): receiver + 3 int args at base
+// v4 — mirrors material ScrollingViewBehavior's onMeasure call shape
+// exactly. The receiver must land in the range base register and the
+// ints in order after it.
+#[test]
+fn invoke_virtual_range_passes_receiver_then_args() {
+    // add3 virtual: regs=6 ins=4 → this=v2, args v3,v4,v5.
+    let callee = M {
+        name: "add3",
+        lits: &[],
+        ret: "I",
+        params: &["I", "I", "I"],
+        is_virtual: true,
+        regs: 6,
+        ins: 4,
+        outs: 0,
+        insns: vec![
+            0x0090, 0x0403, // add-int v0,v3,v4
+            0x0090, 0x0500, // add-int v0,v0,v5
+            0x000f, // return v0
+        ],
+        tries: vec![],
+    };
+    // mk static: regs=10 ins=1 → object param at v9. Move it to v4,
+    // const ints into v5,v6,v7, invoke-virtual/range {v4..v7}.
+    let caller = M {
+        name: "mk",
+        lits: &[],
+        ret: "I",
+        params: &["Lpin/Iv;"],
+        is_virtual: false,
+        regs: 10,
+        ins: 1,
+        outs: 4,
+        insns: vec![
+            0x9401, // move v4,v9 — op 0x01, A=4 bits8-11, B=9 bits12-15
+            0x3512, // const/4 v5,3
+            0x4612, // const/4 v6,4
+            0x0212, // const/4 v2,0 — filler to keep units aligned
+            0x5712, // const/4 v7,5
+            0x0474, 0x0000, 0x0004, // invoke-virtual/range {v4..v7} — method idx patched
+            0x080a, // move-result v8
+            0x080f, // return v8
+        ],
+        tries: vec![],
+    };
+    let cls = C {
+        ext: false,
+        class: "Lpin/Iv;",
+        sup: None,
+        ifaces: &[],
+        sfields: &[],
+        ifields: &[],
+        methods: vec![callee, caller],
+    };
+    let (mut bytes, ix) = build(&[cls]);
+    let midx_val = ix.m("Lpin/Iv;", "add3") as u16;
+    for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+        if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0474 {
+            bytes[i + 2..i + 4].copy_from_slice(&midx_val.to_le_bytes());
+        }
+    }
+    let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+    let obj = vm.alloc_instance_raw("Lpin/Iv;").unwrap();
+    let midx: GIdx = ix.m("Lpin/Iv;", "mk").into();
+    let r = match vm.invoke(midx, vec![V::Ref(obj)], InvokeKind::Static) {
+        Ok(v) => v,
+        Err(_) => panic!("invoke-virtual/range must succeed"),
+    };
+    assert_eq!(
+        r,
+        Some(V::I32(12)),
+        "receiver+3 int args must arrive in order through invoke-virtual/range"
+    );
+}
+
 // add-int/lit8 negative literal pin (cont.2242): the literal in
 // lit8 ops is a signed byte — 5 + (-3) = 2 exactly. Zero-extending
 // the literal computes 5+253 which wraps to a wrong value, so the

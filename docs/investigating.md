@@ -71841,3 +71841,18 @@ receiver+3 int args at base v4 through invoke-virtual/range, mirroring
 invoke_static_range_passes_contiguous_args. If it passes, the fall
 -back is the register-level execution trace of b.a (cont.10153).
 Window state: all pushed through 1632682c5 + this; tests green.
+
+## cont.10165 — invoke-virtual/range EXONERATED by pin test
+
+`invoke_virtual_range_passes_receiver_then_args` PASSES: receiver + 3
+int args at base v4 through invoke-virtual/range arrive correctly
+(3+4+5=12 exact). The dex invoke-range mechanics are definitively
+correct — the behavior divergence is NOT argument passing. Remaining
+suspects narrow to: (1) register-level arithmetic execution inside
+ScrollingViewBehavior.onMeasureChild/onMeasure or the nested
+measureChild path (sub-int/move-result widths), (2) the behavior reads
+a DIFFERENT height source than the host-side checks (field vs method,
+totalScrollRange vs measured height), (3) pass-ordering — the AT_MOST-0
+result is simply the LAST write before layout reads frames. Next:
+register/instruction-level trace of the behavior method execution via
+mtracedump tooling, comparing input reads against outputs.
