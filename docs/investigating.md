@@ -70165,3 +70165,40 @@ fixed-height logic yields fill because of an input the dex never receives.
 Either way this single defect cascades to the whole bottom-nav+constraint
 family (Wikipedia, shiftcal, most modern tabbed apps). apksim comparison
 harness: `viewtree FILE` after `tap-text Skip` — reusable for any app.
+
+## cont.10087 — measurement lane root-caused and fixed: 0dp child dimensions
+
+The Wikipedia/shiftcal blank-content family (bottom navigation eats the
+whole window, weighted content collapses to zero height) is FIXED at the
+root. Commit 3b67e849a.
+
+**The chain, fully decoded with apksim oracle frames** (docs/oracle-comparison.md):
+material's `design_bottom_navigation_item.xml` declares the active
+indicator View as `0dp x 0dp` — sized programmatically later. AOSP
+`ViewGroup.getChildMeasureSpec` treats any non-negative dimension,
+including literal 0dp, as EXACTLY that dimension; weight-based 0dp is
+re-measured by LinearLayout's own distribution pass. ovelo instead
+measured 0dp children AT_MOST-full, inflating the zero-size indicator
+to the entire offer. Every wrap_content ancestor (icon container,
+content container, item, menu view) resolved to that size, the nav
+consumed the window, the weighted CoordinatorLayout got nothing, and
+ViewPager2 measured 0-64=-64 → stored in the 24-bit measured-dimension
+field as 16777152 (0xFFFFC0) — the "monster spec" of cont.10057-10059.
+
+**Post-fix numbers** (ovelo logical vs apksim truth scaled):
+CoordinatorLayout 700px vs truth ratio 88.3%/89.7% match; bottom nav
+74px vs ~70px; ViewPager2 normal. Tests 3689+0 green.
+
+**Regressions checked clean**: aksharam, mentalmath, newpipe (live feed
+intact). Broad improvement across bottomnav apps: tapemeasure onboarding
+fully renders+navigates, sensorkraken/lunatracker/debitum structured.
+
+**Remaining lanes now visible underneath**:
+- MonthCal content in shiftcal still collapses (82px vs ~300px) —
+  separate measurement defect inside NestedScrollView content.
+- debitum content empty despite structure — adapter/RecyclerView lane.
+- Wikipedia bottom nav compact but top-positioned — ConstraintLayout
+  positioning lane (bottom constraints not honored).
+- Vector icons still missing everywhere (cont.10085 lane).
+- boot-blank family (cuppa/phase10/micropinner) is NOT measurement —
+  still blank after the fix; z-order/rendering lane stands as diagnosed.
