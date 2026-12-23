@@ -72354,3 +72354,22 @@ still applied) so no note-creation FAB renders. Third-party FAB library
 custom measurement — same zero-measure family as the RV-insertion lane.
 Open lane candidate: why do these custom ViewGroups measure zero when
 framework widgets measure fine.
+
+## cont.10183 — retherm: function works, oracle fidelity FAIL (not counted)
+
+me.danb.retherm (PT100 resistance thermometer calculator): text input
+works, radio selection works, CALCULATE produces a temperature
+("-0.02 °C" for 100 ohms — plausibly correct: PT100 is 100Ω at 0°C,
+small negative offset likely the app's own iterative approximation).
+BUT oracle comparison fails visually: (a) the selector is a row of
+large circular custom toggle buttons with labels INSIDE the circles —
+ovelo renders standard small radio dots with trailing labels, a
+completely different control shape (custom-view-or-chip rendering
+lane); (b) Calculate button is a light-purple centered pill in the
+oracle but renders orange/caps/shifted; (c) Answer text thin-weight in
+oracle, bold in ours; (d) overflow icon missing, small glyph artifacts
+top-left. Function alone is not sufficient per the fidelity directive —
+recorded as near-miss, not counted.
+
+chordprogressionhelper renders structure (sections, media controls) —
+unverified. rowmate requires rowing-machine hardware (deferred).
