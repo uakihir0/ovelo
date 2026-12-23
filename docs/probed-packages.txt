@@ -2306,7 +2306,7 @@ it.danieleverducci.lunatracker vertical-measurement-collapse-1px-rows lane-cont9
 com.degeder.yam partial capacitor-renders webview-forward-but-no-state input-fidelity-lane
 com.deva.knot blank-gray
 com.git.amarradi.palatschinkencounter counted-558
-ch.bailu.aat partial renders
+ch.bailu.aat partial menu-list-renders preferences-navigates-but-blank rendering-lane
 app.matrixrain partial renders
 com.faltenreich.diaguard partial dashboard-full-render fab-tap-no-nav input-lane
 com.simonimal.minimalcurconv COUNTED-499 live-conversion-usd100-eur25 radix-revert-restoration
