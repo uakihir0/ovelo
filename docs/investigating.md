@@ -70531,3 +70531,35 @@ Next step: trace why the hit walker skips the FAB — compare child
 ordering in the CoordinatorLayout/BottomAppBar hierarchy and check
 whether the walker's z-order matches draw order (draw lane uses one
 ordering, dispatch another).
+
+## cont.10102 — debitum ROOT CAUSE chain fully traced: NavHostFragment lookup null → onCreate NPE → no FAB listener
+
+Complete causal chain, all evidence-backed:
+
+1. `MainActivity.onCreate` → `setupToolbar()` crashes with a dex NPE:
+   "null receiver calling Landroidx/navigation/fragment/NavHostFragment;
+   .getNavController()". debitum's code casts
+   `getSupportFragmentManager().findFragmentById(R.id.nav_host_fragment)`
+   to NavHostFragment and calls getNavController on it — the lookup
+   answers NULL in ovelo: the static `<fragment>`/FragmentContainerView
+   inflation (view.rs 15827 machinery) either never registers the
+   NavHostFragment into the fragment manager or findFragmentById
+   cannot resolve it. THE FRAGMENT-REGISTRATION LANE — the same family
+   as the getCurrentNavigationFragment List.get(0) crash (cont.10093).
+2. onCreate dies → the FAB OnClickListener never registers: touchdbg
+   shows the FAB IS hit-tested correctly (first hit, topmost) but
+   carries only weak "i" interactivity — no P_LISTENER — so the strong-
+   hit preference falls through to the nav item beneath it. The hit-
+   test/dispatch machinery is INNOCENT; the listener was never there.
+3. Therefore nothing in the PopupWindow chain can fire for debitum —
+   the PopupWindow display-side implementation (cont.10101) is
+   unverifiable through debitum until the fragment lane is fixed; it
+   needs verification through another appcompat-menu app.
+
+NEXT STEP (highest value): trace static-fragment registration —
+inflate_static_fragment creates the fragment view but the fragment
+manager's findFragmentById must resolve the SAME instance. Check how
+fragmentmanager host models added fragments (by id/container) and
+where the FragmentContainerView inflation path registers (or fails to
+register) the instance. This lane gates every androidx-navigation
+single-activity app — the largest modern family.
