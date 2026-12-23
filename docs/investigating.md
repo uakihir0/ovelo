@@ -70964,3 +70964,16 @@ produces no change, FIRST check whether the tap target is the current
 destination before suspecting the machinery. Fragment-transaction
 machinery is proven working — this unblocks counting flows in
 single-activity apps broadly.
+
+## cont.10121 — sweep batch 3 outcomes: windvolt partial, rest blank/structural
+
+windvolt (org.windvolt): renders main screen correctly (title, source
+attribution, wind-turbine image, category icons); turbine tap triggers
+a navigation state change (back arrow appears) but content is static,
+and the category-icon tap blanks the screen — not countable.
+simplecounter blank boot. Debitum oracle reference captured: ground
+truth has app-bar title "People" + person-add/filter action icons
+which ovelo does NOT render (appbar-action lane gap), correct FAB
+position center-bottom. Debitum core transaction flow not yet
+verified end-to-end — the dialog person-creation path needs the
+oracle-driven coordinate map; deferred.
