@@ -72341,3 +72341,16 @@ utility (core function unverifiable in harness); keepitup/swiftp
 content-empty; morbidmeter blank; regexcrossword renders chrome but
 the crossword grid itself missing; omninotes onboarding renders fully
 (arrow nav untested); easyfitness onboarding renders fully.
+
+## cont.10182 — omninotes: onboarding ViewPager works fully; main reached; FABs zero-measure
+
+it.feio.android.omninotes.foss: onboarding ViewPager advances through
+all pages (Navigate/Categories/Improve/Enjoy — correct page indicators,
+per-page color backgrounds, illustrations) and the main notes interface
+is reachable: appbar + search/overflow + "Nothing here!" empty state.
+BLOCKER for counting: the getbase FloatingActionsMenu FABs measure to
+zero-size frames (0,2,0,2 / 0,6,0,6 — both dimensions zero, ty offsets
+still applied) so no note-creation FAB renders. Third-party FAB library
+custom measurement — same zero-measure family as the RV-insertion lane.
+Open lane candidate: why do these custom ViewGroups measure zero when
+framework widgets measure fine.
