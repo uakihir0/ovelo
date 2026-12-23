@@ -71650,3 +71650,27 @@ frames stay zero, it's the layout-pass data flow. ALSO the positioning
 defect (December mid-screen) shares the root — it's inside the same
 collapsing subtree. Diagnostic+instrumentation all committed.
 Session state: count 586, tests green, everything pushed through here.
+
+## cont.10156 — ROOT MECHANISM FOUND: vertical-linear height accumulation broken
+
+ZEROH_UNSPEC + layoutdbg decisive data: rows measure ~640px EACH
+(8,8339,368,8979 then stacking at 8979/9619/10259 — heights inflate,
+but that's a secondary wrap-cascade inflation) — yet LedgerView h1030
+frame stays 0,750,360,750 — ZERO height even with children totaling
+thousands of px. THE CORE DEFECT: the stock vertical-linear measure
+does NOT accumulate child measured heights into the parent's wrap-content
+height (AOSP measureVertical accumulates mTotalLength += child height).
+The parent wraps to zero no matter what children measure — explaining
+EVERYTHING: why rows were invisible under any spec regime, why the
+behavior-input hunt was circular (the behavior output was never the
+binding constraint), and why MonthCal/ludo/adapter-content families all
+collapse identically. NEXT: find the host stock measure implementation
+for vertical LinearLayout (measure_group/linear measure path near
+view.rs:20520), check whether it sums child P_MEAS_H into the parent
+measured height for wrap spec — the fix is there. SECONDARY issue to
+verify after: row height inflation to 640 under UNSPECIFIED — the
+EditText children shouldn't measure 640 — probably another wrap-chain
+amplification (each generation offers UNSPECIFIED and children with
+match_parent-ish lp inflate) — AOSP caps this because real specs are
+rarely UNSPECIFIED in practice — may self-resolve once parents measure
+correctly. THIS IS THE FIX TARGET. Everything pushed.
