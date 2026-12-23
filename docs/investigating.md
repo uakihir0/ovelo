@@ -71014,3 +71014,23 @@ listener DOES register (post fragment-registration fix), this is a
 different failure shape — listener-registration lane. Next: trace
 setOnClickListener invocations during simpleaccounting startup —
 whether the call happens at all, and what the receiver/args are.
+
+## cont.10125 — click-listener registration divergence: dex execution vs pseudo mirror
+
+CRITICAL INSIGHT: in simpleaccounting, mtrace proves
+FloatingActionButton.setOnClickListener EXECUTES in dex on the correct
+receiver h1109 (same handle the hit-test resolves) — yet at tap time
+touchL-check reads pseudo=None. The hit-test consults the pseudo-field
+mirror, which is only populated when the HOST interception of
+setOnClickListener runs. When dex executes the real method body
+successfully, the pseudo mirror may never get set — an inverted-
+correctness trap: apps where dex resolution fails (falling back to
+host) get working clicks, apps where dex runs correctly lose them.
+debitum's FAB works — possibly BECAUSE its resolution path differs.
+Next steps: (1) read how collect_hits/strongly_interactive consults
+the dex mOnClickListener field vs the pseudo — there may be a partial
+mirror path; (2) check whether setOnClickListener is host-intercepted
+at all or pure-dex, and whether the dex-side ListenerInfo field write
+is visible to the hit-test's field read (dense-layout lane again? —
+the write may land in dense slots the pseudo-check never consults).
+This is a top-breadth interaction lane.
