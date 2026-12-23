@@ -70007,3 +70007,22 @@ to a view that should be transparent; (c) is the dump child ORDER wrong
 (h4084 should be index 0/behind). Fastest next probe: OVELO_PAINTDBG for one
 frame to confirm the lavender leaf is emitted after the content ops, then
 inspect what inflate/attr sets h4084's background.
+
+cont.10080 (2026-12-23): SMOKING GUN — opaque lavender is the LAST op painted.
+Isolated one frame with OVELO_IMGDRAW: the final emission order is
+[transparent full-window leaf, back-btn tvblit(26,20), settings-btn
+tvblit(310,20), bottom-bar leafs(126/186,712 tan 199,174,124), then LAST
+leaf at=0,0 360x780 bg=Some(239,239,247)]. The opaque lavender full-window
+view is painted after (on top of) every content view, covering them. The
+z-order MECHANISM is correct (forward child order); the defect is that this
+view is opaque-and-topmost at all. argb() preserves the alpha byte and the
+extracted color is a=255 (genuinely opaque), so it is NOT an alpha-drop. Two
+surviving family-level hypotheses: (1) SCRIM-FADE lane — h4084 is a loading
+scrim the app fades/removes once the board is ready, but alpha animations or
+the post-load setVisibility(GONE)/removeView is not applied, so it stays
+opaque forever (would explain the same blank-after-nav in shiftcal, aat,
+RUTMath exercise content, yarc display); (2) extraction picks up a theme/
+window background the view does not really paint. Next decisive probe: dump
+the tree at t+2s and t+12s post-nav and diff h4084 visibility/alpha/presence
+— if it is meant to fade it will change; if static it is hypothesis (2).
+Needs a same-app Android reference for ground truth on what h4084 should be.
