@@ -235,7 +235,7 @@ ca.mudar.fairphone.peaceofmind	probed-evidence-marker-backfill
 ca.ramzan.delist	probed-evidence-marker-backfill
 ca.ramzan.virtuosity	probed-evidence-marker-backfill
 ca.rmen.android.frenchcalendar	probed-evidence-marker-backfill
-ca.rmen.android.poetassistant partial renders-search-tabs lookup-tap-no-response text-input-lane
+ca.rmen.android.poetassistant partial tabs-render lookup-tap-no-response text-input-lane
 ca.rmen.android.scrumchatter	probed-evidence-marker-backfill
 ca.rmen.nounours	probed-evidence-marker-backfill
 ca.toadlybroodle.minimalist	probed-evidence-marker-backfill
@@ -2390,7 +2390,7 @@ com.jerameeldelosreyes.sushi negative soloader-fsyncrecursive-filenotfound nativ
 rocks.mucke negative blank reprobe-2026-12-23
 com.darshancomputing.BatteryIndicatorPro negative blank-minimal duplicate-family-of-count465
 com.orpheusdroid.sqliteviewer negative blank-still post-wal-fix saf-core-structural
-ca.rmen.android.poetassistant partial shell-renders searchbar-expansion-dead material-searchview-lane
+ca.rmen.android.poetassistant partial tabs-render lookup-tap-no-response text-input-lane
 com.abezb.thirukuraldaily partial low-uniq-boot needs-retest
 com.easwareapps.quoter partial low-uniq-boot needs-retest
 com.esperantajvortaroj.app negative loading-stuck-sargante 44mb-copy-never-completes
