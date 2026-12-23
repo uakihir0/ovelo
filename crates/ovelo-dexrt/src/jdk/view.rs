@@ -24906,6 +24906,7 @@ fn dispatch_touch_inner(
             let (down, up) = match action {
                 0 => (true, false),
                 1 => (false, true),
+                2 => (false, false),
                 _ => (true, true),
             };
             // Logical-to-CSS coordinate scaling (cont.9539): rx/ry are
@@ -24930,6 +24931,9 @@ fn dispatch_touch_inner(
             js.push_str("var el=document.elementFromPoint(x,y)||document.body;if(el){var tgt=el;function touch(type){try{var t=new Touch({identifier:1,target:tgt,clientX:x,clientY:y});tgt.dispatchEvent(new TouchEvent(type,{touches:type=='touchend'?[]:[t],targetTouches:type=='touchend'?[]:[t],changedTouches:[t],bubbles:true,cancelable:true}))}catch(e){try{var ev=document.createEvent('Event');ev.initEvent(type,true,true);ev.touches=type=='touchend'?[]:[{clientX:x,clientY:y,target:tgt}];ev.changedTouches=[{clientX:x,clientY:y,target:tgt}];tgt.dispatchEvent(ev)}catch(_){}}}");
             if down {
                 js.push_str("touch('touchstart');tgt.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mousedown',{clientX:x,clientY:y,bubbles:true}));");
+            }
+            if action == 2 {
+                js.push_str("touch('touchmove');tgt.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mousemove',{clientX:x,clientY:y,bubbles:true}));");
             }
             if up {
                 js.push_str("touch('touchend');tgt.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,bubbles:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mouseup',{clientX:x,clientY:y,bubbles:true}));tgt.dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true}));try{var inp=tgt.closest?tgt.closest('input,textarea,[contenteditable]'):null;if(inp&&inp.focus)inp.focus()}catch(_){}");

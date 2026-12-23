@@ -69906,3 +69906,12 @@ New input-script command `webclick <text>`: resolves the target INSIDE the page 
 ## cont.10065 — webfill primitive: web text-input lane open
 
 `webfill <needle> = <text>` script command (kind 9): matches input/textarea by placeholder/aria-label/name/id/associated-label, sets value and fires input+change events; literal `\n` in the script converts to real newlines for multi-line fields. Verified end-to-end on Open Secret Santa: filled 4 participants → validation passed → assignment links generated. The hybrid family's forms are now scriptable. Rust-escape lesson: python heredoc patches mangle backslash escapes — use the edit tool for escape-heavy lines.
+
+## cont.10066 — ACTION_MOVE forwarding: the drag lane root cause
+
+The WebView touch fallback synthesized down+up pairs for EVERY action
+including ACTION_MOVE, so drags became dotted click-spam: canvas drawing,
+map panning and scroll gestures inside web pages were all dead. Fix:
+action 2 emits touchmove/pointermove/mousemove only. Verified on
+babbypaint (cross stroke exact) — the whole drag family (custom-canvas
+lane, nested-scroll map lane) is reopened.

@@ -699,6 +699,7 @@ much new work they imply.
 | PlungeTracker | 🟢 | 537 | Cold-plunge timer — START fires exactly: countdown ticks (03:00→02:59), START swaps to STOP, total counter appears, pixel-art UI clean. Evidence: docs/app-screenshots/app-plungetracker-565bc753b.png |
 | Mooneva | 🟡 | 538 | Cycle tracker — onboarding state machine verified through 6 pages: correct date picker (Dec 19-22), interactive focus cards toggle, camouflage-mode demo. Caveat: main tracker screen is tutorial-gated, not yet reached. Evidence: docs/app-screenshots/app-mooneva-b241e42a4.png |
 | Boky Fivavahana | 🟢 | 539 | Malagasy liturgy/hymnal — section navigation verified: full offline liturgy index (Ny Fivavahana Maraina, Ny Litany, Batisa…) renders. Evidence: docs/app-screenshots/app-bokyfivavahana-9b4812823.png |
+| BabbyPaint | 🟢 | 540 | Toddler paint — drag strokes draw exactly in the selected color and brush size (cross verified), full palette/undo/redo chrome. Evidence: docs/app-screenshots/app-babbypaint-8ea9eeb4c.png |
 
 ## Methodology
 

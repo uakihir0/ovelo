@@ -1426,7 +1426,7 @@ de.z11.roboyard	probed-evidence-marker-backfill
 deckers.thibault.aves.libre	probed-evidence-marker-backfill
 deltazero.amarok.foss	probed-evidence-marker-backfill
 dev.alcini.cprbeat	probed-evidence-marker-backfill
-dev.alexjyong.babbypaint	probed-evidence-marker-backfill
+dev.alexjyong.babbypaint positive counted-540 draw-verified move-forwarding-fixed
 dev.appstract.iconpack	probed-evidence-marker-backfill
 dev.atajan.lingva_android	probed-evidence-marker-backfill
 dev.corruptedark.diditakemymeds	probed-evidence-marker-backfill
@@ -2747,7 +2747,7 @@ team.swing.pendulums negative boot-dark-blank
 org.example.rosary unverified renders-perfectly interaction-unverified
 trailence.org negative import-dependent renders-perfectly
 wtf.chihuahua.huallet negative boot-splash-only
-dev.alexjyong.babbypaint unverified renders-perfectly canvas-draw-unresponsive custom-canvas-lane
+dev.alexjyong.babbypaint positive counted-540 draw-verified move-forwarding-fixed
 io.github.jens_3.socialdeductiongame negative boot-dark-blank
 io.gitlab.listentogether negative media-dependent renders-perfectly
 it.livetempo.app negative account-dependent
