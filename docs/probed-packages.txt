@@ -2243,7 +2243,7 @@ net.seqular.network blank
 com.example.regis_cat osm-403-blocked live-network-works
 org.codeberg.genericpers0n.soundrecorderplus mic-dependent sparse
 phone.vishnu.dialogmusicplayer media-dependent
-org.ecos.logic.flip_a_coin renders-flip-button tap-dead-compose-wedge
+org.ecos.logic.flip_a_coin positive counted-542 flip-verified persistence
 net.xzos.upgradeall sparse-blank
 com.naqbu.app COUNTED-496 full-keyboard-playthrough-webview-keys
 org.hwyl.sexytopo unchecked
