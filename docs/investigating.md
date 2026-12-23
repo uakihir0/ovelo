@@ -70026,3 +70026,17 @@ window background the view does not really paint. Next decisive probe: dump
 the tree at t+2s and t+12s post-nav and diff h4084 visibility/alpha/presence
 — if it is meant to fade it will change; if static it is hypothesis (2).
 Needs a same-app Android reference for ground truth on what h4084 should be.
+
+cont.10081 (2026-12-23): h4084 is STATIC, not a fading scrim.
+Two dumpviews 4s apart post-nav: h4084 (id=0x7f090072, plain View,
+frame=0,0,360,780) is vis=0 and byte-identical in both — no alpha/visibility
+change, never removed. So hypothesis-1 (scrim-fade) is weakened; it is a
+static full-window view painted opaque last. Remaining explanation requires
+ground truth on the layout: either (a) z-order inflation defect — h4084 is a
+background panel that belongs at child-index 0 (bottom) but is stored/painted
+last, or (b) it should be transparent/GONE and the extraction or visibility
+bridge mis-handles it. Distinguishing needs the APK's board layout XML or an
+Android capture of the same screen. Cheap next probe when resumed: compare a
+WORKING app's tree — if working apps place their full-window bg view at child
+index 0 while minesweeper places it last, the child-ordering inflation is the
+bug; check how FrameLayout XML child order maps to ovelo's children vector.
