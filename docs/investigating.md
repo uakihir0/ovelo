@@ -70465,3 +70465,20 @@ choosing an item). Next probe must pick coordinates from an actual
 screenshot of the open speed-dial rather than guessing. Lane
 re-scoped: fragment-materialization is unproven; first establish the
 correct interaction path.
+
+## cont.10099 — debitum post-FAB surface capture: speed-dial items never draw
+
+`shot` capture after tapping the FAB (+): the speed-dial action items
+never appear on the surface at all. What DOES appear: spurious back
+arrows (top-center plus left edge — debris of fragment transactions or
+misplaced arrow drawables), a white square artifact bottom-left, and
+the bottom nav (People/Money/Items/Settings) with centered FAB. So the
+speed-dial interaction lane is blocked at RENDERING of the speed-dial
+item overlay — consistent with popup-style content never reaching the
+surface — and the tap coordinates could not have reached items that
+aren't drawn. Lane re-scoped again: the speed-dial items are either
+(a) inflated but never attached/visible, or (b) the FAB tap handler
+itself never fires (no expansion). Distinguish by checking whether the
+item views exist in viewdump immediately after the FIRST FAB tap
+(before any second tap): presence → attachment/visibility lane;
+absence → FAB click lane.
