@@ -1671,6 +1671,34 @@ pub(crate) fn call(
             _ => None,
         }),
         "Landroid/text/BoringLayout$Metrics;" => Ok(metrics_call(vm, name, args)),
+        "Landroid/text/Editable$Factory;" => match name {
+            "getInstance" => Ok(Some(Some(host(
+                vm,
+                "Landroid/text/Editable$Factory;",
+                HostState::Empty,
+            )))),
+            // AOSP: newEditable(cs) returns new SpannableStringBuilder(cs).
+            // The stubbed lane returned an empty object, so every app
+            // that writes text through the editable factory (kotlin
+            // `textView.text = cs` lowers to exactly this — simpleaccounting
+            // ledger rows) painted "" instead of the value (cont.10173).
+            "newEditable" => {
+                let t = args
+                    .get(1)
+                    .map(|v| cs_arg(vm, *v))
+                    .unwrap_or_default();
+                let h = host(
+                    vm,
+                    "Landroid/text/SpannableStringBuilder;",
+                    HostState::Empty,
+                );
+                if let V::Ref(bh) = h {
+                    strbuf_write(vm, bh, t);
+                }
+                Ok(Some(Some(h)))
+            }
+            _ => Ok(None),
+        },
         "Landroid/text/SpannableString;"
         | "Landroid/text/SpannableStringBuilder;"
         | "Landroid/text/Spannable;"

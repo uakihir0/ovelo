@@ -72055,3 +72055,26 @@ ShapeAppearanceModel on MaterialShapeDrawable, invisible to the host.
 
 **Verified**: FAB now renders a clean circle with the white + glyph —
 matches oracle. 3690 tests green.
+
+## cont.10173 — Editable$Factory stub empties every kotlin textView.text write
+
+**Lane**: simpleaccounting ledger rows materialized but ALL fields
+empty — setText was called with "".
+
+**Root cause**: kotlin `textView.text = cs` lowers to
+`Editable$Factory.getInstance().newEditable(cs)` + `TextView.setText`.
+`Editable$Factory.getInstance`/`newEditable` were STUBBED — the
+returned Editable carried no text, so setText stored "". Implemented
+per AOSP: getInstance returns a host factory; newEditable returns a
+SpannableStringBuilder host object seeded with the source text via
+strbuf_write.
+
+**Verified**: FAB-tap now produces rows with day="23" and balance="$ 0"
+— matching the fresh apksim oracle capture exactly. Remaining
+simpleaccounting deltas vs oracle: content is vertically centered
+(oracle anchors top — scrollview-gravity lane), the appbar squiggle
+action icon is missing (vector lane), the title TextView frame is 0x0
+(measure lane, no visual impact), edit-mode transition (DONE/dim) not
+yet verified.
+
+**Tests**: 3690 green.
