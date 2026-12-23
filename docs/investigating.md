@@ -71092,3 +71092,21 @@ what the lambda actually invokes; check for the activity class in the
 APK (probably AddEntry/AddAccount activity) and whether it's in the
 launcher/activity table. Lesson recorded: NEVER compare object handles
 across probe runs.
+
+## cont.10129 — SYNTHESIS: adapter-row materialization is the unified blocker
+
+mtrace on the simpleaccounting FAB click: the lambda body runs DEEP —
+MainActivity.a/.o/.c/.p obfuscated chain executes, MainActivity$2.
+onGlobalLayout fires (a layout pass is triggered) — the app logic
+WORKS and state changes. The click almost certainly inserts a ledger
+row which never renders. This converges with ludo (add-player row
+collapses to zero-height after first insertion), MonthCal, and the
+visible-but-empty lists across many apps into ONE high-breadth lane:
+**adapter-row materialization/measurement** — newly inserted adapter
+rows never measure/inflate/attach. Everything upstream (input,
+listeners, app logic, even layout passes) is proven healthy. This is
+now the top lane for count growth. Next window must start here: read
+how adapter notifyDataSetChanged triggers row materialization, why the
+FIRST materialization works (initial rows render fine in many apps)
+but INSERTED rows do not — compare the measurement path of initial vs
+inserted rows.
