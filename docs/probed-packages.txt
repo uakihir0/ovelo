@@ -859,7 +859,7 @@ com.greenaddress.abcore	probed-evidence-marker-backfill
 com.grmasa.soundtoggle	probed-evidence-marker-backfill
 com.groce.app	probed-evidence-marker-backfill
 com.grocerymanager	probed-evidence-marker-backfill
-com.growse.android.io.github.hidroh.materialistic	probed-evidence-marker-backfill
+com.growse.android.io.github.hidroh.materialistic partial appbar-renders empty-list adapter-lane
 com.gt610.lunadial	probed-evidence-marker-backfill
 com.gtp.showapicturetoyourfriend	probed-evidence-marker-backfill
 com.guillaumepayet.remotenumpad	probed-evidence-marker-backfill
@@ -2398,7 +2398,7 @@ com.tacticmaster partial db-count-correct-229475 chessboard-not-rendering custom
 gal.sli.digalnet partial low-uniq-boot needs-retest
 net.foucry.pilldroid partial shell-renders no-text-content
 com.helddertierwelt.mentalmath partial settings-render start-tap-no-nav radio-text-missing start-tap-no-transition
-at.techbee.jtx partial journals-list-renders compose-tap-dead
+at.techbee.jtx partial compose-list-renders-full tap-no-nav compose-listitem-input-lane
 app.brix negative blank-minimal
 app.justyo.android.floss negative blank-minimal
 ardash.doodledudette negative blank-minimal
@@ -2629,7 +2629,7 @@ godau.fynn.usagedirect positive usage-data-pipeline counted-536 no-live-tick sin
 org.birthdayadapter positive tab-navigation+preferences-render counted-529 layout-overlap-caveat
 de.baumann.browser positive live-web-render+chrome counted-530 webview-tap-unverified
 de.monocles.browser positive live-web-render+chrome counted-531 webview-tap-unverified
-com.growse.android.io.github.hidroh.materialistic negative appbar-renders-but-story-list-empty network-or-adapter-lane-post-lpfix
+com.growse.android.io.github.hidroh.materialistic partial appbar-renders empty-list adapter-lane
 acr.browser.lightning negative searchbar-only-no-content-render
 net.diffengine.romandigitalclock negative blank-black-persists-post-lpfix custom-render-lane
 com.samarthdesai.repeatme negative blank-persists-post-lpfix
