@@ -893,7 +893,7 @@ com.iskrembilen.quasseldroid	probed-evidence-marker-backfill
 com.iyps	probed-evidence-marker-backfill
 com.jacquesb.planetario_a	probed-evidence-marker-backfill
 com.jairaj.janglegmail.motioneye	probed-evidence-marker-backfill
-com.jakubhlavacek.gtfsrealtimemap	probed-evidence-marker-backfill
+com.jakubhlavacek.gtfsrealtimemap partial welcome-setup-renders
 com.jellodog.chat	probed-evidence-marker-backfill
 com.jens.automation2	probed-evidence-marker-backfill
 com.jim.sharetocomputer	probed-evidence-marker-backfill
@@ -1045,7 +1045,7 @@ com.omgodse.notally	probed-evidence-marker-backfill
 com.ominous.batterynotification	probed-evidence-marker-backfill
 com.oml.recordtimedroid	probed-evidence-marker-backfill
 com.opencamera_sensors.app	probed-evidence-marker-backfill
-com.openear.www	probed-evidence-marker-backfill
+com.openear.www blank
 com.opensetlist.app	probed-evidence-marker-backfill
 com.oriondev.moneywallet	probed-evidence-marker-backfill
 com.oryanmat.trellowidget	probed-evidence-marker-backfill
@@ -1299,7 +1299,7 @@ de.ccc.events.badge.card10	probed-evidence-marker-backfill
 de.chadenas.cpudefense	probed-evidence-marker-backfill
 de.chagemann.regexcrossword	probed-evidence-marker-backfill
 de.chaosdorf.meteroid	probed-evidence-marker-backfill
-de.codecivil.habsgleich negative boot-splash-only-persists reprobe-2026-12-23
+de.codecivil.habsgleich partial splash-only
 de.com.quaap.primary	probed-evidence-marker-backfill
 de.cryptobitch.muelli.barcodegen	probed-evidence-marker-backfill
 de.cryptobitch.muelli.vouchercalc	probed-evidence-marker-backfill
@@ -1378,7 +1378,7 @@ de.mwarning.memento	probed-evidence-marker-backfill
 de.mwvb.blockpuzzle	probed-evidence-marker-backfill
 de.nellessen.usercontrolleddecryptionoperations	probed-evidence-marker-backfill
 de.neuwirthinformatik.alexander.archerystats	probed-evidence-marker-backfill
-de.niendo.ImapNotes3	probed-evidence-marker-backfill
+de.niendo.ImapNotes3 partial empty-list-renders server-dep
 de.nkoeppel.artnet_receiver	probed-evidence-marker-backfill
 de.nodomain.tobihille.seniorlauncher	probed-evidence-marker-backfill
 de.nproth.pin	probed-evidence-marker-backfill
@@ -2195,7 +2195,7 @@ us.spotco.extirpater	probed-evidence-marker-backfill
 us.spotco.ir_remote	probed-evidence-marker-backfill
 us.spotco.malwarescanner	probed-evidence-marker-backfill
 us.spotco.maps	probed-evidence-marker-backfill
-uscartools.USTravelConverter negative rows-render input-no-effect reprobe-2026-12-23
+uscartools.USTravelConverter partial converter-renders text-input-lands layout-overlap
 v4lpt.vpt.c016.TPC	probed-evidence-marker-backfill
 v4lpt.vpt.f003.gdp	probed-evidence-marker-backfill
 v4lpt.vpt.f005.rsd	probed-evidence-marker-backfill
@@ -2295,7 +2295,7 @@ com.akylas.aard2 black-window
 nl.tjoeke.android unchecked
 com.securescreen.app system-dependent
 mobi.omegacentauri.SendReduced share-intent-dependent
-com.simonslater.guitarfretboardtrainer partial navigation-works flashcard-mode fretboard-canvas-blank reprobe-2026-12-23
+com.simonslater.guitarfretboardtrainer partial menu-renders
 de.herrmann_engel.rbv splash-stuck
 io.github.digvijaylp.OpenTeleScopeVR unchecked
 fr.xgouchet.packageexplorer black-window
@@ -2314,7 +2314,7 @@ com.lembra.app partial fab-navigates-newcard text-input-works layout-overlap
 net.diffengine.romandigitalclock negative blank-screen
 com.jeffliu.balancetheball negative accelerometer-dependent
 com.mkulesh.onpc partial renders server-dep
-com.jvillalba.apod.md partial apod-fetch-renders
+com.jvillalba.apod.md partial renders
 com.craigd.lmsmaterial.app partial splash-renders server-dep
 com.dosse.clock31 negative exit-after-oncreate-no-window
 com.martinmimigames.tinymusicplayer negative exit-after-oncreate-no-window
@@ -2323,7 +2323,7 @@ io.gresse.hugo.anecdote negative boot-stall-after-onpostcreate-fragment-never-co
 io.github.ebraminio.bouncy inconclusive solid-color-canvas-only
 com.stypox.mastercom_workbook partial renders
 io.bmaupin.pitchpipe partial instrument-icons-clipped-left-edge layout-corruption-lane
-dev.sjaramillo.nemi partial beautiful-render healthconnect-dependent correct-first-run
+dev.sjaramillo.nemi partial healthconnect-status-renders
 io.github.xtratter.cathunt partial landscape-game-renders-animates custom-canvas-input-dead
 com.tunerly partial play-tap-icon-state-change audio-unverifiable
 org.schabi.kiba COUNTED-500 led-matrix-color-mixing slider-tap-state-change
@@ -2340,7 +2340,7 @@ me.lucky.sentry negative blank-white-hamburger-only
 org.bitbatzen.wlanscanner negative blank-window wifi-host-dependent
 me.yardenac.comaphone negative no-window-boot-failure
 news.androidtv.launchonboot partial toggles-render state-flip-unverified boot-behavior-structural
-sh.unlimi.x2vx partial full-settings-ui share-target-core-needs-intent-injection
+sh.unlimi.x2vx partial settings-render radiogroup-hit text-clip-defect
 v4lpt.vpt.i018.vpc duplicate-of-count-466-volume-percent-calculator
 m.co.rh.id.a_news_provider negative stuck-on-splash
 eu.quelltext.mundraub negative stuck-loading-all-plants-persists reprobe-2026-12-23
@@ -2434,7 +2434,7 @@ com.emberspark.wallet negative blank-minimal
 com.emilioaugust.copypus negative blank-minimal
 com.emmanuelmess.deadlinesapp.free negative blank-minimal
 com.emmanuelmess.tictactoe negative runtime-segv-null-host-crash LANE
-com.example.notificationalerter partial live-pm-enumeration checkbox-toggle-dead notification-core-structural
+com.example.notificationalerter partial installed-app-list-renders checkbox-tap-no-state
 com.enjoyingfoss.feeel negative blank-minimal
 com.evb.folderplayer negative blank-minimal
 com.ferrarid.converterpro negative blank-minimal
@@ -2518,7 +2518,7 @@ com.practicalapps.hamtrainer counted-518-green transaction-fixed
 com.qspapps.remindermate blank-minimal
 com.phyrexianarena.app blank-minimal
 com.pleaseinconvenienceme.pim needs-interaction-probe
-com.bald.uriah.baldphone partial launcher-renders-perfectly live-clock-ticks tile-tap-no-navigation reprobe-2026-12-23
+com.bald.uriah.baldphone partial launcher-grid-renders clock-ticks tile-tap-no-nav
 com.roguetemple.hyperroid negative blank
 com.android.keepass counted-519-yellow creation-pipeline-verified valid-kdbx-written recents-listview-rows-never-materialize adapter-lane
 com.artifex.mupdf.mini.app negative blank
@@ -2582,7 +2582,7 @@ cz.vitskalicky.lepsirozvrh negative window-never-opens sentry-init-stall
 fr.ibdjournal.app counted-524-yellow pin-unlock-verified bottomsheet-input-dead-lane
 cz.vitskalicky.lepsirozvrh negative window-never-opens
 in.caffeinelabs.cassettecat partial onboarding-renders media-library-dependent
-com.safekey.authenticator partial lockscreen-stuck first-run-credential-setup-unreachable biometric-structural
+com.safekey.authenticator partial unofficial-build-dialog-continue lockscreen-renders pin-gated
 com.darshancomputing.BatteryIndicator counted-525-green live-timer-ticks-verified emulated-battery-values
 de.szalkowski.activitylauncher negative blank-window
 dev.vulcanlauncher negative no-window
@@ -2608,9 +2608,9 @@ me.phie.tawc negative linux-distro-installer-structural
 open.com.permissionsmanager negative blank
 org.codeberg.patkek.ascomplete negative blank
 io.github.usernamealreadytakensht.masterclock.app.complete counted-528-green chess-clock-loop-verified
-io.github.kotchwane.arkitekturo partial gorgeous-cathedral-render tab-input-dead compose-element-lane
+io.github.kotchwane.arkitekturo partial gorgeous-cathedral-render tab-tap-no-nav
 io.github.omegadestroyer.pairfree negative bluetooth-earbuds-structural
-io.github.melastore.shelf partial onboarding-step5 storage-permission-flow
+io.github.melastore.shelf partial onboarding-renders
 nz.diaswarm.ayni negative blank
 com.ubergeek42.WeechatAndroid negative blank weechat-relay-dependent
 io.github.artcraftandroid.pdfcraft negative dev-scaffold-tapme-noop
@@ -2620,7 +2620,7 @@ fr.smarquis.sleeptimer negative scaffold-tapme
 com.runnerup negative no-window
 com.ceph3us.mentalmath negative no-window
 com.tacticmaster partial renders-ratings chessboard-custom-view-never-draws
-io.github.pintofi.beanbook.expert partial ledger-creation-stalls-at-starting worker-lane big-button-input-works
+io.github.pintofi.beanbook.expert partial making-ledger-stuck-starting
 nl.privacydragon.bookwyrm negative server-login-structural
 io.oversec.one negative accessibility-overlay-structural renders-tabs
 github.paroj.dsub2000 negative music-server-dependent player-ui-renders
