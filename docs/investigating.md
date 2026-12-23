@@ -71125,3 +71125,23 @@ docs/app-screenshots/truth-simpleaccounting-fab.png. Note the oracle
 main screen also shows title + actions in the appbar — reinforcing the
 appbar lane. The adapter-row lane remains the top count-growth target;
 the overlay lane is second.
+
+## cont.10131 — ledger rows DO attach; lane narrows to measurement of dex-constructed custom views
+
+Evidence chain for simpleaccounting (mtrace+viewdbg): LedgerRow
+objects construct in dex (TableRow subclass), LedgerView.addView h1030
+executes, attach_at runs — rows ARE in the host hierarchy. Yet
+invisible. Notable asymmetry: XML-inflated TableRows (the header that
+DOES render) are minted as HOST STUBS (make_view_named -> host stub),
+while the data rows are dex-constructed custom LedgerRow instances.
+Hypothesis to test next: measurement/layout of dex-constructed custom
+viewgroup/view subclasses — the host measurement path measures host-
+stubbed framework views correctly but dex-constructed customs either
+measure zero or never layout their children. SAME shape as babydots
+staircase (custom viewgroup children cascading) and MonthCal —
+unifying into ONE lane: **dex-constructed custom-view measurement/
+layout**. The attach path is innocent; insertion-time is innocent
+(rows fail even at boot). Concrete next probe: measure-spec tracing on
+a LedgerRow instance — does onMeasure run, what frame results; compare
+against the host-stub header row. References: view.rs 9457 addView arm
+(host-ran skips attach_at), LedgerView h1030, rows h3242+.
