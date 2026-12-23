@@ -2352,7 +2352,7 @@ com.julij.arsovreme positive counted-543 live-data-tab-verified
 com.stealthcotper.networktools partial renders-full-form ping-tap-no-nav input-lane
 info.altimeter.variometer negative no-window sensor-dependent
 com.streamplayer.app partial main-ui-renders stream-server-dep
-org.eehouse.android.xw4 partial game-list-renders epoch-date-bug tap-no-nav
+org.eehouse.android.xw4 counted-573
 dev.pocketfoundry negative xz-decoder-fails wraps-linux-factorio-binary structural
 com.astrostrike.game negative godot-engine-init-fails native-gl-lane
 com.librespan negative matrix-client-no-content needs-account-login structural
