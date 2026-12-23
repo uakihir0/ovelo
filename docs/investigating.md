@@ -71145,3 +71145,23 @@ layout**. The attach path is innocent; insertion-time is innocent
 a LedgerRow instance — does onMeasure run, what frame results; compare
 against the host-stub header row. References: view.rs 9457 addView arm
 (host-ran skips attach_at), LedgerView h1030, rows h3242+.
+
+## cont.10132 — measurement traversal never reaches the LedgerView subtree
+
+Evidence complete: the full chain attaches — rows → TableLayout h1037
+→ LedgerView h1030 → parent h986 — all attach_at lines present. BUT
+msrdbg shows the entire measure pass covers only 7 unique handles
+(h734 h773 h899 h1565 h1639 h1734 h2193 — appbar/menu chrome) across
+66 measurements; neither h1030/h1037/rows nor even h986 EVER enter the
+measurement arm. The content subtree is never measured at all. Two
+hypotheses: (a) the measure traversal walks a host-mirror child list
+that diverges from the attach_at-populated hierarchy — the attach
+writes one representation, measure reads another; (b) measurement of
+the content area happens through a different unlogged path and fails
+silently. Discriminator: read how the frame pass enumerates children
+for measurement vs how attach_at stores them — if the LedgerView
+attaches only in the dex-side hierarchy but the host measurement walks
+host-mirror children, the subtree is invisible to measure. THIS IS
+THE UNIFIED MEASUREMENT LANE ROOT — same shape explains MonthCal,
+ludo rows, and every custom-container content hole. All handles and
+evidence in sav.log/sam2.log.
