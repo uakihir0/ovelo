@@ -70482,3 +70482,22 @@ itself never fires (no expansion). Distinguish by checking whether the
 item views exist in viewdump immediately after the FIRST FAB tap
 (before any second tap): presence → attachment/visibility lane;
 absence → FAB click lane.
+
+## cont.10100 — debitum FAB menu is appcompat PopupMenu → the lane is ListPopupWindow/PopupWindow (HIGH VALUE)
+
+Static evidence: debitum references androidx.appcompat.widget.PopupMenu
+(6×) vs platform android.widget.PopupMenu (1×). appcompat's PopupMenu
+is a dex-side backport: show() drives MenuPopupHelper (dex) →
+ListPopupWindow → PopupWindow + ListView — it NEVER calls the
+platform-popup host path ovelo synthesizes (view.rs 29272+), which is
+why popup_menu_show/`tag root` instrumentation never fires. The lane
+is therefore the generic androidx PopupWindow/ListPopupWindow
+rendering path. This family is huge: EVERY appcompat overflow menu,
+dropdown, spinner and context menu in the store goes through the same
+machinery — fixing it is the single broadest menu-interaction unlock
+available. Open questions: (1) how far does the dex chain get —
+does the FAB click even fire (check for MenuPopupHelper/PopupWindow
+instantiation), (2) is there ANY PopupWindow host support in ovelo
+(check Landroid/widget/PopupWindow; coverage), (3) does ListPopupWindow
+fall to the same unimplemented hole. Next probe: trace dex-side
+instantiation of PopupWindow/MenuPopupHelper after the FAB tap.
