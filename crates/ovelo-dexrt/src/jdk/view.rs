@@ -2391,6 +2391,27 @@ pub(crate) fn view_theme(vm: &Vm, h: u32) -> u32 {
             return t as u32;
         }
     }
+    // The ContextThemeWrapper an `android:theme` view constructor builds
+    // in AOSP becomes the context every later-created child sees — a
+    // dex-created child (the toolbar's title TextView, popup contents)
+    // never passes through host inflation, so the inflation-time copy
+    // can't reach it. Walking the parent chain reproduces the wrap's
+    // effect for the dominant construction order. Only explicit
+    // android:theme overlays ever set a nonzero P_THEME_ID on a view,
+    // so the walk is inert where no overlay exists.
+    let mut par = pseudo_get(vm, h, P_PARENT);
+    for _ in 0..8 {
+        let Some(V::Ref(p)) = par else { break };
+        if p == 0 {
+            break;
+        }
+        if let Some(V::I32(t)) = pseudo_get(vm, p, P_THEME_ID) {
+            if t != 0 {
+                return t as u32;
+            }
+        }
+        par = pseudo_get(vm, p, P_PARENT);
+    }
     let mut cur = pseudo_get(vm, h, P_CONTEXT);
     for _ in 0..4 {
         let Some(V::Ref(cx)) = cur else { break };
@@ -4036,8 +4057,26 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 // TextView's default style takes its normal color from the
                 // theme when XML/runtime didn't set one. Legacy themes can
                 // override `android:textColor` directly; textColorPrimary is
-                // the Material-era fallback.
+                // the Material-era fallback. Resolve both against the VIEW's
+                // theme, not the global one — an android:theme overlay (the
+                // dark ActionBar overlay every appcompat toolbar inflates
+                // under) is precisely what flips these to the light
+                // variants (simpleaccounting title, cont.10171).
+                .or_else(|| {
+                    let theme = view_theme(vm, h);
+                    vm.apk_res
+                        .as_ref()
+                        .and_then(|r| resolve_style_color(r, theme, 0x0101_0098))
+                        .map(|c| c as i32)
+                })
                 .or_else(|| crate::theme_color_apk(vm, 0x0101_0098).map(|c| c as i32))
+                .or_else(|| {
+                    let theme = view_theme(vm, h);
+                    vm.apk_res
+                        .as_ref()
+                        .and_then(|r| resolve_style_color(r, theme, 0x0101_0036))
+                        .map(|c| c as i32)
+                })
                 .or_else(|| crate::theme_color(vm, 0x0101_0036).map(|c| c as i32));
             if crate::hotflags().tcolordbg {
                 static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -17363,10 +17402,44 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
     pseudo_set(vm, h, P_TA_ATTRS, V::Ref(arr_h));
     pseudo_set(vm, h, P_TA_SET, V::Ref(set_h));
     let eff_theme = match args.first() {
-        Some(V::Ref(cx)) if *cx != 0 => match pseudo_get(vm, *cx, P_THEME_ID) {
-            Some(V::I32(t)) if t != 0 => t as u32,
-            _ => vm.theme_id,
-        },
+        Some(V::Ref(cx)) if *cx != 0 => {
+            // Only the direct P_THEME_ID was read before — a wrapper
+            // chain (TintContextWrapper over the inflater's
+            // ContextThemeWrapper) has no theme on its outermost object,
+            // so the overlay underneath never applied and attrs resolved
+            // against the activity theme (toolbar titleTextAppearance,
+            // cont.10171). Walk the base chain like the TA chain below,
+            // context objects only — global applyStyle layers must not
+            // displace the activity theme for theme-less contexts.
+            let mut found = None;
+            let mut cur = Some(V::Ref(*cx));
+            for _ in 0..6 {
+                let Some(V::Ref(c)) = cur else { break };
+                if c == 0 {
+                    break;
+                }
+                if let Some(overlays) = vm.context_apply_layers.get(&c) {
+                    if let Some(t) = overlays.iter().rev().next() {
+                        found = Some(*t);
+                        break;
+                    }
+                }
+                if let Some(layers) = vm.activity_theme_layers.get(&c) {
+                    if let Some(t) = layers.iter().rev().next() {
+                        found = Some(*t);
+                        break;
+                    }
+                }
+                if let Some(V::I32(t)) = pseudo_get(vm, c, P_THEME_ID) {
+                    if t != 0 {
+                        found = Some(t as u32);
+                        break;
+                    }
+                }
+                cur = pseudo_get(vm, c, P_CONTEXT);
+            }
+            found.unwrap_or(vm.theme_id)
+        }
         _ => vm.theme_id,
     };
     pseudo_set(vm, h, P_TA_THEME, V::I32(eff_theme as i32));
@@ -22892,6 +22965,14 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
         eprintln!("[viewdbg] expanded: {}", tags.join(", "));
     }
     let mut stack: Vec<(usize, u32)> = Vec::new();
+    // AOSP's LayoutInflater wraps the context in a ContextThemeWrapper
+    // when an element carries `android:theme`, and that WRAPPED context
+    // is what the view constructor receives — so every child the
+    // constructor creates in dex (the toolbar's title TextView, menu
+    // views) resolves theme attrs against the overlay. A flat ctx plus a
+    // post-hoc P_THEME_ID copy could never reach those dex-created
+    // children (simpleaccounting appbar, cont.10171).
+    let mut ctx_stack: Vec<(usize, V)> = Vec::new();
     let mut made: Vec<u32> = Vec::new();
     let mut root = 0u32;
     for el in &expanded {
@@ -22919,7 +23000,28 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
             .find(|(d, _)| *d < el.depth)
             .map(|(_, h)| *h)
             .unwrap_or(0);
-        let v = factory_create_view(vm, &name, attrs, ctx, parent_v)
+        let own_theme = el.android("theme").and_then(|v| match v {
+            Value::Reference(id) | Value::Other { data: id, .. } if *id != 0 => Some(*id),
+            Value::Int(id) if *id != 0 => Some(*id as u32),
+            _ => None,
+        });
+        let parent_ctx = ctx_stack
+            .iter()
+            .rev()
+            .find(|(d, _)| *d < el.depth)
+            .map(|(_, c)| *c)
+            .unwrap_or(ctx);
+        let eff_ctx = match own_theme {
+            Some(t) => {
+                let w = vm.alloc_host("Landroid/view/ContextThemeWrapper;", HostState::Empty);
+                pseudo_set(vm, w, P_THEME_ID, V::I32(t as i32));
+                pseudo_set(vm, w, P_CONTEXT, parent_ctx);
+                V::Ref(w)
+            }
+            None => parent_ctx,
+        };
+        ctx_stack.push((el.depth, eff_ctx));
+        let v = factory_create_view(vm, &name, attrs, eff_ctx, parent_v)
             .or({
                 // cont.1495: the AOSP mPrivateFactory hook (activity's own
                 // onCreateView) was implemented here and REMOVED after a
@@ -22934,7 +23036,7 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
                 // Reinstating requires reentrancy-safe construction.
                 None
             })
-            .unwrap_or_else(|| make_view_named(vm, &name, attrs, ctx));
+            .unwrap_or_else(|| make_view_named(vm, &name, attrs, eff_ctx));
         if crate::hotflags().viewdbg {
             eprintln!(
                 "[viewdbg] elem d{} {} -> {v:?} id={:x?} attrs={:?}",
@@ -23002,6 +23104,33 @@ fn build_tree(vm: &mut Vm, elems: &[Element], ctx: V) -> V {
         if let Some(Value::Str(t)) = el.android("text") {
             let v = jstr(vm, t);
             pseudo_set(vm, h, P_TEXT, v);
+        }
+        // `android:theme` — in AOSP the View constructor wraps the
+        // inflation context in a ContextThemeWrapper, so the overlaid
+        // theme governs attribute resolution for the view AND its whole
+        // descendant chain (the appbar dark/light text overlays every
+        // material app relies on, cont.10171). The host inflation never
+        // modeled the wrap, so toolbar titles resolved against the light
+        // base theme and painted dark-on-dark. The wrap is inflation-
+        // scoped: a child copies the nearest themed ancestor's theme.
+        if pseudo_get(vm, h, P_THEME_ID).is_none() {
+            let own_theme = el.android("theme").and_then(|v| match v {
+                Value::Reference(id) | Value::Other { data: id, .. } if *id != 0 => Some(*id),
+                Value::Int(id) if *id != 0 => Some(*id as u32),
+                _ => None,
+            });
+            let inherited = stack
+                .iter()
+                .rev()
+                .find(|(d, _)| *d < el.depth)
+                .and_then(|(_, p)| pseudo_get(vm, *p, P_THEME_ID))
+                .and_then(|v| match v {
+                    V::I32(t) if t != 0 => Some(t as u32),
+                    _ => None,
+                });
+            if let Some(t) = own_theme.or(inherited) {
+                pseudo_set(vm, h, P_THEME_ID, V::I32(t as i32));
+            }
         }
         // contentDescription inflation wiring: icon-only actions (FABs,
         // toolbar items) carry their only label here — without it the

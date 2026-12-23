@@ -71983,3 +71983,52 @@ not overlap), checkbox toggles. Gaps:
 3. MD5 spinner dropdown arrow missing (spinner arrow lane)
 4. hash result never verified — tapview Calculate didn't reach the
    handler before duplication appeared
+
+## cont.10171 — android:theme per-view overlay: ContextThemeWrapper semantics implemented
+
+**Lane**: simpleaccounting appbar title renders dark (~103,77,2) on the amber
+appbar; oracle (apksim) shows white. The Toolbar element carries
+`android:theme=0x7F0F01C1` (ThemeOverlay.AppCompat.Dark.ActionBar) and the
+AppBarLayout carries `0x7F0F0014`.
+
+**Root cause (three stacked gaps)**:
+
+1. ovelo inflation passed the same flat `ctx` to every element —
+   `android:theme` never produced a ContextThemeWrapper, so the dex
+   constructor of the themed view AND every child it creates in dex
+   (the Toolbar's title TextView `androidx/appcompat/widget/z`, menu
+   views) resolved theme attrs against the activity theme. Fix:
+   `build_tree` now mints a host `ContextThemeWrapper` per element
+   carrying `android:theme` (P_THEME_ID=overlay, P_CONTEXT=parent ctx)
+   and threads it through `ctx_stack` so descendants inherit — exactly
+   AOSP's LayoutInflater behavior.
+2. `obtainStyledAttributes`'s `eff_theme` read only the direct
+   `P_THEME_ID` of the passed context — a wrapper chain
+   (TintContextWrapper over the inflater's wrapper) has no theme on its
+   outermost object, so toolbar attrs (titleTextAppearance et al)
+   resolved under the activity theme. Fix: walk the P_CONTEXT chain
+   (context objects only — global applyStyle layers excluded so
+   theme-less contexts still fall back to vm.theme_id).
+3. TextView color fallback resolved `textColor`/`textColorPrimary`
+   against the GLOBAL theme (`theme_color_apk`/`theme_color`). Fix:
+   view-theme-scoped `resolve_style_color(view_theme(h))` tries first,
+   global paths kept as fallback.
+
+**Verified**: toolbar attrs now resolve `ta_theme=0x7f0f01c1`;
+titleTextAppearance -> 0x7f0f0186 under the overlay; title pixel
+(30,14) is (255,235,177) — antialiased white over amber, matching the
+oracle. AppBarLayout's own overlay 0x7f0f0014 also applies (material
+attrs under it). The title TextView's frame is still 0x0 at 16,28 —
+a separate dex-created-child measure/layout defect; the text paints
+correctly regardless.
+
+**Preceding attempt (insufficient, superseded)**: an inflation-time
+`P_THEME_ID` pseudo copy on the element itself — could never reach
+dex-created children, which is where the overlay actually matters.
+
+**Regression sweep**: minesweeper/kanaquiz/HIIT/HashDroid shots all
+unchanged-and-healthy. `view_theme` additionally gained a P_PARENT
+ancestor walk for dex-created children of themed parents.
+
+**Tests**: 3689+1 lib tests green (cnf_probe flake passes on rerun —
+leftover file state, unrelated).
