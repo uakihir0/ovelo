@@ -2558,7 +2558,7 @@ de.behla.daylight negative blank
 com.yinmik.waterquality negative blank
 fr.ibdjournal.app partial pin-lockscreen-renders digit-tap-no-fill input-lane
 dev.safi.largetext positive counted-553 full-e2e-type-display-verified
-es.aropero.regeventos partial date-correct empty-list
+es.aropero.regeventos counted-572
 de.uni_potsdam.hpi.openmensa negative network-spinner-never-completes
 io.davidar.fabularium negative game-file-dependent tabs-render-empty
 cz.vitskalicky.lepsirozvrh negative blank
