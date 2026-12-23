@@ -28303,6 +28303,17 @@ fn graphics_call(
                     }
                     Some(None)
                 }
+                // Drawable alpha is a visibility toggle for layered
+                // composites (ludo FieldView hides piece/marker layers
+                // with alpha 0). Persist it; the draw path skips
+                // fully-transparent layers (cont.10178 follow-up).
+                "setAlpha" => {
+                    pseudo_set(vm, h, u32::MAX - 975, V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(255)))));
+                    Some(None)
+                }
+                "getAlpha" => Some(Some(V::I32(
+                    pseudo_get(vm, h, u32::MAX - 975).map(i32v).unwrap_or(255),
+                ))),
                 "mutate" => Some(Some(V::Ref(h))),
                 "setColor" => {
                     let color = match args.get(1).copied().unwrap_or(V::I32(0)) {
@@ -28541,6 +28552,12 @@ fn graphics_call(
                         let V::Ref(lh) = layer else { continue };
                         if lh == 0 || lh == dh { continue; }
                         if matches!(pseudo_get(vm, lh, P_RIPPLE_MASK), Some(V::I32(1))) {
+                            continue;
+                        }
+                        // A fully-transparent layer paints nothing —
+                        // AOSP Drawable.draw is a no-op at alpha 0
+                        // (ludo field pieces are hidden exactly this way).
+                        if matches!(pseudo_get(vm, lh, u32::MAX - 975), Some(V::I32(0))) {
                             continue;
                         }
                         let lcls = crate::jdk::class_of(vm, layer);

@@ -5424,6 +5424,14 @@ fn image_pixels_at(
             if !seen.insert(h) {
                 return None;
             }
+            // A fully-transparent drawable paints nothing (AOSP
+            // Drawable.draw no-ops at alpha 0) — layered composites use
+            // alpha as a visibility toggle, so honor it in the flatten
+            // path or hidden layers paint anyway (ludo field pieces,
+            // cont.10179).
+            if matches!(pseudo_get(vm, h, u32::MAX - 975), Some(V::I32(0))) {
+                return None;
+            }
             if crate::hotflags().imgdbg2 && depth == 0 {
                 let cd = class_of(vm, V::Ref(h));
                 if cd.contains("VectorDrawable") {

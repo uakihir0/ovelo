@@ -72281,3 +72281,26 @@ diverges (should be mostly empty circles with colored corner pieces);
 (c) dice renders solid blue without pips after the fix (was correct
 before — possible interaction, unverified); (d) RecyclerView height
 still does not grow on insertion (cont.10177).
+
+## cont.10179 — Drawable.setAlpha as visibility toggle: ROOT-CAUSE FIXED
+
+ludo's FieldView is an AppCompatImageView whose image is a programmatic
+LayerDrawable of 3 layers (field background, piece glyph, move marker);
+the constructor and game logic toggle layer visibility exclusively
+through `Drawable.setAlpha(0|255)`. The host funnel listed setAlpha but
+the inner match had no arm — a silent no-op — so every layer painted at
+full opacity and every board cell showed a piece glyph.
+
+Fix: persist the alpha in a pseudo key (u32::MAX-975), skip alpha-0
+layers in the dex-draw layer forwarding, and return None for alpha-0
+drawables in image_pixels_at (the flatten/paint path). Both matter:
+ImageView content paints through image_pixels, not dex draw. After the
+fix the ludo board renders white empty track circles and solid colored
+squares instead of pieces everywhere, and the dice pips reappeared.
+AOSP-exact for the toggle case; intermediate alpha blending is still
+unimplemented (deferred — rare in practice). tests 3689 green.
+
+Remaining ludo fidelity defects (open): (a) colored areas all render
+BLUE instead of the four player colors — setColorFilter tint lane;
+(b) board overflows the right edge ~30px; (c) corner pieces render
+white instead of player colors; (d) RV insertion height (cont.10177).
