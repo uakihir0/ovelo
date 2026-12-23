@@ -33867,6 +33867,34 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
             if let Some(V::Ref(this)) = a.first().copied() {
                 pseudo_set(vm, this, P_IMAGE, a.get(1).copied().unwrap_or(V::Ref(0)));
             }
+            // The dex body is load-bearing, not replaceable: it writes the
+            // mIcon field AND runs updateTextButtonVisibility(), which
+            // nulls the title text whenever the icon shows icon-only. The
+            // pre-fix override swallowed the call whole, so the text never
+            // cleared, every action item measured text-wide (113px vs the
+            // icon-only ~48), and all but one action evicted into the
+            // overflow (simpleaccounting's missing show_chart icon,
+            // cont.10176). Record the host image first, then run the real
+            // implementation.
+            let ci = vm
+                .type_index_of("Landroidx/appcompat/view/menu/ActionMenuItemView;")
+                .unwrap_or(crate::GX_NONE);
+            if ci != crate::GX_NONE {
+                if let Ok(Some(midx)) = vm.find_method_on_chain_sig(
+                    ci,
+                    "setIcon",
+                    &["Landroid/graphics/drawable/Drawable;"],
+                ) {
+                    return match vm.invoke_no_host(midx, a.to_vec(), InvokeKind::Virtual) {
+                        Ok(_) => Ok(None),
+                        Err(E::Vm(e)) => Err(e),
+                        Err(E::Throw(t)) => {
+                            vm.host_throw = Some(t);
+                            Ok(None)
+                        }
+                    };
+                }
+            }
             Ok(None)
         })) as HostCall,
     );

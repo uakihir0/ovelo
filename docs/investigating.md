@@ -72194,3 +72194,30 @@ invoked on each (mtrace-verified, handles h1637/h1667/h1724).
 whether it has a body; if resolution truly succeeds on a skeleton,
 the systemic fix belongs in the resolution fallback (treat bodiless
 framework defs as unresolved).
+
+## cont.10176 RESOLVED (partial) — registered-host setIcon swallowed the dex body, inflating every action item
+
+**Root cause**: the `ActionMenuItemView.setIcon` registered host
+override recorded P_IMAGE and returned without running the dex body —
+but the dex body is load-bearing: it writes mIcon AND runs
+updateTextButtonVisibility(), which nulls the title text for icon-only
+items. Swallowed, the text never cleared, every action item measured
+text-wide (113px vs icon-only 40px) — measure inflation evicted
+action items into the overflow across appcompat toolbars.
+
+**Fix**: override records P_IMAGE then invoke_no_host-runs the real
+dex body (the DepthSortedSet.remove precedent). Verified: item text
+now empty, width 40px, contentDescription carries the title.
+
+**Residual**: only one action item still materializes in
+simpleaccounting though items are now narrow — the presenter's
+action-item count decision is a separate dex-side evaluation
+(flagActionItems measure-fit chain), open as the next sub-lane.
+Evidence for follow-up: ActionMenuView nc=3 (zero-width spinner + one
+item + overflow), oracle shows two action icons.
+
+**Lane lesson** (recurring class): registered host overrides are
+total replacements — any override of a method whose dex body has
+state side effects must invoke_no_host the body or reproduce every
+side effect. Audit candidates: every register_host on a widget
+mutator.

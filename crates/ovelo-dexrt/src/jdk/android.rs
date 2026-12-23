@@ -24851,12 +24851,16 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 .unwrap_or_default();
             Some(Some(arr(vm, "I", vals)))
         }
-        "getBoolean" | "getInteger" => Some(Some(V::I32(
-            resources_for_args(vm, args)
+        "getBoolean" | "getInteger" => {
+            let out = resources_for_args(vm, args)
                 .and_then(|r| r.entry_value(res_id()))
                 .map(|v| v.data as i32)
-                .unwrap_or(0),
-        ))),
+                .unwrap_or(0);
+            if crate::dbg_flag("OVELO_VISDBG") && name == "getBoolean" {
+                eprintln!("[booldbg] getBoolean id={:#x} -> {out}", res_id());
+            }
+            Some(Some(V::I32(out)))
+        }
         "getColor" => {
             let id = res_id();
             let color = resolve_pkg_color(vm, args, id).unwrap_or_else(|| resolve_color_id(vm, id));
