@@ -108,7 +108,7 @@ eu.ryuu.screeps account-dependent-login-form-renders
 info.schnatterer.nusic partial renders
 com.webmini.app webview-wrapper welcome-overlap
 de.k3b.android.calef COUNTED-488
-eu.imouto.hupl upload-service-dependent renders-list
+eu.imouto.hupl partial uploader-list-renders add-navigates-form-sparse
 com.github.siggel.coordinatejoker partial full-form-render view-tap-no-nav
 io.github.marietetbc.littlepainter broken-render
 agrigolo.chubbyclick counted-559
