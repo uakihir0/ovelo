@@ -1953,7 +1953,7 @@ org.moire.opensudoku	probed-evidence-marker-backfill
 org.moire.ultrasonic	probed-evidence-marker-backfill
 org.mosad.seil0.projectlaogai	probed-evidence-marker-backfill
 org.mosad.teapod	probed-evidence-marker-backfill
-org.mozilla.fennec_fdroid	probed-evidence-marker-backfill
+org.mozilla.fennec_fdroid no-window
 org.mult.daap	probed-evidence-marker-backfill
 org.musicbrainz.picard.barcodescanner	probed-evidence-marker-backfill
 org.noise_planet.noisecapture	probed-evidence-marker-backfill
@@ -1986,7 +1986,7 @@ org.rayg.streaktracker	probed-evidence-marker-backfill
 org.sasehash.burgerwp	probed-evidence-marker-backfill
 org.savapage.android.print	probed-evidence-marker-backfill
 org.schabi.jedentageinset	probed-evidence-marker-backfill
-org.schabi.newpipe	probed-evidence-marker-backfill
+org.schabi.newpipe counted-11
 org.schabi.newpipe.localserver	probed-evidence-marker-backfill
 org.schabi.nxbookmarks	probed-evidence-marker-backfill
 org.schabi.stethox	probed-evidence-marker-backfill
@@ -2349,7 +2349,7 @@ ru.natsuru.websdr partial tuner-ui-renders settings-tap-wrong-target
 org.gnosco.share2archivetoday negative no-window share-target-structural
 io.github.wandomium.viewcarousel negative library-demo-layout-broken
 com.julij.arsovreme positive counted-543 live-data-tab-verified
-com.stealthcotper.networktools partial renders
+com.stealthcotper.networktools partial renders-full-form ping-tap-no-nav input-lane
 info.altimeter.variometer negative no-window sensor-dependent
 com.streamplayer.app partial main-ui-renders stream-server-dep
 org.eehouse.android.xw4 partial game-list-renders epoch-date-bug tap-no-nav
@@ -2488,7 +2488,7 @@ studio.coldstream.artificial_koi structural native-engine-flutter
 xyz.deepdaikon.zoysii structural native-engine-flutter
 com.health.openscale partial overview-renders-correct-date compose-tap-dead
 com.gpl.rpg.AndorsTrail partial splash+menu-render-perfectly newgame-tap-no-effect reprobe-2026-12-23
-com.ichi2.anki partial mainscreen-renders collection-empty-state error-report-banner add-tap-no-effect reprobe-2026-12-23
+com.ichi2.anki partial mainscreen-renders-emptycollection add-tap-no-nav rsdroid-native-missing soloader-lane
 com.heykay.snapkeymap negative structural-shizuku-adb
 com.igisw.openmoneybox blank-minimal
 com.hatsyrei.maidnative blank-minimal
