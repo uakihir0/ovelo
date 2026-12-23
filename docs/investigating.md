@@ -71734,3 +71734,25 @@ now the TOP suspect: check scroll-flag lp materialization first —
 grep how layout_scrollFlags attrs resolve, compare with a known-good
 attr. Window state: everything pushed through b2c689c1a + this entry;
 tests 3689 green; count 586.
+
+## cont.10160 — SMOKING GUN: layout_scrollFlags TypedArray lookup MISSES
+
+Direct evidence in existing logs: `ta_lookup[0] attr_id=0x7f0301cf
+name=Some("layout_scrollFlags")` followed by `ta_miss layout_scrollFlags
+set=891 xml=false` — the attribute IS present in the set but the lookup
+fails to materialize it. This is the library-attribute resolution lane
+(same family as the ConstraintLayout LP lane cont.10088) hitting the
+material behavior's inputs. Causation note: missing scroll flags makes
+totalScrollRange SMALLER not larger, so it cannot alone explain AT_MOST
+-0 — but it proves the behavior's inputs ARE corrupted through lp/attr
+materialization, and other attrs in the same failing batch (layout_
+behavior itself? layout_anchor?) could produce exactly the observed
+collapse — e.g. if layout_behavior fails to materialize on the content
+view, the coordinator may measure it through a wrong path entirely.
+NEXT: trace the ta_miss — why does a present attr miss: (a) the attr id
+namespace mapping (library attrs use package-shifted ids — 0x7f03xxxx
+is the material library package); (b) the type/value decode for flag
+enums; (c) the index ordering in the styleable array. The ta_lookup/
+ta_miss logging already exists — find where ta_miss is emitted and why.
+This is a concrete, actionable runtime defect — no more interpreter
+spelunking needed until this is resolved.
