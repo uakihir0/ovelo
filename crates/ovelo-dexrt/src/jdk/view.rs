@@ -24070,7 +24070,14 @@ fn dispatch_touch_inner(
                     // clickable row beneath it. Click listeners, onClick
                     // attributes and explicit clickable state are the real
                     // activation signals.
-                    matches!(pseudo_get(vm, h, P_LISTENER), Some(V::Ref(l)) if l != 0)
+                    // A WebView is unconditionally strong: in AOSP its
+                    // onTouchEvent consumes every touch for the embedded
+                    // page, so a passive container wrapper (Capacitor's
+                    // CoordinatorLayout) must never outrank it — otherwise
+                    // the dex dispatch path swallows the tap before the
+                    // page-forwarding fallback can fire (subz lane).
+                    is_webview_desc(vm, &class_of(vm, V::Ref(h)))
+                        || matches!(pseudo_get(vm, h, P_LISTENER), Some(V::Ref(l)) if l != 0)
                         || attr_find(vm, h, "onClick").is_some()
                         || pseudo_get(vm, h, P_DIALOG_BUTTON_WHICH).is_some()
                         || pseudo_get(vm, h, P_MENU_ITEM_OBJ).is_some()
