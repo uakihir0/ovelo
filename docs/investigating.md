@@ -71360,3 +71360,25 @@ measures EVERY CoordinatorLayout+AppBarLayout scrolling-content app —
 this is the unified blank-content lane for material apps (wikipedia
 feed, shiftcal grid, simpleaccounting, countless others). Highest-
 value target in the project right now.
+
+## cont.10142 — behavior reads getTotalScrollRange; inputs to isolate
+
+MTRACE: the material behavior chain executes — AppBarLayout.onMeasure
+runs, getTotalScrollRange h773 is read both by AppBarLayout$BaseBehavior
+AND directly by `appbar/b.b` (the ScrollingViewBehavior) right where the
+AT_MOST-0 measurement happens. So the behavior has real inputs. The
+zero output means one of: (a) totalScrollRange is bogus-huge in ovelo
+(it sums appbar child heights — if children mismeasure, huge); (b) the
+parent height the behavior subtracts from is zero at measure time (pass
+ordering — CoordinatorLayout height not yet established, or it reads
+getHeight() instead of the spec size); (c) makeMeasureSpec host bit math
+wrong for negative sizes. NEXT probe: trace getMeasuredHeight/getHeight
+receivers in the behavior window, and CRUCIALLY compare against apksim
+— apksim runs the SAME material dex with correct inputs; if the behavior
+computation is pure dex, identical inputs must give identical outputs —
+so instrument which input diverges. AppBarLayout measured height is
+small (~56) so (a) requires mismeasured appbar children; check appbar
+child measurements first — cheapest. ALSO: h773's OWN measured height —
+if IT is full-height (the old bug family), subtraction yields ~0 — that
+would tie this lane directly back to the appbar sizing. Verify what
+height h773 measures in the same pass.
