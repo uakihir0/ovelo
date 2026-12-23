@@ -71052,3 +71052,25 @@ onTouchEvent execution on h1109 during the tap (mtrace filter
 FAB click fired with host-visible performClick logging, meaning the
 host path CAN drive it; the divergence point discriminates the lanes.
 Instrumentation committed: touchL-check now logs clickL alongside.
+
+## cont.10127 — click-dispatch divergence: hit-test and dex dispatch resolve DIFFERENT objects
+
+Mechanism read (view.rs 10667): host View.onTouchEvent fires onClick
+when action==1 AND touch_gesture_target (the DOWN target) is within
+the receiver — the listener lookup is pseudo P_LISTENER on the
+RECEIVER. Trace evidence on simpleaccounting: the hit-test resolves
+the tap to h1109 (the FAB with clickL=Some), but the dex-dispatched
+onTouchEvent runs on h1108 — a DIFFERENT FloatingActionButton object
+(FAB.onTouchEvent h1108 traced, twice for down/up, delegating to
+material internal h helper). Zero performClick anywhere. Shape of the
+defect: two FAB object identities exist — one visible to the host
+hit-test (h1109, carries the listener mirror) and one inside the dex
+hierarchy receiving dex dispatch (h1108, no listener mirror or no
+listener). The dex dispatch chain routes events by the dex-side
+hierarchy/bounds; the host hit-test walks its own representation —
+when they diverge (duplicate/mirror views), clicks die silently.
+Matches the long-observed double-drawn FAB artifacts (debitum cont.
+10108): duplicated FAB instances. Next: enumerate h1108/h1109 — class,
+parent chain, who minted each (creation trace), and whether h1109 is
+host-minted debris vs h1108 the dex-real FAB. This is possibly THE
+interaction lane behind many inert buttons.
