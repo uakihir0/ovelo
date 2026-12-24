@@ -73083,3 +73083,22 @@ editor rendering with correct toolbar title post-fix.
 - sweep infrastructure rebuilt with correct methodology (stderr capture,
   timeout = boot+script+margin); untested pool 1428 after proper
   name-based exclusion of counted apps.
+
+## cont.10222 — acrylic toolbar-invisibility evidence
+
+The toolbar tree is COMPLETE and correctly framed: widget Toolbar
+0,0,360,56 with title "Acrylic Paint" (12,5,120,29), EIGHT icon action
+buttons (h162-h181, 12..316,6,50) plus overflow ⋮ — action-item
+materialization works. Yet nothing in the toolbar region paints: no
+background, no title text, no icons, not even the text-based ⋮ that
+renders fine in alarmclock (same widget Toolbar class, same dump
+shape). Discriminators eliminated: z-order (canvas starts at y56, no
+overlap), visibility flags (all vis=0), measurement (frames nonzero).
+This is a whole-toolbar paint skip, not an icon lane. Hypotheses for
+next window: (a) the app draws the action bar with a custom themed
+background drawable whose draw crashes/skips and takes the bar's
+content with it (draw-order abort), (b) text/icon colors resolve to
+transparent via the same broken theme attr chain, (c) canvas
+invalidation ordering means the bar is drawn then overdrawn by the
+white content root. Probe: render-instrument the toolbar subtree draw
+calls (which draw ops execute for h66/h159/h184).
