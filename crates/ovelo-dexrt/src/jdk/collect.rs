@@ -3598,6 +3598,40 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             || rdesc.contains("EmptySet;")
             || rdesc.contains("Unmodifiable");
         if structural && (rdesc == "Ljava/util/Arrays$ArrayList;" || fully_immutable) {
+            // OpenJDK does not treat every inherited structural call as an
+            // unconditional throw: on an EMPTY backing the operation never
+            // reaches the mutating iterator/remove path and is a no-op.
+            // jsoup depends on this exact edge — leaf Elements start with
+            // Collections.EMPTY_LIST and text() clears it before replacing
+            // it with a mutable NodeList. Unmodifiable wrappers are the
+            // exception: they override these methods and throw eagerly.
+            let empty_inherited_noop = rdesc == "Ljava/util/Arrays$ArrayList;"
+                || rdesc.contains("EmptyList;")
+                || rdesc.contains("EmptySet;");
+            if empty_inherited_noop && list_len(vm, h) == Some(0) {
+                match name {
+                    "clear" => return Ok(Some(None)),
+                    "removeAll" | "retainAll" | "removeIf" => {
+                        return Ok(Some(Some(V::I32(0))))
+                    }
+                    "remove" if params(sig).first() != Some(&"I") => {
+                        return Ok(Some(Some(V::I32(0))))
+                    }
+                    "removeObject" => return Ok(Some(Some(V::I32(0)))),
+                    "addAll"
+                        if args
+                            .get(if params(sig).len() == 2 { 2 } else { 1 })
+                            .and_then(|v| match v {
+                                V::Ref(sh) => list_len(vm, *sh),
+                                _ => None,
+                            })
+                            == Some(0) =>
+                    {
+                        return Ok(Some(Some(V::I32(0))))
+                    }
+                    _ => {}
+                }
+            }
             return Err(vm.throw_builtin(
                 "Ljava/lang/UnsupportedOperationException;",
                 "fixed-size or immutable collection",
@@ -24197,6 +24231,41 @@ mod arrays_aslist_probe_tests {
         };
         let add = crate::jdk::call(&mut vm, "Ljava/util/Collections$EmptyList;", "add", "(Ljava/lang/Object;)Z", &[l, V::I32(1)]);
         assert!(add.is_err(), "emptyList mutation must throw UOE");
+    }
+
+    /// OpenJDK's empty immutable/fixed lists inherit AbstractList.clear,
+    /// which performs no iterator removal when size is zero. jsoup relies
+    /// on that edge: Element.text() unconditionally clears a child list
+    /// that is still Collections.EMPTY_LIST for leaf elements, then
+    /// replaces it with a mutable NodeList. Throwing here leaves episode
+    /// shownotes stuck behind their loading spinner.
+    #[test]
+    fn empty_fixed_lists_clear_is_a_no_op() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let empty = crate::jdk::call(&mut vm, "Ljava/util/Collections;", "emptyList", "", &[])
+            .ok().flatten().flatten().expect("emptyList result");
+        let clear = crate::jdk::call(&mut vm, "Ljava/util/Collections$EmptyList;", "clear", "", &[empty]);
+        assert!(clear.is_ok(), "emptyList.clear() is a no-op on the empty list");
+
+        let arr = vm.alloc_array("Ljava/lang/Object;", vec![]);
+        let aslist = crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "asList", "", &[arr])
+            .ok().flatten().flatten().expect("asList result");
+        let clear = crate::jdk::call(&mut vm, "Ljava/util/Arrays$ArrayList;", "clear", "", &[aslist]);
+        assert!(clear.is_ok(), "empty Arrays.asList().clear() is a no-op");
+
+        let singleton = crate::jdk::call(&mut vm, "Ljava/util/Collections;", "singletonList", "", &[V::I32(1)])
+            .ok().flatten().flatten().expect("singletonList result");
+        let clear = crate::jdk::call(&mut vm, "Ljava/util/Collections$SingletonList;", "clear", "", &[singleton]);
+        assert!(clear.is_err(), "clearing a non-empty immutable list still throws");
     }
 }
 
