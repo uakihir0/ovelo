@@ -3013,7 +3013,19 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let mut tapview_down_coords: std::collections::HashMap<i32, (i32, i32)> =
         std::collections::HashMap::new();
     if let Some(path) = std::env::var_os("OVELO_INPUT_SCRIPT") {
-        if let Ok(body) = std::fs::read_to_string(&path) {
+        let script_body = std::fs::read_to_string(&path);
+        if script_body.is_err() {
+            // A missing/unreadable script silently injects NOTHING and the
+            // resulting dead-probe evidence is indistinguishable from a
+            // runtime input wedge — entire investigation threads have been
+            // lost to a stale /tmp path (cont.10228). Scream about it.
+            eprintln!(
+                "[input-script] WARNING: cannot read {:?}: {} — no events will fire",
+                path,
+                script_body.as_ref().unwrap_err()
+            );
+        }
+        if let Ok(body) = script_body {
             // (at_ms, kind, a, b, c, d): kind 0=touch, 1=key
             let mut t: u128 = 0;
             let keycode_of = |c: char| -> (i32, i32) {

@@ -73261,3 +73261,31 @@ HIIT (com.atr.hiit, yellow 585) deep verification with apksim oracle:
 HIIT stays yellow pending the circular-ProgressBar lane; the row now
 carries exact reproduction (tap START -> tap timer-screen START ->
 watch arc region).
+
+## cont.10228 — BlocksTV 🟢591 (D-pad TV games open); missing-script probe trap eliminated
+
+BlocksTV counted as 591. Evidence chain: menu -> DPAD_CENTER(23) ->
+STARTING LEVEL dialog -> DPAD_CENTER -> gameplay with gravity ticks,
+piece movement, lock-in, next-spawn. The decisive oracle finding:
+touch taps on PLAY do nothing in apksim EITHER — the game is a
+D-pad-driven TV title, so ovelo's identical touch-inert menu is
+oracle-faithful and keycode-23 delivery is the correct input channel.
+Earlier sessions' neon-menu screenshots sat in the repo uncounted
+precisely because nobody tried D-pad keys. Lesson for game
+verification: when touch fails on a custom-canvas game, try
+key 19/20/21/22/23 (dpad up/down/left/right/center) before judging.
+
+PROBE INFRA — the missing-script trap (third memory-worthy lesson):
+all morning's "boot stall resurgence" evidence (zero stderr, no shots,
+process alive in mach_msg wait) was caused by /tmp/blk.txt NOT
+EXISTING — fs::read_to_string fails and the `if let Ok` silently
+injects nothing. The windows were open and rendering the whole time
+(screencapture proof). Runtime now screams
+`[input-script] WARNING: cannot read ...` to stderr when the script
+file is unreadable (this commit). Protocol addition: `cat` the script
+file before every probe; an empty stderr is now ALWAYS a script-load
+failure signature, never a wedge. The cont.10217 boot-stall lane is
+further weakened — no genuine wedge reproduced today.
+
+Oracle/apksim note: `key dpad_center` (not `key 23` — numeric unknown)
+is the drive.py syntax; ovelo input script takes numeric keycodes.
