@@ -73619,3 +73619,10 @@ taswast の月ナビ矢印は `drawableLeft=@0x1080022 / drawableRight=@0x108002
 
 ### 方法論メモ: tap 座標
 dumpview の frame は親相対 — ツリー上位の offset を累積しないと絶対座標にならない。appbar 内ボタンは特に注意(toolbar h56 内にネスト)
+
+## cont.10245 — grocerymanager: ADD ダイアログは開くがレイアウト崩壊(dialog 共有レーン证据)
+
+- ADD ボタンの絶対座標(38,66)でタップ → ダイアログ開く: 「Item name」「Expiry date」「Whereabouts」「Save Item」「Cancel」が view ツリーに出現 — クリック連鎖は正常
+- しかし視覚的に崩壊: 全要素が (0,56) 付近に重なって配置される(添付級の证据 /tmp/gm-add2.png) — **debitum と同じ dialog layout レーン(DevinKicker レーン4)の追加证据**。ダイアログウィンドウの測量/配置が width/position を正しく解決していない
+- 方法論確立: dumpview 親相対フレームの絶対座標変換 python スクリプト(indent スタック累積) — 今後全プローブで使える
+- 次回: dialog 測量レーンの調査(debitum/grocerymanager 共通再現)。ダイアログはアプリ全体の追加/編集フローを支えるので波及大
