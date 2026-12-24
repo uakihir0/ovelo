@@ -9478,7 +9478,8 @@ pub(crate) fn call(
             let n = children(vm, this).len();
             if crate::hotflags().viewdbg {
                 let d = class_of(vm, V::Ref(this));
-                eprintln!("[viewdbg] getChildCount {d} h{this} -> {n}");
+                let caller = vm.stack.last().map(|m| vm.describe_method(*m).to_string()).unwrap_or_else(|| "host".into());
+                eprintln!("[viewdbg] getChildCount {d} h{this} -> {n} <- {caller}");
             }
             Some(Some(V::I32(n as i32)))
         }
