@@ -3007,6 +3007,14 @@ pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
             marked = true;
         }
         vm.measure_memo.retain(|(v, _, _), _| *v != cur);
+        // A dex-side requestLayout is explicit notice that the hierarchy
+        // changed — the zero-scan stagnation budget (cont.9854) exists to
+        // stop churn on content that will never measure, but an explicit
+        // request means fresh content arrived (post-interaction form
+        // population, grocerymanager cont.10288): reset the budget so the
+        // scan re-drives measurement even after boot-time stagnation
+        // exhausted it.
+        pseudo_set(vm, cur, P_ZERO_REDRIVES, V::I32(0));
         pseudo_set(vm, cur, P_LAYOUT_REQ, V::I32(1));
         pseudo_set(vm, cur, P_MEAS_WSPEC, V::I32(i32::MIN));
         pseudo_set(vm, cur, P_MEAS_HSPEC, V::I32(i32::MIN));
