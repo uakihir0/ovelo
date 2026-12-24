@@ -73540,3 +73540,21 @@ expreval の連鎖全体が解明: `setOutputWriter(writer, true)` → `new Prin
 - しかし描画ゼロ — 出力領域のピクセル走査で色は背景 (48,48,48) 一色のみ、テキスト色問題ではなく描画自体が走っていない
 - 仮説: frame bottom=916 が window(780) を超えるオーバーシュート + ScrollView 内孫ビューのコンポジット経路(bridge scroll container レーン #157 系)でカリング/クリップされている可能性。マルチライン描画自体は他アプリで動作確認済みなので ScrollView 内配置が本命
 - 次回: ScrollView 内の子孫 compositing のクリップ計算を frame オーバーシュートと絡めて検証
+
+## cont.10240 — LinearLayout heightUsed AOSP セマンティクス根治 (c54c607e8) — match_parent 子の残スペース収束
+
+### 根治
+AOSP 実ソース(android.googlesource.com master)で検証: measureVertical/Horizontal は `usedHeight = totalWeight == 0 ? mTotalLength : 0` — ウェイト出現までは消費済み兄弟スペースを子の spec から差し引く。cont.10140/10141 は「measureChildBeforeLayout は used=0 を渡す」という誤った前提で常時 0,0 を渡すよう修正していた — 結果、match_parent の子は常に親全体-panding で測られ兄弟の上に膨張。expreval の出力 TextView(gravity=BOTTOM, layout_height=-1)が 748px(=780-32)に膨らみ bottom=916 でウィンドウ外に出て、下端アンカーのターミナル出力が全て画面外に描画されていた。AOSP 順序の復元で 596px に収束し出力が描画。ウェイト有りレイアウトは同 AOSP 条件で非減算を維持(squeeze 退行は元々ウェイト混入レイアウトでは発生しないはず — 当時の ZEROH 退行の真因は別にある可能性、要再検証)。
+
+### 検証
+- expreval: frame bottom 916→764、評価出力が下端に描画(オラクル一致、スパン色のみ残)
+- 退行サンプル: countaway(ボトムボタン正常)・minesweeper(メニュー完全)・kanaquiz・archerystats(キーパッド改善)・tempusromanum(入力行圧縮解消)・frenchcalendar — 構造退行ゼロ、複数改善
+- テスト3693件全緑
+
+### expreval 残(カウント未達)
+- スパン色: flush() の ForegroundColorSpan(エコー黄/結果緑)がレンダリングに反映されない — ホストは単色描画。スパン抽出→セグメント描画のレーン
+- EditText 下線形状・アクセントカラー(共有レーン)
+
+### 方法論メモ
+- OVELO_POSDBG が draw 座標を直接出す — 「テキストは描画されているが y=817 で画面外」が一目で確定し、測量問題と描画問題の切り分けが即座になった
+- oracle post-interaction capture(apksim type/tap 駆動)が正しい挙動の決定的证据になる — measureVertical の AOSP 議論を実ソース+オラクル双方で裏付けた
