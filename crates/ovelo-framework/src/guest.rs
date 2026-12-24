@@ -2998,10 +2998,6 @@ impl GuestUi {
             if s.w <= 0 || s.h <= 0 {
                 continue;
             }
-            let dex_zero = vm
-                .dex_view_frame(h)
-                .map(|f| f.2 - f.0 <= 0 || f.3 - f.1 <= 0)
-                .unwrap_or(true);
             // A nonzero frame is only authoritative when the dex layout
             // pass owns it. Host-published frames are provisional — the
             // first host measure often predates text/content sync (rpn's
@@ -3948,6 +3944,7 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         scroll: bool,
         legacy_chrome: bool,
     }
+    #[allow(clippy::too_many_arguments)]
     fn walk(
         vm: &mut Vm,
         h: u32,

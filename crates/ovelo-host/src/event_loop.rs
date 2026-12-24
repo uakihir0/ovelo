@@ -187,6 +187,7 @@ impl HostWindow {
         self.shot_q.push(path);
     }
 
+    /// Mutable presenter access for tests and host drivers.
     pub fn presenter(&mut self) -> &mut Presenter {
         &mut self.presenter
     }
@@ -537,7 +538,12 @@ impl HostWindow {
 /// compare against oracle ground truth without window-chrome noise.
 fn write_shot_png(path: &std::path::Path, premul: &[u8], w: u32, h: u32) {
     let mut rgba = vec![0u8; premul.len()];
-    for (d, s) in rgba.chunks_exact_mut(4).zip(premul.chunks_exact(4)) {
+    for (d, s) in rgba
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(premul.as_chunks::<4>().0.iter())
+    {
         let (a, div) = (s[3] as u32, s[3] as u32);
         if a == 0 || a == 255 {
             d.copy_from_slice(s);

@@ -7780,15 +7780,15 @@ impl Vm {
             class_idx: self.canon(ty),
             fields: hashbrown::HashMap::new(),
         });
-        if std::env::var_os("OVELO_LPDBG").is_some() {
-            if class_desc.ends_with("LayoutParams;") || class_desc.contains("LayoutParams") {
-                let caller = self
-                    .stack
-                    .last()
-                    .map(|m| self.describe_method(*m).to_string())
-                    .unwrap_or_else(|| "host".into());
-                eprintln!("[lpdbg] alloc h{h} {class_desc} <- {caller}");
-            }
+        if std::env::var_os("OVELO_LPDBG").is_some()
+            && (class_desc.ends_with("LayoutParams;") || class_desc.contains("LayoutParams"))
+        {
+            let caller = self
+                .stack
+                .last()
+                .map(|m| self.describe_method(*m).to_string())
+                .unwrap_or_else(|| "host".into());
+            eprintln!("[lpdbg] alloc h{h} {class_desc} <- {caller}");
         }
         self.mark_view_alloc(h, ty);
         // A real guest Application subclass IS the app object —
@@ -22762,7 +22762,7 @@ impl Vm {
                     static TFRAMES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
                     static TNEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(50_000) };
                     static TNAMES: std::cell::RefCell<std::collections::HashMap<GIdx, String>> = std::cell::RefCell::new(std::collections::HashMap::new());
-                    static TLAST: std::cell::RefCell<Option<std::time::Instant>> = std::cell::RefCell::new(None);
+                    static TLAST: std::cell::RefCell<Option<std::time::Instant>> = const { std::cell::RefCell::new(None) };
                 }
                 let midx = self.midx;
                 let dump = TNS.with(|m| {

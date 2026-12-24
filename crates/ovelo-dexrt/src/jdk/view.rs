@@ -3299,7 +3299,8 @@ fn frame_set_write(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool 
         if std::env::var_os("OVELO_FRAMEBT").is_some() {
             use std::sync::Mutex;
             use std::collections::HashMap;
-            static HIST: Mutex<Option<HashMap<u32, ((i32,i32,i32,i32),(i32,i32,i32,i32), u64)>>> = Mutex::new(None);
+            type FrameHist = HashMap<u32, ((i32, i32, i32, i32), (i32, i32, i32, i32), u64)>;
+            static HIST: Mutex<Option<FrameHist>> = Mutex::new(None);
             let now = (l, t, r, b);
             let mut g = HIST.lock().unwrap();
             let m = g.get_or_insert_with(HashMap::new);
@@ -3467,7 +3468,10 @@ pub(crate) fn web_click_text(vm: &mut Vm, needle: &str) -> bool {
     if wvs.is_empty() {
         return false;
     }
-    let needle_lc = needle.to_ascii_lowercase().replace('\'', "").replace('\n', " ").replace('\r', " ");
+    let needle_lc = needle
+        .to_ascii_lowercase()
+        .replace('\'', "")
+        .replace(['\n', '\r'], " ");
     let mut js = String::from("javascript-eval:(function(){var needle='");
     js.push_str(&needle_lc);
     js.push_str("';var sel='a,button,[role=button],input,li,span,div,h1,h2,h3,h4,p,ion-button,ion-item,ion-label,ion-tab-button,ion-icon';function walk(root,out){var els=root.querySelectorAll('*');for(var i=0;i<els.length;i++){var e=els[i];if(e.matches&&e.matches(sel))out.push(e);if(e.shadowRoot)walk(e.shadowRoot,out)}}var all=[];walk(document,all);var best=null;var bestlen=1e9;for(var i=0;i<all.length;i++){var el=all[i];var t=(el.innerText||el.textContent||'').trim().toLowerCase();if(t&&t.indexOf(needle)>=0){var r=el.getBoundingClientRect();if(r.width>0&&r.height>0&&t.length<bestlen){bestlen=t.length;best=el}}}if(best){best.scrollIntoView();var r=best.getBoundingClientRect();var cx=r.left+r.width/2,cy=r.top+r.height/2;var tgt=document.elementFromPoint(cx,cy)||best;function pe(t){try{tgt.dispatchEvent(new PointerEvent(t,{clientX:cx,clientY:cy,bubbles:true,composed:true,pointerType:'touch'}))}catch(e){}}function me(t){tgt.dispatchEvent(new MouseEvent(t,{clientX:cx,clientY:cy,bubbles:true,composed:true}))}function te(t){try{var tt=new Touch({identifier:1,target:tgt,clientX:cx,clientY:cy});tgt.dispatchEvent(new TouchEvent(t,{touches:t=='touchend'?[]:[tt],targetTouches:t=='touchend'?[]:[tt],changedTouches:[tt],bubbles:true,cancelable:true,composed:true}))}catch(e){}}te('touchstart');pe('pointerdown');me('mousedown');te('touchend');pe('pointerup');me('mouseup');tgt.click()}void 0})()");
@@ -17627,13 +17631,13 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
                     break;
                 }
                 if let Some(overlays) = vm.context_apply_layers.get(&c) {
-                    if let Some(t) = overlays.iter().rev().next() {
+                    if let Some(t) = overlays.iter().next_back() {
                         found = Some(*t);
                         break;
                     }
                 }
                 if let Some(layers) = vm.activity_theme_layers.get(&c) {
-                    if let Some(t) = layers.iter().rev().next() {
+                    if let Some(t) = layers.iter().next_back() {
                         found = Some(*t);
                         break;
                     }
@@ -18623,10 +18627,7 @@ fn linear_vertical(vm: &Vm, this: u32) -> bool {
     // desc.contains("TableLayout") misses subclasses and the container is
     // laid out horizontally: rows cascade sideways off-screen with zero
     // height (cont.10136).
-    if vm.extends_named(&desc, "TableLayout") || desc.contains("TableLayout") {
-        return true;
-    }
-    false
+    vm.extends_named(&desc, "TableLayout") || desc.contains("TableLayout")
 }
 
 /// `getMinimum*`/`getSuggestedMinimum*`: explicit `setMinimum*` wins,
@@ -20950,13 +20951,6 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // total only for vertical stacking — a horizontal LinearLayout
         // accumulates `widthUsed` instead, and FrameLayout children
         // each get the full height.
-        let (w_used, h_used) = if linear_v {
-            (0, chh)
-        } else if linear_h {
-            (cw, 0)
-        } else {
-            (0, 0)
-        };
         // AOSP LinearLayout measures children via measureChildBeforeLayout,
         // which passes widthUsed/heightUsed = 0 — consumed sibling space is
         // tracked only in mTotalLength for the parent's own size, never
@@ -25246,7 +25240,7 @@ fn dispatch_touch_inner(
         // claim the gesture — no focus, no input connection, keys lost.
         // AOSP editable text views are clickable: consume the gesture and
         // take focus on ACTION_DOWN.
-        if {
+        let editable_text = {
             let vc = class_of(vm, V::Ref(v));
             // Substring matching misses EditText subclasses whose simple
             // names lack the suffix verbatim — MaterialAutoCompleteTextView
@@ -25254,7 +25248,8 @@ fn dispatch_touch_inner(
             // AutoCompleteTextView without ever containing it, so the
             // field never claimed the gesture: no focus, keys lost.
             vc.contains("EditText") || vm.extends_named(&vc, "EditText")
-        } {
+        };
+        if editable_text {
             // A NumberPicker ancestor intercepts wheel gestures ahead of
             // its internal input field (AOSP onInterceptTouchEvent) —
             // the field's greedy claim must yield or the picker is dead.
@@ -25642,7 +25637,7 @@ fn dispatch_touch_inner(
             if up {
                 js.push_str("tgt=window.__oveloTgt||tgt;touch('touchend');tgt.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,bubbles:true,composed:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mouseup',{clientX:x,clientY:y,bubbles:true,composed:true}));tgt.dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true,composed:true}));try{var inp=tgt.closest?tgt.closest('input,textarea,[contenteditable]'):null;if(inp&&inp.focus)inp.focus()}catch(_){}window.__oveloTgt=null;");
             }
-            js.push_str("}");
+            js.push('}');
             if dbg {
                 eprintln!("[touchdbg] h{target} webview tap forward rel={rx},{ry}");
             }
@@ -27523,7 +27518,7 @@ fn dispatch_key_inner(
             return Ok(true);
         }
     }
-    if vm.cur_activity != 0
+    Ok(vm.cur_activity != 0
         && vm
             .call_virtual_sig(
                 vm.cur_activity,
@@ -27532,11 +27527,7 @@ fn dispatch_key_inner(
                 &[V::Ref(evt)],
             )?
             .map(|v| i32v(v) != 0)
-            .unwrap_or(false)
-    {
-        return Ok(true);
-    }
-    Ok(false)
+            .unwrap_or(false))
 }
 
 /// Queue the DOM KeyboardEvent synthesis for one webview handle.
@@ -28588,14 +28579,21 @@ fn is_progress_bar_desc(vm: &Vm, desc: &str) -> bool {
 /// host leaf which re-renders the arc per frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RingSpec {
+    /// Current progress value, clamped to `max` by the host renderer.
     pub progress: i32,
+    /// Maximum progress represented by a full ring sweep.
     pub max: i32,
     /// Solid color of the ring shape, argb.
     pub color: u32,
+    /// Inner radius as a fraction of the outer radius, when XML used a ratio.
     pub inner_ratio: Option<f32>,
+    /// Inner radius in pixels, when XML used an absolute dimension.
     pub inner_px: Option<f32>,
+    /// Ring thickness as a fraction of the outer radius, when XML used a ratio.
     pub thickness_ratio: Option<f32>,
+    /// Ring thickness in pixels, when XML used an absolute dimension.
     pub thickness_px: Option<f32>,
+    /// Whether the drawable's level selects the partial sweep angle.
     pub use_level: bool,
 }
 
@@ -32868,9 +32866,7 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         // Wrap-content windows measure against the FULL window — the
         // content decides how much it occupies (bottom sheets span the
         // width by design). MATCH_PARENT dimensions fill outright.
-        let mw = if declared_w == -1 { ww } else { ww };
-        let mh = if declared_h == -1 { wh } else { wh };
-        (mw, mh)
+        (ww, wh)
     } else {
         (
             (ww * 4 / 5).clamp(240, 680).min(ww),

@@ -3014,7 +3014,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         std::collections::HashMap::new();
     if let Some(path) = std::env::var_os("OVELO_INPUT_SCRIPT") {
         let script_body = std::fs::read_to_string(&path);
-        if script_body.is_err() {
+        if let Err(err) = &script_body {
             // A missing/unreadable script silently injects NOTHING and the
             // resulting dead-probe evidence is indistinguishable from a
             // runtime input wedge — entire investigation threads have been
@@ -3022,7 +3022,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
             eprintln!(
                 "[input-script] WARNING: cannot read {:?}: {} — no events will fire",
                 path,
-                script_body.as_ref().unwrap_err()
+                err
             );
         }
         if let Ok(body) = script_body {

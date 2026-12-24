@@ -9953,34 +9953,22 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             if arr == 0 || len <= 0 {
                 return Ok(Some(Some(V::I32(0))));
             }
-            let mut n = 0i64;
-            let mut first_eof = false;
-            while n < len {
-                let c = read_unit(vm);
-                if c < 0 {
-                    if n == 0 {
-                        first_eof = true;
-                    }
-                    break;
-                }
-                if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
-                    let idx = (off + n) as usize;
-                    if idx < data.len() {
-                        data[idx] = V::I32(c as i32);
-                    }
-                }
-                n += 1;
-                // A single unit per call is enough for correctness; the
-                // blocking contract only requires nonzero progress. More
-                // importantly we must not block for additional units once
-                // one is available — the peer may hold the connection
-                // open mid-line.
-                break;
-            }
-            if first_eof {
+            // A single unit per call is enough for correctness; the
+            // blocking contract only requires nonzero progress. More
+            // importantly we must not block for additional units once
+            // one is available — the peer may hold the connection open
+            // mid-line.
+            let c = read_unit(vm);
+            if c < 0 {
                 return Ok(Some(Some(V::I32(-1))));
             }
-            return Ok(Some(Some(V::I32(n.max(1) as i32))));
+            if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(arr) {
+                let idx = off as usize;
+                if idx < data.len() {
+                    data[idx] = V::I32(c as i32);
+                }
+            }
+            return Ok(Some(Some(V::I32(1))));
         }
     }
     if matches!(
@@ -37349,7 +37337,6 @@ fn socket_factory_call(
                                     // reads run on workers through the
                                     // paced loop, which a blocking
                                     // transport would hard-freeze.
-                                    let mut stream = stream;
                                     let _ = stream.sock.set_nonblocking(true);
                                     let mut st = shared.borrow_mut();
                                     st.is_tls = true;
