@@ -73741,3 +73741,9 @@ obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Lay
 ### 残余の最有力仮説
 - setChildrenConstraints 内で子 LP の型/フィールド読み出しが失敗(check-cast 経路 or iget がインタプリタで -1 を読む)、またはループ自体が少数の子で打ち切られる
 - 次回: mtrace=setChildrenConstraints で内部フレーム詳細 + LP フィールド値の直接観測(validate 内の iget 結果を MTRACEDUMP で)
+
+## cont.10256 — setChildrenConstraints bytecode 構造メモ
+
+- 509 insns/1013 units の巨大メソッド: edit-mode ループ(getResourceName/setDesignInformation)→ reset ループ(getViewWidget+widget.reset)→ mDirtyHierarchy ゲート(iget+if-eq at 92)→ 制約適用本体
+- 次回の決定打: **LayoutParams コンストラクタの iput フィールド index と setChildrenConstraints の iget フィールド index を raw hex で照合** — interpreter のフィールド解決欠陥なら index 不一致で確定、一致なら値が書けていない。両メソッドの raw を並べるだけで分かる(methdump raw 行の比較)
+- 補助仮説: getViewWidget 15回は reset ループの回数として少なすぎる(8子×複数 measure パスで数十〜数百のはず)— ループが早期打ち切り or widget map が空で reset 本体に入っていない可能性。widget map(getViewWidget は map.get)に子が登録されるのは onViewAdded 経路 — addView 時の interceptor 連鎖も要確認
