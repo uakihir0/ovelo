@@ -72707,3 +72707,24 @@ divergence inside Activity subclass methods that call through to
 overloaded setText/append variants. Next probe: MTRACE setText during
 the button9 window; if setText IS called with "9", the lane is
 view-text pseudo-state publication; if not, it's dex-internal.
+
+## cont.10202 — archerystats RESOLVED-input; real blocker: dialog POSITIVE button missing (vis=8)
+
+The full flow clarified: keypad methods always fired correctly; the
+session was never started because the "Start New Session?" dialog's
+YES button does not exist in ovelo's rendering. Dumpview evidence:
+ButtonBarLayout holds BUTTON_NEGATIVE (0x102001a, "No") visible at
+frame=188,4,276,52 but BOTH the positive (0x1020019) and neutral
+(0x102001b) buttons are vis=8 frame=0,0,0,0 with EMPTY text. Real
+flow needs YES → session starts → cells accept digits (closeSession →
+resetTextViews observed in traces confirms the cycle logic runs).
+Root-cause lane: appcompat AlertController positive-button setup —
+either the positive text never materializes (empty text → setupButtons
+hides it) or the visibility bit is mis-set. This dialog pattern is in
+countless apps — but NOTE many counted apps show working dialogs, so
+the divergence is conditional: candidates are (a) which setPositiveButton
+overload the app uses (resource id vs CharSequence), (b) message-type
+resolution timing, (c) Dex format string resolution for the button
+label. Next: MTRACE setPositiveButton / AlertController setupButtons
+during this dialog's construction and inspect what text value the
+positive button receives.
