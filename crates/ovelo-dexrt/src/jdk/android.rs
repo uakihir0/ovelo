@@ -25987,7 +25987,23 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         // and died in Resources.NotFoundException,
                         // cont.5490). Colors/integers are raw data, not ids.
                         if name == "getResourceId" {
-                            V::I32(i64v(def) as i32)
+                            // Zero is the exception: a reference whose data
+                            // is 0 — ConstraintLayout's `parent` anchor —
+                            // loses its TYPE_REFERENCE tag in the
+                            // AttributeSet value chain and lands here as a
+                            // bare integer. AOSP reads the reference type
+                            // and answers 0 (PARENT_ID), not the default;
+                            // returning def (-1) severed every parent
+                            // anchor in the solver graph and collapsed
+                            // constrained children onto the origin
+                            // (grocerymanager add-item form, cont.10255).
+                            // A genuine integer 0 is equally meaningless
+                            // as a resource id — both readings agree on 0.
+                            if i64v(v) == 0 {
+                                V::I32(0)
+                            } else {
+                                V::I32(i64v(def) as i32)
+                            }
                         } else {
                             V::I32(i64v(v) as i32)
                         }

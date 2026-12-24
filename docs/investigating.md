@@ -73732,3 +73732,12 @@ obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Lay
 1. obtainStyledAttributes/typed_array の id→名前解決コードを読み、res-auto 属性 id の解決経路を確認(xml.rs:180 付近に namespace 処理あり)
 2. 必要なら attrset_of の Map キーに namespace 情報が欠落しているか、検索側が local name だけで引けているかを照合
 3. 修復後: grocerymanager フォーム配置 + archerystats セル配置で検証 — 成功すれば複数アプリ同時改善
+
+## cont.10255 — getResourceId ゼロ参照修正(コミット) + ConstraintLayout 残余断点
+
+### 確定したこと
+- **仮説連鎖の総括**: (1) 属性は完全に解決される(ta_hit-map で sibling id・bias float 確認)、(2) dex onLayout 自身が layout(0,0,w,h) を呼ぶ(ホスト無罪)、(3) `ConstraintAnchor.connect` が immediateConnect 経由 3 回のみ — **setChildrenConstraints の制約接続が発火していない**、(4) getViewWidget が 8 子 × 複数パスに対し 15 回と異常に少ない
+- 修正[今回]: `getResourceId` の非参照アームで値 0 を def(-1) に潰していた問題 — AOSP では reference 型の data 0(parent)は 0 を返す。コミットしたが **connect 発火は変わらず** — コンストラクタは getInt も多用(23 vs 14)で、getInt 経路は元々 raw 値を返していたため。この修正は AOSP 正確性として正しいが単独では不十分
+### 残余の最有力仮説
+- setChildrenConstraints 内で子 LP の型/フィールド読み出しが失敗(check-cast 経路 or iget がインタプリタで -1 を読む)、またはループ自体が少数の子で打ち切られる
+- 次回: mtrace=setChildrenConstraints で内部フレーム詳細 + LP フィールド値の直接観測(validate 内の iget 結果を MTRACEDUMP で)
