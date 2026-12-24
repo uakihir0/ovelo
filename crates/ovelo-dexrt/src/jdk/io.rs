@@ -7381,6 +7381,12 @@ fn print_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Optio
             if !push_strbuf(vm, h_of(args[0]), &t) {
                 eprint!("{t}");
             }
+            if name == "println" {
+                let h = h_of(args[0]);
+                if pseudo_get(vm, h, P_WRITER_AUTOF).map(|v| i32v(v) != 0).unwrap_or(false) {
+                    flush_forward_dex(vm, h)?;
+                }
+            }
             Some(None)
         }
         "printf" | "format" => {
@@ -7481,6 +7487,9 @@ fn print_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Optio
                     if transforming_sink(vm, target) {
                         stream_forward0(vm, target, name);
                     }
+                    if name == "flush" {
+                        flush_forward_dex(vm, h_of(args[0]))?;
+                    }
                 }
                 Some(None)
             }
@@ -7518,6 +7527,13 @@ fn print_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Optio
         "<init>" => {
             if let Some(&V::Ref(w)) = args.get(1) {
                 pseudo_set(vm, h_of(args[0]), P_DATA, V::Ref(w));
+            }
+            // PrintWriter(Writer, autoflush) / PrintStream(out, autoflush[,cs])
+            // — the boolean sits at index 2 in both shapes.
+            if args.len() >= 3 {
+                if let Some(V::I32(af)) = args.get(2).copied() {
+                    pseudo_set(vm, h_of(args[0]), P_WRITER_AUTOF, V::I32(af));
+                }
             }
             // PrintStream(out, autoflush, charsetName) — capture the
             // encoding: the chain lookup in push_strbuf keys on
@@ -7593,6 +7609,27 @@ fn h_of(v: V) -> u32 {
 /// Charset captured by an OutputStreamWriter constructor — encoding
 /// applies where the writer chain meets the byte sink (defect #110).
 pub(crate) const P_WRITER_CS: u32 = u32::MAX - 1079;
+/// PrintWriter/PrintStream autoflush flag captured at construction —
+/// java's println() flushes the chain when it is set, and the flush
+/// must reach a wrapped dex Writer through virtual dispatch: expreval
+/// wires TextViewWriter into PrintWriter(writer, true) and relies on
+/// autoflush to span evaluation results into the output TextView.
+pub(crate) const P_WRITER_AUTOF: u32 = u32::MAX - 1080;
+
+/// Forward a flush/close to the wrapped writer when it is a dex
+/// instance, through the virtual method so overrides run. java's
+/// PrintWriter.flush() calls out.flush() unconditionally; without this
+/// the autoflush of println never reached dex writers at all.
+fn flush_forward_dex(vm: &mut Vm, this: u32) -> Rt<()> {
+    let target = wrapped_writer(vm, this).unwrap_or(this);
+    if target != 0
+        && target != this
+        && matches!(vm.heap.get(target), Some(Obj::Instance { .. }))
+    {
+        let _ = vm.call_virtual_sig_exact_rt(target, "flush", &[], "()V", &[])?;
+    }
+    Ok(())
+}
 
 fn push_strbuf(vm: &mut Vm, this: u32, t: &str) -> bool {
     let w = wrapped_writer(vm, this).unwrap_or(this);
