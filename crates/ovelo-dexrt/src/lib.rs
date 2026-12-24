@@ -11124,7 +11124,12 @@ impl Vm {
             // the measure/layout cycle itself.
             let _ = changed;
             self.release_view_posts_for_view(h);
-            jdk::view::clear_layout_requested(self, h);
+            // Diagnostic (cont.10284): the publish clearing layout-requested
+            // races dex-side requestLayout — the provisional zero-frame
+            // publish consumes the invalidation before any re-measure runs.
+            if std::env::var("OVELO_NO_PUBLISH_CLEAR").is_err() {
+                jdk::view::clear_layout_requested(self, h);
+            }
         }
     }
 
