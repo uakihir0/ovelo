@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::value::{Obj, V};
-use crate::{errd, InvokeKind, E, GX_NONE};
+use crate::{errd, InvokeKind, E, GIdx, GX_NONE};
 use ovelo_error::Result;
 
 /// Ticket pseudo field — set on the RealCall while a fetch is in
@@ -797,27 +797,52 @@ fn response_body(vm: &mut Vm, content_type: &str, bytes: Vec<u8>) -> Result<u32>
                 }
             }
             if wrote {
-                // The real constructor is (MediaType, long, BufferedSource)
-                // and the fields are $contentType/$contentLength/
-                // $this_asResponseBody — the previous two-arg instantiate
-                // plus guessed h/i field writes never populated the source
-                // delegate, so source() returned null and closeQuietly's
-                // intrinsic null check NPE'd inside every ktor/okhttp
-                // response close (F-Droid's repo-update coroutine leaf).
-                // Verified against foxydroid's dex: the synthetic
-                // constructor is (BufferedSource, MediaType, long) —
-                // receiver capture first. Passing (mt, len, buf) left
-                // the source slot unpopulated, so byteStream() read an
-                // empty stream and the 18 MB index download materialized
-                // as a zero-byte file with zero file-write calls.
-                if let Ok(body) = vm.instantiate_with(
-                    "Lokhttp3/ResponseBody$Companion$asResponseBody$1;",
-                    &[V::Ref(buf), mt, V::I64(len as i64)],
-                ) {
-                    let body_desc = "Lokhttp3/ResponseBody$Companion$asResponseBody$1;";
-                    field_set(vm, body, body_desc, "$contentType", mt);
-                    field_set(vm, body, body_desc, "$contentLength", V::I64(len as i64));
-                    field_set(vm, body, body_desc, "$this_asResponseBody", V::Ref(buf));
+                // The generated companion constructor is not stable
+                // across okhttp/R8 versions. Real APKs permute the same
+                // three captures into (BufferedSource, MediaType, long),
+                // (MediaType, long, Buffer|BufferedSource), (long, Buffer)
+                // and (Buffer, long); AntennaPod's `(J, Lokio/Buffer;)`
+                // shape left the source field null when the host assumed
+                // foxydroid's ordering, so every string()/byteStream()
+                // read died in readBomAsCharset. Read the declared proto
+                // and place each capture by type instead of guessing a
+                // positional layout.
+                let body_desc = "Lokhttp3/ResponseBody$Companion$asResponseBody$1;";
+                let mut best: Option<(usize, GIdx, Vec<V>)> = None;
+                for (midx, params) in vm.ctor_list(body_desc) {
+                    let mut args = Vec::with_capacity(params.len());
+                    let mut has_len = false;
+                    let mut has_source = false;
+                    let mut recognized = true;
+                    for p in &params {
+                        match p.as_str() {
+                            "J" => {
+                                has_len = true;
+                                args.push(V::I64(len as i64));
+                            }
+                            "Lokio/Buffer;" | "Lokio/BufferedSource;" => {
+                                has_source = true;
+                                args.push(V::Ref(buf));
+                            }
+                            "Lokhttp3/MediaType;" => args.push(mt),
+                            _ => {
+                                recognized = false;
+                                break;
+                            }
+                        }
+                    }
+                    if recognized && has_len && has_source {
+                        let score = params.len();
+                        let better = best
+                            .as_ref()
+                            .is_none_or(|(best_score, _, _)| score > *best_score);
+                        if better {
+                            best = Some((score, midx, args));
+                        }
+                    }
+                }
+                if let Some((_, midx, args)) = best {
+                    let body = vm.instantiate_ctor(body_desc, midx, &args)?;
                     if httpdbg() {
                         eprintln!("[http] stream_body direct len={len}");
                     }
@@ -1959,6 +1984,156 @@ mod tests {
             "undecoded wire body keeps its compressed framing header"
         );
     }
+
+    /// Build a minimal okhttp/okio fixture whose generated response-body
+    /// class has exactly one constructor shape. The constructor writes the
+    /// source argument into a uniquely named marker field; because the
+    /// legacy manual `$contentType`/`$this_asResponseBody` writes do not
+    /// know that name, a populated marker proves the dex constructor itself
+    /// was selected and executed.
+    fn response_body_ctor_fixture_vm(
+        params: &'static [&'static str],
+        source_reg: u8,
+    ) -> crate::Vm {
+        use ovelo_dex::testdex::{build, C, M};
+
+        let slots: u16 = 1 + params
+            .iter()
+            .map(|p| match *p {
+                "J" | "D" => 2u16,
+                _ => 1u16,
+            })
+            .sum::<u16>();
+        let iput_marker = 0x5b | ((source_reg as u16) << 8);
+        let body_class = "Lokhttp3/ResponseBody$Companion$asResponseBody$1;";
+        let classes = [
+            C {
+                ext: false,
+                class: "Lokio/Buffer;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &["Lokio/BufferedSource;"],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![M {
+                    name: "write",
+                    ret: "I",
+                    params: &["[B"],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![0x1012, 0x000f], // const/4 v0,1; return v0
+                    tries: vec![],
+                    lits: &[],
+                }],
+            },
+            C {
+                ext: true,
+                class: "Lokio/BufferedSource;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: true,
+                class: "Lokhttp3/MediaType;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: true,
+                class: "Lokhttp3/ResponseBody;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: body_class,
+                sup: Some("Lokhttp3/ResponseBody;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[("Lokio/BufferedSource;", "marker")],
+                methods: vec![M {
+                    name: "<init>",
+                    ret: "V",
+                    params,
+                    is_virtual: false,
+                    regs: slots,
+                    ins: slots,
+                    outs: 0,
+                    insns: vec![iput_marker, 0x0000, 0x000e],
+                    tries: vec![],
+                    lits: &[],
+                }],
+            },
+        ];
+        let (mut bytes, ix) = build(&classes);
+        let field = ix.f(body_class, "marker") as u16;
+        let mut patched = false;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            let op = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+            let hole = u16::from_le_bytes([bytes[i + 2], bytes[i + 3]]);
+            if op == iput_marker && hole == 0 {
+                bytes[i + 2..i + 4].copy_from_slice(&field.to_le_bytes());
+                patched = true;
+            }
+        }
+        assert!(patched, "constructor fixture field patch applied");
+        crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn assert_response_body_ctor_shape(params: &'static [&'static str], source_reg: u8) {
+        let mut vm = response_body_ctor_fixture_vm(params, source_reg);
+        let body = super::response_body(&mut vm, "", b"abc".to_vec())
+            .expect("response body construction");
+        assert!(body != 0, "fixture must produce a body object");
+        let marker_written = match vm.heap.get(body) {
+            Some(crate::Obj::Instance { fields, .. }) => !fields.is_empty(),
+            _ => false,
+        };
+        assert!(
+            marker_written,
+            "constructor shape {params:?} was not executed; source field stayed empty"
+        );
+    }
+
+    /// OkHttp/R8 versions permute the generated `asResponseBody$1`
+    /// constructor freely: `(long, Buffer)`, `(Buffer, long)`,
+    /// `(MediaType, long, Buffer|BufferedSource)`, and
+    /// `(BufferedSource, MediaType, long)` all occur in real APKs. The
+    /// host bridge must read the declared proto and place arguments in
+    /// that order instead of assuming one canonical ordering.
+    #[test]
+    fn response_body_constructor_argument_order_is_proto_driven() {
+        const LONG_BUFFER: &[&str] = &["J", "Lokio/Buffer;"];
+        const BUFFER_LONG: &[&str] = &["Lokio/Buffer;", "J"];
+        const MT_LONG_BUFFER: &[&str] = &["Lokhttp3/MediaType;", "J", "Lokio/Buffer;"];
+        const SOURCE_MT_LONG: &[&str] = &[
+            "Lokio/BufferedSource;",
+            "Lokhttp3/MediaType;",
+            "J",
+        ];
+        const MT_LONG_SOURCE: &[&str] = &[
+            "Lokhttp3/MediaType;",
+            "J",
+            "Lokio/BufferedSource;",
+        ];
+
+        assert_response_body_ctor_shape(LONG_BUFFER, 3);
+        assert_response_body_ctor_shape(BUFFER_LONG, 1);
+        assert_response_body_ctor_shape(MT_LONG_BUFFER, 4);
+        assert_response_body_ctor_shape(SOURCE_MT_LONG, 1);
+        assert_response_body_ctor_shape(MT_LONG_SOURCE, 4);
+    }
+
 }
 
 #[cfg(test)]
