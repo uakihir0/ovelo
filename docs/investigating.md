@@ -72605,3 +72605,23 @@ skipped because intrinsic size resolves to zero — the purple square
 container renders because it has explicit size, while the vector
 painter inside measures zero. Check layoutNode sizes for the icon
 subtree with nodedump.
+
+## cont.10197 — Port Knocker near-miss: knock loop WORKS end-to-end, visual fidelity gap blocks green
+
+Batch sweep (dokuwiki/portknocker/waterquality/passportreader): Port
+Knocker renders the full UI and the core loop verified end-to-end —
+host+ports typed, KNOCK KNOCK tapped, snackbar "Open sesame! Knocked
+ports: 8080" confirms the knock sequence executed with correct parsed
+input (validation gates the knock, so valid input is proven). Oracle
+comparison however shows blocking fidelity deviations: (1) KNOCK
+KNOCK button grey in ovelo vs amber in truth — NOT a validation state
+(truth shows amber even with empty fields): material button
+background-tint resolution lane; (2) text fields render as boxed
+outlines vs truth's underline style; (3) tab labels mixed-case vs
+truth all-caps + missing selected-tab indicator. Function-complete,
+visually divergent — documented near-miss, not counted. Evidence:
+docs/app-screenshots/app-portknocker-knock-3b8eab20a.png and
+app-portknocker-oracle-cmp-3b8eab20a.png. The button-tint lane likely
+explains many grey-button complaints across compat — candidate root:
+materialButton themed backgroundTint from the app theme's
+colorPrimary not applied to host button drawing.
