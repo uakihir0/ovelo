@@ -73391,3 +73391,23 @@ oracle shows them too without photos). Deviations: appbar title "FoCal"
 vs oracle "Calendar", spurious back arrow, bottom-nav item icons missing
 (classic vector-icon lane — labels present). NOT counted; would be a
 strong count once the bottom-nav vector icons and toolbar lanes land.
+
+## cont.10235 — Calendar ERA root cause FIXED (tempusromanum conversion exact)
+
+The tempusromanum conversion deviation (cont.10234) traced to a single
+runtime primitive: Calendar.get() had NO case for field 0 (ERA) — it fell
+through the catch-all to 0, so EVERY date read as BC. The app keys both
+its era suffix (A.D. vs A.C.N.) and the direction of the roman-year
+adjustment on get(ERA), producing output two years low with the suffix
+stuck on A.C.N. even in A.D. mode. Implemented full era semantics:
+get(ERA) derives BC/AD from the astronomical year sign; get(YEAR) returns
+the era-relative positive magnitude (BC year N = astronomical 1-N);
+set(ERA) flips the interpretation while keeping the magnitude;
+set(YEAR)/set(y,m,d[,h,mi,s]) interpret the year within the current era.
+After the fix the boot-state output is byte-identical to the oracle:
+"ante diem nonum kalendas ianuarias MMXXVII A.D." for 24/12/2026 AD.
+probe_calendar_era_bc_ad pins the semantics; 3692 lib tests green.
+This primitive affects every app doing era-aware date math.
+Remaining tempusromanum deviations (NOT yet counted): spurious appbar
+back arrow (broccoli family), input row left-aligned instead of centered,
+field underlines invisible, radios green vs oracle blue (accent color).

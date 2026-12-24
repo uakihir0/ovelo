@@ -1196,7 +1196,15 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
             let (y, mo, d, hh, mi, s, msec) = ms_fields(wms);
             let f = i32v(args[1]);
             Some(Some(V::I32(match f {
-                1 => y as i32,                                                          // YEAR
+                // ERA was missing entirely and fell through to 0 — every
+                // date read as BC. Apps keying era display/logic on
+                // get(ERA) (tempusromanum's A.D./A.C.N. suffix and its
+                // roman-year direction, cont.10234) inverted the output.
+                // Astronomical years: y >= 1 is AD, y <= 0 is BC.
+                0 => (y >= 1) as i32,                                                   // ERA (BC=0, AD=1)
+                // YEAR is era-relative in java: positive always — BC
+                // year N is astronomical year 1-N (1 BC = astro 0).
+                1 => if y >= 1 { y as i32 } else { (1 - y) as i32 },                    // YEAR
                 2 => (mo - 1) as i32,                                                   // MONTH
                 3 => {
                     // defect #209: constant 0. US-locale model
@@ -1279,7 +1287,18 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 let (mut y2, mut mo2, mut d2, mut h2, mut mi2, mut s2, mut ms2) =
                     (y, mo, d, hh, mi, s, msec);
                 match f {
-                    1 => y2 = v,
+                    // ERA/YEAR era-relative semantics: YEAR stores the
+                    // magnitude within the current era (BC years are
+                    // astronomical 1-v), and setting ERA flips the
+                    // interpretation while keeping the magnitude.
+                    0 => {
+                        let cur_bc = y < 1;
+                        let want_bc = v == 0;
+                        if cur_bc != want_bc {
+                            y2 = 1 - y;
+                        }
+                    }
+                    1 => y2 = if y < 1 { 1 - v } else { v },
                     2 => mo2 = v + 1,
                     5 => d2 = v,
                     9 => h2 += v * 12,
@@ -1305,8 +1324,14 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 check(vm, 5, i64v(args[3]))?;
                 let mask = pseudo_get(vm, h, P_CAL_SETMASK).map(i32v).unwrap_or(0);
                 pseudo_set(vm, h, P_CAL_SETMASK, V::I32(mask | (1 << 1) | (1 << 2) | (1 << 5)));
-                let wall =
-                    civil_ms(i64v(args[1]), i64v(args[2]) + 1, i64v(args[3]));
+                // set(y,m,d): the year is era-relative like the
+                // single-field path — a BC-era calendar reads it as a BC
+                // magnitude (astronomical 1-y).
+                let off0 = tz_offset_for(vm, h, ms);
+                let (cy0, _, _, _, _, _, _) = ms_fields(ms + off0);
+                let ya = i64v(args[1]);
+                let ya = if cy0 < 1 { 1 - ya } else { ya };
+                let wall = civil_ms(ya, i64v(args[2]) + 1, i64v(args[3]));
                 set_millis(vm, h, wall - tz_offset_for(vm, h, wall));
             } else {
                 check(vm, 2, i64v(args.get(2).copied().unwrap_or(V::I64(0))))?;
@@ -1324,7 +1349,10 @@ fn cal_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<
                 // wall time must convert through the zone — the missing
                 // offset made multi-arg set land a day early in positive
                 // zones (same defect family as #284).
-                let wall2 = civil_ms(g(1), g(2) + 1, g(3))
+                let off1 = tz_offset_for(vm, h, ms);
+                let (cy1, _, _, _, _, _, _) = ms_fields(ms + off1);
+                let gy = if cy1 < 1 { 1 - g(1) } else { g(1) };
+                let wall2 = civil_ms(gy, g(2) + 1, g(3))
                     + g(4) * 3_600_000
                     + g(5) * 60_000
                     + g(6) * 1000;
@@ -7877,6 +7905,44 @@ mod tests {
         // multi-arg set(y,m,d) validates too
         let r4 = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(III)V", &[cal, V::I32(2024), V::I32(13), V::I32(1)]);
         assert!(r4.is_err(), "strict multi-arg month 13 must throw");
+    }
+
+    #[test]
+    fn probe_calendar_era_bc_ad() {
+        // cont.10234: get(ERA) fell through the match to 0 — every date
+        // read as BC. tempusromanum keys both its era suffix (A.D. vs
+        // A.C.N.) and the roman-year direction on it, so AD dates
+        // rendered BC-style with inverted year arithmetic.
+        let mut vm = tvm();
+        let cal = match crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "getInstance", "", &[]) {
+            Ok(Some(Some(c))) => c,
+            _ => panic!("getInstance unresolved"),
+        };
+        let getf = |vm: &mut Vm, f: i32| match crate::jdk::call(vm, "Ljava/util/Calendar;", "get", "(I)I", &[cal, V::I32(f)]) {
+            Ok(Some(Some(V::I32(v)))) => v,
+            other => panic!("get({f}) unresolved: {}", other.is_ok()),
+        };
+        // AD 2026-12-24: era AD, year positive
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(III)V", &[cal, V::I32(2026), V::I32(11), V::I32(24)]);
+        assert_eq!(getf(&mut vm, 0), 1, "AD date must read era AD");
+        assert_eq!(getf(&mut vm, 1), 2026);
+        // flip to BC: era reads BC and the year magnitude is kept
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[cal, V::I32(0), V::I32(0)]);
+        assert_eq!(getf(&mut vm, 0), 0, "after set(ERA, BC) era must read BC");
+        assert_eq!(getf(&mut vm, 1), 2026, "BC year magnitude is kept positive");
+        // setting YEAR in BC era stores the BC magnitude
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[cal, V::I32(1), V::I32(44)]);
+        assert_eq!(getf(&mut vm, 1), 44);
+        assert_eq!(getf(&mut vm, 0), 0, "year set must not change the era");
+        // flipping back to AD reads the same magnitude as AD
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[cal, V::I32(0), V::I32(1)]);
+        assert_eq!(getf(&mut vm, 0), 1);
+        assert_eq!(getf(&mut vm, 1), 44);
+        // multi-arg set in BC era interprets the year as a BC magnitude
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(II)V", &[cal, V::I32(0), V::I32(0)]);
+        let _ = crate::jdk::call(&mut vm, "Ljava/util/Calendar;", "set", "(III)V", &[cal, V::I32(100), V::I32(0), V::I32(15)]);
+        assert_eq!(getf(&mut vm, 0), 0, "BC era must survive the multi-arg set");
+        assert_eq!(getf(&mut vm, 1), 100);
     }
 
     #[test]
