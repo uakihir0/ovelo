@@ -72827,3 +72827,26 @@ is THE count bottleneck across these candidates — more valuable than
 further breadth sweeping. Note scaledDensity=1.0 is deliberate and
 proportionally correct; frenchcalendar inflation is widget-specific
 (NumberPicker/custom), not a global sp-scale bug.
+
+## cont.10208 — kanaquiz zero-measurement frame evidence (three distinct collapses)
+
+dumpview frames after boot (oracle comparison baseline):
+- Answer buttons a/i/u/e/o (framework Landroid/widget/Button;) ALL
+  frame=148,0,148,0 — zero size, stacked at one point.
+- MultipleChoicePad h5537 vis=4 INVISIBLE frame=16,40,344,40 — zero
+  height. Never becomes visible (question-load completion or
+  setVisibility propagation lane — past tap evidence questionable,
+  re-verify when fixed).
+- AnswerFrame h5417 height only 40 total — collapsed.
+- AppBar title "The Kana Quiz" h5046 frame=16,28,16,28 — ZERO width
+  and height. Toolbar title measurement collapse — SAME signature as
+  archerystats' missing "No Session" title and countless other apps
+  (appcompat Toolbar title TextView never measures). THIS toolbar-
+  title lane is likely the single highest blast-radius visual defect
+  in the store right now: nearly every appcompat app is missing its
+  title text.
+- The kana glyph custom view (l/k0) measures nonzero (16,16,344,211)
+  but oracle shows it larger/centered — secondary.
+Next: trace Toolbar title TextView measure path — the title is added
+by dex Toolbar code; check what measure spec it receives and why the
+result is zero (zero-width even though text present).
