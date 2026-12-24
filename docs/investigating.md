@@ -73639,3 +73639,18 @@ viewdump 解析で判明: grocerymanager の追加フォームはダイアログ
 
 ### 調査の方向
 ConstraintLayout は dex ライブラリクラス — solver が onMeasure 内で解決し子の layout 位置を決める。ovelo では (a) solver の dex 実行が子ビューに layout/measured を正しく書き込んでいない、(b) または host 側フレーム適用が上書きしている、のどちらか。次回: solver 実行 trace + 子の P_LEFT/P_TOP 書き込み観測。
+
+## cont.10247 — ConstraintLayout 配置レーンの根本原因を特定: solver widget の drawX/drawY が 0
+
+### dex 证据(grocerymanager 実バイトコード)
+ConstraintLayout.onLayout は子毎に `lp.widget.getDrawX()/getDrawY()`(ConstraintSolver 系 widget)を読み `child.layout(x, y, x+w, y+h)` する構造。観測症状: 子のフレームサイズは正しい(76x20, 88x48 等 = measure 済み)のに**全て frame=0,0,w,h** — つまり onLayout は実行されているが **getDrawX/getDrawY が全て 0 を返している**。solver が位置を解決していない。
+
+### 原因候補(優先順)
+1. **onMeasure 内の solver パスが実行されていない/途中失敗** — solver は重い dex 実行(ConstraintWidgetContainer グラフ解決)。interpreter が例外/未実装メソッドで静かに打ち切れば measure 自体は終了するが位置だけ残らない
+2. lp.widget 参照の切断 — LayoutParams コンストラクタで作られる ConstraintWidget が正しく関連付いていない
+3. solver は走るが anchor 解決失敗で全員 0 位置に退化
+
+### 次回の検証手順
+- probe で OVELO_MTRACE 系 trace を onMeasure 中にかけ、solver メソッド(resolveSystem/ConstraintWidgetContainer.layout)の dex フレーム到達を確認
+- 到達していれば内部で打ち切られる箇所をステップ特定、未到達なら measure 入口の条件分岐(needsRelayout フラグ等)を検証
+- 波及: archerystats セル重なり・grocerymanager フォーム・他 ConstraintLayout アプリ全般 — 最大級視覚レーン
