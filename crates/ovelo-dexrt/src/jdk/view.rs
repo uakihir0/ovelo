@@ -8760,6 +8760,9 @@ pub(crate) fn call(
                 if osize > psize && ps & MM != 0 {
                     eprintln!("[cmsdbg] EXPAND pspec={ps:#x} pad={pad} dim={dim} out={out:#x} cls={class}");
                 }
+                if out & !MM == 0 && ps & !MM != 0 {
+                    eprintln!("[cmsdbg] ZERO pspec={ps:#x} pad={pad} dim={dim} out={out:#x} cls={class}");
+                }
             }
             Some(Some(V::I32(out)))
         }

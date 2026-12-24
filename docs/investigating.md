@@ -72900,3 +72900,27 @@ actual (pspec, padding, dim) triple during the title measure. If
 dim=0 → lp-read divergence; if dim=-1/-2 with huge padding →
 widthUsed arithmetic divergence. Host child_measure_spec audited —
 AOSP-correct, not the culprit.
+
+## cont.10211 — toolbar-title root PINNED to lp copy-source with ZERO fields (constructor never ran)
+
+Evidence chain complete:
+1. Title offered EXACTLY-0 by dex Toolbar measure helper (cmsdbg:
+   pspec=0x40000168 pad=48 dim=0 — dim literal 0, padding sane).
+2. dim=0 means lp.width read as 0 instead of WRAP_CONTENT(-2).
+3. lpdbg: the lp chain includes copyctor `h5134<-h5133
+   srcclass=Landroid/view/ViewGroup$LayoutParams; nkeys=0` — the
+   SOURCE lp object has ZERO fields (no dex fields, no pseudos), so
+   the copy propagates nothing and downstream reads all-default 0.
+4. No lp_ctor-done line exists for h5133 — its constructor never ran
+   in ANY form (neither dex bytecode field writes nor host
+   interception). The object was effectively allocated without init.
+Next investigation steps (pinned): (a) find where h5133 comes from —
+likely candidates: dex `new` whose <init> invoke-direct resolution
+missed both the dex constructor AND the host interception (resolution
+for framework-super constructors in obfuscated/library chains), or a
+host-side factory that allocates lp shells; (b) the fix likely
+cascades FAR beyond toolbar titles — any lp copy chain touching such
+empty shells collapses — this is a strong candidate for the unified
+"methods complete but state mutations don't materialize" family
+(cont.10201): constructor non-execution leaves zeroed objects that
+poison every downstream copy.
