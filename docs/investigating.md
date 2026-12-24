@@ -73519,3 +73519,13 @@ expreval (com.github.gianlucanitti.expreval、非難読化小型) の調査で *
 - methdump を拡張し invoke ターゲットの sig 表示を追加(コミット済み) — write(Ljava/lang/String;)V の特定が即座になった
 - mtrace は dex フレームのみ表示するため host 経由の委譲は caller が直接呼んだように見える点に注意
 - 段階トレース(sbdbg/spandbg/wrtdbg/cbdbg/chaindbg、全て env ゲート)をチェーン各段に仕込む「どこで消えるか」手法が有効だった
+
+## cont.10238 — PrintWriter-over-dex-writer 転送根治 (dcdc39ea6) + expreval 残レーン絞り込み
+
+### 根治: push_strbuf の dex Writer 終端
+PrintWriter/PrintStream チェーンの終端が dex Writer インスタンスの場合、従来は host StrBuf/File/Bytes シンクのみ処理し stderr に漏れていた。expreval の評価出力(verbose 連鎖)がまさにこの構成で、stderr の「evaluates to 14.0」は本来 UI に出るべき出力の漏洩だった。終端が dex Instance の場合は仮想 write(String) に転送 — dex 側の write([CII)V override が dex_writer_delegate 経由で拾う。修正後 stderr 漏洩は消え、verbose 出力104文字が dex StringBuilder に正しく蓄積(sbdbg 确认、テスト3693件全緑)。
+
+### expreval 残レーンの絞り込み(時間切れで保留、次回再開点)
+- observer 通知連鎖は健全: ExpressionContext.notifyObservers → updateObservers が繰り返し発火し、observer(ContextDialogFragment)の update に到達。ただしこの observer はダイアログ表示用で、主出力表示の経路ではない
+- writeOutput は依然一度も発火せず(mtrace)。verbose 中間出力は writer に届くのに最終結果出力に到達しない → 評価が完了前に分岐/中断している可能性(バックグラウンドスレッドの完了経路、または評価パイプライン途中の未実装プリミティブ)
+- 次回の検証手順: (1) InteractiveExpressionContext の評価完了パス bytecode 精査(methdump で writeOutput の呼び出し元を逆引き)、(2) h563 蓄積内容の全文取得で verbose 出力が途中で途切れているか確認 — 途切れ位置が interpreter 乖離点を指す
