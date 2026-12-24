@@ -73552,3 +73552,50 @@ still a pass-through/timing emulation and AudioTrack a consumption model
 rather than decoded-PCM/host-speaker audition, the post-start RedirectChecker
 `interrupted` line is nonfatal, and player visual fidelity has not been
 oracle-compared.
+
+## cont.10238 — Tasks.org creation/list workflow: style-only GONE visibility
+
+Tasks.org now verifies beyond editor input: a real visual-center FAB tap opens
+the task editor, typed text back-saves into sqlite, and a fresh main-list boot
+renders the donation card, the `No due date` group header, and multiple task
+rows in correct positions. Evidence:
+`docs/app-screenshots/app-tasks-list-f0347544b.png`.
+
+Root-caused list-collapse lane: `res/yy.xml`'s horizontal content row contains
+a `0dp`/`layout_weight=100` FrameLayout followed by a plain divider View whose
+only visibility binding lives in `@style/vertical_divider`
+(`android:visibility=gone`). The runtime's visibility reads honored explicit
+`setVisibility` state and direct XML attributes, but not the constructor style
+chain. The divider therefore stayed visible and consumed the exact 360px row
+width in the probe, leaving no distributable horizontal space for the weighted
+content frame. RecyclerView children and even the empty state existed in the
+tree, but the host frames collapsed to width zero.
+
+Runtime fix: visibility resolution is centralized as effective View state.
+Explicit pseudo-state still wins, then direct XML and the constructor style
+chain (`style`, defStyleAttr, defStyleRes) resolve through the resource table,
+with XML enum values (`1`/`2`) normalized to View constants (`4`/`8`). The same
+effective value now drives `getVisibility`, render extraction, gone-child
+measurement skipping, focus/scroll/touch filtering, and the `setVisibility`
+unchanged short-circuit. String-form `gone`/`invisible` compatibility is
+preserved.
+
+Regression evidence: `xml_style_visibility_gone_applies_to_view_state` and
+`style_gone_divider_does_not_starve_weighted_horizontal_child` unit tests;
+full `cargo test -q -p ovelo-dexrt` 3714 passed/0 failed/33 ignored plus the
+integration test; strict workspace clippy (`--lib --bins -- -D warnings`)
+green. `tools/tasks-create-verify.sh` now passes end-to-end after correcting
+its stale FAB coordinate from (164,689), which hit empty content, to the
+visual FAB center (315,740): `PASS: created task persisted to sqlite`. The
+same stale coordinate was corrected in `tools/tasks-firstboot-verify.sh` but
+that longer gate was not rerun here. `--all-targets` clippy currently stops in
+pre-existing unrelated `ovelo-ui` test code on two manual-range-contains
+lints; the strict production workspace gate is green.
+
+Honest remaining caveats: immediately after insertion, recycled rows can carry
+unanimated negative translations and overlap the donation/header rows until a
+reload (the systemic framework-animator lane, not sqlite or list measurement);
+fresh boot layout is correct. Style-supplied `layout_width`/`layout_height`
+still are not generally merged into generated LayoutParams, a separate lane
+masked here because the divider is GONE. Task editing, reminders, CalDAV sync,
+and settings remain unverified.
