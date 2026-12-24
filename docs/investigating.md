@@ -72728,3 +72728,26 @@ resolution timing, (c) Dex format string resolution for the button
 label. Next: MTRACE setPositiveButton / AlertController setupButtons
 during this dialog's construction and inspect what text value the
 positive button receives.
+
+## cont.10203 — dialog positive-button lane narrowed: Builder resource-id overload never calls getText
+
+setPositiveButton IS invoked from MainActivity.startNewSession (mtrace
+confirmed) but ZERO getText/getString calls happen anywhere in the
+Builder chain. androidx's Builder.setPositiveButton(int, listener)
+resolves `mContext.getText(textId)` immediately — if that call never
+fires, AlertParams.mPositiveButtonText stays null and setupButtons
+hides the button (vis=8, empty text — exactly what dumpview shows).
+Other apps (debitum) DO show positive buttons → conditional, consistent
+with overload split: CharSequence overload stores directly (works),
+resource-id overload needs the getText resolution (broken). Two
+candidate divergence points: (a) virtual dispatch from Builder to the
+activity's host getText never happens (invoke-virtual on Context
+method missing), or (b) the int overload itself mis-resolves and the
+method executed is not what AOSP runs. NOTE the same signature as
+cont.10201's unified hypothesis: dex methods complete ok-some but
+their observable effects never materialize. If invoke-virtual into
+host methods from library dex is broken for some resolution shapes,
+this one fix cascades across simpleaccounting rows, archerystats
+keypad and every dialog in the store. Next: inspect how the dex
+interpreter resolves the invoke-virtual for Context.getText from
+androidx dex — host-method resolution path in vm.call_virtual.
