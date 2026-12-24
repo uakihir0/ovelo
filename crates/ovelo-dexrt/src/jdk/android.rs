@@ -58,6 +58,7 @@ const P_MEDIA_PREPARED: u32 = u32::MAX - 825;
 const P_MEDIA_COMPLETION: u32 = u32::MAX - 826;
 const P_TYPEFACE_STYLE: u32 = u32::MAX - 969;
 const P_TYPEFACE_WEIGHT: u32 = u32::MAX - 970;
+const P_BITMAP_DENSITY: u32 = u32::MAX - 975;
 
 pub(crate) fn typeface_with_style(vm: &mut Vm, style: i32) -> V {
     let weight = if style & 1 != 0 { 700 } else { 400 };
@@ -29823,7 +29824,10 @@ fn graphics_call(
                 "getHeight" => V::I32(h as i32),
                 "getByteCount" => V::I32((w * h * 4) as i32),
                 "getRowBytes" => V::I32((w * 4) as i32),
-                "getDensity" => V::I32(160),
+                "getDensity" => match args[0] {
+                    V::Ref(bh) => pseudo_get(vm, bh, P_BITMAP_DENSITY).unwrap_or(V::I32(160)),
+                    _ => V::I32(160),
+                },
                 "isRecycled" => V::I32(0),
                 _ => V::I32(1), // hasAlpha / getGenerationId
             }))
@@ -29851,7 +29855,7 @@ fn graphics_call(
             match src {
                 Some((w, h, rgba)) => {
                     let pixels = (*rgba).clone();
-                    Some(Some(host(
+                    let copied = host(
                         vm,
                         "Landroid/graphics/Bitmap;",
                         HostState::Bitmap {
@@ -29859,7 +29863,13 @@ fn graphics_call(
                             h,
                             rgba: std::rc::Rc::new(pixels),
                         },
-                    )))
+                    );
+                    if let (V::Ref(src_h), V::Ref(copy_h)) = (args[0], copied) {
+                        if let Some(density) = pseudo_get(vm, src_h, P_BITMAP_DENSITY) {
+                            pseudo_set(vm, copy_h, P_BITMAP_DENSITY, density);
+                        }
+                    }
+                    Some(Some(copied))
                 }
                 None => Some(Some(V::Ref(0))),
             }
@@ -29893,7 +29903,13 @@ fn graphics_call(
             };
             Some(Some(V::I32(n)))
         }
-        ("Landroid/graphics/Bitmap;", "setHasAlpha") | ("Landroid/graphics/Bitmap;", "setDensity") | ("Landroid/graphics/Bitmap;", "setPremultiplied") => Some(None),
+        ("Landroid/graphics/Bitmap;", "setDensity") => {
+            if let V::Ref(bh) = args[0] {
+                pseudo_set(vm, bh, P_BITMAP_DENSITY, args.get(1).copied().unwrap_or(V::I32(0)));
+            }
+            Some(None)
+        }
+        ("Landroid/graphics/Bitmap;", "setHasAlpha") | ("Landroid/graphics/Bitmap;", "setPremultiplied") => Some(None),
         ("Landroid/graphics/Bitmap;", "eraseColor") => {
             if let V::Ref(bh) = args[0] {
                 let c = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
@@ -30265,7 +30281,7 @@ fn graphics_call(
             if crate::hotflags().opsdbg && w >= 48 && h >= 48 && src.is_none() {
                 eprintln!("[bmpcreate] {w}x{h}");
             }
-            Some(Some(host(
+            let created = host(
                 vm,
                 "Landroid/graphics/Bitmap;",
                 HostState::Bitmap {
@@ -30273,7 +30289,13 @@ fn graphics_call(
                     h,
                     rgba: std::rc::Rc::new(rgba),
                 },
-            )))
+            );
+            if let (Some(V::Ref(src_h)), V::Ref(out_h)) = (src, created) {
+                if let Some(density) = pseudo_get(vm, src_h, P_BITMAP_DENSITY) {
+                    pseudo_set(vm, out_h, P_BITMAP_DENSITY, density);
+                }
+            }
+            Some(Some(created))
         }
         ("Landroid/util/SizeF;", "getWidth" | "getHeight") => Some(Some(V::F32(0.0))),
         // Fluent builder: setters return `this`, build() mints the config.
@@ -31444,10 +31466,192 @@ fn audio_embedded_image(bytes: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
-/// Decode honoring `Options.inBitmap`: Glide's BitmapPool pre-allocates
-/// the destination Bitmap and reads it back from the options object —
-/// ignoring the returned handle would leave the pool bitmap blank.
-/// Pixels are scaled into the reused bitmap's dimensions.
+const BITMAP_FACTORY_OPTIONS: &str = "Landroid/graphics/BitmapFactory$Options;";
+
+struct BitmapFactoryPlan {
+    options: u32,
+    just_bounds: bool,
+    sample_size: u32,
+    density: i32,
+    target_density: i32,
+    scale: f32,
+    in_bitmap: Option<u32>,
+}
+
+fn bitmap_factory_options_handle(vm: &mut Vm, args: &[V]) -> Option<u32> {
+    args.iter().rev().find_map(|a| {
+        let V::Ref(h) = *a else { return None };
+        if h == 0 {
+            return None;
+        }
+        let desc = class_of(vm, V::Ref(h));
+        if desc == BITMAP_FACTORY_OPTIONS || vm.extends_named(&desc, "BitmapFactory$Options") {
+            Some(h)
+        } else {
+            None
+        }
+    })
+}
+
+fn bitmap_factory_opt_i32(vm: &Vm, options: u32, name: &str, default: i32) -> i32 {
+    vm.get_object_field(options, BITMAP_FACTORY_OPTIONS, name)
+        .map(i32v)
+        .unwrap_or(default)
+}
+
+fn bitmap_factory_plan(vm: &mut Vm, args: &[V]) -> Option<BitmapFactoryPlan> {
+    let options = bitmap_factory_options_handle(vm, args)?;
+    let raw_sample = bitmap_factory_opt_i32(vm, options, "inSampleSize", 0);
+    let sample_size = if raw_sample <= 1 {
+        1
+    } else {
+        1u32 << (31 - (raw_sample as u32).leading_zeros())
+    };
+    let density = bitmap_factory_opt_i32(vm, options, "inDensity", 0);
+    let target_density = bitmap_factory_opt_i32(vm, options, "inTargetDensity", 0);
+    let screen_density = bitmap_factory_opt_i32(vm, options, "inScreenDensity", 0);
+    let in_scaled = bitmap_factory_opt_i32(vm, options, "inScaled", 1) != 0;
+    let scale = if in_scaled
+        && density != 0
+        && target_density != 0
+        && density != screen_density
+    {
+        target_density as f32 / density as f32
+    } else {
+        1.0
+    };
+    let in_bitmap = vm
+        .get_object_field(options, BITMAP_FACTORY_OPTIONS, "inBitmap")
+        .and_then(|v| match v {
+            V::Ref(b) if b != 0 => Some(b),
+            _ => None,
+        });
+    Some(BitmapFactoryPlan {
+        options,
+        just_bounds: bitmap_factory_opt_i32(vm, options, "inJustDecodeBounds", 0) != 0,
+        sample_size,
+        density,
+        target_density,
+        scale,
+        in_bitmap,
+    })
+}
+
+fn bitmap_image_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()
+}
+
+fn bitmap_mime_type(bytes: &[u8]) -> Option<&'static str> {
+    match image::guess_format(bytes).ok()? {
+        image::ImageFormat::Png => Some("image/png"),
+        image::ImageFormat::Jpeg => Some("image/jpeg"),
+        image::ImageFormat::Gif => Some("image/gif"),
+        image::ImageFormat::WebP => Some("image/webp"),
+        image::ImageFormat::Bmp => Some("image/bmp"),
+        _ => None,
+    }
+}
+
+/// Codec-specific power-of-two sampling. This is observable behavior, not
+/// a quality detail: Glide mirrors the same branches to size BitmapPool
+/// reuse candidates. PNG decodes floor the division, JPEG uses libjpeg's
+/// ceiling up to its native 1/8 scale and then integer-divides any further
+/// secondary scaling, and modern WebP rounds to nearest.
+fn bitmap_codec_sampled_dimension(full: u32, sample_size: u32, mime: Option<&str>) -> u32 {
+    if sample_size <= 1 {
+        return full.max(1);
+    }
+    let sampled = match mime {
+        Some("image/jpeg") => {
+            let native_scaling = sample_size.min(8);
+            let mut dim = full.div_ceil(native_scaling);
+            let secondary_scaling = sample_size / 8;
+            if secondary_scaling > 1 {
+                dim = dim.checked_div(secondary_scaling).unwrap_or(dim);
+            }
+            dim
+        }
+        Some("image/png") => full / sample_size,
+        Some("image/webp") => ((full as f32 / sample_size as f32) + 0.5) as u32,
+        // Less common codecs do not expose a stable cross-version contract
+        // even on Android. Ceiling is the conservative host choice: it never
+        // undersizes BitmapPool reuse allocations and matches JPEG, the most
+        // common large-photo pipeline.
+        _ => full.div_ceil(sample_size),
+    };
+    sampled.max(1)
+}
+
+fn bitmap_density_scaled_dimension(sampled: u32, scale: f32) -> u32 {
+    if scale == 1.0 {
+        sampled.max(1)
+    } else {
+        ((sampled as f32 * scale) + 0.5).max(1.0) as u32
+    }
+}
+
+fn bitmap_factory_write_output(
+    vm: &mut Vm,
+    plan: &BitmapFactoryPlan,
+    reported_dims: (u32, u32),
+    mime: Option<&'static str>,
+    success: bool,
+) {
+    let (out_w, out_h) = if !success {
+        (-1, -1)
+    } else {
+        (reported_dims.0 as i32, reported_dims.1 as i32)
+    };
+    field_set(vm, plan.options, BITMAP_FACTORY_OPTIONS, "outWidth", V::I32(out_w));
+    field_set(vm, plan.options, BITMAP_FACTORY_OPTIONS, "outHeight", V::I32(out_h));
+    let mime_v = if success {
+        mime.map(|m| jstr(vm, m)).unwrap_or(V::Ref(0))
+    } else {
+        V::Ref(0)
+    };
+    field_set(vm, plan.options, BITMAP_FACTORY_OPTIONS, "outMimeType", mime_v);
+}
+
+fn resize_rgba_filtered(sw: u32, sh: u32, src: &[u8], dw: u32, dh: u32) -> Vec<u8> {
+    if (sw, sh) == (dw, dh) {
+        return src.to_vec();
+    }
+    let Some(img) = image::RgbaImage::from_raw(sw, sh, src.to_vec()) else {
+        return scale_rgba(sw, sh, src, dw, dh);
+    };
+    image::imageops::resize(&img, dw, dh, image::imageops::FilterType::Triangle).into_raw()
+}
+
+fn bitmap_reconfigure(vm: &mut Vm, bitmap: u32, w: u32, h: u32, rgba: std::rc::Rc<Vec<u8>>) -> bool {
+    let mut valid = false;
+    let mut changed = false;
+    if let Some(Obj::Host {
+        state: HostState::Bitmap { w: bw, h: bh, rgba: brgba },
+        ..
+    }) = vm.heap.get_mut(bitmap)
+    {
+        valid = true;
+        changed = *bw != w || *bh != h || brgba.as_ref() != rgba.as_ref();
+        *bw = w;
+        *bh = h;
+        *brgba = rgba;
+    }
+    if changed {
+        super::view::invalidate_bitmap_users(vm, bitmap);
+    }
+    valid
+}
+
+/// Decode honoring `BitmapFactory.Options`. The options object is structural
+/// input to Glide/Coil size negotiation, not metadata: the bounds pass must
+/// publish codec dimensions/mime (normally the input dimensions before a
+/// sample size is chosen), full decodes must apply codec-specific power-of-two
+/// sampling and density scaling, and `inBitmap` reuse must retain the caller's
+/// object identity while reconfiguring its backing dimensions.
 fn bitmap_decode_opts(vm: &mut Vm, bytes: &[u8], args: &[V]) -> Option<V> {
     if crate::hotflags().imgdbg {
         eprintln!(
@@ -31456,43 +31660,97 @@ fn bitmap_decode_opts(vm: &mut Vm, bytes: &[u8], args: &[V]) -> Option<V> {
             bytes.starts_with(b"\x89PNG")
         );
     }
-    let in_bm = args.iter().find_map(|a| match a {
-        V::Ref(h) if *h != 0 => vm
-            .get_object_field(*h, "Landroid/graphics/BitmapFactory$Options;", "inBitmap")
-            .and_then(|v| match v {
-                V::Ref(b) if b != 0 => Some(b),
-                _ => None,
-            }),
-        _ => None,
-    });
-    if crate::hotflags().imgdbg {
-        eprintln!("[imgdbg] decode_opts inbm={}", in_bm.is_some());
+    let Some(plan) = bitmap_factory_plan(vm, args) else {
+        return bitmap_decode(vm, bytes);
+    };
+    let input_dims = bitmap_image_dimensions(bytes);
+    let mime = bitmap_mime_type(bytes);
+    let Some(input_dims) = input_dims else {
+        bitmap_factory_write_output(vm, &plan, (0, 0), None, false);
+        return Some(V::Ref(0));
+    };
+    let sampled_dims = (
+        bitmap_codec_sampled_dimension(input_dims.0, plan.sample_size, mime),
+        bitmap_codec_sampled_dimension(input_dims.1, plan.sample_size, mime),
+    );
+    if plan.just_bounds {
+        // The native implementation reports the codec-sampled size even on
+        // the bounds-only pass when the caller has already installed an
+        // inSampleSize; density scaling is the only scaling it suppresses.
+        // Glide relies on this in its unknown-image-type fallback.
+        bitmap_factory_write_output(vm, &plan, sampled_dims, mime, true);
+        return Some(V::Ref(0));
     }
-    if let Some(in_bm) = in_bm {
-        if let Ok(img) = image::load_from_memory(bytes) {
-            let rgba = img.to_rgba8();
-            let (sw, sh) = rgba.dimensions();
-            let raw = rgba.into_raw();
-            let dims = match vm.heap.get(in_bm) {
-                Some(Obj::Host {
-                    state: HostState::Bitmap { w, h, .. },
-                    ..
-                }) => (*w, *h),
-                _ => (0, 0),
-            };
-            if dims != (0, 0) {
-                let px = if dims == (sw, sh) {
-                    raw
-                } else {
-                    scale_rgba(sw, sh, &raw, dims.0, dims.1)
-                };
-                gfx::bitmap_commit(vm, in_bm, px);
-                return Some(V::Ref(in_bm));
+    let output_dims = (
+        bitmap_density_scaled_dimension(sampled_dims.0, plan.scale),
+        bitmap_density_scaled_dimension(sampled_dims.1, plan.scale),
+    );
+
+    let decoded = super::vector::decode_image_rgba8(bytes);
+    let Some((src_w, src_h, src_rgba)) = decoded else {
+        bitmap_factory_write_output(vm, &plan, output_dims, None, false);
+        return Some(V::Ref(0));
+    };
+    let out_rgba: std::rc::Rc<Vec<u8>> = if (src_w, src_h) == output_dims {
+        src_rgba
+    } else {
+        std::rc::Rc::new(resize_rgba_filtered(
+            src_w,
+            src_h,
+            src_rgba.as_slice(),
+            output_dims.0,
+            output_dims.1,
+        ))
+    };
+    let final_density = if plan.density != 0 {
+        if plan.scale != 1.0 { plan.target_density } else { plan.density }
+    } else {
+        0
+    };
+    let bitmap = if let Some(reuse) = plan.in_bitmap {
+        if bitmap_reconfigure(vm, reuse, output_dims.0, output_dims.1, out_rgba.clone()) {
+            reuse
+        } else {
+            // A missing/non-bitmap reuse object is not fatal to the image
+            // pipeline here; allocate independently rather than dropping the
+            // decoded frame. (AOSP rejects undersized reuse, but host backing
+            // stores are reconfigurable and this path is about identity.)
+            let made = host(
+                vm,
+                "Landroid/graphics/Bitmap;",
+                HostState::Bitmap {
+                    w: output_dims.0,
+                    h: output_dims.1,
+                    rgba: out_rgba.clone(),
+                },
+            );
+            let V::Ref(made_h) = made else { return Some(V::Ref(0)) };
+            if final_density != 0 {
+                pseudo_set(vm, made_h, P_BITMAP_DENSITY, V::I32(final_density));
             }
+            bitmap_factory_write_output(vm, &plan, output_dims, mime, true);
+            return Some(made);
         }
+    } else {
+        let made = host(
+            vm,
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap {
+                w: output_dims.0,
+                h: output_dims.1,
+                rgba: out_rgba.clone(),
+            },
+        );
+        let V::Ref(made_h) = made else { return Some(V::Ref(0)) };
+        made_h
+    };
+    if final_density != 0 {
+        pseudo_set(vm, bitmap, P_BITMAP_DENSITY, V::I32(final_density));
     }
-    bitmap_decode(vm, bytes)
+    bitmap_factory_write_output(vm, &plan, output_dims, mime, true);
+    Some(V::Ref(bitmap))
 }
+
 
 /// (w, h) of a Bitmap host; (0, 0) for anything else.
 pub(crate) fn bitmap_dims(vm: &Vm, v: V) -> (u32, u32) {
@@ -39522,17 +39780,371 @@ mod nsd_service_info_tests {
 mod bitmap_decode_bounds_tests {
     use super::*;
 
+    const OPTIONS_DESC: &str = "Landroid/graphics/BitmapFactory$Options;";
+
     fn test_vm() -> Vm {
-        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
-            ext: false,
-            class: "LD;",
-            sup: None,
-            ifaces: &[],
-            sfields: &[],
-            ifields: &[],
-            methods: vec![],
-        }]);
+        let (bytes, _) = ovelo_dex::testdex::build(&[
+            ovelo_dex::testdex::C {
+                ext: false,
+                class: "LD;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            ovelo_dex::testdex::C {
+                ext: false,
+                class: OPTIONS_DESC,
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[
+                    ("Z", "inJustDecodeBounds"),
+                    ("I", "inSampleSize"),
+                    ("Z", "inScaled"),
+                    ("I", "inDensity"),
+                    ("I", "inTargetDensity"),
+                    ("I", "inScreenDensity"),
+                    ("I", "outWidth"),
+                    ("I", "outHeight"),
+                    ("Ljava/lang/String;", "outMimeType"),
+                    ("Landroid/graphics/Bitmap;", "inBitmap"),
+                ],
+                methods: vec![],
+            },
+        ]);
         Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn png_rgba(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
+        let mut png = Vec::new();
+        let pixels: Vec<u8> = rgba
+            .iter()
+            .copied()
+            .cycle()
+            .take((w * h * 4) as usize)
+            .collect();
+        use image::ImageEncoder;
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&pixels, w, h, image::ExtendedColorType::Rgba8)
+            .expect("png encode");
+        png
+    }
+
+    fn jpeg_rgb(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
+        let mut jpeg = Vec::new();
+        let pixels: Vec<u8> = rgb
+            .iter()
+            .copied()
+            .cycle()
+            .take((w * h * 3) as usize)
+            .collect();
+        use image::ImageEncoder;
+        image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+            .write_image(&pixels, w, h, image::ExtendedColorType::Rgb8)
+            .expect("jpeg encode");
+        jpeg
+    }
+
+    fn new_options(vm: &mut Vm) -> u32 {
+        vm.instantiate(OPTIONS_DESC).expect("BitmapFactory.Options instance")
+    }
+
+    fn option_i32(vm: &Vm, options: u32, name: &str) -> i32 {
+        vm.get_object_field(options, OPTIONS_DESC, name)
+            .map(i32v)
+            .unwrap_or(-999)
+    }
+
+    fn decode_png_with_options(vm: &mut Vm, png: &[u8], options: u32) -> Option<V> {
+        let payload = io::byte_arr(vm, png);
+        crate::jdk::call(
+            vm,
+            "Landroid/graphics/BitmapFactory;",
+            "decodeByteArray",
+            "",
+            &[payload, V::I32(0), V::I32(png.len() as i32), V::Ref(options)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+    }
+
+    fn bitmap_density(vm: &mut Vm, bitmap: u32) -> Option<V> {
+        crate::jdk::call(
+            vm,
+            "Landroid/graphics/Bitmap;",
+            "getDensity",
+            "",
+            &[V::Ref(bitmap)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+    }
+
+    /// Glide/Coil size negotiation starts with an `inJustDecodeBounds`
+    /// pass. AOSP returns null and reports the INPUT dimensions and mime
+    /// without applying sample or density scaling; leaving the fields at
+    /// their Java initializers makes every downstream target-size and
+    /// BitmapPool calculation blind.
+    #[test]
+    fn bitmap_factory_bounds_options_report_input_dimensions_and_mime() {
+        let mut vm = test_vm();
+        let png = png_rgba(9, 5, [200, 10, 20, 255]);
+        let options = new_options(&mut vm);
+        field_set(&mut vm, options, OPTIONS_DESC, "inJustDecodeBounds", V::I32(1));
+
+        let decoded = decode_png_with_options(&mut vm, &png, options)
+            .expect("decodeByteArray result");
+        assert!(matches!(decoded, V::Ref(0)), "bounds-only decode returns null");
+        assert_eq!(option_i32(&vm, options, "outWidth"), 9);
+        assert_eq!(option_i32(&vm, options, "outHeight"), 5);
+        let mime = vm
+            .get_object_field(options, OPTIONS_DESC, "outMimeType")
+            .and_then(|v| sv(&vm, v))
+            .unwrap_or_default();
+        assert_eq!(mime, "image/png");
+    }
+
+    /// AOSP first rounds a requested sample size down to a power of two
+    /// (`3` becomes `2`). PNG codec sampling then integer-floors each
+    /// dimension; on a successful decode the out fields describe that
+    /// output bitmap rather than the unscaled input dimensions.
+    #[test]
+    fn bitmap_factory_png_sample_size_scales_decode_and_output_dimensions() {
+        let mut vm = test_vm();
+        let png = png_rgba(9, 5, [10, 200, 20, 255]);
+        let options = new_options(&mut vm);
+        field_set(&mut vm, options, OPTIONS_DESC, "inSampleSize", V::I32(3));
+
+        let decoded = decode_png_with_options(&mut vm, &png, options)
+            .expect("decodeByteArray result");
+        assert!(
+            matches!(decoded, V::Ref(bh) if bh != 0 && bitmap_dims(&vm, V::Ref(bh)) == (4, 2)),
+            "sampleSize 3 rounds to 2 and 9x5 PNG decodes to floor-sampled 4x2"
+        );
+        assert_eq!(option_i32(&vm, options, "outWidth"), 4);
+        assert_eq!(option_i32(&vm, options, "outHeight"), 2);
+    }
+
+    /// JPEG uses libjpeg's ceiling rounding for its native scaling, the
+    /// opposite of PNG on non-divisible dimensions. This distinction is
+    /// what Glide mirrors when it sizes bitmap-pool reuse candidates.
+    #[test]
+    fn bitmap_factory_jpeg_sample_size_uses_ceiling_rounding() {
+        let mut vm = test_vm();
+        let jpeg = jpeg_rgb(9, 5, [10, 200, 20]);
+        let options = new_options(&mut vm);
+        field_set(&mut vm, options, OPTIONS_DESC, "inSampleSize", V::I32(3));
+        let payload = io::byte_arr(&mut vm, &jpeg);
+        let decoded = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/BitmapFactory;",
+            "decodeByteArray",
+            "",
+            &[payload, V::I32(0), V::I32(jpeg.len() as i32), V::Ref(options)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("decodeByteArray result");
+        assert!(
+            matches!(decoded, V::Ref(bh) if bh != 0 && bitmap_dims(&vm, V::Ref(bh)) == (5, 3)),
+            "sampleSize 3 rounds to 2 and 9x5 JPEG decodes to ceil-sampled 5x3"
+        );
+        assert_eq!(option_i32(&vm, options, "outWidth"), 5);
+        assert_eq!(option_i32(&vm, options, "outHeight"), 3);
+    }
+
+    /// A bounds pass normally runs before a sample size is chosen, but the
+    /// native decoder still honors one when the caller has installed it:
+    /// outWidth/outHeight are the codec-sampled dimensions (density scaling
+    /// remains suppressed). Glide depends on this in its unknown-type
+    /// fallback path.
+    #[test]
+    fn bitmap_factory_bounds_with_sample_size_reports_sampled_dimensions() {
+        let mut vm = test_vm();
+        let png = png_rgba(9, 5, [200, 10, 20, 255]);
+        let options = new_options(&mut vm);
+        field_set(&mut vm, options, OPTIONS_DESC, "inJustDecodeBounds", V::I32(1));
+        field_set(&mut vm, options, OPTIONS_DESC, "inSampleSize", V::I32(4));
+        field_set(&mut vm, options, OPTIONS_DESC, "inDensity", V::I32(160));
+        field_set(&mut vm, options, OPTIONS_DESC, "inTargetDensity", V::I32(320));
+
+        let decoded = decode_png_with_options(&mut vm, &png, options)
+            .expect("decodeByteArray result");
+        assert!(matches!(decoded, V::Ref(0)), "bounds-only decode returns null");
+        assert_eq!(option_i32(&vm, options, "outWidth"), 2);
+        assert_eq!(option_i32(&vm, options, "outHeight"), 1);
+    }
+
+    /// Density conversion is part of the bitmap, not merely metadata:
+    /// `inScaled` with distinct source/target densities resizes the pixel
+    /// backing and publishes the target density on the resulting Bitmap.
+    #[test]
+    fn bitmap_factory_density_scaling_resizes_and_sets_target_density() {
+        let mut vm = test_vm();
+        let png = png_rgba(8, 4, [20, 10, 200, 255]);
+        let options = new_options(&mut vm);
+        field_set(&mut vm, options, OPTIONS_DESC, "inScaled", V::I32(1));
+        field_set(&mut vm, options, OPTIONS_DESC, "inDensity", V::I32(160));
+        field_set(&mut vm, options, OPTIONS_DESC, "inTargetDensity", V::I32(320));
+
+        let decoded = decode_png_with_options(&mut vm, &png, options)
+            .expect("decodeByteArray result");
+        let V::Ref(bh) = decoded else { panic!("density-scaled bitmap ref") };
+        assert_eq!(bitmap_dims(&vm, V::Ref(bh)), (16, 8));
+        assert_eq!(option_i32(&vm, options, "outWidth"), 16);
+        assert_eq!(option_i32(&vm, options, "outHeight"), 8);
+        let density = bitmap_density(&mut vm, bh).expect("getDensity result");
+        assert!(matches!(density, V::I32(320)), "scaled bitmap publishes target density");
+    }
+
+    /// Glide's BitmapPool depends on object identity: the reused bitmap in
+    /// `inBitmap` is the exact object it expects back. Android reconfigures
+    /// that backing to the decode output dimensions rather than painting a
+    /// scaled copy into whatever dimensions the pool entry happened to have.
+    #[test]
+    fn bitmap_factory_inbitmap_reconfigures_and_returns_same_object() {
+        let mut vm = test_vm();
+        let png = png_rgba(8, 4, [250, 30, 30, 255]);
+        let options = new_options(&mut vm);
+        let reuse = host(
+            &mut vm,
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap {
+                w: 16,
+                h: 8,
+                rgba: std::rc::Rc::new(vec![0u8; 16 * 8 * 4]),
+            },
+        );
+        let V::Ref(reuse_h) = reuse else { panic!("reuse bitmap ref") };
+        field_set(&mut vm, options, OPTIONS_DESC, "inBitmap", reuse);
+        field_set(&mut vm, options, OPTIONS_DESC, "inSampleSize", V::I32(2));
+
+        let decoded = decode_png_with_options(&mut vm, &png, options)
+            .expect("decodeByteArray result");
+        assert!(
+            matches!(decoded, V::Ref(bh) if bh == reuse_h),
+            "inBitmap decode returns the reused object itself"
+        );
+        assert_eq!(bitmap_dims(&vm, V::Ref(reuse_h)), (4, 2));
+        assert!(
+            matches!(vm.heap.get(reuse_h), Some(Obj::Host { state: HostState::Bitmap { rgba, .. }, .. }) if rgba.len() == 4 * 2 * 4),
+            "reused backing shrinks to the sampled decode allocation"
+        );
+    }
+
+    /// Decode failure is part of the options contract too: the caller
+    /// receives null and the output dimensions are reset to -1 rather
+    /// than retaining values from an earlier bounds pass.
+    #[test]
+    fn bitmap_factory_decode_failure_resets_output_dimensions() {
+        let mut vm = test_vm();
+        let options = new_options(&mut vm);
+        let payload = io::byte_arr(&mut vm, b"not an image");
+        let decoded = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/BitmapFactory;",
+            "decodeByteArray",
+            "",
+            &[payload, V::I32(0), V::I32(12), V::Ref(options)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("decodeByteArray result");
+        assert!(matches!(decoded, V::Ref(0)));
+        assert_eq!(option_i32(&vm, options, "outWidth"), -1);
+        assert_eq!(option_i32(&vm, options, "outHeight"), -1);
+    }
+
+    /// Density metadata travels with bitmap-derived bitmaps. Glide and
+    /// Coil copy/scale decoded images during transformations; dropping
+    /// the density here makes later resource-density comparisons lie.
+    #[test]
+    fn bitmap_copy_and_scaled_copy_preserve_density() {
+        let mut vm = test_vm();
+        let src = host(
+            &mut vm,
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap { w: 2, h: 2, rgba: std::rc::Rc::new(vec![7u8; 16]) },
+        );
+        let V::Ref(src_h) = src else { panic!("source bitmap ref") };
+        pseudo_set(&mut vm, src_h, P_BITMAP_DENSITY, V::I32(320));
+
+        let copied = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/Bitmap;",
+            "copy",
+            "",
+            &[src, V::Ref(0), V::I32(1)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("copy result");
+        let V::Ref(copy_h) = copied else { panic!("copy bitmap ref") };
+        assert!(matches!(bitmap_density(&mut vm, copy_h), Some(V::I32(320))));
+
+        let scaled = crate::jdk::call(
+            &mut vm,
+            "Landroid/graphics/Bitmap;",
+            "createScaledBitmap",
+            "",
+            &[src, V::I32(4), V::I32(4), V::I32(1)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("createScaledBitmap result");
+        let V::Ref(scaled_h) = scaled else { panic!("scaled bitmap ref") };
+        assert_eq!(bitmap_dims(&vm, V::Ref(scaled_h)), (4, 4));
+        assert!(matches!(bitmap_density(&mut vm, scaled_h), Some(V::I32(320))));
+    }
+
+    /// Density-compatibility mode pins `inScreenDensity` to the source
+    /// density; AOSP treats that as already screen-compatible and performs
+    /// no source→target rescale even when inScaled is true.
+    #[test]
+    fn bitmap_factory_screen_density_disables_density_rescale() {
+        let mut vm = test_vm();
+        let png = png_rgba(8, 4, [30, 250, 30, 255]);
+        let options = new_options(&mut vm);
+        field_set(&mut vm, options, OPTIONS_DESC, "inScaled", V::I32(1));
+        field_set(&mut vm, options, OPTIONS_DESC, "inDensity", V::I32(160));
+        field_set(&mut vm, options, OPTIONS_DESC, "inTargetDensity", V::I32(320));
+        field_set(&mut vm, options, OPTIONS_DESC, "inScreenDensity", V::I32(160));
+
+        let decoded = decode_png_with_options(&mut vm, &png, options)
+            .expect("decodeByteArray result");
+        let V::Ref(bh) = decoded else { panic!("compatibility-density bitmap ref") };
+        assert_eq!(bitmap_dims(&vm, V::Ref(bh)), (8, 4));
+        let density = bitmap_density(&mut vm, bh).expect("getDensity result");
+        assert!(matches!(density, V::I32(160)));
+    }
+
+    /// The same density pair must not resize when the caller explicitly
+    /// disables `inScaled`; the bitmap retains the source density.
+    #[test]
+    fn bitmap_factory_inscaled_false_preserves_pixels_and_source_density() {
+        let mut vm = test_vm();
+        let png = png_rgba(8, 4, [20, 200, 200, 255]);
+        let options = new_options(&mut vm);
+        field_set(&mut vm, options, OPTIONS_DESC, "inScaled", V::I32(0));
+        field_set(&mut vm, options, OPTIONS_DESC, "inDensity", V::I32(160));
+        field_set(&mut vm, options, OPTIONS_DESC, "inTargetDensity", V::I32(320));
+
+        let decoded = decode_png_with_options(&mut vm, &png, options)
+            .expect("decodeByteArray result");
+        let V::Ref(bh) = decoded else { panic!("unscaled bitmap ref") };
+        assert_eq!(bitmap_dims(&vm, V::Ref(bh)), (8, 4));
+        assert_eq!(option_i32(&vm, options, "outWidth"), 8);
+        assert_eq!(option_i32(&vm, options, "outHeight"), 4);
+        let density = bitmap_density(&mut vm, bh).expect("getDensity result");
+        assert!(matches!(density, V::I32(160)), "unscaled bitmap publishes source density");
     }
 
     fn decode_region(vm: &mut Vm, len: usize, off: i32, n: i32) -> crate::Rt<Option<Option<V>>> {
