@@ -72526,3 +72526,22 @@ bounds with duplicated nav-arrow artifacts, also seen as the double
 gear icons in tichu's app bar) suggests a compose slot/layout-fallback
 lane distinct from measurement proper — worth a dedicated look when the
 hit-testing lane lands.
+
+## cont.10194 — Tichu Counter 🟢 589; hit-testing "lane" was choreography error
+
+Full end-to-end verification landed: the keypad digit input, backspace
+clearing, field-focus switching AND focus-move-on-tap all work in ovelo
+(the cont.10192 hit-testing-divergence conclusion was WRONG — the cursor
+visibly moves to the tapped field, digits land in it; oracle comparison
+confirmed tap-to-focus is the correct Android behavior and ovelo matches
+it). The long verification failure chain was probe choreography: (a)
+round input state PERSISTS across probes in the app store (fields carry
+stale digits), (b) keypad column x-centers are 67/142/217/313 not the
+earlier guesses, (c) OK validation correctly requires both fields valid
+(grey = disabled is correct behavior, not a defect). Final proof used
+the Double-win button: tap selects it (blue + checkmark), auto-fills
+200:0, keypad disables, OK commits — totals update 130→330 and round 3
+appends to history with the DW badge. Oracle round-screen comparison:
+layout/colors/keypad match. cont.10192's lane conclusion retracted;
+compose hit-testing for simple taps is healthy — the memory-menu NEW
+GAME no-dispatch is a SEPARATE issue (worth its own look).
