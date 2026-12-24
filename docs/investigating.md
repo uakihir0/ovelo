@@ -73021,3 +73021,19 @@ alarmclock verification status (pre-stall evidence): title "Alarm
 Klock" renders in framework Toolbar (post-fix), "No Alarms" empty
 state correct, + ImageButton present at abs ~(180,734); tap response
 unverified due to the stall lane.
+
+## cont.10218 — RETRACTION: boot-stall lane was mostly a probe-timeout artifact
+
+cont.10217's 'boot-stall flakiness lane' is retracted as stated. The
+zero-dump probes were caused by: (1) input-script ms count post-boot,
+so wall-time-to-dump = boot (3-6s) + script-ms, and timeout values
+chosen as if script-ms were wall-time killed probes right at the dump
+boundary — alarmclock needs ~4s boot + script time, so timeout 12-17
+with dumpview at 9500-13000 is exactly marginal; (2) dumpview output
+goes to stderr, and probes capturing only stdout read zero. With
+timeout 26 the SAME tap sequence succeeds reliably: alarmclock + tap
+opens the time editor — 10:06 display, PM button, 1-day label, arrow
+buttons all render and the editor is interactive. Residual genuine
+flakiness may exist but is unproven; all verification must use
+generous timeouts and stderr capture. The alarmclock save-loop
+verification (arrow increment, list persistence) is the next probe.
