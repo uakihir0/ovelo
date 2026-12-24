@@ -17658,6 +17658,14 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
             _ => {}
         }
     }
+    if std::env::var("OVELO_TADBG").is_ok() {
+        let info = match vm.heap.get(arr_h) {
+            Some(Obj::Array { data, .. }) => format!("len={} first={:?}", data.len(), data.iter().take(6).collect::<Vec<_>>()),
+            _ => format!("arr_h={arr_h} not-array"),
+        };
+        let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(2).collect();
+        eprintln!("[tadbg] typed_array {info} {}", frames.join(" <- "));
+    }
     let h = vm.alloc_host("Landroid/content/res/TypedArray;", HostState::Empty);
     pseudo_set(vm, h, P_TA_ATTRS, V::Ref(arr_h));
     pseudo_set(vm, h, P_TA_SET, V::Ref(set_h));

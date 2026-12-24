@@ -20504,6 +20504,7 @@ fn context_call(
             Some(Some(context_resources(vm, cx)))
         }
         "obtainStyledAttributes" | "obtainAttributes" => {
+            if crate::hotflags().tadbg { eprintln!("[tadbg] obtainStyled LOOSE arm class={class} nargs={}", args.len()); }
             if crate::hotflags().tadbg {
                 let keys: Vec<String> = args.iter().filter_map(|a| {
                     if let V::Ref(h) = a {
@@ -26777,6 +26778,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             _ => Some(None),
         },
         ("Landroid/content/res/Resources$Theme;", "obtainStyledAttributes") => {
+            if crate::hotflags().tadbg { eprintln!("[tadbg] obtainStyled THEME arm nargs={}", args.len()); }
             Some(Some(view::typed_array(vm, args)))
         }
         ("Landroid/content/res/Resources$Theme;", "resolveAttribute") => {
