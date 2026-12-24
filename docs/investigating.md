@@ -73480,3 +73480,15 @@ bottleneck structure: small/simple apps are functionally complete but
 share the same 2-3 toolbar/layout lanes. Interactions untested (probe
 conflict with sweep window); verification recipe: tap Kaŝi card → input
 hidden message flow, tap Montri → reveal flow.
+
+cont.10236 addendum 2 — sekreto interaction verification: card tap
+navigates to the detail form correctly; text input verified working in
+ALL THREE fields (secret/password/cover text land correctly). Form
+structure/icons match oracle. Deviations catalogued: detail title
+"Sekreto" vs oracle "Kaŝi" (actionbar title-update lane), back arrow
+MISSING on the detail screen where the oracle legitimately HAS one (the
+inversion of the main-screen spurious-arrow lane — same root family:
+nav-button visibility diverges in BOTH directions), password field
+unmasked (inputType password rendering lane), eye-toggle icon missing,
+KAŜI-button outcome unverified (probe tap x=180 missed the x16-88
+button — retest x≈50). Oracle KAŜI flow captured at sk-oracle-kasi.png.
