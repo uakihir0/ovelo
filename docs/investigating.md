@@ -73558,3 +73558,20 @@ AOSP 実ソース(android.googlesource.com master)で検証: measureVertical/Hor
 ### 方法論メモ
 - OVELO_POSDBG が draw 座標を直接出す — 「テキストは描画されているが y=817 で画面外」が一目で確定し、測量問題と描画問題の切り分けが即座になった
 - oracle post-interaction capture(apksim type/tap 駆動)が正しい挙動の決定的证据になる — measureVertical の AOSP 議論を実ソース+オラクル双方で裏付けた
+
+## cont.10241 — taswast/tabletoptools ニアミス证据(カウント未達、共有レーン依存)
+
+### taswast (com.github.aba2l.taswast) — アマゼルカレンダー、機能端到端で正しい
+- オラクル対比: 月ナビゲーションが正確に動作 — タップで「13 Dumber 2976」→「Yennayer 2977」へ遷移し、リング日(1/21/24)・週末ピンク列・グリッド配置がオラクルと一致。カレンダー計算パイプラインは完全
+- ブロッキング視覚差異: (a) 前/次月矢印が非描画(vector アイコンレーン — ただしタップは効く)、(b) グリッドが左端でわずかにクリップ、(c) 今日ハイライト円がオラクルより小さい
+- 证据: /tmp/ts-oracle*.png(oracle)、/tmp/ts-probe.png(ovelo)、dumpview text="Yennayer 2977" 確認
+
+### tabletoptools (com.github.muellerma.tabletoptools) — ダイスロール動作、視覚ニアミス
+- ダイスタップで「1D12: 3」形式のロール結果が正しく出る(オラクル「1D20: 20」と同形式)、ドロワーメニュー項目もツリーに存在
+- ブロッキング視覚差異: (a) ダイス色が鮮やかな紫(真値は muted blue-grey — テーマ色解決)、(b) グリッド3列(真値4列)、(c) スプリアスなクリップボード/矢印アイコンアーティファクト、(d) アプリバー nav/タイトル乖離
+- 证据: /tmp/tt-compare.png、/tmp/tt-oracle*.png
+
+### 共有レーン整理(これらが解けると複数 yellow が一斉にカウント級へ)
+- vector/vector-like アイコン非描画(taswast 矢印、tt スプリアスアイコン、bottom-nav アイコン全般)
+- テーマ色解決(material 紫フォールバック vs アプリ固有プライマリ)
+- span 色レンダリング(expreval エコー黄/結果緑) — 調査済み: setSpan が ForegroundColorSpan を記録せず破棄している。格納→append 伝播→抽出→セグメント描画の大規模レーン
