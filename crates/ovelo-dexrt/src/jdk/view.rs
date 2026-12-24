@@ -12675,6 +12675,10 @@ pub(crate) fn call(
                     || c.contains("TableRow") || c.contains("LedgerView") || c.contains("LedgerRow")
                     || c.contains("TextView") || c.contains("ImageButton") || c.contains("ImageView")
             };
+            let msr_cls = msr_cls || {
+                let c = class_of(vm, V::Ref(this));
+                c.starts_with("Ll/k")
+            };
             if msr_cls {
                 let caller = vm
                     .stack

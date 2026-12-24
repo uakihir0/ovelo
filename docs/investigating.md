@@ -72874,3 +72874,29 @@ Next exact probes: (1) repeat TEXT_SIMPLE probe until dumpview prints
 the obfuscated textview is the culprit; if still zero, the spec the
 Toolbar offers is zero. (2) msrdbg with handle-based matching on
 h5046 to see the incoming spec bytes.
+
+## cont.10210 — toolbar-title zero PINNED: child spec is EXACTLY-0 from inside dex Toolbar measure
+
+Direct observation (msrdbg with obfuscated-class filter added):
+`arm h5046 Ll/k0; spec=(0x40000000,0x40000000) <-
+Landroidx/appcompat/widget/Toolbar;.s(...)I` — the title is offered
+EXACTLY-0 width and height, so it faithfully measures 0x0. The
+corruption is inside the dex androidx-Toolbar measure helper `s`
+(the obfuscated measureChild-collapsing-margins method). Analysis of
+the AOSP arithmetic: EXACTLY-0 arises when childMeasureSpec sees a
+literal-0 or MATCH_PARENT child dimension with zero size remaining.
+The title lp is programmatic (generateDefaultLayoutParams →
+WRAP_CONTENT/-2); if lp.width were read correctly the offer would be
+AT_MOST, never EXACTLY. Two candidate divergences: (a) the iget for
+lp.width inside the dex helper reads 0 instead of -2 — the lp-field
+read-path divergence family (note lp constructors verified correct
+via lpdbg, so the divergence would be at READ time inside this
+specific dex method or owner-key walk); (b) widthUsed accumulation
+overflows the full 360 width leaving zero AND the lp reads -1.
+Discriminator probe: instrument child_measure_spec inputs (cmsdbg
+exists but only logs EXPAND anomalies — extend it to log all inputs
+when the receiver class chain includes Toolbar) and observe the
+actual (pspec, padding, dim) triple during the title measure. If
+dim=0 → lp-read divergence; if dim=-1/-2 with huge padding →
+widthUsed arithmetic divergence. Host child_measure_spec audited —
+AOSP-correct, not the culprit.
