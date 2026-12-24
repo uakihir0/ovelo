@@ -10924,11 +10924,27 @@ pub(crate) fn call(
         "getQuery" if is_search_view(vm, this) => {
             Some(Some(pseudo_get(vm, this, P_TEXT).unwrap_or(V::Ref(0))))
         }
-        "isIconified" | "isIconfiedByDefault" if is_search_view(vm, this) => {
+        // Defer to dex implementations when they exist: androidx
+        // SearchView carries the real iconification state machine, and
+        // shadowing it pinned every appcompat search item EXPANDED —
+        // the presenter then stripped all sibling action views and the
+        // overflow button out of the toolbar (worldscribe's toolbar
+        // emptied itself after menu setup, cont.10233).
+        "isIconified" | "isIconfiedByDefault"
+            if is_search_view(vm, this) && !vm.has_dex_virtual(this, name, &[]) =>
+        {
             Some(Some(V::I32(0)))
         }
-        "setIconified" | "setIconifiedByDefault" | "onActionViewExpanded"
-        | "onActionViewCollapsed" if is_search_view(vm, this) => Some(None),
+        "setIconified" | "setIconifiedByDefault"
+            if is_search_view(vm, this) && !vm.has_dex_virtual(this, name, &["Z"]) =>
+        {
+            Some(None)
+        }
+        "onActionViewExpanded" | "onActionViewCollapsed"
+            if is_search_view(vm, this) && !vm.has_dex_virtual(this, name, &[]) =>
+        {
+            Some(None)
+        }
         "addTextChangedListener" => {
             let w = args.get(1).copied().unwrap_or(V::Ref(0));
             if matches!(w, V::Ref(r) if r != 0) {

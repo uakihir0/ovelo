@@ -73329,3 +73329,40 @@ ActionMenuView, which is EMPTY (zero-width, no children) — the appcompat
 toolbar action-menu materialization lane, same family as simpleaccounting's
 missing squiggle icon; (2) MarqueeToolbar.reflectTitle NPEs on reflective
 access to Toolbar's private mTitleTextView (app degrades gracefully).
+
+## cont.10233 — toolbar action-menu lane dissected; SearchView iconification shadowing FIXED
+
+worldscribe's toolbar ActionMenuView stayed empty despite the whole dex
+menu chain being healthy. Evidence chain (same-run correlated, cont.10232
+probe family): onCreatePanelMenu fires from ToolbarActionBar.
+populateOptionsMenu; the dex MenuBuilder inflates 8 items through dex
+add; ActionMenuPresenter materializes item views (getItemView 27x);
+children attach to the REAL ActionMenuView (getChildCount 0->3, item
+views measure AND lay out). Then a late presenter refresh removes them
+one by one and never re-adds — count sinks 3->0 permanently.
+
+Root cause found: the host interception answered `SearchView.isIconified`
+with hardcoded FALSE and absorbed setIconified/setIconifiedByDefault/
+onActionViewExpanded/Collapsed EVEN WHEN the receiver is a dex androidx
+SearchView carrying the real state machine. The permanent-expanded lie
+makes the presenter strip sibling action views and the overflow button
+out of the toolbar. Fix: the arms now defer to dex virtuals via the
+established `has_dex_virtual` guard pattern (same as expandActionView
+already did), keeping the host stubs only for framework SearchViews.
+
+Verified: worldscribe's overflow button now persists in the toolbar
+(docs/app-screenshots/app-worldscribe-toolbar-overflow.png); acrylic's
+toolbar unchanged/no regression. Tests 3691 green.
+
+REMAINING in this lane (next targets):
+1. ActionMenuView lays out OFF-SCREEN — frame (360,0,360,56) zero-width
+   at x=360 — the long-standing measure-degeneracy lane documented in
+   cont.1038 (frame varies run to run; measure scheduling family). The
+   overflow button visually leaks to the toolbar LEFT edge because its
+   parent frame is degenerate. This is now the single blocker for nearly
+   every appcompat toolbar.
+2. Cross-run handle-correlation trap: probe handles are per-run; only
+   same-run logs may be correlated (cost one wrong turn here).
+3. MarqueeToolbar.reflectTitle NPE — reflective access to Toolbar's
+   private mTitleTextView returns null receiver (app degrades gracefully;
+   minor).
