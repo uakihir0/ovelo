@@ -73679,3 +73679,12 @@ LinearSystem の solver variable ルックアップが object-keyed(IdentityHash
 2. SolverVariable への値 writeback 経路(minimize 内)を同様に確認
 3. OVELO_MTRACE=LinearSystem で minimize 前後の値の流れを追う
 4. identity 系なら既知の修正パターン(cont.7452)を適用
+
+## cont.10250 — ConstraintLayout: anchor field 整合は正常、computedValue writeback 側に絞り込み
+
+### 生バイトコード検証結果
+- `getSolverVariable`/`resetSolverVariable` 共に field@0x3711 を参照 — **フィールド不一致仮説は否定**
+- `getObjectVariableValue` は anchor.getSolverVariable() が null なら 0、非 null なら computedValue(float)+0.5 を int 化して返す構造
+- `createObjectVariable` は addToSolver から呼ばれ変数を anchor に install — addToSolver は 40 回実行されているので変数自体は存在する可能性が高い
+- 残る嫌疑: **(a) minimize が SolverVariable.computedValue に値を書き戻していない**(線形ソルバの行解決が interpreter 上で正しく動いていない)、または **(b) 値は正しいが onLayout→child.layout の位置適用がホスト側で失敗**
+- 切り分けの決め手: updateFromSolver が実際に返す setFrame 引数値。次回は OVELO_MTRACEDUMP 系で引数値をダンプするか、getObjectVariableValue の戻り値を観測する仕掛けが必要
