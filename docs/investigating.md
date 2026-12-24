@@ -73366,3 +73366,28 @@ REMAINING in this lane (next targets):
 3. MarqueeToolbar.reflectTitle NPE — reflective access to Toolbar's
    private mTitleTextView returns null receiver (app degrades gracefully;
    minor).
+
+## cont.10234 — tempusromanum + focal near-miss evidence
+
+tempusromanum (com.dev.xavier.tempusromanum): renders nearly complete —
+input row, BC/AD radios, computed roman output, both action buttons.
+Interactions verified working: year-field edit recomputes the conversion
+live; BC radio toggles selection correctly. Oracle comparison reveals a
+CORRECTNESS deviation in the conversion itself: oracle for 24/12/2026 AD
+reads "ante diem nonum kalendas ianuarias MMXXVII A.D." while ovelo reads
+"MMXXV A.C.N." — two years low AND the era suffix stuck on the BC form
+(A.C.N.) even in A.D. mode. The era branch never flips regardless of the
+radio selection. This is a clean isolated repro of a runtime primitive
+deviation inside pure app logic (no obfuscation, tiny codebase) — a
+high-value correctness-instrumentation target: whichever branch/value the
+app keys the era suffix and year arithmetic on mis-computes in the
+interpreter. Visual deviations also present: input row left-aligned
+instead of centered, field underlines invisible, radios green vs oracle
+blue (accent), appbar left artifact. NOT counted.
+
+focal (ch.mydoli.focal): grid layout/day placement/weekday headers all
+match the oracle EXACTLY (the mountain placeholders ARE correct — the
+oracle shows them too without photos). Deviations: appbar title "FoCal"
+vs oracle "Calendar", spurious back arrow, bottom-nav item icons missing
+(classic vector-icon lane — labels present). NOT counted; would be a
+strong count once the bottom-nav vector icons and toolbar lanes land.
