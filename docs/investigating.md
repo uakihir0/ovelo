@@ -72684,3 +72684,26 @@ divergence is conditional, possibly on re-layout after first paint).
 Also: keys visually depress-less, no ripple — but DEL/8/9 taps in
 archerystats produced NO state change even at frame-corrected coords,
 so a second input-path issue may stack here.
+
+## cont.10201 — archerystats: input chain fully healthy incl. XML android:onClick; failure is inside app logic
+
+CORRECTION to cont.10200b: the frame-vs-visual divergence was a
+dumpview artifact — dumpview prints PARENT-RELATIVE frames while
+hit-testing uses absolute ones (off by exactly the ConstraintLayout's
+top offset 56). Hit-testing is correct: taps land on the exact buttons
+aimed at. Full verified chain: tap → hit-test h1311 ('9') → performClick
+→ no listener object BUT the xml-onClick fallback fires correctly:
+`xml-onclick h1311 method=button9 act=h125 result=ok-some` — AOSP
+DeclaredOnClickListener semantics already implemented and working.
+Even the real user flow executes: tap cell → textView1 fires, tap
+digit → button9 fires, both ok-some. YET the cell text stays " - " in
+the view tree — the failure is INSIDE the app's method logic as
+executed by the dex interpreter (branches/state inside button9), not
+input, not wiring, not rendering. This is the same deepest-layer shape
+as simpleaccounting's row content population: dex methods complete
+without error but their state mutations don't reach the view. Unified
+hypothesis candidate for both: virtual dispatch or field-state
+divergence inside Activity subclass methods that call through to
+overloaded setText/append variants. Next probe: MTRACE setText during
+the button9 window; if setText IS called with "9", the lane is
+view-text pseudo-state publication; if not, it's dex-internal.
