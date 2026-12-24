@@ -26061,7 +26061,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     format!("attr={aid:#x}/{an:?} nattrs={n_attrs}")
                 }).unwrap_or_else(|| "no-ta".into());
                 let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(4).collect();
-                eprintln!("[tadbg] getColor idx={idx:?} def={def:?} found={found:?} {attrinfo} {}", frames.join(" <- "));
+                eprintln!("[tadbg] {name} idx={idx:?} def={def:?} found={found:?} {attrinfo} {}", frames.join(" <- "));
             }
             Some(Some(found.unwrap_or(def)))
         }
